@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import { ChevronRight, TriangleAlert } from 'lucide-react';
 import { Empty, Overlay } from '../components';
 import { fmt, num, text, today } from '../lib/format';
+import { licenceBanner } from '../features/licensing/licence';
 import { useWorkspace } from './workspace';
 
 /**
@@ -10,7 +11,9 @@ import { useWorkspace } from './workspace';
  */
 export function AttentionCenter({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
-  const { data, summary } = useWorkspace();
+  const { data, summary, user } = useWorkspace();
+  // V19: the same licence notice as the header banner (read-only/grace for everyone, expiry warnings for ADMIN).
+  const licence = licenceBanner(data?.licence, user.role);
   const { active, shortages, pendingQc } = summary;
   const breakdowns = data?.maintenance?.breakdowns || [];
   const overduePlans = data?.maintenance?.overdue || [];
@@ -24,6 +27,15 @@ export function AttentionCenter({ onClose }: { onClose: () => void }) {
     >
       <div className="notification-list">
         {[
+          ...(licence
+            ? [
+                {
+                  title: licence.title,
+                  body: licence.message,
+                  path: licence.manage ? '/settings?tab=licence' : '/',
+                },
+              ]
+            : []),
           ...breakdowns.map((b) => ({
             title: `${text(b.machine)} is down (breakdown)`,
             body: b.work_order
@@ -106,7 +118,8 @@ export function AttentionCenter({ onClose }: { onClose: () => void }) {
             <ChevronRight size={15} />
           </button>
         ))}
-        {!shortages.length &&
+        {!licence &&
+          !shortages.length &&
           !pendingQc.length &&
           !num(data?.metrics.overdue) &&
           !breakdowns.length &&

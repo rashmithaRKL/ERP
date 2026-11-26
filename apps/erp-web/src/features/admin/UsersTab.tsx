@@ -17,6 +17,8 @@ import {
   useInvalidateAdmin,
 } from './api';
 import { LoadMore, QueryState, SearchBox, UserStatus } from './shared';
+import { useLicenceUsage } from '../licensing/api';
+import { atUserLimit, READ_ONLY_HINT, usageLabel } from '../licensing/licence';
 import { UserDialog } from './UserDialog';
 
 const STATUSES = [
@@ -27,7 +29,12 @@ const STATUSES = [
 
 /** Server-paged user directory with search, role and status filters; a row opens the user dialog. */
 export function UsersTab() {
-  const { openForm, user: me } = useWorkspace();
+  const { openForm, user: me, data } = useWorkspace();
+  // V19: licence usage ("7 of 10 users"); a new account beyond the licence's limit would be refused.
+  const licence = useLicenceUsage();
+  const users = licence.data?.users;
+  const full = !!users && atUserLimit(users.active, users.max, users.enforced);
+  const readOnly = !!data?.licence?.readOnly;
   const invalidate = useInvalidateAdmin();
   const [status, setStatus] = useState('all');
   const [role, setRole] = useState('');
@@ -72,10 +79,28 @@ export function UsersTab() {
       subtitle="Sign-in access, roles and password state for everyone in this workspace."
       className="admin-users"
       action={
-        <button className="button primary small" onClick={addUser}>
-          <Plus size={14} />
-          Add team member
-        </button>
+        <div className="adm-actions">
+          {users && (
+            <span className="adm-chip" title="Active named accounts under the licence">
+              <strong>{usageLabel(users.active, users.max)}</strong>
+            </span>
+          )}
+          <button
+            className="button primary small"
+            onClick={addUser}
+            disabled={full || readOnly}
+            title={
+              readOnly
+                ? READ_ONLY_HINT
+                : full
+                  ? 'The licence user limit is reached: deactivate a user or install a licence with more users.'
+                  : undefined
+            }
+          >
+            <Plus size={14} />
+            Add team member
+          </button>
+        </div>
       }
     >
       <div className="adm-toolbar">

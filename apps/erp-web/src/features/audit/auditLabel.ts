@@ -196,6 +196,13 @@ const LABELS: Record<string, string> = {
   RECALL_CLOSED: 'Recall closed',
   RECALL_CLOSED_OVERRIDE: 'Recall closed by override',
   RECALL_CANCELLED: 'Recall cancelled',
+  // Licensing (V19).
+  LICENCE_INSTALLED: 'Licence installed',
+  LICENCE_REPLACED: 'Licence replaced',
+  LICENCE_REJECTED: 'Licence file rejected',
+  LICENCE_STATE_CHANGED: 'Licence state changed',
+  LICENCE_ONLINE_CHECK: 'Online licence check',
+  LICENCE_CLOCK_ROLLBACK: 'System clock behind trusted time',
 };
 
 /** Fallback: a trailing bare verb (e.g. the `CANCEL` in `PO_CANCEL`) is shown in the past tense. */

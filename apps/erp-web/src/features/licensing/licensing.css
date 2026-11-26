@@ -1,0 +1,69 @@
+/* Licensing (V19): header banner (app/App.tsx) and Administration → Licence (features/licensing). */
+
+.licence-banner {
+  display: flex; align-items: flex-start; gap: 10px; margin: 0 0 18px; padding: 11px 14px;
+  border: 1px solid var(--border); border-radius: 7px; background: var(--surface); font-size: 12px; line-height: 1.6;
+  color: var(--secondary);
+}
+.licence-banner > svg { margin-top: 2px; }
+.licence-banner p { flex: 1; min-width: 0; }
+.licence-banner strong { font-weight: 650; }
+.licence-banner.amber { background: #fdf6e9; border-color: #f4e8d0; color: var(--tone-amber); }
+.licence-banner.red { background: #fceff0; border-color: #f0c9ce; color: var(--tone-red); }
+.licence-banner.blue { background: #eef3fc; border-color: #e2eaf8; color: var(--tone-blue); }
+[data-theme=dark] .licence-banner.amber { background: #ffffff08; border-color: #5a4a2a; }
+[data-theme=dark] .licence-banner.red { background: #ffffff08; border-color: #6a3540; }
+[data-theme=dark] .licence-banner.blue { background: #ffffff08; border-color: #34465f; }
+.licence-banner-link {
+  display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; font-size: 12px; font-weight: 600;
+  color: inherit; text-decoration: underline; text-underline-offset: 3px; padding: 0; margin-top: 1px;
+}
+
+.licence-section .panel-heading .adm-badge { flex-shrink: 0; }
+.licence-body { padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 14px; }
+.licence-figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 20px; }
+.licence-figures > div > span { display: block; font-size: 11px; color: var(--muted); }
+.licence-figures > div > strong {
+  display: block; margin-top: 4px; font-size: 15px; font-family: 'Manrope Variable', sans-serif; color: var(--heading);
+  overflow-wrap: anywhere;
+}
+.licence-usage { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--border); border-radius: 7px; padding: 12px 14px; }
+.licence-usage > div:first-child { display: flex; align-items: center; gap: 8px; color: var(--secondary); }
+.licence-usage strong { font-size: 13px; color: var(--heading); }
+.licence-usage small { font-size: 11px; color: var(--muted); line-height: 1.5; }
+.licence-dl { grid-template-columns: minmax(120px, 1fr) 2fr; gap: 10px 18px; font-size: 12px; }
+.licence-dl dd { overflow-wrap: anywhere; }
+.licence-dl dd svg { vertical-align: -2px; }
+.licence-request { padding: 16px 20px 20px; }
+.licence-online {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; border-top: 1px solid var(--border);
+  padding-top: 14px; font-size: 12px;
+}
+.licence-online > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.licence-online strong { color: var(--heading); font-size: 12px; }
+.licence-online span { color: var(--secondary); overflow-wrap: anywhere; }
+.licence-online small { color: var(--muted); font-size: 11px; line-height: 1.5; }
+p.licence-online { display: block; }
+.licence-code {
+  display: inline-block; margin-left: 8px; font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 11px;
+  padding: 1px 6px; border-radius: 4px; border: 1px solid #d7263833;
+}
+.readonly-note {
+  display: flex; gap: 8px; align-items: flex-start; grid-column: 1 / -1; font-size: 12px; line-height: 1.6;
+  color: var(--tone-red); background: #fceff0; border: 1px solid #f0c9ce; border-radius: 6px; padding: 10px 12px;
+}
+[data-theme=dark] .readonly-note { background: #ffffff08; border-color: #6a3540; }
+
+@media (max-width: 1000px) {
+  .licence-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 650px) {
+  .licence-banner { flex-wrap: wrap; padding: 10px 12px; }
+  .licence-banner-link { margin-left: 27px; }
+  .licence-body, .licence-request { padding: 14px 15px 16px; }
+  .licence-dl { grid-template-columns: 1fr; gap: 2px; }
+  .licence-dl dt { margin-top: 8px; }
+  .licence-dl dd { text-align: left; }
+  .licence-online { flex-direction: column; }
+  .licence-online .button { width: 100%; }
+}

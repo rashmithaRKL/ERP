@@ -40,6 +40,27 @@ export type State = {
   /** V14 recall attention: open (not contained) and contained recalls, customers still to notify on contained
    * recalls, and up to five active recalls (most severe first); screens read `GET /recalls`. */
   recalls?: RecallSummary;
+  /** V19: the evaluated licence (header banner, read-only buttons, attention center); details: `GET /licence` (ADMIN). */
+  licence?: LicenceSummary;
+};
+/**
+ * `licence` state key (V19). `readOnly`: business writes are refused (reads and exports always work). `message` is the
+ * plain-language sentence for banners; `clockWarning` is sent to administrators only.
+ */
+export type LicenceSummary = {
+  state: 'VALID' | 'GRACE' | 'EXPIRED' | 'EVALUATION' | 'MISSING' | 'INVALID' | 'DEMO';
+  readOnly: boolean;
+  enforced: boolean;
+  endsAt: string | null;
+  graceEndsAt: string | null;
+  daysLeft: number;
+  graceDaysLeft: number;
+  evaluationEndsAt: string | null;
+  evaluationDaysLeft: number;
+  expiringSoon: boolean;
+  revoked: boolean;
+  message: string;
+  clockWarning?: boolean;
 };
 /** `schedule` state key (V13): published run (null when none), late and unscheduled open orders, five latest late orders. */
 export type ScheduleSummary = {
@@ -102,6 +123,10 @@ export type User = {
   lastLoginAt?: string | null;
   passwordChangedAt?: string | null;
 };
+/** V19: window event fired by `request` when the server refused a write because the workspace is read-only. */
+export const LICENCE_CHANGED = 'dex:licence-changed';
+/** Error thrown by `request`: the server message plus its `code` (e.g. `LICENCE_READ_ONLY`) and HTTP status. */
+export type RequestError = Error & { code?: string; status?: number };
 /** Window event fired by `request` when the server signed this session out or requires a password change. */
 export const SESSION_CHANGED = 'dex:session-changed';
 let csrf: { token: string; headerName: string } | undefined;
@@ -131,7 +156,12 @@ export async function request<T>(url: string, body?: unknown, key?: string): Pro
     // password first: let the app shell re-check the session instead of showing errors on every request.
     if ((res.status === 401 && !url.startsWith('/auth/')) || err.code === 'PASSWORD_CHANGE_REQUIRED')
       window.dispatchEvent(new Event(SESSION_CHANGED));
-    throw new Error(err.message || err.detail || `Request failed (${res.status})`);
+    // V19: a read-only refusal means the licence state changed since /api/state was loaded: refresh the banner.
+    if (err.code === 'LICENCE_READ_ONLY') window.dispatchEvent(new Event(LICENCE_CHANGED));
+    const error: RequestError = new Error(err.message || err.detail || `Request failed (${res.status})`);
+    error.code = typeof err.code === 'string' ? err.code : undefined;
+    error.status = res.status;
+    throw error;
   }
   return res.status === 204 ? (undefined as T) : res.json();
 }
