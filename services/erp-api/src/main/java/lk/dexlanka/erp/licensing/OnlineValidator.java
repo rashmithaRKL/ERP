@@ -16,6 +16,7 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -254,7 +255,8 @@ class OnlineValidator {
             return null;
         }
         try {
-            return OffsetDateTime.parse(value.asText()).toInstant();
+            // Database timestamps keep microseconds: compare (replay guard) and store at that precision.
+            return OffsetDateTime.parse(value.asText()).toInstant().truncatedTo(ChronoUnit.MICROS);
         } catch (Exception e) {
             throw LicenceException.malformed(field + " is not an ISO-8601 date and time");
         }

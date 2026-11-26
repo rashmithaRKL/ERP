@@ -56,8 +56,9 @@ class ReadOnlyEnforcementTest extends LicensingTestSupport {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("LICENCE_READ_ONLY"))
                 .andExpect(jsonPath("$.state").value("EXPIRED"))
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString(
-                        "Your data is safe and can still be viewed and exported")));
+                .andExpect(jsonPath("$.message")
+                        .value(org.hamcrest.Matchers.containsString(
+                                "Your data is safe and can still be viewed and exported")));
         command(admin, "/api/users", Map.of()).andExpect(jsonPath("$.code").value("LICENCE_READ_ONLY"));
         postAs(admin, "/api/admin/users/" + leaver.id() + "/reactivate")
                 .andExpect(jsonPath("$.code").value("LICENCE_READ_ONLY"));
@@ -66,23 +67,29 @@ class ReadOnlyEnforcementTest extends LicensingTestSupport {
 
         // Reads, reports and exports always work, and show every record.
         query(planner, "/api/state?days=7").andExpect(status().isOk());
-        assertThat(json(query(planner, "/api/items?limit=50").andExpect(status().isOk())).get("items"))
+        assertThat(json(query(planner, "/api/items?limit=50").andExpect(status().isOk()))
+                        .get("items"))
                 .asList()
                 .hasSize((int) items);
         query(admin, "/api/admin/audit/export").andExpect(status().isOk());
         query(admin, "/api/reports/costs").andExpect(status().isOk());
-        query(admin, "/api/licence").andExpect(status().isOk()).andExpect(jsonPath("$.readOnly").value(true));
-        var state = (Map<?, ?>) json(query(planner, "/api/state?days=7")).get("licence");
+        query(admin, "/api/licence")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.readOnly").value(true));
+        var state =
+                (Map<String, Object>) json(query(planner, "/api/state?days=7")).get("licence");
         assertThat(state).containsEntry("readOnly", true).containsEntry("state", "EXPIRED");
 
         // Sign-in, password and sign-out are never blocked.
         var session = login(planner.email(), "planner-password-123456");
-        mvc.perform(post("/api/auth/password")
-                        .with(csrf())
-                        .session(session)
-                        .contentType("application/json")
-                        .header("Idempotency-Key", id())
-                        .content("{\"currentPassword\":\"wrong-password-000000\",\"newPassword\":\"another-password-123456\"}"))
+        mvc.perform(
+                        post("/api/auth/password")
+                                .with(csrf())
+                                .session(session)
+                                .contentType("application/json")
+                                .header("Idempotency-Key", id())
+                                .content(
+                                        "{\"currentPassword\":\"wrong-password-000000\",\"newPassword\":\"another-password-123456\"}"))
                 .andExpect(status().isConflict());
         mvc.perform(post("/api/auth/logout").with(csrf()).session(session)).andExpect(status().isNoContent());
 
@@ -91,8 +98,10 @@ class ReadOnlyEnforcementTest extends LicensingTestSupport {
         postAs(admin, "/api/admin/users/" + leaver.id() + "/deactivate").andExpect(status().isOk());
 
         // Nothing was deleted or hidden.
-        assertThat(count("SELECT COUNT(*) FROM items WHERE tenant_id=?", t.id())).isEqualTo(items);
-        assertThat(count("SELECT COUNT(*) FROM audit_events WHERE tenant_id=?", t.id())).isGreaterThan(audit);
+        assertThat(count("SELECT COUNT(*) FROM items WHERE tenant_id=?", t.id()))
+                .isEqualTo(items);
+        assertThat(count("SELECT COUNT(*) FROM audit_events WHERE tenant_id=?", t.id()))
+                .isGreaterThan(audit);
 
         // Installing a renewed licence is allowed and ends read-only mode.
         upload(admin, signed(payload(t, 365, 10))).andExpect(status().isOk());
@@ -106,7 +115,8 @@ class ReadOnlyEnforcementTest extends LicensingTestSupport {
         expiredLicence(grace, 3);
         assertThat(state(grace)).isEqualTo("GRACE");
         command(graceUser, "/api/items", Map.of()).andExpect(status().isBadRequest());
-        var graceState = (Map<?, ?>) json(query(graceUser, "/api/state?days=7")).get("licence");
+        var graceState = (Map<String, Object>)
+                json(query(graceUser, "/api/state?days=7")).get("licence");
         assertThat(graceState).containsEntry("readOnly", false).containsEntry("graceDaysLeft", 10);
         assertThat(graceState.get("message").toString()).contains("grace period", "Your data is safe");
 
@@ -120,12 +130,17 @@ class ReadOnlyEnforcementTest extends LicensingTestSupport {
         command(freshUser, "/api/items", Map.of())
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.state").value("MISSING"))
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("no licence is installed")));
+                .andExpect(
+                        jsonPath("$.message").value(org.hamcrest.Matchers.containsString("no licence is installed")));
 
         var invalid = createTenant();
         var invalidUser = createUser(invalid.id(), "PLANNER");
         String wrongInstallation = signed(payload(invalid, 365, 5).put("installationId", "elsewhere"));
-        installRaw(invalid, wrongInstallation, java.time.Instant.now(), java.time.Instant.now().plusSeconds(86_400));
+        installRaw(
+                invalid,
+                wrongInstallation,
+                java.time.Instant.now(),
+                java.time.Instant.now().plusSeconds(86_400));
         assertThat(state(invalid)).isEqualTo("EVALUATION");
         endEvaluation(invalid);
         assertThat(state(invalid)).isEqualTo("INVALID");
@@ -184,8 +199,10 @@ class ReadOnlyEnforcementTest extends LicensingTestSupport {
         assertThat(demo.readOnly(t.id())).isFalse();
         // The secure (shared) service blocks the same tenant; an interceptor built on the demo setting does not.
         assertThat(licences.readOnly(t.id())).isTrue();
-        assertThat(preHandle(new LicenceEnforcement(demo, settings.withEnforce(false), json), planner)).isTrue();
-        assertThat(preHandle(new LicenceEnforcement(licences, settings, json), planner)).isFalse();
+        assertThat(preHandle(new LicenceEnforcement(demo, settings.withEnforce(false), json), planner))
+                .isTrue();
+        assertThat(preHandle(new LicenceEnforcement(licences, settings, json), planner))
+                .isFalse();
     }
 
     private boolean preHandle(LicenceEnforcement enforcement, Actor actor) throws Exception {
@@ -193,7 +210,8 @@ class ReadOnlyEnforcementTest extends LicensingTestSupport {
         request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/api/items");
         var user = new ErpUser(actor, "unused");
         SecurityContextHolder.getContext()
-                .setAuthentication(UsernamePasswordAuthenticationToken.authenticated(user, null, user.getAuthorities()));
+                .setAuthentication(
+                        UsernamePasswordAuthenticationToken.authenticated(user, null, user.getAuthorities()));
         var response = new MockHttpServletResponse();
         boolean allowed = enforcement.preHandle(
                 request, response, new HandlerMethod(new Object(), Object.class.getMethod("toString")));

@@ -43,9 +43,13 @@ class LicenceInstallTest extends LicensingTestSupport {
         // GET /api/licence (administrators): licence, usage, installation identity; never the signature.
         var detail = json(query(admin, "/api/licence").andExpect(status().isOk()));
         assertThat(detail).containsEntry("state", "VALID").containsEntry("readOnly", false);
-        assertThat((Map<?, ?>) detail.get("licence")).containsEntry("maxActiveUsers", 10).containsEntry("siteId", t.plant());
-        assertThat((Map<?, ?>) detail.get("users")).containsEntry("active", 2).containsEntry("max", 10);
-        assertThat((Map<?, ?>) detail.get("installation"))
+        assertThat((Map<String, Object>) detail.get("licence"))
+                .containsEntry("maxActiveUsers", 10)
+                .containsEntry("siteId", t.plant());
+        assertThat((Map<String, Object>) detail.get("users"))
+                .containsEntry("active", 2)
+                .containsEntry("max", 10);
+        assertThat((Map<String, Object>) detail.get("installation"))
                 .containsEntry("installationId", licences.installationId())
                 .containsEntry("tenantId", t.id());
         String body = query(admin, "/api/licence").andReturn().getResponse().getContentAsString();
@@ -53,10 +57,15 @@ class LicenceInstallTest extends LicensingTestSupport {
         query(planner, "/api/licence").andExpect(status().isForbidden());
 
         // /api/state licence key for every role (clockWarning only for administrators).
-        var state = (Map<?, ?>) json(query(planner, "/api/state?days=7")).get("licence");
-        assertThat(state).containsEntry("state", "VALID").containsEntry("readOnly", false).doesNotContainKey("clockWarning");
+        var state =
+                (Map<String, Object>) json(query(planner, "/api/state?days=7")).get("licence");
+        assertThat(state)
+                .containsEntry("state", "VALID")
+                .containsEntry("readOnly", false)
+                .doesNotContainKey("clockWarning");
         assertThat(state.get("message").toString()).startsWith("Licensed until");
-        var adminState = (Map<?, ?>) json(query(admin, "/api/state?days=7")).get("licence");
+        var adminState =
+                (Map<String, Object>) json(query(admin, "/api/state?days=7")).get("licence");
         assertThat(adminState).containsEntry("clockWarning", false);
     }
 
@@ -66,7 +75,7 @@ class LicenceInstallTest extends LicensingTestSupport {
         var admin = createUser(t.id(), "ADMIN");
         var first = payload(t, 30, 5);
         install(admin, signed(first));
-        var soon = (Map<?, ?>) json(query(admin, "/api/state?days=7")).get("licence");
+        var soon = (Map<String, Object>) json(query(admin, "/api/state?days=7")).get("licence");
         assertThat(soon).containsEntry("expiringSoon", true);
         assertThat(soon.get("message").toString()).startsWith("Your licence expires on");
         var second = payload(t, 400, 25);
@@ -75,8 +84,10 @@ class LicenceInstallTest extends LicensingTestSupport {
         assertThat(rows("SELECT licence_id,status FROM licences WHERE tenant_id=? ORDER BY installed_at", t.id()))
                 .extracting(r -> r.get("licence_id") + ":" + r.get("status"))
                 .containsExactly(
-                        first.get("licenceId").asText() + ":REPLACED", second.get("licenceId").asText() + ":CURRENT");
-        assertThat(decimal("SELECT user_limit FROM licence_status WHERE tenant_id=?", t.id())).isEqualByComparingTo("25");
+                        first.get("licenceId").asText() + ":REPLACED",
+                        second.get("licenceId").asText() + ":CURRENT");
+        assertThat(decimal("SELECT user_limit FROM licence_status WHERE tenant_id=?", t.id()))
+                .isEqualByComparingTo("25");
         assertThat(row("SELECT detail FROM audit_events WHERE tenant_id=? AND action='LICENCE_REPLACED'", t.id())
                         .get("detail")
                         .toString())
@@ -84,7 +95,8 @@ class LicenceInstallTest extends LicensingTestSupport {
         // The same file again changes nothing.
         String again = signed(second);
         assertThat(json(upload(admin, again).andExpect(status().isOk()))).containsEntry("alreadyInstalled", true);
-        assertThat(count("SELECT COUNT(*) FROM licences WHERE tenant_id=?", t.id())).isEqualTo(2);
+        assertThat(count("SELECT COUNT(*) FROM licences WHERE tenant_id=?", t.id()))
+                .isEqualTo(2);
     }
 
     @Test
@@ -108,7 +120,11 @@ class LicenceInstallTest extends LicensingTestSupport {
     void aTamperedStoredLicenceIsInvalidNotMoreValid() {
         var t = createTenant();
         String document = signed(payload(t, 365, 5));
-        installRaw(t, document.replace("\"maxActiveUsers\" : 5", "\"maxActiveUsers\" : 500"), Instant.now(), Instant.now().plus(Duration.ofDays(365)));
+        installRaw(
+                t,
+                document.replace("\"maxActiveUsers\" : 5", "\"maxActiveUsers\" : 500"),
+                Instant.now(),
+                Instant.now().plus(Duration.ofDays(365)));
         var status = licences.status(t.id());
         assertThat(status.licence()).isNull();
         assertThat(status.problem().code()).isEqualTo(LicenceException.BAD_SIGNATURE);
@@ -126,40 +142,60 @@ class LicenceInstallTest extends LicensingTestSupport {
         Instant now = Instant.now();
         String good = signed(payload(t, 365, 10));
 
-        expectRejected(admin, good.replace("\"maxActiveUsers\" : 10", "\"maxActiveUsers\" : 11"), "LICENCE_BAD_SIGNATURE");
-        expectRejected(admin, LicenceSigner.sign(payload(t, 365, 10), "test-unknown-key", VENDOR.getPrivate()), "LICENCE_UNKNOWN_KEY");
-        expectRejected(admin, LicenceSigner.sign(payload(t, 365, 10), "dev-someone", VENDOR.getPrivate()), "LICENCE_UNTRUSTED_KEY");
+        expectRejected(
+                admin, good.replace("\"maxActiveUsers\" : 10", "\"maxActiveUsers\" : 11"), "LICENCE_BAD_SIGNATURE");
+        expectRejected(
+                admin,
+                LicenceSigner.sign(payload(t, 365, 10), "test-unknown-key", VENDOR.getPrivate()),
+                "LICENCE_UNKNOWN_KEY");
+        expectRejected(
+                admin,
+                LicenceSigner.sign(payload(t, 365, 10), "dev-someone", VENDOR.getPrivate()),
+                "LICENCE_UNTRUSTED_KEY");
         expectRejected(admin, signed(payload(t, 365, 10).put("formatVersion", 2)), "LICENCE_UNSUPPORTED_FORMAT");
         expectRejected(admin, "{ not json", "LICENCE_MALFORMED");
         expectRejected(admin, "{\"payload\":" + "1".repeat(70_000) + "}", "LICENCE_TOO_LARGE");
         expectRejected(admin, signed(payload(t, 365, 10).put("tenantId", other.id())), "LICENCE_WRONG_TENANT");
         expectRejected(
                 admin,
-                signed(LicenceSigner.licence("LIC-SITE", other.plant(), now.minus(Duration.ofDays(1)), now.plus(Duration.ofDays(9)), 5)),
+                signed(LicenceSigner.licence(
+                        "LIC-SITE", other.plant(), now.minus(Duration.ofDays(1)), now.plus(Duration.ofDays(9)), 5)),
                 "LICENCE_WRONG_SITE");
-        expectRejected(admin, signed(payload(t, 365, 10).put("installationId", "another-installation")), "LICENCE_WRONG_INSTALLATION");
         expectRejected(
                 admin,
-                signed(LicenceSigner.licence("LIC-LATER", t.plant(), now.plus(Duration.ofDays(2)), now.plus(Duration.ofDays(30)), 5)),
+                signed(payload(t, 365, 10).put("installationId", "another-installation")),
+                "LICENCE_WRONG_INSTALLATION");
+        expectRejected(
+                admin,
+                signed(LicenceSigner.licence(
+                        "LIC-LATER", t.plant(), now.plus(Duration.ofDays(2)), now.plus(Duration.ofDays(30)), 5)),
                 "LICENCE_NOT_YET_VALID");
         expectRejected(
                 admin,
-                signed(LicenceSigner.licence("LIC-OLD", t.plant(), now.minus(Duration.ofDays(400)), now.minus(Duration.ofDays(15)), 5)),
+                signed(LicenceSigner.licence(
+                        "LIC-OLD", t.plant(), now.minus(Duration.ofDays(400)), now.minus(Duration.ofDays(15)), 5)),
                 "LICENCE_EXPIRED");
 
-        // Every rejection was audited in its own transaction (the command itself rolled back): code, file name, no keys.
-        var rejected = rows("SELECT reference,detail FROM audit_events WHERE tenant_id=? AND action='LICENCE_REJECTED'", t.id());
+        // Every rejection was audited in its own transaction (the command itself rolled back): code, file name, no
+        // keys.
+        var rejected = rows(
+                "SELECT reference,detail FROM audit_events WHERE tenant_id=? AND action='LICENCE_REJECTED'", t.id());
         assertThat(rejected).hasSize(11);
         assertThat(rejected).allSatisfy(r -> {
             assertThat(r.get("reference")).isEqualTo("licence.json");
-            assertThat(r.get("detail").toString()).startsWith("LICENCE_").doesNotContain(VENDOR.getPublic().toString());
+            assertThat(r.get("detail").toString())
+                    .startsWith("LICENCE_")
+                    .doesNotContain(VENDOR.getPublic().toString());
         });
-        assertThat(count("SELECT COUNT(*) FROM licences WHERE tenant_id=?", t.id())).isZero();
+        assertThat(count("SELECT COUNT(*) FROM licences WHERE tenant_id=?", t.id()))
+                .isZero();
         assertThat(state(t)).isEqualTo("EVALUATION");
 
         // A licence within its grace period can still be installed.
-        var inGrace = LicenceSigner.licence("LIC-GRACE", t.plant(), now.minus(Duration.ofDays(400)), now.minus(Duration.ofDays(3)), 5);
-        assertThat(json(upload(admin, signed(inGrace)).andExpect(status().isOk()))).containsEntry("state", "GRACE");
+        var inGrace = LicenceSigner.licence(
+                "LIC-GRACE", t.plant(), now.minus(Duration.ofDays(400)), now.minus(Duration.ofDays(3)), 5);
+        assertThat(json(upload(admin, signed(inGrace)).andExpect(status().isOk())))
+                .containsEntry("state", "GRACE");
     }
 
     private void expectRejected(lk.dexlanka.erp.platform.Actor admin, String content, String code) throws Exception {
@@ -186,9 +222,11 @@ class LicenceInstallTest extends LicensingTestSupport {
         assertThat(replay).isEqualTo(first);
         command(admin, "/api/licence", Map.of("fileName", "other.json", "content", document), key)
                 .andExpect(status().isConflict());
-        assertThat(count("SELECT COUNT(*) FROM licences WHERE tenant_id=?", t.id())).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM licences WHERE tenant_id=?", t.id()))
+                .isEqualTo(1);
         // Bean validation: a file name is required.
-        command(admin, "/api/licence", Map.of("fileName", "", "content", document)).andExpect(status().isBadRequest());
+        command(admin, "/api/licence", Map.of("fileName", "", "content", document))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -196,7 +234,9 @@ class LicenceInstallTest extends LicensingTestSupport {
         var t = createTenant();
         var admin = createUser(t.id(), "ADMIN");
         String huge = "x".repeat((int) LicenceEnforcement.MAX_UPLOAD_BYTES + 10);
-        upload(admin, huge).andExpect(status().isPayloadTooLarge()).andExpect(jsonPath("$.code").value("LICENCE_TOO_LARGE"));
+        upload(admin, huge)
+                .andExpect(status().isPayloadTooLarge())
+                .andExpect(jsonPath("$.code").value("LICENCE_TOO_LARGE"));
     }
 
     @Test

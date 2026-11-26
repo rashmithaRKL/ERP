@@ -94,14 +94,16 @@ class OnlineCheckTest extends LicensingTestSupport {
     void anOkAnswerIsAcceptedAndTheRequestCarriesOnlyFourFields() throws Exception {
         var l = licensed();
         assertThat(statusRow(l).get("online_next_check_at")).isNotNull(); // first check scheduled after install
-        var issued = Instant.now().plus(Duration.ofMinutes(3));
-        respond(LicenceSigner.response(l.licenceId(), licences.installationId(), issued, "OK").put("message", "All good"));
+        var issued = Instant.now().plus(Duration.ofMinutes(3)).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        respond(LicenceSigner.response(l.licenceId(), licences.installationId(), issued, "OK")
+                .put("message", "All good"));
 
         var result = online.check(l.tenant().id());
         assertThat(result.result()).isEqualTo("OK");
         assertThat(result.message()).isEqualTo("All good");
         var sent = json.readTree(requests.getLast());
-        assertThat(sent.properties()).extracting(Map.Entry::getKey)
+        assertThat(sent.properties())
+                .extracting(Map.Entry::getKey)
                 .containsExactlyInAnyOrder("licenceId", "installationId", "appVersion", "activeUsers");
         assertThat(sent.get("licenceId").asText()).isEqualTo(l.licenceId());
         assertThat(sent.get("activeUsers").asInt()).isEqualTo(1);
@@ -109,7 +111,9 @@ class OnlineCheckTest extends LicensingTestSupport {
         var row = statusRow(l);
         assertThat(row).containsEntry("online_last_result", "OK").containsEntry("online_failures", 0);
         Instant next = LicenceService.instant(row.get("online_next_check_at"));
-        assertThat(next).isBetween(Instant.now().plus(Duration.ofHours(23)), Instant.now().plus(Duration.ofHours(25)));
+        assertThat(next)
+                .isBetween(
+                        Instant.now().plus(Duration.ofHours(23)), Instant.now().plus(Duration.ofHours(25)));
         // A signed answer is a trusted time source.
         assertThat(LicenceService.instant(row.get("latest_trusted_at"))).isAfterOrEqualTo(issued);
         assertThat(count(
@@ -124,7 +128,11 @@ class OnlineCheckTest extends LicensingTestSupport {
         var l = licensed();
         Instant now = Instant.now();
         var renewed = LicenceSigner.licence(
-                        "LIC-RENEW-" + id().substring(0, 6), l.tenant().plant(), now.minusSeconds(60), now.plus(Duration.ofDays(730)), 20)
+                        "LIC-RENEW-" + id().substring(0, 6),
+                        l.tenant().plant(),
+                        now.minusSeconds(60),
+                        now.plus(Duration.ofDays(730)),
+                        20)
                 .put("onlineCheckUrl", url());
         var answer = answer(l, "RENEW");
         answer.set("licence", Canonical.parse(signed(renewed)));
@@ -132,13 +140,17 @@ class OnlineCheckTest extends LicensingTestSupport {
 
         var result = online.check(l.tenant().id());
         assertThat(result.result()).isEqualTo("RENEWED");
-        var current = row("SELECT * FROM licences WHERE tenant_id=? AND status='CURRENT'", l.tenant().id());
+        var current = row(
+                "SELECT * FROM licences WHERE tenant_id=? AND status='CURRENT'",
+                l.tenant().id());
         assertThat(current)
                 .containsEntry("licence_id", renewed.get("licenceId").asText())
                 .containsEntry("source", "ONLINE")
                 .containsEntry("installed_by", null)
                 .containsEntry("installed_by_name", LicenceService.SYSTEM_NAME);
-        assertThat(row("SELECT user_limit FROM licence_status WHERE tenant_id=?", l.tenant().id()))
+        assertThat(row(
+                        "SELECT user_limit FROM licence_status WHERE tenant_id=?",
+                        l.tenant().id()))
                 .containsEntry("user_limit", 20);
         assertThat(count(
                         "SELECT COUNT(*) FROM audit_events WHERE tenant_id=? AND action='LICENCE_REPLACED' AND detail LIKE '%online licence service%'",
@@ -146,14 +158,21 @@ class OnlineCheckTest extends LicensingTestSupport {
                 .isEqualTo(1);
 
         // A renewal that does not fit this installation is rejected and changes nothing.
-        var foreign = LicenceSigner.licence("LIC-FOREIGN", "another-site", now.minusSeconds(60), now.plus(Duration.ofDays(30)), 99);
-        var bad = LicenceSigner.response(renewed.get("licenceId").asText(), licences.installationId(), Instant.now().plusSeconds(5), "RENEW");
+        var foreign = LicenceSigner.licence(
+                "LIC-FOREIGN", "another-site", now.minusSeconds(60), now.plus(Duration.ofDays(30)), 99);
+        var bad = LicenceSigner.response(
+                renewed.get("licenceId").asText(),
+                licences.installationId(),
+                Instant.now().plusSeconds(5),
+                "RENEW");
         bad.set("licence", Canonical.parse(signed(foreign)));
         respond(bad);
         var rejected = online.check(l.tenant().id());
         assertThat(rejected.result()).isEqualTo("REJECTED");
         assertThat(rejected.message()).contains("LICENCE_WRONG_SITE");
-        assertThat(row("SELECT licence_id FROM licences WHERE tenant_id=? AND status='CURRENT'", l.tenant().id()))
+        assertThat(row(
+                        "SELECT licence_id FROM licences WHERE tenant_id=? AND status='CURRENT'",
+                        l.tenant().id()))
                 .containsEntry("licence_id", renewed.get("licenceId").asText());
     }
 
@@ -164,7 +183,9 @@ class OnlineCheckTest extends LicensingTestSupport {
         respond(answer(l, "REVOKE").put("revokedAt", revoked.toString()).put("reason", "Contract ended"));
 
         assertThat(online.check(l.tenant().id()).result()).isEqualTo("REVOKED");
-        assertThat(row("SELECT * FROM licence_revocations WHERE tenant_id=?", l.tenant().id()))
+        assertThat(row(
+                        "SELECT * FROM licence_revocations WHERE tenant_id=?",
+                        l.tenant().id()))
                 .containsEntry("licence_id", l.licenceId())
                 .containsEntry("reason", "Contract ended");
         var status = licences.status(l.tenant().id());
@@ -176,10 +197,18 @@ class OnlineCheckTest extends LicensingTestSupport {
                         l.tenant().id()))
                 .isEqualTo(1);
         // After the grace period: read-only, and the licence and its history are still there.
-        assertThat(at(revoked.plus(Duration.ofDays(14))).readOnly(l.tenant().id())).isTrue();
-        assertThat(count("SELECT COUNT(*) FROM licences WHERE tenant_id=?", l.tenant().id())).isEqualTo(1);
+        assertThat(at(revoked.plus(Duration.ofDays(14))).readOnly(l.tenant().id()))
+                .isTrue();
+        assertThat(count(
+                        "SELECT COUNT(*) FROM licences WHERE tenant_id=?",
+                        l.tenant().id()))
+                .isEqualTo(1);
         // The revoked licence file cannot be installed again.
-        var again = row("SELECT document FROM licences WHERE tenant_id=?", l.tenant().id()).get("document").toString();
+        var again = row(
+                        "SELECT document FROM licences WHERE tenant_id=?",
+                        l.tenant().id())
+                .get("document")
+                .toString();
         upload(l.admin(), again.replace("\n", "\r\n"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("LICENCE_REVOKED"));
@@ -195,23 +224,34 @@ class OnlineCheckTest extends LicensingTestSupport {
         var row = statusRow(l);
         assertThat(row).containsEntry("online_failures", 1);
         assertThat(LicenceService.instant(row.get("online_next_check_at")))
-                .isBetween(Instant.now().plus(Duration.ofMinutes(29)), Instant.now().plus(Duration.ofMinutes(31)));
+                .isBetween(
+                        Instant.now().plus(Duration.ofMinutes(29)),
+                        Instant.now().plus(Duration.ofMinutes(31)));
 
         server.stop(0); // connection refused
         var second = online.check(l.tenant().id());
         assertThat(second.result()).isEqualTo("UNREACHABLE");
         assertThat(statusRow(l)).containsEntry("online_failures", 2);
         assertThat(LicenceService.instant(statusRow(l).get("online_next_check_at")))
-                .isBetween(Instant.now().plus(Duration.ofMinutes(59)), Instant.now().plus(Duration.ofMinutes(61)));
+                .isBetween(
+                        Instant.now().plus(Duration.ofMinutes(59)),
+                        Instant.now().plus(Duration.ofMinutes(61)));
         assertThat(state(l.tenant())).isEqualTo("VALID");
-        assertThat(count("SELECT COUNT(*) FROM licence_revocations WHERE tenant_id=?", l.tenant().id())).isZero();
+        assertThat(count(
+                        "SELECT COUNT(*) FROM licence_revocations WHERE tenant_id=?",
+                        l.tenant().id()))
+                .isZero();
     }
 
     @Test
     void forgedStaleOrForeignAnswersAreRejected() {
         var l = licensed();
         // Signed by a key the installation does not trust under this key id.
-        reply = () -> new Reply(200, LicenceSigner.sign(answer(l, "REVOKE"), KEY_ID, LicenceSigner.keyPair().getPrivate()), 0);
+        reply = () -> new Reply(
+                200,
+                LicenceSigner.sign(
+                        answer(l, "REVOKE"), KEY_ID, LicenceSigner.keyPair().getPrivate()),
+                0);
         var forged = online.check(l.tenant().id());
         assertThat(forged.result()).isEqualTo("REJECTED");
         assertThat(forged.message()).contains("LICENCE_BAD_SIGNATURE");
@@ -236,7 +276,10 @@ class OnlineCheckTest extends LicensingTestSupport {
         assertThat(replay.message()).contains("replay");
         // Nothing of the above changed the licence.
         assertThat(state(l.tenant())).isEqualTo("VALID");
-        assertThat(count("SELECT COUNT(*) FROM licence_revocations WHERE tenant_id=?", l.tenant().id())).isZero();
+        assertThat(count(
+                        "SELECT COUNT(*) FROM licence_revocations WHERE tenant_id=?",
+                        l.tenant().id()))
+                .isZero();
         assertThat(count(
                         "SELECT COUNT(*) FROM audit_events WHERE tenant_id=? AND action='LICENCE_ONLINE_CHECK'",
                         l.tenant().id()))
@@ -273,7 +316,9 @@ class OnlineCheckTest extends LicensingTestSupport {
         respond(answer(l, "OK"));
         var planner = createUser(l.tenant().id(), "PLANNER");
         postAs(planner, "/api/licence/online-check").andExpect(status().isForbidden());
-        postAs(l.admin(), "/api/licence/online-check").andExpect(status().isOk()).andExpect(jsonPath("$.queued").value(true));
+        postAs(l.admin(), "/api/licence/online-check")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.queued").value(true));
         long deadline = System.currentTimeMillis() + 10_000;
         while (statusRow(l).get("online_last_check_at") == null && System.currentTimeMillis() < deadline)
             Thread.sleep(50);

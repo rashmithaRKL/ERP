@@ -34,7 +34,8 @@ class LicenceLifecycleTest extends LicensingTestSupport {
         at(expires.minus(SECOND)).tick(t.id());
         assertThat(row("SELECT last_state FROM licence_status WHERE tenant_id=?", t.id()))
                 .containsEntry("last_state", "VALID");
-        assertThat(at(expires.minus(SECOND)).status(t.id()).evaluation().expiringSoon()).isTrue();
+        assertThat(at(expires.minus(SECOND)).status(t.id()).evaluation().expiringSoon())
+                .isTrue();
 
         at(expires).tick(t.id());
         assertThat(changes(t, "Valid → Grace period")).isEqualTo(1);
@@ -42,7 +43,8 @@ class LicenceLifecycleTest extends LicensingTestSupport {
         assertThat(row("SELECT last_state FROM licence_status WHERE tenant_id=?", t.id()))
                 .containsEntry("last_state", "GRACE");
         at(graceEnds).tick(t.id());
-        assertThat(changes(t, "Grace period → Expired (read-only); the workspace is read-only")).isEqualTo(1);
+        assertThat(changes(t, "Grace period → Expired (read-only); the workspace is read-only"))
+                .isEqualTo(1);
         // Ticking again records nothing new.
         at(graceEnds.plus(Duration.ofHours(1))).tick(t.id());
         assertThat(count(
@@ -64,8 +66,8 @@ class LicenceLifecycleTest extends LicensingTestSupport {
     void theEvaluationPeriodEndsAtItsBoundary() {
         var t = createTenant();
         licences.tick(t.id()); // records the initial state silently
-        Instant started = LicenceService.instant(
-                row("SELECT evaluation_started_at FROM licence_status WHERE tenant_id=?", t.id())
+        Instant started =
+                LicenceService.instant(row("SELECT evaluation_started_at FROM licence_status WHERE tenant_id=?", t.id())
                         .get("evaluation_started_at"));
         Instant end = started.plus(Duration.ofDays(14));
         assertThat(at(end.minus(SECOND)).status(t.id()).state().name()).isEqualTo("EVALUATION");
@@ -107,11 +109,13 @@ class LicenceLifecycleTest extends LicensingTestSupport {
                         .get("detail")
                         .toString())
                 .contains("behind the latest trusted time");
-        assertThat((Map<?, ?>) json(query(admin, "/api/state?days=7")).get("licence"))
+        assertThat((Map<String, Object>) json(query(admin, "/api/state?days=7")).get("licence"))
                 .containsEntry("clockWarning", true);
-        assertThat((Map<?, ?>) json(query(viewer, "/api/state?days=7")).get("licence"))
+        assertThat((Map<String, Object>)
+                        json(query(viewer, "/api/state?days=7")).get("licence"))
                 .doesNotContainKey("clockWarning");
-        assertThat((Map<?, ?>) json(query(admin, "/api/licence")).get("clock")).containsEntry("behind", true);
+        assertThat((Map<String, Object>) json(query(admin, "/api/licence")).get("clock"))
+                .containsEntry("behind", true);
         query(viewer, "/api/items").andExpect(status().isOk());
     }
 }

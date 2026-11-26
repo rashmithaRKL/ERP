@@ -74,8 +74,7 @@ abstract class LicensingTestSupport extends IntegrationTestBase {
                 """
                 INSERT INTO licences(id,tenant_id,licence_id,document,document_sha256,key_id,licensee,site_id,edition,
                   max_active_users,valid_from,expires_at,grace_days,source,status,installed_by_name)
-                VALUES(?,?,?,?,?,?,'Test','%s','STANDARD',10,?,?,14,'UPLOAD','CURRENT','Test')"""
-                        .formatted(t.plant()),
+                VALUES(?,?,?,?,?,?,'Test','%s','STANDARD',10,?,?,14,'UPLOAD','CURRENT','Test')""".formatted(t.plant()),
                 id(),
                 t.id(),
                 "RAW-" + id().substring(0, 8),
@@ -90,13 +89,16 @@ abstract class LicensingTestSupport extends IntegrationTestBase {
     void expiredLicence(TestTenant t, int daysAgo) {
         Instant expires = Instant.now().minus(Duration.ofDays(daysAgo));
         Instant from = expires.minus(Duration.ofDays(365));
-        installRaw(t, signed(LicenceSigner.licence("OLD-" + id().substring(0, 8), t.plant(), from, expires, 10)), from, expires);
+        installRaw(
+                t,
+                signed(LicenceSigner.licence("OLD-" + id().substring(0, 8), t.plant(), from, expires, 10)),
+                from,
+                expires);
     }
 
     /** Ends the tenant's evaluation period ({@code evaluation_started_at} may only move earlier). */
     void endEvaluation(TestTenant t) {
-        update(
-                "UPDATE licence_status SET evaluation_started_at=now()-interval '20 days' WHERE tenant_id=?", t.id());
+        update("UPDATE licence_status SET evaluation_started_at=now()-interval '20 days' WHERE tenant_id=?", t.id());
     }
 
     /** A service over the same database whose clock is fixed at {@code instant}. */
