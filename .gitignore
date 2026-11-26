@@ -17,3 +17,6 @@ playwright-report/
 
 # Agent worktrees
 .claude/worktrees/
+
+# V19: development licence keys and dev-signed licence files (npm run licence:dev); never commit
+dev-licensing/
