@@ -1,5 +1,10 @@
 app:
   demo: true
+  # V19 licensing: the demo is never read-only and trusts dev-signed licences (dev-licensing/ folder, see
+  # docs/deployment/OPERATIONS.md). Try enforcement in the demo with APP_LICENSING_ENFORCE=true.
+  licensing:
+    enforce: false
+    trust-dev-keys: true
 server:
   servlet:
     session:

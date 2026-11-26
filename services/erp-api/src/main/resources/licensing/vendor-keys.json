@@ -1,0 +1,4 @@
+{
+  "comment": "DexLanka vendor licence-signing PUBLIC keys (Ed25519, base64 X.509 SubjectPublicKeyInfo). Never put a private key here. Add a key with a new keyId to rotate; keep old keys while licences signed with them are in use. Key ids starting with dev- are rejected here. See docs/deployment/OPERATIONS.md, Licensing.",
+  "keys": []
+}
