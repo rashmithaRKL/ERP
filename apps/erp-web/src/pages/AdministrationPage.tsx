@@ -18,6 +18,9 @@ const AuditTab = lazy(() => import('../features/admin/AuditTab').then((m) => ({ 
 const PeriodsTab = lazy(() =>
   import('../features/admin/PeriodsTab').then((m) => ({ default: m.PeriodsTab })),
 );
+const LicenceTab = lazy(() =>
+  import('../features/licensing/LicenceTab').then((m) => ({ default: m.LicenceTab })),
+);
 
 const TABS = [
   { value: 'organization', label: 'Organization' },
@@ -26,12 +29,13 @@ const TABS = [
   { value: 'imports', label: 'Imports' },
   { value: 'audit', label: 'Audit trail' },
   { value: 'periods', label: 'Accounting periods' },
+  { value: 'licence', label: 'Licence' },
 ];
 
 /**
  * Route `/settings`. Everyone sees the organization, connectivity and motion settings (and changes their own password
  * from the profile menu); administrators also get users, approval policies, CSV imports, the audit trail and
- * accounting periods.
+ * accounting periods, and (V19) the licence. `?tab=licence` opens a section directly (header banner link).
  */
 export default function AdministrationPage() {
   const { can } = useWorkspace();
@@ -59,6 +63,7 @@ export default function AdministrationPage() {
         {tab === 'imports' && <ImportsTab />}
         {tab === 'audit' && <AuditTab />}
         {tab === 'periods' && <PeriodsTab />}
+        {tab === 'licence' && <LicenceTab />}
       </Suspense>
     </>
   );

@@ -1,6 +1,7 @@
 import {
   CalendarClock,
   ClipboardCheck,
+  KeyRound,
   ListChecks,
   Network,
   Package,
@@ -14,6 +15,7 @@ import type { LucideIcon } from 'lucide-react';
 import type { Row, State } from '../../lib/api';
 import { fmt, num, text } from '../../lib/format';
 import { isActive } from '../../lib/rows';
+import { licenceBanner } from '../licensing/licence';
 
 /**
  * The single attention model (V16). The Overview "Needs your attention" panel, the attention center and the header bell
@@ -104,6 +106,25 @@ export function buildAttention({ data, user, today, purchaseApprovers, canOpen }
     groups.push({ ...rest, count, items: itemsOf(rest.key, count, rows, rest.path, more) });
   };
   const isApprover = user.role === 'ADMIN' || purchaseApprovers.includes(user.role);
+
+  // ---- V19 licence: read-only and grace for everyone; expiry, evaluation and clock warnings for administrators (the
+  // same notice as the header banner, from `licenceBanner`).
+  const licence = licenceBanner(data.licence, user.role);
+  if (licence) {
+    const path = licence.manage ? '/settings?tab=licence' : '/settings';
+    add({
+      key: 'licence',
+      tone: licence.tone,
+      icon: KeyRound,
+      count: 1,
+      title: licence.title,
+      body: licence.message,
+      action: licence.manage ? 'Manage licence' : 'Open administration',
+      path,
+      rows: [{ key: 'licence:notice', title: licence.title, body: licence.message, path }],
+      more: ['', ''],
+    });
+  }
 
   // ---- red: things that stop or endanger delivery
   const recalls = data.recalls;

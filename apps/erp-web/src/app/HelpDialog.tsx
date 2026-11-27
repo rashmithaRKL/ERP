@@ -79,6 +79,13 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           contains it (affected stock in hand goes on hold through recall nonconformances), records each
           customer notification, exports the notification list and closes it once everything is dispositioned.
         </p>
+        <p>
+          Licensing: each site runs on a signed licence file with a number of named users. An administrator
+          installs or replaces it under Administration → Licence. When a licence expires there is a grace
+          period (normally 14 days); after that the workspace becomes read-only. Your data is never deleted,
+          hidden or encrypted: it can always be viewed and exported, and sign-in, password changes and licence
+          renewal keep working.
+        </p>
         <h3>What remains on the roadmap</h3>
         <p>
           Full finance and tax localization, personnel workflows, machine telemetry, extended onboarding, MFA,

@@ -30,3 +30,8 @@ app:
   demo: false
   bootstrap-password: ${BOOTSTRAP_PASSWORD:}
   bootstrap-email: ${BOOTSTRAP_EMAIL:}
+  # V19 licensing, secure defaults (lk.dexlanka.erp.licensing.LicensingSettings; docs/deployment/OPERATIONS.md).
+  licensing:
+    enforce: true
+    trust-dev-keys: false
+    evaluation-days: 14
