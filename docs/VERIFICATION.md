@@ -1,5 +1,36 @@
 # Verification record
 
+## Advanced factory operations (Phase 2, V10–V16) — 25–27 November 2026
+
+Environment as for the commercial core below (Windows 11, Node 24, Maven 3.9.10 with JDK 21, embedded PostgreSQL 14 for demo and tests, Brave with the Claude browser extension). Features were built by parallel agents in git worktrees in two waves plus an integration pass, merged in migration order (V14 merged after V15 in git, but the live demo database received V14 before V15 on one restart), and every merge was followed by the full gates.
+
+| Step | Commit | Backend tests | Notes |
+|---|---|---|---|
+| V10 routings, shift calendars, skills, operation tracking | `ae403fc` (fast-forward) | 199 / 0 | Demo database migrated to V10, seed without warnings |
+| V11 maintenance and downtime | `9c71ba0` | 225 / 0 | Merge fix: maintenance is refused only where a routed order's operation is in progress (`RoutedOperationMaintenanceTest`); the demo seed pauses and resumes the PK-01 operation around its repair |
+| V12 quality: plans, NCRs, dispositions, rework, CAPA | `ecdc624` | 247 / 0 | V11 + V12 migrated the demo database in one restart |
+| V13 finite-capacity scheduling | `9a03d6f` (fast-forward), fix `54fe44f` | 268 / 0 | Fix: the capacity heatmap's screen-reader labels widened the page by about 340 px |
+| V15 OEE and utilization | `9ce1e36` | 284 / 0 | Live API restart held until V14 was merged |
+| V14 genealogy explorer and recalls | `3dd45fc`, fix `adce090` | 294 / 0 | Fix: the recall drawer showed "1 of NaN" customers to notify |
+| V16 Phase 2 integration | `a05e4c0` | 303 / 0 | + 30 frontend unit tests (vitest); demo database migrated to V16 |
+
+Every merge also passed `npm run typecheck`, `npm run build` (no chunk-size warning; entry chunk about 215 kB after V16), the vitest suite, `npm run format:check -w apps/erp-web` and `spotless:check`.
+
+Browser checks (demo workspace; no console errors after reload on any checked page):
+
+- Routings & shifts: routing list, drawer and revision compare (R01 → R02, one changed operation); shift-calendar week grid (three shifts on the blow moulders, two-shift plant default, Sunday overtime); skills matrix with an expired licence flagged.
+- Shop floor: operation queue per work center with setup timer and skill hints; "Step 2 of 2 · Op 20"; work-center chips count orders without a routing ("incl. 1 order without a routing"). Starting and pausing an operation on IM-02 recorded "Idle → Running (production)" and "Running → Idle (production)" with the order number in the machine history.
+- Maintenance: work orders, plans, downtime Pareto and reliability; MTBF on shift working time (BM-01 516.5 h instead of about 704 h on calendar time) with the formula explained. An order without a routing on hold could not resume while a work order ran on its machine ("Machine is under maintenance") and resumed after the work order was completed (checklist results and findings required).
+- Quality control: tabs, NCR drawer with scrap and rework dispositions, CAPA with an overdue action.
+- Production schedule: Gantt with blocked maintenance/downtime and holidays, selection panel, late and unscheduled orders, capacity heatmap. After operations changed, the page, the Overview and the bell said the published schedule may be out of date; running and publishing a new schedule cleared it.
+- Traceability & recalls: lot genealogy graph from a supplier receipt through two production levels to customer deliveries; contained recall with held lots and customer notification status.
+- Performance (OEE): plant OEE with availability, performance and quality, trend with today shown as a partial period, loss waterfall, heatmap per work center and day; loss panels aligned with their headings at 390, 760, 1,000 and 1,700 px.
+- Attention: the Overview panel, the header bell and the attention center showed the same counts for the administrator (32) and the operator (24, with no purchasing or planning items). Attention links that point to a tab (`/maintenance?tab=plans`) switch tabs on the same page; tabs update the address, survive a reload, and Back leaves the page.
+- Roles: the maintenance technician sees the Production schedule read-only (no run, publish or pin actions).
+- Phone width: nine new or changed pages at 390 px with no horizontal overflow, measured in a same-origin 390 px frame (this Brave window cannot be resized).
+
+Not verified in this round: real operators and plant data, screen-reader behaviour, scheduler and OEE performance on large data volumes, Docker deployment, backup/restore drills (Phase 3), and creating a VIEWER user for the role check (needs an account the owner approves). Known gaps carried forward: recall containment skips lots already held under another open NCR, and orders without a routing can still run concurrently on one machine.
+
 ## Commercial core (V3–V9) — 21–25 November 2026
 
 Environment: Windows 11, Node 24.11.1, Maven 3.9.10 with JDK 21, embedded PostgreSQL 14 (zonky) for demo and tests, Brave with the Claude browser extension for visual checks. Work was built by parallel agents in git worktrees and merged in migration order; each merge was followed by the full suite.
