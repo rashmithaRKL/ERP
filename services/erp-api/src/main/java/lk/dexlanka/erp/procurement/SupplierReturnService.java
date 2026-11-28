@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import lk.dexlanka.erp.payables.PayablesPostings;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import org.springframework.stereotype.Service;
@@ -23,15 +24,20 @@ import org.springframework.transaction.annotation.Transactional;
  * rejection: debit GRNI / credit RAW_INVENTORY for the part not yet invoiced. The part already invoiced is settled by
  * the debit note against the supplier: debit ACCOUNTS_PAYABLE / credit RAW_INVENTORY. The order line's returned figure
  * grows; the received quantity (and so the open order remainder) is unchanged.
+ *
+ * <p>V27: the invoiced part becomes a RETURN debit note of the supplier with its tax part (posted and recorded through
+ * {@link PayablesPostings#supplierReturn}), applied to the receipt's open invoices.
  */
 @Service
 public class SupplierReturnService {
     private final Store s;
     private final PurchaseRules rules;
+    private final PayablesPostings payables;
 
-    SupplierReturnService(Store s, PurchaseRules rules) {
+    SupplierReturnService(Store s, PurchaseRules rules, PayablesPostings payables) {
         this.s = s;
         this.rules = rules;
+        this.payables = payables;
     }
 
     @Transactional
@@ -131,6 +137,16 @@ public class SupplierReturnService {
                     "ACCOUNTS_PAYABLE",
                     "RAW_INVENTORY",
                     payableAmount);
+            BigDecimal tax = payables.supplierReturn(
+                    a,
+                    id,
+                    number,
+                    receiptId,
+                    str(r, "supplier_id"),
+                    str(r, "item_id"),
+                    payableAmount,
+                    c.debitNote(),
+                    c.reason());
             s.audit(
                     a,
                     "SUPPLIER_RETURN_POSTED",
@@ -138,7 +154,8 @@ public class SupplierReturnService {
                     number + ": " + plain(c.quantity()) + " " + r.get("uom") + " of " + r.get("sku") + " (line "
                             + r.get("line_no") + ") from lot " + r.get("lot") + " returned to the supplier at "
                             + amount(value) + " · debit note " + c.debitNote().strip() + " · "
-                            + c.reason().strip());
+                            + c.reason().strip()
+                            + (tax.signum() != 0 ? " · tax " + amount(tax) + " credited" : ""));
             var out = new LinkedHashMap<String, Object>();
             out.put("id", id);
             out.put("number", number);
@@ -146,6 +163,7 @@ public class SupplierReturnService {
             out.put("value", value);
             out.put("clearingAmount", clearingAmount);
             out.put("payableAmount", payableAmount);
+            out.put("taxAmount", tax);
             return out;
         });
     }

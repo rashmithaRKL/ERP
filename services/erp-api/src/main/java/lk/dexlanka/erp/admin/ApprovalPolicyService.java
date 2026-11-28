@@ -21,7 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Per-tenant approval policies for {@value #MANUFACTURING_ORDER}, {@value #PURCHASE_ORDER}, {@value #STOCK_ADJUSTMENT}
- * and (V24) {@value #MANUAL_JOURNAL}: whether a second person must approve, above which document value, and which roles may
+ * (V24) {@value #MANUAL_JOURNAL} and (V27) {@value #SUPPLIER_PAYMENT}: whether a second person must approve, above which document value, and which roles may
  * approve (ADMIN always may). The self-approval ban is absolute and not part of a policy: {@link Decision#requireApprover}
  * rejects the document's creator, including an ADMIN.
  *
@@ -46,11 +46,17 @@ public class ApprovalPolicyService {
      * administration list of operational documents ({@link #DOCUMENT_TYPES}): the Accounting page shows it.
      */
     public static final String MANUAL_JOURNAL = "MANUAL_JOURNAL";
+    /**
+     * V27: supplier payments (package {@code payables}), evaluated when submitted (amount = payment amount). Approved by
+     * FINANCE (and ADMIN) only; like {@link #MANUAL_JOURNAL} it is kept out of {@link #DOCUMENT_TYPES} (the Payables
+     * page shows it).
+     */
+    public static final String SUPPLIER_PAYMENT = "SUPPLIER_PAYMENT";
     /** The operational document types of the Administration → Approval policies tab. */
     public static final List<String> DOCUMENT_TYPES = List.of(MANUFACTURING_ORDER, PURCHASE_ORDER, STOCK_ADJUSTMENT);
-    /** Every document type with a policy (V24 adds {@link #MANUAL_JOURNAL}). */
+    /** Every document type with a policy (V24 adds {@link #MANUAL_JOURNAL}, V27 {@link #SUPPLIER_PAYMENT}). */
     public static final List<String> ALL_TYPES =
-            List.of(MANUFACTURING_ORDER, PURCHASE_ORDER, STOCK_ADJUSTMENT, MANUAL_JOURNAL);
+            List.of(MANUFACTURING_ORDER, PURCHASE_ORDER, STOCK_ADJUSTMENT, MANUAL_JOURNAL, SUPPLIER_PAYMENT);
     /** Document types whose commands evaluate the policy (all of them since V9; manual journals since V24). */
     public static final List<String> WIRED = ALL_TYPES;
     /** V24: FINANCE approves manual journals only, and manual journals are approved by FINANCE only (ADMIN always). */
@@ -139,7 +145,8 @@ public class ApprovalPolicyService {
                         false,
                         null,
                         null);
-            case MANUAL_JOURNAL -> new Policy(documentType, true, null, FINANCE_ROLES, false, null, null);
+            case MANUAL_JOURNAL, SUPPLIER_PAYMENT ->
+                new Policy(documentType, true, null, FINANCE_ROLES, false, null, null);
             default -> throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown document type");
         };
     }
@@ -240,7 +247,11 @@ public class ApprovalPolicyService {
                 require(
                         FINANCE_ROLES.containsAll(roles),
                         "Manual journals are approved by Finance and administrators only");
-            else require(!roles.contains("FINANCE"), "Finance approves manual journals only");
+            else if (SUPPLIER_PAYMENT.equals(documentType))
+                require(
+                        FINANCE_ROLES.containsAll(roles),
+                        "Supplier payments are approved by Finance and administrators only");
+            else require(!roles.contains("FINANCE"), "Finance approves manual journals and supplier payments only");
             store(a, documentType, c.approvalRequired(), c.amountThreshold(), roles);
             var p = policy(a.tenant(), documentType);
             s.audit(a, "APPROVAL_POLICY_UPDATED", documentType, describe(p));
@@ -276,6 +287,7 @@ public class ApprovalPolicyService {
             case MANUFACTURING_ORDER -> "Manufacturing orders";
             case PURCHASE_ORDER -> "Purchase orders";
             case MANUAL_JOURNAL -> "Manual journals";
+            case SUPPLIER_PAYMENT -> "Supplier payments";
             default -> "Stock adjustments";
         };
         if (!p.approvalRequired()) return label + ": no second approval";
