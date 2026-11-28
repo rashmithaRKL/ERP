@@ -14,7 +14,8 @@ import lk.dexlanka.erp.platform.Actor;
 import org.junit.jupiter.api.Test;
 
 /**
- * V16 role access matrix (V24 adds the FINANCE role and the Accounting page). For each of the nine roles, every page listed in that role's navigation (mirroring {@code
+ * V16 role access matrix (V24 adds the FINANCE role and the Accounting page; V26 the Receivables page for ADMIN,
+ * FINANCE and SALES). For each of the nine roles, every page listed in that role's navigation (mirroring {@code
  * roles} in {@code apps/erp-web/src/app/routes.tsx}; keep both in sync) is opened the way the web app opens it: the read
  * endpoints the page calls on load (and its tabs) must answer for that role, never 403. Endpoints a page only calls for
  * some roles (valuation, skill matrix, schedule run list, administration) are listed with those roles, as the page
@@ -166,6 +167,16 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             Read.all("/api/approval-policies"),
                             Read.all("/api/admin/periods"))),
             new Page(
+                    "/receivables",
+                    Set.of("ADMIN", "FINANCE", "SALES"),
+                    f -> List.of(
+                            Read.all("/api/receivables/invoices?status=all&limit=25"),
+                            Read.all("/api/receivables/uninvoiced"),
+                            Read.all("/api/receivables/credit-notes?kind=all&limit=25"),
+                            Read.all("/api/receivables/receipts?status=all&limit=25"),
+                            Read.all("/api/receivables/customers?limit=100"),
+                            Read.only("/api/accounting/accounts", "ADMIN", "FINANCE"))),
+            new Page(
                     "/settings",
                     null,
                     f -> List.of(
@@ -197,6 +208,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/products",
                             "/reports",
                             "/accounting",
+                            "/receivables",
                             "/settings"),
             "PLANNER",
                     List.of(
@@ -265,6 +277,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/quality",
                             "/traceability",
                             "/machines",
+                            "/receivables",
                             "/settings"),
             "VIEWER",
                     List.of(
@@ -303,6 +316,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/machines",
                             "/reports",
                             "/accounting",
+                            "/receivables",
                             "/settings"));
 
     @Test
