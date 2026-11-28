@@ -66,7 +66,7 @@ ALTER TABLE supplier_invoices
   ADD CONSTRAINT supplier_invoices_due_after_invoice CHECK (due_date >= invoice_date),
   ADD CONSTRAINT supplier_invoices_tax_check
     CHECK (tax_amount >= 0 AND non_recoverable_tax >= 0 AND non_recoverable_tax <= tax_amount),
-  ADD CONSTRAINT supplier_invoices_kind_check CHECK (
+  ADD CONSTRAINT supplier_invoices_kind_shape CHECK (
     (kind = 'PURCHASE_ORDER' AND purchase_order_id IS NOT NULL AND expense_account IS NULL AND status <> 'POSTED')
     OR (kind = 'EXPENSE' AND purchase_order_id IS NULL AND expense_account IS NOT NULL AND status = 'POSTED'
         AND matched_amount = amount)),
