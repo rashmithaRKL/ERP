@@ -26,7 +26,7 @@ npm run dev
 
 The release covers three layers: the platform, the Phase 1 commercial core (V1–V9) and the Phase 2 advanced factory
 operations (V10–V15), made to work together by the V16 integration pass; Phase 4 finance starts with the general
-ledger (V24). Everything below runs against the real
+ledger (V24), taxes (V25) and receivables (V26). Everything below runs against the real
 database with tests; limits are listed in [the feature register](docs/FEATURES.md) and [the roadmap](docs/ROADMAP.md).
 
 ### Platform and administration
@@ -59,6 +59,7 @@ database with tests; limits are listed in [the feature register](docs/FEATURES.m
 
 - **General ledger** (V24, Accounting page for the new `FINANCE` role and administrators): a chart of accounts per company (asset, liability, equity, income and expense accounts with header accounts, normal balances and contra accounts; system accounts for every posting code and the codes reserved for taxes, receivables and payables; older unknown codes flagged for review), enforced by the database for every journal line; posting dates and sources on every entry with the closed-period guard on the posting date; manual journals (`JV-…`) balanced to the cent with independent approval under a `MANUAL_JOURNAL` approval policy; one reversal per posted entry; chart balances as of any date, account ledgers with running balances and a trial balance as of a date or for a period with CSV export; attention items for journals awaiting the viewer's approval.
 - **Taxes** (V25): tax codes with stacked, optionally compound components and effective-dated rate history (a rate used by recorded tax is locked); a Sri Lanka VAT country template (18 % from 1 Jan 2024 and its history, zero-rated and exempt codes; *a starting point to be verified by a qualified accountant; no certification is claimed*) applied idempotently without overwriting edited codes; prices inclusive or exclusive of tax and rounding per line or per document; partner tax registration and exemption certificates, partner and item default codes; exact-decimal `TaxService` calculation with an estimated tax block on sales and purchase orders (nothing is posted yet), and an empty-until-invoicing tax register and VAT return summary with CSV export under **Administration → Taxes**.
+- **Receivables** (V26, Receivables page for finance users and administrators; sales users prepare draft invoices and read): customer invoices (`INV-…`) built from delivered, not yet invoiced delivery lines plus freight or service charge lines, with a live tax preview and tax recorded and posted on the invoice date (dispatch postings stay as they are, so posting adds only the tax, the charges and any price difference; each delivery is invoiced once); credit notes (`CN-…`) as allowances or for customer returns posted after the invoice; cash receipts (`RCT-…`) allocated oldest due first (editable) with advances applied later and reversal of a bounced receipt; customer balances with ageing as of any date and printable/CSV customer statements reconciled to the ledger; attention items for overdue invoices and deliveries ready to invoice; the sales credit check, the order drawer and the customer directory use the customer's open balance.
 
 ## Try the complete workflow
 
@@ -68,7 +69,7 @@ database with tests; limits are listed in [the feature register](docs/FEATURES.m
 4. In the order drawer, reserve materials, issue and release, then start production. Resolve raw-material shortages through **Purchasing → From shortages** (or **Material planning → Create purchase**), approve the order as a different user, **Receive goods**, then pass the lot in **Quality control**; for a semi-finished material use **Create child orders for shortages** in the order drawer (or **Create MO** in Material planning).
 5. Record output on **Shop floor**; partial output retains unfinished WIP cost. Output lots remain quarantined. For a product with an approved routing (**Routings & shifts**), first run its operations on the Shop floor (pick the work center, start, report, finish); output follows the last operation.
 6. Pass each final inspection in **Quality control**.
-7. Dispatch released goods per line from the sales order drawer; record a customer return against a delivery if needed (it waits in **Quality control**). Review **Costs & reports**, **Inventory → Ledger** and **Administration → Audit trail**.
+7. Dispatch released goods per line from the sales order drawer; record a customer return against a delivery if needed (it waits in **Quality control**). As a finance user, invoice the deliveries and record the customer's payment under **Receivables**. Review **Costs & reports**, **Inventory → Ledger** and **Administration → Audit trail**.
 8. Close the fully reconciled manufacturing order.
 
 The Phase 2 walkthroughs (routings and the shop floor, maintenance, quality management, the production schedule,

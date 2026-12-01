@@ -12896,7 +12896,7 @@
     },
     "/tax/register": {
       "get": {
-        "summary": "Tax register (tax_lines), newest posting date first, keyset-paged, with filter totals (V25, ADMIN; empty until invoicing posts tax)",
+        "summary": "Tax register (tax_lines), newest posting date first, keyset-paged, with filter totals (V25, ADMIN; customer invoices and credit notes write it since V26)",
         "parameters": [
           {
             "name": "from",
@@ -13133,6 +13133,939 @@
           },
           "403": {
             "description": "Not an administrator"
+          }
+        }
+      }
+    },
+    "/receivables/invoices": {
+      "get": {
+        "summary": "Customer invoices newest first, keyset-paged, with status counts and open/overdue totals (V26)",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "`all` (default), `draft`, `open`, `overdue`, `paid`, `cancelled`",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "draft",
+                "open",
+                "overdue",
+                "paid",
+                "cancelled"
+              ]
+            }
+          },
+          {
+            "name": "customerId",
+            "in": "query",
+            "required": false,
+            "description": "Customer partner id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Number, customer or customer reference",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "First invoice date (inclusive)",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Last invoice date (inclusive)",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1–200 (default 25)",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Cursor: `next` of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, next, counts}`; rows carry `open_amount` and `days_overdue`"
+          },
+          "403": {
+            "description": "FINANCE/SALES/ADMIN only"
+          },
+          "409": {
+            "description": "Unknown status filter or page size outside 1-200"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a draft invoice from delivered, not yet invoiced delivery lines of one customer plus charge lines (V26, FINANCE/SALES)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/SALES/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Delivery already invoiced, not delivered or of another customer; inactive income account or tax code; due date before the invoice date or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerInvoice"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/receivables/invoices/preview": {
+      "post": {
+        "summary": "Read-only invoice preview: lines, tax per code and component, totals and the price difference; nothing stored (V26, FINANCE/SALES)",
+        "parameters": [
+          {
+            "name": "invoiceId",
+            "in": "query",
+            "required": false,
+            "description": "The draft being edited (its own deliveries count as available)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Preview figures (InvoiceService.describe)"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "FINANCE/SALES/ADMIN only"
+          },
+          "404": {
+            "description": "Customer, delivery or code not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (delivery, account, tax code, rate on the date)"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerInvoice"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/receivables/invoices/{id}": {
+      "get": {
+        "summary": "One invoice: header, lines, recorded tax or a draft's live preview, credit notes, payments, returns awaiting a credit note, the posted entry and activity (V26)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Invoice id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{invoice, lines, taxes, preview?, creditNotes, allocations, returns, journal, activity}`"
+          },
+          "403": {
+            "description": "FINANCE/SALES/ADMIN only"
+          },
+          "404": {
+            "description": "Not found or unowned"
+          }
+        }
+      },
+      "post": {
+        "summary": "Replace a DRAFT invoice (V26, FINANCE/SALES)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Invoice id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/SALES/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Not a draft; delivery, account or tax-code rule or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerInvoice"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/receivables/invoices/{id}/post": {
+      "post": {
+        "summary": "DRAFT -> POSTED: records the tax and posts receivables, output tax, charges and the price difference on the invoice date (V26, FINANCE)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Invoice id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Not a draft, future date or closed period, a delivery invoiced elsewhere, zero total or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/receivables/invoices/{id}/cancel": {
+      "post": {
+        "summary": "DRAFT -> CANCELLED with a reason; its deliveries become available again (V26, FINANCE/SALES)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Invoice id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/SALES/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Not a draft (posted invoices take a credit note) or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JournalReason"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/receivables/uninvoiced": {
+      "get": {
+        "summary": "Delivered quantities on no draft or posted invoice: a summary per customer and, for one customer, the delivery lines an invoice can pick (V26)",
+        "parameters": [
+          {
+            "name": "customerId",
+            "in": "query",
+            "required": false,
+            "description": "Customer partner id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "invoiceId",
+            "in": "query",
+            "required": false,
+            "description": "Draft being edited",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Delivery reference, order number, SKU or product",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{customers, items}`"
+          },
+          "403": {
+            "description": "FINANCE/SALES/ADMIN only"
+          }
+        }
+      }
+    },
+    "/receivables/credit-notes": {
+      "get": {
+        "summary": "Credit notes newest first, keyset-paged, with kind counts (V26)",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "description": "`all` (default), `allowance`, `return`",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "allowance",
+                "return"
+              ]
+            }
+          },
+          {
+            "name": "customerId",
+            "in": "query",
+            "required": false,
+            "description": "Customer partner id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Number, invoice number or customer",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1–200 (default 25)",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Cursor: `next` of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, next, counts}`"
+          },
+          "403": {
+            "description": "FINANCE/SALES/ADMIN only"
+          },
+          "409": {
+            "description": "Unknown kind filter or page size outside 1-200"
+          }
+        }
+      },
+      "post": {
+        "summary": "Issue and post a credit note against a posted invoice: an allowance per line or the credit of a customer return (V26, FINANCE)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Invoice not open, more than left on a line or the open amount, return not of the invoice or already credited, date or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerCreditNote"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/receivables/credit-notes/{id}": {
+      "get": {
+        "summary": "One credit note: invoice, return, lines with tax, recorded tax and the posted entry (V26)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Credit note id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{creditNote, lines, taxes, journal}`"
+          },
+          "403": {
+            "description": "FINANCE/SALES/ADMIN only"
+          },
+          "404": {
+            "description": "Not found or unowned"
+          }
+        }
+      }
+    },
+    "/receivables/receipts": {
+      "get": {
+        "summary": "Customer receipts newest first, keyset-paged, with status counts and the unapplied total (V26)",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "`all` (default), `unallocated`, `posted`, `reversed`",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "unallocated",
+                "posted",
+                "reversed"
+              ]
+            }
+          },
+          {
+            "name": "customerId",
+            "in": "query",
+            "required": false,
+            "description": "Customer partner id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Number, reference or customer",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1–200 (default 25)",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Cursor: `next` of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, next, counts}`"
+          },
+          "403": {
+            "description": "FINANCE/SALES/ADMIN only"
+          },
+          "409": {
+            "description": "Unknown status filter or page size outside 1-200"
+          }
+        }
+      },
+      "post": {
+        "summary": "Record and post a customer receipt, allocated to open invoices (oldest due first by default); the rest is held as an advance (V26, FINANCE)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Settlement account, allocation (another customer, not open, more than open or received, dated after the receipt), date or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerReceipt"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/receivables/receipts/{id}": {
+      "get": {
+        "summary": "One receipt: allocations (with the receipt, advances applied later, reversals), posted entries and activity (V26)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Receipt id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{receipt, allocations, journal, activity}`"
+          },
+          "403": {
+            "description": "FINANCE/SALES/ADMIN only"
+          },
+          "404": {
+            "description": "Not found or unowned"
+          }
+        }
+      }
+    },
+    "/receivables/receipts/{id}/allocate": {
+      "post": {
+        "summary": "Apply a receipt's unallocated advance to open invoices on a date (V26, FINANCE)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Receipt id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Reversed receipt, nothing left, allocation rule, date or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiptApply"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/receivables/receipts/{id}/reverse": {
+      "post": {
+        "summary": "POSTED -> REVERSED (a bounced cheque): reopens every invoice the receipt paid (V26, FINANCE)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Receipt id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Already reversed, date before the receipt or its allocations, closed period or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiptReverse"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/receivables/customers": {
+      "get": {
+        "summary": "Customer balances and ageing as of a date (not due, 1-30, 31-60, 61-90, over 90 days; unapplied advances; delivered-not-invoiced) with totals (V26)",
+        "parameters": [
+          {
+            "name": "asOf",
+            "in": "query",
+            "required": false,
+            "description": "Ageing date (default today)",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Customer name",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "all",
+            "in": "query",
+            "required": false,
+            "description": "Include customers with nothing open",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1–200 (default 100)",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Cursor: `next` of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{asOf, items, next, totals}`"
+          },
+          "403": {
+            "description": "FINANCE/SALES/ADMIN only"
+          }
+        }
+      }
+    },
+    "/receivables/customers/{id}/open-items": {
+      "get": {
+        "summary": "A customer's open invoices (oldest due first) and receipts with an advance left (V26)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Customer partner id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{customer, invoices, receipts}`"
+          },
+          "403": {
+            "description": "FINANCE/SALES/ADMIN only"
+          },
+          "404": {
+            "description": "Not a customer of the workspace"
+          }
+        }
+      }
+    },
+    "/receivables/customers/{id}/statement": {
+      "get": {
+        "summary": "Customer statement: opening balance, documents with running balance, closing balance, ageing at the end date and ledger reconciliation (V26)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Customer partner id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "First date (default 90 days before `to`)",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Last date (default today)",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{customer, from, to, opening, lines, debits, credits, closing, ageing, reconciliation}`"
+          },
+          "403": {
+            "description": "FINANCE/SALES/ADMIN only"
+          },
+          "404": {
+            "description": "Not a customer of the workspace"
+          },
+          "409": {
+            "description": "Period ends before it starts or is longer than five years"
+          }
+        }
+      }
+    },
+    "/receivables/customers/{id}/statement/export": {
+      "get": {
+        "summary": "Customer statement as CSV (V26)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Customer partner id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "First date",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Last date",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV (UTF-8 with BOM)",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FINANCE/SALES/ADMIN only"
           }
         }
       }
@@ -17804,6 +18737,277 @@
                 }
               }
             }
+          }
+        }
+      },
+      "CustomerInvoiceLine": {
+        "type": "object",
+        "description": "A delivery line (deliveryId) or a charge line (description + unitPrice)",
+        "properties": {
+          "deliveryId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^\\d{1,12}(\\.\\d{1,6})?$",
+            "nullable": true,
+            "description": "Charge lines only (default 1)"
+          },
+          "unit": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 20,
+            "description": "Charge lines only (default ea)"
+          },
+          "unitPrice": {
+            "type": "string",
+            "pattern": "^\\d{1,12}(\\.\\d{1,6})?$",
+            "nullable": true,
+            "description": "Default: the sales order line's price"
+          },
+          "discountPct": {
+            "type": "string",
+            "nullable": true,
+            "description": "0–100"
+          },
+          "taxCodeId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "incomeAccount": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[A-Z0-9][A-Z0-9_.-]{0,39}$",
+            "description": "Charge lines: an active INCOME account (default SALES_REVENUE)"
+          }
+        }
+      },
+      "CustomerInvoice": {
+        "type": "object",
+        "required": [
+          "customerId",
+          "invoiceDate",
+          "lines"
+        ],
+        "properties": {
+          "customerId": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "invoiceDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Default: invoice date + the customer's payment days"
+          },
+          "customerReference": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          },
+          "lines": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "items": {
+              "$ref": "#/components/schemas/CustomerInvoiceLine"
+            }
+          }
+        }
+      },
+      "CustomerCreditNote": {
+        "type": "object",
+        "required": [
+          "invoiceId",
+          "kind",
+          "creditDate",
+          "reason"
+        ],
+        "properties": {
+          "invoiceId": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "ALLOWANCE",
+              "RETURN"
+            ]
+          },
+          "returnId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "RETURN only"
+          },
+          "creditDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 400
+          },
+          "lines": {
+            "type": "array",
+            "nullable": true,
+            "maxItems": 200,
+            "description": "ALLOWANCE only",
+            "items": {
+              "type": "object",
+              "required": [
+                "invoiceLineId",
+                "netAmount"
+              ],
+              "properties": {
+                "invoiceLineId": {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                "netAmount": {
+                  "type": "string",
+                  "pattern": "^\\d{1,12}(\\.\\d{1,2})?$"
+                },
+                "description": {
+                  "type": "string",
+                  "nullable": true,
+                  "maxLength": 200
+                }
+              }
+            }
+          }
+        }
+      },
+      "ReceiptAllocation": {
+        "type": "object",
+        "required": [
+          "invoiceId",
+          "amount"
+        ],
+        "properties": {
+          "invoiceId": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^\\d{1,12}(\\.\\d{1,2})?$"
+          }
+        }
+      },
+      "CustomerReceipt": {
+        "type": "object",
+        "required": [
+          "customerId",
+          "receiptDate",
+          "amount",
+          "method"
+        ],
+        "properties": {
+          "customerId": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "receiptDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^\\d{1,12}(\\.\\d{1,2})?$"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "BANK_TRANSFER",
+              "CHEQUE",
+              "CASH",
+              "CARD",
+              "OTHER"
+            ]
+          },
+          "settlementAccount": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[A-Z0-9][A-Z0-9_.-]{0,39}$",
+            "description": "An active postable ASSET account (default BANK)"
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 400
+          },
+          "allocations": {
+            "type": "array",
+            "nullable": true,
+            "maxItems": 200,
+            "description": "null = oldest due first; [] = all held as an advance",
+            "items": {
+              "$ref": "#/components/schemas/ReceiptAllocation"
+            }
+          }
+        }
+      },
+      "ReceiptApply": {
+        "type": "object",
+        "required": [
+          "date"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "allocations": {
+            "type": "array",
+            "nullable": true,
+            "maxItems": 200,
+            "description": "null = oldest due first",
+            "items": {
+              "$ref": "#/components/schemas/ReceiptAllocation"
+            }
+          }
+        }
+      },
+      "ReceiptReverse": {
+        "type": "object",
+        "required": [
+          "date",
+          "reason"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 400
           }
         }
       }
