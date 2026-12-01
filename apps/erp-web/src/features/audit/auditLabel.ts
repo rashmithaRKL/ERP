@@ -203,6 +203,13 @@ const LABELS: Record<string, string> = {
   SUPPLIER_PAYMENT_REVERSED: 'Supplier payment reversed',
   SUPPLIER_ADVANCE_APPLIED: 'Supplier advance applied',
   PAYMENT_RUN_CREATED: 'Payment run created',
+  // Financial statements and period close (V28).
+  FINANCIAL_STATEMENT_EXPORTED: 'Financial statement exported',
+  PERIOD_CLOSE_TASK_ADDED: 'Close task added',
+  PERIOD_CLOSE_TASK_UPDATED: 'Close task updated',
+  PERIOD_CLOSE_TASK_SIGNED_OFF: 'Close task signed off',
+  PERIOD_CLOSE_TASK_WITHDRAWN: 'Close task sign-off withdrawn',
+  PERIOD_CLOSED_FROM_CHECKLIST: 'Accounting period closed from the checklist',
   // Maintenance and downtime (V11).
   DOWNTIME_REPORTED: 'Downtime reported',
   DOWNTIME_CLOSED: 'Downtime closed',
