@@ -148,10 +148,20 @@ Each feature owns one Flyway version and one `/api/state` order range, so parall
 | `V27` | Phase 4 payables: supplier invoices in purchase units with tax, supplier payments and payment runs, allocation, supplier statements and ageing (builds on V24–V25) — **delivered** (`V27__payables.sql`, package `payables`, demo seed `ORDER + 270`) | 3700–3799 |
 | `V28` | Financial statements and period-close checklist (implemented) | 3800–3899 |
 | `V29` | Finance integration: tax account constraints and posting dates | 3900–3999 |
+| `V30` | Phase 5 tenant-scoped operations analytics | 4000–4099 |
+| `V31` | Phase 5 demand forecasting and validation | 4100–4199 |
+| `V32` | Phase 5 internationalization foundation (frontend; slot reserved, no schema change planned) | 4200–4299 |
+| `V33` | Phase 5 approved telemetry and integration adapters (reserved) | 4300–4399 |
+| `V34` | Phase 5 integration (reserved) | 4400–4499 |
 
 Branches are merged to `main` in ascending migration order (Flyway runs with `outOfOrder=false`), two features at a
 time. Phase 4 (V24–V29) is built on the `phase4` branch in parallel with Phase 3 and merges into `main` only after V23. A feature that needs a second migration uses a sub-version of its own number (e.g. `V3_1__…`) so it still sorts
 inside its slot.
+
+Phase 5 work starts on `phase5` from the verified Phase 4 finance core. Each feature uses its corresponding demo-seed
+offset (`DemoSeed.ORDER + 300`, `+310`, and so on) if it needs one. A read-only or frontend-only feature can leave its
+migration, state section and demo seed unused. Integrate Phase 5 into `main` after the prerequisite Phase 3 and Phase 4
+branches have landed in migration order.
 
 ### 1. Package and files
 
