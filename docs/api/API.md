@@ -508,7 +508,7 @@ System accounts (the posting codes) and the codes reserved for later Phase 4 fea
 
 ### Taxes (`/tax/*`, V25)
 
-Tax codes, effective-dated rates, country templates, partner/item tax profiles, estimates, the tax register and the VAT return summary. Reads of codes, settings, profiles and estimates are open to every signed-in role (document screens show tax); every command and the register/return are **ADMIN** only (the general-ledger integration opens them to FINANCE). Rates are percentages with up to four decimals; amounts are rounded half-up to the workspace currency's decimals (LKR: 2). Method: [ARCHITECTURE.md, ADR-009](../architecture/ARCHITECTURE.md#adr-009-tax-calculation-rounding-and-effective-dated-rates-v25). Country templates are *a starting point to be verified by a qualified accountant; no certification is claimed*.
+Tax codes, effective-dated rates, country templates, partner/item tax profiles, estimates, the tax register and the VAT return summary. Reads of codes, settings, profiles and estimates are open to every signed-in role (document screens show tax); tax configuration commands and the register/return require **ADMIN or FINANCE** from V29. Rates are percentages with up to four decimals; amounts are rounded half-up to the workspace currency's decimals (LKR: 2). Method: [ARCHITECTURE.md, ADR-009](../architecture/ARCHITECTURE.md#adr-009-tax-calculation-rounding-and-effective-dated-rates-v25). Country templates are *a starting point to be verified by a qualified accountant; no certification is claimed*.
 
 | Method | Path | Purpose / allowed roles (ADMIN also allowed) |
 |---|---|---|
@@ -529,10 +529,10 @@ Tax codes, effective-dated rates, country templates, partner/item tax profiles, 
 | GET | `/tax/estimates/sales-orders/{id}?date=` | Read-only estimate of a sales order's lines (OUTPUT) at the rates effective on `date` (default today, Asia/Colombo): `{order_id, number, order_total, date, configured, available, message?, estimate}` where `estimate` is a calculation result (below). `configured` false without any tax code; `available` false with the reason in `message` when the codes cannot calculate (for example no rate effective on the date). Nothing is stored; the order's totals are unchanged; every role |
 | GET | `/tax/estimates/purchase-orders/{id}?date=` | The same for a purchase order (INPUT); a supplier not recorded as tax-registered adds a warning |
 | POST | `/tax/calculate` | Read-only preview, nothing stored: `{direction: OUTPUT\|INPUT, date, partnerId?, pricesIncludeTax? (null = setting), lines:[{lineNo, itemId?, quantity, unitPrice, discountPct?, taxCodeId?}]}` → the calculation result; every role |
-| GET | `/tax/register?from=&to=&direction=&code=&q=&limit=&before=` | The tax register (`tax_lines`), newest posting date first, keyset-paged (`limit` 1–200, default 50): `{items, next, summary:{lines, base, output_tax, input_tax}}`; rows add `code, code_name, component, partner, partner_tax_id`; `q` matches document number, partner and document type. Customer invoices and credit notes (V26) write it; supplier invoices follow with V27; ADMIN |
-| GET | `/tax/register/export?…` | The same filter as CSV (≤ 50,000 rows); ADMIN |
-| GET | `/tax/return?from=&to=` | VAT return summary by posting date: `{from, to, currency, empty, codes:[{id, code, name, kind, output_base, output_tax, input_base, input_tax, documents}], components:[{code, component, rate, direction, base, tax}], totals:{output_standard_base, output_zero_rated_base, output_exempt_base, output_tax, input_standard_base, input_zero_rated_base, input_exempt_base, input_tax, net_payable}}` (a line's base counted once, from its first component); ADMIN |
-| GET | `/tax/return/export?from=&to=` | The summary as CSV; ADMIN |
+| GET | `/tax/register?from=&to=&direction=&code=&q=&limit=&before=` | The tax register (`tax_lines`), newest posting date first, keyset-paged (`limit` 1–200, default 50): `{items, next, summary:{lines, base, output_tax, input_tax}}`; rows add `code, code_name, component, partner, partner_tax_id`; `q` matches document number, partner and document type. Customer invoices and credit notes (V26) write it; supplier invoices follow with V27; ADMIN or FINANCE |
+| GET | `/tax/register/export?…` | The same filter as CSV (≤ 50,000 rows); ADMIN or FINANCE |
+| GET | `/tax/return?from=&to=` | VAT return summary by posting date: `{from, to, currency, empty, codes:[{id, code, name, kind, output_base, output_tax, input_base, input_tax, documents}], components:[{code, component, rate, direction, base, tax}], totals:{output_standard_base, output_zero_rated_base, output_exempt_base, output_tax, input_standard_base, input_zero_rated_base, input_exempt_base, input_tax, net_payable}}` (a line's base counted once, from its first component); ADMIN or FINANCE |
+| GET | `/tax/return/export?from=&to=` | The summary as CSV; ADMIN or FINANCE |
 
 Calculation result (`TaxService.Result`, also the `estimate`): `{currency, scale, date, direction, partnerId, pricesIncludeTax, rounding, net, tax, gross, warnings, lines:[{lineNo, itemId, amount, taxCodeId, code, codeName, kind, source (LINE/EXEMPTION/ITEM/PARTNER/TENANT/NONE), accountCode, base, tax, gross, components:[{componentId, seq, name, compound, rateVersionId, rate, effectiveFrom, base, tax}]}], codes:[{taxCodeId, code, name, kind, accountCode, base, tax, components:[{componentId, seq, name, compound, rateVersionId, rate, base, tax}]}]}`. Code resolution per line: explicit `taxCodeId` (must be active and apply to the direction, else 409) → the partner's exemption valid on the document date (→ the exemption code) → the item's default → the partner's default → the workspace default; inactive or other-direction defaults are skipped; no code = untaxed with a warning.
 
@@ -544,6 +544,10 @@ Calculation result (`TaxService.Result`, also the `estimate`): `{currency, scale
 ```json
 {"taxRegistered":true,"exemptionReference":"VAT-EXM-0142","exemptionValidUntil":"2027-12-31","salesTaxCodeId":"opaque-code","purchaseTaxCodeId":null}
 ```
+
+V29 requires an active posting account in the tenant chart for each new or changed account mapping and for reactivating
+a tax code. Invalid selections return 409. The database checks new references using tenant/account-code foreign keys.
+See the data model for legacy mapping corrections.
 
 No `/state` keys (range 3500–3599 unused). Nothing in V25 writes `tax_lines`; `tax.TaxService#record` is the writer for V26/V27.
 
@@ -738,3 +742,9 @@ payables and inventory reconciliation, submitted journals and supplier payments,
 include drafts, uninvoiced deliveries, GRNI, unapplied advances and accounts awaiting review. The existing
 `/admin/periods` commands remain available. The `period_close` state section exposes previous-month counts to FINANCE
 and ADMIN when the period has entries.
+
+### Finance integration (V29)
+
+`GET /admin/periods` counts entries and sums their debits by `posting_date` within the period, including backdated entries
+recorded later. The Posted journal view sends `postedFrom` and `postedTo` and displays `posting_date`.
+API clients can filter by creation date with `from` and `to` on `GET /reports/journal`.

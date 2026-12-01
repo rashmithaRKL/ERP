@@ -10,7 +10,14 @@ import { PageFooter, PageState, useCursorPage } from '../lists/cursorPage';
 import type { CursorPage } from '../lists/cursorPage';
 import { ACCOUNTING, accountLabel } from './api';
 import { EntryDialog } from './EntryDialog';
-import { DateField, STATEMENTS, StatementActions, printStatement, useStatementRange } from './StatementTabs';
+import {
+  DateField,
+  STATEMENTS,
+  StatementActions,
+  printStatement,
+  statementDate,
+  useStatementRange,
+} from './StatementTabs';
 
 type CashBook = CursorPage & {
   account: Row;
@@ -50,7 +57,7 @@ export function CashBookTab({ onOpenJournal }: { onOpenJournal: (id: string) => 
     if (!data) return;
     printStatement(
       'Cash book',
-      `${data.company.name} · ${accountLabel(data.account)} · ${date(data.from)} – ${date(data.to)} · Page ${paged.page}`,
+      `${data.company.name} · ${accountLabel(data.account)} · ${statementDate(data.from)} – ${statementDate(data.to)} · Page ${paged.page}`,
       ['Date', 'Document', 'Description', 'Receipt', 'Payment', 'Balance'],
       [
         ['', '', 'Balance brought forward', '', '', money(data.carried)],

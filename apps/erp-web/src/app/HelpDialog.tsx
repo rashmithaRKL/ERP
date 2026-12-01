@@ -91,8 +91,8 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           required to close.
         </p>
         <p>
-          Taxes: administrators keep tax codes with stacked (optionally compound) components and
-          effective-dated rate history under Administration → Taxes, apply a country template (Sri Lanka VAT
+          Taxes: finance users and administrators keep tax codes with stacked (optionally compound) components
+          and effective-dated rate history under Accounting → Taxes, apply a country template (Sri Lanka VAT
           first: a starting point to be verified by a qualified accountant; no certification is claimed),
           record partner tax registration and exemptions and item default codes. Sales and purchase order
           drawers show an estimated tax breakdown; customer invoices and credit notes record and post the

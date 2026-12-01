@@ -82,7 +82,7 @@ class TaxController {
                         lines));
     }
 
-    // ------------------------------------------------------------------ register and return (administrators)
+    // ------------------------------------------------------------------ register and return (ADMIN and FINANCE)
 
     @GetMapping("/register")
     Map<String, Object> register(
@@ -126,7 +126,7 @@ class TaxController {
                 .body(body);
     }
 
-    // ------------------------------------------------------------------ commands (administrators)
+    // ------------------------------------------------------------------ commands (ADMIN and FINANCE)
 
     @PostMapping("/codes")
     Map<String, Object> createCode(

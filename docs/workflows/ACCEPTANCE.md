@@ -327,6 +327,15 @@ advance; and a cheque payment for the EcoPack invoice submitted by Sanduni and a
    the reasons are visible.
 5. Switch to **demo.admin** to manage task templates. Check the tab layout at desktop and 390 px in both themes.
 
+## Finance integration browser acceptance (V29)
+
+1. As **demo.finance**, open **Accounting → Taxes**. Verify **Tax codes**, **Settings and templates**, **Tax register**
+   and **VAT return** load. In a draft code form, enter a missing tax account and confirm the chart-of-accounts error.
+   Use a valid posting account to save. As **demo.admin**, confirm **Administration → Taxes** still opens.
+2. Post a manual journal dated in an earlier open period. In **Costs & reports → Posted journal**, set both date
+   filters to the posting date and check the displayed date. Close the period in the isolated demo, then verify
+   **Accounting → Periods** counts the entry and its debit total in the earlier period.
+
 ## Manual browser acceptance
 
 Check each module loads without runtime errors; create an order, switch demo role for independent approval, reserve/issue/start, record partial/final output, finalize QC and dispatch. Test empty searches, validation failures, date filters, CSV download, keyboard dialog dismissal/focus, narrow layouts and theme controls. See the verification record for actions actually executed.

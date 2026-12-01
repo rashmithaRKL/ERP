@@ -2,6 +2,7 @@ package lk.dexlanka.erp.tax;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.LocalDate;
@@ -92,7 +93,46 @@ class TaxEstimateAndAccessTest extends TaxFixture {
     }
 
     @Test
-    void onlyAdministratorsChangeTaxDataAndTenantsAreIsolated() throws Exception {
+    void financeMaintainsTaxCodesAndReadsTheTaxReports() throws Exception {
+        var finance = createUser(t, "FINANCE");
+        var foreign = createTenant("Other tax chart");
+        update(
+                "INSERT INTO gl_accounts(id,tenant_id,code,name,type) VALUES(?,?,'VAT_OTHER','Foreign VAT','LIABILITY')",
+                id(),
+                foreign.id());
+        command(
+                        finance,
+                        "/api/tax/codes",
+                        new TaxCommands.Code("VAT", "VAT", "BOTH", "EXEMPT", "VAT_OTHER", null, null))
+                .andExpect(status().isConflict())
+                .andExpect(
+                        jsonPath("$.detail")
+                                .value(
+                                        "Output tax account VAT_OTHER must be an active posting account in your chart of accounts"));
+        var created = json(command(
+                        finance,
+                        "/api/tax/codes",
+                        new TaxCommands.Code("VAT", "VAT", "BOTH", "EXEMPT", null, null, null))
+                .andExpect(status().isOk()));
+        String path = "/api/tax/codes/" + created.get("id");
+        command(finance, path, new TaxCommands.CodeUpdate("VAT", "BOTH", "OUTPUT_TAX", "ASSETS", true))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail")
+                        .value("Input tax account ASSETS must be an active posting account in your chart of accounts"));
+        command(finance, path, new TaxCommands.CodeUpdate("Updated VAT", "BOTH", "OUTPUT_TAX", "INPUT_TAX", true))
+                .andExpect(status().isOk());
+        for (String report : List.of(
+                "/api/tax/register",
+                "/api/tax/register/export",
+                "/api/tax/return?from=2026-01-01&to=2026-01-31",
+                "/api/tax/return/export?from=2026-01-01&to=2026-01-31")) {
+            query(finance, report).andExpect(status().isOk());
+            query(viewer, report).andExpect(status().isForbidden());
+        }
+    }
+
+    @Test
+    void taxManagementDeniesOtherRolesAndIsolatesTenants() throws Exception {
         var body = new TaxCommands.Code(
                 "VAT",
                 "VAT",

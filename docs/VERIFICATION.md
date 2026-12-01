@@ -89,3 +89,9 @@ The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker de
 - Spotless, web typecheck and format, 56 Vitest tests and the production build passed. The largest build chunk was 414.51 kB, with no chunk-size warning. The full API suite passed 410 tests with zero failures or skips.
 - The isolated demo applied migrations through V28 with no startup warnings. Via the Vite API proxy, the finance persona received a comparative profit and loss, a balanced balance sheet with current earnings, cash book balances, and a demo checklist with warnings and completed sign-offs. The planner persona received HTTP 403 for the balance sheet.
 - Browser access was unavailable. Visual layout, keyboard interactions, print preview, mobile width and dark mode remain pending, along with the V26/V27 browser walkthroughs.
+
+## V29 finance integration (2026-12-01, macOS)
+
+- Spotless, web typecheck and format, all 56 Vitest tests and the production build passed without chunk-size warnings. The full API suite passed 413 tests with zero failures or skips.
+- The new tests verified FINANCE access and denial for other roles, tenant-scoped tax account validation, V29 upgrade of legacy tax references without changing recorded tax lines, and period activity for a backdated posting. The existing posting-date journal API tests also passed.
+- Interactive finance-core browser acceptance remains pending until browser access is available.

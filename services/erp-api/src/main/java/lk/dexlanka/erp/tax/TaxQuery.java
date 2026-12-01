@@ -19,7 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Tax read model (V25): codes with components and rate history, settings and templates (every role: document screens
- * show tax), the partner/item tax profile, order estimates, and, for administrators, the tax register and VAT return
+ * show tax), the partner/item tax profile, order estimates, and, for ADMIN and FINANCE, the tax register and VAT return
  * summary with CSV exports.
  */
 @Service
@@ -152,7 +152,7 @@ public class TaxQuery {
         return out;
     }
 
-    /** A partner's tax profile and the codes it would resolve to (every role; editing is administrators only). */
+    /** A partner's tax profile and the codes it would resolve to (every role; ADMIN and FINANCE may edit). */
     public Map<String, Object> partner(Actor a, String id) {
         var p = s.one("""
                 SELECT p.id,p.name,p.type,p.tax_id,p.tax_registered,p.tax_exemption_reference,p.tax_exemption_valid_until,

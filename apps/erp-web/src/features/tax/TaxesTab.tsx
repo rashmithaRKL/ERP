@@ -30,7 +30,7 @@ const SECTIONS = [
 ];
 
 /**
- * Administration → Taxes (V25, ADMIN): tax codes with components and rate history, tenant settings and country
+ * Accounting → Taxes (ADMIN and FINANCE), also available in Administration: codes, rate history, settings and country
  * templates, the tax register and the VAT return summary.
  */
 export function TaxesTab() {
@@ -91,7 +91,7 @@ function CodesPanel() {
           name: 'outputAccountCode',
           label: 'Output tax account (sales)',
           defaultValue: 'OUTPUT_TAX',
-          hint: 'An account code of the chart of accounts.',
+          hint: 'Use an active posting account from the chart of accounts.',
         },
         { name: 'inputAccountCode', label: 'Input tax account (purchases)', defaultValue: 'INPUT_TAX' },
       ],

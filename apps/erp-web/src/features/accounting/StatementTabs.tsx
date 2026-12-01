@@ -6,7 +6,7 @@ import { useWorkspace } from '../../app/workspace';
 import { Empty } from '../../components';
 import { request } from '../../lib/api';
 import type { Value } from '../../lib/api';
-import { date, money, today } from '../../lib/format';
+import { money, today } from '../../lib/format';
 import { download } from '../admin/api';
 import { QueryState } from '../inventory/shared';
 import { escapeHtml, printHtml } from '../receivables/statement';
@@ -60,6 +60,17 @@ const summaries = {
   ],
 };
 type View = keyof typeof views;
+
+const statementDateFormat = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
+export function statementDate(value?: string) {
+  return value ? statementDateFormat.format(new Date(value)) : '—';
+}
 
 export function DateField({
   label,
@@ -186,11 +197,13 @@ export function StatementTab({ view, onOpenAccount }: { view: View; onOpenAccoun
   });
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const statement = result.data;
-  const primaryLabel = balance ? date(statement?.asOf) : `${date(statement?.from)} – ${date(statement?.to)}`;
+  const primaryLabel = balance
+    ? statementDate(statement?.asOf)
+    : `${statementDate(statement?.from)} – ${statementDate(statement?.to)}`;
   const comparedLabel = statement?.comparison
-    ? `${date(statement.comparison.from)} – ${date(statement.comparison.to)}`
+    ? `${statementDate(statement.comparison.from)} – ${statementDate(statement.comparison.to)}`
     : statement?.compareAsOf
-      ? date(statement.compareAsOf)
+      ? statementDate(statement.compareAsOf)
       : '';
   const compare = !!comparedLabel;
   const headings = ['Account', primaryLabel, ...(compare ? [comparedLabel, 'Difference'] : [])];

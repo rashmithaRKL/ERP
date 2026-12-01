@@ -21,12 +21,12 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * Tax administration commands (V25): tax codes, components and rate versions, tenant settings, country templates and
  * the tax profile of partners and items. Every command follows the write-command pattern (role → tenant lock and
- * idempotency → rules → writes → audit). Administrators only; the general-ledger integration opens them to FINANCE.
+ * idempotency → rules → writes → audit). ADMIN and FINANCE maintain tax configuration.
  */
 @Service
 public class TaxAdminService {
-    /** Roles besides ADMIN that maintain tax data (none yet; FINANCE arrives with the general ledger). */
-    static final String[] MANAGERS = {};
+    /** Roles besides ADMIN that maintain tax data. */
+    static final String[] MANAGERS = {"FINANCE"};
 
     private final Store s;
     private final Map<String, TaxRegime> regimes = new LinkedHashMap<>();
@@ -59,6 +59,10 @@ public class TaxAdminService {
                     s.list("SELECT 1 FROM tax_codes WHERE tenant_id=? AND code=?", a.tenant(), c.code())
                             .isEmpty(),
                     "Tax code " + c.code() + " already exists");
+            String output = account(c.outputAccountCode(), "OUTPUT_TAX");
+            String input = account(c.inputAccountCode(), "INPUT_TAX");
+            validateAccount(a, output, "Output");
+            validateAccount(a, input, "Input");
             String id = Store.id();
             s.db().update(
                             "INSERT INTO tax_codes(id,tenant_id,code,name,applies_to,kind,output_account_code,input_account_code,created_by) VALUES(?,?,?,?,?,?,?,?,?)",
@@ -68,8 +72,8 @@ public class TaxAdminService {
                             c.name().strip(),
                             c.appliesTo(),
                             c.kind(),
-                            account(c.outputAccountCode(), "OUTPUT_TAX"),
-                            account(c.inputAccountCode(), "INPUT_TAX"),
+                            output,
+                            input,
                             a.id());
             for (int i = 0; i < components.size(); i++) {
                 var k = components.get(i);
@@ -107,11 +111,14 @@ public class TaxAdminService {
             var changed = new ArrayList<String>();
             if (!c.name().strip().equals(str(code, "name"))) changed.add("name");
             if (!c.appliesTo().equals(str(code, "applies_to"))) changed.add("applies to " + label(c.appliesTo()));
-            if (!c.outputAccountCode().equals(str(code, "output_account_code")))
-                changed.add("output account " + c.outputAccountCode());
-            if (!c.inputAccountCode().equals(str(code, "input_account_code")))
-                changed.add("input account " + c.inputAccountCode());
             boolean wasActive = Boolean.TRUE.equals(code.get("active"));
+            boolean reactivating = !wasActive && c.active();
+            boolean outputChanged = !c.outputAccountCode().equals(str(code, "output_account_code"));
+            boolean inputChanged = !c.inputAccountCode().equals(str(code, "input_account_code"));
+            if (outputChanged || reactivating) validateAccount(a, c.outputAccountCode(), "Output");
+            if (inputChanged || reactivating) validateAccount(a, c.inputAccountCode(), "Input");
+            if (outputChanged) changed.add("output account " + c.outputAccountCode());
+            if (inputChanged) changed.add("input account " + c.inputAccountCode());
             if (wasActive != c.active()) changed.add(c.active() ? "reactivated" : "deactivated");
             s.db().update(
                             "UPDATE tax_codes SET name=?,applies_to=?,output_account_code=?,input_account_code=?,active=?,edited_at=now(),updated_at=now() WHERE tenant_id=? AND id=?",
@@ -588,6 +595,16 @@ public class TaxAdminService {
         } catch (RuntimeException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use a valid date (yyyy-MM-dd)");
         }
+    }
+
+    private void validateAccount(Actor a, String code, String direction) {
+        require(
+                !s.list(
+                                "SELECT 1 FROM gl_accounts WHERE tenant_id=? AND code=? AND active AND postable",
+                                a.tenant(),
+                                code)
+                        .isEmpty(),
+                direction + " tax account " + code + " must be an active posting account in your chart of accounts");
     }
 
     private static String account(String value, String fallback) {

@@ -20,10 +20,12 @@ import { TrialBalanceTab } from '../features/accounting/TrialBalanceTab';
 import { fmt, num } from '../lib/format';
 import { Tabs } from '../motion/motion';
 
-// The accounting periods section is the Administration tab's component, loaded on demand.
+// Reuse the Administration tabs, loaded on demand.
 const PeriodsTab = lazy(() =>
   import('../features/admin/PeriodsTab').then((m) => ({ default: m.PeriodsTab })),
 );
+
+const TaxesTab = lazy(() => import('../features/tax/TaxesTab').then((m) => ({ default: m.TaxesTab })));
 
 const TABS = [
   { value: 'chart', label: 'Chart of accounts' },
@@ -34,6 +36,7 @@ const TABS = [
   { value: 'balance-sheet', label: 'Balance sheet' },
   { value: 'cash-book', label: 'Cash book' },
   { value: 'period-close', label: 'Period close' },
+  { value: 'taxes', label: 'Taxes' },
 ];
 
 /**
@@ -86,7 +89,9 @@ export default function AccountingPage() {
           <strong className={review ? 'acc-attention' : undefined}>{fmt(review)}</strong>
         </div>
       </div>
-      <Panel className={`inventory-panel acc-panel ${tab === 'periods' ? 'admin-tabbar' : ''}`}>
+      <Panel
+        className={`inventory-panel acc-panel ${tab === 'periods' || tab === 'taxes' ? 'admin-tabbar' : ''}`}
+      >
         <Tabs
           label="Accounting views"
           items={TABS.map((t) => ({
@@ -110,7 +115,7 @@ export default function AccountingPage() {
         {tab === 'cash-book' && <CashBookTab onOpenJournal={(id) => update({ journal: id })} />}
         {tab === 'period-close' && <PeriodCloseTab />}
       </Panel>
-      {tab === 'periods' && (
+      {(tab === 'periods' || tab === 'taxes') && (
         <Suspense
           fallback={
             <div className="panel inv-state" role="status">
@@ -119,7 +124,7 @@ export default function AccountingPage() {
             </div>
           }
         >
-          <PeriodsTab />
+          {tab === 'periods' ? <PeriodsTab /> : <TaxesTab />}
         </Suspense>
       )}
       <AnimatePresence>

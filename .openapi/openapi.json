@@ -5490,7 +5490,7 @@
         "summary": "Accounting periods with posting status (ADMIN/FINANCE)",
         "responses": {
           "200": {
-            "description": "`{items, today, latestClosed, postingBlocked}`"
+            "description": "`{items, today, latestClosed, postingBlocked}`. Journal activity is grouped by posting date."
           },
           "403": {
             "description": "ADMIN/FINANCE only"
@@ -12303,13 +12303,13 @@
             "description": "Invalid input"
           },
           "403": {
-            "description": "Role/CSRF denied (ADMIN only)"
+            "description": "Role/CSRF denied (ADMIN or FINANCE)"
           },
           "404": {
             "description": "Record not found or unowned"
           },
           "409": {
-            "description": "Business rule or idempotency conflict"
+            "description": "Invalid tax account selection, business rule or idempotency conflict"
           }
         },
         "requestBody": {
@@ -12351,13 +12351,13 @@
             "description": "Invalid input"
           },
           "403": {
-            "description": "Role/CSRF denied (ADMIN only)"
+            "description": "Role/CSRF denied (ADMIN or FINANCE)"
           },
           "404": {
             "description": "Record not found or unowned"
           },
           "409": {
-            "description": "Business rule or idempotency conflict"
+            "description": "Invalid tax account selection, business rule or idempotency conflict"
           }
         },
         "requestBody": {
@@ -12399,7 +12399,7 @@
             "description": "Invalid input"
           },
           "403": {
-            "description": "Role/CSRF denied (ADMIN only)"
+            "description": "Role/CSRF denied (ADMIN or FINANCE)"
           },
           "404": {
             "description": "Record not found or unowned"
@@ -12447,7 +12447,7 @@
             "description": "Invalid input"
           },
           "403": {
-            "description": "Role/CSRF denied (ADMIN only)"
+            "description": "Role/CSRF denied (ADMIN or FINANCE)"
           },
           "404": {
             "description": "Record not found or unowned"
@@ -12495,7 +12495,7 @@
             "description": "Invalid input"
           },
           "403": {
-            "description": "Role/CSRF denied (ADMIN only)"
+            "description": "Role/CSRF denied (ADMIN or FINANCE)"
           },
           "404": {
             "description": "Record not found or unowned"
@@ -12543,7 +12543,7 @@
             "description": "Invalid input"
           },
           "403": {
-            "description": "Role/CSRF denied (ADMIN only)"
+            "description": "Role/CSRF denied (ADMIN or FINANCE)"
           },
           "404": {
             "description": "Record not found or unowned"
@@ -12585,7 +12585,7 @@
             "description": "Invalid input"
           },
           "403": {
-            "description": "Role/CSRF denied (ADMIN only)"
+            "description": "Role/CSRF denied (ADMIN or FINANCE)"
           },
           "404": {
             "description": "Record not found or unowned"
@@ -12633,7 +12633,7 @@
             "description": "Invalid input"
           },
           "403": {
-            "description": "Role/CSRF denied (ADMIN only)"
+            "description": "Role/CSRF denied (ADMIN or FINANCE)"
           },
           "404": {
             "description": "Record not found or unowned"
@@ -12695,7 +12695,7 @@
             "description": "Invalid input"
           },
           "403": {
-            "description": "Role/CSRF denied (ADMIN only)"
+            "description": "Role/CSRF denied (ADMIN or FINANCE)"
           },
           "404": {
             "description": "Record not found or unowned"
@@ -12767,7 +12767,7 @@
             "description": "Invalid input"
           },
           "403": {
-            "description": "Role/CSRF denied (ADMIN only)"
+            "description": "Role/CSRF denied (ADMIN or FINANCE)"
           },
           "404": {
             "description": "Record not found or unowned"
@@ -12976,7 +12976,7 @@
             "description": "Malformed date"
           },
           "403": {
-            "description": "Not an administrator"
+            "description": "ADMIN or FINANCE required"
           }
         }
       }
@@ -13049,7 +13049,7 @@
             }
           },
           "403": {
-            "description": "Not an administrator"
+            "description": "ADMIN or FINANCE required"
           }
         }
       }
@@ -13087,7 +13087,7 @@
             "description": "Malformed date"
           },
           "403": {
-            "description": "Not an administrator"
+            "description": "ADMIN or FINANCE required"
           },
           "409": {
             "description": "Period ends before it starts"
@@ -13132,7 +13132,7 @@
             }
           },
           "403": {
-            "description": "Not an administrator"
+            "description": "ADMIN or FINANCE required"
           }
         }
       }
