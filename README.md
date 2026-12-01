@@ -26,7 +26,7 @@ npm run dev
 
 The release covers three layers: the platform, the Phase 1 commercial core (V1–V9) and the Phase 2 advanced factory
 operations (V10–V15), made to work together by the V16 integration pass; Phase 4 finance starts with the general
-ledger (V24). Everything below runs against the real
+ledger (V24), taxes (V25) and payables (V27). Everything below runs against the real
 database with tests; limits are listed in [the feature register](docs/FEATURES.md) and [the roadmap](docs/ROADMAP.md).
 
 ### Platform and administration
@@ -59,6 +59,7 @@ database with tests; limits are listed in [the feature register](docs/FEATURES.m
 
 - **General ledger** (V24, Accounting page for the new `FINANCE` role and administrators): a chart of accounts per company (asset, liability, equity, income and expense accounts with header accounts, normal balances and contra accounts; system accounts for every posting code and the codes reserved for taxes, receivables and payables; older unknown codes flagged for review), enforced by the database for every journal line; posting dates and sources on every entry with the closed-period guard on the posting date; manual journals (`JV-…`) balanced to the cent with independent approval under a `MANUAL_JOURNAL` approval policy; one reversal per posted entry; chart balances as of any date, account ledgers with running balances and a trial balance as of a date or for a period with CSV export; attention items for journals awaiting the viewer's approval.
 - **Taxes** (V25): tax codes with stacked, optionally compound components and effective-dated rate history (a rate used by recorded tax is locked); a Sri Lanka VAT country template (18 % from 1 Jan 2024 and its history, zero-rated and exempt codes; *a starting point to be verified by a qualified accountant; no certification is claimed*) applied idempotently without overwriting edited codes; prices inclusive or exclusive of tax and rounding per line or per document; partner tax registration and exemption certificates, partner and item default codes; exact-decimal `TaxService` calculation with an estimated tax block on sales and purchase orders (nothing is posted yet), and an empty-until-invoicing tax register and VAT return summary with CSV export under **Administration → Taxes**.
+- **Payables** (V27, Payables page; FINANCE and administrators post, planners and warehouse users read): supplier invoices matched to released receipts in the purchase unit or the base unit, or recorded without a purchase order for services and utilities, each with input tax (recorded and posted to INPUT_TAX for a tax-registered supplier, added to cost otherwise) and a due date from the supplier's payment days; price-allowance and return debit notes; supplier payments (`PAY-…`) allocated to open invoices oldest due first or by hand, partly if needed, with the rest held as a supplier advance and applied later, posted on the payment date after independent approval under a `SUPPLIER_PAYMENT` policy, and reversible for a returned cheque; payment runs creating one draft payment per supplier for everything due by a date; supplier balances and ageing as of a date, open items and statements with running balances and CSV export; attention items for payments awaiting the viewer's approval and overdue invoices.
 
 ## Try the complete workflow
 

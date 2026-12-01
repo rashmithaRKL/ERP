@@ -3922,7 +3922,7 @@
     },
     "/purchases/orders/{id}/invoices": {
       "post": {
-        "summary": "Supplier invoice matched to released receipts: Dr GRNI / Cr ACCOUNTS_PAYABLE at receipt cost plus PURCHASE_PRICE_VARIANCE for the billed difference (ADMIN)",
+        "summary": "Supplier invoice matched to released receipts in the base or purchase unit with input tax and a due date: Dr GRNI / Cr ACCOUNTS_PAYABLE at receipt cost plus PURCHASE_PRICE_VARIANCE for the billed difference, input tax posted per V27 (FINANCE/ADMIN)",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -13136,6 +13136,1178 @@
           }
         }
       }
+    },
+    "/payables/invoices": {
+      "get": {
+        "summary": "Supplier invoices, newest first, keyset-paged (V27)",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "all, open, due, overdue or paid"
+          },
+          {
+            "name": "supplierId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "One supplier"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Number, supplier number, supplier or order"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Page size 1–200 (default 25)"
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Cursor: the `next` of the previous page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, next, counts:{open, due, overdue, open_amount, overdue_amount}}`"
+          },
+          "403": {
+            "description": "Not a payables reader (FINANCE/ADMIN/PLANNER/WAREHOUSE)"
+          },
+          "400": {
+            "description": "Malformed filter or date"
+          }
+        }
+      },
+      "post": {
+        "summary": "Supplier invoice without a purchase order to expense accounts, with input tax (V27); audited SUPPLIER_INVOICE_POSTED",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only; approval per the SUPPLIER_PAYMENT policy), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (open amount, allocation, independence, period, status) or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayableExpenseInvoice"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payables/invoices/{id}": {
+      "get": {
+        "summary": "Supplier invoice with lines, tax lines, debit notes, settlements, planned payments, postings and activity (V27)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Supplier invoice id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{invoice, lines, taxLines, debitNotes, settlements, pendingPayments, entries, activity}`"
+          },
+          "403": {
+            "description": "Not a payables reader (FINANCE/ADMIN/PLANNER/WAREHOUSE)"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      }
+    },
+    "/payables/invoices/{id}/debit-notes": {
+      "post": {
+        "summary": "Price-allowance debit note against a posted invoice, never above its open amount (V27); audited SUPPLIER_DEBIT_NOTE_POSTED",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Supplier invoice id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only; approval per the SUPPLIER_PAYMENT policy), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (open amount, allocation, independence, period, status) or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierDebitNote"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payables/open-invoices": {
+      "get": {
+        "summary": "Open invoices of a supplier, oldest due first, with pending and available amounts (V27)",
+        "parameters": [
+          {
+            "name": "supplierId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Supplier"
+          },
+          {
+            "name": "paymentId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Payment whose own plan is not counted as pending"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items}`"
+          },
+          "403": {
+            "description": "Not a payables reader (FINANCE/ADMIN/PLANNER/WAREHOUSE)"
+          },
+          "400": {
+            "description": "Malformed filter or date"
+          }
+        }
+      }
+    },
+    "/payables/debit-notes": {
+      "get": {
+        "summary": "Supplier debit notes, newest first, keyset-paged (V27)",
+        "parameters": [
+          {
+            "name": "supplierId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "One supplier"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Number, supplier, invoice or reason"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Page size 1–200 (default 25)"
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Cursor: the `next` of the previous page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, next}`; rows carry `open_amount`"
+          },
+          "403": {
+            "description": "Not a payables reader (FINANCE/ADMIN/PLANNER/WAREHOUSE)"
+          },
+          "400": {
+            "description": "Malformed filter or date"
+          }
+        }
+      }
+    },
+    "/payables/debit-notes/{id}/apply": {
+      "post": {
+        "summary": "Apply the open rest of a debit note to open invoices of the same supplier (V27); audited SUPPLIER_DEBIT_NOTE_APPLIED",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Debit note id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only; approval per the SUPPLIER_PAYMENT policy), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (open amount, allocation, independence, period, status) or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayableApply"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payables/payments": {
+      "get": {
+        "summary": "Supplier payments, newest first, keyset-paged (V27)",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "all, DRAFT, SUBMITTED, POSTED, REVERSED, CANCELLED or mine"
+          },
+          {
+            "name": "supplierId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "One supplier"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Number, reference, supplier or run"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Page size 1–200 (default 25)"
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Cursor: the `next` of the previous page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, next, counts:{draft, submitted, mine}}`"
+          },
+          "403": {
+            "description": "Not a payables reader (FINANCE/ADMIN/PLANNER/WAREHOUSE)"
+          },
+          "400": {
+            "description": "Malformed filter or date"
+          }
+        }
+      },
+      "post": {
+        "summary": "Draft supplier payment with its allocation (V27); audited SUPPLIER_PAYMENT_CREATED",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only; approval per the SUPPLIER_PAYMENT policy), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (open amount, allocation, independence, period, status) or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierPayment"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payables/payments/{id}": {
+      "get": {
+        "summary": "Supplier payment with planned lines, allocations, postings, activity and the viewer approval right (V27)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Payment id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{payment, lines, allocations, entries, activity, mayApprove, approverRoles}`"
+          },
+          "403": {
+            "description": "Not a payables reader (FINANCE/ADMIN/PLANNER/WAREHOUSE)"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      },
+      "post": {
+        "summary": "Replace a DRAFT payment (V27); audited SUPPLIER_PAYMENT_UPDATED",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Payment id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only; approval per the SUPPLIER_PAYMENT policy), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (open amount, allocation, independence, period, status) or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierPayment"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payables/payments/{id}/submit": {
+      "post": {
+        "summary": "DRAFT -> SUBMITTED, or POSTED when the SUPPLIER_PAYMENT policy needs no approval (V27)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Payment id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only; approval per the SUPPLIER_PAYMENT policy), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (open amount, allocation, independence, period, status) or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/payables/payments/{id}/approve": {
+      "post": {
+        "summary": "SUBMITTED -> POSTED by an independent approver: Dr ACCOUNTS_PAYABLE + Dr SUPPLIER_ADVANCES / Cr settlement account (V27)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Payment id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only; approval per the SUPPLIER_PAYMENT policy), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (open amount, allocation, independence, period, status) or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/payables/payments/{id}/return": {
+      "post": {
+        "summary": "SUBMITTED -> DRAFT with a reason (V27)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Payment id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only; approval per the SUPPLIER_PAYMENT policy), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (open amount, allocation, independence, period, status) or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayableReason"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payables/payments/{id}/cancel": {
+      "post": {
+        "summary": "DRAFT or SUBMITTED -> CANCELLED with a reason (V27)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Payment id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only; approval per the SUPPLIER_PAYMENT policy), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (open amount, allocation, independence, period, status) or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayableReason"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payables/payments/{id}/reverse": {
+      "post": {
+        "summary": "POSTED -> REVERSED today with a reason; reopens the invoices (V27)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Payment id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only; approval per the SUPPLIER_PAYMENT policy), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (open amount, allocation, independence, period, status) or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayableReason"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payables/payments/{id}/apply": {
+      "post": {
+        "summary": "Apply a posted payment open advance to open invoices: Dr ACCOUNTS_PAYABLE / Cr SUPPLIER_ADVANCES (V27)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Payment id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only; approval per the SUPPLIER_PAYMENT policy), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (open amount, allocation, independence, period, status) or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayableApply"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payables/payment-runs": {
+      "get": {
+        "summary": "Payment runs, newest first, keyset-paged (V27)",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Page size 1–200 (default 25)"
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Cursor: the `next` of the previous page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, next}`; rows carry `posted` and `pending` counts"
+          },
+          "403": {
+            "description": "Not a payables reader (FINANCE/ADMIN/PLANNER/WAREHOUSE)"
+          },
+          "400": {
+            "description": "Malformed filter or date"
+          }
+        }
+      },
+      "post": {
+        "summary": "Payment run: one DRAFT payment per supplier (V27); audited PAYMENT_RUN_CREATED",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only; approval per the SUPPLIER_PAYMENT policy), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (open amount, allocation, independence, period, status) or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentRun"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payables/payment-runs/proposal": {
+      "get": {
+        "summary": "Open invoices due by a date that no draft/submitted payment covers, per supplier (V27)",
+        "parameters": [
+          {
+            "name": "dueBy",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Due on or before"
+          },
+          {
+            "name": "supplierId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "One supplier"
+          },
+          {
+            "name": "minAmount",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Smallest available amount"
+          },
+          {
+            "name": "maxAmount",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Largest available amount"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{dueBy, total, suppliers:[{supplierId, supplier, total, invoices}]}`"
+          },
+          "403": {
+            "description": "Not a payables reader (FINANCE/ADMIN/PLANNER/WAREHOUSE)"
+          },
+          "400": {
+            "description": "Malformed filter or date"
+          }
+        }
+      }
+    },
+    "/payables/payment-runs/{id}": {
+      "get": {
+        "summary": "Payment run with its payments and their invoice lines (V27)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Payment run id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{run, payments, lines}`"
+          },
+          "403": {
+            "description": "Not a payables reader (FINANCE/ADMIN/PLANNER/WAREHOUSE)"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      }
+    },
+    "/payables/payment-runs/{id}/export": {
+      "get": {
+        "summary": "Payment run as CSV, one row per paid invoice (V27)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Payment run id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV attachment",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a payables reader (FINANCE/ADMIN/PLANNER/WAREHOUSE)"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      }
+    },
+    "/payables/ageing": {
+      "get": {
+        "summary": "Supplier balances and ageing as of a date (V27)",
+        "parameters": [
+          {
+            "name": "asOf",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Default today"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{asOf, items, totals}`; buckets current, days_1_30, days_31_60, days_61_90, days_over_90; debit_notes, advances, balance, grni"
+          },
+          "403": {
+            "description": "Not a payables reader (FINANCE/ADMIN/PLANNER/WAREHOUSE)"
+          },
+          "400": {
+            "description": "Malformed filter or date"
+          }
+        }
+      }
+    },
+    "/payables/suppliers/{id}/open-items": {
+      "get": {
+        "summary": "Open invoices, debit notes, advances and receipts not yet invoiced of a supplier as of a date (V27)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Supplier id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "asOf",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Default today"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{asOf, supplier, invoices, debitNotes, advances, receipts, owed, credits, balance, grni}`"
+          },
+          "403": {
+            "description": "Not a payables reader (FINANCE/ADMIN/PLANNER/WAREHOUSE)"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "400": {
+            "description": "Malformed filter or date"
+          }
+        }
+      }
+    },
+    "/payables/suppliers/{id}/statement": {
+      "get": {
+        "summary": "Supplier statement for a period with opening, running and closing balance (V27)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Supplier id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "First day"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Last day"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{supplier, from, to, opening, lines, debits, credits, closing, advanceBalance, company}`"
+          },
+          "403": {
+            "description": "Not a payables reader (FINANCE/ADMIN/PLANNER/WAREHOUSE)"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "400": {
+            "description": "Malformed filter or date"
+          }
+        }
+      }
+    },
+    "/payables/suppliers/{id}/statement/export": {
+      "get": {
+        "summary": "Supplier statement as CSV (V27)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Supplier id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "First day"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Last day"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV attachment",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a payables reader (FINANCE/ADMIN/PLANNER/WAREHOUSE)"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "400": {
+            "description": "Malformed filter or date"
+          }
+        }
+      }
+    },
+    "/payables/policy": {
+      "get": {
+        "summary": "The SUPPLIER_PAYMENT approval policy (V27)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{documentType, approvalRequired, amountThreshold, approverRoles, customized, updatedAt, updatedBy}`"
+          },
+          "403": {
+            "description": "Not a payables reader (FINANCE/ADMIN/PLANNER/WAREHOUSE)"
+          }
+        }
+      }
+    },
+    "/payables/accounts": {
+      "get": {
+        "summary": "Settlement and expense accounts for the payables forms (V27)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{settlement, expense}` rows `{code, name}`"
+          },
+          "403": {
+            "description": "Not a payables reader (FINANCE/ADMIN/PLANNER/WAREHOUSE)"
+          }
+        }
+      }
+    },
+    "/payables/invoiceable-orders": {
+      "get": {
+        "summary": "Purchase orders with released receipts still to invoice (V27)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{items}`"
+          },
+          "403": {
+            "description": "Not a payables reader (FINANCE/ADMIN/PLANNER/WAREHOUSE)"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -14972,6 +16144,18 @@
               }
             ],
             "description": "Billed price per base unit"
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 20,
+            "nullable": true,
+            "description": "V27: the item base unit (default) or the order line purchase unit"
+          },
+          "taxCodeId": {
+            "type": "string",
+            "maxLength": 64,
+            "nullable": true,
+            "description": "V27: overrides the resolved purchase tax code"
           }
         }
       },
@@ -15005,6 +16189,12 @@
             "items": {
               "$ref": "#/components/schemas/SupplierInvoiceLine"
             }
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "V27: default invoice date + the supplier payment days"
           }
         }
       },
@@ -17803,6 +18993,309 @@
                   "nullable": true
                 }
               }
+            }
+          }
+        }
+      },
+      "PayableAllocation": {
+        "type": "object",
+        "required": [
+          "invoiceId",
+          "amount"
+        ],
+        "properties": {
+          "invoiceId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^\\d{1,12}(\\.\\d{1,6})?$",
+            "description": "Decimal amount"
+          }
+        }
+      },
+      "PayableExpenseLine": {
+        "type": "object",
+        "required": [
+          "description",
+          "account",
+          "amount"
+        ],
+        "properties": {
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "account": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "Active postable EXPENSE account code"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^\\d{1,12}(\\.\\d{1,6})?$",
+            "description": "Decimal amount"
+          },
+          "taxCodeId": {
+            "type": "string",
+            "maxLength": 64,
+            "nullable": true
+          }
+        }
+      },
+      "PayableExpenseInvoice": {
+        "type": "object",
+        "required": [
+          "supplierId",
+          "supplierReference",
+          "invoiceDate",
+          "lines"
+        ],
+        "properties": {
+          "supplierId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "supplierReference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "invoiceDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Default: invoice date + the supplier payment days"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 2000,
+            "nullable": true
+          },
+          "lines": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/PayableExpenseLine"
+            }
+          }
+        }
+      },
+      "SupplierDebitNote": {
+        "type": "object",
+        "required": [
+          "amount",
+          "reason"
+        ],
+        "properties": {
+          "amount": {
+            "type": "string",
+            "pattern": "^\\d{1,12}(\\.\\d{1,6})?$",
+            "description": "Allowance net of tax"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          },
+          "supplierReference": {
+            "type": "string",
+            "maxLength": 80,
+            "nullable": true
+          },
+          "noteDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "taxCodeId": {
+            "type": "string",
+            "maxLength": 64,
+            "nullable": true
+          }
+        }
+      },
+      "PayableApply": {
+        "type": "object",
+        "required": [
+          "allocations"
+        ],
+        "properties": {
+          "allocations": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/PayableAllocation"
+            }
+          }
+        }
+      },
+      "SupplierPayment": {
+        "type": "object",
+        "required": [
+          "supplierId",
+          "paymentDate",
+          "amount",
+          "method",
+          "allocations"
+        ],
+        "properties": {
+          "supplierId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "paymentDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^\\d{1,12}(\\.\\d{1,6})?$",
+            "description": "Decimal amount"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "BANK_TRANSFER",
+              "CHEQUE",
+              "CASH",
+              "CARD",
+              "OTHER"
+            ]
+          },
+          "settlementAccount": {
+            "type": "string",
+            "maxLength": 40,
+            "nullable": true,
+            "description": "Active postable ASSET account (default BANK)"
+          },
+          "reference": {
+            "type": "string",
+            "maxLength": 80,
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 400,
+            "nullable": true
+          },
+          "allocations": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/PayableAllocation"
+            },
+            "description": "May be empty: the unallocated amount is a supplier advance"
+          }
+        }
+      },
+      "PayableReason": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          }
+        }
+      },
+      "PaymentRunPayment": {
+        "type": "object",
+        "required": [
+          "supplierId",
+          "allocations"
+        ],
+        "properties": {
+          "supplierId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "reference": {
+            "type": "string",
+            "maxLength": 80,
+            "nullable": true
+          },
+          "allocations": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "items": {
+              "$ref": "#/components/schemas/PayableAllocation"
+            }
+          }
+        }
+      },
+      "PaymentRun": {
+        "type": "object",
+        "required": [
+          "dueBy",
+          "paymentDate",
+          "method",
+          "payments"
+        ],
+        "properties": {
+          "dueBy": {
+            "type": "string",
+            "format": "date"
+          },
+          "paymentDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "BANK_TRANSFER",
+              "CHEQUE",
+              "CASH",
+              "CARD",
+              "OTHER"
+            ]
+          },
+          "settlementAccount": {
+            "type": "string",
+            "maxLength": 40,
+            "nullable": true
+          },
+          "supplierId": {
+            "type": "string",
+            "maxLength": 64,
+            "nullable": true
+          },
+          "minAmount": {
+            "type": "string",
+            "pattern": "^\\d{1,12}(\\.\\d{1,6})?$",
+            "description": "Decimal amount",
+            "nullable": true
+          },
+          "maxAmount": {
+            "type": "string",
+            "pattern": "^\\d{1,12}(\\.\\d{1,6})?$",
+            "description": "Decimal amount",
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 400,
+            "nullable": true
+          },
+          "payments": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "items": {
+              "$ref": "#/components/schemas/PaymentRunPayment"
             }
           }
         }
