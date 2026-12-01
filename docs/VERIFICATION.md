@@ -83,3 +83,9 @@ The prior implementation ran **21 PostgreSQL integration tests, 0 failures, 0 er
 The prior browser workflow created `MO-2026-F10B71` for 1,000 units, independently approved it, reserved/issued materials, recorded 400 then 600 good units, passed both final inspections, closed the order and delivered all 1,000 units on `SO-2026-7EA8C4` using two delivery references. After the first posting, WIP was Rs. 10,146 and finished output value Rs. 6,764; after final posting, WIP was zero and cumulative finished output value Rs. 17,910. The final sales row showed 1,000/1,000 delivered.
 
 The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker deployment, recovery drills, cloud synchronization and commercial Windows installation remain unverified or planned as recorded in the roadmap. Artifact existence is not a production-readiness claim.
+
+## V28 financial statements and period close (2026-12-01, macOS)
+
+- Spotless, web typecheck and format, 56 Vitest tests and the production build passed. The largest build chunk was 414.51 kB, with no chunk-size warning. The full API suite passed 410 tests with zero failures or skips.
+- The isolated demo applied migrations through V28 with no startup warnings. Via the Vite API proxy, the finance persona received a comparative profit and loss, a balanced balance sheet with current earnings, cash book balances, and a demo checklist with warnings and completed sign-offs. The planner persona received HTTP 403 for the balance sheet.
+- Browser access was unavailable. Visual layout, keyboard interactions, print preview, mobile width and dark mode remain pending, along with the V26/V27 browser walkthroughs.

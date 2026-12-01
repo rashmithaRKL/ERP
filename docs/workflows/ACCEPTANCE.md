@@ -110,6 +110,9 @@ A screen alone does not satisfy a business workflow. Each supported command has 
 72. Ageing buckets on their boundary days (due today = current; 1, 30, 31, 60, 61, 90 and 91 days past due) and as of past dates (later payments ignored); every customer's statement balance plus delivered-not-invoiced less returns awaiting a credit note equals receivables less customer advances in the ledger (`receivables.StatementAndAgeingTest`).
 73. FINANCE and ADMIN act, SALES reads and drafts (403 on post, credit notes and receipts), other roles get 403 and another tenant's documents 404; the `receivables` state key counts overdue invoices and deliveries ready to invoice for those three roles only; the credit-limit warning, the partner directory's open balance and the sales order drawer read the receivables (`receivables.ReceivablesAccessTest`, `RoleAccessMatrixTest`).
 
+74. Profit and loss rolls up chart accounts by posting date with signed contra amounts and comparisons. The balance sheet balances with computed current earnings. Cash book opening plus movements equals closing and agrees with the ledger (`accounting.FinancialStatementsTest`).
+75. Period close rejects outstanding blocking checks or required sign-offs, preserves closed sign-offs, and records the checklist snapshot. Test finance/admin roles, tenant isolation and retries (`accounting.PeriodCloseChecklistTest`, `demo.PeriodCloseDemoSeedTest`).
+
 ## Multi-level browser acceptance (V7 demo data)
 
 1. **Bills of materials** (planner or admin): filter *Multi-level*; the *PET bottle 500ml · clear* (FG-101) R01 card shows *2 levels*, *1 semi-finished*, a rolled-up cost per unit with the single-level figure below it and level bars. **Structure** opens the drawer: change the quantity, collapse/expand nodes and use *Level 1 / All levels*; **Cost roll-up** and **Where used** tabs. On the preform (SF-001) card, **Structure → Where used** shows FG-101 R01/R02.
@@ -309,6 +312,20 @@ advance; and a cheque payment for the EcoPack invoice submitted by Sanduni and a
     invoice*, *Debit note*, *Approve*); as *demo.operator* there is no Payables entry and `/payables` says *Payables
     require a finance, planning or warehouse role*. At 390 px wide the tabs scroll, tables scroll sideways inside
     their panel and the dialogs stack their fields; dark theme keeps the overdue/amber colours readable.
+
+## Financial statements browser acceptance (V28 demo data)
+
+1. As **demo.finance** (Sanduni Rajapaksa), open **Accounting → Profit & loss**. Set From and To to the demo period,
+   choose **Previous period**, expand a header, then open a ledger and verify its dates. Change the date range and
+   use **Show zero balances** to expose unused accounts.
+2. Open **Balance sheet**, set the same period end and compare with an earlier date. Find **Current earnings** and
+   compare total assets with total liabilities and equity. Use **Print** to view just the statement.
+3. Open **Cash book**, select Bank and then Cash, and compare opening, movements and closing against each ledger.
+   Open a movement to see its journal entry. **Print page** prints the current page. CSV uses the selected date range.
+4. Open **Period close** for the previous period. Follow a check link, return, and sign off an open task with a note.
+   Confirm the actor and timestamp appear. If a blocking item remains, confirm the close button stays disabled and
+   the reasons are visible.
+5. Switch to **demo.admin** to manage task templates. Check the tab layout at desktop and 390 px in both themes.
 
 ## Manual browser acceptance
 

@@ -15241,6 +15241,779 @@
           }
         }
       }
+    },
+    "/accounting/statements/profit-and-loss": {
+      "get": {
+        "summary": "Profit and loss by posting date (V28)",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "compare",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "none",
+                "previous",
+                "year",
+                "range"
+              ],
+              "default": "none"
+            }
+          },
+          {
+            "name": "compareFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "compareTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "zero",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Date range, comparison, account sections, roll-ups and totals"
+          },
+          "400": {
+            "description": "Malformed input"
+          },
+          "403": {
+            "description": "FINANCE or ADMIN required"
+          },
+          "404": {
+            "description": "Account missing or owned by another tenant"
+          },
+          "409": {
+            "description": "Invalid selection or date range"
+          }
+        }
+      }
+    },
+    "/accounting/statements/balance-sheet": {
+      "get": {
+        "summary": "Balance sheet as of a posting date (V28)",
+        "parameters": [
+          {
+            "name": "asOf",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "compareAsOf",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "zero",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Account sections, current earnings, totals and balance check"
+          },
+          "400": {
+            "description": "Malformed input"
+          },
+          "403": {
+            "description": "FINANCE or ADMIN required"
+          },
+          "404": {
+            "description": "Account missing or owned by another tenant"
+          },
+          "409": {
+            "description": "Invalid selection or date range"
+          }
+        }
+      }
+    },
+    "/accounting/statements/cash-accounts": {
+      "get": {
+        "summary": "Cash book account choices (V28)",
+        "responses": {
+          "200": {
+            "description": "Eligible account items and defaultId"
+          },
+          "400": {
+            "description": "Malformed input"
+          },
+          "403": {
+            "description": "FINANCE or ADMIN required"
+          },
+          "404": {
+            "description": "Account missing or owned by another tenant"
+          },
+          "409": {
+            "description": "Invalid selection or date range"
+          }
+        }
+      }
+    },
+    "/accounting/statements/cash-book": {
+      "get": {
+        "summary": "Cash book movements by posting date (V28)",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 50
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opening, carried and closing balances, receipts, payments, items and next cursor"
+          },
+          "400": {
+            "description": "Malformed input"
+          },
+          "403": {
+            "description": "FINANCE or ADMIN required"
+          },
+          "404": {
+            "description": "Account missing or owned by another tenant"
+          },
+          "409": {
+            "description": "Invalid selection or date range"
+          }
+        }
+      }
+    },
+    "/accounting/statements/profit-and-loss/export": {
+      "get": {
+        "summary": "Profit and loss CSV export (audited, V28)",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "compare",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "none",
+                "previous",
+                "year",
+                "range"
+              ],
+              "default": "none"
+            }
+          },
+          {
+            "name": "compareFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "compareTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "zero",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV attachment",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed input"
+          },
+          "403": {
+            "description": "FINANCE or ADMIN required"
+          },
+          "404": {
+            "description": "Account missing or owned by another tenant"
+          },
+          "409": {
+            "description": "Invalid selection or date range"
+          }
+        }
+      }
+    },
+    "/accounting/statements/balance-sheet/export": {
+      "get": {
+        "summary": "Balance sheet CSV export (audited, V28)",
+        "parameters": [
+          {
+            "name": "asOf",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "compareAsOf",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "zero",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV attachment",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed input"
+          },
+          "403": {
+            "description": "FINANCE or ADMIN required"
+          },
+          "404": {
+            "description": "Account missing or owned by another tenant"
+          },
+          "409": {
+            "description": "Invalid selection or date range"
+          }
+        }
+      }
+    },
+    "/accounting/statements/cash-book/export": {
+      "get": {
+        "summary": "Cash book CSV export (audited, V28)",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV attachment",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed input"
+          },
+          "403": {
+            "description": "FINANCE or ADMIN required"
+          },
+          "404": {
+            "description": "Account missing or owned by another tenant"
+          },
+          "409": {
+            "description": "Invalid selection or date range"
+          }
+        }
+      }
+    },
+    "/accounting/close/periods": {
+      "get": {
+        "summary": "Period-close picker (V28)",
+        "responses": {
+          "200": {
+            "description": "Periods, today, latestClosed and suggested period end"
+          },
+          "400": {
+            "description": "Malformed input"
+          },
+          "403": {
+            "description": "FINANCE or ADMIN required"
+          },
+          "404": {
+            "description": "Account missing or owned by another tenant"
+          },
+          "409": {
+            "description": "Invalid selection or date range"
+          }
+        }
+      }
+    },
+    "/accounting/close/checklist": {
+      "get": {
+        "summary": "Period-close checklist (V28)",
+        "parameters": [
+          {
+            "name": "end",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Period, reconciliation checks, sign-offs, summary, capabilities, close reasons and closing record"
+          },
+          "400": {
+            "description": "Malformed input"
+          },
+          "403": {
+            "description": "FINANCE or ADMIN required"
+          },
+          "404": {
+            "description": "Account missing or owned by another tenant"
+          },
+          "409": {
+            "description": "Invalid selection or date range"
+          }
+        }
+      }
+    },
+    "/accounting/close/tasks": {
+      "get": {
+        "summary": "List period-close task templates (V28)",
+        "responses": {
+          "200": {
+            "description": "Active and retired task templates"
+          },
+          "400": {
+            "description": "Malformed input"
+          },
+          "403": {
+            "description": "FINANCE or ADMIN required"
+          },
+          "404": {
+            "description": "Account missing or owned by another tenant"
+          },
+          "409": {
+            "description": "Invalid selection or date range"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a period-close task (V28)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "label",
+                  "required"
+                ],
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 120
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 400
+                  },
+                  "required": {
+                    "type": "boolean"
+                  },
+                  "active": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "position": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 999,
+                    "default": 100
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Committed result with idempotent replay"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "ADMIN required; CSRF rules apply"
+          },
+          "404": {
+            "description": "Record missing or owned by another tenant"
+          },
+          "409": {
+            "description": "Period or checklist rule, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/accounting/close/tasks/{id}": {
+      "post": {
+        "summary": "Update or retire a period-close task (V28)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "label",
+                  "required"
+                ],
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 120
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 400
+                  },
+                  "required": {
+                    "type": "boolean"
+                  },
+                  "active": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "position": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 999,
+                    "default": 100
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Committed result with idempotent replay"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "ADMIN required; CSRF rules apply"
+          },
+          "404": {
+            "description": "Record missing or owned by another tenant"
+          },
+          "409": {
+            "description": "Period or checklist rule, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/accounting/close/periods/{end}/tasks/{taskId}": {
+      "post": {
+        "summary": "Set or undo a period-close sign-off (V28)",
+        "parameters": [
+          {
+            "name": "end",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "done"
+                ],
+                "properties": {
+                  "done": {
+                    "type": "boolean"
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 400
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Committed result with idempotent replay"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "FINANCE or ADMIN required; CSRF rules apply"
+          },
+          "404": {
+            "description": "Record missing or owned by another tenant"
+          },
+          "409": {
+            "description": "Period or checklist rule, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/accounting/close/periods/{end}/close": {
+      "post": {
+        "summary": "Close a period with its checklist (V28)",
+        "parameters": [
+          {
+            "name": "end",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "note": {
+                    "type": "string",
+                    "maxLength": 400
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Committed result with idempotent replay"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "FINANCE or ADMIN required; CSRF rules apply"
+          },
+          "404": {
+            "description": "Record missing or owned by another tenant"
+          },
+          "409": {
+            "description": "Period or checklist rule, or idempotency conflict"
+          }
+        }
+      }
     }
   },
   "components": {

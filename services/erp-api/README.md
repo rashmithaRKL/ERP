@@ -146,7 +146,7 @@ Each feature owns one Flyway version and one `/api/state` order range, so parall
 | `V25` | Phase 4 taxes: tax codes with effective-dated rates, country tax templates (Sri Lanka first), partner tax registration/exemption, line tax calculation and rounding, tax register — **delivered** (`V25__taxes.sql`; no `/api/state` keys, range unused) | 3500–3599 |
 | `V26` | Phase 4 receivables: customer invoices from deliveries, credit notes, cash receipts with allocation, customer statements and ageing (builds on V24–V25) — **delivered** (`V26__receivables.sql`; state key `receivables` at 3600) | 3600–3699 |
 | `V27` | Phase 4 payables: supplier invoices in purchase units with tax, supplier payments and payment runs, allocation, supplier statements and ageing (builds on V24–V25) — **delivered** (`V27__payables.sql`, package `payables`, demo seed `ORDER + 270`) | 3700–3799 |
-| `V28` | Phase 4 financial statements: profit and loss, balance sheet, cash book, period-close checklist | 3800–3899 |
+| `V28` | Financial statements and period-close checklist (implemented) | 3800–3899 |
 | `V29` | Phase 4 finance integration | 3900–3999 |
 
 Branches are merged to `main` in ascending migration order (Flyway runs with `outOfOrder=false`), two features at a
@@ -560,3 +560,13 @@ partial work on failure.
 Spring Boot's problem-details handler (`spring.mvc.problemdetails.enabled=true`) answers `ResponseStatusException` and
 validation errors before `platform.ApiErrors`; the web client shows `message`, falling back to `detail`. Keep a single
 `@RestControllerAdvice`.
+
+
+### V28 financial statements and period close
+
+`accounting.StatementsQuery` reuses the account ledger for the cash book and computes dated financial statements from
+journal postings. `StatementsController` serves `/accounting/statements/{profit-and-loss,balance-sheet,cash-accounts,cash-book}`
+and the three report exports. `PeriodCloseQuery`, `PeriodCloseService` and `PeriodCloseController` serve
+`/accounting/close/**`. The close command locks the tenant through `Store.once`, recomputes its eligibility and
+commits the existing period close and immutable checklist record together. State key `period_close` uses order 3800.
+`PeriodCloseDemoSeed` runs at `DemoSeed.ORDER + 280` and exercises the checklist using fictional journal and sign-off data.

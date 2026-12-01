@@ -714,3 +714,27 @@ posted through `POST /purchases/orders/{id}/invoices` (above).
 
 `/api/state` key `payables` (ADMIN and FINANCE, order 3700): `{awaiting_approval, awaiting_my_approval, drafts, due_soon,
 due_soon_amount, overdue, overdue_amount, awaiting}` (up to five payments the viewer may approve).
+
+### Financial statements and period close (V28)
+
+All requests require FINANCE or ADMIN. Only ADMIN may create or edit task templates.
+
+| Method and path | Inputs and result |
+| --- | --- |
+| `GET /accounting/statements/profit-and-loss` | Posting dates `from` and `to`; comparison `none`, `previous`, `year` or `range` (with `compareFrom` and `compareTo`); `zero` to include zero balances. Returns dated sections with hierarchy rows, comparison figures and totals. |
+| `GET /accounting/statements/balance-sheet` | `asOf`, optional `compareAsOf` and `zero`. Returns assets, liabilities, equity (including current earnings), comparison and balance check. |
+| `GET /accounting/statements/cash-accounts` | Eligible bank and cash accounts with `defaultId`. |
+| `GET /accounting/statements/cash-book` | `account`, `from`, `to`, `limit`, `before` cursor. Returns opening, carried, running and closing balances, period receipts and payments, document references, `items` and `next`. |
+| `GET /accounting/statements/{report}/export` | Report is `profit-and-loss`, `balance-sheet` or `cash-book`. Use its normal filters, omitting pagination. Returns CSV and records `FINANCIAL_STATEMENT_EXPORTED`. Cash export is capped at 5,000 movements. |
+| `GET /accounting/close/periods` | Periods and suggested end date. |
+| `GET /accounting/close/checklist?end=YYYY-MM-DD` | Period, computed checks with fix links, manual sign-offs, summary, capabilities, close reasons and latest checklist closing record. |
+| `GET /accounting/close/tasks` | Active and retired task templates. |
+| `POST /accounting/close/tasks`, `POST /accounting/close/tasks/{id}` | Create or replace a task template with `label`, `description`, `required`, `active` and `position`. |
+| `POST /accounting/close/periods/{end}/tasks/{taskId}` | Set `done` with an optional `note`. Closed periods are immutable. |
+| `POST /accounting/close/periods/{end}/close` | Optional `note`. Returns 409 when the period cannot be closed or a blocking check or required task remains. |
+
+Writes require CSRF and an idempotency key. Close eligibility checks chronological order, trial balance, receivables,
+payables and inventory reconciliation, submitted journals and supplier payments, and required sign-offs. Warnings
+include drafts, uninvoiced deliveries, GRNI, unapplied advances and accounts awaiting review. The existing
+`/admin/periods` commands remain available. The `period_close` state section exposes previous-month counts to FINANCE
+and ADMIN when the period has entries.

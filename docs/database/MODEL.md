@@ -1,6 +1,6 @@
 # Implemented data model
 
-Migrations: `V1__manufacturing_core.sql`, `V2__approved_bom_integrity.sql`, `V3__sales_documents_partners_returns.sql`, `V4__item_master.sql` (item master; see below), `V5__inventory_operations.sql` (inventory operations, below), `V6__procurement_documents.sql` (procurement documents, below), `V7__multi_level_bom_planning.sql` (multi-level BOMs and parent/child orders, below), `V8__administration.sql` (administration, below), `V9__integration.sql` (integration, below), `V10__routings_shifts_skills_operations.sql` (routings, shift calendars, skills and operations, below), `V11__maintenance_downtime.sql` (maintenance and downtime, below), `V12__quality_management.sql` (quality management, below), `V13__finite_capacity_scheduling.sql` (finite-capacity scheduling, below), `V14__genealogy_recalls.sql` (genealogy and recalls, below), `V15__oee_utilization.sql` (OEE and utilization snapshots, below), `V16__phase2_integration.sql` (Phase 2 integration, below), `V17__mfa_credentials.sql` (two-step sign-in, below), `V24__general_ledger.sql` (general ledger, below), `V25__taxes.sql` (taxes, below), `V26__receivables.sql` (receivables, below), `V27__payables.sql` (payables, below). Primary IDs are UUID strings except readable demonstration master IDs. Every tenant-owned table carries `tenant_id`; references use owner/id composites where operational records cross domains. Tenant-scoped document/SKU/lot/BOM revision uniqueness prevents duplicates.
+Migrations: `V1__manufacturing_core.sql`, `V2__approved_bom_integrity.sql`, `V3__sales_documents_partners_returns.sql`, `V4__item_master.sql` (item master; see below), `V5__inventory_operations.sql` (inventory operations, below), `V6__procurement_documents.sql` (procurement documents, below), `V7__multi_level_bom_planning.sql` (multi-level BOMs and parent/child orders, below), `V8__administration.sql` (administration, below), `V9__integration.sql` (integration, below), `V10__routings_shifts_skills_operations.sql` (routings, shift calendars, skills and operations, below), `V11__maintenance_downtime.sql` (maintenance and downtime, below), `V12__quality_management.sql` (quality management, below), `V13__finite_capacity_scheduling.sql` (finite-capacity scheduling, below), `V14__genealogy_recalls.sql` (genealogy and recalls, below), `V15__oee_utilization.sql` (OEE and utilization snapshots, below), `V16__phase2_integration.sql` (Phase 2 integration, below), `V17__mfa_credentials.sql` (two-step sign-in, below), `V24__general_ledger.sql` (general ledger, below), `V25__taxes.sql` (taxes, below), `V26__receivables.sql` (receivables, below), `V27__payables.sql` (payables, below), `V28__financial_statements_period_close.sql` (financial statements and period close, below). Primary IDs are UUID strings except readable demonstration master IDs. Every tenant-owned table carries `tenant_id`; references use owner/id composites where operational records cross domains. Tenant-scoped document/SKU/lot/BOM revision uniqueness prevents duplicates.
 
 ```mermaid
 erDiagram
@@ -620,3 +620,18 @@ invoice on earlier dates. Input tax of supplier documents is recorded in `tax_li
 `SUPPLIER_INVOICE` or `SUPPLIER_DEBIT_NOTE` only when it is recoverable (a tax-registered supplier); tax that cannot be
 claimed is added to the cost and kept on the invoice as `non_recoverable_tax`. The `payables` `/api/state` key (order
 3700) carries the attention counts; the Payables page reads `GET /api/payables/**`.
+
+## Financial statements and period close (`V28__financial_statements_period_close.sql`)
+
+Statements read tenant-scoped journal lines by posting date. Profit and loss groups expense accounts
+`COST_OF_GOODS_SOLD`, `SCRAP_EXPENSE`, `QUALITY_LOSS`, `INVENTORY_ADJUSTMENT`, `PURCHASE_PRICE_VARIANCE`
+and accounts below an optional `COST_OF_SALES` header as cost of sales. Other expenses go to operating
+expenses. The balance sheet computes cumulative current earnings as income less expenses, alongside
+recorded equity. The cash book uses the account ledger, including its posting order and running balance.
+
+`period_close_tasks` holds tenant templates and required flags. Seeded defaults apply to existing and new tenants.
+Templates are retired through their active flag. `period_close_signoffs` stores one tenant/period/task row with
+the task label and required flag at sign-off, completion, note and actor/timestamps. The database guards
+sign-off writes for closed periods. Each checklist close writes an immutable `period_closings` snapshot
+of checks, counts, note and actor in the same transaction as the period close. This migration adds no
+journal entries or accounts. The existing period guard continues to enforce posting-date boundaries.
