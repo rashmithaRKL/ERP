@@ -11,6 +11,7 @@ import {
   Truck,
 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { useWorkspace } from '../../app/workspace';
 import { Badge, Empty, Overlay, Progress, Table } from '../../components';
 import type { Row } from '../../lib/api';
@@ -313,7 +314,16 @@ function Detail({
                 render: (d) =>
                   d.invoice_number ? (
                     <div className="cell-stack">
-                      <strong>{text(d.invoice_number)}</strong>
+                      {can('FINANCE', 'SALES') ? (
+                        <Link
+                          className="sales-invoice-link"
+                          to={`/receivables?invoice=${encodeURIComponent(text(d.invoice_id))}`}
+                        >
+                          {text(d.invoice_number)}
+                        </Link>
+                      ) : (
+                        <strong>{text(d.invoice_number)}</strong>
+                      )}
                       <span>{invoiceState(d.invoice_status)}</span>
                     </div>
                   ) : num(d.returnable) > 0 ? (

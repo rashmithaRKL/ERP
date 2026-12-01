@@ -43,7 +43,8 @@ export function CreditNoteDialog({
     if (!value) continue;
     const cents = entered(value);
     if (cents === null) problem ||= `Line ${text(l.line_no)}: enter an amount with at most two decimals.`;
-    else if (cents > left(l)) problem ||= `Line ${text(l.line_no)}: at most ${formatCents(left(l))} is left to credit.`;
+    else if (cents > left(l))
+      problem ||= `Line ${text(l.line_no)}: at most ${formatCents(left(l))} is left to credit.`;
     else total += cents;
   }
 
@@ -64,7 +65,8 @@ export function CreditNoteDialog({
         : [],
     };
     if (allowance && problem) return setError(problem);
-    if (allowance && !body.lines.length) return setError('Enter the net amount to credit on at least one line.');
+    if (allowance && !body.lines.length)
+      return setError('Enter the net amount to credit on at least one line.');
     if (!allowance && !returnId) return setError('Choose the customer return to credit.');
     setError('');
     try {
@@ -131,7 +133,10 @@ export function CreditNoteDialog({
                       ),
                     },
                     { label: 'Net invoiced', render: (l) => <Amount value={l.net_amount} dash={false} /> },
-                    { label: 'Left to credit', render: (l) => <span className="acc-amount">{formatCents(left(l))}</span> },
+                    {
+                      label: 'Left to credit',
+                      render: (l) => <span className="acc-amount">{formatCents(left(l))}</span>,
+                    },
                     {
                       label: 'Credit (net)',
                       render: (l) => (
@@ -144,7 +149,8 @@ export function CreditNoteDialog({
                           value={amounts[l.id] ?? ''}
                           aria-invalid={
                             !!amounts[l.id]?.trim() &&
-                            (entered(amounts[l.id].trim()) === null || entered(amounts[l.id].trim())! > left(l))
+                            (entered(amounts[l.id].trim()) === null ||
+                              entered(amounts[l.id].trim())! > left(l))
                           }
                           onChange={(e) => setAmounts((prev) => ({ ...prev, [l.id]: e.target.value }))}
                         />
@@ -156,7 +162,9 @@ export function CreditNoteDialog({
                   <span>
                     Net to credit <strong>{formatCents(total)}</strong>
                   </span>
-                  <span className="muted">Tax is added with each line’s tax code (rate of the invoice date).</span>
+                  <span className="muted">
+                    Tax is added with each line’s tax code (rate of the invoice date).
+                  </span>
                 </div>
               </>
             ) : (
@@ -175,14 +183,14 @@ export function CreditNoteDialog({
                     onChange={() => setReturnId(r.id)}
                   />
                   <span>
-                    <strong>{text(r.number)}</strong> · {fmt(r.quantity, 3)} {text(r.uom)} of line {text(r.line_no)} (
-                    {text(r.description)}) · net {money(r.credit_amount)} already reversed
+                    <strong>{text(r.number)}</strong> · {fmt(r.quantity, 3)} {text(r.uom)} of line{' '}
+                    {text(r.line_no)} ({text(r.description)}) · net {money(r.credit_amount)} already reversed
                   </span>
                 </label>
               ))}
               <em className="muted inv-small">
-                The credit note credits the returned quantity at the invoiced price with its tax; only the tax and any
-                price difference are posted, because the return already reversed the net.
+                The credit note credits the returned quantity at the invoiced price with its tax; only the tax
+                and any price difference are posted, because the return already reversed the net.
               </em>
             </fieldset>
           )}

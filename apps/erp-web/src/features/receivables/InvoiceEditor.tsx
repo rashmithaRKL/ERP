@@ -125,7 +125,9 @@ export function InvoiceEditor({
     for (const [id, p] of Object.entries(picked))
       if (p.price && !PRICE.test(clean(p.price))) {
         const row = items.find((i) => i.id === id);
-        out.push(`${text(row?.reference) || 'A delivery'}: enter the price as a number with up to six decimals.`);
+        out.push(
+          `${text(row?.reference) || 'A delivery'}: enter the price as a number with up to six decimals.`,
+        );
       }
     charges.forEach((c, i) => {
       if (!c.description.trim()) out.push(`Charge ${i + 1}: describe the charge.`);
@@ -177,7 +179,10 @@ export function InvoiceEditor({
   const preview = useQuery({
     queryKey: [RECEIVABLES, 'preview', text(inv?.id), signature],
     queryFn: () =>
-      request<InvoicePreview>(`/receivables/invoices/preview${qs({ invoiceId: inv?.id })}`, JSON.parse(signature)),
+      request<InvoicePreview>(
+        `/receivables/invoices/preview${qs({ invoiceId: inv?.id })}`,
+        JSON.parse(signature),
+      ),
     enabled: !!signature,
     placeholderData: keepPreviousData,
     retry: false,
@@ -230,7 +235,9 @@ export function InvoiceEditor({
                 return (
                   <option key={c.id} value={c.id}>
                     {text(c.name)}
-                    {r ? ` · ${fmt(r.deliveries)} ${num(r.deliveries) === 1 ? 'delivery' : 'deliveries'} to invoice` : ''}
+                    {r
+                      ? ` · ${fmt(r.deliveries)} ${num(r.deliveries) === 1 ? 'delivery' : 'deliveries'} to invoice`
+                      : ''}
                   </option>
                 );
               })}
@@ -239,7 +246,12 @@ export function InvoiceEditor({
           </label>
           <label className="field">
             <span>Invoice date</span>
-            <input type="date" required value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} />
+            <input
+              type="date"
+              required
+              value={invoiceDate}
+              onChange={(e) => setInvoiceDate(e.target.value)}
+            />
             <em>Posting needs a date up to today in an open period.</em>
           </label>
           <label className="field">
@@ -254,7 +266,12 @@ export function InvoiceEditor({
           </label>
           <label className="field">
             <span>Customer reference</span>
-            <input maxLength={80} value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Their PO number" />
+            <input
+              maxLength={80}
+              value={reference}
+              onChange={(e) => setReference(e.target.value)}
+              placeholder="Their PO number"
+            />
           </label>
         </div>
 
@@ -268,7 +285,11 @@ export function InvoiceEditor({
               Choose a customer to pick its deliveries.
             </p>
           ) : (
-            <QueryState pending={uninvoiced.isPending} error={uninvoiced.error} retry={() => uninvoiced.refetch()}>
+            <QueryState
+              pending={uninvoiced.isPending}
+              error={uninvoiced.error}
+              retry={() => uninvoiced.refetch()}
+            >
               {items.length ? (
                 <Table
                   rows={items}
@@ -346,7 +367,10 @@ export function InvoiceEditor({
                             value={picked[r.id].price}
                             aria-invalid={!!picked[r.id].price && !PRICE.test(clean(picked[r.id].price))}
                             onChange={(e) =>
-                              setPicked((prev) => ({ ...prev, [r.id]: { ...prev[r.id], price: e.target.value } }))
+                              setPicked((prev) => ({
+                                ...prev,
+                                [r.id]: { ...prev[r.id], price: e.target.value },
+                              }))
                             }
                           />
                         ) : (
@@ -362,7 +386,10 @@ export function InvoiceEditor({
                             aria-label={`Tax code of ${text(r.reference)}`}
                             value={picked[r.id].taxCodeId}
                             onChange={(e) =>
-                              setPicked((prev) => ({ ...prev, [r.id]: { ...prev[r.id], taxCodeId: e.target.value } }))
+                              setPicked((prev) => ({
+                                ...prev,
+                                [r.id]: { ...prev[r.id], taxCodeId: e.target.value },
+                              }))
                             }
                           >
                             <option value="">Automatic</option>
@@ -380,8 +407,8 @@ export function InvoiceEditor({
                 />
               ) : (
                 <p className="muted inv-small">
-                  Nothing delivered to {text(customer?.name) || 'this customer'} is waiting to be invoiced. You can still
-                  invoice charges.
+                  Nothing delivered to {text(customer?.name) || 'this customer'} is waiting to be invoiced.
+                  You can still invoice charges.
                 </p>
               )}
             </QueryState>
@@ -498,7 +525,10 @@ export function InvoiceEditor({
                 Add charge
               </button>
               {!finance && (
-                <span className="muted inv-small rcv-note"> Charges go to sales revenue; finance can change the account.</span>
+                <span className="muted inv-small rcv-note">
+                  {' '}
+                  Charges go to sales revenue; finance can change the account.
+                </span>
               )}
             </div>
           </div>

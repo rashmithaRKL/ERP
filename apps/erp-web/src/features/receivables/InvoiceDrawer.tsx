@@ -7,7 +7,15 @@ import type { Row } from '../../lib/api';
 import { date, fmt, money, num, text } from '../../lib/format';
 import { ActivityFeed, dateTime, Lifecycle, QueryState } from '../inventory/shared';
 import { ActionError, Facts } from '../quality/shared';
-import { ALLOCATION_KINDS, METHODS, POSTERS, READERS, overdueText, useInvoice, useReceivablesCommand } from './api';
+import {
+  ALLOCATION_KINDS,
+  METHODS,
+  POSTERS,
+  READERS,
+  overdueText,
+  useInvoice,
+  useReceivablesCommand,
+} from './api';
 import type { InvoicePreview } from './api';
 import { CreditNoteDialog } from './CreditNoteDialog';
 import { InvoiceEditor } from './InvoiceEditor';
@@ -61,13 +69,31 @@ export function InvoiceDrawer({
   const open = ['POSTED', 'PARTLY_PAID'].includes(status) && num(inv?.open_amount) > 0;
   const preview = d?.preview && !('error' in d.preview) ? (d.preview as InvoicePreview) : undefined;
   const previewError = d?.preview && 'error' in d.preview ? text(d.preview.error) : '';
-  const figures: Row | undefined = draft && preview ? { ...inv!, ...preview, id } : inv;
+  // A draft shows the live figures (tax on today's rates); a posted invoice its recorded ones.
+  const figures: Row | undefined =
+    draft && preview && inv
+      ? {
+          ...inv,
+          net_amount: preview.net_amount,
+          tax_amount: preview.tax_amount,
+          gross_amount: preview.gross_amount,
+          delivered_net: preview.delivered_net,
+          revenue_adjustment: preview.revenue_adjustment,
+          charges_net: preview.charges_net,
+          prices_include_tax: preview.prices_include_tax,
+        }
+      : inv;
   const poster = can(...POSTERS);
 
   async function post() {
     setError('');
     try {
-      await run(`/receivables/invoices/${id}/post`, {}, postKey.current, `${text(inv?.number)} posted successfully.`);
+      await run(
+        `/receivables/invoices/${id}/post`,
+        {},
+        postKey.current,
+        `${text(inv?.number)} posted successfully.`,
+      );
     } catch (e) {
       setError((e as Error).message);
     }
@@ -126,16 +152,24 @@ export function InvoiceDrawer({
                   ['Billing address', text(inv.billing_address)],
                   ['Terms', `Net ${text(inv.payment_days)} days · due ${date(inv.due_date)}`],
                   ['Net', money(figures.net_amount)],
-                  ['Tax', `${money(figures.tax_amount)}${figures.prices_include_tax ? ' (prices include tax)' : ''}`],
+                  [
+                    'Tax',
+                    `${money(figures.tax_amount)}${figures.prices_include_tax ? ' (prices include tax)' : ''}`,
+                  ],
                   ['Recognized on dispatch', num(figures.delivered_net) ? money(figures.delivered_net) : ''],
                   [
                     'Price difference',
-                    num(figures.revenue_adjustment) ? `${money(figures.revenue_adjustment)} to sales revenue` : '',
+                    num(figures.revenue_adjustment)
+                      ? `${money(figures.revenue_adjustment)} to sales revenue`
+                      : '',
                   ],
                   ['Charges', num(figures.charges_net) ? money(figures.charges_net) : ''],
                   ['Credited', num(inv.credited_amount) ? money(inv.credited_amount) : ''],
                   ['Paid', num(inv.paid_amount) ? money(inv.paid_amount) : ''],
-                  ['Posted', inv.posted_at ? `${dateTime(inv.posted_at)} by ${text(inv.posted_by_name)}` : ''],
+                  [
+                    'Posted',
+                    inv.posted_at ? `${dateTime(inv.posted_at)} by ${text(inv.posted_by_name)}` : '',
+                  ],
                   ['Last edited by', draft ? text(inv.updated_by_name) : ''],
                   ['Notes', text(inv.notes)],
                 ]}
@@ -220,8 +254,8 @@ export function InvoiceDrawer({
                 <>
                   <h3>Returns awaiting a credit note</h3>
                   <p className="muted inv-small">
-                    The return already reversed the net on dispatch terms; a return credit note credits its tax
-                    and any price difference.
+                    The return already reversed the net on dispatch terms; a return credit note credits its
+                    tax and any price difference.
                   </p>
                   <Table
                     rows={d.returns}
@@ -295,7 +329,9 @@ export function InvoiceDrawer({
         )}
       </QueryState>
       <AnimatePresence>
-        {editing && d && <InvoiceEditor key="edit" invoice={d} onClose={() => setEditing(false)} onSaved={() => {}} />}
+        {editing && d && (
+          <InvoiceEditor key="edit" invoice={d} onClose={() => setEditing(false)} onSaved={() => {}} />
+        )}
         {cancelling && inv && (
           <ReasonDialog
             key="cancel"
@@ -314,7 +350,14 @@ export function InvoiceDrawer({
             }
           />
         )}
-        {crediting && d && <CreditNoteDialog key="credit" invoice={d} onClose={() => setCrediting(false)} onSaved={onOpenCredit} />}
+        {crediting && d && (
+          <CreditNoteDialog
+            key="credit"
+            invoice={d}
+            onClose={() => setCrediting(false)}
+            onSaved={onOpenCredit}
+          />
+        )}
         {receiving && inv && (
           <ReceiptDialog
             key="receipt"

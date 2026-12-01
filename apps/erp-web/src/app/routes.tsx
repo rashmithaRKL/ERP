@@ -8,6 +8,7 @@ import {
   FileChartColumn,
   Gauge,
   GitBranch,
+  HandCoins,
   Layers,
   LayoutDashboard,
   Network,
@@ -47,6 +48,7 @@ const PlanningPage = lazyPage(() => import('../pages/PlanningPage'));
 const ProductsPage = lazyPage(() => import('../pages/ProductsPage'));
 const PurchasingPage = lazyPage(() => import('../pages/PurchasingPage'));
 const QualityPage = lazyPage(() => import('../pages/QualityPage'));
+const ReceivablesPage = lazyPage(() => import('../pages/ReceivablesPage'));
 const ReportsPage = lazyPage(() => import('../pages/ReportsPage'));
 const RoutingsPage = lazyPage(() => import('../pages/RoutingsPage'));
 const SalesPage = lazyPage(() => import('../pages/SalesPage'));
@@ -328,6 +330,30 @@ export const routes: PageRoute[] = [
         credit: r.credit,
         balance_debit: r.closing_debit,
         balance_credit: r.closing_credit,
+      })),
+  },
+  {
+    path: '/receivables',
+    label: 'Receivables',
+    icon: HandCoins,
+    // V26: FINANCE and ADMIN post; SALES prepares draft invoices and reads balances and statements.
+    roles: ['ADMIN', 'FINANCE', 'SALES'],
+    group: 'BUSINESS',
+    page: ReceivablesPage,
+    description: 'Customer invoices from deliveries, credit notes, receipts, balances and statements.',
+    // Customer balances and ageing as of today (customers with something open).
+    exportRows: async () =>
+      (await request<{ items: Row[] }>('/receivables/customers')).items.map((r) => ({
+        id: String(r.customer_id),
+        customer: r.customer,
+        current: r.not_due,
+        days_1_30: r.days_1_30,
+        days_31_60: r.days_31_60,
+        days_61_90: r.days_61_90,
+        days_over_90: r.days_over_90,
+        unapplied: r.unapplied,
+        balance: r.balance,
+        not_invoiced: r.uninvoiced,
       })),
   },
   {

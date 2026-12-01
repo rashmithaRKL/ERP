@@ -62,3 +62,7 @@
   .server-toolbar .search-input{width:100%}
   .server-table .table-scroll.compact td,.server-table .table-scroll.compact th{padding-left:13px;padding-right:13px}
 }
+
+/* V26: a delivery's invoice opens on the Receivables page. */
+.sales-invoice-link { font-size: 12px; font-weight: 600; color: var(--tone-blue); text-decoration: underline; text-underline-offset: 2px; }
+.sales-invoice-link:hover { color: var(--heading); }

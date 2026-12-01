@@ -86,7 +86,10 @@ export function ReceiptDrawer({
                 items={[
                   ['Method', METHODS[text(r.method)] ?? text(r.method)],
                   ['Reference', text(r.reference)],
-                  ['Received into', `${text(r.settlement_account)}${r.settlement_account_name ? ` · ${text(r.settlement_account_name)}` : ''}`],
+                  [
+                    'Received into',
+                    `${text(r.settlement_account)}${r.settlement_account_name ? ` · ${text(r.settlement_account_name)}` : ''}`,
+                  ],
                   ['Notes', text(r.notes)],
                 ]}
               />

@@ -42,7 +42,11 @@ export function CreditNotesTab({ onOpen }: { onOpen: (id: string) => void }) {
       />
       <div className="inv-toolbar">
         <div className="inv-filters">
-          <SearchBox value={search} onChange={setSearch} placeholder="Search credit note, invoice or customer…" />
+          <SearchBox
+            value={search}
+            onChange={setSearch}
+            placeholder="Search credit note, invoice or customer…"
+          />
           <CustomerFilter value={customerId} onChange={setCustomerId} />
         </div>
       </div>

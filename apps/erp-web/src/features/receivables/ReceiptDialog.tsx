@@ -7,7 +7,14 @@ import type { Row } from '../../lib/api';
 import { date, money, text, today } from '../../lib/format';
 import { formatCents } from '../accounting/cents';
 import { QueryState } from '../inventory/shared';
-import { METHODS, POSTERS, overdueText, useOpenItems, usePostableAccounts, useReceivablesCommand } from './api';
+import {
+  METHODS,
+  POSTERS,
+  overdueText,
+  useOpenItems,
+  usePostableAccounts,
+  useReceivablesCommand,
+} from './api';
 import { allocationBody, checkAllocations, decimal, entered, fillOldestFirst, serverCents } from './money';
 import type { AllocationCheck } from './money';
 import { Amount } from './shared';
@@ -25,7 +32,11 @@ function AllocationTable({
   onChange: (id: string, value: string) => void;
 }) {
   if (!invoices.length)
-    return <p className="muted inv-small">This customer has no open invoice; the whole amount is kept as an advance.</p>;
+    return (
+      <p className="muted inv-small">
+        This customer has no open invoice; the whole amount is kept as an advance.
+      </p>
+    );
   return (
     <Table
       rows={invoices}
@@ -98,7 +109,9 @@ export function ReceiptDialog({
   const [entries, setEntries] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const openItems = useOpenItems(customerId);
-  const accounts = usePostableAccounts('ASSET', can(...POSTERS)).filter((a) => a.code !== 'ACCOUNTS_RECEIVABLE');
+  const accounts = usePostableAccounts('ASSET', can(...POSTERS)).filter(
+    (a) => a.code !== 'ACCOUNTS_RECEIVABLE',
+  );
   const invoices = (openItems.data?.invoices ?? []).filter((i) => text(i.invoice_date) <= receiptDate);
   const customers = data.partners
     .filter((p) => p.type === 'CUSTOMER')
@@ -236,7 +249,11 @@ export function ReceiptDialog({
             </label>
           </div>
           {customerId && (
-            <QueryState pending={openItems.isPending} error={openItems.error} retry={() => openItems.refetch()}>
+            <QueryState
+              pending={openItems.isPending}
+              error={openItems.error}
+              retry={() => openItems.refetch()}
+            >
               <div className="rcv-allocation-head">
                 <h3>Allocation</h3>
                 {invoices.length > 0 && (

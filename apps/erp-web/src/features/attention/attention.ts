@@ -385,7 +385,11 @@ export function buildAttention({ data, user, today, purchaseApprovers, canOpen }
     tone: 'amber',
     icon: HandCoins,
     count: num(receivables?.overdue_invoices),
-    title: plural(num(receivables?.overdue_invoices), 'customer invoice is overdue', 'customer invoices are overdue'),
+    title: plural(
+      num(receivables?.overdue_invoices),
+      'customer invoice is overdue',
+      'customer invoices are overdue',
+    ),
     body: `Rs. ${fmt(receivables?.overdue_amount, 2)} is past its due date. Follow up or record the payments.`,
     action: 'Open overdue invoices',
     path:

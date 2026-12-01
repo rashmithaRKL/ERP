@@ -146,7 +146,8 @@ export type InvoiceBody = {
 export function qs(values: Record<string, string | number | boolean | undefined | null>) {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(values))
-    if (value !== undefined && value !== null && value !== '' && value !== false) search.set(key, String(value));
+    if (value !== undefined && value !== null && value !== '' && value !== false)
+      search.set(key, String(value));
   const s = search.toString();
   return s ? `?${s}` : '';
 }

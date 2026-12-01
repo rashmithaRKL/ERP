@@ -28,7 +28,12 @@ export function ReceiptsTab({ onOpen, onNew }: { onOpen: (id: string) => void; o
   const [search, setSearch] = useState('');
   const [customerId, setCustomerId] = useState('');
   const q = useDebounced(search);
-  const paged = useCursorPage([RECEIVABLES, 'receipts'], '/receivables/receipts', { status, q, customerId }, 25);
+  const paged = useCursorPage(
+    [RECEIVABLES, 'receipts'],
+    '/receivables/receipts',
+    { status, q, customerId },
+    25,
+  );
   const counts = (paged.query.data?.counts || {}) as Record<string, unknown>;
   return (
     <>
@@ -44,7 +49,11 @@ export function ReceiptsTab({ onOpen, onNew }: { onOpen: (id: string) => void; o
       />
       <div className="inv-toolbar">
         <div className="inv-filters">
-          <SearchBox value={search} onChange={setSearch} placeholder="Search receipt, reference or customer…" />
+          <SearchBox
+            value={search}
+            onChange={setSearch}
+            placeholder="Search receipt, reference or customer…"
+          />
           <CustomerFilter value={customerId} onChange={setCustomerId} />
         </div>
         <div className="inv-actions">
@@ -94,7 +103,9 @@ export function ReceiptsTab({ onOpen, onNew }: { onOpen: (id: string) => void; o
                 render: (r) => (
                   <div className="cell-stack">
                     <ReceiptBadge row={r} />
-                    <span>{r.reversed_on ? `Reversed ${date(r.reversed_on)}` : text(r.settlement_account)}</span>
+                    <span>
+                      {r.reversed_on ? `Reversed ${date(r.reversed_on)}` : text(r.settlement_account)}
+                    </span>
                   </div>
                 ),
               },

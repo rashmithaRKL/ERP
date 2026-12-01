@@ -24,7 +24,10 @@ export function CustomerFilter({ value, onChange }: { value: string; onChange: (
   const data = useStateData();
   const customers = data.partners
     .filter((p) => p.type === 'CUSTOMER')
-    .sort((a, b) => Number(b.active !== false) - Number(a.active !== false) || text(a.name).localeCompare(text(b.name)));
+    .sort(
+      (a, b) =>
+        Number(b.active !== false) - Number(a.active !== false) || text(a.name).localeCompare(text(b.name)),
+    );
   return (
     <select aria-label="Customer" value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="">All customers</option>
@@ -57,7 +60,12 @@ export function InvoicesTab({
   const [search, setSearch] = useState('');
   const [customerId, setCustomerId] = useState('');
   const q = useDebounced(search);
-  const paged = useCursorPage([RECEIVABLES, 'invoices'], '/receivables/invoices', { status, q, customerId }, 25);
+  const paged = useCursorPage(
+    [RECEIVABLES, 'invoices'],
+    '/receivables/invoices',
+    { status, q, customerId },
+    25,
+  );
   const counts = (paged.query.data?.counts || {}) as Record<string, unknown>;
   return (
     <>
@@ -66,14 +74,20 @@ export function InvoicesTab({
         label="Invoice status"
         items={INVOICE_TABS.map((t) => ({
           ...t,
-          count: ['open', 'overdue', 'draft'].includes(t.value) ? num(counts[t.value]) || undefined : undefined,
+          count: ['open', 'overdue', 'draft'].includes(t.value)
+            ? num(counts[t.value]) || undefined
+            : undefined,
         }))}
         value={status}
         onChange={onStatus}
       />
       <div className="inv-toolbar">
         <div className="inv-filters">
-          <SearchBox value={search} onChange={setSearch} placeholder="Search number, customer or reference…" />
+          <SearchBox
+            value={search}
+            onChange={setSearch}
+            placeholder="Search number, customer or reference…"
+          />
           <CustomerFilter value={customerId} onChange={setCustomerId} />
         </div>
         <div className="inv-actions">

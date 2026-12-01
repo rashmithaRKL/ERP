@@ -8,15 +8,7 @@ import { SearchBox } from '../inventory/shared';
 import { useDebounced } from '../quality/shared';
 import { RECEIVABLES } from './api';
 import { Amount } from './shared';
-
-/** The ageing buckets of `GET /receivables/customers`, in display order. */
-export const BUCKETS: [string, string][] = [
-  ['not_due', 'Current'],
-  ['days_1_30', '1–30 days'],
-  ['days_31_60', '31–60 days'],
-  ['days_61_90', '61–90 days'],
-  ['days_over_90', 'Over 90 days'],
-];
+import { BUCKETS } from './statement';
 
 /**
  * Customer balances and ageing as of a date (`GET /receivables/customers`): open invoice amounts by days past due,
