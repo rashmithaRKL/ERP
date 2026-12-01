@@ -3,11 +3,14 @@ import { useStateData, useWorkspace } from '../../app/workspace';
 import { Badge, Panel } from '../../components';
 import { fmt, labelState, text } from '../../lib/format';
 import { MotionSettings } from '../../motion/motion';
+import { useLocale } from '../i18n/LocaleProvider';
+import { localeNames, locales, resolveLocale } from '../i18n/locale';
 
 /** Organization settings, connectivity and the motion preference (everyone sees it; ADMIN edits). */
 export function OrganizationTab() {
   const { can, postForm, user } = useWorkspace();
   const data = useStateData();
+  const { locale, setLocale, t } = useLocale();
   return (
     <>
       <div className="settings-grid">
@@ -67,6 +70,20 @@ export function OrganizationTab() {
               <dt>Current role</dt>
               <dd>{labelState(user.role)}</dd>
             </dl>
+            <label className="field">
+              <span>{t('settings.language')}</span>
+              <select
+                value={locale}
+                onChange={(event) => setLocale(resolveLocale(event.currentTarget.value))}
+              >
+                {locales.map((code) => (
+                  <option key={code} value={code} lang={code}>
+                    {localeNames[code]}
+                  </option>
+                ))}
+              </select>
+              <em>{t('settings.languageScope')}</em>
+            </label>
           </div>
         </Panel>
         <Panel
