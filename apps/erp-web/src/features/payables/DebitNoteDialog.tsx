@@ -78,7 +78,13 @@ export function DebitNoteDialog({ invoice, onClose }: { invoice: Row; onClose: (
           </label>
           <label className="field purchase-wide-field">
             <span>Reason</span>
-            <textarea name="reason" rows={2} required maxLength={400} placeholder="e.g. Late delivery allowance" />
+            <textarea
+              name="reason"
+              rows={2}
+              required
+              maxLength={400}
+              placeholder="e.g. Late delivery allowance"
+            />
           </label>
           {error && (
             <div className="form-error purchase-wide-field" role="alert">

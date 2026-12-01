@@ -42,6 +42,20 @@ export type State = {
   recalls?: RecallSummary;
   /** V24 general-ledger attention counts (ADMIN and FINANCE only); the Accounting page reads `GET /accounting/**`. */
   accounting?: AccountingSummary;
+  /** V27 payables attention counts (ADMIN and FINANCE only); the Payables page reads `GET /payables/**`. */
+  payables?: PayablesSummary;
+};
+/** `payables` state key (V27): supplier payments awaiting approval (all, and those the viewer may approve, with up to
+ * five of them), draft payments, and open supplier invoices due in the next seven days and overdue (counts, amounts). */
+export type PayablesSummary = {
+  awaiting_approval: number;
+  awaiting_my_approval: number;
+  drafts: number;
+  due_soon: number;
+  due_soon_amount: Value;
+  overdue: number;
+  overdue_amount: Value;
+  awaiting: Row[];
 };
 /** `accounting` state key (V24): manual journals awaiting approval (all, and those the viewer may approve, with up to
  * five of them), drafts, and active accounts flagged for review. */

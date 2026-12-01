@@ -164,8 +164,8 @@ export function PaymentDrawer({
               {status === 'SUBMITTED' && !d.mayApprove && (
                 <p className="muted inv-small">
                   Waiting for an administrator
-                  {d.approverRoles.includes('FINANCE') ? ' or a finance user' : ''} who neither created, edited
-                  nor submitted it.
+                  {d.approverRoles.includes('FINANCE') ? ' or a finance user' : ''} who neither created,
+                  edited nor submitted it.
                 </p>
               )}
               <h3>{settled ? 'Invoices settled' : 'Allocation'}</h3>

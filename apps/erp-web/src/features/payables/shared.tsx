@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Info, LoaderCircle, TriangleAlert } from 'lucide-react';
 import { Overlay } from '../../components';
 import { request } from '../../lib/api';
-import { money, text } from '../../lib/format';
+import { date, money, num, text, today } from '../../lib/format';
 import { KIND_LABELS, pct } from '../tax/api';
 import type { TaxResult } from '../tax/api';
 import '../tax/tax.css';
@@ -258,5 +258,54 @@ export function EntryList({ entries }: { entries: Row[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Due date of an open invoice: red with the days late when overdue, amber when due within seven days. */
+export function DueCell({ invoice }: { invoice: Row }) {
+  const open = num(invoice.open_amount) > 0;
+  const days = open ? daysUntil(text(invoice.due_date)) : null;
+  if (invoice.overdue)
+    return (
+      <span className="pay-overdue">
+        {date(invoice.due_date)} · {text(invoice.days_past_due)} d late
+      </span>
+    );
+  return (
+    <span className={days !== null && days <= 7 ? 'pay-due-soon' : undefined}>
+      Due {date(invoice.due_date)}
+      {days === 0 ? ' · today' : ''}
+    </span>
+  );
+}
+
+/** Whole days from today (Asia/Colombo business date of the browser) to `iso`; null for an empty date. */
+function daysUntil(iso: string) {
+  if (!iso) return null;
+  const due = Date.parse(`${iso.substring(0, 10)}T00:00:00Z`);
+  const now = Date.parse(`${today()}T00:00:00Z`);
+  return Math.round((due - now) / 86_400_000);
+}
+
+/** Supplier picker of a list toolbar ("All suppliers" first). */
+export function SupplierFilter({
+  suppliers,
+  value,
+  onChange,
+}: {
+  suppliers: Row[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  return (
+    <select aria-label="Supplier" value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">All suppliers</option>
+      {suppliers.map((s) => (
+        <option key={s.id} value={s.id}>
+          {text(s.name)}
+          {s.active === false ? ' (inactive)' : ''}
+        </option>
+      ))}
+    </select>
   );
 }

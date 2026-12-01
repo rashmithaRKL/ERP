@@ -47,7 +47,12 @@ export const INVOICE_STATE_LABELS: Record<string, string> = {
   OVERDUE: 'Overdue',
 };
 export const invoiceState = (r: Row) => (r.overdue ? 'OVERDUE' : text(r.payment_status) || 'OPEN');
-const INVOICE_TONES: Record<string, string> = { OPEN: 'blue', PARTIAL: 'amber', PAID: 'green', OVERDUE: 'red' };
+const INVOICE_TONES: Record<string, string> = {
+  OPEN: 'blue',
+  PARTIAL: 'amber',
+  PAID: 'green',
+  OVERDUE: 'red',
+};
 export const invoiceTone = (state: string) => INVOICE_TONES[state] || 'gray';
 
 export type PaymentPolicy = {
@@ -92,6 +97,66 @@ export type Proposal = {
   total: Value;
   suppliers: { supplierId: string; supplier: string; total: Value; invoices: Row[] }[];
 };
+
+/** `GET /payables/payment-runs/{id}`: the run, its draft payments (one per supplier) and their invoice lines. */
+export type RunDetail = { run: Row; payments: Row[]; lines: Row[] };
+
+/** `GET /payables/suppliers/{id}/open-items`: what is open as of a date, with the balance and GRNI. */
+export type OpenItems = {
+  asOf: string;
+  supplier: Row;
+  invoices: Row[];
+  debitNotes: Row[];
+  advances: Row[];
+  receipts: Row[];
+  owed: Value;
+  credits: Value;
+  balance: Value;
+  grni: Value;
+};
+
+/** `GET /payables/suppliers/{id}/statement`: opening balance, lines with a running balance, closing balance. */
+export type Statement = {
+  supplier: Row;
+  from: string;
+  to: string;
+  opening: Value;
+  lines: Row[];
+  debits: Value;
+  credits: Value;
+  closing: Value;
+  advanceBalance: Value;
+  company: Row;
+};
+
+export const DEBIT_NOTE_KIND_LABELS: Record<string, string> = {
+  ALLOWANCE: 'Price allowance',
+  RETURN: 'Goods returned',
+};
+
+export const STATEMENT_KIND_LABELS: Record<string, string> = {
+  INVOICE: 'Invoice',
+  DEBIT_NOTE: 'Debit note',
+  PAYMENT: 'Payment',
+  ADVANCE_APPLIED: 'Advance applied',
+  PAYMENT_REVERSAL: 'Payment reversed',
+};
+
+/** Ageing buckets of `GET /payables/ageing`, in display order. */
+export const AGEING_BUCKETS: [string, string][] = [
+  ['current', 'Not yet due'],
+  ['days_1_30', '1–30 days'],
+  ['days_31_60', '31–60 days'],
+  ['days_61_90', '61–90 days'],
+  ['days_over_90', 'Over 90 days'],
+];
+
+export function useInvoiceDetail(id: string) {
+  return useQuery({
+    queryKey: [PAYABLES, 'invoice', id],
+    queryFn: () => request<InvoiceDetail>(`/payables/invoices/${id}`),
+  });
+}
 
 export function usePaymentPolicy() {
   return useQuery({
@@ -191,13 +256,37 @@ export const centsText = (cents: bigint) => {
   return `${negative ? '-' : ''}${abs / 100n}.${(abs % 100n).toString().padStart(2, '0')}`;
 };
 
+/** The first day of the month `iso` (yyyy-mm-dd) falls in. */
+export const monthStart = (iso: string) => `${iso.substring(0, 7)}-01`;
+
+/** Rounds like the server (6 decimal places) for the preview. */
+export const round6 = (x: number) => Math.round(x * 1e6) / 1e6;
+
+/**
+ * The invoiceable receipt of an order line in the purchase unit when the open quantity converts exactly, else in the
+ * item's base unit: `{ unit, quantity, price }` to start the line with.
+ */
+export function startLine(receipt: Row, line: Row | undefined) {
+  const base = {
+    unit: text(receipt.uom),
+    quantity: String(num(receipt.invoiceable)),
+    price: String(num(receipt.unit_cost)),
+  };
+  const factor = num(line?.factor);
+  if (!line || !line.unit || line.unit === receipt.uom || factor <= 0) return base;
+  const inUnit = round6(num(receipt.invoiceable) / factor);
+  if (Math.abs(inUnit * factor - num(receipt.invoiceable)) > 1e-9) return base;
+  return { unit: text(line.unit), quantity: String(inUnit), price: String(num(line.unit_cost)) };
+}
+
 /** `Rs. 1,234.5` for a bigint of cents. */
 export { formatCents } from '../accounting/cents';
 
 /** `?a=1&b=x` from the defined, non-empty values. */
 export function qs(values: Record<string, string | number | undefined | null>) {
   const search = new URLSearchParams();
-  for (const [k, v] of Object.entries(values)) if (v !== undefined && v !== null && v !== '') search.set(k, String(v));
+  for (const [k, v] of Object.entries(values))
+    if (v !== undefined && v !== null && v !== '') search.set(k, String(v));
   const out = search.toString();
   return out ? `?${out}` : '';
 }

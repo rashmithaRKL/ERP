@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { Overlay } from '../../components';
+import type { Row } from '../../lib/api';
 import { date, money, text } from '../../lib/format';
 import { formatCents, toCents } from '../accounting/cents';
 import { allocateOldestFirst, centsText, decimalCents, useOpenInvoices, usePayablesCommand } from './api';
@@ -23,10 +24,11 @@ export function ApplyCreditDialog({ credit, onClose }: { credit: Credit; onClose
   const { run, busy } = usePayablesCommand();
   const key = useRef(crypto.randomUUID());
   const open = useOpenInvoices(credit.supplierId);
-  const invoices = (open.data?.items ?? []).map((i) => ({ ...i, available: i.open_amount }));
+  const invoices: Row[] = (open.data?.items ?? []).map((i) => ({ ...i, available: i.open_amount }));
   const [values, setValues] = useState<Record<string, string>>();
   const [error, setError] = useState('');
-  const allocations = values ?? (open.data ? allocateOldestFirst(centsText(decimalCents(credit.open)), invoices) : {});
+  const allocations =
+    values ?? (open.data ? allocateOldestFirst(centsText(decimalCents(credit.open)), invoices) : {});
   const total = Object.values(allocations).reduce((s, v) => s + (toCents(v) ?? 0n), 0n);
   const available = decimalCents(credit.open);
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -40,7 +42,12 @@ export function ApplyCreditDialog({ credit, onClose }: { credit: Credit; onClose
         credit.kind === 'advance'
           ? `/payables/payments/${credit.id}/apply`
           : `/payables/debit-notes/${credit.id}/apply`,
-        { allocations: lines.map(([invoiceId, amount]) => ({ invoiceId, amount: amount.replaceAll(',', '') })) },
+        {
+          allocations: lines.map(([invoiceId, amount]) => ({
+            invoiceId,
+            amount: amount.replaceAll(',', ''),
+          })),
+        },
         key.current,
         `${formatCents(total)} of ${credit.number} applied successfully.`,
       );
@@ -78,7 +85,8 @@ export function ApplyCreditDialog({ credit, onClose }: { credit: Credit; onClose
           ) : (
             invoices.map((inv) => {
               const value = allocations[inv.id] ?? '';
-              const bad = !!value && (toCents(value) === null || toCents(value)! > decimalCents(inv.open_amount));
+              const bad =
+                !!value && (toCents(value) === null || toCents(value)! > decimalCents(inv.open_amount));
               return (
                 <div className="pay-alloc-row" key={inv.id}>
                   <span />
@@ -86,7 +94,9 @@ export function ApplyCreditDialog({ credit, onClose }: { credit: Credit; onClose
                     <strong>{text(inv.number)}</strong>
                     <span>{text(inv.supplier_reference)}</span>
                   </span>
-                  <span className={`pay-hide-phone ${inv.overdue ? 'pay-overdue' : ''}`}>{date(inv.due_date)}</span>
+                  <span className={`pay-hide-phone ${inv.overdue ? 'pay-overdue' : ''}`}>
+                    {date(inv.due_date)}
+                  </span>
                   <span className="acc-amount pay-hide-phone">{money(inv.open_amount)}</span>
                   <input
                     inputMode="decimal"
