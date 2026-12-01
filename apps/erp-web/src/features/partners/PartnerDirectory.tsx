@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Pencil, Percent, Plus, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, HandCoins, Pencil, Percent, Plus, Search } from 'lucide-react';
 import { useWorkspace } from '../../app/workspace';
 import { Panel, Table } from '../../components';
 import { request } from '../../lib/api';
@@ -36,6 +37,7 @@ export function PartnerStatus({ active }: { active: unknown }) {
 export function PartnerDirectory({ kind }: { kind: 'CUSTOMER' | 'SUPPLIER' }) {
   const workspace = useWorkspace();
   const { can } = workspace;
+  const navigate = useNavigate();
   const qc = useQueryClient();
   const [status, setStatus] = useState('all');
   const [input, setInput] = useState('');
@@ -190,6 +192,16 @@ export function PartnerDirectory({ kind }: { kind: 'CUSTOMER' | 'SUPPLIER' }) {
                     >
                       <Percent size={13} />
                       Tax
+                    </button>
+                  )}
+                  {!customer && can('FINANCE', 'PLANNER', 'WAREHOUSE') && (
+                    <button
+                      className="button small secondary"
+                      aria-label={`Payables of ${text(r.name)}`}
+                      onClick={() => navigate(`/payables?tab=balances&supplier=${encodeURIComponent(r.id)}`)}
+                    >
+                      <HandCoins size={13} />
+                      Payables
                     </button>
                   )}
                 </div>

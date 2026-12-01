@@ -76,7 +76,7 @@ export function DebitNoteDialog({ invoice, onClose }: { invoice: Row; onClose: (
               ))}
             </select>
           </label>
-          <label className="field purchase-wide-field">
+          <label className="field pay-wide">
             <span>Reason</span>
             <textarea
               name="reason"
@@ -87,7 +87,7 @@ export function DebitNoteDialog({ invoice, onClose }: { invoice: Row; onClose: (
             />
           </label>
           {error && (
-            <div className="form-error purchase-wide-field" role="alert">
+            <div className="form-error pay-wide" role="alert">
               {error}
             </div>
           )}

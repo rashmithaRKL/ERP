@@ -13,6 +13,7 @@ import {
   ShoppingCart,
 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { useWorkspace } from '../../app/workspace';
 import { Badge, Empty, Overlay, Progress, Table } from '../../components';
 import type { Row } from '../../lib/api';
@@ -408,8 +409,12 @@ function Detail({
                       </strong>
                       <span>
                         Invoice date {date(inv.invoice_date)}
+                        {inv.due_date ? ` · due ${date(inv.due_date)}` : ''}
                         {inv.created_by_name ? ` · matched by ${text(inv.created_by_name)}` : ''}
                       </span>
+                      <Link className="text-button" to={`/payables?invoice=${encodeURIComponent(inv.id)}`}>
+                        Tax, payments and debit notes in Payables
+                      </Link>
                     </div>
                     <div className="purchase-invoice-amounts">
                       <strong>{money(inv.amount)}</strong>

@@ -2,7 +2,7 @@
    general-ledger classes (acc-*); every selector here is scoped to pay- names. */
 
 .pay-head { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px 18px; padding: 22px 22px 6px; }
-.pay-head .pay-wide { grid-column: 1 / -1; }
+.pay-wide { grid-column: 1 / -1; }
 .pay-lines { padding: 10px 22px 6px; display: flex; flex-direction: column; gap: 8px; }
 .pay-line {
   display: grid; grid-template-columns: 28px minmax(0, 2fr) minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1.3fr) 34px;
@@ -81,7 +81,8 @@
 .pay-drawer-toolbar { padding: 0 0 14px; }
 .pay-run-empty { margin: 0 22px 12px; border: 1px solid var(--border); border-radius: 6px; }
 .pay-run-group .pay-alloc-row:first-of-type { border-top: 1px solid var(--border); }
-.pay-run-group > header .inv-check strong { color: var(--heading); }
+.pay-run-group > header .inv-check { white-space: normal; min-width: 0; }
+.pay-run-group > header .inv-check strong { color: var(--heading); overflow-wrap: anywhere; }
 .pay-doc-link { font-size: inherit; font-weight: 600; color: var(--heading); text-decoration: underline; text-underline-offset: 2px; }
 .pay-match-list { margin: 4px 22px 12px; border: 1px solid var(--border); border-radius: 6px; }
 .pay-match {

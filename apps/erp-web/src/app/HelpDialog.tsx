@@ -92,14 +92,25 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           effective-dated rate history under Administration → Taxes, apply a country template (Sri Lanka VAT
           first: a starting point to be verified by a qualified accountant; no certification is claimed),
           record partner tax registration and exemptions and item default codes. Sales and purchase order
-          drawers show an estimated tax breakdown; tax is not posted yet, so the tax register and VAT return
-          summary stay empty until invoicing arrives.
+          drawers show an estimated tax breakdown; input tax is posted with supplier invoices in Payables,
+          sales tax once customer invoicing arrives.
+        </p>
+        <p>
+          Payables (finance posts; planners and warehouse users read): supplier invoices are matched to
+          quality-released receipts in the purchase unit or the base unit, or recorded without an order for
+          services and utilities, with input tax and a due date from the supplier&apos;s payment days. Price
+          allowances post as debit notes, goods returned in Purchasing become debit notes too. Supplier
+          payments are allocated to open invoices oldest due first (partly if needed; the rest is held as an
+          advance), posted on their payment date once a second person approves them under the supplier-payment
+          policy, and can be reversed for a returned cheque. A payment run creates one draft payment per
+          supplier for everything due by a date. Balances & ageing shows what is owed per supplier by days
+          past due; each supplier opens its open items and a statement with a running balance (CSV).
         </p>
         <h3>What remains on the roadmap</h3>
         <p>
-          Receivables and payables with tax posting, financial statements, personnel workflows, machine
-          telemetry, extended onboarding, cloud synchronization, signed Windows installation, SaaS billing and
-          AI services. The repository documents acceptance criteria and readiness gaps.
+          Receivables with sales tax posting, financial statements, personnel workflows, machine telemetry,
+          extended onboarding, cloud synchronization, signed Windows installation, SaaS billing and AI
+          services. The repository documents acceptance criteria and readiness gaps.
         </p>
         <div className="help-callout">
           <ShieldCheck size={18} />
