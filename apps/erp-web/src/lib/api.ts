@@ -45,6 +45,8 @@ export type State = {
   /** V26 receivables attention counts (ADMIN, FINANCE and SALES only); the Receivables page reads
    * `GET /receivables/**`. */
   receivables?: ReceivablesSummary;
+  /** V27 payables attention counts (ADMIN and FINANCE only); the Payables page reads `GET /payables/**`. */
+  payables?: PayablesSummary;
 };
 /** `receivables` state key (V26): overdue and open invoices with their open amounts, drafts, deliveries ready to
  * invoice (and their customers), receipts with an unapplied advance and up to five overdue invoices (oldest due first). */
@@ -59,6 +61,18 @@ export type ReceivablesSummary = {
   unapplied_receipts: number;
   unapplied_amount: Value;
   overdue: Row[];
+};
+/** `payables` state key (V27): supplier payments awaiting approval (all, and those the viewer may approve, with up to
+ * five of them), draft payments, and open supplier invoices due in the next seven days and overdue (counts, amounts). */
+export type PayablesSummary = {
+  awaiting_approval: number;
+  awaiting_my_approval: number;
+  drafts: number;
+  due_soon: number;
+  due_soon_amount: Value;
+  overdue: number;
+  overdue_amount: Value;
+  awaiting: Row[];
 };
 /** `accounting` state key (V24): manual journals awaiting approval (all, and those the viewer may approve, with up to
  * five of them), drafts, and active accounts flagged for review. */

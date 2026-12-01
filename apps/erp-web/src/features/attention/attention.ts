@@ -404,6 +404,56 @@ export function buildAttention({ data, user, today, purchaseApprovers, canOpen }
     })),
     more: ['overdue invoice', 'overdue invoices'],
   });
+  // V27: supplier payments the viewer may approve (SUPPLIER_PAYMENT policy and independence, applied by the server),
+  // and open supplier invoices past their due date.
+  const payables = data.payables;
+  const payments = payables?.awaiting ?? [];
+  add({
+    key: 'payment-approvals',
+    tone: 'amber',
+    icon: HandCoins,
+    count: num(payables?.awaiting_my_approval),
+    title: plural(
+      num(payables?.awaiting_my_approval),
+      'supplier payment awaits your approval',
+      'supplier payments await your approval',
+    ),
+    body: 'Approve them to post the payments, or return them to draft.',
+    action: 'Open payments',
+    path:
+      num(payables?.awaiting_my_approval) === 1 && payments.length === 1
+        ? `/payables?tab=payments&payment=${encodeURIComponent(payments[0].id)}`
+        : '/payables?tab=payments',
+    rows: payments.map((p) => ({
+      key: `payment-approval:${p.id}`,
+      title: `${text(p.number)} awaits approval`,
+      body: `${text(p.supplier)} · Rs. ${fmt(p.amount, 2)} · dated ${day(p.payment_date)}`,
+      path: `/payables?tab=payments&payment=${encodeURIComponent(p.id)}`,
+    })),
+    more: ['payment to approve', 'payments to approve'],
+  });
+  add({
+    key: 'payables-overdue',
+    tone: 'amber',
+    icon: HandCoins,
+    count: num(payables?.overdue),
+    title: plural(num(payables?.overdue), 'supplier invoice is overdue', 'supplier invoices are overdue'),
+    body: 'Open supplier invoices are past their due date.',
+    action: 'Open invoices',
+    path: '/payables?tab=invoices',
+    rows: [
+      {
+        key: 'payables-overdue:summary',
+        title: `Rs. ${fmt(payables?.overdue_amount, 2)} overdue to suppliers`,
+        body: num(payables?.due_soon)
+          ? `${plural(num(payables?.due_soon), 'more invoice falls', 'more invoices fall')} due in the next 7 days`
+          : 'Pay them in a payment run or from the invoice.',
+        path: '/payables?tab=invoices',
+        covers: num(payables?.overdue),
+      },
+    ],
+    more: ['overdue invoice', 'overdue invoices'],
+  });
 
   const late = data.purchases.filter(
     (p) => ['APPROVED', 'PARTIAL'].includes(text(p.status)) && p.due_date && day(p.due_date) < today,

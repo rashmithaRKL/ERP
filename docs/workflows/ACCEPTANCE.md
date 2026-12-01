@@ -6,6 +6,8 @@ A screen alone does not satisfy a business workflow. Each supported command has 
 |---|---|---|
 | Purchase to stock | Draft multi-line PO in purchase units (exact base conversion) → submit → independent approval (not creator/submitter) → per-line GRN under a delivery note into an active RAW warehouse → quarantine lot per line → incoming QC (fail reverses stock/GRNI and reopens the line) → usable lot → supplier invoice matched to released receipts with quantity/price variances (GRNI released at receipt cost, price variance to PURCHASE_PRICE_VARIANCE, payables = billed) ; cancel with nothing received, close short with reason | Requisitions/RFQs, supplier price lists, payment runs and inventory revaluation of price variances later |
 | Supplier return | Return released stock of a receipt lot (≤ received − returned, ≤ unreserved) with reason and debit note → stock out at lot balance value → Dr GRNI (part not yet invoiced) / Dr ACCOUNTS_PAYABLE (part invoiced, debit note), Cr RAW_INVENTORY → PO line returned grows; posted returns immutable | Return shipping documents and supplier credit-note reconciliation later |
+| Supplier invoice to payment (V27) | Released receipts → supplier invoice matched in the purchase unit or base unit (exact conversion; price variance vs the order price in that unit) with input tax (recoverable: tax register + Dr INPUT_TAX; unregistered supplier: added to cost) and a due date (default: supplier payment days), or an expense invoice without an order → optional price-allowance debit note (≤ open amount) → payment draft allocated oldest due first or by hand (partial allowed; the rest is a supplier advance) → submit → independent approval per the `SUPPLIER_PAYMENT` policy (not creator, last editor or submitter; threshold/off posts on submit) → posted on the payment date (Dr ACCOUNTS_PAYABLE + Dr SUPPLIER_ADVANCES / Cr bank or cash) → advance applied to later invoices → optional reversal (returned cheque) reopens the invoices | No bank file formats or reconciliation, no withholding tax, no foreign currency, no early-payment discounts |
+| Payment run (V27) | Proposal of open invoices due by a date that no other payment plans (one supplier and an amount range optional) → review (untick, pay part) → one draft payment per supplier → each submitted and approved like any payment → CSV of the run; supplier balances and ageing as of a date, open items and statements with a running balance (CSV) | Payments of a run are approved one by one; no bank upload format |
 | Planning to purchase | MRP shortages → draft POs in one request, one per preferred supplier (last active supplier the item was ordered from) plus one supplier-less draft the planner completes; MRP incoming = open base quantity of APPROVED/PARTIAL lines | Lead-time offsetting, MOQ and supplier price lists later |
 | Sales to delivery | Draft multi-line SO → confirm (credit-limit warning) → MO per SO line from approved BOM → reserve → issue → start → output → final QC → finished stock → per-line partial/full dispatch → revenue/COGS per delivery; cancel (no delivery, no production in progress) or close short | Quotations, blocking credit control and shipping integration later; invoicing, tax posting and receipts are the receivables workflow (V26) |
 | Customer return | Return against a delivery (≤ delivered − returned) → quarantine lot at delivered cost → reversing revenue/receivable and COGS journals → RETURN inspection → pass restocks / fail holds | Replacement shipments are new orders; a return posted after its invoice is credited by a return-linked credit note (V26); cash refunds later |
@@ -255,6 +257,58 @@ Personas: *demo.finance* (Sanduni Rajapaksa, Accountant) and *demo.admin* (Nimal
 10. **Sales orders** → an Island order → *Deliveries*: the *Invoice* column shows the invoice number (a link to the Receivables page) and *Invoiced · partly paid*, or a *not invoiced* chip. The **Customer directory** shows *Delivered (net)* and *Open balance*.
 11. Avatar → *Nimal Perera*: the same page and actions. **Administration → Audit trail** lists *Customer invoice posted*, *Credit note posted*, *Customer receipt posted*, *Customer receipt reversed*. **Administration → Taxes → Tax register** now lists `CUSTOMER_INVOICE` lines and negative `CUSTOMER_CREDIT_NOTE` lines.
 12. Roles: as *demo.planner* the sidebar has no Receivables entry and `/receivables` shows *Receivables require a finance or sales role* (`GET /api/receivables/invoices` answers 403). A SALES user (create one under **Administration → Users**; there is no SALES demo persona) reads every tab, creates, edits and cancels drafts, and sees no **Post invoice**, **Credit note** or **Record receipt** button. At 390 px the summary strip is two-up, the tab strips scroll, page tables scroll sideways with a sticky first column, drawers and dialogs stack their tables into cards and the charge lines into one column; dark mode keeps badges, overdue amounts and the totals bars readable.
+
+## Payables browser acceptance (V27 demo data)
+
+Personas: *demo.finance* (Sanduni Rajapaksa, Accountant) and *demo.admin* (Nimal Perera); *demo.planner* and
+*demo.warehouse* read only. The demo seed (dates relative to the day the demo database was created) recorded: a PET
+resin order from Lanka Polymer Trading received in 25 kg bags, released by quality and invoiced in bags with VAT
+(`LPT-INV-30917`); an electricity and water invoice without an order from *Meegoda Power & Water Services (demo)*
+(`MPW-2611-0457`, due within the week); an overdue die-cutting tool repair invoice from EcoPack Corrugators
+(`EPC-SRV-1182`); a posted payment to Lanka Polymer Trading that settles the resin invoice and keeps Rs. 50,000 as an
+advance; and a cheque payment for the EcoPack invoice submitted by Sanduni and awaiting approval.
+
+1. Avatar → *Sanduni Rajapaksa*: the sidebar's *Business* group lists **Payables**. The summary strip shows payments
+   awaiting approval (1, none awaiting *her*: she submitted it), the amount due in the next 7 days and the overdue amount.
+2. **Supplier invoices** (opens on *Open*): the EcoPack invoice reads *overdue* in red with the days late; the Meegoda
+   invoice is *Due …* in amber; the tab counts show open/due/overdue. Search `EPC` and the supplier filter narrow the list.
+3. Open the resin invoice (tab *Paid* or *All*): *Lines* shows `8 bag at Rs. 13,000` and `= 200 kg`; *Input tax* lists
+   `VAT-STD`; *Settled by* shows the payment; *Postings* list GRNI/ACCOUNTS_PAYABLE and INPUT_TAX lines.
+4. **Match order invoice** → choose an order with released receipts (or none: the select says so) → each receipt starts
+   in the purchase unit when it converts exactly; switch a line to the base unit and back; change a price and watch
+   the variance; the *Input tax* panel recalculates on the server. **Expense invoice** → Meegoda, two lines to
+   *UTILITIES_EXPENSE*, blank due date → **Post invoice**: the invoice opens with its due date = invoice date + 14 days.
+5. In the EcoPack invoice drawer → **Debit note** → allowance 5,000, reason *Late repair allowance* → **Post debit
+   note**: *Settled by* lists `DN-…`, the open amount falls by the allowance plus tax (an allowance above the open
+   amount is refused with a message).
+6. **Payments** → **New payment** → Meegoda, amount below the invoice total: the allocation fills oldest due first and
+   the bar says *Fully allocated*; raise the amount above the open total: *… held as a supplier advance*; type an
+   allocation above *Open to pay*: the field turns red and saving is refused → **Save & submit**: *submitted
+   successfully; a second authorized person must approve it*. The drawer shows *Waiting for an administrator or a
+   finance user who neither created, edited nor submitted it*.
+7. Avatar → *Nimal Perera*: the bell and the Overview list *2 supplier payments await your approval* and
+   *1 supplier invoice is overdue*. **Payments → Awaiting you** → the EcoPack cheque →
+   **Approve & post**: status *posted*, *Postings* show Dr ACCOUNTS_PAYABLE / Cr BANK on the payment date.
+8. The Lanka Polymer payment (*Posted*) shows *Advance open Rs. 50,000*: **Apply advance** → an open invoice of that
+   supplier (record one in step 4 if none) → **Apply**. Then **Reverse** a posted payment with a reason: its invoices
+   are open again and *Settled by* shows the reversed rows.
+9. As Nimal: the policy note → **Change** → *Only above (LKR)* 100000 → **Save policy**: a new 10,000 payment posts on
+   **Save & submit** (*no second approval needed by policy*).
+10. **Payment runs** → **New payment run** → due by a week ahead: one group per supplier with every open invoice not
+    already on a payment; untick one, change an amount → **Create … draft payments** → the run drawer lists one draft
+    per supplier; **CSV** downloads the run (lead: do not click Export/CSV on the demo PC unless a file download is
+    acceptable).
+11. **Balances & ageing**: one row per supplier with anything open, buckets *Not yet due / 1–30 / 31–60 / 61–90 /
+    Over 90 days*, credits, balance and *Not invoiced*; the totals strip agrees with the rows. Open Lanka Polymer
+    Trading: *Open items* (invoices, the advance under *Credits to apply*, receipts not invoiced) and **Statement**
+    (opening balance, invoice credits, payment debits, running balance, closing balance; the note mentions the
+    advance held beside it).
+12. **Purchasing** → the resin order → *Supplier invoices* shows the due date and *Tax, payments and debit notes in
+    Payables*; the **Supplier directory** has a **Payables** button per supplier that opens the supplier drawer.
+13. Roles: as *demo.planner* or *demo.warehouse* the page shows every tab read-only (no *New payment*, *Match order
+    invoice*, *Debit note*, *Approve*); as *demo.operator* there is no Payables entry and `/payables` says *Payables
+    require a finance, planning or warehouse role*. At 390 px wide the tabs scroll, tables scroll sideways inside
+    their panel and the dialogs stack their fields; dark theme keeps the overdue/amber colours readable.
 
 ## Manual browser acceptance
 

@@ -111,7 +111,11 @@ public final class ProcurementCommands {
 
     // ------------------------------------------------------------------ supplier invoices and returns
 
-    /** One invoice line matched to a quality-released receipt: billed base quantity and price per base unit. */
+    /**
+     * One invoice line matched to a quality-released receipt: billed quantity and price per unit. V27: {@code unit} is
+     * the item's base unit (the default, as before) or the purchase-order line's unit, converted exactly to base units
+     * through {@code catalog.UnitService}; {@code taxCodeId} overrides the resolved purchase tax code.
+     */
     public record InvoiceLine(
             @NotBlank @Size(max = 64) String receiptId,
 
@@ -119,9 +123,20 @@ public final class ProcurementCommands {
             BigDecimal quantity,
 
             @NotNull @DecimalMin("0") @Digits(integer = 12, fraction = 6)
-            BigDecimal unitPrice) {}
+            BigDecimal unitPrice,
 
-    /** A supplier invoice matched against receipts of one purchase order. */
+            @Size(max = 20) String unit,
+            @Size(max = 64) String taxCodeId) {
+        /** A line in the item's base unit with the resolved tax code (the V6 shape). */
+        public InvoiceLine(String receiptId, BigDecimal quantity, BigDecimal unitPrice) {
+            this(receiptId, quantity, unitPrice, null, null);
+        }
+    }
+
+    /**
+     * A supplier invoice matched against receipts of one purchase order. V27: {@code dueDate} defaults to the invoice
+     * date plus the supplier's payment days.
+     */
     public record SupplierInvoice(
             @NotBlank @Size(max = 80) String supplierReference,
 
@@ -129,7 +144,13 @@ public final class ProcurementCommands {
             String invoiceDate,
 
             @Size(max = 2000) String notes,
-            @NotEmpty @Size(max = 100) List<@Valid InvoiceLine> lines) {}
+            @NotEmpty @Size(max = 100) List<@Valid InvoiceLine> lines,
+            @Pattern(regexp = "\\d{4}-\\d{2}-\\d{2}") String dueDate) {
+        /** An invoice due after the supplier's payment days (the V6 shape). */
+        public SupplierInvoice(String supplierReference, String invoiceDate, String notes, List<InvoiceLine> lines) {
+            this(supplierReference, invoiceDate, notes, lines, null);
+        }
+    }
 
     /** Return of released stock from a receipt to the supplier (base quantity). */
     public record SupplierReturn(

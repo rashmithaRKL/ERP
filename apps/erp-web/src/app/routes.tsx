@@ -43,6 +43,7 @@ const InventoryPage = lazyPage(() => import('../pages/InventoryPage'));
 const MaintenancePage = lazyPage(() => import('../pages/MaintenancePage'));
 const ManufacturingPage = lazyPage(() => import('../pages/ManufacturingPage'));
 const OverviewPage = lazyPage(() => import('../pages/OverviewPage'));
+const PayablesPage = lazyPage(() => import('../pages/PayablesPage'));
 const PerformancePage = lazyPage(() => import('../pages/PerformancePage'));
 const PlanningPage = lazyPage(() => import('../pages/PlanningPage'));
 const ProductsPage = lazyPage(() => import('../pages/ProductsPage'));
@@ -354,6 +355,31 @@ export const routes: PageRoute[] = [
         unapplied: r.unapplied,
         balance: r.balance,
         not_invoiced: r.uninvoiced,
+      })),
+  },
+  {
+    path: '/payables',
+    label: 'Payables',
+    icon: HandCoins,
+    // V27: FINANCE posts; planners and warehouse users read supplier invoices, payments and balances.
+    roles: ['ADMIN', 'FINANCE', 'PLANNER', 'WAREHOUSE'],
+    group: 'BUSINESS',
+    page: PayablesPage,
+    description: 'Supplier invoices, payments and what you owe, by due date.',
+    // Supplier balances and ageing as of today (one row per supplier with anything open).
+    exportRows: async () =>
+      (await request<{ items: Row[] }>('/payables/ageing')).items.map((r) => ({
+        id: String(r.supplier_id),
+        supplier: r.supplier,
+        not_yet_due: r.current,
+        days_1_30: r.days_1_30,
+        days_31_60: r.days_31_60,
+        days_61_90: r.days_61_90,
+        days_over_90: r.days_over_90,
+        debit_notes_open: r.debit_notes,
+        advances_open: r.advances,
+        balance: r.balance,
+        received_not_invoiced: r.grni,
       })),
   },
   {

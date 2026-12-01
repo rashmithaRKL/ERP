@@ -1,6 +1,6 @@
 # Implemented data model
 
-Migrations: `V1__manufacturing_core.sql`, `V2__approved_bom_integrity.sql`, `V3__sales_documents_partners_returns.sql`, `V4__item_master.sql` (item master; see below), `V5__inventory_operations.sql` (inventory operations, below), `V6__procurement_documents.sql` (procurement documents, below), `V7__multi_level_bom_planning.sql` (multi-level BOMs and parent/child orders, below), `V8__administration.sql` (administration, below), `V9__integration.sql` (integration, below), `V10__routings_shifts_skills_operations.sql` (routings, shift calendars, skills and operations, below), `V11__maintenance_downtime.sql` (maintenance and downtime, below), `V12__quality_management.sql` (quality management, below), `V13__finite_capacity_scheduling.sql` (finite-capacity scheduling, below), `V14__genealogy_recalls.sql` (genealogy and recalls, below), `V15__oee_utilization.sql` (OEE and utilization snapshots, below), `V16__phase2_integration.sql` (Phase 2 integration, below), `V17__mfa_credentials.sql` (two-step sign-in, below), `V24__general_ledger.sql` (general ledger, below), `V25__taxes.sql` (taxes, below), `V26__receivables.sql` (receivables, below). Primary IDs are UUID strings except readable demonstration master IDs. Every tenant-owned table carries `tenant_id`; references use owner/id composites where operational records cross domains. Tenant-scoped document/SKU/lot/BOM revision uniqueness prevents duplicates.
+Migrations: `V1__manufacturing_core.sql`, `V2__approved_bom_integrity.sql`, `V3__sales_documents_partners_returns.sql`, `V4__item_master.sql` (item master; see below), `V5__inventory_operations.sql` (inventory operations, below), `V6__procurement_documents.sql` (procurement documents, below), `V7__multi_level_bom_planning.sql` (multi-level BOMs and parent/child orders, below), `V8__administration.sql` (administration, below), `V9__integration.sql` (integration, below), `V10__routings_shifts_skills_operations.sql` (routings, shift calendars, skills and operations, below), `V11__maintenance_downtime.sql` (maintenance and downtime, below), `V12__quality_management.sql` (quality management, below), `V13__finite_capacity_scheduling.sql` (finite-capacity scheduling, below), `V14__genealogy_recalls.sql` (genealogy and recalls, below), `V15__oee_utilization.sql` (OEE and utilization snapshots, below), `V16__phase2_integration.sql` (Phase 2 integration, below), `V17__mfa_credentials.sql` (two-step sign-in, below), `V24__general_ledger.sql` (general ledger, below), `V25__taxes.sql` (taxes, below), `V26__receivables.sql` (receivables, below), `V27__payables.sql` (payables, below). Primary IDs are UUID strings except readable demonstration master IDs. Every tenant-owned table carries `tenant_id`; references use owner/id composites where operational records cross domains. Tenant-scoped document/SKU/lot/BOM revision uniqueness prevents duplicates.
 
 ```mermaid
 erDiagram
@@ -574,3 +574,49 @@ and subtracts returns awaiting a credit note; summed over all customers this led
 FINANCE and SALES) carries the attention counts; the Receivables page reads `GET /api/receivables/**`. The demo seed
 (`receivables.ReceivablesDemoSeed`, `ORDER + 260`) invoices existing demo deliveries (paid with an advance left, partly
 paid after an allowance, overdue 1–30 and 31–60 days, a draft) and leaves the other deliveries ready to invoice.
+
+## Payables (`V27__payables.sql`)
+
+The accounts-payable subledger: supplier invoices credit the supplier, debit notes and payment allocations debit it, and
+`payable_allocations` records exactly what settled each invoice. An invoice's open amount is `total_amount` less the sum
+of its allocations. Every money movement still posts through balanced journal entries on accounts that V24 already
+seeds (`ACCOUNTS_PAYABLE`, `INPUT_TAX`, `SUPPLIER_ADVANCES`, `BANK`, `CASH`, `GRNI`, `PURCHASE_PRICE_VARIANCE` and the
+expense accounts), so the migration adds no posting code, does not touch `seed_chart_of_accounts` and needs no chart
+trigger.
+
+```mermaid
+erDiagram
+    PARTNERS ||--o{ SUPPLIER_INVOICES : "supplier"
+    PURCHASE_ORDERS |o--o{ SUPPLIER_INVOICES : "matched (kind PURCHASE_ORDER)"
+    SUPPLIER_INVOICES ||--o{ SUPPLIER_INVOICE_LINES : "order lines"
+    SUPPLIER_INVOICES ||--o{ SUPPLIER_INVOICE_EXPENSE_LINES : "expense lines"
+    SUPPLIER_INVOICES |o--o{ SUPPLIER_DEBIT_NOTES : "allowance against"
+    SUPPLIER_RETURNS |o--o| SUPPLIER_DEBIT_NOTES : "return note"
+    PAYMENT_RUNS |o--o{ SUPPLIER_PAYMENTS : "created"
+    SUPPLIER_PAYMENTS ||--o{ SUPPLIER_PAYMENT_LINES : "planned allocation"
+    SUPPLIER_PAYMENT_LINES }o--|| SUPPLIER_INVOICES : "pays"
+    SUPPLIER_INVOICES ||--o{ PAYABLE_ALLOCATIONS : "settled by"
+    SUPPLIER_PAYMENTS |o--o{ PAYABLE_ALLOCATIONS : "payment or advance"
+    SUPPLIER_DEBIT_NOTES |o--o{ PAYABLE_ALLOCATIONS : "debit note"
+    PAYABLE_ALLOCATIONS |o--o| PAYABLE_ALLOCATIONS : "reverses"
+    GL_ACCOUNTS ||--o{ SUPPLIER_INVOICE_EXPENSE_LINES : "expense account"
+    TAX_CODES |o--o{ SUPPLIER_INVOICE_LINES : "tax code"
+```
+
+| Table / change | Purpose and rules |
+|---|---|
+| `approval_policies` | `document_type` adds `SUPPLIER_PAYMENT` (appended to whatever the constraint allows when the migration runs). Without a row the default applies: approval required for every payment, approvers FINANCE (ADMIN always). |
+| `supplier_invoices` + `kind` (`PURCHASE_ORDER`/`EXPENSE`), `due_date`, `tax_amount`, `non_recoverable_tax`, `expense_account`, `posting_date`, `total_amount` (generated: `amount + tax_amount`) | `purchase_order_id` becomes nullable. Shape check: a PURCHASE_ORDER invoice has an order, no expense account and status MATCHED/VARIANCE; an EXPENSE invoice has no order, an expense account (FK to `gl_accounts`), status `POSTED` and `matched_amount = amount`. `due_date >= invoice_date`; `0 <= non_recoverable_tax <= tax_amount`. Existing invoices are backfilled with `due_date = invoice_date + payment_days` and the posting date of their creation day (the immutability trigger is suspended for exactly that update). Indexes per supplier and due date. |
+| `supplier_invoice_lines` + `entered_quantity`, `entered_unit`, `entered_unit_price`, `factor`, `tax_code_id`, `tax_amount` | What was entered in the purchase-order line's unit (`quantity`/`unit_price` stay base units as in V6); the four `entered_*`/`factor` columns are all set or all NULL (NULL = entered in the base unit); FKs to `units` and `tax_codes`. |
+| `supplier_invoice_expense_lines` | Lines of an EXPENSE invoice: `line_no`, `description` (1–200), `account` (FK to `gl_accounts`), `amount > 0` (net), `tax_code_id`, `tax_amount`. Immutable. |
+| `supplier_debit_notes` | `number` (unique per tenant), `kind` `ALLOWANCE` (needs `invoice_id`) or `RETURN` (needs `supplier_return_id`, unique), `note_date`, `supplier_reference`, `reason`, `account` (credited cost account), `net_amount`, `tax_amount`, `non_recoverable_tax`, `total_amount` (generated). Immutable. Supplier returns posted before V27 that settled an invoiced part become RETURN notes without tax (open credits until applied). |
+| `payment_runs` | `number` (`PR-…`), `due_by`, `payment_date`, `method`, `settlement_account`, optional `supplier_id`, `min_amount`/`max_amount`, `notes`, `payment_count`, `total`, `created_by`. Immutable record of what the run created. |
+| `supplier_payments` | `number` (`PAY-…`), `supplier_id`, `payment_date`, `amount > 0`, `method` (BANK_TRANSFER, CHEQUE, CASH, CARD, OTHER), `settlement_account` (FK to `gl_accounts`), `reference`, `notes`, `status` (DRAFT, SUBMITTED, POSTED, REVERSED, CANCELLED), `run_id`, people and times of each step (`updated_by`, `submitted_by`, `approved_by`, `returned_*`, `cancelled_*`, `reversed_*`), the policy evaluated at submission (`approval_required`, `approval_threshold`), `entry_id`, `applied_amount` + `advance_amount` (= amount when posted), `reversal_date`, `reversal_reason`, `reversal_entry_id`, `reversal_ap_amount`, `reversal_advance_amount`. Trigger `supplier_payment_guard`: never deleted; identity fixed; CANCELLED and REVERSED rows immutable; a POSTED row may only become REVERSED without changing what was posted. A CHECK keeps the approver different from the creator, last editor and submitter. |
+| `supplier_payment_lines` | The planned allocation of a payment: `invoice_id` once per payment, `amount > 0`. Trigger `supplier_payment_lines_guard`: inserted, changed or deleted only while the payment is a DRAFT. |
+| `payable_allocations` | Posted settlement history: `source_type` `PAYMENT` (a payment's allocation when it posted), `ADVANCE` (an advance applied later, with its entry) or `DEBIT_NOTE`; `supplier_id`, `invoice_id`, `payment_id`/`debit_note_id` matching the source type, `amount <> 0`, `allocation_date`, `entry_id`; a negative row reverses exactly one earlier row (`reverses_allocation_id`, unique). Immutable. Trigger `payable_allocation_guard` (after insert): the allocation belongs to the invoice's supplier; an invoice is never settled beyond its total nor below zero; a payment never allocates beyond its amount and a debit note never beyond its total. |
+
+Open amounts as of a date use `allocation_date` (statements and ageing), so a payment reversed later still settled the
+invoice on earlier dates. Input tax of supplier documents is recorded in `tax_lines` with `source_type`
+`SUPPLIER_INVOICE` or `SUPPLIER_DEBIT_NOTE` only when it is recoverable (a tax-registered supplier); tax that cannot be
+claimed is added to the cost and kept on the invoice as `non_recoverable_tax`. The `payables` `/api/state` key (order
+3700) carries the attention counts; the Payables page reads `GET /api/payables/**`.

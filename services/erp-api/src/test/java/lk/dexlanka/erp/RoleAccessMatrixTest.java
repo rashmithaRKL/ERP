@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * V16 role access matrix (V24 adds the FINANCE role and the Accounting page; V26 the Receivables page for ADMIN,
- * FINANCE and SALES). For each of the nine roles, every page listed in that role's navigation (mirroring {@code
+ * FINANCE and SALES; V27 the Payables page for ADMIN, FINANCE, PLANNER and WAREHOUSE). For each of the nine roles, every page listed in that role's navigation (mirroring {@code
  * roles} in {@code apps/erp-web/src/app/routes.tsx}; keep both in sync) is opened the way the web app opens it: the read
  * endpoints the page calls on load (and its tabs) must answer for that role, never 403. Endpoints a page only calls for
  * some roles (valuation, skill matrix, schedule run list, administration) are listed with those roles, as the page
@@ -177,6 +177,18 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             Read.all("/api/receivables/customers?limit=100"),
                             Read.only("/api/accounting/accounts", "ADMIN", "FINANCE"))),
             new Page(
+                    "/payables",
+                    Set.of("ADMIN", "FINANCE", "PLANNER", "WAREHOUSE"),
+                    f -> List.of(
+                            Read.all("/api/payables/invoices?status=all&limit=25"),
+                            Read.all("/api/payables/payments?status=all&limit=25"),
+                            Read.all("/api/payables/payment-runs?limit=25"),
+                            Read.all("/api/payables/ageing"),
+                            Read.all("/api/payables/policy"),
+                            Read.all("/api/payables/accounts"),
+                            Read.all("/api/payables/invoiceable-orders"),
+                            Read.all("/api/approval-policies"))),
+            new Page(
                     "/settings",
                     null,
                     f -> List.of(
@@ -209,6 +221,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/reports",
                             "/accounting",
                             "/receivables",
+                            "/payables",
                             "/settings"),
             "PLANNER",
                     List.of(
@@ -229,6 +242,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/performance",
                             "/products",
                             "/reports",
+                            "/payables",
                             "/settings"),
             "WAREHOUSE",
                     List.of(
@@ -243,6 +257,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/traceability",
                             "/machines",
                             "/products",
+                            "/payables",
                             "/settings"),
             "OPERATOR",
                     List.of(
@@ -317,6 +332,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/reports",
                             "/accounting",
                             "/receivables",
+                            "/payables",
                             "/settings"));
 
     @Test
@@ -373,5 +389,9 @@ class RoleAccessMatrixTest extends RoutingTestBase {
         query(viewer, "/api/accounting/journals").andExpect(status().isForbidden());
         query(sales, "/api/admin/periods").andExpect(status().isForbidden());
         query(finance, "/api/admin/users").andExpect(status().isForbidden());
+        // V27: payables are read by FINANCE, ADMIN, PLANNER and WAREHOUSE only.
+        query(sales, "/api/payables/invoices").andExpect(status().isForbidden());
+        query(viewer, "/api/payables/ageing").andExpect(status().isForbidden());
+        query(maintenance, "/api/payables/payments").andExpect(status().isForbidden());
     }
 }
