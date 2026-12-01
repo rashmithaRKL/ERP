@@ -25,6 +25,16 @@ import './sales.css';
 
 const STEPS = ['DRAFT', 'CONFIRMED', 'PARTIAL', 'DELIVERED'];
 
+/** V26 invoice status of a delivery, in words. */
+const invoiceState = (status: unknown) =>
+  ({
+    DRAFT: 'Draft invoice',
+    POSTED: 'Invoiced',
+    PARTLY_PAID: 'Invoiced · partly paid',
+    PAID: 'Invoiced · paid',
+    CREDITED: 'Invoiced · credited',
+  })[text(status)] ?? labelState(status);
+
 /** Sales order side drawer: header, lines with delivery/return progress, deliveries, returns, production, activity. */
 export function SalesOrderDrawer({
   orderId,
@@ -296,7 +306,25 @@ function Detail({
                   </span>
                 ),
               },
-              { label: 'Invoiced', render: (d) => money(d.revenue_amount) },
+              { label: 'Net value', render: (d) => money(d.revenue_amount) },
+              {
+                // V26: the customer invoice (draft or posted) the delivery is on.
+                label: 'Invoice',
+                render: (d) =>
+                  d.invoice_number ? (
+                    <div className="cell-stack">
+                      <strong>{text(d.invoice_number)}</strong>
+                      <span>{invoiceState(d.invoice_status)}</span>
+                    </div>
+                  ) : num(d.returnable) > 0 ? (
+                    <span className="badge amber">
+                      <i />
+                      not invoiced
+                    </span>
+                  ) : (
+                    <span className="muted">Returned in full</span>
+                  ),
+              },
               {
                 label: '',
                 render: (d) =>

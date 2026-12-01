@@ -180,6 +180,15 @@ const LABELS: Record<string, string> = {
   MANUAL_JOURNAL_RETURNED: 'Manual journal returned to draft',
   MANUAL_JOURNAL_CANCELLED: 'Manual journal cancelled',
   JOURNAL_REVERSED: 'Journal entry reversed',
+  // Receivables (V26).
+  INVOICE_DRAFTED: 'Customer invoice drafted',
+  INVOICE_DRAFT_UPDATED: 'Customer invoice draft edited',
+  INVOICE_POSTED: 'Customer invoice posted',
+  INVOICE_CANCELLED: 'Customer invoice draft cancelled',
+  CREDIT_NOTE_POSTED: 'Credit note posted',
+  RECEIPT_POSTED: 'Customer receipt posted',
+  RECEIPT_ALLOCATED: 'Customer advance applied',
+  RECEIPT_REVERSED: 'Customer receipt reversed',
   // Maintenance and downtime (V11).
   DOWNTIME_REPORTED: 'Downtime reported',
   DOWNTIME_CLOSED: 'Downtime closed',

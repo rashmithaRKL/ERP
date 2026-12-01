@@ -42,6 +42,23 @@ export type State = {
   recalls?: RecallSummary;
   /** V24 general-ledger attention counts (ADMIN and FINANCE only); the Accounting page reads `GET /accounting/**`. */
   accounting?: AccountingSummary;
+  /** V26 receivables attention counts (ADMIN, FINANCE and SALES only); the Receivables page reads
+   * `GET /receivables/**`. */
+  receivables?: ReceivablesSummary;
+};
+/** `receivables` state key (V26): overdue and open invoices with their open amounts, drafts, deliveries ready to
+ * invoice (and their customers), receipts with an unapplied advance and up to five overdue invoices (oldest due first). */
+export type ReceivablesSummary = {
+  overdue_invoices: number;
+  overdue_amount: Value;
+  open_invoices: number;
+  open_amount: Value;
+  drafts: number;
+  ready_to_invoice: number;
+  ready_customers: number;
+  unapplied_receipts: number;
+  unapplied_amount: Value;
+  overdue: Row[];
 };
 /** `accounting` state key (V24): manual journals awaiting approval (all, and those the viewer may approve, with up to
  * five of them), drafts, and active accounts flagged for review. */

@@ -153,7 +153,7 @@ export function PartnerDirectory({ kind }: { kind: 'CUSTOMER' | 'SUPPLIER' }) {
                       r.credit_limit == null ? <span className="muted">None</span> : money(r.credit_limit),
                   },
                   {
-                    label: 'Receivables',
+                    label: 'Delivered (net)',
                     render: (r: Row) => (
                       <span
                         className={
@@ -161,6 +161,19 @@ export function PartnerDirectory({ kind }: { kind: 'CUSTOMER' | 'SUPPLIER' }) {
                         }
                       >
                         {money(r.receivables)}
+                      </span>
+                    ),
+                  },
+                  {
+                    // V26: invoices + delivered-not-invoiced − credit notes − receipts.
+                    label: 'Open balance',
+                    render: (r: Row) => (
+                      <span
+                        className={
+                          r.credit_limit != null && num(r.open_balance) > num(r.credit_limit) ? 'overdue' : ''
+                        }
+                      >
+                        {money(r.open_balance)}
                       </span>
                     ),
                   },

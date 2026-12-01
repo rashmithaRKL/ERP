@@ -92,12 +92,21 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           effective-dated rate history under Administration → Taxes, apply a country template (Sri Lanka VAT
           first: a starting point to be verified by a qualified accountant; no certification is claimed),
           record partner tax registration and exemptions and item default codes. Sales and purchase order
-          drawers show an estimated tax breakdown; tax is not posted yet, so the tax register and VAT return
-          summary stay empty until invoicing arrives.
+          drawers show an estimated tax breakdown; customer invoices and credit notes record and post the tax.
+        </p>
+        <p>
+          Receivables (finance, administrators; sales prepares and reads): a customer invoice is built from the
+          delivered, not yet invoiced lines of one customer plus charge lines such as freight, with the tax
+          worked out on the invoice date. Dispatch already put each delivery&apos;s net into receivables, so
+          posting an invoice adds only its tax, its charges and any price difference; a delivery is invoiced
+          once. Credit notes give allowances on a posted invoice or credit the tax of a customer return; cash
+          receipts settle open invoices (oldest first by default), keep any remainder as an advance to apply
+          later and can be reversed when a cheque bounces. Customer balances show ageing (current, 1–30,
+          31–60, 61–90, over 90 days) as of any date and each customer&apos;s statement, printable and as CSV.
         </p>
         <h3>What remains on the roadmap</h3>
         <p>
-          Receivables and payables with tax posting, financial statements, personnel workflows, machine
+          Payables with tax posting, financial statements, personnel workflows, machine
           telemetry, extended onboarding, cloud synchronization, signed Windows installation, SaaS billing and
           AI services. The repository documents acceptance criteria and readiness gaps.
         </p>

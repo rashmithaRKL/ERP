@@ -2,6 +2,8 @@ import {
   BookOpenCheck,
   CalendarClock,
   ClipboardCheck,
+  FileText,
+  HandCoins,
   ListChecks,
   Network,
   Package,
@@ -375,6 +377,30 @@ export function buildAttention({ data, user, today, purchaseApprovers, canOpen }
     more: ['journal to approve', 'journals to approve'],
   });
 
+  // V26: customer invoices past their due date with an open amount.
+  const receivables = data.receivables;
+  const overdueInvoices = receivables?.overdue ?? [];
+  add({
+    key: 'invoices-overdue',
+    tone: 'amber',
+    icon: HandCoins,
+    count: num(receivables?.overdue_invoices),
+    title: plural(num(receivables?.overdue_invoices), 'customer invoice is overdue', 'customer invoices are overdue'),
+    body: `Rs. ${fmt(receivables?.overdue_amount, 2)} is past its due date. Follow up or record the payments.`,
+    action: 'Open overdue invoices',
+    path:
+      num(receivables?.overdue_invoices) === 1 && overdueInvoices.length === 1
+        ? `/receivables?status=overdue&invoice=${encodeURIComponent(overdueInvoices[0].id)}`
+        : '/receivables?status=overdue',
+    rows: overdueInvoices.map((i) => ({
+      key: `invoice-overdue:${i.id}`,
+      title: `${text(i.number)} is ${plural(num(i.days_overdue), 'day', 'days')} overdue`,
+      body: `${text(i.customer)} · Rs. ${fmt(i.open_amount, 2)} open · due ${day(i.due_date)}`,
+      path: `/receivables?status=overdue&invoice=${encodeURIComponent(i.id)}`,
+    })),
+    more: ['overdue invoice', 'overdue invoices'],
+  });
+
   const late = data.purchases.filter(
     (p) => ['APPROVED', 'PARTIAL'].includes(text(p.status)) && p.due_date && day(p.due_date) < today,
   );
@@ -471,6 +497,29 @@ export function buildAttention({ data, user, today, purchaseApprovers, canOpen }
       },
     ],
     more: ['account to review', 'accounts to review'],
+  });
+
+  // V26: delivered quantities not yet on any customer invoice.
+  const ready = num(receivables?.ready_to_invoice);
+  add({
+    key: 'invoices-ready',
+    tone: 'blue',
+    icon: FileText,
+    count: ready,
+    title: plural(ready, 'delivery is ready to invoice', 'deliveries are ready to invoice'),
+    body: `Delivered to ${plural(num(receivables?.ready_customers), 'customer', 'customers')} and not yet on an invoice.`,
+    action: 'Create invoices',
+    path: '/receivables',
+    rows: [
+      {
+        key: 'invoices-ready:summary',
+        title: plural(ready, 'delivery is ready to invoice', 'deliveries are ready to invoice'),
+        body: `${plural(num(receivables?.ready_customers), 'customer', 'customers')} · ${plural(num(receivables?.drafts), 'draft invoice', 'draft invoices')} waiting`,
+        path: '/receivables',
+        covers: ready,
+      },
+    ],
+    more: ['delivery to invoice', 'deliveries to invoice'],
   });
 
   const total = groups.reduce((sum, g) => sum + g.count, 0);
