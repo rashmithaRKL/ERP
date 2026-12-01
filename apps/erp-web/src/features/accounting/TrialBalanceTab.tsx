@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ArrowDownToLine, CircleAlert, CircleCheck } from 'lucide-react';
+import { useUrlParams } from '../../app/urlState';
 import { useWorkspace } from '../../app/workspace';
 import { Empty, Table } from '../../components';
 import type { Column } from '../../components';
@@ -31,7 +32,8 @@ export function TrialBalanceTab({ onOpenAccount }: { onOpenAccount: (id: string)
   const { notify } = useWorkspace();
   const [mode, setMode] = useState<'AS_OF' | 'PERIOD'>('AS_OF');
   const [from, setFrom] = useState('');
-  const [to, setTo] = useState(today());
+  const [url, update] = useUrlParams();
+  const to = url.get('to') || today();
   const [zero, setZero] = useState(false);
   const period = mode === 'PERIOD' && !!from;
   const params = new URLSearchParams({ to: to || today() });
@@ -129,7 +131,7 @@ export function TrialBalanceTab({ onOpenAccount }: { onOpenAccount: (id: string)
               required
               value={to}
               min={mode === 'PERIOD' ? from || undefined : undefined}
-              onChange={(e) => setTo(e.target.value)}
+              onChange={(e) => update({ to: e.target.value })}
             />
           </label>
           <label className="inv-check">

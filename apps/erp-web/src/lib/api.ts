@@ -42,6 +42,8 @@ export type State = {
   recalls?: RecallSummary;
   /** V24 general-ledger attention counts (ADMIN and FINANCE only); the Accounting page reads `GET /accounting/**`. */
   accounting?: AccountingSummary;
+  /** V28 blockers for the previous month's period-close checklist, when it has postings. */
+  period_close?: { period_end: string; closed: boolean; blocking: number; required_open: number };
   /** V26 receivables attention counts (ADMIN, FINANCE and SALES only); the Receivables page reads
    * `GET /receivables/**`. */
   receivables?: ReceivablesSummary;

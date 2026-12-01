@@ -8,6 +8,9 @@ import '../features/accounting/accounting.css';
 import '../features/admin/admin.css';
 import '../features/inventory/inventory.css';
 import '../features/quality/quality.css';
+import { CashBookTab } from '../features/accounting/CashBookTab';
+import { PeriodCloseTab } from '../features/accounting/PeriodCloseTab';
+import { StatementTab } from '../features/accounting/StatementTabs';
 import { FINANCE_ROLES } from '../features/accounting/api';
 import { ChartTab } from '../features/accounting/ChartTab';
 import { JournalDrawer } from '../features/accounting/JournalDrawer';
@@ -27,6 +30,10 @@ const TABS = [
   { value: 'journals', label: 'Journals' },
   { value: 'trial-balance', label: 'Trial balance' },
   { value: 'periods', label: 'Periods' },
+  { value: 'profit-and-loss', label: 'Profit & loss' },
+  { value: 'balance-sheet', label: 'Balance sheet' },
+  { value: 'cash-book', label: 'Cash book' },
+  { value: 'period-close', label: 'Period close' },
 ];
 
 /**
@@ -44,6 +51,10 @@ export default function AccountingPage() {
   const [params, update] = useUrlParams();
   const journal = params.get('journal');
   const account = params.get('account');
+  const ledgerFrom = params.get('ledgerFrom') ?? '';
+  const ledgerTo = params.get('ledgerTo') ?? '';
+  const openLedger = (id: string, from: string, to: string) =>
+    update({ account: id, ledgerFrom: from, ledgerTo: to });
   if (!can(...FINANCE_ROLES))
     return (
       <Empty
@@ -93,6 +104,11 @@ export default function AccountingPage() {
         {tab === 'chart' && <ChartTab onOpenAccount={(id) => update({ account: id })} />}
         {tab === 'journals' && <JournalsTab onOpen={(id) => update({ journal: id })} />}
         {tab === 'trial-balance' && <TrialBalanceTab onOpenAccount={(id) => update({ account: id })} />}
+        {(tab === 'profit-and-loss' || tab === 'balance-sheet') && (
+          <StatementTab key={tab} view={tab} onOpenAccount={openLedger} />
+        )}
+        {tab === 'cash-book' && <CashBookTab onOpenJournal={(id) => update({ journal: id })} />}
+        {tab === 'period-close' && <PeriodCloseTab />}
       </Panel>
       {tab === 'periods' && (
         <Suspense
@@ -109,10 +125,12 @@ export default function AccountingPage() {
       <AnimatePresence>
         {account && (
           <LedgerDrawer
-            key={`account-${account}`}
+            key={`account-${account}-${ledgerFrom}-${ledgerTo}`}
             id={account}
-            onClose={() => update({ account: null })}
-            onOpenJournal={(id) => update({ account: null, journal: id })}
+            initialFrom={ledgerFrom}
+            initialTo={ledgerTo}
+            onClose={() => update({ account: null, ledgerFrom: null, ledgerTo: null })}
+            onOpenJournal={(id) => update({ account: null, ledgerFrom: null, ledgerTo: null, journal: id })}
           />
         )}
         {journal && (

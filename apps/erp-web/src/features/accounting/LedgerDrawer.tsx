@@ -23,18 +23,22 @@ const PAGE = 50;
  */
 export function LedgerDrawer({
   id,
+  initialFrom = '',
+  initialTo = '',
   onClose,
   onOpenJournal,
 }: {
   id: string;
+  initialFrom?: string;
+  initialTo?: string;
   onClose: () => void;
   onOpenJournal: (id: string) => void;
 }) {
   const { can, notify } = useWorkspace();
   const chart = useChart();
   const account = chart.data?.items.find((a) => a.id === id);
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  const [from, setFrom] = useState(initialFrom);
+  const [to, setTo] = useState(initialTo);
   const [editing, setEditing] = useState(false);
   const [entry, setEntry] = useState<string>();
   const { run, busy } = useAccountingCommand();

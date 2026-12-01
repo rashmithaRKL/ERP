@@ -85,7 +85,10 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           journals (accruals, reclassifications, corrections) balance to the cent, post on their own posting
           date in an open period and need a second person&apos;s approval under the manual-journal policy; any
           posted entry can be reversed once with a reason. The trial balance, as of a date or for a period,
-          exports to CSV, and each account opens its ledger with opening and running balances.
+          exports to CSV, and each account opens its ledger with opening and running balances. Profit &amp;
+          loss and Balance sheet show comparisons and open the ledger for the selected dates. Cash book shows
+          receipts, payments and running balances. Period close lists reconciliation checks and sign-offs
+          required to close.
         </p>
         <p>
           Taxes: administrators keep tax codes with stacked (optionally compound) components and

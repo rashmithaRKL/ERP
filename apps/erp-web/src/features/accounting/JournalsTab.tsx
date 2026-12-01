@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { Info, Plus, Settings2 } from 'lucide-react';
+import { useUrlParams } from '../../app/urlState';
 import { useWorkspace } from '../../app/workspace';
 import { Empty, Table } from '../../components';
 import { date, money, text } from '../../lib/format';
@@ -25,7 +26,8 @@ const TABS = [
 /** Manual journals: status tabs, search, server paging; rows open the journal drawer. Shows the approval policy. */
 export function JournalsTab({ onOpen }: { onOpen: (id: string) => void }) {
   const { can } = useWorkspace();
-  const [status, setStatus] = useState('SUBMITTED');
+  const [params, update] = useUrlParams();
+  const status = TABS.find((tab) => tab.value === params.get('status'))?.value ?? 'SUBMITTED';
   const [search, setSearch] = useState('');
   const [creating, setCreating] = useState(false);
   const [editingPolicy, setEditingPolicy] = useState(false);
@@ -45,7 +47,7 @@ export function JournalsTab({ onOpen }: { onOpen: (id: string) => void }) {
           count: t.value === 'SUBMITTED' || t.value === 'DRAFT' ? counts[t.value] || undefined : undefined,
         }))}
         value={status}
-        onChange={setStatus}
+        onChange={(next) => update({ status: next === 'SUBMITTED' ? null : next })}
       />
       <div className="inv-toolbar">
         <div className="inv-filters">

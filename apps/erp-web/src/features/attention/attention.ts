@@ -377,6 +377,26 @@ export function buildAttention({ data, user, today, purchaseApprovers, canOpen }
     more: ['journal to approve', 'journals to approve'],
   });
 
+  const period = data.period_close;
+  if (period && !period.closed) {
+    const count = num(period.blocking) + num(period.required_open);
+    const path = `/accounting?tab=period-close&period=${encodeURIComponent(period.period_end)}`;
+    const title = plural(count, 'item blocks period close', 'items block period close');
+    const body = `Period ending ${period.period_end}`;
+    add({
+      key: 'period-close',
+      tone: 'amber',
+      icon: CalendarClock,
+      count,
+      title,
+      body,
+      action: 'Open period close',
+      path,
+      rows: [{ key: 'period-close:summary', title, body, path, covers: count }],
+      more: ['item to review', 'items to review'],
+    });
+  }
+
   // V26: customer invoices past their due date with an open amount.
   const receivables = data.receivables;
   const overdueInvoices = receivables?.overdue ?? [];
