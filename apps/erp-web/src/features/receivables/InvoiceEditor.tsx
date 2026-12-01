@@ -191,6 +191,11 @@ export function InvoiceEditor({
 
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    // The lines are built from the loaded deliveries; saving while they load would drop the ticked ones.
+    if (customerId && uninvoiced.isFetching) {
+      setError('The deliveries are still loading; save again in a moment.');
+      return;
+    }
     if (!body || !body.lines.length) {
       setError('Tick at least one delivery or add a charge line.');
       return;

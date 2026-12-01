@@ -151,7 +151,7 @@ export function ReceiptDialog({
           settlementAccount: account || null,
           reference: reference.trim() || null,
           notes: notes.trim(),
-          allocations: allocationBody(entries),
+          allocations: allocationBody(entries, invoices),
         },
         key.current,
       );
@@ -327,7 +327,7 @@ export function ApplyAdvanceDialog({ receipt, onClose }: { receipt: Row; onClose
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const allocations = allocationBody(shown);
+    const allocations = allocationBody(shown, invoices);
     if (check.problem) return setError(check.problem);
     if (!allocations.length) return setError('Enter the amount to apply to at least one invoice.');
     setError('');

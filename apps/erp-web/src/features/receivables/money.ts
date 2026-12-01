@@ -90,9 +90,14 @@ export function checkAllocations(
   return { allocated, remainder, invalid, problem };
 }
 
-/** The `{ invoiceId, amount }` list the API takes, without blank or zero rows. */
-export function allocationBody(entries: Record<string, string>) {
+/**
+ * The `{ invoiceId, amount }` list the API takes, without blank or zero rows. With `visible`, only those invoices are
+ * sent: an amount typed for an invoice that a later receipt date hides (dated after the receipt) is dropped.
+ */
+export function allocationBody(entries: Record<string, string>, visible?: { id: string }[]) {
+  const shown = visible ? new Set(visible.map((v) => v.id)) : null;
   return Object.entries(entries)
+    .filter(([invoiceId]) => !shown || shown.has(invoiceId))
     .map(([invoiceId, value]) => ({ invoiceId, cents: entered(value.trim()) }))
     .filter((e): e is { invoiceId: string; cents: bigint } => e.cents !== null && e.cents > 0n)
     .map((e) => ({ invoiceId: e.invoiceId, amount: decimal(e.cents) }));

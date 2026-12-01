@@ -46,5 +46,8 @@ describe('receivables money (V26)', () => {
       { invoiceId: 'a', amount: '500.00' },
       { invoiceId: 'd', amount: '12.50' },
     ]);
+    expect(allocationBody({ a: '500', b: '20' }, [{ id: 'b' }])).toEqual([
+      { invoiceId: 'b', amount: '20.00' },
+    ]);
   });
 });
