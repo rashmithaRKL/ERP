@@ -206,6 +206,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             Read.only("/api/admin/audit", "ADMIN"),
                             Read.only("/api/admin/audit/facets", "ADMIN"),
                             Read.only("/api/telemetry/observations", "ADMIN"),
+                            Read.only("/api/admin/backups", "ADMIN"),
                             Read.only("/api/admin/periods", "ADMIN"))));
 
     /** The pages in each role's navigation, as documented (the expected matrix). */
