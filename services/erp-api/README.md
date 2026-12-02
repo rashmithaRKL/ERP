@@ -153,12 +153,14 @@ Each feature owns one Flyway version and one `/api/state` order range, so parall
 | `V32` | Phase 5 internationalization foundation (frontend; no schema change) | 4200–4299 |
 | `V33` | Phase 5 local telemetry adapter (JSON review and append-only observation history) | 4300–4399 |
 | `V34` | Phase 5 integration and work-center telemetry history index | 4400–4499 |
+| `V35` | Phase 4 wider scope: statutory tax (effective-versioned country regime adapters, withholding tax on supplier payments, SSCL levy, statutory VAT/WHT schedules) | 4500–4599 |
+| `V36` | Phase 4 wider scope: customer provisioning and subscription entitlements (platform operator, workspace provisioning, plans, module and user-seat entitlements) | 4600–4699 |
 
 Branches are merged to `main` in ascending migration order (Flyway runs with `outOfOrder=false`), two features at a
 time. Phase 4 (V24–V29) is built on the `phase4` branch in parallel with Phase 3 and merges into `main` only after V23. A feature that needs a second migration uses a sub-version of its own number (e.g. `V3_1__…`) so it still sorts
 inside its slot.
 
-Phase 5 work starts on `phase5` from the verified Phase 4 finance core. Each feature uses its corresponding demo-seed
+Phase 5 work starts on `phase5` from the verified Phase 4 finance core. The wider Phase 4 scope (V35–V36) is built on `phase5` after V34, because Flyway needs ascending versions; demo seeds use `DemoSeed.ORDER + 350` and `+360`. Each feature uses its corresponding demo-seed
 offset (`DemoSeed.ORDER + 300`, `+310`, and so on) if it needs one. A read-only or frontend-only feature can leave its
 migration, state section and demo seed unused. Integrate Phase 5 into `main` after the prerequisite Phase 3 and Phase 4
 branches have landed in migration order.
