@@ -32,10 +32,12 @@ import { ChangePasswordDialog } from '../features/admin/ChangePasswordDialog';
 import { ForcePasswordChange } from '../features/admin/ForcePasswordChange';
 import { MfaChallenge, MfaSetupRequired, TwoStepDialog } from '../features/admin/TwoStep';
 import BomDialog from '../features/boms/BomDialog';
+import { LicenceBanner } from '../features/licensing/LicenceBanner';
+import { READ_ONLY_HINT } from '../features/licensing/licence';
 import { useLocale } from '../features/i18n/LocaleProvider';
 import { formatLocaleNumber } from '../features/i18n/locale';
 import { OrderDrawer } from '../features/manufacturing/OrderDrawer';
-import { request, session, SESSION_CHANGED, token } from '../lib/api';
+import { LICENCE_CHANGED, request, session, SESSION_CHANGED, token } from '../lib/api';
 import { csv, text } from '../lib/format';
 import { PageTransition, spring, useMotionPreferences } from '../motion/motion';
 import NotFoundPage from '../pages/NotFoundPage';
@@ -128,6 +130,12 @@ export default function App() {
     window.addEventListener(SESSION_CHANGED, recheck);
     return () => window.removeEventListener(SESSION_CHANGED, recheck);
   }, [qc]);
+  useEffect(() => {
+    // V36: a write was refused as read-only, so the licence state changed: reload it for the banner and buttons.
+    const reload = () => void qc.invalidateQueries({ queryKey: ['state'] });
+    window.addEventListener(LICENCE_CHANGED, reload);
+    return () => window.removeEventListener(LICENCE_CHANGED, reload);
+  }, [qc]);
   async function changeRole(role: string) {
     try {
       await request(`/auth/demo?role=${role}`, {});
@@ -187,6 +195,8 @@ export default function App() {
     }
   }
   const action = current?.action;
+  // V36: business writes are refused while the licence makes the workspace read-only (reads and exports still work).
+  const readOnly = !!data?.licence?.readOnly;
 
   return (
     <WorkspaceProvider value={ws}>
@@ -377,6 +387,7 @@ export default function App() {
             </div>
           </header>
           <main id="main-content" tabIndex={-1}>
+            <LicenceBanner />
             <AnimatePresence mode="wait" initial={false}>
               <PageTransition key={path}>
                 <div className="page-heading">
@@ -407,7 +418,12 @@ export default function App() {
                       </button>
                     )}
                     {action && ws.can(...action.roles) && (
-                      <button className="button primary" onClick={() => action.run(ws)}>
+                      <button
+                        className="button primary"
+                        disabled={readOnly}
+                        title={readOnly ? READ_ONLY_HINT : undefined}
+                        onClick={() => action.run(ws)}
+                      >
                         <Plus size={16} />
                         {action.label}
                       </button>
@@ -561,6 +577,7 @@ export default function App() {
             <FormDialog
               key="transaction-form"
               spec={ws.form}
+              blocked={readOnly ? READ_ONLY_HINT : undefined}
               onClose={() => ws.closeForm()}
               onSuccess={() => {
                 refresh();

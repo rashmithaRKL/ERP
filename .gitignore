@@ -30,3 +30,6 @@ graphify-out/
 .token-savior-checkpoints/
 # rtk project filters (local)
 .rtk/
+
+# V36: development licence keys and dev-signed licence files (npm run licence:dev); never commit
+dev-licensing/

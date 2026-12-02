@@ -3,7 +3,7 @@
   "info": {
     "title": "DexLanka Manufacturing Pro",
     "version": "0.1.0",
-    "description": "Foundation release. Cookie sessions, CSRF and idempotent transactional commands. See docs/api/API.md for role and workflow boundaries."
+    "description": "Foundation release. Cookie sessions, CSRF and idempotent transactional commands. See docs/api/API.md for role and workflow boundaries. Licensing (V36): while the licence makes the workspace read-only, business write commands answer 403 `{message, code: LICENCE_READ_ONLY, state}`; reads, exports, sign-in/out, password/MFA, licence and user-deactivation routes are never blocked."
   },
   "servers": [
     {
@@ -755,7 +755,7 @@
             "description": "Record not found or unowned"
           },
           "409": {
-            "description": "State/stock/period/idempotency conflict"
+            "description": "State/stock/period/idempotency conflict, or the licence user limit (`Your licence allows N active users…`)"
           }
         }
       }
@@ -876,7 +876,7 @@
     },
     "/state": {
       "get": {
-        "summary": "Bounded tenant workspace snapshot (V9 removed the users, receipts, ledger and journal keys)",
+        "summary": "Bounded tenant workspace snapshot (V9 removed the users, receipts, ledger and journal keys; V36 adds `licence`: state, readOnly, enforced, endsAt, graceEndsAt, daysLeft, graceDaysLeft, evaluationEndsAt, evaluationDaysLeft, expiringSoon, revoked, message and, for ADMIN, clockWarning)",
         "parameters": [
           {
             "name": "days",
@@ -5018,7 +5018,7 @@
             "description": "Record not found or unowned"
           },
           "409": {
-            "description": "Business rule, last-administrator or idempotency conflict"
+            "description": "Business rule, last-administrator, licence user limit or idempotency conflict"
           }
         }
       }
@@ -16253,6 +16253,81 @@
           }
         }
       }
+    },
+    "/licence": {
+      "get": {
+        "summary": "The company licence on this installation (ADMIN): evaluated state (VALID, GRACE, EXPIRED, EVALUATION, MISSING, INVALID, DEMO), read-only flag, the verified licence (licensee, site, edition, maxActiveUsers, validFrom, expiresAt, graceDays, key id, source), the problem of an unusable stored licence, user usage `{active, max, enforced}`, clock integrity `{systemTime, trustedTime, behind, behindMinutes}`, online check log, installation identity (installation id, company, sites) for licence requests, and the last 10 installed licences. Never contains keys or signatures",
+        "responses": {
+          "200": {
+            "description": "Licence detail"
+          },
+          "403": {
+            "description": "Not an administrator"
+          }
+        }
+      },
+      "post": {
+        "summary": "Install or replace the company licence from a signed licence file (ADMIN). The file is verified before anything changes: size (64 KB), strict JSON, format version, trusted key id, Ed25519 signature over the canonical payload, company/site/installation binding, validFrom, and not past its grace period, not revoked. The previous licence stays as history (REPLACED). Audited (LICENCE_INSTALLED / LICENCE_REPLACED; a rejected file is audited as LICENCE_REJECTED with its code). Allowed while the workspace is read-only",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LicenceInstall"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Committed result `{licenceId, licensee, expiresAt, maxActiveUsers, replaced, state}` (`alreadyInstalled: true` for the current file); retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied"
+          },
+          "409": {
+            "description": "Idempotency conflict"
+          },
+          "413": {
+            "description": "`{message, code: LICENCE_TOO_LARGE}`: request larger than 256 KB, refused before it is read"
+          },
+          "422": {
+            "description": "Licence file rejected: `{message, code}` with code LICENCE_TOO_LARGE, LICENCE_MALFORMED, LICENCE_UNSUPPORTED_FORMAT, LICENCE_UNKNOWN_KEY, LICENCE_UNTRUSTED_KEY, LICENCE_BAD_SIGNATURE, LICENCE_WRONG_TENANT, LICENCE_WRONG_SITE, LICENCE_WRONG_INSTALLATION, LICENCE_NOT_YET_VALID, LICENCE_EXPIRED or LICENCE_REVOKED"
+          }
+        }
+      }
+    },
+    "/licence/online-check": {
+      "post": {
+        "summary": "Queue an online validation of the installed licence now (ADMIN). Returns at once and never waits for the network; the result appears in the online check log of GET /licence and the audit trail (LICENCE_ONLINE_CHECK). Allowed while the workspace is read-only",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{queued: true}`"
+          },
+          "403": {
+            "description": "Role/CSRF denied"
+          },
+          "409": {
+            "description": "Online checks are switched off, or the licence has no online check URL"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -21585,6 +21660,25 @@
           "total": {
             "type": "integer",
             "minimum": 0
+          }
+        }
+      },
+      "LicenceInstall": {
+        "type": "object",
+        "required": [
+          "fileName",
+          "content"
+        ],
+        "properties": {
+          "fileName": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Name of the uploaded file (audit only)"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 200000,
+            "description": "The licence file text: `{\"payload\": {...}, \"signature\": {\"algorithm\": \"Ed25519\", \"keyId\", \"value\"}}`; the server enforces the 64 KB file limit"
           }
         }
       }

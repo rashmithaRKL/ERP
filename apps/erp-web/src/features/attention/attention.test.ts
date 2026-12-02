@@ -247,4 +247,36 @@ describe('the shared attention model', () => {
     const operator = buildAttention(input(data, { user: { id: 'u-op', role: 'OPERATOR' } }));
     expect(operator.groups.map((g) => g.key)).toEqual(['schedule-late']);
   });
+
+  it('shows the licence notice like the header banner: read-only for everyone, expiry warnings for admins', () => {
+    const licence = {
+      state: 'VALID' as const,
+      readOnly: false,
+      enforced: true,
+      endsAt: '2026-12-10T00:00:00Z',
+      graceEndsAt: '2026-12-24T00:00:00Z',
+      daysLeft: 14,
+      graceDaysLeft: 0,
+      evaluationEndsAt: null,
+      evaluationDaysLeft: 0,
+      expiringSoon: true,
+      revoked: false,
+      message: 'The licence expires in 14 days.',
+    };
+    const soon = state({ licence });
+    expect(buildAttention(input(soon)).caughtUp).toBe(true);
+    const admin = buildAttention(input(soon, { user: { id: 'u-admin', role: 'ADMIN' } }));
+    expect(admin.groups.map((g) => [g.key, g.tone, g.path])).toEqual([
+      ['licence', 'amber', '/settings?tab=licence'],
+    ]);
+    expect(admin.total).toBe(1);
+    const readOnly = state({
+      licence: { ...licence, state: 'EXPIRED', readOnly: true, message: 'Your data is safe.' },
+    });
+    const planner = buildAttention(input(readOnly));
+    expect(planner.groups[0]).toMatchObject({ key: 'licence', tone: 'red', path: '/settings', count: 1 });
+    expect(planner.groups[0].items).toEqual([
+      { key: 'licence:notice', title: 'Read-only workspace', body: 'Your data is safe.', path: '/settings' },
+    ]);
+  });
 });

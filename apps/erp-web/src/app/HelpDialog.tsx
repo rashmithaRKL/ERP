@@ -80,6 +80,13 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           customer notification, exports the notification list and closes it once everything is dispositioned.
         </p>
         <p>
+          Licensing: each site runs on a signed licence file with a number of named users. An administrator
+          installs or replaces it under Administration → Licence. When a licence expires there is a grace
+          period (normally 14 days); after that the workspace becomes read-only. Your data is never deleted,
+          hidden or encrypted: it can always be viewed and exported, and sign-in, password changes and licence
+          renewal keep working.
+        </p>
+        <p>
           Accounting (finance and administrators): every posting lands in a chart of accounts with asset,
           liability, equity, income and expense accounts, header accounts and balances as of any date. Manual
           journals (accruals, reclassifications, corrections) balance to the cent, post on their own posting

@@ -12,6 +12,7 @@
     "test:api": "node scripts/maven.mjs -f services/erp-api/pom.xml test",
     "api": "node scripts/dev.mjs --api-only",
     "verify": "npm run typecheck && npm run build && npm run test:api",
-    "start": "node scripts/dev.mjs"
+    "start": "node scripts/dev.mjs",
+    "licence:dev": "node scripts/licence-dev.mjs"
   }
 }

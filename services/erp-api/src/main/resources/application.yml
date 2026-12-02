@@ -34,6 +34,11 @@ app:
     # V17: base64 of 32 random bytes (openssl rand -base64 32); the API refuses to start without it.
     encryption-key: ${MFA_ENCRYPTION_KEY:}
     required-for-admins: ${MFA_REQUIRED_FOR_ADMINS:true}
+  # V36 licensing, secure defaults (lk.dexlanka.erp.licensing.LicensingSettings; docs/deployment/OPERATIONS.md).
+  licensing:
+    enforce: true
+    trust-dev-keys: false
+    evaluation-days: 14
   backup:
     # V35: the status record written by the Windows backup/drill scripts (deploy/windows), read for Administration →
     # Backups and the attention center. No status file = "no successful backup recorded".
