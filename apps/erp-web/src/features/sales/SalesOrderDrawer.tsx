@@ -11,6 +11,7 @@ import {
   Truck,
 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { useWorkspace } from '../../app/workspace';
 import { Badge, Empty, Overlay, Progress, Table } from '../../components';
 import type { Row } from '../../lib/api';
@@ -20,9 +21,20 @@ import { createOrder } from '../manufacturing/forms';
 import { invalidateSales, useSalesCommand, useSalesOrder } from './api';
 import type { SalesOrderDetail } from './api';
 import { endSalesOrder, returnDelivery } from './forms';
+import { TaxEstimate } from '../tax/TaxEstimate';
 import './sales.css';
 
 const STEPS = ['DRAFT', 'CONFIRMED', 'PARTIAL', 'DELIVERED'];
+
+/** V26 invoice status of a delivery, in words. */
+const invoiceState = (status: unknown) =>
+  ({
+    DRAFT: 'Draft invoice',
+    POSTED: 'Invoiced',
+    PARTLY_PAID: 'Invoiced · partly paid',
+    PAID: 'Invoiced · paid',
+    CREDITED: 'Invoiced · credited',
+  })[text(status)] ?? labelState(status);
 
 /** Sales order side drawer: header, lines with delivery/return progress, deliveries, returns, production, activity. */
 export function SalesOrderDrawer({
@@ -264,6 +276,10 @@ function Detail({
           ]}
         />
 
+        {data.lines.length > 0 && status !== 'CANCELLED' && (
+          <TaxEstimate kind="sales" orderId={text(o.id)} version={o.updated_at} />
+        )}
+
         <h3>Deliveries</h3>
         {data.deliveries.length ? (
           <Table
@@ -291,7 +307,34 @@ function Detail({
                   </span>
                 ),
               },
-              { label: 'Invoiced', render: (d) => money(d.revenue_amount) },
+              { label: 'Net value', render: (d) => money(d.revenue_amount) },
+              {
+                // V26: the customer invoice (draft or posted) the delivery is on.
+                label: 'Invoice',
+                render: (d) =>
+                  d.invoice_number ? (
+                    <div className="cell-stack">
+                      {can('FINANCE', 'SALES') ? (
+                        <Link
+                          className="sales-invoice-link"
+                          to={`/receivables?invoice=${encodeURIComponent(text(d.invoice_id))}`}
+                        >
+                          {text(d.invoice_number)}
+                        </Link>
+                      ) : (
+                        <strong>{text(d.invoice_number)}</strong>
+                      )}
+                      <span>{invoiceState(d.invoice_status)}</span>
+                    </div>
+                  ) : num(d.returnable) > 0 ? (
+                    <span className="badge amber">
+                      <i />
+                      not invoiced
+                    </span>
+                  ) : (
+                    <span className="muted">Returned in full</span>
+                  ),
+              },
               {
                 label: '',
                 render: (d) =>

@@ -1,5 +1,6 @@
 package lk.dexlanka.erp.admin;
 
+import static java.math.BigDecimal.ZERO;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -8,6 +9,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.inventory.InventoryCommands;
+import lk.dexlanka.erp.platform.Store;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -90,6 +92,35 @@ class AccountingPeriodTest extends AdminTestSupport {
         // The reopened period has to be closed again before a later one; it may be closed again.
         command(admin, "/api/admin/periods/close", new AdminCommands.ClosePeriod(today))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void journalActivityUsesThePostingDateOfABackdatedEntry() throws Exception {
+        String earlierEnd = day(-5);
+        s.journal(
+                admin,
+                "BACKDATED",
+                "Late accrual posted to the earlier period",
+                LocalDate.parse(earlierEnd),
+                Store.MANUAL,
+                null,
+                List.of(
+                        new Store.JournalLine("CASH", bd("75"), ZERO, null),
+                        new Store.JournalLine("BANK", ZERO, bd("75"), null)));
+
+        command(admin, "/api/admin/periods/close", new AdminCommands.ClosePeriod(earlierEnd))
+                .andExpect(status().isOk());
+        command(admin, "/api/admin/periods/close", new AdminCommands.ClosePeriod(today))
+                .andExpect(status().isOk());
+
+        var result = json(query(admin, "/api/admin/periods").andExpect(status().isOk()));
+        @SuppressWarnings("unchecked")
+        var items = (List<Map<String, Object>>) result.get("items");
+        assertThat(items).extracting(p -> p.get("end_date")).containsExactly(today, earlierEnd);
+        assertThat(((Number) items.getFirst().get("journal_entries")).intValue())
+                .isEqualTo(1);
+        assertThat(((Number) items.getLast().get("journal_entries")).intValue()).isEqualTo(1);
+        assertThat(bd(items.getLast().get("journal_total").toString())).isEqualByComparingTo("75");
     }
 
     @Test

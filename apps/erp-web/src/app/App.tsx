@@ -32,6 +32,8 @@ import { ChangePasswordDialog } from '../features/admin/ChangePasswordDialog';
 import { ForcePasswordChange } from '../features/admin/ForcePasswordChange';
 import { MfaChallenge, MfaSetupRequired, TwoStepDialog } from '../features/admin/TwoStep';
 import BomDialog from '../features/boms/BomDialog';
+import { useLocale } from '../features/i18n/LocaleProvider';
+import { formatLocaleNumber } from '../features/i18n/locale';
 import { OrderDrawer } from '../features/manufacturing/OrderDrawer';
 import { request, session, SESSION_CHANGED, token } from '../lib/api';
 import { csv, text } from '../lib/format';
@@ -60,6 +62,7 @@ const preloadLink = (event: SyntheticEvent) => {
  * Page content lives in `pages/` and is registered in `./routes.tsx`.
  */
 export default function App() {
+  const { locale, t } = useLocale();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -189,14 +192,14 @@ export default function App() {
     <WorkspaceProvider value={ws}>
       <div className="app-shell">
         <a className="skip-link" href="#main-content">
-          Skip to content
+          {t('shell.skipToContent')}
         </a>
         <AnimatePresence>
           {mobile && (
             <motion.button
               key="navigation-scrim"
               className="mobile-scrim"
-              aria-label="Close navigation"
+              aria-label={t('shell.closeNavigation')}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -228,27 +231,29 @@ export default function App() {
               </span>
               <span>
                 <strong>{text(data?.company.name) || text(user.tenant.name)}</strong>
-                <small>Manufacturing workspace</small>
+                <small>{t('shell.manufacturingWorkspace')}</small>
               </span>
               <ChevronDown size={14} />
             </button>
-            <motion.nav layoutScroll aria-label="Main navigation">
+            <motion.nav layoutScroll aria-label={t('shell.mainNavigation')}>
               {favorites.length > 0 && (
                 <div className="nav-group favorites">
-                  <div className="nav-group-label">FAVORITES</div>
+                  <div className="nav-group-label">{t('nav.favorites')}</div>
                   {navItems
                     .filter((n) => favorites.includes(n.path) && (!n.roles || ws.allowed(n.roles)))
                     .map((n) => (
                       <NavLink key={n.path} to={n.path} end className="nav-item">
                         <Star size={16} />
-                        <span className="nav-label">{n.label}</span>
+                        <span className="nav-label" lang="en-LK">
+                          {n.label}
+                        </span>
                       </NavLink>
                     ))}
                 </div>
               )}
               {navGroups.map((group) => (
                 <div className="nav-group" key={group}>
-                  <div className="nav-group-label">{group}</div>
+                  <div className="nav-group-label">{t(`nav.${group}`)}</div>
                   {navItems
                     .filter((n) => n.group === group && (!n.roles || ws.allowed(n.roles)))
                     .map((n) => (
@@ -268,12 +273,18 @@ export default function App() {
                               />
                             )}
                             <n.icon size={17} strokeWidth={1.65} />
-                            <span className="nav-label">{n.label}</span>
+                            <span className="nav-label" lang="en-LK">
+                              {n.label}
+                            </span>
                             {n.path === '/manufacturing' && !!active.length && (
-                              <span className="nav-count">{active.length}</span>
+                              <span className="nav-count">{formatLocaleNumber(locale, active.length)}</span>
                             )}
                             {n.path === '/planning' && !!shortages.length && (
-                              <span className="nav-alert" role="img" aria-label="Material shortages" />
+                              <span
+                                className="nav-alert"
+                                role="img"
+                                aria-label={t('shell.materialShortages')}
+                              />
                             )}
                           </>
                         )}
@@ -288,9 +299,9 @@ export default function App() {
                   <ShieldCheck size={17} />
                 </span>
                 <div>
-                  <strong>{user.tenant.demo ? 'Demo workspace' : 'Factory workspace'}</strong>
+                  <strong>{t(user.tenant.demo ? 'shell.demoWorkspace' : 'shell.factoryWorkspace')}</strong>
                   <small>
-                    {user.tenant.demo ? 'Explore with sample data' : 'Your operational workspace'}
+                    {t(user.tenant.demo ? 'shell.exploreSampleData' : 'shell.operationalWorkspace')}
                   </small>
                 </div>
                 <ArrowUpRight size={15} />
@@ -301,17 +312,17 @@ export default function App() {
                     <motion.span className="nav-selection" layoutId="active-navigation" transition={spring} />
                   )}
                   <Settings2 size={17} />
-                  <span>Administration</span>
+                  <span>{t('shell.administration')}</span>
                 </>
               </NavLink>
               <button className="nav-item" onClick={() => setHelp(true)}>
                 <CircleHelp size={17} />
-                Help & resources
+                {t('shell.helpResources')}
                 <ArrowUpRight size={13} />
               </button>
               <div className="sidebar-foot">
                 <span className="server-dot" />
-                {stateQuery.isError ? 'Connection needs attention' : 'Local deployment'}
+                {t(stateQuery.isError ? 'shell.connectionAttention' : 'shell.localDeployment')}
                 <span>v0.1.0</span>
               </div>
             </div>
@@ -322,7 +333,7 @@ export default function App() {
             <div className="breadcrumbs">
               <button
                 className="icon-button mobile-menu"
-                aria-label="Open navigation"
+                aria-label={t('shell.openNavigation')}
                 aria-controls="primary-navigation"
                 aria-expanded={mobile}
                 onClick={() => setMobile(true)}
@@ -330,33 +341,33 @@ export default function App() {
                 <Menu size={20} />
               </button>
               <Factory size={16} />
-              <span>Workspace</span>
+              <span>{t('shell.workspace')}</span>
               <ChevronRight size={13} />
-              <strong>{title}</strong>
+              <strong lang="en-LK">{title}</strong>
             </div>
             <div className="topbar-right">
               <button
                 className="global-search"
-                aria-label="Search workspace"
+                aria-label={t('shell.searchWorkspace')}
                 onClick={() => {
                   setCommandSearch('');
                   setCommandOpen(true);
                 }}
               >
                 <Search size={15} />
-                <span>Search anything…</span>
+                <span>{t('shell.searchAnything')}</span>
                 <kbd>⌘ K</kbd>
               </button>
               <span className="header-divider" />
               <button
                 className="icon-button theme-button"
-                aria-label={dark ? 'Use light theme' : 'Use dark theme'}
+                aria-label={t(dark ? 'shell.useLightTheme' : 'shell.useDarkTheme')}
                 onClick={() => setDark(!dark)}
               >
                 {dark ? <Sun size={18} /> : <Moon size={18} />}
               </button>
               <NotificationButton onOpen={() => setNotifications(true)} />
-              <button className="avatar" aria-label="Open profile menu" onClick={() => setProfile(true)}>
+              <button className="avatar" aria-label={t('shell.openProfile')} onClick={() => setProfile(true)}>
                 {user.name
                   .split(' ')
                   .map((x) => x[0])
@@ -375,22 +386,24 @@ export default function App() {
                       {current?.eyebrow ?? text(data?.company.name || user.tenant.name).toUpperCase()}
                     </div>
                     <h1>
-                      {current?.heading ?? title}
+                      <span lang="en-LK">{current?.heading ?? title}</span>
                       <button
                         className={`favorite-button ${favorites.includes(path) ? 'is-favorite' : ''}`}
-                        aria-label="Toggle page favorite"
+                        aria-label={t('shell.toggleFavorite')}
                         onClick={() => ws.toggleFavorite(path)}
                       >
                         <Star size={17} />
                       </button>
                     </h1>
-                    <p>{current?.description || 'Manage your factory operations in one place.'}</p>
+                    <p lang="en-LK">
+                      {current?.description || 'Manage your factory operations in one place.'}
+                    </p>
                   </div>
                   <div className="page-actions">
                     {exportRows && (
                       <button className="button secondary export-button" onClick={() => void exportPage()}>
                         <ArrowDownToLine size={15} />
-                        Export
+                        {t('shell.export')}
                       </button>
                     )}
                     {action && ws.can(...action.roles) && (
@@ -405,11 +418,11 @@ export default function App() {
                   <div className="demo-ribbon">
                     <span>
                       <Sparkles size={13} />
-                      <strong>Demo workspace</strong>
-                      <span className="ribbon-detail">You’re viewing sample manufacturing data.</span>
+                      <strong>{t('shell.demoWorkspace')}</strong>
+                      <span className="ribbon-detail">{t('shell.viewingSampleData')}</span>
                     </span>
                     <button onClick={() => setHelp(true)}>
-                      About this workspace
+                      {t('shell.aboutWorkspace')}
                       <ArrowUpRight size={12} />
                     </button>
                   </div>
@@ -430,12 +443,12 @@ export default function App() {
                   <div className="context-right">
                     <span className="connection-state">
                       <i className={stateQuery.isError ? 'red-dot' : ''} />
-                      {stateQuery.isError ? 'Connection interrupted' : 'Local server connected'}
+                      {t(stateQuery.isError ? 'shell.connectionInterrupted' : 'shell.localServerConnected')}
                     </span>
                     <button
                       className="icon-button"
-                      title="Refresh data"
-                      aria-label="Refresh data"
+                      title={t('shell.refreshData')}
+                      aria-label={t('shell.refreshData')}
                       onClick={() => stateQuery.refetch()}
                     >
                       <RefreshCw size={14} className={stateQuery.isFetching ? 'spin' : ''} />
@@ -443,14 +456,15 @@ export default function App() {
                     <div className="period-selector">
                       <CalendarDays size={14} />
                       <select
-                        aria-label="Reporting period"
+                        aria-label={t('shell.reportingPeriod')}
                         value={ws.days}
                         onChange={(e) => ws.setDays(Number(e.target.value))}
                       >
-                        <option value={7}>Last 7 days</option>
-                        <option value={14}>Last 14 days</option>
-                        <option value={30}>Last 30 days</option>
-                        <option value={90}>Last 90 days</option>
+                        {[7, 14, 30, 90].map((days) => (
+                          <option key={days} value={days}>
+                            {t('shell.lastDays').replace('{days}', formatLocaleNumber(locale, days))}
+                          </option>
+                        ))}
                       </select>
                       <ChevronDown size={12} />
                     </div>
@@ -461,11 +475,11 @@ export default function App() {
                   <div className="error-panel">
                     <TriangleAlert />
                     <div>
-                      <strong>We couldn’t load the workspace</strong>
+                      <strong>{t('shell.couldNotLoadWorkspace')}</strong>
                       <p>{(stateQuery.error as Error).message}</p>
                     </div>
                     <button className="button secondary" onClick={() => stateQuery.refetch()}>
-                      Retry
+                      {t('shell.retry')}
                     </button>
                   </div>
                 )}
@@ -495,7 +509,7 @@ export default function App() {
                 {user.tenant.demo ? 'Sample data · Asia/Colombo' : 'Asia/Colombo'}
                 <span className="footer-dot">·</span>
                 <button onClick={() => setHelp(true)}>
-                  Help & documentation
+                  {t('shell.helpDocumentation')}
                   <ArrowUpRight size={12} />
                 </button>
               </span>
@@ -523,7 +537,7 @@ export default function App() {
               </span>
               <button
                 className="icon-button"
-                aria-label="Dismiss notification"
+                aria-label={t('shell.dismissNotification')}
                 onClick={() => ws.setToast('')}
               >
                 <X size={16} />

@@ -1,6 +1,6 @@
 # Implemented data model
 
-Migrations: `V1__manufacturing_core.sql`, `V2__approved_bom_integrity.sql`, `V3__sales_documents_partners_returns.sql`, `V4__item_master.sql` (item master; see below), `V5__inventory_operations.sql` (inventory operations, below), `V6__procurement_documents.sql` (procurement documents, below), `V7__multi_level_bom_planning.sql` (multi-level BOMs and parent/child orders, below), `V8__administration.sql` (administration, below), `V9__integration.sql` (integration, below), `V10__routings_shifts_skills_operations.sql` (routings, shift calendars, skills and operations, below), `V11__maintenance_downtime.sql` (maintenance and downtime, below), `V12__quality_management.sql` (quality management, below), `V13__finite_capacity_scheduling.sql` (finite-capacity scheduling, below), `V14__genealogy_recalls.sql` (genealogy and recalls, below), `V15__oee_utilization.sql` (OEE and utilization snapshots, below), `V16__phase2_integration.sql` (Phase 2 integration, below), `V17__mfa_credentials.sql` (two-step sign-in, below). Primary IDs are UUID strings except readable demonstration master IDs. Every tenant-owned table carries `tenant_id`; references use owner/id composites where operational records cross domains. Tenant-scoped document/SKU/lot/BOM revision uniqueness prevents duplicates.
+Migrations: `V1__manufacturing_core.sql`, `V2__approved_bom_integrity.sql`, `V3__sales_documents_partners_returns.sql`, `V4__item_master.sql` (item master; see below), `V5__inventory_operations.sql` (inventory operations, below), `V6__procurement_documents.sql` (procurement documents, below), `V7__multi_level_bom_planning.sql` (multi-level BOMs and parent/child orders, below), `V8__administration.sql` (administration, below), `V9__integration.sql` (integration, below), `V10__routings_shifts_skills_operations.sql` (routings, shift calendars, skills and operations, below), `V11__maintenance_downtime.sql` (maintenance and downtime, below), `V12__quality_management.sql` (quality management, below), `V13__finite_capacity_scheduling.sql` (finite-capacity scheduling, below), `V14__genealogy_recalls.sql` (genealogy and recalls, below), `V15__oee_utilization.sql` (OEE and utilization snapshots, below), `V16__phase2_integration.sql` (Phase 2 integration, below), `V17__mfa_credentials.sql` (two-step sign-in, below), `V24__general_ledger.sql` (general ledger, below), `V25__taxes.sql` (taxes, below), `V26__receivables.sql` (receivables, below), `V27__payables.sql` (payables, below), `V28__financial_statements_period_close.sql` (financial statements and period close, below), `V29__finance_integration.sql` (finance integration, below), `V30__operations_analytics.sql` (operations indexes, below), `V33__telemetry_observations.sql` (local telemetry, below), `V34__telemetry_work_center_history.sql` (work-center telemetry index, below). Primary IDs are UUID strings except readable demonstration master IDs. Every tenant-owned table carries `tenant_id`; references use owner/id composites where operational records cross domains. Tenant-scoped document/SKU/lot/BOM revision uniqueness prevents duplicates.
 
 ```mermaid
 erDiagram
@@ -449,3 +449,225 @@ erDiagram
 | `mfa_recovery_codes` | `id`, `tenant_id` → `tenants`, `user_id` → `users`, `code_hash` (hex SHA-256 of the code without its hyphen, lower case), `created_at`, `used_at`. `UNIQUE (user_id, code_hash)`; partial index `mfa_recovery_codes_user (tenant_id, user_id) WHERE used_at IS NULL` for the unused codes. Ten rows per user when two-step sign-in is turned on or the codes are replaced (the previous rows are deleted); a code is spent by setting `used_at` (an `UPDATE … WHERE used_at IS NULL` that must touch one row). Rows are deleted when the user turns it off or an administrator resets it. |
 
 No `/api/state` key and no demo seed were added; the demo workspace starts with two-step sign-in off for every persona. Losing or changing `MFA_ENCRYPTION_KEY` makes every stored `mfa_secret` unreadable (there is no key rotation): the code step of those users fails until an administrator resets their two-step sign-in (`POST /admin/users/{id}/reset-mfa`), and if no administrator can then sign in, clearing the three `users` columns and the user's `mfa_recovery_codes` rows needs direct database access.
+
+## General ledger (`V24__general_ledger.sql`)
+
+Phase 4 finance core, built on the `phase4` branch (merged into `main` after V23). A chart of accounts per tenant, posting
+dates and sources on journal entries, manual journals with independent approval, reversals, and the `FINANCE` role.
+Money still moves only through balanced journal entries; the new constraints make every line name an active, postable
+account of the tenant's chart.
+
+```mermaid
+erDiagram
+    TENANTS ||--o{ GL_ACCOUNTS : "chart of"
+    GL_ACCOUNTS ||--o{ GL_ACCOUNTS : "header of"
+    GL_ACCOUNTS ||--o{ JOURNAL_LINES : "posted to (code)"
+    JOURNAL_ENTRIES ||--o{ JOURNAL_LINES : contains
+    JOURNAL_ENTRIES ||--o| JOURNAL_ENTRIES : "reversed by"
+    MANUAL_JOURNALS ||--o{ MANUAL_JOURNAL_LINES : contains
+    GL_ACCOUNTS ||--o{ MANUAL_JOURNAL_LINES : "names (code)"
+    MANUAL_JOURNALS |o--o| JOURNAL_ENTRIES : "posts / is reversed by"
+
+## Taxes (`V25__taxes.sql`)
+
+Phase 4 finance core. Tax codes with stacked components and effective-dated rates, tenant settings, partner and item tax defaults, and the tax register written by the later invoicing features (V26 receivables, V27 payables). V25 itself posts no tax: the register stays empty and the order drawers only show estimates. Account codes (`OUTPUT_TAX`, `INPUT_TAX`) are plain text; the general ledger's chart (V24) is linked by the finance integration. Calculation and rounding: [ARCHITECTURE.md, ADR-009](../architecture/ARCHITECTURE.md#adr-009-tax-calculation-rounding-and-effective-dated-rates-v25).
+
+```mermaid
+erDiagram
+    TAX_CODES ||--o{ TAX_COMPONENTS : "stacks"
+    TAX_COMPONENTS ||--o{ TAX_RATE_VERSIONS : "rate history"
+    TAX_SETTINGS }o--o| TAX_CODES : "defaults"
+    PARTNERS }o--o| TAX_CODES : "default codes"
+    ITEMS }o--o| TAX_CODES : "default codes"
+    TAX_LINES }o--|| TAX_CODES : "taxed by"
+    TAX_LINES }o--o| TAX_COMPONENTS : "component"
+    TAX_LINES }o--o| TAX_RATE_VERSIONS : "rate used"
+    TAX_LINES }o--o| PARTNERS : "partner"
+```
+
+| Table / change | Purpose and rules |
+|---|---|
+| `users.role` | `users_role_check` adds `FINANCE` (the accountant). |
+| `approval_policies` | `document_type` adds `MANUAL_JOURNAL`; `approver_roles` may name `FINANCE`. Without a row the built-in default applies: approval required for every manual journal, approvers FINANCE (and ADMIN). The service allows only FINANCE as a named approver of manual journals and never FINANCE for the operational documents. |
+| `gl_accounts` | `id`, `tenant_id`, `code` (the posting key, `UNIQUE (tenant_id, code)`), `name` (1–120), `type` (`ASSET`, `LIABILITY`, `EQUITY`, `INCOME`, `EXPENSE`), `contra`, `normal_balance` (generated: `DEBIT` for assets and expenses, `CREDIT` for the others, the other side for a contra account), `parent_id` (composite FK to a header account of the tenant), `postable` (false = header account), `active`, `system`, `needs_review`, `description`, `created_by/at`, `updated_by/at`. `CHECK (NOT system OR (active AND postable))`. Trigger `gl_account_guard`: never deleted; system accounts keep code, type and contra (name editable); a parent is a header of the same type and never one of the account's sub-accounts (recursive check, no cycles); an account with sub-accounts stays a header and keeps its type. Trigger `tenant_chart_of_accounts` (`AFTER INSERT ON tenants`) seeds the standard chart (`seed_chart_of_accounts`). |
+| standard chart | Headers `ASSETS` (› `INVENTORIES`), `LIABILITIES` (› `COST_CLEARING`), `EQUITY`, `INCOME`, `EXPENSES`; system accounts for every code the posting code uses — `RAW_INVENTORY`, `WIP`, `REWORK_WIP`, `FG_INVENTORY`, `ACCOUNTS_RECEIVABLE` (asset), `ACCOUNTS_PAYABLE`, `GRNI`, `CONVERSION_CLEARING`, `MAINTENANCE_LABOUR_CLEARING` (liability), `OPENING_EQUITY` (equity), `SALES_REVENUE` (income), `COST_OF_GOODS_SOLD`, `SCRAP_EXPENSE`, `QUALITY_LOSS`, `INVENTORY_ADJUSTMENT`, `PURCHASE_PRICE_VARIANCE`, `MAINTENANCE_EXPENSE` (expense) — and the codes reserved for later Phase 4 features, also system: `BANK`, `CASH`, `INPUT_TAX`, `SUPPLIER_ADVANCES` (asset), `OUTPUT_TAX`, `CUSTOMER_ADVANCES` (liability), `RETAINED_EARNINGS` (equity), `SALES_RETURNS` (income, contra), `ROUNDING` (expense). The two clearing accounts are balance-sheet clearing accounts (credit balance, cleared when the actual labour or overhead is booked). |
+| existing data | Every tenant that existed before V24 gets the standard chart. Any other distinct `journal_lines.account` of a tenant becomes a postable account with `needs_review = true`, its type chosen conservatively from its net balance: debit → `EXPENSE` (never an asset), credit or zero → `LIABILITY` (never income); nothing is reclassified automatically. Saving the account on the Accounting page clears the flag. |
+| `journal_entries` + `posting_date date NOT NULL`, `source text`, `reverses_entry_id text` | `posting_date` is the accounting date (Asia/Colombo calendar day): backfilled from `created_at` in Asia/Colombo (the immutability trigger is suspended for that one statement inside the migration), defaulting to today's Asia/Colombo date for system postings. `source` ∈ `SYSTEM` (posting code), `MANUAL` (an approved manual journal), `REVERSAL`; `CHECK journal_entries_reversal_link ((source = 'REVERSAL') = (reverses_entry_id IS NOT NULL))`; `reverses_entry_id` is a composite FK to the reversed entry and the unique partial index `journal_entries_reversed_once` allows one reversal per entry. Trigger `journal_entries_open_period`: no entry dated on or before the end of a closed period. Indexes `(tenant_id, posting_date, created_at, id)` (ledgers, trial balance) and `(tenant_id, source, created_at DESC)`. `journal_history_immutable` (V1) still refuses every update and delete. |
+| `journal_lines` + `memo text` | Composite FK `journal_lines_account_fk (tenant_id, account) → gl_accounts(tenant_id, code)`, `DEFERRABLE INITIALLY DEFERRED` (checked at commit); trigger `journal_lines_account_guard` refuses header and inactive accounts immediately. The V1 balance check is re-created as the constraint trigger `"JOURNAL_MUST_BALANCE"` (same function and timing) so that it fires before the deferred foreign key. Index `(tenant_id, account, entry_id)`. |
+| `manual_journals` | `id`, `tenant_id`, `number` (`JV-YYYY-XXXXXX`, unique per tenant), `status` (`DRAFT`, `SUBMITTED`, `POSTED`, `REVERSED`, `CANCELLED`), `posting_date`, `narration` (1–400), `total_debit`, `total_credit`, `line_count`, `created_by/at`, `updated_by/at` (last draft editor), `submitted_by/at`, `approval_required`, `approval_threshold` (the policy decision at submission), `approved_by/at` (NULL when auto-approved by policy), `posted_at`, `entry_id` (FK to the posted entry), `returned_by/at/return_reason`, `cancelled_by/at/cancel_reason`, `reversal_entry_id`, `reversed_by/at/reversal_reason`. `CHECK`s: an entry exactly when POSTED or REVERSED, a reversal exactly when REVERSED, debits equal credits once posted, and `approved_by` never the creator, last editor or submitter. Trigger `manual_journal_guard`: never deleted; POSTED only → REVERSED with everything else frozen; CANCELLED and REVERSED immutable. Indexes `(tenant_id, created_at DESC, id DESC)` and `(tenant_id, status, created_at DESC)`. |
+| `manual_journal_lines` | `id`, `tenant_id`, `journal_id` (composite FK), `line_no` (unique per journal), `account` (composite FK to `gl_accounts(tenant_id, code)`), `debit`, `credit` (`CHECK ((debit = 0) <> (credit = 0))`, both ≥ 0; the API accepts two decimals), `memo` (≤ 200). Trigger `manual_journal_lines_guard`: lines change only while the journal is a DRAFT. |
+
+Posting rules enforced by the service on submission and again on approval: at least two lines, debits equal to credits to
+the cent, active postable accounts, a posting date outside closed periods. Reversal (`accounting.ReversalService`):
+any SYSTEM or MANUAL entry, once, never a REVERSAL; same lines with debit and credit swapped, the original reference, a
+posting date in an open period on or after the original (default today); reversing a manual journal's entry marks the
+journal REVERSED. Reversing a system posting corrects the ledger only — stock balances, documents and subledgers are not
+changed.
+
+Read by later Phase 4 features: `gl_accounts` (code, type, normal_balance, parent_id, postable, active, system), the
+system and reserved codes above, `journal_entries.posting_date` / `source` / `reverses_entry_id`, and the
+`Store.journal(actor, reference, description, debit, credit, amount, postingDate)` and multi-line
+`Store.journal(actor, reference, description, postingDate, source, reversesEntryId, lines)` overloads. A new posting
+code is added to every tenant's chart (and to `seed_chart_of_accounts`) by that feature's migration as a system account.
+The `accounting` `/api/state` key (order 3400) carries the attention counts; the Accounting page reads
+`GET /api/accounting/**`.
+| `tax_codes` | `code` (`^[A-Z0-9][A-Z0-9_-]{0,19}$`, unique per tenant), `name`, `applies_to` SALES/PURCHASES/BOTH, `kind` STANDARD (taxed by its components), ZERO_RATED (0 %, base reported as zero-rated) or EXEMPT (outside the tax, base reported separately), `output_account_code` (default `OUTPUT_TAX`) and `input_account_code` (default `INPUT_TAX`), `active`, `template_regime`/`template_code` (set when a country template created it), `edited_at` (set by every administrator change to the code, its components or rates: re-applying the template then keeps it), `created_by`. Trigger `tax_code_guard`: codes are never deleted; `code` and `kind` cannot change once a tax line uses the code. |
+| `tax_components` | `tax_code_id` → `tax_codes`, `seq` 1–9 (unique per code: calculation order), `name`, `compound` (charged on the base plus the earlier components' tax; `CHECK (seq > 1 OR NOT compound)`). Trigger `tax_component_guard`: a component with recorded tax keeps its `seq`, `compound` flag and code and is never deleted. |
+| `tax_rate_versions` | `component_id` → `tax_components`, `effective_from` (unique per component), `rate numeric(9,4)` 0–100, `note`, `created_by`. A version applies from its date until the day before the next version; the view **`tax_rate_periods`** adds that derived `effective_to` (`lead(effective_from) - 1`, NULL = open-ended). Trigger `tax_rate_version_guard`: a version used by a tax line cannot be updated or deleted (*"This rate version is used by recorded tax lines and cannot be changed"*), and no version may be inserted or moved to start on or before the latest `document_date` already taxed on its component (it would change the rate that applied). |
+| `tax_settings` | One row per tenant (absent = defaults): `prices_include_tax` (false), `rounding` PER_LINE/PER_DOCUMENT (PER_LINE), `regime` (the applied template, e.g. `LK`), `default_sales_code_id`, `default_purchase_code_id`, `exempt_code_id` (all → `tax_codes`, composite FKs), `updated_by`, `updated_at`. |
+| `partners` + `tax_registered boolean NOT NULL DEFAULT false`, `tax_exemption_reference`, `tax_exemption_valid_until date`, `sales_tax_code_id`, `purchase_tax_code_id` | Registration (the existing V3 `tax_id` stays the VAT number), an exemption certificate (`CHECK partners_tax_exemption_check`: reference and valid-until together), default codes (composite FKs to `tax_codes`). Additive: existing partner commands, imports and triggers are unchanged; `GET /partners` rows carry the columns. |
+| `items` + `sales_tax_code_id`, `purchase_tax_code_id` | Default codes (composite FKs). The FKs point from `items` to `tax_codes`, so `item_is_referenced()` and the item identity guard are unaffected. |
+| `tax_lines` | The tax register, posted history (`tax_lines_immutable` → `reject_history_mutation()`). One row per document line and component (`component_seq` = the component's `seq`), or one row without a component (`component_seq` 0) for a zero-rated or exempt line: `source_type` (`^[A-Z][A-Z_]{1,39}$`, e.g. `CUSTOMER_INVOICE`), `source_id`, `source_number`, `line_no`, `tax_code_id`, `kind` (copied at posting), `component_id`, `rate_version_id`, `rate`, `account_code` (the code's account for the direction), `base`, `tax` (signed: credit notes are negative), `direction` OUTPUT/INPUT, `posting_date`, `document_date` (the date the rates were chosen by), `partner_id` → `partners`, `created_by`. `UNIQUE (tenant_id, source_type, source_id, line_no, component_seq)`; `CHECK`s: STANDARD ⇔ a component, component ⇔ rate version, zero-rated/exempt rows carry no tax. Indexes on `(tenant_id, posting_date, id)` (register paging), code, rate version and component. Written only by `tax.TaxService#record` inside the posting command's transaction. |
+
+Reports read `tax_lines` by `posting_date`: the VAT return sums the base of each line once (its first component, or its single zero-rated/exempt row) and the tax of every component, per code and direction, and splits bases into standard, zero-rated and exempt. Country templates (`tax.TaxRegime`, first `SriLankaTaxRegime`: `VAT-STD` with 15 % from 2016-11-01, 8 % from 2019-12-01, 12 % from 2022-06-01, 15 % from 2022-09-01, 18 % from 2024-01-01; `VAT-ZERO`; `VAT-EXEMPT`) live in code, not in the database; applying one writes ordinary rows. No `/api/state` key was added (range 3500–3599 unused). The demo seed (`tax.TaxDemoSeed`) applies the Sri Lanka template to the demo tenant, sets default codes on FG-001/FG-002/FG-003 (sales) and RM-001/RM-002/PK-001 (purchases), registers most partners and gives Lanka Fresh Dairy an exemption certificate valid to the end of next year; it writes no tax lines.
+
+## Receivables (`V26__receivables.sql`)
+
+Phase 4 customer side of the ledger: customer invoices built from delivered, not yet invoiced delivery lines plus
+non-stock charge lines, credit notes against posted invoices, cash receipts with allocation history, and the
+`customer_open_balance` function used by statements, ageing, the partner directory and the sales credit-limit warning.
+The dispatch and customer-return postings of the sales feature (V3) are unchanged: each delivery already put its net into
+`ACCOUNTS_RECEIVABLE`/`SALES_REVENUE`, so an invoice posts only its tax, its charges and the difference between the
+invoiced and the dispatched net. No ledger account is added (`BANK`, `CASH`, `OUTPUT_TAX`, `SALES_RETURNS` and
+`CUSTOMER_ADVANCES` were reserved by V24), so the migration adds no chart seed function or tenant trigger. Tax is
+recorded in `tax_lines` (V25) with source types `CUSTOMER_INVOICE` and `CUSTOMER_CREDIT_NOTE` (negative).
+
+```mermaid
+erDiagram
+    PARTNERS ||--o{ CUSTOMER_INVOICES : "billed"
+    CUSTOMER_INVOICES ||--|{ CUSTOMER_INVOICE_LINES : "lines"
+    CUSTOMER_INVOICE_LINES }o--o| DELIVERIES : "invoices once"
+    CUSTOMER_INVOICE_LINES }o--o| SALES_ORDER_LINES : "price from"
+    CUSTOMER_INVOICE_LINES }o--o| GL_ACCOUNTS : "charge income"
+    CUSTOMER_INVOICES ||--o{ CUSTOMER_CREDIT_NOTES : "credited by"
+    CUSTOMER_CREDIT_NOTES ||--|{ CUSTOMER_CREDIT_NOTE_LINES : "lines"
+    CUSTOMER_CREDIT_NOTE_LINES }o--|| CUSTOMER_INVOICE_LINES : "credits"
+    CUSTOMER_CREDIT_NOTES }o--o| CUSTOMER_RETURNS : "credits once"
+    PARTNERS ||--o{ CUSTOMER_RECEIPTS : "pays"
+    CUSTOMER_RECEIPTS ||--o{ CUSTOMER_RECEIPT_ALLOCATIONS : "allocated"
+    CUSTOMER_RECEIPT_ALLOCATIONS }o--|| CUSTOMER_INVOICES : "settles"
+    CUSTOMER_INVOICES }o--o| JOURNAL_ENTRIES : "posted"
+    CUSTOMER_CREDIT_NOTES }o--o| JOURNAL_ENTRIES : "posted"
+    CUSTOMER_RECEIPTS }o--o| JOURNAL_ENTRIES : "posted / reversed"
+```
+
+| Table / object | Purpose and rules |
+|---|---|
+| `customer_invoices` | `number` (`INV-YYYY-XXXXXX`, unique per tenant), `customer_id` (composite FK to `partners`), `status` `DRAFT` → `POSTED` → `PARTLY_PAID` → `PAID`, or `CREDITED` (closed by credit notes), or `CANCELLED` (drafts only); `invoice_date`, `due_date` (`CHECK due_date >= invoice_date`), `customer_reference` (≤ 80), `notes` (≤ 1000), `prices_include_tax`, `line_count`; `net_amount`, `tax_amount`, `gross_amount`; `delivered_net` (the net already in receivables from dispatch, less returns netted before posting), `revenue_adjustment` (invoiced net of the delivery lines minus `delivered_net`, signed, posted to `SALES_REVENUE`), `charges_net`; `credited_amount`, `paid_amount` and the generated `open_amount = gross − credited − paid`; `created_by/at`, `updated_by/at`, `posted_by/at`, `entry_id` (composite FK to `journal_entries`), `cancelled_by/at`, `cancel_reason`. `CHECK`s: `credited + paid <= gross`, posted statuses ⇔ `posted_at`, `CANCELLED` ⇔ `cancelled_at`, a draft has no credit or payment. Trigger `customer_invoice_guard` (`protect_customer_invoice()`): never deleted; cancelled invoices frozen; once posted the invoice never returns to DRAFT or becomes CANCELLED and keeps its customer, dates, reference, notes, amounts, line count, posting and entry (only `credited_amount`, `paid_amount`, the derived status and `updated_*` change). Indexes `(tenant_id, created_at DESC, id DESC)`, `(tenant_id, status, due_date)`, `(tenant_id, customer_id, invoice_date)`. |
+| `customer_invoice_lines` | `invoice_id`, `line_no` (unique per invoice), `kind` `DELIVERY` (one delivery: its delivered quantity less returns, at the sales order line's unit, factor, price and discount unless changed) or `CHARGE` (non-stock: freight, services), `delivery_id`, `sales_order_id`/`sales_order_line_id` (composite FK to `sales_order_lines`), `item_id`, `description` (1–200), `quantity` (> 0), `unit`, `factor`, `unit_price` (≥ 0, per entered unit), `discount_pct` (0–100), `amount` (= quantity ÷ factor × price × (1 − discount), to the cent), `net_amount`, `tax_amount`, `gross_amount`, `tax_code_id` (chosen; null = resolved) and `applied_tax_code_id`, `income_account` (charges: composite FK to `gl_accounts(tenant_id, code)`), `delivered_net` (delivery lines only), `netted_returns text[]` (returns deducted when saved/posted), `cancelled` (set when the draft is cancelled). `CHECK`s tie `kind` to `delivery_id`/`sales_order_line_id` (DELIVERY) and `income_account` (CHARGE). Partial unique index **`customer_invoice_lines_delivery_once`** `(tenant_id, delivery_id) WHERE delivery_id IS NOT NULL AND NOT cancelled`: a delivery is on at most one draft or posted invoice. Trigger `customer_invoice_lines_guard` (`protect_customer_invoice_line()`): lines never move to another invoice and change only while their invoice is a DRAFT. |
+| `customer_credit_notes` | `number` (`CN-YYYY-XXXXXX`), `invoice_id`, `customer_id`, `kind` `ALLOWANCE` or `RETURN` (`CHECK (kind = 'RETURN') = (return_id IS NOT NULL)`), `return_id` (composite FK to `customer_returns`), `credit_date`, `reason` (5–400), `net_amount`, `tax_amount`, `gross_amount` (> 0, `= net + tax`), `revenue_amount` (allowance: to `SALES_RETURNS`/income; return: the invoiced minus the returned net to `SALES_REVENUE`), `ar_amount` (credited to receivables), `entry_id`, `created_by/at`. Posted history (`customer_credit_notes_immutable` → `reject_history_mutation()`). Partial unique index **`customer_credit_notes_return_once`**: a customer return is credited at most once. |
+| `customer_credit_note_lines` | `credit_note_id`, `line_no`, `invoice_line_id` (composite FK), `description`, `quantity` (returns), `net_amount`, `tax_amount`, `gross_amount`, `tax_code_id`, `account` (the account debited for the net). Immutable (`customer_credit_note_lines_immutable`). |
+| `customer_receipts` | `number` (`RCT-YYYY-XXXXXX`), `customer_id`, `receipt_date`, `amount` (> 0), `method` (`BANK_TRANSFER`, `CHEQUE`, `CASH`, `CARD`, `OTHER`), `settlement_account` (composite FK to `gl_accounts`; the service allows active postable ASSET accounts other than receivables), `reference` (≤ 80), `notes` (≤ 400), `status` `POSTED` or `REVERSED`, `allocated_amount` (0 … amount), generated `unallocated_amount` (0 once reversed), `entry_id`, `created_by/at`, `reversed_on`, `reversal_reason`, `reversed_by/at`, `reversal_entry_id`. `CHECK`s: REVERSED ⇔ `reversed_on`, a reversed receipt has no allocation left and a reason, `reversed_on >= receipt_date`. Trigger `customer_receipt_guard` (`protect_customer_receipt()`): never deleted; a POSTED receipt changes only its allocated amount or becomes REVERSED; REVERSED receipts frozen. Indexes `(tenant_id, created_at DESC, id DESC)`, `(tenant_id, customer_id, receipt_date)`. |
+| `customer_receipt_allocations` | Append-only allocation history (`customer_receipt_allocations_immutable`): `receipt_id`, `invoice_id`, `kind` `RECEIPT` (with the receipt), `ADVANCE` (the advance applied later, its own entry) or `REVERSAL` (negative rows of a reversed receipt; `CHECK (kind = 'REVERSAL') = (amount < 0)`), `amount` (≠ 0), `allocated_on`, `entry_id`, `created_by/at`. An invoice's paid amount as of a date is the sum of its rows dated on or before it (ageing and statements as of past dates). Indexes by invoice and by receipt with `allocated_on`. |
+| `customer_open_balance(tenant, customer)` | `STABLE` SQL function: dispatch revenue less return credits (what the sales feature put in receivables) + what posted invoices added (`gross_amount − delivered_net`) − credit notes (`ar_amount`) − every receipt that is not reversed. It equals invoices − credit notes − receipts + delivered-not-invoiced net − returns awaiting a credit note, and without receivables documents it is the V3 figure. Read by `SalesService` (credit-limit warning), `SalesQuery` (order drawer), `PartnerQuery` (`open_balance`) and the receivables read model. |
+
+Postings (through `Store.journal`, source `SYSTEM`, dated on the document date, reference = the document number):
+invoice Dr `ACCOUNTS_RECEIVABLE` (gross − `delivered_net`) / Cr output tax per code, charge income accounts and
+`SALES_REVENUE` (`revenue_adjustment`, a debit when negative); allowance credit note Dr `SALES_RETURNS` (or the charge's
+income account) and output tax / Cr `ACCOUNTS_RECEIVABLE`; return credit note Dr output tax and `SALES_REVENUE` (the
+invoiced minus the returned net) / Cr `ACCOUNTS_RECEIVABLE`; receipt Dr the settlement account / Cr
+`ACCOUNTS_RECEIVABLE` (allocated) and `CUSTOMER_ADVANCES` (rest); advance applied Dr `CUSTOMER_ADVANCES` / Cr
+`ACCOUNTS_RECEIVABLE`; reversal mirrors the receipt's entry on the reversal date. Statements use the document basis
+(posted invoices − credit notes − receipts + reversed receipts); the reconciliation adds the delivered-not-invoiced net
+and subtracts returns awaiting a credit note; summed over all customers this ledger basis equals
+`ACCOUNTS_RECEIVABLE − CUSTOMER_ADVANCES` as of the same date (`receivables.StatementAndAgeingTest`). The `receivables` `/api/state` key (order 3600, ADMIN,
+FINANCE and SALES) carries the attention counts; the Receivables page reads `GET /api/receivables/**`. The demo seed
+(`receivables.ReceivablesDemoSeed`, `ORDER + 260`) invoices existing demo deliveries (paid with an advance left, partly
+paid after an allowance, overdue 1–30 and 31–60 days, a draft) and leaves the other deliveries ready to invoice.
+
+## Payables (`V27__payables.sql`)
+
+The accounts-payable subledger: supplier invoices credit the supplier, debit notes and payment allocations debit it, and
+`payable_allocations` records exactly what settled each invoice. An invoice's open amount is `total_amount` less the sum
+of its allocations. Every money movement still posts through balanced journal entries on accounts that V24 already
+seeds (`ACCOUNTS_PAYABLE`, `INPUT_TAX`, `SUPPLIER_ADVANCES`, `BANK`, `CASH`, `GRNI`, `PURCHASE_PRICE_VARIANCE` and the
+expense accounts), so the migration adds no posting code, does not touch `seed_chart_of_accounts` and needs no chart
+trigger.
+
+```mermaid
+erDiagram
+    PARTNERS ||--o{ SUPPLIER_INVOICES : "supplier"
+    PURCHASE_ORDERS |o--o{ SUPPLIER_INVOICES : "matched (kind PURCHASE_ORDER)"
+    SUPPLIER_INVOICES ||--o{ SUPPLIER_INVOICE_LINES : "order lines"
+    SUPPLIER_INVOICES ||--o{ SUPPLIER_INVOICE_EXPENSE_LINES : "expense lines"
+    SUPPLIER_INVOICES |o--o{ SUPPLIER_DEBIT_NOTES : "allowance against"
+    SUPPLIER_RETURNS |o--o| SUPPLIER_DEBIT_NOTES : "return note"
+    PAYMENT_RUNS |o--o{ SUPPLIER_PAYMENTS : "created"
+    SUPPLIER_PAYMENTS ||--o{ SUPPLIER_PAYMENT_LINES : "planned allocation"
+    SUPPLIER_PAYMENT_LINES }o--|| SUPPLIER_INVOICES : "pays"
+    SUPPLIER_INVOICES ||--o{ PAYABLE_ALLOCATIONS : "settled by"
+    SUPPLIER_PAYMENTS |o--o{ PAYABLE_ALLOCATIONS : "payment or advance"
+    SUPPLIER_DEBIT_NOTES |o--o{ PAYABLE_ALLOCATIONS : "debit note"
+    PAYABLE_ALLOCATIONS |o--o| PAYABLE_ALLOCATIONS : "reverses"
+    GL_ACCOUNTS ||--o{ SUPPLIER_INVOICE_EXPENSE_LINES : "expense account"
+    TAX_CODES |o--o{ SUPPLIER_INVOICE_LINES : "tax code"
+```
+
+| Table / change | Purpose and rules |
+|---|---|
+| `approval_policies` | `document_type` adds `SUPPLIER_PAYMENT` (appended to whatever the constraint allows when the migration runs). Without a row the default applies: approval required for every payment, approvers FINANCE (ADMIN always). |
+| `supplier_invoices` + `kind` (`PURCHASE_ORDER`/`EXPENSE`), `due_date`, `tax_amount`, `non_recoverable_tax`, `expense_account`, `posting_date`, `total_amount` (generated: `amount + tax_amount`) | `purchase_order_id` becomes nullable. Shape check: a PURCHASE_ORDER invoice has an order, no expense account and status MATCHED/VARIANCE; an EXPENSE invoice has no order, an expense account (FK to `gl_accounts`), status `POSTED` and `matched_amount = amount`. `due_date >= invoice_date`; `0 <= non_recoverable_tax <= tax_amount`. Existing invoices are backfilled with `due_date = invoice_date + payment_days` and the posting date of their creation day (the immutability trigger is suspended for exactly that update). Indexes per supplier and due date. |
+| `supplier_invoice_lines` + `entered_quantity`, `entered_unit`, `entered_unit_price`, `factor`, `tax_code_id`, `tax_amount` | What was entered in the purchase-order line's unit (`quantity`/`unit_price` stay base units as in V6); the four `entered_*`/`factor` columns are all set or all NULL (NULL = entered in the base unit); FKs to `units` and `tax_codes`. |
+| `supplier_invoice_expense_lines` | Lines of an EXPENSE invoice: `line_no`, `description` (1–200), `account` (FK to `gl_accounts`), `amount > 0` (net), `tax_code_id`, `tax_amount`. Immutable. |
+| `supplier_debit_notes` | `number` (unique per tenant), `kind` `ALLOWANCE` (needs `invoice_id`) or `RETURN` (needs `supplier_return_id`, unique), `note_date`, `supplier_reference`, `reason`, `account` (credited cost account), `net_amount`, `tax_amount`, `non_recoverable_tax`, `total_amount` (generated). Immutable. Supplier returns posted before V27 that settled an invoiced part become RETURN notes without tax (open credits until applied). |
+| `payment_runs` | `number` (`PR-…`), `due_by`, `payment_date`, `method`, `settlement_account`, optional `supplier_id`, `min_amount`/`max_amount`, `notes`, `payment_count`, `total`, `created_by`. Immutable record of what the run created. |
+| `supplier_payments` | `number` (`PAY-…`), `supplier_id`, `payment_date`, `amount > 0`, `method` (BANK_TRANSFER, CHEQUE, CASH, CARD, OTHER), `settlement_account` (FK to `gl_accounts`), `reference`, `notes`, `status` (DRAFT, SUBMITTED, POSTED, REVERSED, CANCELLED), `run_id`, people and times of each step (`updated_by`, `submitted_by`, `approved_by`, `returned_*`, `cancelled_*`, `reversed_*`), the policy evaluated at submission (`approval_required`, `approval_threshold`), `entry_id`, `applied_amount` + `advance_amount` (= amount when posted), `reversal_date`, `reversal_reason`, `reversal_entry_id`, `reversal_ap_amount`, `reversal_advance_amount`. Trigger `supplier_payment_guard`: never deleted; identity fixed; CANCELLED and REVERSED rows immutable; a POSTED row may only become REVERSED without changing what was posted. A CHECK keeps the approver different from the creator, last editor and submitter. |
+| `supplier_payment_lines` | The planned allocation of a payment: `invoice_id` once per payment, `amount > 0`. Trigger `supplier_payment_lines_guard`: inserted, changed or deleted only while the payment is a DRAFT. |
+| `payable_allocations` | Posted settlement history: `source_type` `PAYMENT` (a payment's allocation when it posted), `ADVANCE` (an advance applied later, with its entry) or `DEBIT_NOTE`; `supplier_id`, `invoice_id`, `payment_id`/`debit_note_id` matching the source type, `amount <> 0`, `allocation_date`, `entry_id`; a negative row reverses exactly one earlier row (`reverses_allocation_id`, unique). Immutable. Trigger `payable_allocation_guard` (after insert): the allocation belongs to the invoice's supplier; an invoice is never settled beyond its total nor below zero; a payment never allocates beyond its amount and a debit note never beyond its total. |
+
+Open amounts as of a date use `allocation_date` (statements and ageing), so a payment reversed later still settled the
+invoice on earlier dates. Input tax of supplier documents is recorded in `tax_lines` with `source_type`
+`SUPPLIER_INVOICE` or `SUPPLIER_DEBIT_NOTE` only when it is recoverable (a tax-registered supplier); tax that cannot be
+claimed is added to the cost and kept on the invoice as `non_recoverable_tax`. The `payables` `/api/state` key (order
+3700) carries the attention counts; the Payables page reads `GET /api/payables/**`.
+
+## Financial statements and period close (`V28__financial_statements_period_close.sql`)
+
+Statements read tenant-scoped journal lines by posting date. Profit and loss groups expense accounts
+`COST_OF_GOODS_SOLD`, `SCRAP_EXPENSE`, `QUALITY_LOSS`, `INVENTORY_ADJUSTMENT`, `PURCHASE_PRICE_VARIANCE`
+and accounts below an optional `COST_OF_SALES` header as cost of sales. Other expenses go to operating
+expenses. The balance sheet computes cumulative current earnings as income less expenses, alongside
+recorded equity. The cash book uses the account ledger, including its posting order and running balance.
+
+`period_close_tasks` holds tenant templates and required flags. Seeded defaults apply to existing and new tenants.
+Templates are retired through their active flag. `period_close_signoffs` stores one tenant/period/task row with
+the task label and required flag at sign-off, completion, note and actor/timestamps. The database guards
+sign-off writes for closed periods. Each checklist close writes an immutable `period_closings` snapshot
+of checks, counts, note and actor in the same transaction as the period close. This migration adds no
+journal entries or accounts. The existing period guard continues to enforce posting-date boundaries.
+
+
+## Finance integration (`V29__finance_integration.sql`)
+
+Each `tax_codes` account mapping has a foreign key from `(tenant_id, <direction>_account_code)` to
+`gl_accounts(tenant_id, code)`. New or changed mappings and reactivated codes also require active posting accounts
+through the tax command. Finance and administrators can correct a mapping using **Accounting → Taxes → Tax codes**.
+
+The migration validates each constraint immediately when every existing mapping for that direction resolves. Where a
+legacy mapping still points to a missing account, the constraint starts as `NOT VALID` and still checks new references.
+The migration preserves the selected account and immutable `tax_lines` snapshots. After correcting the affected
+mappings, a database operator can run `ALTER TABLE tax_codes VALIDATE CONSTRAINT tax_codes_output_account_fk` or
+`ALTER TABLE tax_codes VALIDATE CONSTRAINT tax_codes_input_account_fk` for the direction that needed repair.
+
+## Phase 5 analytics and forecasting
+
+V30 adds tenant/time indexes on `deliveries(tenant_id, created_at)` and
+`inspections(tenant_id, inspected_at)`. The latter includes rows with a decision timestamp.
+Analytics uses source timestamps in the Asia/Colombo business timezone.
+
+V31 computes forecasts and validation from existing delivery quantities. The lot-to-item join
+shares the delivery's tenant. V32 stores a browser language preference. Neither feature needs a
+schema migration or a new state section.
+
+
+## Local work-center observations (V33)
+
+`telemetry_observations` stores the administrator-imported source, event ID, observed UTC timestamp,
+state, received timestamp and importer. Both machine and importer references include the tenant.
+The unique key is `(tenant_id, source, event_id)`. The table is append-only and has an index on
+tenant, received timestamp and ID for stable newest-first paging. Operational status transitions
+and performance measures use the existing ERP event tables.
+
+V34 adds `telemetry_observations_machine_recent` on `(tenant_id, machine_id, received_at DESC, id
+DESC)`, so one work center's history pages newest-first without scanning other work centers'
+observations. The migration adds no table or column.

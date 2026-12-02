@@ -36,7 +36,9 @@ public class PartnerQuery {
                 (SELECT COUNT(*) FROM purchase_orders po WHERE po.tenant_id=p.tenant_id AND po.supplier_id=p.id
                    AND po.status IN ('DRAFT','SUBMITTED','APPROVED','PARTIAL'))
             END AS open_documents,
-            CASE WHEN p.type='CUSTOMER' THEN""" + " " + RECEIVABLES + " END AS receivables";
+            CASE WHEN p.type='CUSTOMER' THEN""" + " " + RECEIVABLES + " END AS receivables,"
+            // V26: what the customer owes now (invoices + delivered-not-invoiced − credit notes − receipts)
+            + " CASE WHEN p.type='CUSTOMER' THEN customer_open_balance(p.tenant_id,p.id) END AS open_balance";
 
     private final Store s;
 

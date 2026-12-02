@@ -27,6 +27,7 @@ import {
 } from '../maintenance/forms';
 import { ReasonChip, StatusChip, TypeChip } from '../maintenance/shared';
 import { MachineOee } from '../performance/Snippets';
+import { MachineTelemetry } from '../telemetry/MachineTelemetry';
 
 const KIND_ICON = { DOWNTIME: Timer, WORK_ORDER: Wrench, STATUS: Gauge, METER: History } as const;
 
@@ -62,8 +63,8 @@ function historyDetail(r: Row) {
 
 /**
  * A work center's maintenance view: status, open downtime, open and scheduled work orders, preventive plans, run hours,
- * MTBF/MTTR for the last 30 days and recent history, with report-breakdown, downtime, meter and status-correction
- * actions.
+ * MTBF/MTTR for the last 30 days, recent history and imported telemetry observations (V34), with report-breakdown,
+ * downtime, meter and status-correction actions.
  */
 export function MachineDrawer({
   id,
@@ -245,6 +246,8 @@ export function MachineDrawer({
               ) : (
                 <p className="muted inv-small">No maintenance history yet.</p>
               )}
+
+              <MachineTelemetry machineId={id} />
             </div>
             <div className="dialog-footer detail-footer mnt-footer">
               {can(...PLANNERS) && !inProgress && (

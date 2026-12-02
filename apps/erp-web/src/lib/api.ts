@@ -22,7 +22,7 @@ export type State = {
   trend: { day: string; completed: number; scrap: number }[];
   metrics: Row;
   sync: Row;
-  /** ADMIN and PLANNER only. */
+  /** ADMIN, PLANNER and (V24) FINANCE only. */
   financial?: Row;
   // Removed in V9 (screens read them server-paged): `users` (GET /admin/users), `receipts` (GET /purchases/receipts),
   // `ledger` (GET /inventory/ledger) and `journal` (GET /reports/journal).
@@ -40,6 +40,50 @@ export type State = {
   /** V14 recall attention: open (not contained) and contained recalls, customers still to notify on contained
    * recalls, and up to five active recalls (most severe first); screens read `GET /recalls`. */
   recalls?: RecallSummary;
+  /** V24 general-ledger attention counts (ADMIN and FINANCE only); the Accounting page reads `GET /accounting/**`. */
+  accounting?: AccountingSummary;
+  /** V28 blockers for the previous month's period-close checklist, when it has postings. */
+  period_close?: { period_end: string; closed: boolean; blocking: number; required_open: number };
+  /** V26 receivables attention counts (ADMIN, FINANCE and SALES only); the Receivables page reads
+   * `GET /receivables/**`. */
+  receivables?: ReceivablesSummary;
+  /** V27 payables attention counts (ADMIN and FINANCE only); the Payables page reads `GET /payables/**`. */
+  payables?: PayablesSummary;
+};
+/** `receivables` state key (V26): overdue and open invoices with their open amounts, drafts, deliveries ready to
+ * invoice (and their customers), receipts with an unapplied advance and up to five overdue invoices (oldest due first). */
+export type ReceivablesSummary = {
+  overdue_invoices: number;
+  overdue_amount: Value;
+  open_invoices: number;
+  open_amount: Value;
+  drafts: number;
+  ready_to_invoice: number;
+  ready_customers: number;
+  unapplied_receipts: number;
+  unapplied_amount: Value;
+  overdue: Row[];
+};
+/** `payables` state key (V27): supplier payments awaiting approval (all, and those the viewer may approve, with up to
+ * five of them), draft payments, and open supplier invoices due in the next seven days and overdue (counts, amounts). */
+export type PayablesSummary = {
+  awaiting_approval: number;
+  awaiting_my_approval: number;
+  drafts: number;
+  due_soon: number;
+  due_soon_amount: Value;
+  overdue: number;
+  overdue_amount: Value;
+  awaiting: Row[];
+};
+/** `accounting` state key (V24): manual journals awaiting approval (all, and those the viewer may approve, with up to
+ * five of them), drafts, and active accounts flagged for review. */
+export type AccountingSummary = {
+  awaiting_approval: number;
+  awaiting_my_approval: number;
+  drafts: number;
+  needs_review: number;
+  awaiting: Row[];
 };
 /** `schedule` state key (V13): published run (null when none), late and unscheduled open orders, five latest late orders. */
 export type ScheduleSummary = {

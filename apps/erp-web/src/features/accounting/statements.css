@@ -1,0 +1,97 @@
+.acc-statement-scroll {
+  position: relative;
+  overflow-x: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.acc-statement-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.acc-statement-table th,
+.acc-statement-table td {
+  padding: 10px 14px;
+  text-align: right;
+  border-bottom: 1px solid var(--border);
+}
+
+.acc-statement-table th:first-child {
+  text-align: left;
+}
+
+.acc-statement-table td {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.acc-statement-total {
+  background: var(--soft);
+  font-weight: 650;
+}
+
+.acc-statement-account,
+.acc-close-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.acc-statement-link {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.acc-close-content {
+  display: grid;
+  gap: 20px;
+  padding: 0 18px 18px;
+}
+
+.acc-close-content h3,
+.acc-close-content p {
+  margin: 0;
+}
+
+.acc-close-reasons,
+.acc-close-list li {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.acc-close-reasons ul {
+  margin-bottom: 0;
+  padding-inline-start: 20px;
+}
+
+.acc-close-list {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.acc-close-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  overflow-wrap: anywhere;
+}
+
+.acc-close-list li > div {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}

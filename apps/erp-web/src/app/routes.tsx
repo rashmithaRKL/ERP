@@ -1,5 +1,6 @@
 import {
   Activity,
+  BookOpenCheck,
   Boxes,
   CalendarRange,
   Cpu,
@@ -7,6 +8,7 @@ import {
   FileChartColumn,
   Gauge,
   GitBranch,
+  HandCoins,
   Layers,
   LayoutDashboard,
   Network,
@@ -15,6 +17,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   ShoppingCart,
+  TrendingUp,
   Workflow,
   Wrench,
 } from 'lucide-react';
@@ -34,17 +37,22 @@ import { lazyPage } from './lazyPage';
 import type { LazyPage } from './lazyPage';
 
 // Each page is its own chunk, downloaded on first visit or earlier (hover/focus in navigation, idle time).
+const AccountingPage = lazyPage(() => import('../pages/AccountingPage'));
 const AdministrationPage = lazyPage(() => import('../pages/AdministrationPage'));
+const AnalyticsPage = lazyPage(() => import('../pages/AnalyticsPage'));
 const BomsPage = lazyPage(() => import('../pages/BomsPage'));
+const ForecastsPage = lazyPage(() => import('../pages/ForecastsPage'));
 const InventoryPage = lazyPage(() => import('../pages/InventoryPage'));
 const MaintenancePage = lazyPage(() => import('../pages/MaintenancePage'));
 const ManufacturingPage = lazyPage(() => import('../pages/ManufacturingPage'));
 const OverviewPage = lazyPage(() => import('../pages/OverviewPage'));
+const PayablesPage = lazyPage(() => import('../pages/PayablesPage'));
 const PerformancePage = lazyPage(() => import('../pages/PerformancePage'));
 const PlanningPage = lazyPage(() => import('../pages/PlanningPage'));
 const ProductsPage = lazyPage(() => import('../pages/ProductsPage'));
 const PurchasingPage = lazyPage(() => import('../pages/PurchasingPage'));
 const QualityPage = lazyPage(() => import('../pages/QualityPage'));
+const ReceivablesPage = lazyPage(() => import('../pages/ReceivablesPage'));
 const ReportsPage = lazyPage(() => import('../pages/ReportsPage'));
 const RoutingsPage = lazyPage(() => import('../pages/RoutingsPage'));
 const SalesPage = lazyPage(() => import('../pages/SalesPage'));
@@ -301,10 +309,101 @@ export const routes: PageRoute[] = [
     path: '/reports',
     label: 'Costs & reports',
     icon: FileChartColumn,
-    roles: ['ADMIN', 'PLANNER'],
+    // FINANCE (V24) reads the cost register and the posted journal too.
+    roles: ['ADMIN', 'PLANNER', 'FINANCE'],
     group: 'BUSINESS',
     page: ReportsPage,
     description: 'Understand where every rupee goes.',
+  },
+  {
+    path: '/analytics',
+    label: 'Operations analytics',
+    icon: Activity,
+    roles: ['ADMIN', 'PLANNER'],
+    group: 'BUSINESS',
+    page: AnalyticsPage,
+    description: 'Compare daily order, production, delivery and inspection activity.',
+    exportRows: null,
+  },
+  {
+    path: '/forecasts',
+    label: 'Demand forecasts',
+    icon: TrendingUp,
+    roles: ['ADMIN', 'PLANNER'],
+    group: 'BUSINESS',
+    page: ForecastsPage,
+    description: 'Review shipment history, forecast quantities and backtest results.',
+    exportRows: null,
+  },
+  {
+    path: '/accounting',
+    label: 'Accounting',
+    icon: BookOpenCheck,
+    roles: ['ADMIN', 'FINANCE'],
+    group: 'BUSINESS',
+    page: AccountingPage,
+    description: 'Chart of accounts, manual journals and the trial balance, from every posting.',
+    // The trial balance as of today (one row per account with activity).
+    exportRows: async () =>
+      (await request<{ items: Row[] }>('/accounting/trial-balance')).items.map((r) => ({
+        id: r.id,
+        code: r.code,
+        account: r.name,
+        type: r.type,
+        debit: r.debit,
+        credit: r.credit,
+        balance_debit: r.closing_debit,
+        balance_credit: r.closing_credit,
+      })),
+  },
+  {
+    path: '/receivables',
+    label: 'Receivables',
+    icon: HandCoins,
+    // V26: FINANCE and ADMIN post; SALES prepares draft invoices and reads balances and statements.
+    roles: ['ADMIN', 'FINANCE', 'SALES'],
+    group: 'BUSINESS',
+    page: ReceivablesPage,
+    description: 'Customer invoices from deliveries, credit notes, receipts, balances and statements.',
+    // Customer balances and ageing as of today (customers with something open).
+    exportRows: async () =>
+      (await request<{ items: Row[] }>('/receivables/customers')).items.map((r) => ({
+        id: String(r.customer_id),
+        customer: r.customer,
+        current: r.not_due,
+        days_1_30: r.days_1_30,
+        days_31_60: r.days_31_60,
+        days_61_90: r.days_61_90,
+        days_over_90: r.days_over_90,
+        unapplied: r.unapplied,
+        balance: r.balance,
+        not_invoiced: r.uninvoiced,
+      })),
+  },
+  {
+    path: '/payables',
+    label: 'Payables',
+    icon: HandCoins,
+    // V27: FINANCE posts; planners and warehouse users read supplier invoices, payments and balances.
+    roles: ['ADMIN', 'FINANCE', 'PLANNER', 'WAREHOUSE'],
+    group: 'BUSINESS',
+    page: PayablesPage,
+    description: 'Supplier invoices, payments and what you owe, by due date.',
+    // Supplier balances and ageing as of today (one row per supplier with anything open).
+    exportRows: async () =>
+      (await request<{ items: Row[] }>('/payables/ageing')).items.map((r) => ({
+        id: String(r.supplier_id),
+        supplier: r.supplier,
+        not_yet_due: r.current,
+        days_1_30: r.days_1_30,
+        days_31_60: r.days_31_60,
+        days_61_90: r.days_61_90,
+        days_over_90: r.days_over_90,
+        debit_notes_open: r.debit_notes,
+        advances_open: r.advances,
+        balance: r.balance,
+        received_not_invoiced: r.grni,
+      })),
   },
   {
     path: '/settings',

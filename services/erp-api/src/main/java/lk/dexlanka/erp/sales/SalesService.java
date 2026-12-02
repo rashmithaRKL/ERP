@@ -41,16 +41,13 @@ public class SalesService {
             Set.of("RELEASED", "IN_PROGRESS", "ON_HOLD", "PARTIALLY_COMPLETED", "QUALITY_REVIEW");
 
     /**
-     * Receivables recognized for one customer (tenant, customer, tenant, customer): dispatch revenue less return
-     * credits. Cash receipts are not recorded in this release.
+     * The open balance of one customer (tenant, customer). V26: the {@code customer_open_balance} database function
+     * (receivables migration): dispatch revenue less return credits, plus what posted invoices added (tax, charges,
+     * price differences), less credit notes and receipts that are not reversed, i.e. invoices + delivered-but-not-
+     * invoiced value − credits − receipts. Without receivables documents it equals the V3 figure (dispatch revenue less
+     * return credits).
      */
-    static final String RECEIVABLES_SQL = """
-            SELECT COALESCE((SELECT SUM(d.revenue_amount) FROM deliveries d
-                             JOIN sales_orders so ON so.tenant_id=d.tenant_id AND so.id=d.sales_order_id
-                             WHERE d.tenant_id=? AND so.customer_id=?),0)
-                 - COALESCE((SELECT SUM(r.credit_amount) FROM customer_returns r
-                             JOIN sales_orders so ON so.tenant_id=r.tenant_id AND so.id=r.sales_order_id
-                             WHERE r.tenant_id=? AND so.customer_id=?),0)""";
+    static final String RECEIVABLES_SQL = "SELECT customer_open_balance(?,?)";
 
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
@@ -496,13 +493,8 @@ public class SalesService {
     private List<String> creditWarnings(Actor a, Map<String, Object> customer, BigDecimal orderTotal) {
         if (customer.get("credit_limit") == null) return List.of();
         BigDecimal limit = dec(customer.get("credit_limit"));
-        BigDecimal receivables = s.db().queryForObject(
-                        RECEIVABLES_SQL,
-                        BigDecimal.class,
-                        a.tenant(),
-                        customer.get("id"),
-                        a.tenant(),
-                        customer.get("id"));
+        BigDecimal receivables =
+                s.db().queryForObject(RECEIVABLES_SQL, BigDecimal.class, a.tenant(), customer.get("id"));
         if (receivables.add(orderTotal).compareTo(limit) <= 0) return List.of();
         return List.of("Credit limit exceeded: open receivables " + amount(receivables) + " plus this order "
                 + amount(orderTotal) + " are above the limit of " + amount(limit));

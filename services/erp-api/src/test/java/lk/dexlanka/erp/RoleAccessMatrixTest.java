@@ -14,15 +14,16 @@ import lk.dexlanka.erp.platform.Actor;
 import org.junit.jupiter.api.Test;
 
 /**
- * V16 role access matrix. For each of the eight roles, every page listed in that role's navigation (mirroring {@code
+ * V16 role access matrix (V24 adds the FINANCE role and the Accounting page; V26 the Receivables page for ADMIN,
+ * FINANCE and SALES; V27 the Payables page for ADMIN, FINANCE, PLANNER and WAREHOUSE). For each of the nine roles, every page listed in that role's navigation (mirroring {@code
  * roles} in {@code apps/erp-web/src/app/routes.tsx}; keep both in sync) is opened the way the web app opens it: the read
  * endpoints the page calls on load (and its tabs) must answer for that role, never 403. Endpoints a page only calls for
  * some roles (valuation, skill matrix, schedule run list, administration) are listed with those roles, as the page
  * gates them. The table is documented in {@code docs/FEATURES.md} (Role access matrix).
  */
 class RoleAccessMatrixTest extends RoutingTestBase {
-    static final List<String> ROLES =
-            List.of("ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE");
+    static final List<String> ROLES = List.of(
+            "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE");
 
     /** A read the page makes; {@code roles} = only for these roles (null = every role that sees the page). */
     record Read(String path, Set<String> roles) {
@@ -38,7 +39,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
     /** A navigation page: who sees it (null = everyone) and what it reads. */
     record Page(String path, Set<String> roles, Function<Fixture, List<Read>> reads) {}
 
-    record Fixture(String machine, String run, String bom, String from, String to) {}
+    record Fixture(String machine, String run, String bom, String product, String from, String to) {}
 
     static final List<Page> PAGES = List.of(
             new Page("/", null, f -> List.of(Read.all("/api/state?days=14"), Read.all("/api/approval-policies"))),
@@ -124,7 +125,9 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             Read.all("/api/maintenance/machines"),
                             Read.all("/api/maintenance/machines/" + f.machine()),
                             Read.all("/api/performance/oee?from=" + f.from() + "&to=" + f.to() + "&machine="
-                                    + f.machine() + "&bucket=day"))),
+                                    + f.machine() + "&bucket=day"),
+                            // V34: the drawer's telemetry history is one work center's observations, for every role.
+                            Read.all("/api/telemetry/observations?machineId=" + f.machine() + "&limit=10"))),
             new Page(
                     "/maintenance",
                     Set.of("ADMIN", "PLANNER", "MAINTENANCE", "OPERATOR", "VIEWER"),
@@ -153,8 +156,47 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             Read.all("/api/item-templates"))),
             new Page(
                     "/reports",
-                    Set.of("ADMIN", "PLANNER"),
+                    Set.of("ADMIN", "PLANNER", "FINANCE"),
                     f -> List.of(Read.all("/api/reports/costs"), Read.all("/api/reports/journal"))),
+            new Page("/analytics", Set.of("ADMIN", "PLANNER"), f -> List.of(Read.all("/api/analytics/operations"))),
+            new Page(
+                    "/forecasts",
+                    Set.of("ADMIN", "PLANNER"),
+                    f -> List.of(
+                            Read.all("/api/items?type=FINISHED_GOOD"),
+                            Read.all("/api/forecasting/items/" + f.product()))),
+            new Page(
+                    "/accounting",
+                    Set.of("ADMIN", "FINANCE"),
+                    f -> List.of(
+                            Read.all("/api/accounting/accounts"),
+                            Read.all("/api/accounting/journals?status=SUBMITTED&limit=25"),
+                            Read.all("/api/accounting/policy"),
+                            Read.all("/api/accounting/trial-balance"),
+                            Read.all("/api/approval-policies"),
+                            Read.all("/api/admin/periods"))),
+            new Page(
+                    "/receivables",
+                    Set.of("ADMIN", "FINANCE", "SALES"),
+                    f -> List.of(
+                            Read.all("/api/receivables/invoices?status=all&limit=25"),
+                            Read.all("/api/receivables/uninvoiced"),
+                            Read.all("/api/receivables/credit-notes?kind=all&limit=25"),
+                            Read.all("/api/receivables/receipts?status=all&limit=25"),
+                            Read.all("/api/receivables/customers?limit=100"),
+                            Read.only("/api/accounting/accounts", "ADMIN", "FINANCE"))),
+            new Page(
+                    "/payables",
+                    Set.of("ADMIN", "FINANCE", "PLANNER", "WAREHOUSE"),
+                    f -> List.of(
+                            Read.all("/api/payables/invoices?status=all&limit=25"),
+                            Read.all("/api/payables/payments?status=all&limit=25"),
+                            Read.all("/api/payables/payment-runs?limit=25"),
+                            Read.all("/api/payables/ageing"),
+                            Read.all("/api/payables/policy"),
+                            Read.all("/api/payables/accounts"),
+                            Read.all("/api/payables/invoiceable-orders"),
+                            Read.all("/api/approval-policies"))),
             new Page(
                     "/settings",
                     null,
@@ -163,6 +205,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             Read.only("/api/admin/approval-policies", "ADMIN"),
                             Read.only("/api/admin/audit", "ADMIN"),
                             Read.only("/api/admin/audit/facets", "ADMIN"),
+                            Read.only("/api/telemetry/observations", "ADMIN"),
                             Read.only("/api/admin/periods", "ADMIN"))));
 
     /** The pages in each role's navigation, as documented (the expected matrix). */
@@ -186,6 +229,11 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/performance",
                             "/products",
                             "/reports",
+                            "/analytics",
+                            "/forecasts",
+                            "/accounting",
+                            "/receivables",
+                            "/payables",
                             "/settings"),
             "PLANNER",
                     List.of(
@@ -206,6 +254,9 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/performance",
                             "/products",
                             "/reports",
+                            "/analytics",
+                            "/forecasts",
+                            "/payables",
                             "/settings"),
             "WAREHOUSE",
                     List.of(
@@ -220,6 +271,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/traceability",
                             "/machines",
                             "/products",
+                            "/payables",
                             "/settings"),
             "OPERATOR",
                     List.of(
@@ -254,6 +306,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/quality",
                             "/traceability",
                             "/machines",
+                            "/receivables",
                             "/settings"),
             "VIEWER",
                     List.of(
@@ -280,6 +333,20 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/machines",
                             "/maintenance",
                             "/performance",
+                            "/settings"),
+            "FINANCE",
+                    List.of(
+                            "/",
+                            "/inventory",
+                            "/manufacturing",
+                            "/shopfloor",
+                            "/quality",
+                            "/traceability",
+                            "/machines",
+                            "/reports",
+                            "/accounting",
+                            "/receivables",
+                            "/payables",
                             "/settings"));
 
     @Test
@@ -291,7 +358,12 @@ class RoleAccessMatrixTest extends RoutingTestBase {
         command(planner, "/api/schedule/runs/" + run + "/publish", null).andExpect(status().isOk());
         LocalDate today = LocalDate.now();
         var fixture = new Fixture(
-                bm1, run, bom, today.minusDays(6).toString(), today.plusDays(6).toString());
+                bm1,
+                run,
+                bom,
+                bottle,
+                today.minusDays(6).toString(),
+                today.plusDays(6).toString());
         var actors = new LinkedHashMap<String, Actor>();
         for (String role : ROLES) actors.put(role, createUser(t, role));
 
@@ -330,5 +402,18 @@ class RoleAccessMatrixTest extends RoutingTestBase {
         query(viewer, "/api/reports/costs").andExpect(status().isForbidden());
         query(quality, "/api/admin/users").andExpect(status().isForbidden());
         query(maintenance, "/api/planning/mrp").andExpect(status().isForbidden());
+        query(sales, "/api/analytics/operations").andExpect(status().isForbidden());
+        query(viewer, "/api/forecasting/items/" + bottle).andExpect(status().isForbidden());
+        query(planner, "/api/telemetry/observations").andExpect(status().isForbidden());
+        // V24: the general ledger is for FINANCE and ADMIN only; FINANCE is no administrator.
+        var finance = createUser(t, "FINANCE");
+        query(planner, "/api/accounting/accounts").andExpect(status().isForbidden());
+        query(viewer, "/api/accounting/journals").andExpect(status().isForbidden());
+        query(sales, "/api/admin/periods").andExpect(status().isForbidden());
+        query(finance, "/api/admin/users").andExpect(status().isForbidden());
+        // V27: payables are read by FINANCE, ADMIN, PLANNER and WAREHOUSE only.
+        query(sales, "/api/payables/invoices").andExpect(status().isForbidden());
+        query(viewer, "/api/payables/ageing").andExpect(status().isForbidden());
+        query(maintenance, "/api/payables/payments").andExpect(status().isForbidden());
     }
 }

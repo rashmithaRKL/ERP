@@ -6,9 +6,11 @@ A screen alone does not satisfy a business workflow. Each supported command has 
 |---|---|---|
 | Purchase to stock | Draft multi-line PO in purchase units (exact base conversion) → submit → independent approval (not creator/submitter) → per-line GRN under a delivery note into an active RAW warehouse → quarantine lot per line → incoming QC (fail reverses stock/GRNI and reopens the line) → usable lot → supplier invoice matched to released receipts with quantity/price variances (GRNI released at receipt cost, price variance to PURCHASE_PRICE_VARIANCE, payables = billed) ; cancel with nothing received, close short with reason | Requisitions/RFQs, supplier price lists, payment runs and inventory revaluation of price variances later |
 | Supplier return | Return released stock of a receipt lot (≤ received − returned, ≤ unreserved) with reason and debit note → stock out at lot balance value → Dr GRNI (part not yet invoiced) / Dr ACCOUNTS_PAYABLE (part invoiced, debit note), Cr RAW_INVENTORY → PO line returned grows; posted returns immutable | Return shipping documents and supplier credit-note reconciliation later |
+| Supplier invoice to payment (V27) | Released receipts → supplier invoice matched in the purchase unit or base unit (exact conversion; price variance vs the order price in that unit) with input tax (recoverable: tax register + Dr INPUT_TAX; unregistered supplier: added to cost) and a due date (default: supplier payment days), or an expense invoice without an order → optional price-allowance debit note (≤ open amount) → payment draft allocated oldest due first or by hand (partial allowed; the rest is a supplier advance) → submit → independent approval per the `SUPPLIER_PAYMENT` policy (not creator, last editor or submitter; threshold/off posts on submit) → posted on the payment date (Dr ACCOUNTS_PAYABLE + Dr SUPPLIER_ADVANCES / Cr bank or cash) → advance applied to later invoices → optional reversal (returned cheque) reopens the invoices | No bank file formats or reconciliation, no withholding tax, no foreign currency, no early-payment discounts |
+| Payment run (V27) | Proposal of open invoices due by a date that no other payment plans (one supplier and an amount range optional) → review (untick, pay part) → one draft payment per supplier → each submitted and approved like any payment → CSV of the run; supplier balances and ageing as of a date, open items and statements with a running balance (CSV) | Payments of a run are approved one by one; no bank upload format |
 | Planning to purchase | MRP shortages → draft POs in one request, one per preferred supplier (last active supplier the item was ordered from) plus one supplier-less draft the planner completes; MRP incoming = open base quantity of APPROVED/PARTIAL lines | Lead-time offsetting, MOQ and supplier price lists later |
-| Sales to delivery | Draft multi-line SO → confirm (credit-limit warning) → MO per SO line from approved BOM → reserve → issue → start → output → final QC → finished stock → per-line partial/full dispatch → revenue/COGS per delivery; cancel (no delivery, no production in progress) or close short | Quotations, blocking credit control, taxes and shipping integration later |
-| Customer return | Return against a delivery (≤ delivered − returned) → quarantine lot at delivered cost → reversing revenue/receivable and COGS journals → RETURN inspection → pass restocks / fail holds | Replacement shipments are new orders; credit notes as documents and cash refunds later |
+| Sales to delivery | Draft multi-line SO → confirm (credit-limit warning) → MO per SO line from approved BOM → reserve → issue → start → output → final QC → finished stock → per-line partial/full dispatch → revenue/COGS per delivery; cancel (no delivery, no production in progress) or close short | Quotations, blocking credit control and shipping integration later; invoicing, tax posting and receipts are the receivables workflow (V26) |
+| Customer return | Return against a delivery (≤ delivered − returned) → quarantine lot at delivered cost → reversing revenue/receivable and COGS journals → RETURN inspection → pass restocks / fail holds | Replacement shipments are new orders; a return posted after its invoice is credited by a return-linked credit note (V26); cash refunds later |
 | Material consumption | FIFO reservations → authorized issue → negative raw ledger → positive WIP value | Exact snapshot issue only; unplanned consumption requires a future controlled variance workflow |
 | Partial production | Partial good/scrap output → proportional cost allocation → retained WIP → final output → zero WIP | Conversion costs entered per posting; no implicit whole-order cost allocation |
 | Quality failure | Incoming failure → supplier return reversal (recorded on an automatic NCR); any failed inspection → held lot + NCR; plan-driven inspections fail on a critical characteristic out of specification | Unsafe dispatch remains blocked until a disposition releases stock |
@@ -29,6 +31,8 @@ A screen alone does not satisfy a business workflow. Each supported command has 
 | Shift calendars (V10) | Shift patterns (overnight, one break) → calendars (plant default, per work-center assignment) → holidays and overtime → available minutes per work center and day from one service (`routing.CalendarService`) | No history of calendar changes; no per-operator rosters |
 | Skills (V10) | Skill catalogue → user levels with certification expiry → operations requiring a skill start/resume only for a qualified user; PLANNER/ADMIN override with a recorded, audited reason | No training records or automatic expiry reminders |
 | Two-step sign-in (V17) | Profile menu → set up (setup key or `otpauth://` link in an authenticator app) → confirm with password + code → ten recovery codes shown once → next password sign-in stops at the code screen (authenticator or recovery code) → workspace; administrators of a real workspace must set it up before working; an administrator resets a lost phone | No QR image, passkeys or email recovery; no `MFA_ENCRYPTION_KEY` rotation; code attempt limits in memory per process |
+| Taxes (V25) | Administrator applies a country template (Sri Lanka VAT: standard rate history, zero-rated, exempt; idempotent, edited codes kept) or creates codes → components (optionally compound) with effective-dated rates → settings (prices inclusive/exclusive, rounding per line/document, default and exemption codes) → partner registration/exemption and partner/item default codes → line code resolved (line → valid partner exemption → item → partner → workspace) → `TaxService.calculate` per line and component with document totals per code → estimate in the sales/purchase order drawer; `TaxService.record` writes the register for the invoicing features | Nothing posts tax yet (V26/V27); register and VAT return summary are empty until then; templates are a starting point to be verified by a qualified accountant, no certification is claimed |
+| Receivables (V26) | Delivered, not yet invoiced lines of one customer (+ freight/service charge lines) → draft invoice with a live tax preview (SALES or FINANCE) → post (FINANCE): tax recorded, Dr receivables / Cr output tax, charges and the price difference to revenue; dispatch postings unchanged → credit note (allowance per line, or a return posted after the invoice; never above the open amount) → receipt allocated oldest due first (editable, partial) with the rest held as an advance → advance applied later → reversal of a bounced receipt reopens its invoices → ageing as of any date and a customer statement (print, CSV) reconciled to the ledger | A delivery is invoiced whole; no customer refunds, write-offs, dunning, interest, PDF/e-invoices, customer portal or multi-currency |
 
 ## Defined critical outcomes
 
@@ -81,6 +85,33 @@ A screen alone does not satisfy a business workflow. Each supported command has 
 47. Turning it on needs the set-up secret of this session, the current password and a correct code; the secret is stored only encrypted (`v1:` prefix, never the Base32 secret) and the user's other sessions end.
 48. Administrator reset of a lost phone: not for yourself (409), not across tenants (404), not by a non-administrator (403); removes the secret and recovery codes, signs the user out (401 on their next request) and is audited `USER_MFA_RESET`.
 49. TOTP arithmetic: the RFC 6238 SHA-1 test vectors, one step of clock drift either way and nothing further (`platform.TotpTest`).
+50. Chart of accounts (V24): every company, existing (migration) or new (tenant trigger), has the standard chart with a system account for every posting code and the reserved Phase 4 codes; any other code found in older journal lines becomes a review account (debit balance → expense, credit or zero → liability) (`accounting.ChartOfAccountsTest`).
+51. Journal line on an unknown account: refused at commit by the deferred foreign key, the whole transaction rolls back; on a header or inactive account: refused immediately (`accounting.PostingIntegrityTest`). An entry that is both unbalanced and on an unknown code is reported as unbalanced.
+52. Posting date inside a closed period (manual journal, reversal, or a direct insert): refused by the service and the database; system postings keep the pre-V24 guard (a closed period covering today refuses them).
+53. Manual journal posting rules: fewer than two lines, debits ≠ credits (to the cent), a line with both or neither side, more than two decimals, a header/inactive/unknown account → refused with the line number; drafts may be incomplete (`accounting.ManualJournalTest`).
+54. Manual journal self-approval: the creator, the last editor and the submitter cannot approve it, ADMIN included (409; also a database `CHECK`); roles the `MANUAL_JOURNAL` policy does not name get 403; below the policy threshold or with approval off, submitting posts it and audits *auto-approved by policy*.
+55. Approve retried with the same key: one MANUAL entry, the stored result is replayed; the key reused for another command → 409.
+56. Posted journals are frozen: no edit or cancel (409; the database refuses updates and deletes); a correction is a reversal.
+57. Reversal: any posted SYSTEM or MANUAL entry once, never a REVERSAL; same lines with debit and credit swapped, the same reference, dated on or after the original in an open period; a second reversal is refused by the service and the unique index (`accounting.ReversalTest`).
+58. Trial balance: total debits = total credits = the sum of every posted line; each account's closing balance equals the sum of its lines; a period trial balance carries opening + movements = closing (`accounting.TrialBalanceAndLedgerTest`).
+59. Account ledger: the opening balance before the range and the running balance continue correctly across keyset pages.
+60. FINANCE role: reads and writes the Accounting page, closes and reopens periods, reads Costs & reports and the Overview's financial figures; no user administration, policies or operational writes. Every other role gets 403 from `/api/accounting/**` (`accounting.FinanceRoleTest`, `RoleAccessMatrixTest`).
+61. Effective-dated rates (V25): the version effective on the document date applies, on both boundary days (the last day of the old rate and the first day of the new one); a document dated before the first version is refused with *no rate effective on …* (estimates show it instead of failing) (`tax.TaxRatesTest`, `TaxTemplateTest`).
+62. A rate version used by a recorded tax line cannot be edited or removed, not even directly in the database; no new version may start on or before a document date that already carries tax on that component; a component with recorded tax keeps its compound flag, a code keeps its code and kind; tax lines are immutable; one document records once (`tax.TaxRatesTest`).
+63. Rounding: three 0.10 lines at 18 % give 0.06 rounded per line and 0.05 rounded per document; per-document line shares (0.02, 0.02, 0.01) add up to the document total; tax-inclusive prices split the gross so base + tax = gross exactly; compound components are charged on base + earlier tax (`tax.TaxCalculatorTest`).
+64. Resolution: an explicit line code wins; a partner exemption applies up to and including its valid-until date and lapses the day after (falling back to the item, partner and workspace defaults in that order); inactive or other-direction defaults are skipped, explicit ones refused (`tax.TaxResolutionTest`).
+65. Zero-rated vs exempt: both carry no tax; the VAT return reports zero-rated and exempt bases separately from the standard base, and net payable = output − input tax (`tax.TaxResolutionTest`).
+66. Templates: applying twice (any key) creates nothing new; a code the tenant created or edited is kept untouched, and chosen settings stay (`tax.TaxTemplateTest`).
+67. Estimates never change an order: totals, `updated_at`, journals and the tax register are untouched (`tax.TaxEstimateAndAccessTest`); only administrators change tax data or read the register/return (403 otherwise), and another tenant's codes, partners, items and orders answer 404.
+68. Invoices from deliveries (V26): a delivery is on at most one draft or posted invoice (409 and a partial unique index); its quantity is the delivered quantity less returns posted before posting; posting records the tax per line and component and posts one balanced entry (receivables for the gross less the dispatched net, output tax, charge income, the price difference to sales revenue) while the dispatch entries stay as they were; tax-inclusive prices move the tax out of revenue without changing receivables (`receivables.CustomerInvoiceTest`).
+69. Drafts are edited, previewed (nothing stored) and cancelled with a reason, releasing their deliveries; posted invoices are immutable in the database (*issue a credit note instead*); future dates, closed periods, another customer's delivery and a retried key are handled (`receivables.CustomerInvoiceTest`).
+70. Credit notes: allowances post sales returns (or the charge's income) and negative tax; never more than what is left on a line or the invoice's open amount; a return posted after the invoice is credited once with only its tax and price difference, a return deducted before posting cannot be credited (`receivables.CreditNoteTest`).
+71. Receipts: partial and multiple allocations, oldest due first when none are given, the rest held as an advance (Cr customer advances) and applied later; a reversal on or after the latest allocation reopens every invoice it paid; allocations to another customer's invoice, above the open amount or dated before the invoice are refused (`receivables.ReceiptTest`).
+72. Ageing buckets on their boundary days (due today = current; 1, 30, 31, 60, 61, 90 and 91 days past due) and as of past dates (later payments ignored); every customer's statement balance plus delivered-not-invoiced less returns awaiting a credit note equals receivables less customer advances in the ledger (`receivables.StatementAndAgeingTest`).
+73. FINANCE and ADMIN act, SALES reads and drafts (403 on post, credit notes and receipts), other roles get 403 and another tenant's documents 404; the `receivables` state key counts overdue invoices and deliveries ready to invoice for those three roles only; the credit-limit warning, the partner directory's open balance and the sales order drawer read the receivables (`receivables.ReceivablesAccessTest`, `RoleAccessMatrixTest`).
+
+74. Profit and loss rolls up chart accounts by posting date with signed contra amounts and comparisons. The balance sheet balances with computed current earnings. Cash book opening plus movements equals closing and agrees with the ledger (`accounting.FinancialStatementsTest`).
+75. Period close rejects outstanding blocking checks or required sign-offs, preserves closed sign-offs, and records the checklist snapshot. Test finance/admin roles, tenant isolation and retries (`accounting.PeriodCloseChecklistTest`, `demo.PeriodCloseDemoSeedTest`).
 
 ## Multi-level browser acceptance (V7 demo data)
 
@@ -177,6 +208,172 @@ Production (or any non-demo workspace, with `MFA_ENCRYPTION_KEY` set and `MFA_RE
 1. The bootstrap administrator signs in with email and password: instead of the workspace the *Set up two-step sign-in.* screen appears (*Administrators of … sign in with a password and a code from their phone*). Steps 3–4 above, then **I saved my codes** opens the workspace. Until then every other request answers 403 `MFA_SETUP_REQUIRED`; **Sign out** is available.
 2. Sign out and sign in again: after the password the *One more step.* screen asks for the code → **Verify and continue** opens the workspace. **Lost your phone? Use a recovery code** accepts one recovery code once (the audit trail records *Recovery code used to sign in*). Five wrong codes within 15 minutes show *Too many incorrect codes. Try again in N minutes.*; after 5 minutes without a code the sign-in starts over.
 3. The administrator's dialog (avatar → **Two-step sign-in**) says administrators must keep it on and offers only **Replace recovery codes**. A second administrator resets a lost phone from **Administration → Users**; the reset administrator sets it up again at the next sign-in. Other roles opt in from the profile menu.
+
+## General ledger browser acceptance (V24 demo data)
+
+Personas: *demo.finance* (Sanduni Rajapaksa, Accountant, new in the profile menu) and *demo.admin* (Nimal Perera). The demo seed created four accounts and four manual journals dated today.
+
+1. Avatar (**Open profile menu**) → *Sanduni Rajapaksa* (Accountant). The sidebar's *Business* group lists **Costs & reports** and **Accounting**; Overview, Inventory, Manufacturing orders, Shop floor, Quality control, Traceability & recalls, Work centers and Administration (organization tab only) open read-only without access errors. The Overview shows *Sales revenue*.
+2. **Accounting → Chart of accounts**: an indented tree (Assets › Inventories › Materials inventory …, Liabilities › Cost clearing …, Equity, Income, Expenses) with type, normal side, *System* / *Header* / *Contra* tags and balances as *Rs. … Dr/Cr*. *Electricity and water* (`UTILITIES_EXPENSE`) shows Rs. 182,450 Dr (the diesel accrual was reversed); header rows show their sub-accounts' total. Change *Balances as of* to yesterday: the demo journals disappear from the balances. Type `INSUR` in the search box; tick **Show inactive**.
+3. **New account** → code `SECURITY_EXPENSE`, name *Security services*, type *Expense*, parent *EXPENSES · Expenses* → **Create account**: the ledger drawer of the new account opens (*No postings in this range*). **Edit account**: the code is editable while unused, and the parent picker offers only active header accounts of the same type (never the account itself or one of its sub-accounts).
+4. Open **GRNI · Goods received not invoiced** (system): **Edit account** keeps code and type disabled (*A system account…*), the name can be changed; there is no **Deactivate** button. Open *Electricity and water* → **Deactivate** → refused: *Account UTILITIES_EXPENSE has a balance of Rs. 182450.00; bring it to zero before deactivating it*.
+5. In a ledger drawer: opening balance, debits, credits, closing balance; lines oldest first with a running balance and a *Source* badge (System posting / Manual journal / Reversal). Set *From*/*To* to narrow it: the opening balance changes. Click a line → the entry dialog shows its lines and, for a system posting such as an opening-stock entry on `RAW_INVENTORY`, **Reverse entry** (do not reverse stock entries in the demo unless intended: reversal corrects the ledger only).
+6. **Journals** tab (opens on *Awaiting approval*): the prepaid-insurance journal waits for approval; the policy note says every manual journal needs a second person (an administrator or a finance user). Open it: lifecycle *Submitted*, lines with totals, activity; Sanduni created and submitted it, so there is no **Approve** button and the drawer says it waits for someone else.
+7. **Drafts** → the insurance-expense draft → **Edit**: add a line, watch the balancing bar (*Out of balance by Rs. …*, **Add balancing line**), remove it again (Ctrl+Delete removes the focused line, Enter on the last line adds one) → **Save draft**. Then **Submit** → the journal moves to *Awaiting approval*.
+8. **New journal**: posting date today, narration *Security services for November*, line 1 `SECURITY_EXPENSE` debit 45000, line 2 `ACCRUED_EXPENSES` credit 45000 → the bar shows *Balanced* → **Save & submit** → toast *… submitted successfully; a second authorized person must approve it*. An amount such as `1.005` is outlined in red and saving says *amounts are numbers with at most two decimals*.
+9. Avatar → *Nimal Perera*: the bell and the Overview's *Needs your attention* list *3 manual journals await your approval* (prepaid insurance, insurance expense, security services); the card opens **Accounting → Journals**, each attention-center row opens that journal's drawer (`?tab=journals&journal=…`). Open the security-services journal. **Approve & post** → status *Posted*, *Approved … by Nimal Perera*, **View entry of …** shows the posted MANUAL entry. The trial balance now includes it.
+10. Back as Sanduni: **Posted** → the electricity accrual → **Reverse**: reversal posting date (today by default, never before the journal's date), reason → the journal becomes *Reversed* and the *Electricity and water* balance drops by Rs. 182,450. Reversing again is not offered; the *Reversed* tab lists the diesel accrual and this one.
+11. **Trial balance**: *As of a date* (today) lists every account with activity; the status reads *Debits equal credits* and the totals strip shows equal debit and credit balances. *For a period* with *From* = the first of the month shows opening Dr/Cr, period debits/credits and closing Dr/Cr. **CSV** downloads `trial-balance-…csv`; clicking a row opens the account ledger.
+12. **Periods** tab (also for administrators under **Administration → Accounting periods**): close a period ending yesterday → a new journal dated yesterday is refused on submission (*The financial period covering … is closed*); system postings today still work. Reopen it with a reason.
+13. As Nimal: **Journals** → **Change** next to the policy note → set *Only above (LKR)* = 50000 → **Save policy**: a new 10,000 journal posts on **Save & submit** (*no second approval needed by policy*); larger ones still wait. **Administration → Audit trail** lists *Manual journal auto-approved by policy*, *Journal entry reversed*, *Ledger account created*, *Approval policy updated*.
+14. Roles: as *demo.planner* the sidebar has no Accounting entry and `/accounting` shows *Accounting requires a finance role*; `GET /api/accounting/accounts` answers 403. **Costs & reports** opens for Sanduni and Dilini. At 390 px the journal editor stacks each line into a card (account, debit/credit, memo) and the drawers stack their tables; dark mode keeps tags, badges and the balancing bar readable.
+
+## Taxes browser acceptance (V25 demo data)
+
+The Sri Lanka VAT template is applied to the demo workspace (prices exclusive of tax, rounding per document). Figures below are those of a fresh demo database. No document posts tax in V25: the register and the VAT return are empty by design.
+
+1. As *demo.admin* (Nimal Perera): **Administration → Taxes** (last tab; the address shows `?tab=taxes`). **Tax codes** lists `VAT-EXEMPT` (Exempt, 0 %), `VAT-STD` (Standard, **18 %** today, 1 component) and `VAT-ZERO` (Zero-rated, 0 %), each *Active* and *Template*, accounts `OUTPUT_TAX` / `INPUT_TAX`.
+2. Click `VAT-STD`: the drawer shows *From the LK country template*, *Defaults on 6 items · 6 partners*, and component **1. VAT** with its rate history: 18 % from 1 Jan 2024 (*Current*, open-ended), 15 % 1 Sep 2022 – 31 Dec 2023, 12 % 1 Jun 2022 – 31 Aug 2022, 8 % 1 Dec 2019 – 31 May 2022, 15 % from 1 Nov 2016 (*Past*). **Add rate** → 1 Jan 2030, 19 %, note "Test" → a *Scheduled* row appears; **Remove** on it → confirm → gone. The drawer now says the code was edited (re-applying the template leaves it alone).
+3. Compound components on a code of your own: **New tax code** → code `TEST-LEVY`, kind Standard, applies to Sales, first component "Levy", 10 %, effective 1 Jan 2026 → **Create tax code**. Open it → **Add component** "Surcharge", *The base plus earlier components (compound)*, 5 %, 1 Jan 2026 → *Rate today* reads 15.5 % (10 % + 5 % of 110 %). **Edit code** → *Inactive* → **Save code** (codes are never deleted).
+4. **Settings and templates**: *Tax settings* shows *Exclude tax*, *Per document*, exemption code `VAT-EXEMPT`, sales and purchase defaults `VAT-STD`, "Template LK applied". The *Country template · Sri Lanka VAT* panel carries the amber note **"A starting point to be verified by a qualified accountant; no certification is claimed."**, the three code chips, the rate notes and the *Applied* badge; **Apply again** → toast "…created none, updated none, kept VAT-STD" (the edited code is kept; nothing is overwritten).
+5. **Tax register**: the empty state reads *No tax has been recorded yet…* and explains that customer and supplier invoicing (receivables/payables) will fill it; **Export CSV** is disabled. **VAT return**: last month by default; output tax, input tax and net payable all Rs. 0.00 with the same empty-state note. Change the dates to a range ending before it starts → the hint asks for a valid range.
+6. **Sales orders** → open *RFQ-CBI-0193* (Ceylon Beverage Industries, draft): below *Order lines* the **Estimated tax** block shows `VAT-STD` (VAT 18 %) base Rs. 660,520.00, tax Rs. 118,893.60, total including tax Rs. 779,413.60, and "Rates effective <today> · prices exclude tax · rounded per document · codes from item default. The order total stays Rs. 660,520.00." **Edit draft**, change a quantity, save: the estimate follows.
+7. Open *LFD-2026-118* (Lanka Fresh Dairy): the estimate shows `VAT-EXEMPT` (Exempt) base Rs. 93,800.00, tax Rs. 0.00 and "codes from partner exemption". Open *PO-ICP-7741* (Island Consumer Products): 18 % on the three lines.
+8. Scroll to the **Customer directory** on the same page: the *Tax* column shows *tax-registered* chips, *not registered* for Island Consumer Products and *exempt to 31 Dec <next year>* for Lanka Fresh Dairy. **Tax** on Island Consumer Products (administrators only) → *Registered for VAT / tax* → **Save tax profile**; the chip turns green. **Tax** on Lanka Fresh Dairy → clear the certificate reference only → *An exemption needs both a certificate reference and a valid-until date*.
+9. **Purchasing** → open any Lanka Polymer Trading order: **Estimated tax** shows *Input tax* at 18 % on the resin lines; the **Supplier directory** has the same *Tax* column and button.
+10. **Products & materials** → FG-001 → *Overview* → **Tax defaults**: *Sales tax code VAT-STD*, *Purchase tax code None · workspace or partner default*; **Edit** (administrators) changes them. **Administration → Audit trail** lists *Tax template applied*, *Partner tax profile updated*, *Item tax defaults updated*, *Tax rate version added/removed*.
+11. Roles: as *demo.planner* the order drawers show the same estimates, the Products drawer shows the tax defaults without **Edit**, the directories have no **Tax** button, and **Administration** shows only the organization tab. Phone width (390 px): the estimate table and totals stack in one column; the Taxes sub-tabs scroll horizontally.
+
+## Receivables browser acceptance (V26 demo data)
+
+Personas: *demo.finance* (Sanduni Rajapaksa, Accountant) and *demo.admin* (Nimal Perera). The demo seed posted invoices from existing demo deliveries: Ceylon Beverage Industries (DN-DEMO-1 and DN-DEMO-3, paid by a bank transfer Rs. 150,000 above the invoice), Island Consumer Products (DN-DEMO-S1, DN-DEMO-S2 and a freight line of 2 trips at Rs. 9,250; a Rs. 3,900 allowance on the caps; a Rs. 120,000 cheque), Lanka Fresh Dairy (tax-exempt, dated 40 days back), Serendib Foods (75 days back) and a Serendib draft for DN-DEMO-4. Amounts depend on the demo orders; check them against the drawers rather than fixed figures.
+
+1. Avatar → *Sanduni Rajapaksa*. The sidebar's *Business* group lists **Receivables**. The bell and the Overview list *2 customer invoices are overdue* (each row opens its invoice: `/receivables?status=overdue&invoice=…`) and *N deliveries are ready to invoice*.
+2. **Receivables**: the summary strip shows the overdue amount, open invoices, deliveries to invoice and unapplied advances (Rs. 150,000). **Invoices** opens on *Open* (Island partly paid, Lanka Fresh Dairy and Serendib posted); *Overdue* lists Lanka Fresh Dairy (*… days overdue*, 1–30) and Serendib (31–60); *Drafts* the Serendib draft; *Paid* Ceylon. Search `PO-ICP` or pick a customer to filter.
+3. Open the Island invoice: lifecycle *Draft → Posted → Partly paid → Paid* at *Partly paid*; figures (total, open), facts (*Recognized on dispatch*, *Price difference*, *Charges*, *Credited* Rs. 3,900 + tax, *Paid* Rs. 120,000); lines with tax per line (the freight line shows *Charge · Sales revenue*); **Tax recorded** by code (`VAT-STD`, 18 %); the credit note and the payment rows open their drawers; **Posted entry** shows Dr receivables / Cr output tax, sales revenue.
+4. Open the Lanka Fresh Dairy invoice: the tax is `VAT-EXEMPT` (Rs. 0), the bottle line is 1,200 (the 300 returned bottles were deducted). Its *Due* tile reads *… days overdue* in red.
+5. **Drafts** → the Serendib draft: *Tax (calculated now)* is a live preview; **Edit**: tick or untick deliveries, change the invoice price of a line, **Add charge** (description, quantity, unit, price, income account, tax code) and watch *Tax and totals* update; **Save draft**. **Post invoice** → toast *INV-… posted successfully*; the invoice moves to *Open* and DN-DEMO-4 no longer appears as ready to invoice. A second draft for the same delivery is refused.
+6. **New invoice** → choose a customer marked *· N deliveries to invoice* → tick deliveries → **Save draft** → the draft opens. **Cancel draft** with a reason → *Cancelled*; its deliveries are ready to invoice again.
+7. On a posted invoice → **Credit note** → *Price or quantity allowance*: enter a net amount on a line (more than *Left to credit* is outlined in red and refused) and a reason → **Post credit note** → the credit note drawer opens (lines, negative tax, entry Dr sales returns and output tax / Cr receivables); the invoice's open amount drops. When a customer return was posted after the invoice, the dialog offers *Customer return* instead.
+8. **Receipts** → **Record receipt**: customer Island, amount above its open balance → the allocation table fills oldest due first; edit an amount (over the open amount → red, refused); *Kept as advance* shows the rest → **Post receipt** → the receipt drawer opens. **With advance** tab: the Ceylon receipt → **Apply advance** (pick a date) once Ceylon has an open invoice. **Reverse receipt** with a date and reason → *Reversed*; the invoices it paid are open again.
+9. **Customer balances**: ageing per customer (Current, 1–30, 31–60, 61–90, Over 90, Unapplied, Balance, Not invoiced) with totals; change *As of* to 30 days ago and the later documents disappear; tick *Include customers with nothing open*. Click Island → the **statement**: opening balance, invoices, credit notes and payments with a running balance, closing balance, ageing at the end date and *Reconciliation to the ledger*. **Print** opens the browser's print dialog with only the statement; **CSV** downloads `customer-statement-<date>.csv`; statement lines open their documents.
+10. **Sales orders** → an Island order → *Deliveries*: the *Invoice* column shows the invoice number (a link to the Receivables page) and *Invoiced · partly paid*, or a *not invoiced* chip. The **Customer directory** shows *Delivered (net)* and *Open balance*.
+11. Avatar → *Nimal Perera*: the same page and actions. **Administration → Audit trail** lists *Customer invoice posted*, *Credit note posted*, *Customer receipt posted*, *Customer receipt reversed*. **Administration → Taxes → Tax register** now lists `CUSTOMER_INVOICE` lines and negative `CUSTOMER_CREDIT_NOTE` lines.
+12. Roles: as *demo.planner* the sidebar has no Receivables entry and `/receivables` shows *Receivables require a finance or sales role* (`GET /api/receivables/invoices` answers 403). A SALES user (create one under **Administration → Users**; there is no SALES demo persona) reads every tab, creates, edits and cancels drafts, and sees no **Post invoice**, **Credit note** or **Record receipt** button. At 390 px the summary strip is two-up, the tab strips scroll, page tables scroll sideways with a sticky first column, drawers and dialogs stack their tables into cards and the charge lines into one column; dark mode keeps badges, overdue amounts and the totals bars readable.
+
+## Payables browser acceptance (V27 demo data)
+
+Personas: *demo.finance* (Sanduni Rajapaksa, Accountant) and *demo.admin* (Nimal Perera); *demo.planner* and
+*demo.warehouse* read only. The demo seed (dates relative to the day the demo database was created) recorded: a PET
+resin order from Lanka Polymer Trading received in 25 kg bags, released by quality and invoiced in bags with VAT
+(`LPT-INV-30917`); an electricity and water invoice without an order from *Meegoda Power & Water Services (demo)*
+(`MPW-2611-0457`, due within the week); an overdue die-cutting tool repair invoice from EcoPack Corrugators
+(`EPC-SRV-1182`); a posted payment to Lanka Polymer Trading that settles the resin invoice and keeps Rs. 50,000 as an
+advance; and a cheque payment for the EcoPack invoice submitted by Sanduni and awaiting approval.
+
+1. Avatar → *Sanduni Rajapaksa*: the sidebar's *Business* group lists **Payables**. The summary strip shows payments
+   awaiting approval (1, none awaiting *her*: she submitted it), the amount due in the next 7 days and the overdue amount.
+2. **Supplier invoices** (opens on *Open*): the EcoPack invoice reads *overdue* in red with the days late; the Meegoda
+   invoice is *Due …* in amber; the tab counts show open/due/overdue. Search `EPC` and the supplier filter narrow the list.
+3. Open the resin invoice (tab *Paid* or *All*): *Lines* shows `8 bag at Rs. 13,000` and `= 200 kg`; *Input tax* lists
+   `VAT-STD`; *Settled by* shows the payment; *Postings* list GRNI/ACCOUNTS_PAYABLE and INPUT_TAX lines.
+4. **Match order invoice** → choose an order with released receipts (or none: the select says so) → each receipt starts
+   in the purchase unit when it converts exactly; switch a line to the base unit and back; change a price and watch
+   the variance; the *Input tax* panel recalculates on the server. **Expense invoice** → Meegoda, two lines to
+   *UTILITIES_EXPENSE*, blank due date → **Post invoice**: the invoice opens with its due date = invoice date + 14 days.
+5. In the EcoPack invoice drawer → **Debit note** → allowance 5,000, reason *Late repair allowance* → **Post debit
+   note**: *Settled by* lists `DN-…`, the open amount falls by the allowance plus tax (an allowance above the open
+   amount is refused with a message).
+6. **Payments** → **New payment** → Meegoda, amount below the invoice total: the allocation fills oldest due first and
+   the bar says *Fully allocated*; raise the amount above the open total: *… held as a supplier advance*; type an
+   allocation above *Open to pay*: the field turns red and saving is refused → **Save & submit**: *submitted
+   successfully; a second authorized person must approve it*. The drawer shows *Waiting for an administrator or a
+   finance user who neither created, edited nor submitted it*.
+7. Avatar → *Nimal Perera*: the bell and the Overview list *2 supplier payments await your approval* and
+   *1 supplier invoice is overdue*. **Payments → Awaiting you** → the EcoPack cheque →
+   **Approve & post**: status *posted*, *Postings* show Dr ACCOUNTS_PAYABLE / Cr BANK on the payment date.
+8. The Lanka Polymer payment (*Posted*) shows *Advance open Rs. 50,000*: **Apply advance** → an open invoice of that
+   supplier (record one in step 4 if none) → **Apply**. Then **Reverse** a posted payment with a reason: its invoices
+   are open again and *Settled by* shows the reversed rows.
+9. As Nimal: the policy note → **Change** → *Only above (LKR)* 100000 → **Save policy**: a new 10,000 payment posts on
+   **Save & submit** (*no second approval needed by policy*).
+10. **Payment runs** → **New payment run** → due by a week ahead: one group per supplier with every open invoice not
+    already on a payment; untick one, change an amount → **Create … draft payments** → the run drawer lists one draft
+    per supplier; **CSV** downloads the run (lead: do not click Export/CSV on the demo PC unless a file download is
+    acceptable).
+11. **Balances & ageing**: one row per supplier with anything open, buckets *Not yet due / 1–30 / 31–60 / 61–90 /
+    Over 90 days*, credits, balance and *Not invoiced*; the totals strip agrees with the rows. Open Lanka Polymer
+    Trading: *Open items* (invoices, the advance under *Credits to apply*, receipts not invoiced) and **Statement**
+    (opening balance, invoice credits, payment debits, running balance, closing balance; the note mentions the
+    advance held beside it).
+12. **Purchasing** → the resin order → *Supplier invoices* shows the due date and *Tax, payments and debit notes in
+    Payables*; the **Supplier directory** has a **Payables** button per supplier that opens the supplier drawer.
+13. Roles: as *demo.planner* or *demo.warehouse* the page shows every tab read-only (no *New payment*, *Match order
+    invoice*, *Debit note*, *Approve*); as *demo.operator* there is no Payables entry and `/payables` says *Payables
+    require a finance, planning or warehouse role*. At 390 px wide the tabs scroll, tables scroll sideways inside
+    their panel and the dialogs stack their fields; dark theme keeps the overdue/amber colours readable.
+
+## Financial statements browser acceptance (V28 demo data)
+
+1. As **demo.finance** (Sanduni Rajapaksa), open **Accounting → Profit & loss**. Set From and To to the demo period,
+   choose **Previous period**, expand a header, then open a ledger and verify its dates. Change the date range and
+   use **Show zero balances** to expose unused accounts.
+2. Open **Balance sheet**, set the same period end and compare with an earlier date. Find **Current earnings** and
+   compare total assets with total liabilities and equity. Use **Print** to view just the statement.
+3. Open **Cash book**, select Bank and then Cash, and compare opening, movements and closing against each ledger.
+   Open a movement to see its journal entry. **Print page** prints the current page. CSV uses the selected date range.
+4. Open **Period close** for the previous period. Follow a check link, return, and sign off an open task with a note.
+   Confirm the actor and timestamp appear. If a blocking item remains, confirm the close button stays disabled and
+   the reasons are visible.
+5. Switch to **demo.admin** to manage task templates. Check the tab layout at desktop and 390 px in both themes.
+
+## Finance integration browser acceptance (V29)
+
+1. As **demo.finance**, open **Accounting → Taxes**. Verify **Tax codes**, **Settings and templates**, **Tax register**
+   and **VAT return** load. In a draft code form, enter a missing tax account and confirm the chart-of-accounts error.
+   Use a valid posting account to save. As **demo.admin**, confirm **Administration → Taxes** still opens.
+2. Post a manual journal dated in an earlier open period. In **Costs & reports → Posted journal**, set both date
+   filters to the posting date and check the displayed date. Close the period in the isolated demo, then verify
+   **Accounting → Periods** counts the entry and its debit total in the earlier period.
+
+## Phase 5 first-wave browser acceptance
+
+1. As **demo.planner**, open **Operations analytics**. Compare the default range and a single past day.
+   Check that the daily counts reconcile to their totals and the controls fit at phone width.
+2. Open **Demand forecasts**, choose a finished good, and change the as-of date and horizon. Check shipment
+   provenance and coverage. For an item with insufficient history, the page shows the reason and omits predictions.
+3. Switch to **demo.operator**. Confirm both navigation entries are hidden and both direct URLs restrict access.
+4. In **Administration → Organization**, switch **Interface language** to Sinhala and reload. Check the picker,
+   navigation groups, shell actions and document language. Repeat after switching back to English.
+
+## Local telemetry browser acceptance (V33)
+
+1. As **demo.admin**, open **Administration → Telemetry imports**. Select a work center, enter a source
+   key, and choose a JSON file using the example in the tab.
+2. Choose **Preview import**. Check that the total, new and already-recorded counts match the file.
+   Confirm the observations list changes only after **Confirm import**.
+3. Preview the same file again and check that the event is already recorded. Change the state while
+   keeping the source and event ID and verify the preview reports a conflict.
+4. Check the recorded and observed timestamps and find **Telemetry observations imported** in **Audit trail**.
+   Compare the work center’s current status before and after import.
+5. Switch to **demo.planner** and confirm the Telemetry imports tab is hidden.
+
+## Phase 5 integration browser acceptance (V34)
+
+1. As **demo.planner**, open **Analytics**, apply an earlier 30-day range and copy the address. Open it in a
+   new tab: the same range loads. Edit the address to a range over 366 days or ending in the future: the
+   page falls back to the last 14 days without an error.
+2. Open **Demand forecasts**, choose a finished good, a horizon of 8 weeks and an earlier as-of date. Reload:
+   the same item, date and horizon load. Open `/forecasts?item=<id>&asOf=2099-01-01&horizonWeeks=40`: today
+   and 4 weeks are used and the address bar drops the two invalid values.
+3. In **Products**, open a finished good: **Demand forecast** opens its forecast. A raw material has no link.
+   In **Material planning**, open a pegging dialog: an order requirement for a finished good links to its
+   forecast. As **demo.warehouse**, neither link appears and `/forecasts` is restricted.
+4. As **demo.admin**, import a telemetry file for one work center (V33 steps), then open that work center
+   in **Work centers**: **Telemetry observations** lists it, newest first, with **Load more** beyond 10 rows
+   and **Manage telemetry imports** opening the filtered Administration tab.
+5. As **demo.operator**, open the same work center: the observations are listed without the manage link.
+   Check the drawer and the forecast filters at 390 px wide and in the dark theme.
 
 ## Manual browser acceptance
 

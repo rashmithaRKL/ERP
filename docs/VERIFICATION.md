@@ -114,3 +114,51 @@ The prior implementation ran **21 PostgreSQL integration tests, 0 failures, 0 er
 The prior browser workflow created `MO-2026-F10B71` for 1,000 units, independently approved it, reserved/issued materials, recorded 400 then 600 good units, passed both final inspections, closed the order and delivered all 1,000 units on `SO-2026-7EA8C4` using two delivery references. After the first posting, WIP was Rs. 10,146 and finished output value Rs. 6,764; after final posting, WIP was zero and cumulative finished output value Rs. 17,910. The final sales row showed 1,000/1,000 delivered.
 
 The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker deployment, recovery drills, cloud synchronization and commercial Windows installation remain unverified or planned as recorded in the roadmap. Artifact existence is not a production-readiness claim.
+
+## V28 financial statements and period close (2026-12-01, macOS)
+
+- Spotless, web typecheck and format, 56 Vitest tests and the production build passed. The largest build chunk was 414.51 kB, with no chunk-size warning. The full API suite passed 410 tests with zero failures or skips.
+- The isolated demo applied migrations through V28 with no startup warnings. Via the Vite API proxy, the finance persona received a comparative profit and loss, a balanced balance sheet with current earnings, cash book balances, and a demo checklist with warnings and completed sign-offs. The planner persona received HTTP 403 for the balance sheet.
+- Browser access was unavailable. Visual layout, keyboard interactions, print preview, mobile width and dark mode remain pending, along with the V26/V27 browser walkthroughs.
+
+## V29 finance integration (2026-12-01, macOS)
+
+- Spotless, web typecheck and format, all 56 Vitest tests and the production build passed without chunk-size warnings. The full API suite passed 413 tests with zero failures or skips.
+- The new tests verified FINANCE access and denial for other roles, tenant-scoped tax account validation, V29 upgrade of legacy tax references without changing recorded tax lines, and period activity for a backdated posting. The existing posting-date journal API tests also passed.
+- Interactive finance-core browser acceptance remains pending until browser access is available.
+
+## Phase 5 first wave (V30–V32), 2 December 2026
+
+- Spotless, web typecheck and format, 63 Vitest tests and the production build passed. The largest
+  chunk was 414.51 kB, with no chunk-size warnings. All 422 API tests passed with zero failures or skips.
+- The demo used a separate embedded database and applied all migrations through V30 without startup
+  warnings. Live smoke checks reconciled 14 days of analytics counts, checked a finished good's 52
+  shipment weeks and no-history state, and confirmed both endpoints return 403 for the operator persona.
+  The forecast test fixtures cover backtesting and predictions with sufficient history.
+- Vite served the analytics, forecast and settings entry routes. Browser control was unavailable, so
+  interactive navigation, localization switching, phone layout and visual acceptance remain pending.
+
+## V33 local telemetry, 2 December 2026
+
+- Spotless, typecheck, web formatting, 73 Vitest tests and the production build passed. The complete
+  API suite passed 428 tests with zero failures or skips.
+- The dedicated Phase 5 demo database migrated from V30 through V33 and the API started without
+  warnings. A fictional admin import verified read-only preview, one recorded observation, idempotent
+  replay, and duplicate detection on the same file. The work-center status matched its value before
+  the import. The planner received HTTP 403 when reading telemetry.
+- Vite served the Telemetry imports settings route. Browser control was unavailable, so the interactive
+  upload, visual review and phone layout remain pending.
+
+## V34 Phase 5 integration, 2 December 2026
+
+- Merged on `phase5`: shareable analytics dates (`e8923c6`), work-center telemetry history (`4722888`, migration
+  V34 adds the `telemetry_observations_machine_recent` index) and shareable forecast filters with forecast links
+  (`e0422b1`). Codex started all three; Claude Code finished them while Codex was at its usage limit.
+- Spotless, typecheck, web formatting, 98 Vitest tests and the production build passed. The complete API suite
+  passed 433 tests with zero failures or skips. `TelemetryObservationsTest` covers the work-center filter,
+  cursor scoping, tied receive times, every role's read access, cross-tenant 404s, malformed ids and the
+  V34 migration record.
+- The Phase 5 demo on 8080/5173 upgraded its dedicated database from V33 to V34 and started without warnings.
+  Local smoke checks verified the planner's analytics date window and linked item forecast, admin work-center
+  filtering and cursor isolation, and operator access to one work center's history with HTTP 403 for unfiltered
+  history. All three shared web routes served the app shell. Interactive browser acceptance remains pending.

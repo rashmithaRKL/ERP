@@ -129,14 +129,18 @@ public class SalesQuery {
                 JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.product_id
                 WHERE l.tenant_id=? AND l.sales_order_id=?
                 ORDER BY l.line_no""", t, id);
+        // V26: the invoice (draft or posted) each delivery is on, if any.
         var deliveries = s.list("""
                 SELECT d.*,lt.number AS lot,sol.line_no,i.name AS product,i.sku,i.uom,d.quantity-d.returned AS returnable,
-                       u.name AS created_by_name
+                       u.name AS created_by_name,inv.id AS invoice_id,inv.number AS invoice_number,
+                       inv.status AS invoice_status
                 FROM deliveries d
                 JOIN lots lt ON lt.tenant_id=d.tenant_id AND lt.id=d.lot_id
                 JOIN items i ON i.tenant_id=lt.tenant_id AND i.id=lt.item_id
                 LEFT JOIN sales_order_lines sol ON sol.tenant_id=d.tenant_id AND sol.id=d.sales_order_line_id
                 LEFT JOIN users u ON u.id=d.created_by
+                LEFT JOIN customer_invoice_lines il ON il.tenant_id=d.tenant_id AND il.delivery_id=d.id AND NOT il.cancelled
+                LEFT JOIN customer_invoices inv ON inv.tenant_id=il.tenant_id AND inv.id=il.invoice_id
                 WHERE d.tenant_id=? AND d.sales_order_id=?
                 ORDER BY d.created_at,d.id""", t, id);
         var returns = s.list("""
@@ -180,13 +184,8 @@ public class SalesQuery {
                        OR e.reference IN (SELECT r.lot_id FROM customer_returns r WHERE r.tenant_id=? AND r.sales_order_id=?))
                 ORDER BY e.created_at,e.id
                 LIMIT 200""", t, order.get("number"), t, id, t, id);
-        BigDecimal receivables = s.db().queryForObject(
-                        SalesService.RECEIVABLES_SQL,
-                        BigDecimal.class,
-                        t,
-                        order.get("customer_id"),
-                        t,
-                        order.get("customer_id"));
+        BigDecimal receivables =
+                s.db().queryForObject(SalesService.RECEIVABLES_SQL, BigDecimal.class, t, order.get("customer_id"));
         var credit = new LinkedHashMap<String, Object>();
         credit.put("limit", order.get("credit_limit"));
         credit.put("receivables", receivables);

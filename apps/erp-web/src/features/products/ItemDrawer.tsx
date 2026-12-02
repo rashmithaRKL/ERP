@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   ChevronLeft,
@@ -20,11 +21,13 @@ import type { Row } from '../../lib/api';
 import { date, fmt, humanizeText, labelState, money, num, text } from '../../lib/format';
 import { Tabs } from '../../motion/motion';
 import { auditLabel } from '../audit/auditLabel';
+import { canOpenForecasts, forecastItemLink } from '../forecasting/url';
 import { addBarcode, editConversion, editItem } from './forms';
 import { ItemTypeBadge } from './ItemTypeBadge';
 import { useItemDetail, useItemMovements } from './itemMaster';
 import type { ItemDetail } from './itemMaster';
 import { ProductMark } from './ProductMark';
+import { ItemTaxSection } from '../tax/TaxProfiles';
 
 /** Item master side drawer: overview, units & conversions, barcodes, variants, stock, where-used, movements. */
 export function ItemDrawer({
@@ -102,6 +105,11 @@ function ItemBody({
                 <span className="chip">
                   <strong>{data.variants.code}</strong> {text(item.variant_label)}
                 </span>
+              )}
+              {item.type === 'FINISHED_GOOD' && canOpenForecasts(can) && (
+                <Link className="text-button" to={forecastItemLink(text(item.id))}>
+                  Demand forecast <ArrowRight size={13} aria-hidden="true" />
+                </Link>
               )}
             </div>
           </div>
@@ -285,6 +293,7 @@ function Overview({ data }: { data: ItemDetail }) {
           </dd>
         </dl>
       </div>
+      <ItemTaxSection itemId={item.id} />
       <div className="drawer-section">
         <h3>Item history</h3>
         {data.activity.length ? (
