@@ -34,3 +34,18 @@ app:
     # V17: base64 of 32 random bytes (openssl rand -base64 32); the API refuses to start without it.
     encryption-key: ${MFA_ENCRYPTION_KEY:}
     required-for-admins: ${MFA_REQUIRED_FOR_ADMINS:true}
+  backup:
+    # V35: the status record written by the Windows backup/drill scripts (deploy/windows), read for Administration →
+    # Backups and the attention center. No status file = "no successful backup recorded".
+    status-file: ${BACKUP_STATUS_FILE:C:/ProgramData/DexLankaERP/status/backup-status.json}
+    max-age-hours: ${BACKUP_MAX_AGE_HOURS:48}
+    drill-max-age-days: ${BACKUP_DRILL_MAX_AGE_DAYS:90}
+---
+# V35: the production configuration file of a Windows installation (outside the repository, written by
+# deploy/windows/Install-ErpLayout.ps1). It is JSON, which the YAML loader reads ("[.yaml]"), and it imports the secrets
+# folder as a config tree (one access-restricted file per secret property). Never read by the demo or test profiles.
+spring:
+  config:
+    activate:
+      on-profile: "!demo & !test"
+    import: "optional:file:${DEXLANKA_CONFIG:C:/ProgramData/DexLankaERP/config/dexlanka.json}[.yaml]"
