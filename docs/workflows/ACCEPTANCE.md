@@ -346,6 +346,18 @@ advance; and a cheque payment for the EcoPack invoice submitted by Sanduni and a
 4. In **Administration → Organization**, switch **Interface language** to Sinhala and reload. Check the picker,
    navigation groups, shell actions and document language. Repeat after switching back to English.
 
+## Local telemetry browser acceptance (V33)
+
+1. As **demo.admin**, open **Administration → Telemetry imports**. Select a work center, enter a source
+   key, and choose a JSON file using the example in the tab.
+2. Choose **Preview import**. Check that the total, new and already-recorded counts match the file.
+   Confirm the observations list changes only after **Confirm import**.
+3. Preview the same file again and check that the event is already recorded. Change the state while
+   keeping the source and event ID and verify the preview reports a conflict.
+4. Check the recorded and observed timestamps and find **Telemetry observations imported** in **Audit trail**.
+   Compare the work center’s current status before and after import.
+5. Switch to **demo.planner** and confirm the Telemetry imports tab is hidden.
+
 ## Manual browser acceptance
 
 Check each module loads without runtime errors; create an order, switch demo role for independent approval, reserve/issue/start, record partial/final output, finalize QC and dispatch. Test empty searches, validation failures, date filters, CSV download, keyboard dialog dismissal/focus, narrow layouts and theme controls. See the verification record for actions actually executed.

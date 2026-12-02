@@ -91,6 +91,11 @@ OEE is measured per **work center and Asia/Colombo business day** (00:00–24:00
 
 Adapters must own external transport and retries and call validated commands; they may never replace ledger quantities. Suitable boundaries include accounting export, barcode input, email delivery, approved business messaging and machine observations. No external vendor or government API is fabricated. No AI service receives customer data in this release.
 
+V33 adds an administrator-reviewed local JSON adapter for work-center observations. The adapter validates
+a batch, commits it through the tenant lock and idempotency rules, and records source and ingestion
+provenance. The separate observation history can be reviewed in Administration. Existing commands
+remain authoritative for operational status and measurements.
+
 ## References
 
 - [Spring Security CSRF](https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html)

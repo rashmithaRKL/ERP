@@ -71,6 +71,7 @@ database with tests; limits are listed in [the feature register](docs/FEATURES.m
 - **Operations analytics** (V30) shows daily sales order, production posting, delivery and inspection counts for ADMIN and PLANNER.
 - **Demand forecasts** (V31) compares two shipment baselines on completed weeks and shows the source, coverage and backtest results per item.
 - **Interface language** (V32) offers English and Sinhala for navigation groups, common shell controls and the language selector. The browser remembers the selection.
+- **Telemetry imports** (V33) lets administrators preview local JSON files and record work-center observations with duplicate checks and an audit trail.
 
 ## Try the complete workflow
 

@@ -785,3 +785,36 @@ refitting. Lower mean absolute error wins, with ties going to the last-week base
 absolute percentage error is null when actual holdout quantity is zero. The selected method refits
 on all completed observed weeks. The result represents shipped quantities and excludes unfulfilled
 demand. The report is read-only.
+
+### Local telemetry imports (V33)
+
+ADMIN can preview and import work-center observations using `POST /telemetry/preview` and
+`POST /telemetry/import`. Both accept the same JSON object. The UI reads a local JSON file of up to
+128 KiB containing an array of observations and supplies the selected source and work center.
+
+```json
+{
+  "source": "plant-demo",
+  "machineId": "<work center id>",
+  "observations": [
+    {"eventId": "shift-001", "observedAt": "2026-10-01T08:15:00+05:30", "state": "RUNNING"}
+  ]
+}
+```
+
+Each batch contains 1–200 observations for one work center owned by the signed-in tenant. Source keys
+and event IDs accept ASCII letters, digits, periods, underscores and hyphens. Source keys allow 1–64
+characters. Event IDs allow 1–100 characters and must be unique within the batch. The observed time
+requires an explicit offset and cannot be in the future. The server truncates timestamps to UTC
+microseconds. Allowed states are `RUNNING`, `IDLE` and `STOPPED`.
+
+Both operations return `{accepted, duplicates, total}`. Preview performs validation without recording
+observations. Import requires an idempotency key and repeats validation under the tenant lock before
+writing. A source/event ID already recorded for the tenant counts as a duplicate if the work center,
+normalized time and state agree. Different content for the same source/event ID returns 409 and rolls
+back the batch. A successful import with new rows records the importing administrator and an audit event.
+
+`GET /telemetry/observations?limit=25&before=<cursor>` returns `{items, next}`, newest received observations
+first. Each item includes `id`, `source`, `machineId`, `machineName`, `eventId`, `observedAt`, `state`
+and `receivedAt`. The read is tenant-scoped. The import stores observations in a separate history for review. The ERP’s own commands and
+records remain the source for machine status, downtime, production and OEE.

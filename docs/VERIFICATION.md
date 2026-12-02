@@ -106,3 +106,14 @@ The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker de
   The forecast test fixtures cover backtesting and predictions with sufficient history.
 - Vite served the analytics, forecast and settings entry routes. Browser control was unavailable, so
   interactive navigation, localization switching, phone layout and visual acceptance remain pending.
+
+## V33 local telemetry, 2 December 2026
+
+- Spotless, typecheck, web formatting, 73 Vitest tests and the production build passed. The complete
+  API suite passed 428 tests with zero failures or skips.
+- The dedicated Phase 5 demo database migrated from V30 through V33 and the API started without
+  warnings. A fictional admin import verified read-only preview, one recorded observation, idempotent
+  replay, and duplicate detection on the same file. The work-center status matched its value before
+  the import. The planner received HTTP 403 when reading telemetry.
+- Vite served the Telemetry imports settings route. Browser control was unavailable, so the interactive
+  upload, visual review and phone layout remain pending.

@@ -203,6 +203,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             Read.only("/api/admin/approval-policies", "ADMIN"),
                             Read.only("/api/admin/audit", "ADMIN"),
                             Read.only("/api/admin/audit/facets", "ADMIN"),
+                            Read.only("/api/telemetry/observations", "ADMIN"),
                             Read.only("/api/admin/periods", "ADMIN"))));
 
     /** The pages in each role's navigation, as documented (the expected matrix). */
@@ -401,6 +402,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
         query(maintenance, "/api/planning/mrp").andExpect(status().isForbidden());
         query(sales, "/api/analytics/operations").andExpect(status().isForbidden());
         query(viewer, "/api/forecasting/items/" + bottle).andExpect(status().isForbidden());
+        query(planner, "/api/telemetry/observations").andExpect(status().isForbidden());
         // V24: the general ledger is for FINANCE and ADMIN only; FINANCE is no administrator.
         var finance = createUser(t, "FINANCE");
         query(planner, "/api/accounting/accounts").andExpect(status().isForbidden());

@@ -151,7 +151,7 @@ Each feature owns one Flyway version and one `/api/state` order range, so parall
 | `V30` | Phase 5 tenant-scoped operations analytics (V30 index migration) | 4000–4099 |
 | `V31` | Phase 5 demand forecasting and validation (read-only, no migration) | 4100–4199 |
 | `V32` | Phase 5 internationalization foundation (frontend; no schema change) | 4200–4299 |
-| `V33` | Phase 5 approved telemetry and integration adapters (reserved) | 4300–4399 |
+| `V33` | Phase 5 local telemetry adapter (JSON review and append-only observation history) | 4300–4399 |
 | `V34` | Phase 5 integration (reserved) | 4400–4499 |
 
 Branches are merged to `main` in ascending migration order (Flyway runs with `outOfOrder=false`), two features at a
@@ -595,3 +595,11 @@ journal activity by posting date. The Posted journal UI uses the existing `poste
 and inspections. V30 adds delivery and inspection window indexes. `forecasting.ForecastController`
 serves per-item shipment history and a holdout-tested baseline forecast. Both authorize ADMIN or
 PLANNER. No state sections or demo seeds are needed. See `docs/api/API.md` for source and date semantics.
+
+
+### V33 local telemetry
+
+`telemetry.TelemetryController` provides ADMIN-only preview, import and keyset-paged observation history.
+Import normalizes timestamps to UTC microseconds and uses `Store.once` before checking existing events.
+The V33 migration records each observation with tenant, work center and administrator references.
+A batch with new rows records `TELEMETRY_OBSERVATIONS_IMPORTED`. The adapter has no state section or seed.
