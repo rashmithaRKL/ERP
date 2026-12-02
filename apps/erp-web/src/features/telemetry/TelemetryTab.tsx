@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleCheck, LoaderCircle } from 'lucide-react';
+import { useUrlParams } from '../../app/urlState';
 import { useWorkspace } from '../../app/workspace';
 import { Empty, Panel, Table } from '../../components';
 import type { Column } from '../../components';
@@ -70,6 +71,8 @@ export function TelemetryTab() {
 
 function TelemetryImports({ scope }: { scope: string }) {
   const qc = useQueryClient();
+  const [url, updateUrl] = useUrlParams();
+  const historyMachineId = url.get('machineId') || '';
   const [source, setSource] = useState('');
   const [machineId, setMachineId] = useState('');
   const [file, setFile] = useState<FileBatch>();
@@ -85,13 +88,24 @@ function TelemetryImports({ scope }: { scope: string }) {
     queryFn: () => request<{ items: Machine[] }>('/maintenance/machines'),
   });
   const history = useInfiniteQuery({
-    queryKey: historyKey,
+    queryKey: [...historyKey, historyMachineId],
     queryFn: ({ pageParam }) =>
-      request<Page>(`/telemetry/observations${params({ limit: 25, before: pageParam })}`),
+      request<Page>(
+        `/telemetry/observations${params({ limit: 25, before: pageParam, machineId: historyMachineId })}`,
+      ),
     initialPageParam: '',
     getNextPageParam: (page) => page.next || undefined,
+    gcTime: 0,
   });
   const rows = history.data?.pages.flatMap((page) => page.items) ?? [];
+  const workCenters = machines.data?.items ?? [];
+  const unlistedFilter = historyMachineId && !workCenters.some((machine) => machine.id === historyMachineId);
+
+  function filterHistory(next: string) {
+    if (next === historyMachineId) return;
+    qc.removeQueries({ queryKey: [...historyKey, next], exact: true });
+    updateUrl({ machineId: next });
+  }
 
   function resetReview() {
     setPreview(undefined);
@@ -305,6 +319,33 @@ function TelemetryImports({ scope }: { scope: string }) {
       </Panel>
 
       <Panel title="Recent observations" subtitle="Newest imports first. Times are shown in UTC.">
+        <div className="adm-toolbar">
+          <label className="field telemetry-history-filter">
+            <span>Filter history by work center</span>
+            <select
+              value={historyMachineId}
+              disabled={!workCenters.length}
+              onChange={(e) => filterHistory(e.target.value)}
+            >
+              <option value="">{machines.isPending ? 'Loading work centers…' : 'All work centers'}</option>
+              {unlistedFilter && (
+                <option value={historyMachineId}>
+                  {machines.isPending ? 'Loading selected work center…' : 'Work center unavailable'}
+                </option>
+              )}
+              {workCenters.map((machine) => (
+                <option key={machine.id} value={machine.id}>
+                  {machine.code} · {machine.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {historyMachineId && (
+            <button type="button" className="button secondary small" onClick={() => filterHistory('')}>
+              Clear filter
+            </button>
+          )}
+        </div>
         <QueryState
           pending={history.isPending}
           error={rows.length ? null : history.error}
@@ -338,7 +379,10 @@ function TelemetryImports({ scope }: { scope: string }) {
               <LoadMore query={history} count={rows.length} />
             </>
           ) : (
-            <Empty title="No observations yet" body="Imported observations will appear here." />
+            <Empty
+              title={historyMachineId ? 'No observations for this work center' : 'No observations yet'}
+              body="Imported observations will appear here."
+            />
           )}
         </QueryState>
       </Panel>

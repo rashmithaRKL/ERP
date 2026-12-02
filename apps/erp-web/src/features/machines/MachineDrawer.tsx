@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { CircleAlert, Gauge, History, ListChecks, Siren, Timer, Wrench } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useWorkspace } from '../../app/workspace';
 import { Overlay, Table } from '../../components';
 import { request } from '../../lib/api';
@@ -244,6 +245,15 @@ export function MachineDrawer({
                 </ol>
               ) : (
                 <p className="muted inv-small">No maintenance history yet.</p>
+              )}
+              {can() && (
+                <Link
+                  className="button secondary small"
+                  to={`/settings?${new URLSearchParams({ tab: 'telemetry', machineId: id })}`}
+                  onClick={onClose}
+                >
+                  View imported observations
+                </Link>
               )}
             </div>
             <div className="dialog-footer detail-footer mnt-footer">

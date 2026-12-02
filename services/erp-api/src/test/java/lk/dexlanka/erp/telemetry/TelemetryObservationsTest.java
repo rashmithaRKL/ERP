@@ -158,6 +158,52 @@ class TelemetryObservationsTest extends IntegrationTestBase {
     }
 
     @Test
+    void filtersByAnOwnedWorkCenterAndScopesItsCursor() throws Exception {
+        var tenant = createTenant();
+        var admin = createUser(tenant.id(), "ADMIN");
+        var planner = createUser(tenant.id(), "PLANNER");
+        String machine = machine(tenant, "M-1");
+        String otherMachine = machine(tenant, "M-2");
+        var foreign = createTenant();
+        var foreignAdmin = createUser(foreign.id(), "ADMIN");
+        String foreignMachine = machine(foreign, "M-1");
+
+        assertCounts(admin, IMPORT, batch(machine, event("first")), 1, 0);
+        assertCounts(admin, IMPORT, batch(otherMachine, event("other")), 1, 0);
+        assertCounts(admin, IMPORT, batch(machine, event("second")), 1, 0);
+        assertCounts(foreignAdmin, IMPORT, batch(foreignMachine, event("foreign")), 1, 0);
+        String filter = LIST + "?machineId=" + machine + "&limit=1";
+        query(planner, filter).andExpect(status().isForbidden());
+        query(admin, LIST + "?machineId=" + foreignMachine).andExpect(status().isNotFound());
+        query(admin, LIST + "?machineId=" + id()).andExpect(status().isNotFound());
+        query(admin, LIST + "?machineId=").andExpect(status().isNotFound());
+        query(admin, LIST)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(3));
+
+        var page = json(query(admin, filter)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].eventId").value("second")));
+        String cursor = str(page, "next");
+        assertThat(cursor).isNotBlank();
+        query(admin, filter + "&before=" + cursor)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].eventId").value("first"))
+                .andExpect(jsonPath("$.next").value(""));
+
+        String otherCursor = str(row("SELECT id FROM telemetry_observations WHERE machine_id=?", otherMachine), "id");
+        String foreignCursor =
+                str(row("SELECT id FROM telemetry_observations WHERE machine_id=?", foreignMachine), "id");
+        for (String invalidCursor : List.of(otherCursor, foreignCursor, id())) {
+            query(admin, filter + "&before=" + invalidCursor)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items").isEmpty())
+                    .andExpect(jsonPath("$.next").value(""));
+        }
+    }
+
+    @Test
     void rejectsInvalidObservationsAndBatchesBeforeAnyWrite() throws Exception {
         var tenant = createTenant();
         var admin = createUser(tenant.id(), "ADMIN");
