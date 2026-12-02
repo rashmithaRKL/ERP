@@ -328,6 +328,18 @@ Import columns (header names are matched case-insensitively; spaces and hyphens 
 
 Accounting periods: a period ends on `end_date` and starts the day after the previous period's end. Posting semantics are unchanged: every posting is dated now, and `Store.openPeriod` rejects postings while a closed period covers the current date, so closing a past period locks it and closing a period that ends today stops all postings for the rest of the day.
 
+### Licensing (`/licence`, V19, ADMIN)
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/licence` | `{state, readOnly, enforced, endsAt, graceEndsAt, daysLeft, graceDaysLeft, evaluationEndsAt, evaluationDaysLeft, expiringSoon, revoked, message, clockWarning, licence, problem, revocationReason, users, clock, online, installation, history}`. `licence` = the verified current licence `{licenceId, licensee, tenantId, siteId, siteName, installationId, edition, features, maxActiveUsers, issuedAt, validFrom, expiresAt, graceDays, onlineCheck, keyId, source (UPLOAD/ONLINE), installedAt, installedBy}` or null; `problem` = `{code, message}` when the stored licence does not verify; `users` = `{active, max, enforced}`; `clock` = `{systemTime, trustedTime, behind, behindMinutes}`; `online` = `{configured, enabled, lastCheckAt, lastResult (OK/RENEWED/REVOKED/UNREACHABLE/REJECTED), lastMessage, nextCheckAt, failures}`; `installation` = `{installationId, tenantId, company, sites, activeUsers, devKeysTrusted, vendorKeys}` (what a licence request needs); `history` = the last 10 installed licences. Never contains keys or signatures |
+| POST | `/licence` | `{fileName, content}` (the licence file text): verifies size (64 KB), strict JSON, format version, key id, Ed25519 signature over the canonical payload, company/site/installation binding, `validFrom`, not past its grace period and not revoked, then installs it as the current licence (the previous one becomes REPLACED history) and sets the enforced user limit. Returns `{licenceId, licensee, expiresAt, maxActiveUsers, replaced, state}` (`alreadyInstalled: true` for the current file). Rejected: 422 `{message, code}` with `LICENCE_TOO_LARGE`, `LICENCE_MALFORMED`, `LICENCE_UNSUPPORTED_FORMAT`, `LICENCE_UNKNOWN_KEY`, `LICENCE_UNTRUSTED_KEY` (a development key on a production server), `LICENCE_BAD_SIGNATURE`, `LICENCE_WRONG_TENANT`, `LICENCE_WRONG_SITE`, `LICENCE_WRONG_INSTALLATION`, `LICENCE_NOT_YET_VALID`, `LICENCE_EXPIRED` or `LICENCE_REVOKED`, audited `LICENCE_REJECTED`; a request over 256 KB is refused with 413 before it is read. Audited `LICENCE_INSTALLED` / `LICENCE_REPLACED` (and `LICENCE_STATE_CHANGED`) |
+| POST | `/licence/online-check` | Queues an online check now and returns `{queued: true}` without waiting for the network; 409 when online checks are off or the licence has no `onlineCheckUrl`. Result in `GET /licence` `online` and the audit trail (`LICENCE_ONLINE_CHECK`) |
+
+The `/state` key `licence` (order 2900, every role) carries the summary fields of `GET /licence` (`state` … `message`, plus `clockWarning` for ADMIN) for the header banner, the attention model and disabled write buttons.
+
+**Read-only mode.** While the state is `EXPIRED`, or `MISSING`/`INVALID` after the evaluation period, and `app.licensing.enforce` is on, every unsafe request (POST/PUT/PATCH/DELETE) under `/api` is refused with 403 `LICENCE_READ_ONLY` before the controller runs, except: `/auth/**` (sign-in/out, password, MFA, demo persona), `/licence` and `/licence/**`, `/admin/users/{id}/deactivate`, `/admin/users/{id}/reset-password` and `/admin/users/{id}/mfa…`, routes ending in `/export(s)` or containing `/backup(s)`, endpoints annotated `@ReadOnlyAllowed`, and `app.licensing.read-only-allow` patterns. GET/HEAD/OPTIONS are never blocked. Patterns match the route Spring MVC selected. **User limit**: `POST /users` and `POST /admin/users/{id}/reactivate` answer 409 when the licence's `maxActiveUsers` active accounts are reached (database trigger `users_licence_limit`); deactivation is never limited. The vendor's online-check contract is `.openapi/licensing-server.json`.
+
 ### Routings, shift calendars, skills and operations (V10)
 
 Every role reads these endpoints (the user skill matrix is ADMIN/PLANNER); writes are PLANNER (ADMIN also allowed) except the operation commands (OPERATOR/PLANNER). All writes take an `Idempotency-Key`. Times are local Asia/Colombo `HH:mm`; weekdays are ISO numbers (1 = Monday).
@@ -486,6 +498,9 @@ Errors use HTTP 400 (invalid input), 401 (unauthenticated), 403 (role/CSRF/passw
 | Not signed in, or session revoked | 401 | `{"message":"Please sign in"}` |
 | Login rate limit | 429 | `{"message":"Too many sign-in attempts. Try again in one minute."}` |
 | Password change attempt limit (V9) | 429 | `application/problem+json`; `detail` "Too many incorrect current passwords. Try again in N minutes." |
+| Business write while the licence makes the workspace read-only (V19) | 403 | `{"message":"Read-only: … Your data is safe and can still be viewed and exported. …","code":"LICENCE_READ_ONLY","state":"EXPIRED"}` (`state` EXPIRED, MISSING or INVALID) |
+| Creating or reactivating a user beyond the licence's `maxActiveUsers` (V19, trigger) | 409 | `application/problem+json`; `detail` "Your licence allows N active users and N are active. Deactivate a user or install a licence with more users." |
+| Rejected licence file (V19) | 422 / 413 | `{"message","code"}`, `code` `LICENCE_…` (see Licensing) |
 
 Clients should show `message`, falling back to `detail`. A lost response is resolved by retrying with the same key, not creating another logical transaction.
 

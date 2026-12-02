@@ -56,6 +56,58 @@ Each file's content can be imported once per organization: re-uploading the same
 
 The API binds to `0.0.0.0` only inside its unexposed container. The database migration/application credential currently owns the schema; separate migration and restricted runtime roles are a production hardening requirement. Add DB TLS/certificate verification for connections that cross hosts. Enable encryption at rest in the platform/volume layer. Database health details and support access must remain private.
 
+## Licensing
+
+Each company (tenant) on an installation runs on a **signed per-site licence file** (V19). Licensing never deletes, hides or encrypts business data: when a licence ends, the workspace becomes **read-only**, and everything can still be viewed, reported on and exported.
+
+**The licence file** is UTF-8 JSON: `{"payload": {...}, "signature": {"algorithm": "Ed25519", "keyId": "…", "value": "<base64>"}}`. The payload (format version 1, type `DEXLANKA_LICENCE`) names the licence id, the licensee, an optional company (`tenantId`) binding, the **site** (today a factory id of the company; V20 maps it to the new `site_id`), an optional installation binding, edition and feature flags (reserved), `maxActiveUsers`, `issuedAt`, `validFrom`, `expiresAt`, `graceDays` (default 14) and an optional `onlineCheckUrl`. The Ed25519 signature covers the canonical form of the payload (sorted keys, no whitespace), so re-saving or reformatting the file does not break it, while any change to a value does. The full schema is in `.openapi/licensing-server.json` (`LicencePayload`).
+
+**Installing or renewing**: an administrator opens **Administration → Licence**, chooses *Install licence* (or *Replace licence*) and drops the file on the box or picks it. The server checks the file before anything changes: size (64 KB), strict JSON, format version, a trusted key id, the signature, the company/site/installation binding, `validFrom`, and that it is neither past its grace period nor revoked. A rejected file shows the reason and is audited (`LICENCE_REJECTED`); an accepted one replaces the current licence, which is kept as history. Installing works at any time, also in read-only mode. To request a licence, send DexLanka the *Licence request details* shown on the same page (company id, site ids, installation id, active users; no business data).
+
+**States** (shown in Administration → Licence, the header banner and the attention center):
+
+| State | Meaning | Writes |
+|---|---|---|
+| `VALID` | Between `validFrom` and `expiresAt`. Administrators see a banner from 30 days before expiry. | Allowed |
+| `GRACE` | `expiresAt` (or an online revocation) has passed, for `graceDays` (normally 14). Everyone sees a prominent banner. | Allowed |
+| `EXPIRED` | The grace period has ended. | **Read-only** |
+| `EVALUATION` | No (valid) licence yet, within the first-run evaluation period: `app.licensing.evaluation-days` (default 14) from the company's first start on this installation (for an existing database: from the upgrade to V19). The period never restarts. | Allowed |
+| `MISSING` / `INVALID` | No licence, or the installed one does not verify for this installation (wrong key, binding, edited in the database), after the evaluation period. | **Read-only** |
+| `DEMO` | Enforcement is off (`app.licensing.enforce=false`) and no licence is installed. | Allowed |
+
+**Read-only mode** refuses business write commands with HTTP 403 `{"code": "LICENCE_READ_ONLY", "message": "Read-only: … Your data is safe and can still be viewed and exported. …"}`; write buttons are disabled with that explanation. It never blocks: sign-in and sign-out, password and MFA routes (`/api/auth/**`), every read (GET), reports and CSV/audit exports, licence install/replace and the online check, user deactivation and an administrator's password or MFA reset of another user, and export/backup routes (`…/export`, `…/backup(s)`, or endpoints annotated `@ReadOnlyAllowed`; more patterns with `app.licensing.read-only-allow`). The check is a Spring MVC interceptor in the `licensing` package and matches the route pattern Spring selected, not the raw URL.
+
+**User limit**: `maxActiveUsers` counts active named accounts. Creating or reactivating an account beyond it is refused (409 *"Your licence allows N active users and N are active. Deactivate a user or install a licence with more users."*; a database trigger, so every writer is covered). A smaller licence never deactivates anyone and deactivation is never blocked. Administration → Users shows the usage ("7 of 10 users").
+
+**Clock integrity**: the server keeps a monotonic *latest trusted time* per company (advanced every five minutes and by signed online answers). Licence dates are evaluated with `max(system clock, latest trusted time)`, so setting the clock back never extends a licence; if the clock is more than `app.licensing.clock-tolerance` (10 minutes) behind, administrators see *Check the computer's clock* and the audit trail records `LICENCE_CLOCK_ROLLBACK`. This never blocks data access. Note the reverse case: if the clock was set **far forward** while the server ran, the trusted time stays there after the clock is corrected and licences are evaluated at that future time. Recovery is a supervised support step (with a database backup first): `ALTER TABLE licence_status DISABLE TRIGGER licence_status_guard; UPDATE licence_status SET latest_trusted_at = now() WHERE tenant_id = '…'; ALTER TABLE licence_status ENABLE TRIGGER licence_status_guard;`, recorded in your change log.
+
+**Online validation** (optional, off unless the licence names an `onlineCheckUrl`): about once a day a background thread posts only the licence id, installation id, application version and active-user count to that URL, and accepts only a response signed with a trusted key for this licence and installation, newer than the last one accepted. The response can confirm (`OK`), renew/extend/change limits (`RENEW`, carrying a new signed licence file) or revoke (`REVOKE`: the grace period starts, then read-only; nothing is deleted). An unreachable server costs nothing: the check backs off (30 minutes, doubling up to the interval) and the licence keeps working offline. Requests never wait for the network (5 s connect, 10 s request timeouts). *Check now* on the Licence page queues a check. The contract for the vendor service, which does not exist yet, is `.openapi/licensing-server.json`. Every result is audited (`LICENCE_ONLINE_CHECK`).
+
+**Settings** (`app.licensing.*`, environment variables such as `APP_LICENSING_ENFORCE`):
+
+| Setting | Normal profile (secure) | Demo profile | Meaning |
+|---|---|---|---|
+| `enforce` | `true` | `false` | Read-only mode and user limits are applied. Off: the licence is still evaluated and shown (`DEMO` without a licence), nothing is blocked. |
+| `trust-dev-keys` | `false` | `true` | Accept files and online answers signed with development (`dev-…`) keys from `dev-keys-dir`. Never in production. |
+| `dev-keys-dir` | `dev-licensing` | same | Folder of the dev signing tool (relative paths are looked up from the working directory and its two parents). |
+| `evaluation-days` | `14` | same | First-run evaluation period (0–90). |
+| `clock-tolerance` | `10m` | same | How far the clock may be behind the trusted time before it counts as set back. |
+| `online.enabled` / `online.interval` / `online.connect-timeout` / `online.request-timeout` | `true` / `1d` / `5s` / `10s` | same | Online validation (only for licences with an `onlineCheckUrl`). |
+| `read-only-allow` | empty | empty | Extra Ant route patterns that stay writable in read-only mode. |
+
+**Vendor keys**: the application embeds the vendor's Ed25519 **public** keys with key ids in `services/erp-api/src/main/resources/licensing/vendor-keys.json` (`{"keys": [{"keyId", "algorithm": "Ed25519", "publicKey": "<base64 X.509>"}]}`); to rotate, add a key with a new id in a release and keep the old one while licences signed with it are in use. Key ids starting with `dev-` are never accepted there. **No private key is ever in the repository.** This release ships with **no vendor key yet**: until DexLanka creates its production signing key (offline, in its own custody) and adds the public half, a production installation runs its evaluation period and then becomes read-only (data still viewable and exportable). A production signing service is out of scope.
+
+**Development signing tool** (development and demonstrations only; test source set, never in the application jar):
+
+```sh
+npm run licence:dev -- keygen                      # dev-local key pair in dev-licensing/ (git-ignored)
+npm run licence:dev -- sign --site demo-plant --users 10 --days 365
+npm run licence:dev -- sign --site demo-plant --expires 2026-11-20T00:00:00Z   # already expired: GRACE
+npm run licence:dev -- inspect dev-licensing/DEV-….licence.json
+```
+
+`sign` also takes `--grace`, `--valid-from`, `--licensee`, `--licence-id`, `--tenant`, `--installation`, `--online-url`, `--edition` and `--out`. The private key never leaves `dev-licensing/` (owner-only file permissions where the OS supports them). The demo profile trusts these keys after an API restart; to try read-only mode in the demo, start it with `APP_LICENSING_ENFORCE=true` (and `APP_LICENSING_EVALUATION_DAYS=0` to end the evaluation period at once).
+
 ## Backups
 
 `scripts/backup.sh` runs `pg_dump` in the database container and encrypts the custom-format dump with **age** to a recovery public key. Install age from its official distribution; provision/store the recovery private identity separately. No private recovery key is needed on the live server.
