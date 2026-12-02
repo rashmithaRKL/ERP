@@ -24,11 +24,17 @@
 
 .PARAMETER NoService
     Do not register a Windows service (development and restore drills on a throwaway cluster).
+
+.PARAMETER Migrate
+    After the roles exist, apply this application's Flyway migrations as the schema owner (the server tool in
+    dexlanka.appJar) and re-apply the privileges: the first installation needs this before the API's first start,
+    because the API runs as the runtime role and never migrates.
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$ConfigFile,
-    [switch]$NoService
+    [switch]$NoService,
+    [switch]$Migrate
 )
 Set-StrictMode -Version 3.0
 $ErrorActionPreference = 'Stop'
@@ -158,6 +164,11 @@ Write-ErpLog "Roles $($names.Owner) (schema owner), $($names.App) (API), $($name
 Invoke-ErpGrants -Config $config -Database $names.Database
 $checks = Invoke-ErpPsql -Config $config -Sql "SELECT current_setting('data_checksums') || ' ' || current_setting('password_encryption') || ' ' || current_setting('server_version');"
 Write-ErpLog "Server: data checksums / password encryption / version = $($checks[0])"
+if ($Migrate) {
+    $m = Invoke-ErpServerTool -Config $config -Command migrate
+    Invoke-ErpGrants -Config $config -Database $names.Database
+    Write-ErpLog "Schema migrated as $($names.Owner): $($m.migrationsExecuted) migration(s), version $($m.schemaVersion)" 'STEP'
+}
 
 # ---------------------------------------------------------------- 6. Windows service
 if ($NoService) {

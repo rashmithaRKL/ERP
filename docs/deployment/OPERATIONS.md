@@ -56,7 +56,7 @@ Each file's content can be imported once per organization: re-uploading the same
 
 **Administration → Accounting periods** closes periods in date order once their end date has been reached. Postings are always dated today, so closing a past period protects it, and closing a period that ends today stops every posting for the rest of the day. Only the most recently closed period can be reopened, with a reason that is kept in the audit trail.
 
-The API binds to `0.0.0.0` only inside its unexposed container. The database migration/application credential currently owns the schema; separate migration and restricted runtime roles are a production hardening requirement. Add DB TLS/certificate verification for connections that cross hosts. Enable encryption at rest in the platform/volume layer. Database health details and support access must remain private.
+The API binds to `0.0.0.0` only inside its unexposed container. In the Docker candidate the database migration/application credential still owns the schema; the Windows server (V35, below) already separates a schema owner used only for migrations from a least-privilege runtime role and a read-only backup role. Add DB TLS/certificate verification for connections that cross hosts. Enable encryption at rest in the platform/volume layer. Database health details and support access must remain private.
 
 ## Licensing
 
@@ -110,9 +110,123 @@ npm run licence:dev -- inspect dev-licensing/DEV-….licence.json
 
 `sign` also takes `--grace`, `--valid-from`, `--licensee`, `--licence-id`, `--tenant`, `--installation`, `--online-url`, `--edition` and `--out`. The private key never leaves `dev-licensing/` (owner-only file permissions where the OS supports them). The demo profile trusts these keys after an API restart; to try read-only mode in the demo, start it with `APP_LICENSING_ENFORCE=true` (and `APP_LICENSING_EVALUATION_DAYS=0` to end the evaluation period at once).
 
-## Backups
+## Windows server (V35): layout, PostgreSQL, backups, restore, upgrade
 
-`scripts/backup.sh` runs `pg_dump` in the database container and encrypts the custom-format dump with **age** to a recovery public key. Install age from its official distribution; provision/store the recovery private identity separately. No private recovery key is needed on the live server.
+The scripts in `deploy/windows` (Windows PowerShell 5.1) prepare and operate a single-PC or LAN server. They are what the Windows installer (V39) will call; every parameter below is stable. They never download anything and never touch another PostgreSQL installation or service: they use only the folders, port and service names in the configuration file. Run them in an **elevated** PowerShell (drills and development can run unelevated against folders the user owns). Each script documents itself: `Get-Help .\Restore-ErpDatabase.ps1 -Full`.
+
+### Layout
+
+| Location | Contents | Access (inheritance from the parent removed) |
+|---|---|---|
+| `%ProgramFiles%\DexLanka ERP\` | `app\erp-api.jar`, `pgsql\bin` (PostgreSQL 17, TODO V39), `runtime\bin\java.exe` (Java 21, TODO V39), `scripts\` (this folder) | Windows default for Program Files: read-only for users |
+| `%ProgramData%\DexLankaERP\config\` | `dexlanka.json` (API and scripts) | SYSTEM, Administrators: full; API account: read |
+| `…\data\pg17\` | the PostgreSQL cluster | + PostgreSQL service account: full |
+| `…\logs\` | `api\` (API: modify), `postgresql\` (PostgreSQL: modify), `backup.log`, `install.log`, `postgres-setup.log` | SYSTEM, Administrators |
+| `…\backups\` | `dexlanka-<UTC time>-<label>.dlbk` + `.manifest.json` | SYSTEM, Administrators only |
+| `…\status\` | `backup-status.json` (Administration → Backups) | + API account: read |
+| `…\keys\` | `backup-public.pem`, `db\postgres.password`, `db\owner.password`, `db\backup.password` | SYSTEM, Administrators only |
+| `…\keys\api\` | `spring.datasource.password`, `app.mfa.encryption-key`, (first start) `app.bootstrap-password` | + API account: read |
+| `…\drills\`, `…\upgrades\`, `…\run\` | drill/restore reports, upgrade state and previous jars, process ids | SYSTEM, Administrators only |
+
+`Install-ErpLayout.ps1 [-DataRoot] [-ProgramRoot] [-PgBin] [-JavaExe] [-PgPort 5432] [-ApiPort 8080] [-BootstrapEmail] [-ApiServiceAccount 'NT SERVICE\dexlanka-api'] [-PgServiceAccount 'NT SERVICE\dexlanka-postgresql'] [-OperatorAccount] [-Force]` creates the folders, sets the access lists by SID (language-neutral; a service's virtual account is resolved with `sc showsid` before the service exists), writes `dexlanka.json` from `templates\dexlanka.json` and generates every secret that does not exist yet (random 32-byte values; the two-step sign-in key is never replaced, which would lock every authenticator out). Re-running re-applies the access lists and keeps the configuration (unless `-Force`) and every secret.
+
+### The configuration file
+
+`%ProgramData%\DexLankaERP\config\dexlanka.json` is the one production configuration (no secrets in it, only where the secret files are). The API reads it in the normal profile (`application.yml` imports `optional:file:${DEXLANKA_CONFIG:C:/ProgramData/DexLankaERP/config/dexlanka.json}[.yaml]`; JSON is read by the YAML loader); it imports `keys\api\` as a config tree, so each file there is one secret property. The demo and test profiles never read it. Its sections: `server` (bind `127.0.0.1`, port), `spring.datasource` (URL and runtime role, built from `dexlanka.postgres.*`), `logging.file.name`, `app` (bootstrap email, `app.backup.*`), and `dexlanka` for the scripts and the server tool: `installation` (roots), `javaExe`, `appJar`, `postgres` (bin, data folder, host, port, database, service name and account, `listenAddresses`, `lanSubnet`, `sslCertFile`/`sslKeyFile`, `sharedBuffers`, `maxConnections`, `localeProvider`/`icuLocale`, role names and password files), `api` (service name/account, port, `healthUrl`, `processMode`), `backup` (`dir`, `publicKeyFile`, `statusFile`, `logFile`, `keepDaily` 14, `keepWeekly` 8, `dailyAt` "01:30", `taskName`), `drill` (`dir`, `apiPort` 18080), `upgrades.dir`. Set `DEXLANKA_CONFIG` (machine environment) when the file lives elsewhere. Licensing settings (V36, `app.licensing.*`) go in the `app` section when they differ from the secure defaults.
+
+### Hardened PostgreSQL 17
+
+`Initialize-ErpPostgres.ps1 -ConfigFile <file> [-NoService] [-Migrate]` (idempotent):
+
+- `initdb` only for an empty data folder: UTF-8, **data checksums**, ICU collation `en-US` (or `builtin`/`libc`), `scram-sha-256` for every connection type, the superuser password from `keys\db\postgres.password` (`--pwfile`, never on a command line).
+- `dexlanka.conf`, included from `postgresql.conf` and rewritten on every run: `listen_addresses = 'localhost'`, the port, `password_encryption = scram-sha-256`, `ssl` (on only with a certificate and key; TLS 1.2 minimum), logging collector to `logs\postgresql` (one file per weekday, 7 days), connections, disconnections, lock waits, checkpoints, DDL and statements over 5 s, `idle_in_transaction_session_timeout = 15min`.
+- `pg_hba.conf`: `host all all 127.0.0.1/32` and `::1/128` with `scram-sha-256`; no `trust`, no `local` peer rules. The original is kept as `pg_hba.conf.initdb`.
+- Roles and database (`sql\roles.sql`): the script computes SCRAM-SHA-256 verifiers from the password files and hands them to psql through its environment (`\getenv`), so no plain password reaches the server, its log or any command line; role statements run with `log_statement = none`. Then `sql\grants.sql` (below).
+- `-Migrate` applies the application's migrations as the schema owner (first installation; the API never migrates).
+- Unless `-NoService`: `pg_ctl register` as **`dexlanka-postgresql`** (automatic start, restart on failure) under the virtual account **`NT SERVICE\dexlanka-postgresql`**: no password to store or rotate, and the account has rights only to its data and log folders. Alternatives: `NT AUTHORITY\NetworkService` (what the EDB installer uses; shared with other services) or a dedicated local user (set its password with `Set-Service`/CIM afterwards so it never appears on a command line). Never use LocalSystem or an administrator.
+
+**LAN option** (only when another computer must reach the database directly; normally only the API on the same server does): set `listenAddresses` to `localhost,<server LAN address>` and `lanSubnet` to one subnet in CIDR form (for example `192.168.10.0/24`; `0.0.0.0/0`, `/0` and `*` are refused); with `sslCertFile`/`sslKeyFile` the extra line is `hostssl dexlanka dexlanka_app <subnet> scram-sha-256`, otherwise `host` with a warning. Re-run the script and restart the service; open the port in Windows Firewall for that subnet only (V39 scripts the rule).
+
+**Roles** (details in `docs/database/MODEL.md`): `dexlanka_owner` owns the schema and runs migrations and restores; `dexlanka_app` is the API (data read/write, `TEMPORARY`, execute functions; no DDL, no `TRUNCATE`, read-only migration history; no superuser, CREATEDB or CREATEROLE); `dexlanka_backup` is a member of `pg_read_all_data` only. `sql\grants.sql` (re-applied after every migration, restore and upgrade) revokes `PUBLIC` access to the database and schema, re-owns stray tables to the owner and sets the default privileges. The API runs as the runtime role with Flyway enabled: it validates the schema history at startup and refuses to start if a migration is pending (run the upgrade script) or a checksum differs.
+
+### Encrypted backups
+
+`Backup-ErpDatabase.ps1 [-ConfigFile] [-Label daily|manual|pre-upgrade|pre-restore] [-SkipRetention]` runs `ServerTool backup` (Java, inside `erp-api.jar`):
+
+1. As the read-only backup role, it opens one `REPEATABLE READ` transaction, exports its snapshot, reads the Flyway schema version and the **exact row count of every table**, and runs `pg_dump --format=custom --snapshot=<it>`: the dump, the versions and the counts describe the same instant.
+2. The dump streams straight into encryption; **no unencrypted dump is ever written**. Format **DLBK1**: a fresh random AES-256 data key per backup, wrapped with the owner's **RSA-OAEP (SHA-256, MGF1-SHA-256) public key** (4096 bits); the dump is encrypted with **AES-256-GCM** in 1 MiB chunks (STREAM construction: per-chunk nonce = 7 random bytes + chunk counter + last-chunk flag; every chunk's associated data is the SHA-256 of the header), so a modified, reordered, dropped, appended or truncated chunk, or an edited header, fails authentication. The header names the key id (SHA-256 of the public key) and carries the metadata.
+3. It writes `….dlbk.partial`, flushes it, renames it into place, then writes the **manifest** (`….dlbk.manifest.json`): app version, Flyway schema version, snapshot time (`createdAt`, the recovery point), completion time, database, server version, key id, cipher, encrypted and dump sizes, SHA-256 of the encrypted file, row counts, verification.
+4. It **verifies** what is on disk (a second read): SHA-256 and size equal the manifest, the header parses with a whole number of chunks, the key id equals the configured public key and the header metadata equals the manifest (`CHECKSUM_AND_HEADER`). A backup that fails is deleted and the run is recorded as failed. With the private key (owner side, never on the server) `ServerTool verify --list-archive` decrypts and authenticates every chunk and has `pg_restore --list` read the archive (`DECRYPTED_ARCHIVE_LISTED`).
+5. It records the run in `status\backup-status.json` (Administration → Backups) and, for daily backups, applies **retention**: the newest backup of each of the last `keepDaily` (14) days that have one plus the newest of each of the last `keepWeekly` (8) ISO weeks, always the newest; days and weeks counted in server time among existing backups (a run of failures never empties the folder); unverified and non-daily backups are never deleted automatically.
+
+`Register-ErpBackupTask.ps1 [-ConfigFile] [-DailyAt HH:mm] [-DryRun]` registers the task **DexLanka ERP daily backup** (daily at `dailyAt`, LocalSystem, highest privileges, starts when available after a missed run, 2 retries 30 minutes apart, 6-hour limit, no overlapping runs) and writes the schedule to the status file. Exit codes: 0 success, 1 failure (recorded in the status file whenever the tool could start; a run that cannot even start shows up as *No successful backup in the last 48 hours*). **Offsite copies** are the customer's: copy `backups\` (encrypted files and manifests) to removable or offsite storage that the server cannot overwrite; the files are safe to store anywhere.
+
+**Threat notes.** The server holds only the public key: a compromised or stolen server cannot read old backups (it can of course read the live database). The manifest checksum detects damage without a key; decryption authenticates everything. Encryption to a public key does **not** prove who made a backup: anyone with the public key can create a well-formed one, so keep `backups\` writable only by SYSTEM/Administrators and offsite copies write-once. The status file is trusted for display only (Administrators and SYSTEM can write it).
+
+### Key custody
+
+| Secret | Where it lives | Custody |
+|---|---|---|
+| Backup **private key** + passphrase | Created by `New-ErpBackupKey.ps1 -OutputDirectory <USB drive> [-InstallPublicKey]` as `dexlanka-backup-<key id>.private.json` (PKCS#8 sealed with AES-256-GCM under PBKDF2-HMAC-SHA256, 600,000 iterations; passphrase at least 16 characters) | **Never on the server.** Two copies on two USB drives in two locked places; the passphrase separately (sealed envelope or company password manager). Without both, no backup can be restored; with both, every backup can be read |
+| Backup public key | `keys\backup-public.pem` (and a copy with the private key) | Not secret. Replacing it (key rotation) only affects new backups: keep each old private key until the last backup made with it has left retention and offsite storage |
+| Two-step sign-in key (V17) | `keys\api\app.mfa.encryption-key` (32 random bytes, base64) | Copy it offline **at installation** with the backup private key. It is not in the database backup: a restore on new hardware needs it in `keys\api\`, or every authenticator must be reset (see *Users and passwords*) |
+| Licence file (V36) | Installed through Administration → Licence and stored in the database (with the installation id), so database backups contain it | Keep the vendor's `.licence.json` file with the company documents as well (re-install after a restore if needed) |
+| Database passwords | `keys\db\*.password`, `keys\api\spring.datasource.password` | Not needed for recovery: a new cluster gets new ones from `Install-ErpLayout.ps1` and `Initialize-ErpPostgres.ps1` |
+| Bootstrap password | `keys\api\app.bootstrap-password` (first start only, at least 16 characters) | Delete the file after the administrator's first sign-in and password change |
+| Configuration | `config\dexlanka.json` | No secrets; keep a copy with the installation records |
+
+### Restore runbook
+
+`Restore-ErpDatabase.ps1 -PrivateKeyFile <USB>\dexlanka-backup-<key id>.private.json [-BackupFile <file>] [-PassphraseFile] [-TargetDatabase] [-Drill | -ReplaceLive] [-SkipApiCheck] [-ApiPort 18080] [-KeepRestoredDatabase]` (newest verified backup by default; the passphrase is asked for and handed to the tool on standard input):
+
+1. creates the target database (`dexlanka_restore_<time>` or, for a drill, `dexlanka_drill_<time>`; an existing database only when it is empty, as on a freshly initialised cluster; never over data);
+2. checks the SHA-256 against the manifest, then decrypts chunk by chunk **straight into `pg_restore --single-transaction --exit-on-error --no-owner --no-privileges`** as the schema owner (a chunk's bytes reach pg_restore only after it authenticated; any failure kills pg_restore before it commits; no decrypted dump touches the disk);
+3. applies `sql\grants.sql`; runs **Flyway validation** (pending migrations of a newer application are applied as the owner and reported);
+4. compares the **row count of every table** with the counts in the backup's own snapshot (all must be equal) and runs the **consistency checks**: every journal entry balances, every stock balance equals its ledger, no failed migration, an active administrator in every company;
+5. starts the API on **port 18080** against the restored database as the runtime role and waits for `GET /api/health` = UP (and checks that an anonymous `/api/state` is refused), then stops it;
+6. writes `drills\<kind>-<time>\<kind>-report.json` / `.md` (steps with timings, RPO, RTO) and, for `-Drill`, records the result in the status file; a drill database is dropped afterwards unless `-KeepRestoredDatabase`.
+
+- **Drill** (quarterly at least; Administration → Backups warns after 90 days): `-Drill`. Safe at any time; the live database is not touched.
+- **Recover the live database**: `-ReplaceLive` additionally makes a `pre-restore` backup of the live database first, and after all checks passed stops the API, renames the live database to `dexlanka_replaced_<time>`, renames the restored one to `dexlanka`, re-applies the privileges, starts the API and waits until it is healthy. The replaced database is kept until an administrator drops it (`DROP DATABASE "dexlanka_replaced_<time>";`).
+- **New hardware**: install the program, run `Install-ErpLayout.ps1` and `Initialize-ErpPostgres.ps1` (which creates an empty `dexlanka`), put the **old** `app.mfa.encryption-key` into `keys\api\`, copy the backups from offsite storage, run `Restore-ErpDatabase.ps1 -BackupFile <file> -TargetDatabase dexlanka -PrivateKeyFile …`, then start the API service. The licence and installation id come back with the database.
+
+RPO = age of the backup's snapshot when the restore starts (with the daily task, up to about 24 hours plus the time since the last run); RTO = from the start of the restore until the restored API answered healthy.
+
+### Recorded restore drill (3 December 2026)
+
+Executed on the development PC (Windows 11, 16 GB RAM, about 5.7 GB free) with the owner's PostgreSQL 17.5 programs run **by full path** against a **throwaway cluster** in `%TEMP%` on **port 55432** (the `postgresql-x64-17` service, its data and port 5432 were not touched), the API on **port 18080**; afterwards the cluster was stopped and its folder deleted. The application jar was assembled from the compiled classes and the Maven-resolved dependencies with the JDK `jar` tool in the Spring Boot executable layout, because `mvn package` needs plugin dependencies that are not in the offline repository (nothing was downloaded); the installer build (V39) uses `mvn package`.
+
+| Step | Result |
+|---|---|
+| `Install-ErpLayout.ps1` (unelevated, `-OperatorAccount` = the current user) | folders, SID access lists (the API's virtual account readable on `keys\api` only), configuration, 5 generated secrets |
+| `Initialize-ErpPostgres.ps1 -NoService` | 14 s: initdb (UTF-8, checksums on, ICU en-US), scram only, listening on 127.0.0.1 and ::1 only, three roles without superuser/CREATEDB/CREATEROLE, SCRAM verifiers, no verifier in the server log; re-run idempotent |
+| `ServerTool migrate` as the owner | 27 migrations to schema version 36 in 3.5 s; runtime role cannot insert into the migration history, create in `public` or truncate |
+| Data | the demo seeds run through the API **as the least-privilege runtime role** (no error): 1 company, 7 users, 39 manufacturing orders, 358 journal lines, 154 stock-ledger rows, 5 customer invoices; 123 tables, 4,025 rows, database 24 MB |
+| `New-ErpBackupKey.ps1` | 4096-bit key pair in 2.7 s, key id `f14574f6ad1b65bc…` |
+| `Backup-ErpDatabase.ps1` (as the scheduled task runs it) | **2.6 s**; dump 1,030,610 bytes, **encrypted backup 1,034,298 bytes**, verified `CHECKSUM_AND_HEADER`, retention applied, status recorded |
+| `ServerTool verify --list-archive` with the private key | every chunk authenticated; `pg_restore --list` read 1,646 table-of-contents lines; a copy with one flipped byte failed (*SHA-256 differs*), a wrong passphrase failed |
+| **`Restore-ErpDatabase.ps1 -Drill`** | **PASSED — RPO 28 s, RTO 15.2 s**: database created 0.46 s; checksum + decrypt + restore 4.25 s (pg_restore 2.4 s); privileges 0.13 s; Flyway valid (27 applied, none pending) 1.62 s; 123 tables / 4,025 rows equal to the backup, journals balanced, stock reconciled 1.6 s; API healthy on 18080 as the runtime role after 6.8 s, anonymous `/api/state` 401 |
+| `Restore-ErpDatabase.ps1 -TargetDatabase dexlanka` (live, not empty) | refused: *a restore never overwrites data* |
+| `Restore-ErpDatabase.ps1 -ReplaceLive` | PASSED in 25 s: pre-restore backup, restore and checks, swap, API healthy; the previous database kept as `dexlanka_replaced_…` |
+| `Update-ErpServer.ps1` (same version, process mode) | 15.9 s: pre-upgrade backup, rollback copy `dexlanka_pre_<id>`, jar swap, 0 migrations, grants, API healthy |
+| `Undo-ErpServerUpdate.ps1` after a schema change in the upgraded database | 8.6 s: previous jar, rollback copy live again (the change gone), upgraded database kept as `dexlanka_failed_<id>`, API healthy |
+| `Register-ErpBackupTask.ps1 -DryRun` | task definition built (registering a SYSTEM task needs elevation, not available here) |
+
+Not executed here (no elevation, and no service may be created on this PC): `pg_ctl register` / the Windows services, the SYSTEM scheduled task, `Set-ErpAcl` as an administrator on `%ProgramData%`. These numbers are for 24 MB of demonstration data; time the drill again on the customer's data and hardware before agreeing an RTO.
+
+### Upgrade and rollback
+
+`Update-ErpServer.ps1 -NewAppJar <new erp-api.jar> [-UpgradeId yyyyMMdd_HHmmss] [-RollbackOnFailure]`: **preflight** (new version, PostgreSQL up, free space for two database copies) → **backup** (`pre-upgrade`, encrypted and verified) → **stop-api** → **snapshot** (`CREATE DATABASE dexlanka_pre_<id> TEMPLATE dexlanka`: a local rollback copy that needs no private key) → **swap** (current jar kept in `upgrades\<id>\previous\`) → **migrate** (the new application's migrations as the schema owner) → **grants** → **start-api** → **health**. Every step is logged (`upgrades\<id>\upgrade.log`) and recorded in `state.json`; re-running with the same `-UpgradeId` resumes after the last completed step. On failure it prints the rollback command (or runs it with `-RollbackOnFailure`).
+
+`Undo-ErpServerUpdate.ps1 -UpgradeId <id> [-PrivateKeyFile …]`: stop the API → put the previous jar back → rename the upgraded database to `dexlanka_failed_<id>` and the rollback copy to `dexlanka` (without the copy: restore the pre-upgrade backup with `-PrivateKeyFile`, through `Restore-ErpDatabase.ps1 -ReplaceLive`) → grants → start → health; logged in `rollback.json`, resumable. After an upgrade is accepted, drop the rollback copy (`DROP DATABASE "dexlanka_pre_<id>";`) and, later, the failed one.
+
+### What the installer (V39) adds
+
+Bundling PostgreSQL 17 (`pgsql\bin`) and a Java 21 runtime (`runtime\`) — the two TODO hooks in `DexLankaErp.psm1` (`Get-ErpPgProgram`, `Get-ErpJava`) and `Install-ErpLayout.ps1`; registering the **API service** (for example WinSW) as `NT SERVICE\dexlanka-api` with `DEXLANKA_CONFIG` set, restart on failure, after `dexlanka-postgresql`; the setup wizard (bootstrap email and password file, ports, LAN option and its firewall rule); the call order `Install-ErpLayout.ps1` → `Initialize-ErpPostgres.ps1 -Migrate` → API service → `New-ErpBackupKey.ps1` on the owner's drive (`-InstallPublicKey`) → `Register-ErpBackupTask.ps1` → a first `Restore-ErpDatabase.ps1 -Drill`; upgrades through `Update-ErpServer.ps1` (plus the web assets, which V39 decides how to serve); signing (pluggable) and an end-to-end run on a clean, elevated Windows server.
+
+## Backups (Docker/Linux candidate)
+
+This section and the next apply to the Docker deployment candidate only; a Windows installation uses the V35 scripts in *Windows server* above. `scripts/backup.sh` runs `pg_dump` in the database container and encrypts the custom-format dump with **age** to a recovery public key. Install age from its official distribution; provision/store the recovery private identity separately. No private recovery key is needed on the live server.
 
 ```sh
 # BACKUP_RECIPIENT is the recovery age public key, supplied by your backup configuration.
@@ -121,7 +235,7 @@ npm run licence:dev -- inspect dev-licensing/DEV-….licence.json
 
 A temporary plaintext dump is created with mode 0600, cleaned on exit, and should be on encrypted storage. The destination directory is mode 0700. Copy the encrypted dump and checksum to independent/offsite storage. Set retention and scheduled execution only after the customer agrees the recovery objective; this repository does not silently create scheduled jobs.
 
-## Restore rehearsal
+## Restore rehearsal (Docker/Linux candidate)
 
 ```sh
 # BACKUP_IDENTITY is the protected path to the recovery age identity.
@@ -130,14 +244,14 @@ A temporary plaintext dump is created with mode 0600, cleaned on exit, and shoul
 
 This command verifies checksum/authenticated decryption and restores into a **new** `dexlanka_recovery_<timestamp>` database. It never overwrites the running `dexlanka` database. Review unbalanced-journal and unreconciled-lot counts (both must be zero), tenant totals, quantities, WIP and dispatch references. Reconcile active reservation totals independently. Boot a separate staging API against the restored database, test representative workflows and record duration. Production cutover requires a separate reviewed operational decision; the script performs none.
 
-No backup/restore drill was executed in the authoring environment. Agree and then prove RPO/RTO; do not market untested guarantees.
+This Docker path has not been drilled (Docker is unavailable in the authoring environment). The Windows path was drilled; see *Recorded restore drill* above. Agree and then prove RPO/RTO on the customer's own data; do not market untested guarantees.
 
 ## Updates and failure handling
 
-Back up before deploying. Test each new Flyway migration against a recovery clone; the previous checksum is immutable. PostgreSQL runs supported migrations transactionally; a migration error stops startup and rolls back the failing migration's DDL. Never repair a failed production migration by editing posted operational data. Restore/roll forward through a reviewed change and verify schema version before future synchronization.
+On Windows use `Update-ErpServer.ps1` and `Undo-ErpServerUpdate.ps1` (*Upgrade and rollback* above). Back up before deploying. Test each new Flyway migration against a recovery clone (a restore drill of last night's backup is exactly that); the previous checksum is immutable. PostgreSQL runs supported migrations transactionally; a migration error stops startup and rolls back the failing migration's DDL. Never repair a failed production migration by editing posted operational data. Restore/roll forward through a reviewed change and verify schema version before future synchronization.
 
 A persistent local server can keep accepting supported operations without public internet, provided LAN, power, browser assets, local authentication and database remain available. Browser-only disconnection from that local server is **not supported for writes**. Cloud synchronization, version negotiation, partition ownership/transfer and reconciliation are later milestones. Never mark local outbox rows acknowledged unless a future real recipient commits them.
 
 ## Installation milestone
 
-The commercial Windows single-PC/LAN installer must check compatibility, request OS permissions at action time, securely provision PostgreSQL/services/firewall, configure the organization, provision encrypted backups, run health checks, sign packages and support controlled upgrade/rollback. The current Docker/local setup is not that installer.
+The commercial Windows single-PC/LAN installer (V39) must check compatibility, request OS permissions at action time, securely provision PostgreSQL/services/firewall, configure the organization, provision encrypted backups, run health checks, sign packages and support controlled upgrade/rollback. V35 provides the scripts it calls with stable parameters (*What the installer (V39) adds* above); the current Docker/local setup is not that installer.
