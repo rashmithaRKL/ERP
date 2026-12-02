@@ -17,7 +17,8 @@ final class AtomicFiles {
     static void write(Path target, byte[] content) throws IOException {
         Path parent = target.toAbsolutePath().getParent();
         Files.createDirectories(parent);
-        Path temp = parent.resolve(target.getFileName() + ".tmp-" + ProcessHandle.current().pid());
+        Path temp = parent.resolve(
+                target.getFileName() + ".tmp-" + ProcessHandle.current().pid());
         try (var channel = FileChannel.open(
                 temp, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
             var buffer = java.nio.ByteBuffer.wrap(content);

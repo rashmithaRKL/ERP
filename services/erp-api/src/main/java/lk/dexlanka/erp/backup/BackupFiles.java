@@ -74,7 +74,8 @@ public final class BackupFiles {
             throw new BackupException("A backup named " + name + " already exists");
         Path partial = dir.resolve(name + ".partial");
         ObjectNode metadata = JSON.createObjectNode();
-        metadata.put("createdAt", source.createdAt().truncatedTo(ChronoUnit.MILLIS).toString());
+        metadata.put(
+                "createdAt", source.createdAt().truncatedTo(ChronoUnit.MILLIS).toString());
         metadata.put("label", source.label());
         metadata.put("appVersion", source.appVersion());
         metadata.put("schemaVersion", source.schemaVersion());
@@ -84,8 +85,7 @@ public final class BackupFiles {
         source.rowCounts().forEach(counts::put);
         MessageDigest sha = sha256();
         BackupCrypto.Encrypted encrypted;
-        try (var channel = FileChannel.open(
-                        partial, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+        try (var channel = FileChannel.open(partial, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
                 OutputStream file = new BufferedOutputStream(Channels.newOutputStream(channel), 1 << 16);
                 var digest = new DigestOutputStream(file, sha)) {
             encrypted = BackupCrypto.encrypt(dump, digest, recipient, metadata, chunkSize);
@@ -120,11 +120,23 @@ public final class BackupFiles {
     public record Pending(Path partial, Path target, BackupManifest manifest) {
         public BackupManifest commit(Instant completedAt) throws IOException {
             AtomicFiles.move(partial, target);
-            var m = new BackupManifest(manifest.format(), manifest.file(), manifest.label(), manifest.createdAt(),
-                    completedAt.truncatedTo(ChronoUnit.MILLIS).toString(), manifest.appVersion(),
-                    manifest.schemaVersion(), manifest.database(), manifest.serverVersion(), manifest.keyId(),
-                    manifest.cipher(), manifest.encryptedBytes(), manifest.dumpBytes(), manifest.sha256(),
-                    manifest.rowCounts(), null);
+            var m = new BackupManifest(
+                    manifest.format(),
+                    manifest.file(),
+                    manifest.label(),
+                    manifest.createdAt(),
+                    completedAt.truncatedTo(ChronoUnit.MILLIS).toString(),
+                    manifest.appVersion(),
+                    manifest.schemaVersion(),
+                    manifest.database(),
+                    manifest.serverVersion(),
+                    manifest.keyId(),
+                    manifest.cipher(),
+                    manifest.encryptedBytes(),
+                    manifest.dumpBytes(),
+                    manifest.sha256(),
+                    manifest.rowCounts(),
+                    null);
             m.write(BackupManifest.manifestOf(target));
             return m;
         }
@@ -176,7 +188,10 @@ public final class BackupFiles {
             }
             checkDigest(sha, manifest);
             return new BackupManifest.Verification(
-                    CHECKSUM_AND_HEADER, now(), true, "SHA-256, size and header match; " + structure.chunks() + " chunks");
+                    CHECKSUM_AND_HEADER,
+                    now(),
+                    true,
+                    "SHA-256, size and header match; " + structure.chunks() + " chunks");
         }
         long plain;
         try (InputStream in = new DigestInputStream(Files.newInputStream(backup), sha)) {

@@ -25,7 +25,8 @@ class WindowsScriptsTest {
 
     static List<Path> powershellFiles() throws IOException {
         try (Stream<Path> files = Files.list(scripts())) {
-            return files.filter(f -> f.toString().endsWith(".ps1") || f.toString().endsWith(".psm1"))
+            return files.filter(
+                            f -> f.toString().endsWith(".ps1") || f.toString().endsWith(".psm1"))
                     .sorted()
                     .toList();
         }
@@ -54,7 +55,11 @@ class WindowsScriptsTest {
     void everyScriptParsesInWindowsPowerShell() throws Exception {
         var files = powershellFiles();
         String list = String.join(
-                ",", files.stream().map(f -> "'" + f.toAbsolutePath().normalize().toString().replace("'", "''") + "'").toList());
+                ",",
+                files.stream()
+                        .map(f ->
+                                "'" + f.toAbsolutePath().normalize().toString().replace("'", "''") + "'")
+                        .toList());
         String command = "$ErrorActionPreference='Stop'; $bad = 0; foreach ($f in @(" + list + ")) {"
                 + " $t = $null; $e = $null;"
                 + " [void][System.Management.Automation.Language.Parser]::ParseFile($f, [ref]$t, [ref]$e);"

@@ -63,7 +63,8 @@ final class PgProcess {
         try {
             if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
                 process.destroyForcibly();
-                throw new BackupException("A PostgreSQL program did not finish within " + timeout.toMinutes() + " minutes");
+                throw new BackupException(
+                        "A PostgreSQL program did not finish within " + timeout.toMinutes() + " minutes");
             }
             return process.exitValue();
         } catch (InterruptedException e) {

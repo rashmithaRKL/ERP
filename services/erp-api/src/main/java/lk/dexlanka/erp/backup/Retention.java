@@ -31,7 +31,9 @@ public final class Retention {
         if (keepDaily < 1 || keepDaily > 3650) throw new BackupException("Keep between 1 and 3650 daily backups");
         if (keepWeekly < 0 || keepWeekly > 520) throw new BackupException("Keep between 0 and 520 weekly backups");
         var sorted = new ArrayList<>(backups);
-        sorted.sort(Comparator.comparing(Entry::createdAt).thenComparing(Entry::name).reversed());
+        sorted.sort(Comparator.comparing(Entry::createdAt)
+                .thenComparing(Entry::name)
+                .reversed());
         Set<String> keep = new LinkedHashSet<>();
         // Unverified backups never fill a slot and are never deleted here: an administrator looks at them.
         sorted.stream().filter(e -> !e.verified()).forEach(e -> keep.add(e.name()));

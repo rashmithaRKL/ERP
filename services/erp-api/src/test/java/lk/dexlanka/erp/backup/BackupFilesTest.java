@@ -47,8 +47,11 @@ class BackupFilesTest {
 
     Path backup(byte[] dump) throws IOException {
         var pending = BackupFiles.write(
-                dir, source(Instant.parse("2026-12-01T20:00:03Z"), "daily"), owner.getPublic(),
-                new ByteArrayInputStream(dump), 1024);
+                dir,
+                source(Instant.parse("2026-12-01T20:00:03Z"), "daily"),
+                owner.getPublic(),
+                new ByteArrayInputStream(dump),
+                1024);
         assertThat(pending.partial()).exists();
         assertThat(pending.target()).doesNotExist();
         pending.commit(Instant.parse("2026-12-01T20:00:09Z"));
@@ -167,8 +170,23 @@ class BackupFilesTest {
     void aMissingBackupOrManifestIsReported() {
         assertThatThrownBy(() -> BackupManifest.read(dir.resolve("nothing.dlbk.manifest.json")))
                 .hasMessageContaining("manifest not found");
-        var m = new BackupManifest(BackupManifest.FORMAT, "x.dlbk", "daily", null, null, null, null, null, null, "k",
-                null, 1, 1, "00", Map.of(), null);
+        var m = new BackupManifest(
+                BackupManifest.FORMAT,
+                "x.dlbk",
+                "daily",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                "k",
+                null,
+                1,
+                1,
+                "00",
+                Map.of(),
+                null);
         assertThatThrownBy(() -> BackupFiles.verify(dir.resolve("x.dlbk"), m, null, null, null))
                 .hasMessageContaining("Backup file not found");
     }
@@ -193,7 +211,8 @@ class BackupFilesTest {
                 return 1;
             }
         };
-        assertThatThrownBy(() -> BackupFiles.write(dir, source(Instant.now(), "daily"), owner.getPublic(), failing, 1024))
+        assertThatThrownBy(
+                        () -> BackupFiles.write(dir, source(Instant.now(), "daily"), owner.getPublic(), failing, 1024))
                 .hasMessageContaining("pipe broke");
         try (var files = Files.list(dir)) {
             assertThat(files.toList()).isEmpty();

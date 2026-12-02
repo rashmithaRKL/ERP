@@ -73,7 +73,9 @@ class BackupCryptoTest {
     void theHeaderNamesTheKeyAndCarriesTheMetadataButNoSecret() throws IOException {
         byte[] file = encrypt(data(100));
         var header = BackupCrypto.readHeader(new ByteArrayInputStream(file));
-        assertThat(header.keyId()).isEqualTo(BackupKeys.keyId(owner.getPublic())).hasSize(64);
+        assertThat(header.keyId())
+                .isEqualTo(BackupKeys.keyId(owner.getPublic()))
+                .hasSize(64);
         assertThat(header.metadata().path("schemaVersion").asText()).isEqualTo("34");
         assertThat(header.chunkSize()).isEqualTo(CHUNK);
         // Two encryptions of the same data use different data keys and nonces.
@@ -136,8 +138,10 @@ class BackupCryptoTest {
         byte[] file = encrypt(data(10));
         assertThatThrownBy(() -> decrypt(file, stranger))
                 .isInstanceOf(BackupException.class)
-                .hasMessageContaining("encrypted for key " + BackupKeys.keyId(owner.getPublic()).substring(0, 16))
-                .hasMessageContaining("private key given is " + BackupKeys.keyId(stranger.getPublic()).substring(0, 16));
+                .hasMessageContaining("encrypted for key "
+                        + BackupKeys.keyId(owner.getPublic()).substring(0, 16))
+                .hasMessageContaining("private key given is "
+                        + BackupKeys.keyId(stranger.getPublic()).substring(0, 16));
     }
 
     @Test

@@ -23,8 +23,22 @@ import java.util.Objects;
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 @JsonPropertyOrder({
-    "format", "file", "label", "createdAt", "completedAt", "appVersion", "schemaVersion", "database", "serverVersion",
-    "keyId", "cipher", "encryptedBytes", "dumpBytes", "sha256", "rowCounts", "verification"
+    "format",
+    "file",
+    "label",
+    "createdAt",
+    "completedAt",
+    "appVersion",
+    "schemaVersion",
+    "database",
+    "serverVersion",
+    "keyId",
+    "cipher",
+    "encryptedBytes",
+    "dumpBytes",
+    "sha256",
+    "rowCounts",
+    "verification"
 })
 public record BackupManifest(
         String format,
@@ -54,8 +68,23 @@ public record BackupManifest(
     public record Verification(String level, String at, boolean ok, String detail) {}
 
     public BackupManifest withVerification(Verification v) {
-        return new BackupManifest(format, file, label, createdAt, completedAt, appVersion, schemaVersion, database,
-                serverVersion, keyId, cipher, encryptedBytes, dumpBytes, sha256, rowCounts, v);
+        return new BackupManifest(
+                format,
+                file,
+                label,
+                createdAt,
+                completedAt,
+                appVersion,
+                schemaVersion,
+                database,
+                serverVersion,
+                keyId,
+                cipher,
+                encryptedBytes,
+                dumpBytes,
+                sha256,
+                rowCounts,
+                v);
     }
 
     public static Path manifestOf(Path backup) {
@@ -81,9 +110,15 @@ public record BackupManifest(
     static Map<String, Object> headerFields(JsonNode metadata) {
         var out = new LinkedHashMap<String, Object>();
         for (String f : new String[] {"label", "createdAt", "appVersion", "schemaVersion", "database", "serverVersion"})
-            out.put(f, metadata.path(f).isMissingNode() || metadata.path(f).isNull() ? null : metadata.path(f).asText());
+            out.put(
+                    f,
+                    metadata.path(f).isMissingNode() || metadata.path(f).isNull()
+                            ? null
+                            : metadata.path(f).asText());
         var counts = new LinkedHashMap<String, Long>();
-        metadata.path("rowCounts").fields().forEachRemaining(e -> counts.put(e.getKey(), e.getValue().asLong()));
+        metadata.path("rowCounts")
+                .fields()
+                .forEachRemaining(e -> counts.put(e.getKey(), e.getValue().asLong()));
         out.put("rowCounts", counts);
         return out;
     }
@@ -104,8 +139,7 @@ public record BackupManifest(
     String differenceFrom(JsonNode metadata) {
         var header = headerFields(metadata);
         var mine = headerFields();
-        for (var e : mine.entrySet())
-            if (!Objects.equals(e.getValue(), header.get(e.getKey()))) return e.getKey();
+        for (var e : mine.entrySet()) if (!Objects.equals(e.getValue(), header.get(e.getKey()))) return e.getKey();
         return null;
     }
 }

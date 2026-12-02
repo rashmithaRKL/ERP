@@ -43,7 +43,9 @@ public final class BackupStatusFile {
     public static ObjectNode read(Path file) throws IOException {
         if (!Files.exists(file)) return empty();
         JsonNode node = JSON.readTree(Files.readAllBytes(file));
-        if (node == null || !node.isObject() || !FORMAT.equals(node.path("format").asText()))
+        if (node == null
+                || !node.isObject()
+                || !FORMAT.equals(node.path("format").asText()))
             throw new IOException("Not a DexLanka backup status file: " + file);
         return (ObjectNode) node;
     }

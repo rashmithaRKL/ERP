@@ -121,9 +121,11 @@ class BackupEndpointTest extends IntegrationTestBase {
                 .containsEntry("drill_max_age_days", 90);
         // Other roles never receive the key.
         var planner = createUser(tenant.id(), "PLANNER");
-        assertThat(json(query(planner, "/api/state?days=14")).containsKey("backups")).isFalse();
+        assertThat(json(query(planner, "/api/state?days=14")).containsKey("backups"))
+                .isFalse();
         var finance = createUser(tenant.id(), "FINANCE");
-        assertThat(json(query(finance, "/api/state?days=14")).containsKey("backups")).isFalse();
+        assertThat(json(query(finance, "/api/state?days=14")).containsKey("backups"))
+                .isFalse();
     }
 
     @Test

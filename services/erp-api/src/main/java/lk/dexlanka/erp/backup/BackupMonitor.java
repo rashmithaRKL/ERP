@@ -83,8 +83,15 @@ public class BackupMonitor {
         out.put("health", health.toMap(maxAge, drillMaxAge, demo));
         for (String key : new String[] {
             "schedule", "lastBackup", "lastSuccess", "lastDrill", "lastPassedDrill", "retention", "updatedAt"
-        }) out.put(key, snap.status().path(key).isMissingNode() ? null : snap.status().get(key));
-        out.put("history", snap.status().path("history").isArray() ? snap.status().get("history") : List.of());
+        })
+            out.put(
+                    key,
+                    snap.status().path(key).isMissingNode()
+                            ? null
+                            : snap.status().get(key));
+        out.put(
+                "history",
+                snap.status().path("history").isArray() ? snap.status().get("history") : List.of());
         return out;
     }
 
@@ -111,8 +118,11 @@ public class BackupMonitor {
             cache = new Cached(file, modified, size, status);
             return new Snapshot(status, true, null);
         } catch (IOException | RuntimeException e) {
-            return new Snapshot(BackupStatusFile.empty(), true, "The backup status file could not be read: "
-                    + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+            return new Snapshot(
+                    BackupStatusFile.empty(),
+                    true,
+                    "The backup status file could not be read: "
+                            + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
         }
     }
 }

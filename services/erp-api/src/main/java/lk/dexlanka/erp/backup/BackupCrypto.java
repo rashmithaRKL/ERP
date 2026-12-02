@@ -153,8 +153,14 @@ public final class BackupCrypto {
             }
             Arrays.fill(buffer, (byte) 0);
             return new Encrypted(
-                    new Header(header.get("keyId").asText(), wrapped, chunkSize, noncePrefix, header.get("metadata"),
-                            prefix.length, aad),
+                    new Header(
+                            header.get("keyId").asText(),
+                            wrapped,
+                            chunkSize,
+                            noncePrefix,
+                            header.get("metadata"),
+                            prefix.length,
+                            aad),
                     total);
         } catch (GeneralSecurityException e) {
             throw new BackupException("Backup encryption failed", e);
@@ -272,7 +278,8 @@ public final class BackupCrypto {
             while (true) {
                 int n = push.readNBytes(buffer, 0, full);
                 if (n < TAG)
-                    throw new BackupException("The backup file is truncated or damaged (chunk " + index + " is incomplete)");
+                    throw new BackupException(
+                            "The backup file is truncated or damaged (chunk " + index + " is incomplete)");
                 boolean last = n < full;
                 if (!last) {
                     int next = push.read();
@@ -280,7 +287,10 @@ public final class BackupCrypto {
                     else push.unread(next);
                 }
                 if (index > 0xFFFF_FFFFL) throw new BackupException("The backup file is damaged (too many chunks)");
-                cipher.init(Cipher.DECRYPT_MODE, aes, new GCMParameterSpec(TAG * 8, nonce(header.noncePrefix(), index, last)));
+                cipher.init(
+                        Cipher.DECRYPT_MODE,
+                        aes,
+                        new GCMParameterSpec(TAG * 8, nonce(header.noncePrefix(), index, last)));
                 cipher.updateAAD(header.aad());
                 int m;
                 try {

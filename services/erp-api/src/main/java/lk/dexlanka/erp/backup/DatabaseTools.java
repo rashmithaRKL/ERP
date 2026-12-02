@@ -68,7 +68,8 @@ final class DatabaseTools {
         var out = new LinkedHashMap<String, Long>();
         for (String table : tables(c)) {
             try (Statement st = c.createStatement();
-                    ResultSet rs = st.executeQuery("SELECT count(*) FROM public.\"" + table.replace("\"", "\"\"") + "\"")) {
+                    ResultSet rs =
+                            st.executeQuery("SELECT count(*) FROM public.\"" + table.replace("\"", "\"\"") + "\"")) {
                 rs.next();
                 out.put(table, rs.getLong(1));
             }

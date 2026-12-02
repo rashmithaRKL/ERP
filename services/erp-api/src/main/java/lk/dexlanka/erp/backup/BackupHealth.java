@@ -41,9 +41,10 @@ public record BackupHealth(
         String lastResult = text(status.path("lastBackup").path("result"));
         Instant lastDrill = instant(status.path("lastDrill").path("at"));
         Instant lastPassedDrill = instant(status.path("lastPassedDrill").path("at"));
-        boolean backupOverdue = lastSuccess == null || Duration.between(lastSuccess, now).compareTo(maxAge) > 0;
-        boolean drillOverdue =
-                lastPassedDrill == null || Duration.between(lastPassedDrill, now).compareTo(drillMaxAge) > 0;
+        boolean backupOverdue =
+                lastSuccess == null || Duration.between(lastSuccess, now).compareTo(maxAge) > 0;
+        boolean drillOverdue = lastPassedDrill == null
+                || Duration.between(lastPassedDrill, now).compareTo(drillMaxAge) > 0;
         return new BackupHealth(
                 configured,
                 lastSuccess,

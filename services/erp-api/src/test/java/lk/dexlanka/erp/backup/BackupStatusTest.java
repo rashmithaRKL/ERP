@@ -59,9 +59,13 @@ class BackupStatusTest {
         assertThat(status.path("history").size()).isEqualTo(60);
         assertThat(status.path("history").get(0).path("result").asText()).isEqualTo("FAILED");
         assertThat(status.path("lastBackup").path("result").asText()).isEqualTo("FAILED");
-        assertThat(status.path("lastSuccess").path("at").asText()).isEqualTo(NOW.minus(Duration.ofDays(1)).toString());
+        assertThat(status.path("lastSuccess").path("at").asText())
+                .isEqualTo(NOW.minus(Duration.ofDays(1)).toString());
         String message = status.path("lastBackup").path("message").asText();
-        assertThat(message).startsWith("pg_dump: error: connection refused").doesNotContain("\n").hasSize(500);
+        assertThat(message)
+                .startsWith("pg_dump: error: connection refused")
+                .doesNotContain("\n")
+                .hasSize(500);
         // No temporary or partial files are left behind; only the status and its lock file.
         try (var files = Files.list(file.getParent())) {
             assertThat(files.map(p -> p.getFileName().toString()))
@@ -72,11 +76,13 @@ class BackupStatusTest {
     @Test
     void recordsDrillsAndKeepsTheLastPassedOne() throws IOException {
         Path file = dir.resolve("backup-status.json");
-        BackupStatusFile.update(file, s -> BackupStatusFile.recordDrill(s, drill("PASSED", NOW.minus(Duration.ofDays(5)))));
+        BackupStatusFile.update(
+                file, s -> BackupStatusFile.recordDrill(s, drill("PASSED", NOW.minus(Duration.ofDays(5)))));
         BackupStatusFile.update(file, s -> BackupStatusFile.recordDrill(s, drill("FAILED", NOW)));
         var status = BackupStatusFile.read(file);
         assertThat(status.path("lastDrill").path("result").asText()).isEqualTo("FAILED");
-        assertThat(status.path("lastPassedDrill").path("at").asText()).isEqualTo(NOW.minus(Duration.ofDays(5)).toString());
+        assertThat(status.path("lastPassedDrill").path("at").asText())
+                .isEqualTo(NOW.minus(Duration.ofDays(5)).toString());
         var h = health(status);
         assertThat(h.lastDrillResult()).isEqualTo("FAILED");
         assertThat(h.drillOverdue()).isFalse(); // the passed drill five days ago still counts

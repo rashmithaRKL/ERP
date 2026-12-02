@@ -149,7 +149,10 @@ public final class ServerTool {
             Files.createDirectories(priv.toAbsolutePath().getParent());
             Files.createDirectories(pub.toAbsolutePath().getParent());
             Files.writeString(priv, sealed, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
-            Files.writeString(pub, BackupKeys.publicPem(pair.getPublic()), StandardCharsets.US_ASCII,
+            Files.writeString(
+                    pub,
+                    BackupKeys.publicPem(pair.getPublic()),
+                    StandardCharsets.US_ASCII,
                     StandardOpenOption.CREATE_NEW);
             ObjectNode r = JSON.createObjectNode();
             r.put("keyId", BackupKeys.keyId(pair.getPublic()));
@@ -233,9 +236,16 @@ public final class ServerTool {
                 createdAt = rs.getTimestamp(2).toInstant();
             }
             String schema = DatabaseTools.schemaVersion(c);
-            if (schema == null) throw new BackupException("The database has no Flyway schema history: is it the ERP database?");
-            source = new BackupFiles.Source(createdAt, label, appVersion(), schema, config.database(),
-                    DatabaseTools.serverVersion(c), DatabaseTools.rowCounts(c));
+            if (schema == null)
+                throw new BackupException("The database has no Flyway schema history: is it the ERP database?");
+            source = new BackupFiles.Source(
+                    createdAt,
+                    label,
+                    appVersion(),
+                    schema,
+                    config.database(),
+                    DatabaseTools.serverVersion(c),
+                    DatabaseTools.rowCounts(c));
             say("Snapshot " + snapshot + " at " + createdAt + ", schema version " + schema + ", "
                     + source.rowCounts().size() + " tables counted");
             var command = List.of(
@@ -300,9 +310,8 @@ public final class ServerTool {
     private ObjectNode verify() throws Exception {
         Path file = Path.of(require("file"));
         BackupManifest manifest = BackupManifest.read(BackupManifest.manifestOf(file));
-        PublicKey expected = options.containsKey("public-key")
-                ? BackupKeys.readPublic(Path.of(options.get("public-key")))
-                : null;
+        PublicKey expected =
+                options.containsKey("public-key") ? BackupKeys.readPublic(Path.of(options.get("public-key"))) : null;
         PrivateKey key = options.containsKey("private-key") ? privateKey() : null;
         BackupManifest.Verification v;
         if (key != null && flags.contains("list-archive")) {
@@ -325,8 +334,12 @@ public final class ServerTool {
                 try (InputStream in = Files.newInputStream(toc)) {
                     entries = PgProcess.countLines(in);
                 }
-                v = new BackupManifest.Verification(v.level(), v.at(), true, v.detail() + "; pg_restore --list read "
-                        + entries + " lines of the archive's table of contents");
+                v = new BackupManifest.Verification(
+                        v.level(),
+                        v.at(),
+                        true,
+                        v.detail() + "; pg_restore --list read " + entries
+                                + " lines of the archive's table of contents");
             } finally {
                 Files.deleteIfExists(toc);
             }
@@ -352,8 +365,9 @@ public final class ServerTool {
         var owner = config.owner();
         try (Connection c = DatabaseTools.connect(config.jdbcUrl(database), owner, "dexlanka-restore")) {
             if (!DatabaseTools.tables(c).isEmpty())
-                throw new BackupException("Database " + database + " is not empty; restores only go into a new, empty"
-                        + " database (Restore-ErpDatabase.ps1 -ReplaceLive swaps databases after a successful restore)");
+                throw new BackupException(
+                        "Database " + database + " is not empty; restores only go into a new, empty"
+                                + " database (Restore-ErpDatabase.ps1 -ReplaceLive swaps databases after a successful restore)");
         }
         // Checksum and header first (fast, no decryption), then decrypt straight into pg_restore: every chunk is
         // authenticated before its bytes reach pg_restore, and any failure kills pg_restore before it can commit.
@@ -382,10 +396,12 @@ public final class ServerTool {
                 PgProcess.waitFor(process, Duration.ofMinutes(1));
                 throw e instanceof BackupException be
                         ? be
-                        : new BackupException("The restore was aborted: " + e.getMessage() + " " + PgProcess.tail(stderr));
+                        : new BackupException(
+                                "The restore was aborted: " + e.getMessage() + " " + PgProcess.tail(stderr));
             }
             int exit = PgProcess.waitFor(process, Duration.ofHours(6));
-            if (exit != 0) throw new BackupException("pg_restore failed (exit " + exit + "): " + PgProcess.tail(stderr));
+            if (exit != 0)
+                throw new BackupException("pg_restore failed (exit " + exit + "): " + PgProcess.tail(stderr));
         } finally {
             Files.deleteIfExists(stderr);
         }
@@ -419,8 +435,10 @@ public final class ServerTool {
                     .toList()) {
                 try {
                     var m = BackupManifest.read(BackupManifest.manifestOf(f));
-                    boolean verified = m.verification() != null && m.verification().ok();
-                    entries.add(new Retention.Entry(f.getFileName().toString(), Instant.parse(m.createdAt()), verified));
+                    boolean verified =
+                            m.verification() != null && m.verification().ok();
+                    entries.add(
+                            new Retention.Entry(f.getFileName().toString(), Instant.parse(m.createdAt()), verified));
                 } catch (BackupException | DateTimeParseException e) {
                     unreadable.add(f.getFileName().toString()); // never deleted automatically
                 }
@@ -463,7 +481,9 @@ public final class ServerTool {
         ObjectNode r = JSON.createObjectNode();
         r.put("database", database);
         r.put("migrationsExecuted", result.migrationsExecuted);
-        r.put("schemaVersion", result.targetSchemaVersion != null ? result.targetSchemaVersion : result.initialSchemaVersion);
+        r.put(
+                "schemaVersion",
+                result.targetSchemaVersion != null ? result.targetSchemaVersion : result.initialSchemaVersion);
         r.put("initialSchemaVersion", result.initialSchemaVersion);
         say("Migrated " + database + ": " + result.migrationsExecuted + " migration(s), schema version "
                 + r.get("schemaVersion").asText());
@@ -478,7 +498,9 @@ public final class ServerTool {
         var validation = flyway.validateWithResult();
         ObjectNode r = JSON.createObjectNode();
         r.put("database", database);
-        r.put("schemaVersion", info.current() == null ? null : info.current().getVersion().getVersion());
+        r.put(
+                "schemaVersion",
+                info.current() == null ? null : info.current().getVersion().getVersion());
         r.put("pending", info.pending().length);
         r.put("applied", info.applied().length);
         r.put("valid", validation.validationSuccessful);
@@ -490,8 +512,9 @@ public final class ServerTool {
             errors.add(validation.getAllErrorMessages());
         if (!validation.validationSuccessful && info.pending().length == 0)
             throw new BackupException("Flyway validation failed for " + database + ": " + errors);
-        say("Flyway validation of " + database + ": " + (validation.validationSuccessful ? "valid" : "pending migrations")
-                + ", schema version " + r.get("schemaVersion").asText());
+        say("Flyway validation of " + database + ": "
+                + (validation.validationSuccessful ? "valid" : "pending migrations") + ", schema version "
+                + r.get("schemaVersion").asText());
         return r;
     }
 
@@ -518,7 +541,10 @@ public final class ServerTool {
                 for (String t : tables)
                     if (!java.util.Objects.equals(expected.get(t), counts.get(t)))
                         mismatches.add(t + ": backup " + expected.get(t) + ", restored " + counts.get(t));
-                r.put("schemaMatches", java.util.Objects.equals(manifest.schemaVersion(), r.get("schemaVersion").asText()));
+                r.put(
+                        "schemaMatches",
+                        java.util.Objects.equals(
+                                manifest.schemaVersion(), r.get("schemaVersion").asText()));
                 r.put("tablesCompared", tables.size());
             }
         }
@@ -532,12 +558,13 @@ public final class ServerTool {
         Path file = options.containsKey("status-file") ? Path.of(options.get("status-file")) : config().statusFile();
         ObjectNode result = switch (action) {
             case "show" -> BackupStatusFile.read(file);
-            case "schedule" -> BackupStatusFile.update(file, s -> {
-                ObjectNode schedule = s.putObject("schedule");
-                schedule.put("dailyAt", require("daily-at"));
-                schedule.put("taskName", options.getOrDefault("task-name", "DexLanka ERP daily backup"));
-                schedule.put("registeredAt", BackupStatusFile.now());
-            });
+            case "schedule" ->
+                BackupStatusFile.update(file, s -> {
+                    ObjectNode schedule = s.putObject("schedule");
+                    schedule.put("dailyAt", require("daily-at"));
+                    schedule.put("taskName", options.getOrDefault("task-name", "DexLanka ERP daily backup"));
+                    schedule.put("registeredAt", BackupStatusFile.now());
+                });
             case "record-drill" -> {
                 Path report = Path.of(require("report"));
                 var drill = (ObjectNode) JSON.readTree(Files.readAllBytes(report));
@@ -632,8 +659,12 @@ public final class ServerTool {
         if (logFile != null) {
             try {
                 Files.createDirectories(logFile.toAbsolutePath().getParent());
-                Files.writeString(logFile, line + System.lineSeparator(), StandardCharsets.UTF_8,
-                        StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+                Files.writeString(
+                        logFile,
+                        line + System.lineSeparator(),
+                        StandardCharsets.UTF_8,
+                        StandardOpenOption.CREATE,
+                        StandardOpenOption.APPEND);
             } catch (IOException ignored) {
                 // logging must never break a backup
             }

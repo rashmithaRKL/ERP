@@ -87,8 +87,12 @@ class ProductionConfigTest {
         Path config = install();
         for (String profile : new String[] {"test", "demo"}) {
             var env = boot(config, profile);
-            assertThat(env.getProperty("spring.datasource.password")).as(profile).isNotEqualTo("runtime-secret-from-file");
-            assertThat(env.getProperty("app.backup.status-file")).as(profile).doesNotContain(root.toString().replace('\\', '/'));
+            assertThat(env.getProperty("spring.datasource.password"))
+                    .as(profile)
+                    .isNotEqualTo("runtime-secret-from-file");
+            assertThat(env.getProperty("app.backup.status-file"))
+                    .as(profile)
+                    .doesNotContain(root.toString().replace('\\', '/'));
         }
     }
 

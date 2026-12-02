@@ -31,13 +31,17 @@ final class DemoBackupStatus {
             ZonedDateTime started = latest.minusDays(i);
             boolean failed = i == 9;
             ObjectNode run = BackupStatusFile.JSON.createObjectNode();
-            run.put("at", started.plusSeconds(failed ? 31 : 42 + i % 5).toInstant().toString());
+            run.put(
+                    "at",
+                    started.plusSeconds(failed ? 31 : 42 + i % 5).toInstant().toString());
             run.put("startedAt", started.toInstant().toString());
             run.put("result", failed ? "FAILED" : "SUCCESS");
             run.put("label", "daily");
             run.put("demo", true);
             if (failed) {
-                run.put("message", "Demo sample: the database service was stopped for maintenance; pg_dump could not connect.");
+                run.put(
+                        "message",
+                        "Demo sample: the database service was stopped for maintenance; pg_dump could not connect.");
             } else {
                 String name = "dexlanka-" + BackupFiles.STAMP.format(started.toInstant()) + "-daily.dlbk";
                 run.put("file", "C:/ProgramData/DexLankaERP/backups/" + name);
@@ -61,7 +65,9 @@ final class DemoBackupStatus {
         drill.put("backupCreatedAt", history.get(12).path("startedAt").asText());
         drill.put("rpoSeconds", Duration.between(latest.minusDays(12), drillAt).toSeconds());
         drill.put("rtoSeconds", 15.2); // the RTO of the recorded drill (OPERATIONS.md)
-        drill.put("message", "Demo sample: restored into a new database, Flyway validated, row counts matched, API healthy.");
+        drill.put(
+                "message",
+                "Demo sample: restored into a new database, Flyway validated, row counts matched, API healthy.");
         drill.put("demo", true);
         status.set("lastDrill", drill.deepCopy());
         status.set("lastPassedDrill", drill);

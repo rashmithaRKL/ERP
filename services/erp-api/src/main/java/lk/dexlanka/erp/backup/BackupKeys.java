@@ -115,7 +115,8 @@ public final class BackupKeys {
                 .replace("-----END PUBLIC KEY-----", "")
                 .replaceAll("\\s", "");
         try {
-            var key = KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(Base64.getDecoder().decode(body)));
+            var key = KeyFactory.getInstance("RSA")
+                    .generatePublic(new X509EncodedKeySpec(Base64.getDecoder().decode(body)));
             if (((RSAPublicKey) key).getModulus().bitLength() < 3072)
                 throw new BackupException("The backup public key is shorter than 3072 bits");
             return key;
@@ -191,7 +192,10 @@ public final class BackupKeys {
         byte[] pkcs8 = null;
         try {
             var cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(kek, "AES"), new GCMParameterSpec(128, unb64(node, "nonce")));
+            cipher.init(
+                    Cipher.DECRYPT_MODE,
+                    new SecretKeySpec(kek, "AES"),
+                    new GCMParameterSpec(128, unb64(node, "nonce")));
             cipher.updateAAD(aad(keyId));
             pkcs8 = cipher.doFinal(unb64(node, "encryptedKey"));
             var key = KeyFactory.getInstance("RSA").generatePrivate(new PKCS8EncodedKeySpec(pkcs8));

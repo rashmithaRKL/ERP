@@ -37,8 +37,14 @@ class RetentionTest {
         // 7 daily (Nov 27 – Dec 3) + newest of each of the 4 most recent ISO weeks (Dec 3, Nov 29, Nov 22, Nov 15).
         assertThat(plan.keep())
                 .containsExactlyInAnyOrder(
-                        "b-2026-12-03-0130", "b-2026-12-02-0130", "b-2026-12-01-0130", "b-2026-11-30-0130",
-                        "b-2026-11-29-0130", "b-2026-11-28-0130", "b-2026-11-27-0130", "b-2026-11-22-0130",
+                        "b-2026-12-03-0130",
+                        "b-2026-12-02-0130",
+                        "b-2026-12-01-0130",
+                        "b-2026-11-30-0130",
+                        "b-2026-11-29-0130",
+                        "b-2026-11-28-0130",
+                        "b-2026-11-27-0130",
+                        "b-2026-11-22-0130",
                         "b-2026-11-15-0130");
         assertThat(plan.delete()).hasSize(60 - 9);
         assertThat(plan.keep()).doesNotContainAnyElementsOf(plan.delete());
@@ -60,7 +66,8 @@ class RetentionTest {
         assertThat(plan.keep()).containsExactly("b-2026-12-03-2350");
         assertThat(plan.delete()).containsExactly("b-2026-12-03-0010");
         // In UTC the same two backups fall on two days, so both fill a daily slot.
-        assertThat(Retention.plan(List.of(at(d, "23:50"), at(d, "00:10")), 2, 0, ZoneId.of("UTC")).keep())
+        assertThat(Retention.plan(List.of(at(d, "23:50"), at(d, "00:10")), 2, 0, ZoneId.of("UTC"))
+                        .keep())
                 .hasSize(2);
     }
 
@@ -75,11 +82,14 @@ class RetentionTest {
     @Test
     void unverifiedBackupsAreNeverDeletedAndNeverFillASlot() {
         LocalDate d = LocalDate.of(2026, 12, 3);
-        var unverified = new Retention.Entry("broken", d.atTime(2, 0).atZone(COLOMBO).toInstant(), false);
+        var unverified =
+                new Retention.Entry("broken", d.atTime(2, 0).atZone(COLOMBO).toInstant(), false);
         var entries = new ArrayList<>(nightly(d, 5));
         entries.add(unverified);
         var plan = Retention.plan(entries, 2, 0, COLOMBO);
-        assertThat(plan.keep()).contains("broken", "b-2026-12-03-0130", "b-2026-12-02-0130").hasSize(3);
+        assertThat(plan.keep())
+                .contains("broken", "b-2026-12-03-0130", "b-2026-12-02-0130")
+                .hasSize(3);
         assertThat(plan.delete()).hasSize(3);
     }
 
