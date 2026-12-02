@@ -358,6 +358,23 @@ advance; and a cheque payment for the EcoPack invoice submitted by Sanduni and a
    Compare the work center’s current status before and after import.
 5. Switch to **demo.planner** and confirm the Telemetry imports tab is hidden.
 
+## Phase 5 integration browser acceptance (V34)
+
+1. As **demo.planner**, open **Analytics**, apply an earlier 30-day range and copy the address. Open it in a
+   new tab: the same range loads. Edit the address to a range over 366 days or ending in the future: the
+   page falls back to the last 14 days without an error.
+2. Open **Demand forecasts**, choose a finished good, a horizon of 8 weeks and an earlier as-of date. Reload:
+   the same item, date and horizon load. Open `/forecasts?item=<id>&asOf=2099-01-01&horizonWeeks=40`: today
+   and 4 weeks are used and the address bar drops the two invalid values.
+3. In **Products**, open a finished good: **Demand forecast** opens its forecast. A raw material has no link.
+   In **Material planning**, open a pegging dialog: an order requirement for a finished good links to its
+   forecast. As **demo.warehouse**, neither link appears and `/forecasts` is restricted.
+4. As **demo.admin**, import a telemetry file for one work center (V33 steps), then open that work center
+   in **Work centers**: **Telemetry observations** lists it, newest first, with **Load more** beyond 10 rows
+   and **Manage telemetry imports** opening the filtered Administration tab.
+5. As **demo.operator**, open the same work center: the observations are listed without the manage link.
+   Check the drawer and the forecast filters at 390 px wide and in the dark theme.
+
 ## Manual browser acceptance
 
 Check each module loads without runtime errors; create an order, switch demo role for independent approval, reserve/issue/start, record partial/final output, finalize QC and dispatch. Test empty searches, validation failures, date filters, CSV download, keyboard dialog dismissal/focus, narrow layouts and theme controls. See the verification record for actions actually executed.

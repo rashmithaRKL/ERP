@@ -117,3 +117,15 @@ The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker de
   the import. The planner received HTTP 403 when reading telemetry.
 - Vite served the Telemetry imports settings route. Browser control was unavailable, so the interactive
   upload, visual review and phone layout remain pending.
+
+## V34 Phase 5 integration, 2 December 2026
+
+- Merged on `phase5`: shareable analytics dates (`e8923c6`), work-center telemetry history (`4722888`, migration
+  V34 adds the `telemetry_observations_machine_recent` index) and shareable forecast filters with forecast links
+  (`e0422b1`). Codex started all three; Claude Code finished them while Codex was at its usage limit.
+- Spotless, typecheck, web formatting, 98 Vitest tests and the production build passed. The complete API suite
+  passed 433 tests with zero failures or skips. `TelemetryObservationsTest` covers the work-center filter,
+  cursor scoping, tied receive times, every role's read access, cross-tenant 404s, malformed ids and the
+  V34 migration record.
+- The running Phase 5 demo (8080/5173, `.local/postgres-phase5`) was not restarted, so it is still at V33. The
+  next restart applies V34. Browser control was unavailable, so the V34 acceptance walkthrough is pending.

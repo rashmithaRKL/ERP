@@ -72,6 +72,7 @@ database with tests; limits are listed in [the feature register](docs/FEATURES.m
 - **Demand forecasts** (V31) compares two shipment baselines on completed weeks and shows the source, coverage and backtest results per item.
 - **Interface language** (V32) offers English and Sinhala for navigation groups, common shell controls and the language selector. The browser remembers the selection.
 - **Telemetry imports** (V33) lets administrators preview local JSON files and record work-center observations with duplicate checks and an audit trail.
+- **Phase 5 integration** (V34): analytics date ranges and forecast filters are kept in shareable links; finished goods link to their demand forecast from Products and from Material planning pegging; every work-center drawer lists that work center's imported telemetry observations.
 
 ## Try the complete workflow
 
