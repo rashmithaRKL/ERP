@@ -44,7 +44,7 @@ final class DemoBackupStatus {
                 run.put("manifest", "C:/ProgramData/DexLankaERP/backups/" + name + BackupManifest.SUFFIX);
                 run.put("sizeBytes", 3_870_000L - i * 21_000L);
                 run.put("durationSeconds", 42 + i % 5);
-                run.put("schemaVersion", "34");
+                run.put("schemaVersion", "36");
                 run.put("appVersion", "0.1.0");
                 run.put("keyId", KEY_ID);
                 run.put("verification", BackupFiles.CHECKSUM_AND_HEADER);
@@ -60,7 +60,7 @@ final class DemoBackupStatus {
         drill.put("backupFile", history.get(12).path("file").asText());
         drill.put("backupCreatedAt", history.get(12).path("startedAt").asText());
         drill.put("rpoSeconds", Duration.between(latest.minusDays(12), drillAt).toSeconds());
-        drill.put("rtoSeconds", 52);
+        drill.put("rtoSeconds", 15.2); // the RTO of the recorded drill (OPERATIONS.md)
         drill.put("message", "Demo sample: restored into a new database, Flyway validated, row counts matched, API healthy.");
         drill.put("demo", true);
         status.set("lastDrill", drill.deepCopy());

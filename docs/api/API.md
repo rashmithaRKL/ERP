@@ -320,6 +320,21 @@ reached again is listed once more as `repeated` and not expanded). At most 2,000
 | GET | `/admin/periods` | `{items, today, latestClosed, postingBlocked}`; items: `end_date, start_date, closed, closed_by, closed_at, reopened_by, reopened_at, reopen_reason, journal_entries, journal_total` |
 | POST | `/admin/periods/close` | `{endDate}`: closes the period ending then; periods close in date order, never after today, a reopened earlier period first; audited `PERIOD_CLOSED` |
 | POST | `/admin/periods/reopen` | `{reason}` (10–400 characters): reopens the most recently closed period; audited `PERIOD_REOPENED` |
+| GET | `/admin/backups` | V35, ADMIN only (403 for every other role): the backup status the Windows scripts record (see *Backup status* below) |
+
+#### Backup status (`GET /admin/backups`, V35)
+
+Read-only; backups, restores and drills run on the server (`deploy/windows`), never through the API. Response:
+`{demo, configured, statusFile, readError, checkedAt, health, schedule, lastBackup, lastSuccess, lastDrill, lastPassedDrill, retention, updatedAt, history}`.
+
+- `configured` is false when the status file (`app.backup.status-file`) does not exist; `readError` explains a file that cannot be read (larger than 1 MiB, not JSON, another format). Both count as "no successful backup".
+- `health` is the `backups` state key (below). `schedule` = `{dailyAt, taskName, registeredAt}` (written by `Register-ErpBackupTask.ps1`).
+- A run (`lastBackup`, `lastSuccess`, `history[]`, newest first, at most 60): `{at, startedAt, result: SUCCESS|FAILED, label: daily|manual|pre-upgrade|pre-restore, file, manifest, sizeBytes, durationSeconds, schemaVersion, appVersion, keyId, verification: CHECKSUM_AND_HEADER|DECRYPTED|DECRYPTED_ARCHIVE_LISTED, message}` (failed runs carry `message`, at most 500 characters).
+- A drill (`lastDrill`, `lastPassedDrill`): `{at, result: PASSED|FAILED, backupFile, backupCreatedAt, rpoSeconds, rtoSeconds, report, message, database}`.
+- `retention` = `{keepDaily, keepWeekly, at, kept, deleted}`.
+- In the demo profile (`app.demo=true`) the body is a sample marked `"demo": true` (14 nightly runs, one failed; a passed drill 12 days ago).
+
+`/api/state` key **`backups`** (order 2800, ADMIN only; other roles never receive it): `{configured, demo, last_success_at, last_attempt_at, last_result, last_message, last_drill_at, last_drill_result, last_passed_drill_at, next_backup_at, backup_overdue, drill_overdue, last_failed, max_age_hours, drill_max_age_days}`. `backup_overdue`: no successful backup within `app.backup.max-age-hours` (48); `drill_overdue`: no passed drill within `app.backup.drill-max-age-days` (90); `last_failed`: the latest attempt failed. The attention center turns them into *No successful backup in the last 48 hours* (red), *The last backup attempt failed* (amber) and *Restore drill older than 90 days* / *No restore drill recorded* (amber).
 
 Import columns (header names are matched case-insensitively; spaces and hyphens read as underscores; comma or semicolon separated; at most 2,000 data rows and 2,000,000 characters):
 

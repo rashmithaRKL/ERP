@@ -396,6 +396,15 @@ The demo runs licensing unenforced (*Demonstration*) and trusts development-sign
 6. Install a renewed file (`sign --site demo-plant --days 365`): the banner disappears and writes work again; the licence history lists every file. With `--users 2`, **Add team member** is disabled with the limit explanation and reactivating a user is refused with *Your licence allows 2 active users…*.
 7. Restart the demo normally (without the variables) afterwards. Check the Licence tab and banner at desktop width and 390 px, in dark mode and with the keyboard (the drop box is a button).
 
+## Backups browser acceptance (V35)
+
+The demo shows a clearly labelled sample status (nothing is backed up in the demo). The scripts themselves are accepted on a Windows server (see *Windows server* in `docs/deployment/OPERATIONS.md`, including the recorded drill).
+
+1. As **demo.admin**, open **Administration → Backups** (`/settings?tab=backups`): the note *Demo status: sample values*, four cards (*Last successful backup* "N h ago" with its time and size, *Next backup* tomorrow 01:30 "Daily at 01:30 (server time)", *Last restore drill* "Passed" with RPO and RTO, *Retention* "14 daily · 8 weekly"), **Recent backups** with 14 daily runs (one *Failed* with its message in red), **Last restore drill** (result, RPO, RTO, backup, outcome) and **How to restore** (drill and `-ReplaceLive` commands, no restore button). No attention item about backups in the bell (the sample is healthy).
+2. As **demo.planner** or **demo.finance**: Administration shows no Backups tab and `GET /api/admin/backups` answers 403; `/api/state` has no `backups` key.
+3. Check the section at desktop width and 390 px (cards stack, tables scroll or stack, commands wrap), in dark mode and with the keyboard (tabs, table paging).
+4. On a Windows server (or the drill environment): after the backup task has run, the cards show the real backup; stop the task for two days (or edit `status\backup-status.json` in a test installation) and the bell shows the red *No successful backup in the last 48 hours* item linking to Administration → Backups; a drill older than 90 days shows the amber *Restore drill older than 90 days* item.
+
 ## Manual browser acceptance
 
 Check each module loads without runtime errors; create an order, switch demo role for independent approval, reserve/issue/start, record partial/final output, finalize QC and dispatch. Test empty searches, validation failures, date filters, CSV download, keyboard dialog dismissal/focus, narrow layouts and theme controls. See the verification record for actions actually executed.

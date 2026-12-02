@@ -693,3 +693,21 @@ erDiagram
 | `users` (trigger only) | `users_licence_limit` refuses inserting an active user or reactivating one beyond `licence_status.user_limit` (serialized on the tenant row); deactivation is never limited. |
 
 The licensed **site** is a factory id today; V37 (company/site groundwork) maps it to the new `site_id`. `/api/state` key `licence` at 2900; no demo seed.
+
+## Local server and backups (V35, no migration)
+
+V35 adds no table. Backup runs, retention and restore drills are recorded in a status file outside the database
+(`%ProgramData%\DexLankaERP\status\backup-status.json`, written by the Windows scripts, read by `GET /api/admin/backups`), so
+the record survives restoring an older backup and is available while the API is stopped.
+
+Database roles (created by `deploy/windows/sql/roles.sql`, privileges in `sql/grants.sql`, re-applied after every
+migration and restore):
+
+| Role | Purpose | Privileges |
+|---|---|---|
+| `dexlanka_owner` | Owns the schema and every object; migrations (`ServerTool migrate`), restores (`pg_restore --no-owner` as this role) and upgrades | Owner; no superuser, CREATEDB, CREATEROLE or replication |
+| `dexlanka_app` | The API at runtime | `CONNECT`, `TEMPORARY`; `SELECT, INSERT, UPDATE, DELETE` on all tables (default privileges cover new tables), sequences, `EXECUTE` on functions; only `SELECT` on `flyway_schema_history`; no DDL, no `TRUNCATE` |
+| `dexlanka_backup` | `pg_dump` | `CONNECT`, member of `pg_read_all_data`; no write access |
+
+Passwords are SCRAM-SHA-256 verifiers computed by the scripts; every connection, local or LAN, uses `scram-sha-256`
+(`pg_hba.conf` has no `trust` line).

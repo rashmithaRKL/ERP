@@ -5485,6 +5485,22 @@
         }
       }
     },
+    "/admin/backups": {
+      "get": {
+        "summary": "Backup status recorded by the Windows server scripts (V35, ADMIN only; read-only, no restore endpoint)",
+        "responses": {
+          "200": {
+            "description": "`{demo, configured, statusFile, readError, checkedAt, health, schedule, lastBackup, lastSuccess, lastDrill, lastPassedDrill, retention, updatedAt, history}`; `health` equals the `backups` state key (`backup_overdue`, `drill_overdue`, `last_failed`, ...). The demo profile returns a sample marked `demo: true`."
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "ADMIN only"
+          }
+        }
+      }
+    },
     "/admin/periods": {
       "get": {
         "summary": "Accounting periods with posting status (ADMIN/FINANCE)",
