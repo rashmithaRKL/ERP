@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   ChevronLeft,
@@ -20,6 +21,7 @@ import type { Row } from '../../lib/api';
 import { date, fmt, humanizeText, labelState, money, num, text } from '../../lib/format';
 import { Tabs } from '../../motion/motion';
 import { auditLabel } from '../audit/auditLabel';
+import { canOpenForecasts, forecastItemLink } from '../forecasting/url';
 import { addBarcode, editConversion, editItem } from './forms';
 import { ItemTypeBadge } from './ItemTypeBadge';
 import { useItemDetail, useItemMovements } from './itemMaster';
@@ -103,6 +105,11 @@ function ItemBody({
                 <span className="chip">
                   <strong>{data.variants.code}</strong> {text(item.variant_label)}
                 </span>
+              )}
+              {item.type === 'FINISHED_GOOD' && canOpenForecasts(can) && (
+                <Link className="text-button" to={forecastItemLink(text(item.id))}>
+                  Demand forecast <ArrowRight size={13} aria-hidden="true" />
+                </Link>
               )}
             </div>
           </div>
