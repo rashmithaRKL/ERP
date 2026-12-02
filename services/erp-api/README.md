@@ -136,12 +136,6 @@ Each feature owns one Flyway version and one `/api/state` order range, so parall
 | `V15` | Phase 2 OEE and utilization (builds on V10–V12) | 2500–2599 |
 | `V16` | Phase 2 integration | 2600–2699 |
 | `V17` | Phase 3 security: TOTP MFA (required for administrators) with recovery codes, credential lifecycle — **delivered** (`V17__mfa_credentials.sql`; no `/api/state` keys, range unused) | 2700–2799 |
-| `V18` | Phase 3 local server: hardened PostgreSQL on Windows, encrypted backup/restore, upgrade and restore drills, backup status | 2800–2899 |
-| `V19` | Phase 3 licensing: signed per-site licence files, user limits, 14-day grace, read-only-but-exportable expiry, optional online validation | 2900–2999 |
-| `V20` | Phase 3 company/site groundwork (tenant = company boundary, sites) and site/warehouse access scopes | 3000–3099 |
-| `V21` | Phase 3 LAN resilience: durable browser write queue for brief server/LAN outages, replay with idempotency keys | 3100–3199 |
-| `V22` | Phase 3 Windows installer: services, firewall, setup wizard, upgrade/rollback (unsigned; signing pluggable) | 3200–3299 |
-| `V23` | Phase 3 integration | 3300–3399 |
 | `V24` | Phase 4 general ledger: chart of accounts (types, hierarchy, system accounts for every existing posting code), posting dates, manual journals with independent approval and reversal, trial balance and account ledger, FINANCE role — **delivered** (`V24__general_ledger.sql`; state key `accounting` at 3400) | 3400–3499 |
 | `V25` | Phase 4 taxes: tax codes with effective-dated rates, country tax templates (Sri Lanka first), partner tax registration/exemption, line tax calculation and rounding, tax register — **delivered** (`V25__taxes.sql`; no `/api/state` keys, range unused) | 3500–3599 |
 | `V26` | Phase 4 receivables: customer invoices from deliveries, credit notes, cash receipts with allocation, customer statements and ageing (builds on V24–V25) — **delivered** (`V26__receivables.sql`; state key `receivables` at 3600) | 3600–3699 |
@@ -153,6 +147,14 @@ Each feature owns one Flyway version and one `/api/state` order range, so parall
 | `V32` | Phase 5 internationalization foundation (frontend; no schema change) | 4200–4299 |
 | `V33` | Phase 5 local telemetry adapter (JSON review and append-only observation history) | 4300–4399 |
 | `V34` | Phase 5 integration and work-center telemetry history index | 4400–4499 |
+| `V35` | Phase 3 local server: hardened PostgreSQL on Windows, encrypted backup/restore, upgrade and restore drills, backup status (renumbered from V18) | 2800–2899 |
+| `V36` | Phase 3 licensing: signed per-site licence files, user limits, 14-day grace, read-only-but-exportable expiry, optional online validation (renumbered from V19) | 2900–2999 |
+| `V37` | Phase 3 company/site groundwork (tenant = company boundary, sites) and site/warehouse access scopes (renumbered from V20) | 3000–3099 |
+| `V38` | Phase 3 LAN resilience: durable browser write queue for brief server/LAN outages, replay with idempotency keys (renumbered from V21) | 3100–3199 |
+| `V39` | Phase 3 Windows installer: services, firewall, setup wizard, upgrade/rollback (unsigned; signing pluggable) (renumbered from V22) | 3200–3299 |
+| `V40` | Phase 3 integration (renumbered from V23) | 3300–3399 |
+
+The unbuilt Phase 3 slots were renumbered from V18–V23 to V35–V40 on 2 December 2026, after Phase 4 (V24–V29) and Phase 5 (V30–V34) reached `main`: Flyway runs with `outOfOrder=false`, so a database that has already applied V24+ would refuse a lower version. Their `/api/state` ranges (2800–3399) are unchanged; their demo seeds use `DemoSeed.ORDER + 350` to `+ 400`.
 
 Branches are merged to `main` in ascending migration order (Flyway runs with `outOfOrder=false`), two features at a
 time. Phase 4 (V24–V29) is built on the `phase4` branch in parallel with Phase 3 and merges into `main` only after V23. A feature that needs a second migration uses a sub-version of its own number (e.g. `V3_1__…`) so it still sorts
