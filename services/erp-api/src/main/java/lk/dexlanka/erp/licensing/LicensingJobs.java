@@ -1,5 +1,6 @@
 package lk.dexlanka.erp.licensing;
 
+import lk.dexlanka.erp.demo.DemoSeed;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
@@ -18,7 +19,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 @Configuration
 @EnableScheduling
 @EnableConfigurationProperties(LicensingSettings.class)
-@Order(190) // after the demo/bootstrap seeds (DemoSeed.ORDER = 0, feature seeds up to 150)
+// The V36 slot of the runner order (DemoSeed.ORDER + 10 x version): after the bootstrap seed and the Phase 1-5 seeds.
+@Order(DemoSeed.ORDER + 360)
 class LicensingJobs implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(LicensingJobs.class);
 
