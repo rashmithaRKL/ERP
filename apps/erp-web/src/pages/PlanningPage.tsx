@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowUpRight,
@@ -233,6 +234,11 @@ export default function PlanningPage() {
             production, whose materials join the next level&apos;s demand and are netted against stock and
             incoming purchases. Infinite capacity, lot-for-lot.
           </p>
+          {can('PLANNER') && (
+            <Link className="text-button" to="/forecasts">
+              Demand forecasts
+            </Link>
+          )}
         </div>
       </div>
       {plan.isPending ? (

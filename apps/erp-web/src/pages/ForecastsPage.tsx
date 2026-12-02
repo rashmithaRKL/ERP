@@ -1,15 +1,14 @@
 import { useState } from 'react';
+import { useUrlParams } from '../app/urlState';
 import { useWorkspace } from '../app/workspace';
 import { Empty, Panel } from '../components';
 import { ForecastEvidence } from '../features/forecasting/ForecastEvidence';
-import type { ForecastItem } from '../features/forecasting/api';
 import { useDemandForecast, useForecastItems } from '../features/forecasting/api';
+import { FORECAST_HORIZONS, readForecastFilters } from '../features/forecasting/url';
 import { LoadMore, QueryState } from '../features/inventory/shared';
 import { useDebounced } from '../features/quality/shared';
 import { today } from '../lib/format';
 import '../features/forecasting/forecasting.css';
-
-const HORIZONS = Array.from({ length: 12 }, (_, i) => i + 1);
 
 export default function ForecastsPage() {
   const { can, user } = useWorkspace();
@@ -28,16 +27,15 @@ export default function ForecastsPage() {
 
 function ForecastsView({ userId }: { userId: string }) {
   const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState<ForecastItem>();
-  const [asOf, setAsOf] = useState(today);
-  const [horizon, setHorizon] = useState(4);
+  const [params, update] = useUrlParams();
+  const maxDate = today();
+  const { itemId, asOf, horizonWeeks } = readForecastFilters(params, maxDate);
   const catalog = useForecastItems(userId, useDebounced(search.trim()));
   const products = catalog.data?.pages.flatMap((page) => page.items) ?? [];
+  const result = useDemandForecast(userId, itemId, asOf, horizonWeeks, !!itemId && !!asOf);
+  const selected = products.find((item) => item.id === itemId) ?? result.data?.item;
   const options =
     selected && !products.some((item) => item.id === selected.id) ? [selected, ...products] : products;
-  const maxDate = today();
-  const validDate = !!asOf && asOf <= maxDate;
-  const result = useDemandForecast(userId, selected?.id ?? '', asOf, horizon, !!selected && validDate);
 
   return (
     <div className="forecast-page">
@@ -55,11 +53,22 @@ function ForecastsView({ userId }: { userId: string }) {
           <label>
             Finished item
             <select
-              value={selected?.id ?? ''}
-              onChange={(event) => setSelected(options.find((item) => item.id === event.target.value))}
-              disabled={catalog.isPending && !selected}
+              value={itemId}
+              onChange={(event) =>
+                update({
+                  item: event.target.value,
+                  asOf: asOf || params.get('asOf'),
+                  horizonWeeks: String(horizonWeeks),
+                })
+              }
+              disabled={catalog.isPending && !itemId}
             >
               <option value="">{catalog.isPending ? 'Loading items…' : 'Choose an item'}</option>
+              {itemId && !selected && (
+                <option value={itemId}>
+                  {asOf && result.isPending ? 'Loading selected item…' : 'Selected item'}
+                </option>
+              )}
               {options.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.sku} · {item.name}
@@ -69,12 +78,17 @@ function ForecastsView({ userId }: { userId: string }) {
           </label>
           <label>
             As-of date
-            <input type="date" value={asOf} max={maxDate} onChange={(event) => setAsOf(event.target.value)} />
+            <input
+              type="date"
+              value={asOf}
+              max={maxDate}
+              onChange={(event) => update({ asOf: event.target.value || maxDate })}
+            />
           </label>
           <label>
             Horizon
-            <select value={horizon} onChange={(event) => setHorizon(Number(event.target.value))}>
-              {HORIZONS.map((weeks) => (
+            <select value={horizonWeeks} onChange={(event) => update({ horizonWeeks: event.target.value })}>
+              {FORECAST_HORIZONS.map((weeks) => (
                 <option key={weeks} value={weeks}>
                   {weeks} {weeks === 1 ? 'week' : 'weeks'}
                 </option>
@@ -97,13 +111,13 @@ function ForecastsView({ userId }: { userId: string }) {
           </p>
         )}
       </Panel>
-      {!selected ? (
+      {!asOf ? (
+        <Panel>
+          <Empty title="Choose a valid as-of date" body="Use today's date or an earlier date." />
+        </Panel>
+      ) : !itemId ? (
         <Panel>
           <Empty title="Choose a finished item" body="Review its posted shipments and forecast evidence." />
-        </Panel>
-      ) : !validDate ? (
-        <Panel>
-          <Empty title="Choose an as-of date" body="Use today's date or an earlier date." />
         </Panel>
       ) : (
         <QueryState pending={result.isPending} error={result.error} retry={() => void result.refetch()}>

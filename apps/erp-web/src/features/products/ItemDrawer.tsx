@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   ChevronLeft,
@@ -17,9 +18,10 @@ import { Badge, Empty, Overlay, Table } from '../../components';
 import { UnitQuantityInput } from '../../components/UnitQuantityInput';
 import type { UnitQuantity } from '../../components/UnitQuantityInput';
 import type { Row } from '../../lib/api';
-import { date, fmt, humanizeText, labelState, money, num, text } from '../../lib/format';
+import { date, fmt, humanizeText, labelState, money, num, text, today } from '../../lib/format';
 import { Tabs } from '../../motion/motion';
 import { auditLabel } from '../audit/auditLabel';
+import { forecastItemLink } from '../forecasting/url';
 import { addBarcode, editConversion, editItem } from './forms';
 import { ItemTypeBadge } from './ItemTypeBadge';
 import { useItemDetail, useItemMovements } from './itemMaster';
@@ -105,6 +107,11 @@ function ItemBody({
                 </span>
               )}
             </div>
+            {editable && item.type === 'FINISHED_GOOD' && (
+              <Link className="text-button" to={forecastItemLink(item.id, today())}>
+                Demand forecast <ArrowRight size={13} />
+              </Link>
+            )}
           </div>
           <Badge value={item.active ? 'ACTIVE' : 'INACTIVE'} />
         </div>
