@@ -3,6 +3,8 @@ package lk.dexlanka.erp.backup;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.BufferedReader;
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -60,10 +62,14 @@ public final class ServerTool {
     }
 
     public static void main(String[] args) {
-        PrintStream out = System.out;
-        System.setOut(System.err); // libraries that print must never corrupt the JSON result
+        // UTF-8 on both streams (the scripts read them as UTF-8, whatever the console code page is).
+        PrintStream out = new PrintStream(new FileOutputStream(FileDescriptor.out), true, StandardCharsets.UTF_8);
+        PrintStream err = new PrintStream(new FileOutputStream(FileDescriptor.err), true, StandardCharsets.UTF_8);
+        System.setOut(err); // libraries that print must never corrupt the JSON result
+        System.setErr(err);
         quietLibraryLogging();
-        int code = run(args, out, System.err);
+        int code = run(args, out, err);
+        out.flush();
         System.exit(code);
     }
 

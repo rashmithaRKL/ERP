@@ -167,7 +167,11 @@ function Invoke-ErpNative {
     $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
     $psi.StandardErrorEncoding = [System.Text.Encoding]::UTF8
     if ($WorkingDirectory) { $psi.WorkingDirectory = $WorkingDirectory }
-    foreach ($key in $Environment.Keys) { $psi.EnvironmentVariables[$key] = [string]$Environment[$key] }
+    foreach ($key in $Environment.Keys) {
+        # An empty value removes the variable from the child's environment (for example JAVA_TOOL_OPTIONS).
+        if ([string]::IsNullOrEmpty([string]$Environment[$key])) { $psi.EnvironmentVariables.Remove($key) }
+        else { $psi.EnvironmentVariables[$key] = [string]$Environment[$key] }
+    }
     $process = New-Object System.Diagnostics.Process
     $process.StartInfo = $psi
     if (-not $Quiet) { Write-ErpLog ("run {0} {1}" -f (Split-Path -Leaf $FilePath), (($ArgumentList | Where-Object { $_ -notmatch '(?i)password' }) -join ' ')) }
@@ -266,8 +270,10 @@ function Resolve-ErpAccountSid {
 
 function Set-ErpAcl {
     <#
-    Replaces the ACL of a folder or file: inheritance off, SYSTEM and Administrators full control, plus the given
-    accounts (Full / Modify / Read), all inherited by sub-folders and files. Uses icacls with SIDs (language-neutral).
+    Replaces the access list (DACL) of a folder or file: no inheritance from the parent, SYSTEM and Administrators full
+    control, plus the given accounts (Full / Modify / Read), inherited by sub-folders and files. Every other entry is
+    removed. Works with SIDs (language-neutral; a service's virtual account before the service exists); only the
+    DACL is written, so the owner and audit settings stay as they are.
     #>
     param(
         [Parameter(Mandatory)][string]$Path,
@@ -275,26 +281,28 @@ function Set-ErpAcl {
         [string[]]$Modify = @(),
         [string[]]$Read = @()
     )
-    $isDir = Test-Path -LiteralPath $Path -PathType Container
-    $inherit = ''
-    if ($isDir) { $inherit = '(OI)(CI)' }
-    $grants = New-Object System.Collections.Generic.List[string]
-    foreach ($sid in @($script:SystemSid, $script:AdministratorsSid)) { $grants.Add("*${sid}:${inherit}F") }
-    foreach ($a in $Full) { if ($a) { $grants.Add(('*{0}:{1}F' -f (Resolve-ErpAccountSid $a), $inherit)) } }
-    foreach ($a in $Modify) { if ($a) { $grants.Add(('*{0}:{1}M' -f (Resolve-ErpAccountSid $a), $inherit)) } }
-    foreach ($a in $Read) { if ($a) { $grants.Add(('*{0}:{1}RX' -f (Resolve-ErpAccountSid $a), $inherit)) } }
-    $argv = @($Path, '/inheritance:r')
-    foreach ($g in $grants) { $argv += @('/grant:r', $g) }
-    Invoke-ErpNative -FilePath "$env:SystemRoot\System32\icacls.exe" -ArgumentList $argv -Quiet | Out-Null
-    # Remove any explicit entry for other principals that inheritance:r left in place (for example the creator).
-    $keep = @($script:SystemSid, $script:AdministratorsSid) + @(($Full + $Modify + $Read) | Where-Object { $_ } | ForEach-Object { Resolve-ErpAccountSid $_ })
-    $acl = Get-Acl -LiteralPath $Path
-    $changed = $false
-    foreach ($rule in @($acl.Access)) {
-        $sid = $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value
-        if (-not $rule.IsInherited -and $keep -notcontains $sid) { [void]$acl.RemoveAccessRuleAll($rule); $changed = $true }
+    $item = Get-Item -LiteralPath $Path -Force
+    if ($item.PSIsContainer) {
+        $acl = New-Object System.Security.AccessControl.DirectorySecurity
+        $inherit = [System.Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
+    } else {
+        $acl = New-Object System.Security.AccessControl.FileSecurity
+        $inherit = [System.Security.AccessControl.InheritanceFlags]::None
     }
-    if ($changed) { Set-Acl -LiteralPath $Path -AclObject $acl }
+    $acl.SetAccessRuleProtection($true, $false)
+    $grants = New-Object System.Collections.Generic.List[object]
+    foreach ($sid in @($script:SystemSid, $script:AdministratorsSid)) { $grants.Add(@($sid, 'FullControl')) }
+    foreach ($a in $Full) { if ($a) { $grants.Add(@((Resolve-ErpAccountSid $a), 'FullControl')) } }
+    foreach ($a in $Modify) { if ($a) { $grants.Add(@((Resolve-ErpAccountSid $a), 'Modify')) } }
+    foreach ($a in $Read) { if ($a) { $grants.Add(@((Resolve-ErpAccountSid $a), 'ReadAndExecute')) } }
+    foreach ($g in $grants) {
+        $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
+            (New-Object System.Security.Principal.SecurityIdentifier($g[0])),
+            [System.Security.AccessControl.FileSystemRights]$g[1], $inherit,
+            [System.Security.AccessControl.PropagationFlags]::None, [System.Security.AccessControl.AccessControlType]::Allow)
+        $acl.AddAccessRule($rule)
+    }
+    $item.SetAccessControl($acl)
 }
 
 function Test-ErpElevated {
@@ -361,7 +369,7 @@ function Invoke-ErpPsql {
     $childEnv = @{ PGPASSWORD = $login.Password; PGAPPNAME = 'dexlanka-scripts'; PGCONNECT_TIMEOUT = '15'; PGCLIENTENCODING = 'UTF8' }
     foreach ($key in $Environment.Keys) { $childEnv[$key] = $Environment[$key] }
     $out = Invoke-ErpNative -FilePath (Get-ErpPgProgram $Config 'psql') -ArgumentList $argv -StandardInput $stdin -Quiet -Environment $childEnv
-    return @($out.StdOut -split "`r?`n" | Where-Object { $_ -ne '' })
+    return , @($out.StdOut -split "`r?`n" | Where-Object { $_ -ne '' })
 }
 
 function Get-ErpRoleNames {
