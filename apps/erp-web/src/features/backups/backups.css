@@ -1,0 +1,33 @@
+/* Administration → Backups (V35). Scoped to bkp- names; colours come from the shared tokens (light and dark). */
+.bkp-note { margin-bottom: 14px; }
+.bkp-note code, .bkp-steps code.inline {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 11px; background: var(--soft);
+  border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; color: var(--heading); overflow-wrap: anywhere;
+}
+.bkp-stats { margin-top: 2px; }
+.bkp-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; margin-top: 20px; align-items: start; }
+.bkp-facts { margin: 0; padding: 4px 20px 20px; display: flex; flex-direction: column; gap: 12px; }
+.bkp-facts > div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; font-size: 12px; }
+.bkp-facts dt { color: var(--muted); }
+.bkp-facts dd { margin: 0; color: var(--text); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; line-height: 1.5; }
+.bkp-facts dd > span { color: var(--muted); font-size: 11px; }
+.bkp-path { overflow-wrap: anywhere; font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 11px; }
+.bkp-problem { color: var(--tone-red); }
+.bkp-steps { margin: 0; padding: 4px 20px 6px 38px; display: flex; flex-direction: column; gap: 12px; font-size: 12px; line-height: 1.6; color: var(--secondary); }
+.bkp-steps strong { color: var(--heading); font-weight: 600; }
+.bkp-steps code:not(.inline) {
+  display: block; margin-top: 6px; font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 11px;
+  background: var(--soft); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; color: var(--heading);
+  white-space: pre-wrap; overflow-wrap: anywhere; user-select: all;
+}
+.bkp-inline-note { margin: 10px 20px 20px; }
+
+@media (max-width: 1100px) {
+  .bkp-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 650px) {
+  .bkp-facts { padding: 4px 15px 15px; }
+  .bkp-facts > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .bkp-steps { padding: 4px 15px 6px 32px; }
+  .bkp-inline-note { margin: 10px 15px 15px; }
+}

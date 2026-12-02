@@ -49,6 +49,8 @@ export type State = {
   receivables?: ReceivablesSummary;
   /** V27 payables attention counts (ADMIN and FINANCE only); the Payables page reads `GET /payables/**`. */
   payables?: PayablesSummary;
+  /** V35 backup and restore-drill attention flags (ADMIN only); Administration → Backups reads `GET /admin/backups`. */
+  backups?: BackupSummary;
   /** V36: the evaluated licence (header banner, read-only buttons, attention center); details: `GET /licence` (ADMIN). */
   licence?: LicenceSummary;
 };
@@ -70,6 +72,28 @@ export type LicenceSummary = {
   revoked: boolean;
   message: string;
   clockWarning?: boolean;
+};
+/**
+ * `backups` state key (V35, ADMIN only): the server evaluates the rules (no successful backup within `max_age_hours`,
+ * no passed restore drill within `drill_max_age_days`, the latest attempt failed) from the status record the Windows
+ * backup scripts write; in the demo workspace it is a labelled sample (`demo`).
+ */
+export type BackupSummary = {
+  configured: boolean;
+  demo: boolean;
+  last_success_at: string | null;
+  last_attempt_at: string | null;
+  last_result: string | null;
+  last_message: string | null;
+  last_drill_at: string | null;
+  last_drill_result: string | null;
+  last_passed_drill_at: string | null;
+  next_backup_at: string | null;
+  backup_overdue: boolean;
+  drill_overdue: boolean;
+  last_failed: boolean;
+  max_age_hours: number;
+  drill_max_age_days: number;
 };
 /** `receivables` state key (V26): overdue and open invoices with their open amounts, drafts, deliveries ready to
  * invoice (and their customers), receipts with an unapplied advance and up to five overdue invoices (oldest due first). */
