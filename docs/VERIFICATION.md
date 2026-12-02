@@ -127,5 +127,7 @@ The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker de
   passed 433 tests with zero failures or skips. `TelemetryObservationsTest` covers the work-center filter,
   cursor scoping, tied receive times, every role's read access, cross-tenant 404s, malformed ids and the
   V34 migration record.
-- The running Phase 5 demo (8080/5173, `.local/postgres-phase5`) was not restarted, so it is still at V33. The
-  next restart applies V34. Browser control was unavailable, so the V34 acceptance walkthrough is pending.
+- The Phase 5 demo on 8080/5173 upgraded its dedicated database from V33 to V34 and started without warnings.
+  Local smoke checks verified the planner's analytics date window and linked item forecast, admin work-center
+  filtering and cursor isolation, and operator access to one work center's history with HTTP 403 for unfiltered
+  history. All three shared web routes served the app shell. Interactive browser acceptance remains pending.

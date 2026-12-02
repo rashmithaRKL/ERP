@@ -152,7 +152,7 @@ Each feature owns one Flyway version and one `/api/state` order range, so parall
 | `V31` | Phase 5 demand forecasting and validation (read-only, no migration) | 4100–4199 |
 | `V32` | Phase 5 internationalization foundation (frontend; no schema change) | 4200–4299 |
 | `V33` | Phase 5 local telemetry adapter (JSON review and append-only observation history) | 4300–4399 |
-| `V34` | Phase 5 integration (reserved) | 4400–4499 |
+| `V34` | Phase 5 integration and work-center telemetry history index | 4400–4499 |
 
 Branches are merged to `main` in ascending migration order (Flyway runs with `outOfOrder=false`), two features at a
 time. Phase 4 (V24–V29) is built on the `phase4` branch in parallel with Phase 3 and merges into `main` only after V23. A feature that needs a second migration uses a sub-version of its own number (e.g. `V3_1__…`) so it still sorts
