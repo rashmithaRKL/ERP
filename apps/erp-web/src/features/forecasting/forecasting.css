@@ -104,6 +104,10 @@
 }
 
 @media (max-width: 460px) {
+  .forecast-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .forecast-coverage {
     grid-template-columns: 1fr;
   }

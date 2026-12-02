@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  ArrowRight,
   ArrowUpRight,
   CalendarClock,
   Factory,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useStateData, useWorkspace } from '../app/workspace';
 import { Empty, Overlay, Panel, Stat, Table } from '../components';
+import { canOpenForecasts, forecastItemLink } from '../features/forecasting/url';
 import { createPlannedOrder } from '../features/manufacturing/forms';
 import { useMrpPlan } from '../features/planning/api';
 import type { MrpRow, Pegging, PlannedProduction, PurchaseRecommendation } from '../features/planning/api';
@@ -72,7 +74,12 @@ function When({
 }
 
 function PeggingDialog({ row, onClose }: { row: MrpRow; onClose: () => void }) {
-  const { openOrder } = useWorkspace();
+  const { can, openOrder } = useWorkspace();
+  const data = useStateData();
+  // Forecasts cover finished goods only; items beyond the state's first 250 simply get no link.
+  const forecastable = new Set(
+    canOpenForecasts(can) ? data.items.filter((i) => i.type === 'FINISHED_GOOD').map((i) => text(i.id)) : [],
+  );
   return (
     <Overlay
       title={`Pegging · ${row.name}`}
@@ -100,6 +107,7 @@ function PeggingDialog({ row, onClose }: { row: MrpRow; onClose: () => void }) {
                 source: p.source,
                 order_id: p.order_id,
                 order_number: p.order_number,
+                product_id: p.product_id,
                 product: p.product,
                 product_sku: p.product_sku,
                 quantity: p.quantity,
@@ -120,6 +128,15 @@ function PeggingDialog({ row, onClose }: { row: MrpRow; onClose: () => void }) {
                           {text(r.order_number)}
                         </button>
                         <span>{text(r.product)}</span>
+                        {forecastable.has(text(r.product_id)) && (
+                          <Link
+                            className="text-button"
+                            to={forecastItemLink(text(r.product_id))}
+                            aria-label={`Demand forecast for ${text(r.product)}`}
+                          >
+                            Demand forecast <ArrowRight size={13} aria-hidden="true" />
+                          </Link>
+                        )}
                       </div>
                     ) : (
                       <div className="cell-stack">
@@ -234,9 +251,9 @@ export default function PlanningPage() {
             production, whose materials join the next level&apos;s demand and are netted against stock and
             incoming purchases. Infinite capacity, lot-for-lot.
           </p>
-          {can('PLANNER') && (
-            <Link className="text-button" to="/forecasts">
-              Demand forecasts
+          {canOpenForecasts(can) && (
+            <Link className="text-button" to="/forecasts" style={{ marginTop: 6 }}>
+              Review demand forecasts <ArrowRight size={13} aria-hidden="true" />
             </Link>
           )}
         </div>
