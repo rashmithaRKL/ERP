@@ -150,12 +150,75 @@ class ReadOnlyEnforcementTest extends LicensingTestSupport {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void twoStepSignInAndFinanceReadsAndExportsKeepWorkingInReadOnlyMode() throws Exception {
+        var t = createTenant();
+        String password = "read-only-password-123456";
+        var admin = createUser(t.id(), "ADMIN", password);
+        var planner = createUser(t.id(), "PLANNER", password);
+        expiredLicence(t, 30);
+        assertThat(state(t)).isEqualTo("EXPIRED");
+
+        // V17 two-step sign-in: set-up, enabling, the code step of a sign-in and an administrator's reset.
+        var session = login(planner.email(), password);
+        String secret =
+                str(json(command(session, "/api/auth/mfa/setup", Map.of()).andExpect(status().isOk())), "secret");
+        var enabled = json(command(
+                        session,
+                        "/api/auth/mfa/enable",
+                        Map.of("currentPassword", password, "code", lk.dexlanka.erp.platform.TotpCodes.now(secret)))
+                .andExpect(status().isOk()));
+        String recovery = ((List<String>) enabled.get("recoveryCodes")).getFirst();
+        var pending = login(planner.email(), password);
+        command(pending, "/api/auth/mfa/verify", Map.of("code", recovery))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.authenticated").value(true));
+        command(pending, "/api/auth/mfa/recovery-codes", Map.of("currentPassword", password, "code", "000000"))
+                .andExpect(notBlocked()); // a wrong code, not the licence, decides the answer
+        command(admin, "/api/admin/users/" + planner.id() + "/reset-mfa", null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mfa_enabled").value(false));
+
+        // Phase 4/5 reads and exports (GET) and the tax calculation that stores nothing.
+        for (String read : List.of(
+                "/api/accounting/accounts",
+                "/api/accounting/trial-balance",
+                "/api/accounting/statements/profit-and-loss/export",
+                "/api/accounting/statements/balance-sheet/export",
+                "/api/accounting/statements/cash-book/export",
+                "/api/tax/register/export",
+                "/api/payables/ageing",
+                "/api/analytics/operations")) query(admin, read).andExpect(status().isOk());
+        command(admin, "/api/tax/calculate", Map.of("direction", "OUTPUT", "date", "2026-12-01", "lines", List.of()))
+                .andExpect(notBlocked());
+
+        // Their business writes are refused.
+        command(admin, "/api/accounting/journals", Map.of())
+                .andExpect(jsonPath("$.code").value("LICENCE_READ_ONLY"));
+        command(admin, "/api/payables/payments", Map.of())
+                .andExpect(jsonPath("$.code").value("LICENCE_READ_ONLY"));
+        command(admin, "/api/receivables/invoices", Map.of())
+                .andExpect(jsonPath("$.code").value("LICENCE_READ_ONLY"));
+    }
+
+    /** The licence did not refuse the request (it may still fail its own validation). */
+    static org.springframework.test.web.servlet.ResultMatcher notBlocked() {
+        return result -> assertThat(result.getResponse().getContentAsString()).doesNotContain(LicenceEnforcement.CODE);
+    }
+
+    @Test
     void theAllowListCoversRecoveryExportAndFutureMfaAndBackupRoutes() {
         var policy = new ReadOnlyPolicy(List.of("/api/custom/**"));
         for (String allowed : List.of(
                 "/api/auth/password",
                 "/api/auth/mfa/verify",
-                "/api/auth/mfa/enrol/confirm",
+                "/api/auth/mfa/setup",
+                "/api/auth/mfa/enable",
+                "/api/auth/mfa/recovery-codes",
+                "/api/auth/mfa/disable",
+                "/api/tax/calculate",
+                "/api/accounting/statements/profit-and-loss/export",
+                "/api/payables/payment-runs/{id}/export",
                 "/api/auth/demo",
                 "/api/licence",
                 "/api/licence/online-check",
@@ -177,7 +240,11 @@ class ReadOnlyEnforcementTest extends LicensingTestSupport {
                 "/api/admin/imports/{kind}/commit",
                 "/api/manufacturing/{id}/actions/{action}",
                 "/api/licences",
-                "/api/exporter"))
+                "/api/exporter",
+                "/api/accounting/journals",
+                "/api/receivables/invoices/preview",
+                "/api/telemetry/import",
+                "/api/tax/codes"))
             assertThat(policy.allowed("POST", blocked, false)).as(blocked).isFalse();
         assertThat(policy.allowed("GET", "/api/items", false)).isTrue();
         assertThat(policy.allowed("HEAD", "/api/items", false)).isTrue();

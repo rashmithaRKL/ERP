@@ -11,7 +11,9 @@ import org.springframework.util.AntPathMatcher;
  *
  * <ul>
  *   <li>safe methods (GET, HEAD, OPTIONS, TRACE): all reads, reports, CSV and audit exports;
- *   <li>{@code /api/auth/**}: sign-in and sign-out, password change, MFA enrolment and verification (V17), demo persona;
+ *   <li>{@code /api/auth/**}: sign-in and sign-out, password change, two-step sign-in set-up, code verification,
+ *       recovery codes and turning it off ({@code /api/auth/mfa/*}, V17), demo persona;
+ *   <li>{@code /api/tax/calculate}: a tax calculation that stores nothing (V25);
  *   <li>{@code /api/licence/**}: installing or replacing the licence, online check;
  *   <li>user deactivation (brings user counts within limits) and an administrator's password or MFA reset of another
  *       user (account recovery);
@@ -36,6 +38,8 @@ final class ReadOnlyPolicy {
             "/api/admin/users/*/mfa/**",
             "/api/admin/users/*/mfa-*",
             "/api/admin/users/*/*-mfa",
+            // V25: a read-only tax calculation (nothing is stored) behind the order drawers' tax breakdown.
+            "/api/tax/calculate",
             "/api/**/export",
             "/api/**/export/**",
             "/api/**/exports",
