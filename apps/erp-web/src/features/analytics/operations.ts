@@ -24,6 +24,25 @@ export const metrics = {
   inspectionsFailed: 'Inspections failed',
 } satisfies Record<keyof OperationCounts, string>;
 
+const dayMilliseconds = 86_400_000;
+
+function businessDateTimestamp(value: string) {
+  if (!/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value)) return NaN;
+  const timestamp = Date.parse(value);
+  if (!Number.isFinite(timestamp) || new Date(timestamp).toISOString().slice(0, 10) !== value) return NaN;
+  return timestamp;
+}
+
+export function validOperationsRange(range: DateRange, today: string) {
+  const days = (businessDateTimestamp(range.to) - businessDateTimestamp(range.from)) / dayMilliseconds + 1;
+  return days >= 1 && days <= 366 && range.to <= today;
+}
+
+export function readOperationsRange(params: URLSearchParams, defaultRange: DateRange): DateRange {
+  const candidate = { from: params.get('from') ?? '', to: params.get('to') ?? '' };
+  return validOperationsRange(candidate, defaultRange.to) ? candidate : defaultRange;
+}
+
 const reportDate = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
   month: 'short',

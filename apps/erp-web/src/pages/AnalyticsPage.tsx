@@ -3,10 +3,16 @@ import type { FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ClipboardCheck, Factory, LoaderCircle, ShoppingCart, Truck } from 'lucide-react';
 import { motion } from 'motion/react';
+import { useUrlParams } from '../app/urlState';
 import { useWorkspace } from '../app/workspace';
 import { Empty, Panel, Stat } from '../components';
 import { OperationsTrend } from '../features/analytics/OperationsTrend';
-import { displayBusinessDate, loadOperations } from '../features/analytics/operations';
+import {
+  displayBusinessDate,
+  loadOperations,
+  readOperationsRange,
+  validOperationsRange,
+} from '../features/analytics/operations';
 import type { DateRange } from '../features/analytics/operations';
 import { businessDay } from '../features/performance/format';
 import type { User } from '../lib/api';
@@ -15,10 +21,13 @@ import { stagger } from '../motion/motion';
 import '../features/analytics/operations.css';
 
 function OperationsAnalytics({ user }: { user: User }) {
-  const [range, setRange] = useState<DateRange>(() => ({ from: businessDay(-13), to: businessDay() }));
-  const [draft, setDraft] = useState(range);
-  const [filterError, setFilterError] = useState('');
+  const [params, update] = useUrlParams();
   const today = businessDay();
+  const range = readOperationsRange(params, { from: businessDay(-13), to: today });
+  const rangeKey = `${range.from}/${range.to}`;
+  const [editing, setEditing] = useState<{ rangeKey: string; draft: DateRange; error?: string }>();
+  const currentEdit = editing?.rangeKey === rangeKey ? editing : undefined;
+  const draft = currentEdit?.draft ?? range;
   const report = useQuery({
     queryKey: ['analytics', 'operations', user.tenant.id, user.id, user.role, range],
     queryFn: () => loadOperations(range),
@@ -26,13 +35,12 @@ function OperationsAnalytics({ user }: { user: User }) {
 
   function applyRange(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const days = (Date.parse(draft.to) - Date.parse(draft.from)) / 86_400_000 + 1;
-    if (!Number.isFinite(days) || days < 1 || days > 366 || draft.to > today) {
-      setFilterError('Choose a range of up to 366 days ending today or earlier.');
+    if (!validOperationsRange(draft, today)) {
+      setEditing({ rangeKey, draft, error: 'Choose a range of up to 366 days ending today or earlier.' });
       return;
     }
-    setFilterError('');
-    setRange(draft);
+    update(draft);
+    setEditing(undefined);
   }
 
   const data = report.data;
@@ -50,10 +58,7 @@ function OperationsAnalytics({ user }: { user: User }) {
               min="0001-01-01"
               max={draft.to || today}
               value={draft.from}
-              onChange={(event) => {
-                setFilterError('');
-                setDraft({ ...draft, from: event.target.value });
-              }}
+              onChange={(event) => setEditing({ rangeKey, draft: { ...draft, from: event.target.value } })}
             />
           </label>
           <label className="field">
@@ -64,18 +69,15 @@ function OperationsAnalytics({ user }: { user: User }) {
               min={draft.from || '0001-01-01'}
               max={today}
               value={draft.to}
-              onChange={(event) => {
-                setFilterError('');
-                setDraft({ ...draft, to: event.target.value });
-              }}
+              onChange={(event) => setEditing({ rangeKey, draft: { ...draft, to: event.target.value } })}
             />
           </label>
           <button type="submit" className="button primary">
             Apply dates
           </button>
-          {filterError && (
+          {currentEdit?.error && (
             <div className="form-error" role="alert">
-              {filterError}
+              {currentEdit.error}
             </div>
           )}
         </form>
