@@ -49,12 +49,12 @@ export default function ReportsPage() {
   const [journalSearch, setJournalSearch] = useState('');
   const journalQ = useDebounced(journalSearch);
   const [account, setAccount] = useState('');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  const [postedFrom, setPostedFrom] = useState('');
+  const [postedTo, setPostedTo] = useState('');
   const journal = useCursorPage(
     ['reports', 'journal'],
     '/reports/journal',
-    { account, q: journalQ, from, to },
+    { account, q: journalQ, postedFrom, postedTo },
     50,
     finance,
   );
@@ -219,7 +219,7 @@ export default function ReportsPage() {
       </Panel>
       <Panel
         title="Posted journal"
-        subtitle="Immutable, balanced manufacturing and delivery postings"
+        subtitle="Balanced journal entries by posting date"
         className="spaced-panel server-table"
       >
         <div className="server-toolbar">
@@ -243,16 +243,16 @@ export default function ReportsPage() {
           <input
             type="date"
             aria-label="Posted from"
-            value={from}
-            max={to || undefined}
-            onChange={(e) => setFrom(e.target.value)}
+            value={postedFrom}
+            max={postedTo || undefined}
+            onChange={(e) => setPostedFrom(e.target.value)}
           />
           <input
             type="date"
             aria-label="Posted to"
-            value={to}
-            min={from || undefined}
-            onChange={(e) => setTo(e.target.value)}
+            value={postedTo}
+            min={postedFrom || undefined}
+            onChange={(e) => setPostedTo(e.target.value)}
           />
           <span className="muted">
             Debits {money(totalsTo.debit)} · credits {money(totalsTo.credit)}
@@ -269,7 +269,7 @@ export default function ReportsPage() {
                 render: (r) => (
                   <div className="cell-stack">
                     <strong>{text(r.reference)}</strong>
-                    <span>{date(r.created_at)}</span>
+                    <span>{date(r.posting_date)}</span>
                   </div>
                 ),
               },

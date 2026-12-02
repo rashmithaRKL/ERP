@@ -34,7 +34,7 @@ export function FormDialog({
   spec: FormSpec;
   onClose: () => void;
   onSuccess: () => void;
-  /** V19: why saving is not possible right now (read-only licence); shown in the form, submit disabled. */
+  /** V36: why saving is not possible right now (read-only licence); shown in the form, submit disabled. */
   blocked?: string;
 }) {
   const [pending, setPending] = useState(false);

@@ -86,11 +86,52 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           hidden or encrypted: it can always be viewed and exported, and sign-in, password changes and licence
           renewal keep working.
         </p>
+        <p>
+          Accounting (finance and administrators): every posting lands in a chart of accounts with asset,
+          liability, equity, income and expense accounts, header accounts and balances as of any date. Manual
+          journals (accruals, reclassifications, corrections) balance to the cent, post on their own posting
+          date in an open period and need a second person&apos;s approval under the manual-journal policy; any
+          posted entry can be reversed once with a reason. The trial balance, as of a date or for a period,
+          exports to CSV, and each account opens its ledger with opening and running balances. Profit &amp;
+          loss and Balance sheet show comparisons and open the ledger for the selected dates. Cash book shows
+          receipts, payments and running balances. Period close lists reconciliation checks and sign-offs
+          required to close.
+        </p>
+        <p>
+          Taxes: finance users and administrators keep tax codes with stacked (optionally compound) components
+          and effective-dated rate history under Accounting → Taxes, apply a country template (Sri Lanka VAT
+          first: a starting point to be verified by a qualified accountant; no certification is claimed),
+          record partner tax registration and exemptions and item default codes. Sales and purchase order
+          drawers show an estimated tax breakdown; customer invoices and credit notes record and post the
+          sales tax, supplier invoices and debit notes in Payables the input tax.
+        </p>
+        <p>
+          Receivables (finance, administrators; sales prepares and reads): a customer invoice is built from
+          the delivered, not yet invoiced lines of one customer plus charge lines such as freight, with the
+          tax worked out on the invoice date. Dispatch already put each delivery&apos;s net into receivables,
+          so posting an invoice adds only its tax, its charges and any price difference; a delivery is
+          invoiced once. Credit notes give allowances on a posted invoice or credit the tax of a customer
+          return; cash receipts settle open invoices (oldest first by default), keep any remainder as an
+          advance to apply later and can be reversed when a cheque bounces. Customer balances show ageing
+          (current, 1–30, 31–60, 61–90, over 90 days) as of any date and each customer&apos;s statement,
+          printable and as CSV.
+        </p>
+        <p>
+          Payables (finance posts; planners and warehouse users read): supplier invoices are matched to
+          quality-released receipts in the purchase unit or the base unit, or recorded without an order for
+          services and utilities, with input tax and a due date from the supplier&apos;s payment days. Price
+          allowances post as debit notes, goods returned in Purchasing become debit notes too. Supplier
+          payments are allocated to open invoices oldest due first (partly if needed; the rest is held as an
+          advance), posted on their payment date once a second person approves them under the supplier-payment
+          policy, and can be reversed for a returned cheque. A payment run creates one draft payment per
+          supplier for everything due by a date. Balances & ageing shows what is owed per supplier by days
+          past due; each supplier opens its open items and a statement with a running balance (CSV).
+        </p>
         <h3>What remains on the roadmap</h3>
         <p>
-          Full finance and tax localization, personnel workflows, machine telemetry, extended onboarding, MFA,
-          cloud synchronization, signed Windows installation, SaaS billing and AI services. The repository
-          documents acceptance criteria and readiness gaps.
+          Financial statements, personnel workflows, machine telemetry, extended onboarding, cloud
+          synchronization, signed Windows installation, SaaS billing and AI services. The repository documents
+          acceptance criteria and readiness gaps.
         </p>
         <div className="help-callout">
           <ShieldCheck size={18} />

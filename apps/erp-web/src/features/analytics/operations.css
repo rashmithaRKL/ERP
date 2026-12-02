@@ -1,0 +1,59 @@
+.analytics-page {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.analytics-dates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 190px)) auto;
+  justify-content: start;
+  align-items: end;
+  gap: 12px;
+  padding: 0 18px 18px;
+}
+
+.analytics-dates .form-error {
+  grid-column: 1 / -1;
+}
+
+.analytics-window {
+  color: var(--secondary);
+  font-size: 13px;
+  margin: 0;
+}
+
+.analytics-stats {
+  margin-bottom: 0;
+}
+
+.analytics-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 16px 18px;
+  color: var(--text);
+}
+
+.analytics-trend-options {
+  max-width: 250px;
+  padding: 0 18px 12px;
+}
+
+.analytics-trend {
+  height: clamp(220px, 35vw, 300px);
+  padding: 0 18px 12px 6px;
+  min-width: 0;
+}
+
+@media (max-width: 550px) {
+  .analytics-dates {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .analytics-dates button {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}

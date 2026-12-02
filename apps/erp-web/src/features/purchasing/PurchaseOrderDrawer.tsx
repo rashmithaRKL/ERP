@@ -13,6 +13,7 @@ import {
   ShoppingCart,
 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { useWorkspace } from '../../app/workspace';
 import { Badge, Empty, Overlay, Progress, Table } from '../../components';
 import type { Row } from '../../lib/api';
@@ -25,6 +26,7 @@ import { endPurchaseOrder, returnToSupplier } from './forms';
 import { PurchaseStatus } from './PurchaseStatus';
 import '../sales/sales.css';
 import './purchasing.css';
+import { TaxEstimate } from '../tax/TaxEstimate';
 
 const STEPS = ['DRAFT', 'SUBMITTED', 'APPROVED', 'PARTIAL', 'RECEIVED'];
 
@@ -306,6 +308,10 @@ function Detail({
           ]}
         />
 
+        {data.lines.length > 0 && text(o.status) !== 'CANCELLED' && (
+          <TaxEstimate kind="purchase" orderId={text(o.id)} version={o.updated_at} />
+        )}
+
         <h3>Goods receipts</h3>
         {data.receipts.length ? (
           <Table
@@ -403,8 +409,12 @@ function Detail({
                       </strong>
                       <span>
                         Invoice date {date(inv.invoice_date)}
+                        {inv.due_date ? ` · due ${date(inv.due_date)}` : ''}
                         {inv.created_by_name ? ` · matched by ${text(inv.created_by_name)}` : ''}
                       </span>
+                      <Link className="text-button" to={`/payables?invoice=${encodeURIComponent(inv.id)}`}>
+                        Tax, payments and debit notes in Payables
+                      </Link>
                     </div>
                     <div className="purchase-invoice-amounts">
                       <strong>{money(inv.amount)}</strong>

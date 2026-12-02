@@ -1,4 +1,4 @@
--- V19 Phase 3 licensing: signed per-site licence files, configurable user limits, a grace period, read-only (but
+-- V36 (planned as V19) Phase 3 licensing: signed per-site licence files, configurable user limits, a grace period, read-only (but
 -- exportable) expiry and optional online validation. Package lk.dexlanka.erp.licensing.
 --
 -- Licensing never deletes, hides or encrypts business data: these tables only describe the licence; enforcement is a

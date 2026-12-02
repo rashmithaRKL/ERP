@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Pencil, Plus, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, HandCoins, Pencil, Percent, Plus, Search } from 'lucide-react';
 import { useWorkspace } from '../../app/workspace';
 import { Panel, Table } from '../../components';
 import { request } from '../../lib/api';
@@ -8,6 +9,7 @@ import type { Row } from '../../lib/api';
 import { fmt, money, num, text } from '../../lib/format';
 import { Tabs } from '../../motion/motion';
 import { createPartner, editPartner } from './forms';
+import { editPartnerTax, PartnerTaxChips } from '../tax/TaxProfiles';
 import '../sales/sales.css';
 
 type Page = { items: Row[]; next: string; total: number };
@@ -35,6 +37,7 @@ export function PartnerStatus({ active }: { active: unknown }) {
 export function PartnerDirectory({ kind }: { kind: 'CUSTOMER' | 'SUPPLIER' }) {
   const workspace = useWorkspace();
   const { can } = workspace;
+  const navigate = useNavigate();
   const qc = useQueryClient();
   const [status, setStatus] = useState('all');
   const [input, setInput] = useState('');
@@ -143,6 +146,7 @@ export function PartnerDirectory({ kind }: { kind: 'CUSTOMER' | 'SUPPLIER' }) {
               ),
             },
             { label: 'Terms', render: (r) => `Net ${text(r.payment_days)} days` },
+            { label: 'Tax', render: (r) => <PartnerTaxChips partner={r} /> },
             ...(customer
               ? [
                   {
@@ -151,7 +155,7 @@ export function PartnerDirectory({ kind }: { kind: 'CUSTOMER' | 'SUPPLIER' }) {
                       r.credit_limit == null ? <span className="muted">None</span> : money(r.credit_limit),
                   },
                   {
-                    label: 'Receivables',
+                    label: 'Delivered (net)',
                     render: (r: Row) => (
                       <span
                         className={
@@ -162,23 +166,59 @@ export function PartnerDirectory({ kind }: { kind: 'CUSTOMER' | 'SUPPLIER' }) {
                       </span>
                     ),
                   },
+                  {
+                    // V26: invoices + delivered-not-invoiced − credit notes − receipts.
+                    label: 'Open balance',
+                    render: (r: Row) => (
+                      <span
+                        className={
+                          r.credit_limit != null && num(r.open_balance) > num(r.credit_limit) ? 'overdue' : ''
+                        }
+                      >
+                        {money(r.open_balance)}
+                      </span>
+                    ),
+                  },
                 ]
               : []),
             { label: customer ? 'Open orders' : 'Open POs', render: (r) => fmt(r.open_documents) },
             { label: 'Status', render: (r) => <PartnerStatus active={r.active} /> },
             {
               label: '',
-              render: (r) =>
-                editable && (
-                  <button
-                    className="button small secondary"
-                    aria-label={`Edit ${text(r.name)}`}
-                    onClick={() => editPartner(workspace, r, done)}
-                  >
-                    <Pencil size={13} />
-                    Edit
-                  </button>
-                ),
+              render: (r) => (
+                <div className="row-actions">
+                  {editable && (
+                    <button
+                      className="button small secondary"
+                      aria-label={`Edit ${text(r.name)}`}
+                      onClick={() => editPartner(workspace, r, done)}
+                    >
+                      <Pencil size={13} />
+                      Edit
+                    </button>
+                  )}
+                  {can() && (
+                    <button
+                      className="button small secondary"
+                      aria-label={`Tax profile of ${text(r.name)}`}
+                      onClick={() => void editPartnerTax(workspace, r, done)}
+                    >
+                      <Percent size={13} />
+                      Tax
+                    </button>
+                  )}
+                  {!customer && can('FINANCE', 'PLANNER', 'WAREHOUSE') && (
+                    <button
+                      className="button small secondary"
+                      aria-label={`Payables of ${text(r.name)}`}
+                      onClick={() => navigate(`/payables?tab=balances&supplier=${encodeURIComponent(r.id)}`)}
+                    >
+                      <HandCoins size={13} />
+                      Payables
+                    </button>
+                  )}
+                </div>
+              ),
             },
           ]}
         />

@@ -1,0 +1,76 @@
+/* Receivables (V26): pages/ReceivablesPage.tsx and features/receivables/*. Built on the shared tokens in styles.css and
+   the general-ledger classes in accounting.css (acc-amount, acc-balance-bar, acc-reason, acc-tb-totals); every selector
+   is scoped to rcv- names. */
+
+.rcv-total { font-size: 12px; font-weight: 600; color: var(--heading); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rcv-overdue { color: var(--tone-red); }
+.cell-stack > span.rcv-overdue { color: var(--tone-red); }
+.rcv-advance { color: var(--tone-teal); }
+.cell-stack.rcv-right { align-items: flex-end; text-align: right; }
+.cell-stack.rcv-right > .acc-amount { text-align: right; }
+.rcv-ageing-totals { border-bottom: 1px solid var(--border); }
+.rcv-boxed { border: 1px solid var(--border); border-radius: 7px; background: var(--soft); }
+.drawer-body > .rcv-boxed { margin-bottom: 4px; }
+.drawer-body > .inv-small { margin-top: 10px; }
+.rcv-period { margin-top: 16px; }
+
+/* Small inputs inside table cells (invoice price, allocations, credit amounts) */
+.rcv-input {
+  height: 32px; width: 100%; min-width: 90px; border: 1px solid var(--border); background: var(--surface);
+  color: var(--text); border-radius: 5px; padding: 0 8px; font-size: 12px;
+}
+input.rcv-input { text-align: right; font-variant-numeric: tabular-nums; }
+.rcv-input[aria-invalid='true'] { border-color: var(--tone-red); }
+
+/* Invoice editor */
+.rcv-editor-head { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 18px; padding: 20px 22px 8px; }
+.rcv-section { padding: 10px 22px 12px; }
+.rcv-section > h3 { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 0 0 10px; color: var(--heading); }
+.rcv-section > .inv-small { margin: 0; }
+.rcv-section .acc-balance-bar.rcv-totals { margin: 12px 0 0; }
+.rcv-charges { display: flex; flex-direction: column; gap: 8px; }
+.rcv-charge {
+  display: grid; grid-template-columns: 90px 70px 120px minmax(0, 1fr) minmax(0, 1fr) 34px; gap: 8px; align-items: end;
+  padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--soft); overflow: hidden;
+}
+.rcv-charge > label { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 11px; color: var(--muted); }
+.rcv-charge input, .rcv-charge select {
+  height: 34px; width: 100%; min-width: 0; border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  border-radius: 5px; padding: 0 9px; font-size: 13px;
+}
+.rcv-charge input[inputmode='decimal'] { text-align: right; font-variant-numeric: tabular-nums; }
+.rcv-charge input[aria-invalid='true'] { border-color: var(--tone-red); }
+.rcv-charge-description { grid-column: 1 / 6; }
+.rcv-charge-remove { grid-column: 6; grid-row: 1; align-self: end; }
+.rcv-note { margin-left: 8px; }
+.acc-balance-bar.rcv-totals { margin: 0; }
+.rcv-totals .rcv-due { margin-left: auto; color: var(--muted); }
+.rcv-error { margin: 0 22px 14px; }
+
+/* Credit note and receipt dialogs */
+.rcv-form-row { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 16px; }
+.rcv-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
+.rcv-allocation-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.rcv-allocation-head > h3 { font-size: 13px; margin: 0; color: var(--heading); }
+.rcv-returns {
+  display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 12px 14px; border: 1px solid var(--border);
+  border-radius: 7px; min-width: 0;
+}
+.rcv-returns > legend { font-size: 12px; font-weight: 600; color: var(--heading); padding: 0 4px; }
+.rcv-return { display: flex; align-items: flex-start; gap: 9px; font-size: 13px; line-height: 1.5; cursor: pointer; }
+.rcv-return > input { margin-top: 3px; flex: none; }
+.rcv-return strong { color: var(--heading); }
+
+@media (max-width: 650px) {
+  .rcv-editor-head { grid-template-columns: minmax(0, 1fr); padding: 18px 18px 6px; }
+  .rcv-section { padding: 8px 18px 12px; }
+  .rcv-charge { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 34px; }
+  .rcv-charge-description { grid-column: 1 / 3; }
+  .rcv-charge-remove { grid-column: 3; }
+  .rcv-charge > label:nth-of-type(n + 4) { grid-column: 1 / -1; }
+  .rcv-note { display: block; margin: 8px 0 0; }
+  .rcv-totals .rcv-due { margin-left: 0; flex-basis: 100%; }
+  .rcv-error { margin: 0 18px 12px; }
+  .rcv-form-row, .rcv-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .rcv-input { min-width: 0; }
+}

@@ -31,5 +31,5 @@ graphify-out/
 # rtk project filters (local)
 .rtk/
 
-# V19: development licence keys and dev-signed licence files (npm run licence:dev); never commit
+# V36: development licence keys and dev-signed licence files (npm run licence:dev); never commit
 dev-licensing/

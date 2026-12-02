@@ -16,7 +16,7 @@ import {
   useDebounced,
   useInvalidateAdmin,
 } from './api';
-import { LoadMore, QueryState, SearchBox, UserStatus } from './shared';
+import { LoadMore, QueryState, SearchBox, Tone, UserStatus } from './shared';
 import { useLicenceUsage } from '../licensing/api';
 import { atUserLimit, READ_ONLY_HINT, usageLabel } from '../licensing/licence';
 import { UserDialog } from './UserDialog';
@@ -30,7 +30,7 @@ const STATUSES = [
 /** Server-paged user directory with search, role and status filters; a row opens the user dialog. */
 export function UsersTab() {
   const { openForm, user: me, data } = useWorkspace();
-  // V19: licence usage ("7 of 10 users"); a new account beyond the licence's limit would be refused.
+  // V36: licence usage ("7 of 10 users"); a new account beyond the licence's limit would be refused.
   const licence = useLicenceUsage();
   const users = licence.data?.users;
   const full = !!users && atUserLimit(users.active, users.max, users.enforced);
@@ -154,6 +154,17 @@ export function UsersTab() {
             },
             { label: 'Role', render: (r) => <Badge value={ROLE_LABELS[text(r.role)] ?? r.role} /> },
             { label: 'Status', render: (r) => <UserStatus user={r} /> },
+            {
+              label: 'Two-step',
+              render: (r) =>
+                r.mfa_enabled ? (
+                  <Tone tone="green">On</Tone>
+                ) : r.role === 'ADMIN' && me.mfaRequired ? (
+                  <Tone tone="amber">Required</Tone>
+                ) : (
+                  <span className="muted">Off</span>
+                ),
+            },
             {
               label: 'Last sign-in',
               render: (r) =>

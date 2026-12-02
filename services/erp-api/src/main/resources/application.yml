@@ -30,7 +30,11 @@ app:
   demo: false
   bootstrap-password: ${BOOTSTRAP_PASSWORD:}
   bootstrap-email: ${BOOTSTRAP_EMAIL:}
-  # V19 licensing, secure defaults (lk.dexlanka.erp.licensing.LicensingSettings; docs/deployment/OPERATIONS.md).
+  mfa:
+    # V17: base64 of 32 random bytes (openssl rand -base64 32); the API refuses to start without it.
+    encryption-key: ${MFA_ENCRYPTION_KEY:}
+    required-for-admins: ${MFA_REQUIRED_FOR_ADMINS:true}
+  # V36 licensing, secure defaults (lk.dexlanka.erp.licensing.LicensingSettings; docs/deployment/OPERATIONS.md).
   licensing:
     enforce: true
     trust-dev-keys: false

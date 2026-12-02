@@ -16,12 +16,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Accounting period administration on {@code financial_periods}: a period ends on {@code end_date} and starts the day
- * after the previous period's end. Posting semantics are unchanged: {@code Store.openPeriod} rejects postings while a
- * closed period covers the current (database) date, and every posting is dated now, so a closed past period can no
- * longer receive postings and closing a period that ends today stops all postings for the rest of the day.
+ * after the previous period's end. Posting rules and period activity use the journal entry's posting date.
  *
- * <p>Rules: periods close in date order, only once their end date has been reached; only the most recently closed
- * period can be reopened, with a reason (audited); a reopened period must be closed again before a later one.
+ * <p>ADMIN and FINANCE administer periods. Periods close in date order once their end date has been reached. Only the
+ * most recently closed period can be reopened, with an audited reason. Close a reopened period before a later one.
  */
 @Service
 public class PeriodService {
@@ -33,16 +31,16 @@ public class PeriodService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Map<String, Object> periods(Actor a) {
-        a.allow();
+        a.allow("FINANCE");
         var items = s.list("""
                 SELECT x.end_date::text AS id,x.end_date::text AS end_date,x.start_date::text AS start_date,x.closed,x.closed_at,x.reopened_at,x.reopen_reason,x.created_at,
                        cu.name AS closed_by,ru.name AS reopened_by,
                        (SELECT COUNT(*) FROM journal_entries e WHERE e.tenant_id=x.tenant_id
-                          AND e.created_at::date<=x.end_date AND (x.start_date IS NULL OR e.created_at::date>=x.start_date)) AS journal_entries,
+                          AND e.posting_date<=x.end_date AND (x.start_date IS NULL OR e.posting_date>=x.start_date)) AS journal_entries,
                        (SELECT COALESCE(SUM(l.debit),0) FROM journal_lines l
                           JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
-                          WHERE l.tenant_id=x.tenant_id AND e.created_at::date<=x.end_date
-                            AND (x.start_date IS NULL OR e.created_at::date>=x.start_date)) AS journal_total
+                          WHERE l.tenant_id=x.tenant_id AND e.posting_date<=x.end_date
+                            AND (x.start_date IS NULL OR e.posting_date>=x.start_date)) AS journal_total
                 FROM (SELECT p.*,lag(p.end_date) OVER (ORDER BY p.end_date)+1 AS start_date
                       FROM financial_periods p WHERE p.tenant_id=?) x
                 LEFT JOIN users cu ON cu.id=x.closed_by
@@ -64,7 +62,7 @@ public class PeriodService {
 
     @Transactional
     public Map<String, Object> close(Actor a, AdminCommands.ClosePeriod c, String key) {
-        a.allow();
+        a.allow("FINANCE");
         LocalDate end = date(c.endDate());
         return s.once(a, key, "close-period:" + end, c, () -> {
             LocalDate today = LocalDate.parse(s.db().queryForObject("SELECT CURRENT_DATE::text", String.class));
@@ -101,7 +99,7 @@ public class PeriodService {
 
     @Transactional
     public Map<String, Object> reopen(Actor a, AdminCommands.ReopenPeriod c, String key) {
-        a.allow();
+        a.allow("FINANCE");
         return s.once(a, key, "reopen-period", c, () -> {
             String latest = latestClosed(a);
             require(latest != null, "There is no closed period to reopen");

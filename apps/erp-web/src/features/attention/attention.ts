@@ -1,6 +1,9 @@
 import {
+  BookOpenCheck,
   CalendarClock,
   ClipboardCheck,
+  FileText,
+  HandCoins,
   KeyRound,
   ListChecks,
   Network,
@@ -107,7 +110,7 @@ export function buildAttention({ data, user, today, purchaseApprovers, canOpen }
   };
   const isApprover = user.role === 'ADMIN' || purchaseApprovers.includes(user.role);
 
-  // ---- V19 licence: read-only and grace for everyone; expiry, evaluation and clock warnings for administrators (the
+  // ---- V36 licence: read-only and grace for everyone; expiry, evaluation and clock warnings for administrators (the
   // same notice as the header banner, from `licenceBanner`).
   const licence = licenceBanner(data.licence, user.role);
   if (licence) {
@@ -367,6 +370,132 @@ export function buildAttention({ data, user, today, purchaseApprovers, canOpen }
     more: ['purchase order to approve', 'purchase orders to approve'],
   });
 
+  // V24: manual journals the viewer may approve (the server applies the MANUAL_JOURNAL policy and independence).
+  const accounting = data.accounting;
+  const journals = accounting?.awaiting ?? [];
+  add({
+    key: 'journal-approvals',
+    tone: 'amber',
+    icon: BookOpenCheck,
+    count: num(accounting?.awaiting_my_approval),
+    title: plural(
+      num(accounting?.awaiting_my_approval),
+      'manual journal awaits your approval',
+      'manual journals await your approval',
+    ),
+    body: 'Approve them to post their entries, or return them to draft.',
+    action: 'Open journals',
+    path:
+      num(accounting?.awaiting_my_approval) === 1 && journals.length === 1
+        ? `/accounting?tab=journals&journal=${encodeURIComponent(journals[0].id)}`
+        : '/accounting?tab=journals',
+    rows: journals.map((j) => ({
+      key: `journal-approval:${j.id}`,
+      title: `${text(j.number)} awaits approval`,
+      body: `${text(j.narration)} · Rs. ${fmt(j.total_debit, 2)} · dated ${day(j.posting_date)}`,
+      path: `/accounting?tab=journals&journal=${encodeURIComponent(j.id)}`,
+    })),
+    more: ['journal to approve', 'journals to approve'],
+  });
+
+  const period = data.period_close;
+  if (period && !period.closed) {
+    const count = num(period.blocking) + num(period.required_open);
+    const path = `/accounting?tab=period-close&period=${encodeURIComponent(period.period_end)}`;
+    const title = plural(count, 'item blocks period close', 'items block period close');
+    const body = `Period ending ${period.period_end}`;
+    add({
+      key: 'period-close',
+      tone: 'amber',
+      icon: CalendarClock,
+      count,
+      title,
+      body,
+      action: 'Open period close',
+      path,
+      rows: [{ key: 'period-close:summary', title, body, path, covers: count }],
+      more: ['item to review', 'items to review'],
+    });
+  }
+
+  // V26: customer invoices past their due date with an open amount.
+  const receivables = data.receivables;
+  const overdueInvoices = receivables?.overdue ?? [];
+  add({
+    key: 'invoices-overdue',
+    tone: 'amber',
+    icon: HandCoins,
+    count: num(receivables?.overdue_invoices),
+    title: plural(
+      num(receivables?.overdue_invoices),
+      'customer invoice is overdue',
+      'customer invoices are overdue',
+    ),
+    body: `Rs. ${fmt(receivables?.overdue_amount, 2)} is past its due date. Follow up or record the payments.`,
+    action: 'Open overdue invoices',
+    path:
+      num(receivables?.overdue_invoices) === 1 && overdueInvoices.length === 1
+        ? `/receivables?status=overdue&invoice=${encodeURIComponent(overdueInvoices[0].id)}`
+        : '/receivables?status=overdue',
+    rows: overdueInvoices.map((i) => ({
+      key: `invoice-overdue:${i.id}`,
+      title: `${text(i.number)} is ${plural(num(i.days_overdue), 'day', 'days')} overdue`,
+      body: `${text(i.customer)} · Rs. ${fmt(i.open_amount, 2)} open · due ${day(i.due_date)}`,
+      path: `/receivables?status=overdue&invoice=${encodeURIComponent(i.id)}`,
+    })),
+    more: ['overdue invoice', 'overdue invoices'],
+  });
+  // V27: supplier payments the viewer may approve (SUPPLIER_PAYMENT policy and independence, applied by the server),
+  // and open supplier invoices past their due date.
+  const payables = data.payables;
+  const payments = payables?.awaiting ?? [];
+  add({
+    key: 'payment-approvals',
+    tone: 'amber',
+    icon: HandCoins,
+    count: num(payables?.awaiting_my_approval),
+    title: plural(
+      num(payables?.awaiting_my_approval),
+      'supplier payment awaits your approval',
+      'supplier payments await your approval',
+    ),
+    body: 'Approve them to post the payments, or return them to draft.',
+    action: 'Open payments',
+    path:
+      num(payables?.awaiting_my_approval) === 1 && payments.length === 1
+        ? `/payables?tab=payments&payment=${encodeURIComponent(payments[0].id)}`
+        : '/payables?tab=payments',
+    rows: payments.map((p) => ({
+      key: `payment-approval:${p.id}`,
+      title: `${text(p.number)} awaits approval`,
+      body: `${text(p.supplier)} · Rs. ${fmt(p.amount, 2)} · dated ${day(p.payment_date)}`,
+      path: `/payables?tab=payments&payment=${encodeURIComponent(p.id)}`,
+    })),
+    more: ['payment to approve', 'payments to approve'],
+  });
+  add({
+    key: 'payables-overdue',
+    tone: 'amber',
+    icon: HandCoins,
+    count: num(payables?.overdue),
+    title: plural(num(payables?.overdue), 'supplier invoice is overdue', 'supplier invoices are overdue'),
+    body: 'Open supplier invoices are past their due date.',
+    action: 'Open invoices',
+    path: '/payables?tab=invoices',
+    rows: [
+      {
+        key: 'payables-overdue:summary',
+        title: `Rs. ${fmt(payables?.overdue_amount, 2)} overdue to suppliers`,
+        body: num(payables?.due_soon)
+          ? `${plural(num(payables?.due_soon), 'more invoice falls', 'more invoices fall')} due in the next 7 days`
+          : 'Pay them in a payment run or from the invoice.',
+        path: '/payables?tab=invoices',
+        covers: num(payables?.overdue),
+      },
+    ],
+    more: ['overdue invoice', 'overdue invoices'],
+  });
+
   const late = data.purchases.filter(
     (p) => ['APPROVED', 'PARTIAL'].includes(text(p.status)) && p.due_date && day(p.due_date) < today,
   );
@@ -433,6 +562,59 @@ export function buildAttention({ data, user, today, purchaseApprovers, canOpen }
       path: '/quality',
     })),
     more: ['inspection waiting', 'inspections waiting'],
+  });
+
+  // V24: accounts created from codes found in posted data, waiting for a finance user's review.
+  add({
+    key: 'accounts-review',
+    tone: 'blue',
+    icon: BookOpenCheck,
+    count: num(data.accounting?.needs_review),
+    title: plural(
+      num(data.accounting?.needs_review),
+      'ledger account needs review',
+      'ledger accounts need review',
+    ),
+    body: 'Check the name, type and parent of accounts found in posted entries.',
+    action: 'Open the chart of accounts',
+    path: '/accounting',
+    rows: [
+      {
+        key: 'accounts-review:summary',
+        title: plural(
+          num(data.accounting?.needs_review),
+          'ledger account needs review',
+          'ledger accounts need review',
+        ),
+        body: 'Created from codes found in posted entries',
+        path: '/accounting',
+        covers: num(data.accounting?.needs_review),
+      },
+    ],
+    more: ['account to review', 'accounts to review'],
+  });
+
+  // V26: delivered quantities not yet on any customer invoice.
+  const ready = num(receivables?.ready_to_invoice);
+  add({
+    key: 'invoices-ready',
+    tone: 'blue',
+    icon: FileText,
+    count: ready,
+    title: plural(ready, 'delivery is ready to invoice', 'deliveries are ready to invoice'),
+    body: `Delivered to ${plural(num(receivables?.ready_customers), 'customer', 'customers')} and not yet on an invoice.`,
+    action: 'Create invoices',
+    path: '/receivables',
+    rows: [
+      {
+        key: 'invoices-ready:summary',
+        title: plural(ready, 'delivery is ready to invoice', 'deliveries are ready to invoice'),
+        body: `${plural(num(receivables?.ready_customers), 'customer', 'customers')} · ${plural(num(receivables?.drafts), 'draft invoice', 'draft invoices')} waiting`,
+        path: '/receivables',
+        covers: ready,
+      },
+    ],
+    more: ['delivery to invoice', 'deliveries to invoice'],
   });
 
   const total = groups.reduce((sum, g) => sum + g.count, 0);

@@ -1,5 +1,61 @@
 # Verification record
 
+## Advanced factory operations (Phase 2, V10–V16), Windows merges and Brave checks — 25–27 November 2026
+
+Environment as for the commercial core below (Windows 11, Node 24, Maven 3.9.10 with JDK 21, embedded PostgreSQL 14 for demo and tests, Brave with the Claude browser extension). Features were built by parallel agents in git worktrees in two waves plus an integration pass, merged in migration order (V14 merged after V15 in git, but the live demo database received V14 before V15 on one restart), and every merge was followed by the full gates.
+
+| Step | Commit | Backend tests | Notes |
+|---|---|---|---|
+| V10 routings, shift calendars, skills, operation tracking | `ae403fc` (fast-forward) | 199 / 0 | Demo database migrated to V10, seed without warnings |
+| V11 maintenance and downtime | `9c71ba0` | 225 / 0 | Merge fix: maintenance is refused only where a routed order's operation is in progress (`RoutedOperationMaintenanceTest`); the demo seed pauses and resumes the PK-01 operation around its repair |
+| V12 quality: plans, NCRs, dispositions, rework, CAPA | `ecdc624` | 247 / 0 | V11 + V12 migrated the demo database in one restart |
+| V13 finite-capacity scheduling | `9a03d6f` (fast-forward), fix `54fe44f` | 268 / 0 | Fix: the capacity heatmap's screen-reader labels widened the page by about 340 px |
+| V15 OEE and utilization | `9ce1e36` | 284 / 0 | Live API restart held until V14 was merged |
+| V14 genealogy explorer and recalls | `3dd45fc`, fix `adce090` | 294 / 0 | Fix: the recall drawer showed "1 of NaN" customers to notify |
+| V16 Phase 2 integration | `a05e4c0` | 303 / 0 | + 30 frontend unit tests (vitest); demo database migrated to V16 |
+
+Every merge also passed `npm run typecheck`, `npm run build` (no chunk-size warning; entry chunk about 215 kB after V16), the vitest suite, `npm run format:check -w apps/erp-web` and `spotless:check`.
+
+Browser checks (demo workspace; no console errors after reload on any checked page):
+
+- Routings & shifts: routing list, drawer and revision compare (R01 → R02, one changed operation); shift-calendar week grid (three shifts on the blow moulders, two-shift plant default, Sunday overtime); skills matrix with an expired licence flagged.
+- Shop floor: operation queue per work center with setup timer and skill hints; "Step 2 of 2 · Op 20"; work-center chips count orders without a routing ("incl. 1 order without a routing"). Starting and pausing an operation on IM-02 recorded "Idle → Running (production)" and "Running → Idle (production)" with the order number in the machine history.
+- Maintenance: work orders, plans, downtime Pareto and reliability; MTBF on shift working time (BM-01 516.5 h instead of about 704 h on calendar time) with the formula explained. An order without a routing on hold could not resume while a work order ran on its machine ("Machine is under maintenance") and resumed after the work order was completed (checklist results and findings required).
+- Quality control: tabs, NCR drawer with scrap and rework dispositions, CAPA with an overdue action.
+- Production schedule: Gantt with blocked maintenance/downtime and holidays, selection panel, late and unscheduled orders, capacity heatmap. After operations changed, the page, the Overview and the bell said the published schedule may be out of date; running and publishing a new schedule cleared it.
+- Traceability & recalls: lot genealogy graph from a supplier receipt through two production levels to customer deliveries; contained recall with held lots and customer notification status.
+- Performance (OEE): plant OEE with availability, performance and quality, trend with today shown as a partial period, loss waterfall, heatmap per work center and day; loss panels aligned with their headings at 390, 760, 1,000 and 1,700 px.
+- Attention: the Overview panel, the header bell and the attention center showed the same counts for the administrator (32) and the operator (24, with no purchasing or planning items). Attention links that point to a tab (`/maintenance?tab=plans`) switch tabs on the same page; tabs update the address, survive a reload, and Back leaves the page.
+- Roles: the maintenance technician sees the Production schedule read-only (no run, publish or pin actions).
+- Phone width: nine new or changed pages at 390 px with no horizontal overflow, measured in a same-origin 390 px frame (this Brave window cannot be resized).
+
+Not verified in this round: real operators and plant data, screen-reader behaviour, scheduler and OEE performance on large data volumes, Docker deployment, backup/restore drills (Phase 3), and creating a VIEWER user for the role check (needs an account the owner approves). Known gaps carried forward: recall containment skips lots already held under another open NCR, and orders without a routing can still run concurrently on one machine.
+
+## Advanced factory operations (Phase 2, V10–V16), macOS re-run — 27 November 2026
+
+Environment: macOS 26.7, Node 24.14.0, Maven 3.9.11 with OpenJDK 21.0.11, embedded PostgreSQL (zonky
+`embedded-postgres` 2.1.0) for tests. Run on `main` after the V16 merge (`a05e4c0`), from a clean `npm ci`.
+
+| Check | Result |
+|---|---|
+| `npm run typecheck` | passed |
+| `npm run build` | passed; largest chunk `charts` 414 kB, every chunk below 500 kB before compression |
+| `npm run format:check -w apps/erp-web` | passed |
+| Frontend unit tests (vitest) | 30 / 0 failures (6 files) |
+| `mvn spotless:check` | passed |
+| `npm run test:api` (first run) | 303 tests, **1 failure**: `PlanningDemoSeedTest` found 23 demo manufacturing orders after its rollback |
+| `npm run test:api` (after the fix below) | **303 / 0 failures**, 3 min 37 s, in the same class order that failed |
+
+Cause of the failure: `SalesDemoSeedTest` (V3) committed the `demo` tenant to the shared test database and left it
+there, while every later demo seed test rolls back and expects no demo tenant afterwards. On macOS the sales test runs
+just before the planning test; the earlier Windows runs evidently ran them the other way round. The failing test
+passed on its own. Fix (test code only): `SalesDemoSeedTest` now removes the `demo` tenant's rows from every table
+after it runs, inside one transaction with `session_replication_role = replica` so append-only triggers and foreign
+keys do not block the cleanup. No production code changed.
+
+Not verified in this round: the Phase 2 browser walkthroughs in `docs/workflows/ACCEPTANCE.md` (V10–V16 sections),
+phone-width layouts of the Phase 2 pages, Docker deployment, backup/restore drills and load targets.
+
 ## Commercial core (V3–V9) — 21–25 November 2026
 
 Environment: Windows 11, Node 24.11.1, Maven 3.9.10 with JDK 21, embedded PostgreSQL 14 (zonky) for demo and tests, Brave with the Claude browser extension for visual checks. Work was built by parallel agents in git worktrees and merged in migration order; each merge was followed by the full suite.
@@ -58,3 +114,51 @@ The prior implementation ran **21 PostgreSQL integration tests, 0 failures, 0 er
 The prior browser workflow created `MO-2026-F10B71` for 1,000 units, independently approved it, reserved/issued materials, recorded 400 then 600 good units, passed both final inspections, closed the order and delivered all 1,000 units on `SO-2026-7EA8C4` using two delivery references. After the first posting, WIP was Rs. 10,146 and finished output value Rs. 6,764; after final posting, WIP was zero and cumulative finished output value Rs. 17,910. The final sales row showed 1,000/1,000 delivered.
 
 The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker deployment, recovery drills, cloud synchronization and commercial Windows installation remain unverified or planned as recorded in the roadmap. Artifact existence is not a production-readiness claim.
+
+## V28 financial statements and period close (2026-12-01, macOS)
+
+- Spotless, web typecheck and format, 56 Vitest tests and the production build passed. The largest build chunk was 414.51 kB, with no chunk-size warning. The full API suite passed 410 tests with zero failures or skips.
+- The isolated demo applied migrations through V28 with no startup warnings. Via the Vite API proxy, the finance persona received a comparative profit and loss, a balanced balance sheet with current earnings, cash book balances, and a demo checklist with warnings and completed sign-offs. The planner persona received HTTP 403 for the balance sheet.
+- Browser access was unavailable. Visual layout, keyboard interactions, print preview, mobile width and dark mode remain pending, along with the V26/V27 browser walkthroughs.
+
+## V29 finance integration (2026-12-01, macOS)
+
+- Spotless, web typecheck and format, all 56 Vitest tests and the production build passed without chunk-size warnings. The full API suite passed 413 tests with zero failures or skips.
+- The new tests verified FINANCE access and denial for other roles, tenant-scoped tax account validation, V29 upgrade of legacy tax references without changing recorded tax lines, and period activity for a backdated posting. The existing posting-date journal API tests also passed.
+- Interactive finance-core browser acceptance remains pending until browser access is available.
+
+## Phase 5 first wave (V30–V32), 2 December 2026
+
+- Spotless, web typecheck and format, 63 Vitest tests and the production build passed. The largest
+  chunk was 414.51 kB, with no chunk-size warnings. All 422 API tests passed with zero failures or skips.
+- The demo used a separate embedded database and applied all migrations through V30 without startup
+  warnings. Live smoke checks reconciled 14 days of analytics counts, checked a finished good's 52
+  shipment weeks and no-history state, and confirmed both endpoints return 403 for the operator persona.
+  The forecast test fixtures cover backtesting and predictions with sufficient history.
+- Vite served the analytics, forecast and settings entry routes. Browser control was unavailable, so
+  interactive navigation, localization switching, phone layout and visual acceptance remain pending.
+
+## V33 local telemetry, 2 December 2026
+
+- Spotless, typecheck, web formatting, 73 Vitest tests and the production build passed. The complete
+  API suite passed 428 tests with zero failures or skips.
+- The dedicated Phase 5 demo database migrated from V30 through V33 and the API started without
+  warnings. A fictional admin import verified read-only preview, one recorded observation, idempotent
+  replay, and duplicate detection on the same file. The work-center status matched its value before
+  the import. The planner received HTTP 403 when reading telemetry.
+- Vite served the Telemetry imports settings route. Browser control was unavailable, so the interactive
+  upload, visual review and phone layout remain pending.
+
+## V34 Phase 5 integration, 2 December 2026
+
+- Merged on `phase5`: shareable analytics dates (`e8923c6`), work-center telemetry history (`4722888`, migration
+  V34 adds the `telemetry_observations_machine_recent` index) and shareable forecast filters with forecast links
+  (`e0422b1`). Codex started all three; Claude Code finished them while Codex was at its usage limit.
+- Spotless, typecheck, web formatting, 98 Vitest tests and the production build passed. The complete API suite
+  passed 433 tests with zero failures or skips. `TelemetryObservationsTest` covers the work-center filter,
+  cursor scoping, tied receive times, every role's read access, cross-tenant 404s, malformed ids and the
+  V34 migration record.
+- The Phase 5 demo on 8080/5173 upgraded its dedicated database from V33 to V34 and started without warnings.
+  Local smoke checks verified the planner's analytics date window and linked item forecast, admin work-center
+  filtering and cursor isolation, and operator access to one work center's history with HTTP 403 for unfiltered
+  history. All three shared web routes served the app shell. Interactive browser acceptance remains pending.

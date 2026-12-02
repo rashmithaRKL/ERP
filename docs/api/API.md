@@ -2,9 +2,9 @@
 
 Base: `/api`, same origin. Machine-readable OpenAPI: `.openapi/openapi.json` in the repository root.
 
-Authentication uses an HTTP-only session cookie. Fetch `GET /auth/csrf` to receive `{token,headerName}` and attach that header on every unsafe request, including login/logout. Form login is `POST /auth/login` with URL-encoded `email` and `password`; it answers `{authenticated:true, mustChangePassword}` and records the account's last sign-in. Only active accounts can sign in. Refresh the CSRF token after login/logout. `GET /auth/me` returns the authenticated identity and organization plus `mustChangePassword`, `lastLoginAt` and `passwordChangedAt`. The explicit demo profile additionally supports `POST /auth/demo?role=admin|planner|warehouse|operator|quality|maintenance`; this returns 404 outside demo (409 when an administrator deactivated that persona).
+Authentication uses an HTTP-only session cookie. Fetch `GET /auth/csrf` to receive `{token,headerName}` and attach that header on every unsafe request, including login/logout. Form login is `POST /auth/login` with URL-encoded `email` and `password`; it answers `{authenticated:true, mfaRequired, mustChangePassword}` and records the account's last sign-in. V17: when the account has two-step sign-in on, `mfaRequired` is `true`, the last sign-in is not yet recorded and the session waits for the code step (see Two-step sign-in below). Only active accounts can sign in. Refresh the CSRF token after login/logout. `GET /auth/me` returns the authenticated identity and organization plus `mustChangePassword`, `lastLoginAt` and `passwordChangedAt`; V17 adds `mfaEnabled`, `mfaEnabledAt`, `mfaRequired` (the policy requires two-step sign-in for this account), `recoveryCodesLeft` (0 when off), `mfaPending` (the code step of this sign-in is still due) and `mfaSetupRequired` (a password session of an account the policy requires to use two-step sign-in, without it set up). The explicit demo profile additionally supports `POST /auth/demo?role=admin|planner|warehouse|operator|quality|maintenance|finance` (V24 adds `finance`); this returns 404 outside demo (409 when an administrator deactivated that persona).
 
-Every authenticated request is revalidated against the account (`platform.SessionGuard`): a deactivated account, or a session older than the account's last password reset/change, is signed out (401 on that request); a role or name change made by an administrator applies to the user's next request. While `mustChangePassword` is true (after an administrator reset, and for accounts created through `POST /users`), every route except `/auth/me`, `/auth/csrf`, `/auth/config`, `/auth/logout`, `/auth/password` and `/health` answers 403 `{"message":"Change your temporary password to continue","code":"PASSWORD_CHANGE_REQUIRED"}`.
+Every authenticated request is revalidated against the account (`platform.SessionGuard`): a deactivated account, or a session older than the account's last password reset/change, is signed out (401 on that request); a role or name change made by an administrator applies to the user's next request. While `mustChangePassword` is true (after an administrator reset, and for accounts created through `POST /users`), every route except `/auth/me`, `/auth/csrf`, `/auth/config`, `/auth/logout`, `/auth/password` and `/health` answers 403 `{"message":"Change your temporary password to continue","code":"PASSWORD_CHANGE_REQUIRED"}`. V17 adds two more gates, checked before (`MFA_REQUIRED`) and after (`MFA_SETUP_REQUIRED`) the password-change gate; see Two-step sign-in.
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -14,8 +14,8 @@ All business mutations require a unique `Idempotency-Key` header; keep it across
 
 | Method | Path | Purpose / allowed roles (ADMIN also allowed) |
 |---|---|---|
-| GET | `/state?days=7|14|30|90` | Tenant read snapshot; all signed-in roles; financial aggregates PLANNER/ADMIN |
-| GET | `/approval-policies` | V9: `{items:[{documentType, approvalRequired, amountThreshold, approverRoles}]}` for `MANUFACTURING_ORDER`, `PURCHASE_ORDER`, `STOCK_ADJUSTMENT` (built-in default when none is stored); all roles, so screens show approve buttons to the approver roles |
+| GET | `/state?days=7|14|30|90` | Tenant read snapshot; all signed-in roles; financial aggregates PLANNER/ADMIN (V24: and FINANCE); V24 `accounting` attention counts ADMIN/FINANCE only (`awaiting_approval`, `awaiting_my_approval`, `drafts`, `needs_review`, up to five `awaiting` journals); V26 `receivables` attention counts ADMIN/FINANCE/SALES only (see Receivables) |
+| GET | `/approval-policies` | V9: `{items:[{documentType, approvalRequired, amountThreshold, approverRoles}]}` for `MANUFACTURING_ORDER`, `PURCHASE_ORDER`, `STOCK_ADJUSTMENT` and (V24, last) `MANUAL_JOURNAL` (built-in default when none is stored); all roles, so screens show approve buttons to the approver roles |
 | GET | `/manufacturing/orders?status=&q=&limit=&before=` | V9: manufacturing orders, newest first, keyset-paged (`limit` 1–200, default 25). `status`: `all` (default), a group `active` (not completed/closed/cancelled), `floor` (RELEASED, IN_PROGRESS, ON_HOLD, PARTIALLY_COMPLETED, QUALITY_REVIEW: the shop floor) or `production` (IN_PROGRESS, PARTIALLY_COMPLETED), or one status code; `q` matches number, product name/SKU, work center code and customer. Returns `{items, next, total, counts}`: rows have the `orders` columns of `/state` plus `parent_number`; `total` counts the filter, `counts` are the tenant's orders per status (unfiltered); all roles |
 | GET | `/manufacturing/{id}` | Tenant-owned snapshot/materials/actuals/audit |
 | POST | `/manufacturing` | Create snapshotted order; optional `parentOrderId` (V7) makes it a child order. V9: when the `MANUFACTURING_ORDER` approval policy needs no second person for the estimated cost (switched off, or cost at/below the threshold) the order is created APPROVED and audited `MO_AUTO_APPROVED` ("Auto-approved by policy…"); otherwise it is a DRAFT awaiting approval; PLANNER |
@@ -30,20 +30,20 @@ All business mutations require a unique `Idempotency-Key` header; keep it across
 | POST | `/receipts/{id}/invoice` | Original whole-receipt match `{reference}` at the order price (creates a matched supplier invoice); ADMIN |
 | POST | `/quality/{id}/inspect` | Finalize pending inspection `{result, notes, measurements?}`; V12: measurements are required when an inspection plan governs it, a critical characteristic out of specification fails it, and a FAILED decision raises an NCR (see Quality management below); QUALITY |
 | GET | `/quality/inspections?status=&type=&q=&limit=&before=` | V9: inspections, newest first, keyset-paged. `status` `all`/PENDING/PASSED/FAILED, `type` INCOMING/FINAL/RETURN/OPENING/REWORK (V12), `q` matches lot number, item name/SKU and notes. `{items, next, total, counts}`; rows add `sku`, `uom`, `lot_status` and `source_number` (MO, PO, SO or, V12, rework order number), and V12 `plan_id` (pending inspections governed by a plan), `ncr_id`, `ncr_number`; `counts` per status are tenant-wide; all roles |
-| GET | `/reports/costs?status=&q=&limit=&before=` | V9: manufacturing cost register, newest first, keyset-paged: estimated, material, conversion, actual, WIP, finished and scrap cost per order; `status` `all`/`active`/a code, `q` matches number, product name/SKU. `{items, next, total, summary}`; `summary` = tenant-wide `{orders, estimated_cost, material_cost, conversion_cost, wip_cost, finished_cost, scrap_cost}`; ADMIN/PLANNER |
-| GET | `/reports/journal?account=&q=&from=&to=&limit=&before=` | V9: posted journal lines, newest entry first, debits before credits (keyset on entry `created_at, id`, line `debit, id`; `limit` default 50). `account` exact, `q` matches reference/description, `from`/`to` inclusive Asia/Colombo dates (400 when malformed, 409 when `to` < `from`). `{items, next, totals:{debit, credit}, accounts}` (`accounts` = posted account codes, first page only); ADMIN/PLANNER |
+| GET | `/reports/costs?status=&q=&limit=&before=` | V9: manufacturing cost register, newest first, keyset-paged: estimated, material, conversion, actual, WIP, finished and scrap cost per order; `status` `all`/`active`/a code, `q` matches number, product name/SKU. `{items, next, total, summary}`; `summary` = tenant-wide `{orders, estimated_cost, material_cost, conversion_cost, wip_cost, finished_cost, scrap_cost}`; ADMIN/PLANNER (V24: and FINANCE) |
+| GET | `/reports/journal?account=&q=&from=&to=&postedFrom=&postedTo=&source=&limit=&before=` | V9: posted journal lines, newest entry first, debits before credits (keyset on entry `created_at, id`, line `debit, id`; `limit` default 50). `account` exact, `q` matches reference/description, `from`/`to` inclusive Asia/Colombo days the entry was recorded (400 when malformed, 409 when `to` < `from`). V24: `postedFrom`/`postedTo` filter the entries' posting dates (inclusive; 409 when reversed), `source` = `SYSTEM`, `MANUAL` or `REVERSAL` (case-insensitive; 409 otherwise); rows add `posting_date`, `source`, `reverses_entry_id` and the line `memo`. `{items, next, totals:{debit, credit}, accounts}` (`accounts` = posted account codes, first page only); ADMIN/PLANNER (V24: and FINANCE) |
 | GET | `/sales/orders?status=&q=&limit=&before=` | Sales orders, newest first, keyset-paged (`limit` 1–200, default 25; `before` = previous page's `next`). `status`: `all` (default), `open` (CONFIRMED+PARTIAL) or a status code; `q` matches number, customer, customer reference, line product name/SKU. Returns `{items, next, total, counts}` (`counts` per status for the same search) |
-| GET | `/sales/orders/{id}` | `{order, lines, deliveries, returns, manufacturing, lots, activity, credit}`; `lots` are released, unreserved lots of the open lines' products (FIFO); `credit` = `{limit, receivables, exceeded}` |
+| GET | `/sales/orders/{id}` | `{order, lines, deliveries, returns, manufacturing, lots, activity, credit}`; `lots` are released, unreserved lots of the open lines' products (FIFO); `credit` = `{limit, receivables, exceeded}` (V26: `receivables` is the customer's open balance, `customer_open_balance`); V26 `deliveries` rows add `invoice_id`, `invoice_number`, `invoice_status` of the draft or posted invoice the delivery is on |
 | POST | `/sales/orders` | Create a draft multi-line order `{customerId, customerReference?, dueDate, notes?, lines:[{id?, productId, quantity, unitPrice, discountPct?, unit?}]}`; V9: `quantity`/`unitPrice` are in `unit` (default the base unit; otherwise a conversion flagged for sales or a same-kind standard unit), converted exactly to `base_quantity` (409 when not exact or not a sales unit); SALES/PLANNER |
 | POST | `/sales/orders/{id}` | Replace a draft's header and lines (lines that keep their `id` keep their identity); SALES/PLANNER |
-| POST | `/sales/orders/{id}/confirm` | DRAFT → CONFIRMED; returns `warnings` when open receivables + order total exceed the customer's credit limit (not blocked); SALES/PLANNER |
+| POST | `/sales/orders/{id}/confirm` | DRAFT → CONFIRMED; returns `warnings` when open receivables (V26: the customer's open balance — invoices + delivered-not-invoiced − credit notes − receipts) + order total exceed the customer's credit limit (not blocked); SALES/PLANNER |
 | POST | `/sales/orders/{id}/cancel` | `{reason}`; DRAFT/CONFIRMED with nothing delivered and no linked MO in progress (RELEASED…QUALITY_REVIEW); returns `warnings` for linked MOs still open; SALES/PLANNER |
 | POST | `/sales/orders/{id}/close` | `{reason}`; PARTIAL → CLOSED (close short); SALES/PLANNER |
 | POST | `/sales/orders/{id}/lines/{lineId}/dispatch` | `{reference, lots:[{lotId, quantity}]}`; released lots of the line's product; one delivery + COGS and revenue/receivable journals per lot; WAREHOUSE |
 | POST | `/sales/deliveries/{id}/returns` | `{quantity, reason}`; customer return ≤ delivered − returned: quarantine lot, reversing journals, RETURN inspection; SALES/PLANNER/WAREHOUSE |
 | POST | `/sales` | Original single-item contract: creates a CONFIRMED order with one line; SALES/PLANNER |
 | POST | `/sales/{id}/dispatch` | Original single-lot dispatch `{lotId, quantity, reference, lineId?}`; without `lineId` the only open line of the lot's product is used; WAREHOUSE |
-| GET | `/partners?type=&q=&status=&limit=&before=` | Partner directory by name, keyset-paged; `type` CUSTOMER/SUPPLIER, `status` all/active/inactive, `q` matches name/email/phone/tax ID; rows include `open_documents` and (customers) `receivables` |
+| GET | `/partners?type=&q=&status=&limit=&before=` | Partner directory by name, keyset-paged; `type` CUSTOMER/SUPPLIER, `status` all/active/inactive, `q` matches name/email/phone/tax ID; rows include `open_documents` and (customers) `receivables` (dispatched net less return credits) and, since V26, `open_balance` (what the customer owes now) |
 | GET | `/partners/{id}` | `{partner, documents, activity}` (last 10 orders or purchases, partner audit events) |
 | POST | `/partners/{id}` | Edit name, email, phone, addresses, tax ID, payment days, credit limit (customers), active; audited; SALES(customer), WAREHOUSE(supplier), PLANNER |
 | POST | `/items` | Create item (`RAW_MATERIAL`/`SEMI_FINISHED`/`FINISHED_GOOD`/`PACKAGING`/`SPARE_PART` (V11: maintenance stock, never a BOM component), any active tenant unit, optional `description`, `categoryId`, `reorderQuantity`, `leadTimeDays`); PLANNER |
@@ -89,7 +89,7 @@ All business mutations require a unique `Idempotency-Key` header; keep it across
 | POST | `/purchases/orders/{id}/cancel` | `{reason}`; DRAFT/SUBMITTED/APPROVED (or PARTIAL whose receipts were all rejected) with nothing received; PLANNER, WAREHOUSE for drafts |
 | POST | `/purchases/orders/{id}/close` | `{reason}`; PARTIAL → CLOSED (close short); the remainder leaves MRP supply; PLANNER |
 | POST | `/purchases/orders/{id}/receipts` | `{warehouseId, deliveryNote, lines:[{lineId, quantity, unit?, supplierLot?}]}`: one goods receipt (shared `GRN-…` number) into an **active RAW** warehouse; per line a quarantined lot at the line's base unit cost, a `GOODS_RECEIPT` ledger entry, Dr RAW_INVENTORY / Cr GRNI and an INCOMING inspection; WAREHOUSE |
-| POST | `/purchases/orders/{id}/invoices` | `{supplierReference, invoiceDate, notes?, lines:[{receiptId, quantity, unitPrice}]}` (base unit); ADMIN |
+| POST | `/purchases/orders/{id}/invoices` | `{supplierReference, invoiceDate, notes?, lines:[{receiptId, quantity, unitPrice, unit?, taxCodeId?}], dueDate?}`; FINANCE (V27) and ADMIN. `unit` is the item's base unit (default) or the order line's purchase unit (converted exactly; price per that unit, compared with the order price in that unit); `dueDate` defaults to the invoice date + the supplier's payment days (not before the invoice date, 409); input tax is calculated, recorded and posted (see Payables). Returns `{id, number, status, amount, matchedAmount, priceVariance, taxAmount, nonRecoverableTax, totalAmount, dueDate, taxWarnings}` |
 | POST | `/purchases/receipts/{id}/returns` | `{quantity, reason, debitNote}`: released stock back to the supplier; WAREHOUSE |
 | POST | `/purchases/recommendations` | `{lines:[{itemId, quantity, supplierId?}], dueDate?}`: draft orders from planning shortages, one per supplier; returns `{purchases:[{id, number, supplierId, supplier, lines, total}], count}`; PLANNER/WAREHOUSE |
 | GET | `/purchases/receipts?status=&q=&limit=&before=` | Goods receipts; `status` `all`, `QUARANTINE`, `RELEASED`, `REJECTED` or `uninvoiced`; `{items, next}` |
@@ -299,16 +299,17 @@ reached again is listed once more as `repeated` and not expanded). At most 2,000
  "receivedTo":null,"defectCode":"CONT","depth":null}
 ```
 
-### Administration (`/admin/*`, ADMIN only)
+### Administration (`/admin/*`, ADMIN only; accounting periods also FINANCE since V24)
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/admin/users?q&role&status&limit&before` | Users by name (keyset on `lower(name), id`); `q` matches name/email, `status` `ACTIVE`/`INACTIVE`. Rows: `id, email, name, role, active, created_at, last_login_at, password_changed_at, deactivated_at, must_change_password`; `summary` = `{total, active, inactive, admins, pending_password}` |
+| GET | `/admin/users?q&role&status&limit&before` | Users by name (keyset on `lower(name), id`); `q` matches name/email, `status` `ACTIVE`/`INACTIVE`. Rows: `id, email, name, role, active, created_at, last_login_at, password_changed_at, deactivated_at, must_change_password, mfa_enabled, mfa_enabled_at` (the last two V17); `summary` = `{total, active, inactive, admins, pending_password}` |
 | POST | `/admin/users/{id}` | `{name, role}`; a role change applies to the user's next request; the last active ADMIN cannot be demoted (409); audited `USER_UPDATED` |
 | POST | `/admin/users/{id}/deactivate`, `/reactivate` | Deactivation blocks sign-in and signs out open sessions; not yourself, not the last active ADMIN (409); audited |
 | POST | `/admin/users/{id}/reset-password` | Issues a one-time temporary password, returned once as `temporaryPassword` (an idempotent replay returns `null`; the password is never stored in clear text); the user must change it at the next sign-in and open sessions end; not for yourself; audited `USER_PASSWORD_RESET` |
-| GET | `/admin/approval-policies` | `{items}`: one policy per `MANUFACTURING_ORDER`, `PURCHASE_ORDER`, `STOCK_ADJUSTMENT` with `approvalRequired, amountThreshold, approverRoles, customized, wired, updatedAt, updatedBy` (`wired` is true for all three since V9) |
-| POST | `/admin/approval-policies/{documentType}` | `{approvalRequired, amountThreshold (null = every document), approverRoles ⊆ PLANNER, WAREHOUSE, QUALITY, SALES, OPERATOR}`; ADMIN always approves, a creator never approves their own document; audited `APPROVAL_POLICY_UPDATED`. In effect for every document type (V9): stock adjustments and count variances when posted (gross value), manufacturing orders when created (estimated cost), purchase orders when submitted (order total). A document at or below the threshold, or any document while approval is off, takes effect directly (`MO_AUTO_APPROVED` / `PO_AUTO_APPROVED` / posted adjustment); approve rights always follow the current approver roles, so a document already waiting is never stranded |
+| POST | `/admin/users/{id}/reset-mfa` | V17: turns off another user's two-step sign-in (lost phone): removes the encrypted secret and every recovery code and signs out the user's open sessions; returns the user row (`mfa_enabled: false`). Not for yourself (409, use the profile menu), 409 when two-step sign-in is not on, 404 for a user of another tenant; an administrator must set it up again at the next password sign-in; audited `USER_MFA_RESET` |
+| GET | `/admin/approval-policies` | `{items}`: one policy per `MANUFACTURING_ORDER`, `PURCHASE_ORDER`, `STOCK_ADJUSTMENT` (the operational documents; the V24 `MANUAL_JOURNAL` policy is read from `GET /accounting/policy` and `GET /approval-policies`) with `approvalRequired, amountThreshold, approverRoles, customized, wired, updatedAt, updatedBy` (`wired` is true for all three since V9) |
+| POST | `/admin/approval-policies/{documentType}` | `{approvalRequired, amountThreshold (null = every document), approverRoles ⊆ PLANNER, WAREHOUSE, QUALITY, SALES, OPERATOR}`; ADMIN always approves, a creator never approves their own document; audited `APPROVAL_POLICY_UPDATED`. In effect for every document type (V9): stock adjustments and count variances when posted (gross value), manufacturing orders when created (estimated cost), purchase orders when submitted (order total). A document at or below the threshold, or any document while approval is off, takes effect directly (`MO_AUTO_APPROVED` / `PO_AUTO_APPROVED` / posted adjustment); approve rights always follow the current approver roles, so a document already waiting is never stranded. V24: `documentType` may be `MANUAL_JOURNAL` (manual journals when submitted, amount = total debits; approver roles ⊆ `FINANCE`, 409 otherwise); `FINANCE` is refused (409) as an approver of the other documents |
 | POST | `/admin/imports/{kind}/validate` | `kind` = `items`, `partners` or `opening-stock`. Dry run of `{fileName, content}` (CSV text): runs the whole import in a rolled-back transaction and returns `{rows, validRows, valid, errors:[{row, column, message}], preview, summary, alreadyImported}`; no Idempotency-Key needed, nothing is kept |
 | POST | `/admin/imports/{kind}/commit` | Imports the same file in one transaction, only when every row is valid (409 with the first error otherwise). Idempotent per file content: an already imported file returns its batch with `duplicate: true`. Audited `IMPORT_COMMITTED` plus the per-record audit of each created record |
 | GET | `/admin/imports?limit&before` | Committed batches, newest first |
@@ -326,9 +327,9 @@ Import columns (header names are matched case-insensitively; spaces and hyphens 
 - `partners`: `type` (CUSTOMER/SUPPLIER), `name` required; `email, phone, payment_days` (default 30), `credit_limit` (customers), `tax_id, billing_address, shipping_address` optional. A name that already exists for the same type is a row error.
 - `opening-stock`: `item_sku, warehouse_code, quantity` (base unit, unit precision), `unit_cost` required; `lot_number` (generated `OPN-…` when blank, unique), `quality_status` (`RELEASED` default or `QUARANTINE`, which adds a pending `OPENING` inspection) optional. Each row creates a lot (`source_type OPENING`, source = batch number) and one `OPENING_STOCK_IMPORT` ledger receipt; the batch posts one balanced journal per inventory account (`RAW_INVENTORY`, `FG_INVENTORY` for finished goods) against `OPENING_EQUITY`. A closed period rejects the file.
 
-Accounting periods: a period ends on `end_date` and starts the day after the previous period's end. Posting semantics are unchanged: every posting is dated now, and `Store.openPeriod` rejects postings while a closed period covers the current date, so closing a past period locks it and closing a period that ends today stops all postings for the rest of the day.
+Accounting periods: a period ends on `end_date` and starts the day after the previous period's end. System postings are dated today (V24: `posting_date`, the Asia/Colombo date) and `Store.openPeriod` rejects them while a closed period covers the current date, so closing a past period locks it and closing a period that ends today stops all postings for the rest of the day. V24: manual journals and reversals carry their own posting date, which must be after the latest closed period's end (checked by the service and by the database trigger `journal_entries_open_period`). ADMIN and FINANCE close and reopen periods.
 
-### Licensing (`/licence`, V19, ADMIN)
+### Licensing (`/licence`, V36, ADMIN)
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -448,6 +449,184 @@ Reads are open to every signed-in role of the tenant; closing days is PLANNER (A
 
 `/state` key `performance` (order 2500, every role): yesterday's plant roll-up `{day, oee, availability, performance, quality, timeCoverage, outputCoverage, utilization, measuredDays, closedDays, warningCount, workCenters}`, or `null` when no work center has a measured OEE that day.
 
+### Two-step sign-in (`/auth/mfa/*`, V17)
+
+Authenticator-app codes (TOTP, RFC 6238: HMAC-SHA1, 6 digits, 30-second steps, one step either side of the server clock accepted). Each time step is accepted once per account (`users.mfa_last_step`), so a code that already signed someone in is refused until the next one. The secret is stored encrypted (AES-256-GCM under `MFA_ENCRYPTION_KEY`, the user id as associated data, `v1:` + base64), never in clear text. Ten one-time recovery codes (`abcde-fghij`, lower case without `0 o 1 l i`; stored as SHA-256 digests) are issued when two-step sign-in is turned on and when they are replaced; they are returned once only. Recovery codes are accepted case-insensitively and with or without the hyphen.
+
+Sign-in: after a correct password of an account with two-step sign-in on, `POST /auth/login` answers `{"authenticated":true,"mfaRequired":true,"mustChangePassword":…}` and the session is limited to `/auth/me`, `/auth/csrf`, `/auth/config`, `/auth/demo`, `/auth/logout`, `/auth/mfa/verify` and `/health`; everything else answers 403 `{"message":"Enter the code from your authenticator app to finish signing in","code":"MFA_REQUIRED"}`. A waiting sign-in expires 5 minutes after the password was accepted (the session ends; 401). This gate is checked before the temporary-password gate.
+
+Policy (`platform.MfaPolicy`): administrators (role `ADMIN`) of a workspace that is not the demo must use two-step sign-in (`app.mfa.required-for-admins` / `MFA_REQUIRED_FOR_ADMINS`, default `true`). A session that began with a password sign-in of such an administrator without two-step sign-in, including one promoted to ADMIN mid-session, is limited to `/auth/me`, `/auth/csrf`, `/auth/config`, `/auth/demo`, `/auth/logout`, `/auth/password`, `/auth/mfa/setup`, `/auth/mfa/enable` and `/health`; everything else answers 403 `{"message":"Set up two-step sign-in to continue","code":"MFA_SETUP_REQUIRED"}`. Demo workspaces and the demo persona switch (`POST /auth/demo`, not a password sign-in) are not held; anyone may still turn it on. Other roles opt in.
+
+Wrong or reused codes answer 409; after 5 wrong codes (authenticator or recovery) for one account within 15 minutes, further attempts, even correct ones, get 429 until the oldest failure is 15 minutes old (in memory per process, like the password-change limit); a correct code clears the failures. A wrong current password answers 409 and counts toward the password-change attempt limit (V9).
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/auth/mfa/setup` | Any signed-in role. Starts a set-up: `{secret, uri, issuer, account}` — a new 160-bit Base32 secret, the `otpauth://totp/…` URI (issuer `DexLanka Manufacturing Pro`, account = email, SHA1, 6 digits, 30 s), kept in this session until `/enable` confirms it; nothing is stored in the database. 409 when two-step sign-in is already on. No `Idempotency-Key` needed |
+| POST | `/auth/mfa/enable` | `{currentPassword, code}` with an authenticator code for the secret from `/setup` in this session (409 without a set-up in progress). Stores the encrypted secret, issues 10 recovery codes, signs out the user's other sessions and keeps this one (new session id). Answers `{status:"ENABLED", recoveryCodes:[…10]}`; an idempotent replay answers `recoveryCodes: null`. Audited `MFA_ENABLED`. Requires `Idempotency-Key` |
+| POST | `/auth/mfa/verify` | `{code}` (authenticator code or unused recovery code), only while a sign-in is waiting for its code (409 otherwise). Completes the sign-in under a new session id and records the last sign-in. Answers `{method:"TOTP"\|"RECOVERY_CODE", recoveryCodesLeft, authenticated:true, mustChangePassword}`. A recovery code is spent and audited `MFA_RECOVERY_CODE_USED`. No `Idempotency-Key` needed |
+| POST | `/auth/mfa/recovery-codes` | `{currentPassword, code}` (authenticator or recovery code); two-step sign-in must be on. The unused codes stop working and 10 new ones are returned once: `{status:"REGENERATED", recoveryCodes}` (`null` on an idempotent replay). Audited `MFA_RECOVERY_CODES_REGENERATED`. Requires `Idempotency-Key` |
+| POST | `/auth/mfa/disable` | `{currentPassword, code}` (authenticator or recovery code). Removes the secret and recovery codes, signs out the user's other sessions and keeps this one: `{status:"DISABLED"}`. 409 while the policy requires two-step sign-in for the account ("Administrators must keep two-step sign-in on…"). Audited `MFA_DISABLED`. Requires `Idempotency-Key` |
+
+An administrator resets another user's two-step sign-in with `POST /admin/users/{id}/reset-mfa` (see Administration). `MFA_ENCRYPTION_KEY` (the base64 of 32 random bytes) is required: the API refuses to start without a valid key; the demo and test profiles ship fixed keys. There is no key rotation: if the key is lost or changed, stored secrets cannot be decrypted and the code step of every affected user fails until an administrator resets their two-step sign-in.
+
+```json
+{"currentPassword":"the-current-password","code":"492039"}
+```
+
+```json
+{"code":"k7m2q-x9wde"}
+```
+
+### General ledger (`/accounting/*`, V24)
+
+FINANCE and ADMIN only (403 for every other role); every record is tenant-scoped (404 for another tenant's id). Dates are
+`yyyy-MM-dd` posting dates (Asia/Colombo), inclusive; balances are debits minus credits (debit positive). Amounts in
+manual journals have at most two decimals (400 otherwise). Commands need an `Idempotency-Key`.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/accounting/accounts?asOf=` | Chart of accounts in tree order (type, then code; sub-accounts after their header). `{asOf, items, totals:{debit, credit}, counts:{accounts, needs_review, inactive}}`; rows: `id, code, name, type, contra, normal_balance, parent_id, postable, active, system, needs_review, description, depth, children, posted, on_journals, debit, credit, balance` (own lines up to `asOf`, default today) and `total_debit, total_credit, total_balance` (with sub-accounts) |
+| POST | `/accounting/accounts` | `{code, name, type, contra?, header?, parentId?, description?}`; `code` matches `[A-Z0-9][A-Z0-9_.-]{0,39}` (400), unique per tenant (409); a parent is an active header account of the same type (409). Audited `GL_ACCOUNT_CREATED` |
+| POST | `/accounting/accounts/{id}` | Full replacement with the same body. 409: a system account's code, type or contra changes, or it becomes a header; a code change of an account with postings or manual journal lines; a header with sub-accounts becoming postable; a postable account with postings becoming a header; a type change with sub-accounts; a parent that is not a header of the type, or is the account or one of its sub-accounts. Clears `needs_review`. Audited `GL_ACCOUNT_UPDATED` with the changes |
+| POST | `/accounting/accounts/{id}/deactivate`, `/reactivate` | Deactivate: not a system account, a zero balance, no active sub-accounts, not on a DRAFT/SUBMITTED manual journal (409). Reactivate: the parent must be active. Audited `GL_ACCOUNT_DEACTIVATED` / `GL_ACCOUNT_REACTIVATED` |
+| GET | `/accounting/accounts/{id}/ledger?from=&to=&limit=&before=` | Posted lines of the account (a header: of all its sub-accounts) with posting dates in the range, oldest first (`posting_date, created_at, entry, line`), keyset-paged (`limit` 1–200, default 50; `before` = the previous page's `next`, the last line id). `{account, from, to, opening, carried, totals:{debit, credit, lines}, closing, items, next}`; `opening` = balance before `from`, each row's `balance` is the running balance after it (carried across pages); rows: `id, entry_id, account, debit, credit, memo, posting_date, reference, description, source, actor, created_at, reverses_entry_id, reversed_by_entry_id` |
+| GET | `/accounting/trial-balance?from=&to=&zero=` | As of `to` (default today) without `from`: cumulative `debit`/`credit` per account and the balance in `closing_debit` or `closing_credit`; for the period `from`..`to`: `opening_debit/opening_credit` (before `from`), the period's `debit`/`credit` and the closing balance. Accounts without activity only with `zero=true` (postable accounts). `{mode:"AS_OF"\|"PERIOD", from, to, items, totals:{opening_debit, opening_credit, debit, credit, closing_debit, closing_credit}, balanced}` |
+| GET | `/accounting/journals?status=&q=&limit=&before=` | Manual journals, newest first, keyset-paged (`limit` default 25). `status`: `all` (default), `open` (DRAFT + SUBMITTED) or `DRAFT`, `SUBMITTED`, `POSTED`, `REVERSED`, `CANCELLED` (409 otherwise); `q` matches number and narration. `{items, next, total, counts}`; rows add `created_by_name`, `submitted_by_name`, `approved_by_name` and `can_approve` for the viewer |
+| GET | `/accounting/journals/{id}` | The journal with `lines` (account name, type, active, postable), `activity` (its audit events), the people's names, `reversal_date`, `approverRoles` and `can: {edit, submit, approve, return, cancel, reverse}` for the viewer |
+| POST | `/accounting/journals` | Draft `{postingDate, narration, lines:[{account, debit?, credit?, memo?}]}` (≤ 200 lines; each line exactly one positive amount, 409 "Line N: …"; the account must exist, be postable and active). Drafts may be incomplete or unbalanced. Returns `{id, number, status, posting_date, total_debit, total_credit, entry_id}`; audited `MANUAL_JOURNAL_CREATED` |
+| POST | `/accounting/journals/{id}` | Replaces a DRAFT (same body; 409 otherwise); the editor becomes the last editor (`updated_by`); audited `MANUAL_JOURNAL_UPDATED` |
+| POST | `/accounting/journals/{id}/submit` | DRAFT → SUBMITTED. 409 unless at least two lines, debits = credits (to the cent, non-zero), active postable accounts and a posting date outside closed periods. The `MANUAL_JOURNAL` policy decides on the total: when no second person is needed the journal posts at once (`approved_by` empty, audited `MANUAL_JOURNAL_AUTO_APPROVED`); audited `MANUAL_JOURNAL_SUBMITTED` |
+| POST | `/accounting/journals/{id}/approve` | SUBMITTED → POSTED: one journal entry with source `MANUAL`, reference = the journal number, dated `posting_date`. 403 for a role the policy does not name (ADMIN always may); 409 for the creator, the last editor or the submitter (ADMIN included), and when a posting rule fails now (e.g. the period was closed meanwhile). Audited `MANUAL_JOURNAL_APPROVED` |
+| POST | `/accounting/journals/{id}/return` | `{reason}` (5–400): SUBMITTED → DRAFT, by its creator or submitter (withdraw) or an approver role; audited `MANUAL_JOURNAL_RETURNED` |
+| POST | `/accounting/journals/{id}/cancel` | `{reason}`: DRAFT or SUBMITTED → CANCELLED (409 for a posted journal: reverse it); audited `MANUAL_JOURNAL_CANCELLED` |
+| GET | `/accounting/entries/{id}` | A posted entry: `reference, description, actor, created_at, posting_date, source, total, lines`, what it reverses (`reverses_entry_id`, `reverses_reference`, `reverses_posting_date`), its reversal (`reversed_by_entry_id`, `reversed_on`), its manual journal (`manual_journal_id`, `manual_journal_number`) and `can_reverse` |
+| POST | `/accounting/entries/{id}/reverse` | `{postingDate?, reason}` (5–400): posts a `REVERSAL` entry with the lines' debit and credit swapped, the same reference, dated `postingDate` (default today; on or after the original's posting date, outside closed periods). 409 when the entry is itself a reversal, was already reversed, or names an inactive/header account now. Reversing a manual journal's entry marks the journal REVERSED. Returns `{id, reversesEntryId, reference, postingDate, total}`; audited `JOURNAL_REVERSED` |
+| GET | `/accounting/policy` | The `MANUAL_JOURNAL` approval policy `{documentType, approvalRequired, amountThreshold, approverRoles, customized, wired, updatedAt, updatedBy}`; ADMIN changes it with `POST /admin/approval-policies/MANUAL_JOURNAL` |
+
+```json
+{"postingDate":"2026-11-27","narration":"Accrued electricity for November 2026",
+ "lines":[{"account":"UTILITIES_EXPENSE","debit":"182450.00","credit":null,"memo":"Meter readings"},
+          {"account":"ACCRUED_EXPENSES","debit":null,"credit":"182450.00","memo":null}]}
+```
+
+```json
+{"postingDate":null,"reason":"Duplicate: already included in the electricity accrual"}
+```
+
+Every journal line names an account of the tenant's chart (deferred foreign key, checked at commit) that is postable and
+active (trigger); no entry is dated inside a closed period (trigger); an entry is reversed at most once (unique index).
+System accounts (the posting codes) and the codes reserved for later Phase 4 features are listed in
+`services/erp-api/README.md` (Ledger reasons and journal accounts).
+
+### Taxes (`/tax/*`, V25)
+
+Tax codes, effective-dated rates, country templates, partner/item tax profiles, estimates, the tax register and the VAT return summary. Reads of codes, settings, profiles and estimates are open to every signed-in role (document screens show tax); tax configuration commands and the register/return require **ADMIN or FINANCE** from V29. Rates are percentages with up to four decimals; amounts are rounded half-up to the workspace currency's decimals (LKR: 2). Method: [ARCHITECTURE.md, ADR-009](../architecture/ARCHITECTURE.md#adr-009-tax-calculation-rounding-and-effective-dated-rates-v25). Country templates are *a starting point to be verified by a qualified accountant; no certification is claimed*.
+
+| Method | Path | Purpose / allowed roles (ADMIN also allowed) |
+|---|---|---|
+| GET | `/tax/codes` | `{items, today}`: every code `{id, code, name, applies_to (SALES/PURCHASES/BOTH), kind (STANDARD/ZERO_RATED/EXEMPT), output_account_code, input_account_code, active, template_regime, template_code, edited_at, used, item_count, partner_count, current_rate, components:[{id, seq, name, compound, used, current_rate, rates:[{id, effective_from, effective_to, rate, note, used, current}]}]}`; `effective_to` is derived (the day before the next version), rates newest first; `current_rate` of a code is today's combined rate (compound components count on the earlier ones), null when a component has no rate today; every role |
+| GET | `/tax/settings` | `{settings:{prices_include_tax, rounding (PER_LINE/PER_DOCUMENT), regime, default_sales_code_id, default_purchase_code_id, exempt_code_id, updated_at}, currency, scale, today, templates:[{code, country, name, rounding, prices_include_tax, notes, disclaimer, applied, codes:[{code, name, applies_to, kind, rates}]}]}`; defaults (exclusive, per line) until saved; every role |
+| POST | `/tax/settings` | `{pricesIncludeTax, rounding, defaultSalesCodeId?, defaultPurchaseCodeId?, exemptCodeId?}`: codes must be active and apply to the side (409), the exemption code must be EXEMPT; audited `TAX_SETTINGS_UPDATED` |
+| POST | `/tax/codes` | `{code ([A-Z0-9][A-Z0-9_-]{0,19}), name, appliesTo, kind, outputAccountCode? (default OUTPUT_TAX), inputAccountCode? (default INPUT_TAX), components?:[{name, compound, effectiveFrom, rate}]}`: a STANDARD code needs 1–9 components (the first not compound), zero-rated/exempt codes none (409); duplicate code → 409; audited `TAX_CODE_CREATED` |
+| POST | `/tax/codes/{id}` | `{name, appliesTo, outputAccountCode, inputAccountCode, active}`; code and kind are fixed. Deactivating or narrowing a code that is a workspace default → 409. Marks a template code as edited. Audited `TAX_CODE_UPDATED` |
+| POST | `/tax/codes/{id}/components` | `{name, compound, effectiveFrom, rate}`: appends a component (next `seq`) with its first rate; STANDARD codes only; audited `TAX_COMPONENT_ADDED` |
+| POST | `/tax/components/{id}` | `{name, compound}`; the first component is never compound; the compound flag of a component with recorded tax cannot change (409, and a DB guard); audited `TAX_COMPONENT_UPDATED` |
+| POST | `/tax/components/{id}/rates` | `{effectiveFrom, rate, note?}`: a new rate version. 409 when a version already starts that day, or when it would start on or before the latest document date already taxed on the component (DB guard too). Audited `TAX_RATE_ADDED` |
+| POST | `/tax/rates/{id}/remove` | Removes a version no tax line uses, never the component's last one and never one starting on or before the latest taxed date (409; the DB rejects any change to a used version). Audited `TAX_RATE_REMOVED` |
+| POST | `/tax/templates/{regime}/apply` | No body. Applies a country template (`LK` = Sri Lanka VAT): creates missing codes with their rate history, adds missing rate versions to template codes nobody edited, keeps every other code (`kept`); settings take the template's rounding/price convention only when no template was applied before and its defaults only where none are set. Returns `{regime, created, updated, unchanged, kept}`; re-applying changes nothing. Unknown regime → 404. Audited `TAX_TEMPLATE_APPLIED` |
+| GET | `/tax/partners/{id}` | `{partner:{id, name, type, tax_id, tax_registered, tax_exemption_reference, tax_exemption_valid_until, exemption_active, sales_tax_code_id, purchase_tax_code_id, sales_tax_code, purchase_tax_code}}`; every role. `GET /partners` rows carry the same columns |
+| POST | `/tax/partners/{id}` | `{taxRegistered, exemptionReference?, exemptionValidUntil?, salesTaxCodeId?, purchaseTaxCodeId?}`: an exemption needs both the reference and the date (409); codes must be active and apply to the side. Audited `PARTNER_TAX_UPDATED` (shown in the partner's activity) |
+| GET | `/tax/items/{id}` | `{item:{id, sku, name, sales_tax_code_id, purchase_tax_code_id, sales_tax_code, purchase_tax_code}}`; every role |
+| POST | `/tax/items/{id}` | `{salesTaxCodeId?, purchaseTaxCodeId?}`; audited `ITEM_TAX_UPDATED`. The columns do not lock the item's SKU/unit/type |
+| GET | `/tax/estimates/sales-orders/{id}?date=` | Read-only estimate of a sales order's lines (OUTPUT) at the rates effective on `date` (default today, Asia/Colombo): `{order_id, number, order_total, date, configured, available, message?, estimate}` where `estimate` is a calculation result (below). `configured` false without any tax code; `available` false with the reason in `message` when the codes cannot calculate (for example no rate effective on the date). Nothing is stored; the order's totals are unchanged; every role |
+| GET | `/tax/estimates/purchase-orders/{id}?date=` | The same for a purchase order (INPUT); a supplier not recorded as tax-registered adds a warning |
+| POST | `/tax/calculate` | Read-only preview, nothing stored: `{direction: OUTPUT\|INPUT, date, partnerId?, pricesIncludeTax? (null = setting), lines:[{lineNo, itemId?, quantity, unitPrice, discountPct?, taxCodeId?}]}` → the calculation result; every role |
+| GET | `/tax/register?from=&to=&direction=&code=&q=&limit=&before=` | The tax register (`tax_lines`), newest posting date first, keyset-paged (`limit` 1–200, default 50): `{items, next, summary:{lines, base, output_tax, input_tax}}`; rows add `code, code_name, component, partner, partner_tax_id`; `q` matches document number, partner and document type. Customer invoices and credit notes (V26) write it; supplier invoices follow with V27; ADMIN or FINANCE |
+| GET | `/tax/register/export?…` | The same filter as CSV (≤ 50,000 rows); ADMIN or FINANCE |
+| GET | `/tax/return?from=&to=` | VAT return summary by posting date: `{from, to, currency, empty, codes:[{id, code, name, kind, output_base, output_tax, input_base, input_tax, documents}], components:[{code, component, rate, direction, base, tax}], totals:{output_standard_base, output_zero_rated_base, output_exempt_base, output_tax, input_standard_base, input_zero_rated_base, input_exempt_base, input_tax, net_payable}}` (a line's base counted once, from its first component); ADMIN or FINANCE |
+| GET | `/tax/return/export?from=&to=` | The summary as CSV; ADMIN or FINANCE |
+
+Calculation result (`TaxService.Result`, also the `estimate`): `{currency, scale, date, direction, partnerId, pricesIncludeTax, rounding, net, tax, gross, warnings, lines:[{lineNo, itemId, amount, taxCodeId, code, codeName, kind, source (LINE/EXEMPTION/ITEM/PARTNER/TENANT/NONE), accountCode, base, tax, gross, components:[{componentId, seq, name, compound, rateVersionId, rate, effectiveFrom, base, tax}]}], codes:[{taxCodeId, code, name, kind, accountCode, base, tax, components:[{componentId, seq, name, compound, rateVersionId, rate, base, tax}]}]}`. Code resolution per line: explicit `taxCodeId` (must be active and apply to the direction, else 409) → the partner's exemption valid on the document date (→ the exemption code) → the item's default → the partner's default → the workspace default; inactive or other-direction defaults are skipped; no code = untaxed with a warning.
+
+```json
+{"code":"VAT-STD","name":"VAT standard rate","appliesTo":"BOTH","kind":"STANDARD","outputAccountCode":null,"inputAccountCode":null,
+ "components":[{"name":"VAT","compound":false,"effectiveFrom":"2024-01-01","rate":"18.0000"}]}
+```
+
+```json
+{"taxRegistered":true,"exemptionReference":"VAT-EXM-0142","exemptionValidUntil":"2027-12-31","salesTaxCodeId":"opaque-code","purchaseTaxCodeId":null}
+```
+
+V29 requires an active posting account in the tenant chart for each new or changed account mapping and for reactivating
+a tax code. Invalid selections return 409. The database checks new references using tenant/account-code foreign keys.
+See the data model for legacy mapping corrections.
+
+No `/state` keys (range 3500–3599 unused). Nothing in V25 writes `tax_lines`; `tax.TaxService#record` is the writer for V26/V27.
+
+### Receivables (`/receivables/*`, V26)
+
+Customer invoices from deliveries, credit notes, cash receipts with allocation, customer balances with ageing and
+statements. Reads are open to **FINANCE** and **SALES** (ADMIN always); drafts are created, edited and cancelled by
+FINANCE and SALES; posting, credit notes and receipts are **FINANCE** (and ADMIN) only. Every other role gets 403; a
+record of another tenant is 404. Dates are `yyyy-MM-dd` business dates (Asia/Colombo); a document is never dated in the
+future or inside a closed accounting period (409). Money is entered to the cent (receipt, allocation and credit amounts;
+400 otherwise); prices may carry six decimals like sales order prices. Commands need an `Idempotency-Key`; a retry with
+the same key returns the first result. Lists are keyset-paged (`limit` 1–200, default 25; `before` = the previous page's
+`next`, `""` on the last page) and return `{items, next, counts}`.
+
+| Method | Path | Purpose / allowed roles (ADMIN also allowed) |
+|---|---|---|
+| GET | `/receivables/invoices?status=&customerId=&q=&from=&to=&limit=&before=` | Invoices newest first. `status`: `all` (default), `draft`, `open` (POSTED or PARTLY_PAID), `overdue` (open, past due today), `paid` (PAID or CREDITED), `cancelled`; `q` matches number, customer and customer reference; `from`/`to` the invoice date. Rows: `id, number, status, customer_id, customer, customer_reference, invoice_date, due_date, net_amount, tax_amount, gross_amount, credited_amount, paid_amount, open_amount, line_count, days_overdue`; `counts: {all, draft, open, overdue, paid, cancelled, open_amount, overdue_amount}`; FINANCE/SALES |
+| GET | `/receivables/invoices/{id}` | `{invoice, lines, taxes, preview?, creditNotes, allocations, returns, journal, activity}`: header with the customer's billing address and tax ID, terms, people and `days_overdue`; lines (`kind` DELIVERY/CHARGE, delivery reference and date, sales order and line, product, `tax_code`, `income_account_name`, `credited_net`); `taxes` = recorded tax per code and component (posted); `preview` = a draft's live figures (the shape of `POST …/preview`) or `{error}` when it cannot be calculated now; `returns` = customer returns of its deliveries posted after the invoice that no credit note credited yet; `journal` = the posted entry's lines; FINANCE/SALES |
+| GET | `/receivables/uninvoiced?customerId=&invoiceId=&q=` | Delivered quantities on no draft or posted invoice: `customers: [{customer_id, customer, deliveries, delivered_net, oldest}]` and, with `customerId`, `items` (≤ 500, oldest first: `id, reference, delivered_on, delivered, returned, quantity` (= delivered − returned), `delivered_net` (dispatched net less return credits), the sales order and line with `unit, factor, unit_price, discount_pct`, `sku, product, uom`). `invoiceId` counts that draft's own deliveries as available; FINANCE/SALES |
+| POST | `/receivables/invoices/preview?invoiceId=` | Read-only: the invoice body below → `{customer_id, customer, invoice_date, due_date, prices_include_tax, net_amount, tax_amount, gross_amount, delivered_net, revenue_adjustment, charges_net, lines, taxes, warnings}` (tax from `tax.TaxService` on the invoice date; nothing stored); FINANCE/SALES |
+| POST | `/receivables/invoices` | Draft `{customerId, invoiceDate, dueDate?, customerReference?, notes?, lines:[{deliveryId?, description?, quantity?, unit?, unitPrice?, discountPct?, taxCodeId?, incomeAccount?}]}` (1–200 lines). A delivery line names a delivered delivery of the customer that is on no other draft or posted invoice (409; a DB unique index too): its quantity is the delivered quantity less returns posted so far, `unitPrice`/`discountPct` default to the sales order line's. A charge line (no `deliveryId`) needs `description` and `unitPrice`; `quantity` defaults to 1, `unit` to `ea`, `incomeAccount` to `SALES_REVENUE` (an active postable INCOME account, 409). `taxCodeId` overrides the resolved code (an active code for sales). `dueDate` null = invoice date + the customer's payment days (never before the invoice date, 409). Returns the preview figures with `id, number (INV-…), status`. Audited `INVOICE_DRAFTED`; FINANCE/SALES |
+| POST | `/receivables/invoices/{id}` | Replaces a DRAFT (same body; 409 otherwise). Audited `INVOICE_DRAFT_UPDATED`; FINANCE/SALES |
+| POST | `/receivables/invoices/{id}/cancel` | `{reason}` (5–400): DRAFT → CANCELLED; its deliveries become available again; a posted invoice is never cancelled (409: issue a credit note). Audited `INVOICE_CANCELLED`; FINANCE/SALES |
+| POST | `/receivables/invoices/{id}/post` | No body. DRAFT → POSTED: recomputes the lines (returns posted since the draft are deducted) and the tax on the invoice date, records the tax (`tax_lines`, source `CUSTOMER_INVOICE`) and posts one entry (below). 409 when the date is in the future or a closed period, a delivery was invoiced elsewhere, or the total is zero. Audited `INVOICE_POSTED`; FINANCE |
+| GET | `/receivables/credit-notes?kind=&customerId=&q=&limit=&before=` | Credit notes newest first. `kind`: `all` (default), `allowance`, `return`; `q` matches the number, invoice number and customer; `counts: {all, allowance, return, gross_amount}`; FINANCE/SALES |
+| GET | `/receivables/credit-notes/{id}` | `{creditNote, lines, taxes, journal}`: the invoice (`invoice_number`, `invoice_status`, `invoice_open_amount`), the return (`return_number`, `return_quantity`, `return_credit`), `ar_amount`, `revenue_amount`; lines with `invoice_line_no`, `account`, `tax_code`; FINANCE/SALES |
+| POST | `/receivables/credit-notes` | `{invoiceId, kind: ALLOWANCE\|RETURN, returnId?, creditDate, reason (5–400), lines?:[{invoiceLineId, netAmount, description?}]}` against a POSTED or PARTLY_PAID invoice, dated on or after the invoice. ALLOWANCE: each invoice line at most once, `netAmount` never more than what is left to credit on the line (409). RETURN: `returnId` = a customer return of one of the invoice's deliveries posted after the invoice and not credited yet (409; a DB unique index too); `lines` empty, the amounts follow from the returned quantity at the invoiced price. Tax at the invoice's codes and rates (negative `tax_lines`, source `CUSTOMER_CREDIT_NOTE`); the gross never exceeds the invoice's open amount (409). Posted when issued; returns `{id, number (CN-…), …}`. Audited `CREDIT_NOTE_POSTED`; FINANCE |
+| GET | `/receivables/receipts?status=&customerId=&q=&limit=&before=` | Receipts newest first. `status`: `all` (default), `unallocated` (posted with an advance left), `posted`, `reversed`; `q` matches number, reference and customer. Rows: `id, number, status, customer_id, customer, receipt_date, amount, allocated_amount, unallocated_amount, method, reference, settlement_account, reversed_on`; `counts: {all, unallocated, posted, reversed, unallocated_amount}`; FINANCE/SALES |
+| GET | `/receivables/receipts/{id}` | `{receipt, allocations, journal, activity}`; allocations (`kind` RECEIPT/ADVANCE/REVERSAL, `allocated_on`, invoice number, due date and current status) in date order; FINANCE/SALES |
+| POST | `/receivables/receipts` | `{customerId, receiptDate, amount, method (BANK_TRANSFER\|CHEQUE\|CASH\|CARD\|OTHER), settlementAccount? (default BANK; an active postable ASSET account other than ACCOUNTS_RECEIVABLE, 409), reference?, notes?, allocations?:[{invoiceId, amount}]}`. `allocations` null = oldest due first; `[]` keeps the whole amount as an advance. Each allocation: an open invoice of the same customer dated on or before the receipt, at most once, never more than its open amount; the total never more than the receipt (409). The rest is held as an advance. Returns `{id, number (RCT-…), status, allocated_amount, unallocated_amount, allocations, entryId}`. Audited `RECEIPT_POSTED`; FINANCE |
+| POST | `/receivables/receipts/{id}/allocate` | `{date, allocations?}` applies the unallocated advance of a POSTED receipt on `date` (on or after the receipt and each invoice); null = oldest due first. Audited `RECEIPT_ALLOCATED`; FINANCE |
+| POST | `/receivables/receipts/{id}/reverse` | `{date, reason (5–400)}`: POSTED → REVERSED on or after the receipt and its latest allocation (a bounced cheque); every allocation gets a negative REVERSAL row, so the invoices are open again. Audited `RECEIPT_REVERSED`; FINANCE |
+| GET | `/receivables/customers?asOf=&q=&all=&limit=&before=` | Ageing per customer as of `asOf` (default today; documents dated up to it): `not_due, days_1_30, days_31_60, days_61_90, days_over_90` (open invoice amounts by days past due on `asOf`), `overdue`, `unapplied` (advances), `balance` (open − unapplied), `uninvoiced` and `uninvoiced_deliveries`, `open_invoices`, `overdue_invoices`, `oldest_days_overdue`, `payment_days`, `credit_limit`, `active`; customers with nothing open are left out unless `all=true`; sorted by name (`limit` 1–200, default 100). `{asOf, items, next, totals}` with `totals` over every matching customer; FINANCE/SALES |
+| GET | `/receivables/customers/{id}/open-items` | `{customer (with open_balance), invoices (open, oldest due first, with days_overdue), receipts (posted, with an advance left)}`; FINANCE/SALES |
+| GET | `/receivables/customers/{id}/statement?from=&to=` | Statement (default: the 90 days up to today; at most five years): `{customer, from, to, opening, lines:[{date, type (INVOICE\|CREDIT_NOTE\|RECEIPT\|RECEIPT_REVERSAL), id, number, reference, description, debit, credit, balance}], debits, credits, closing, ageing (at `to`), reconciliation: {statement_balance, uninvoiced, returns_awaiting_credit, ledger_balance}}`; FINANCE/SALES |
+| GET | `/receivables/customers/{id}/statement/export?from=&to=` | The statement as CSV (`customer-statement-<to>.csv`: header, opening, lines with running balance, closing, ageing); FINANCE/SALES |
+
+Postings (source `SYSTEM`, dated on the document date, reference = the document number; no new ledger account):
+**invoice** Dr `ACCOUNTS_RECEIVABLE` for the gross less the net dispatch already posted / Cr the tax code's output
+account (normally `OUTPUT_TAX`), each charge line's income account, and `SALES_REVENUE` for the invoiced net of the
+delivery lines less their dispatched net (a debit when lower; tax-inclusive prices move the tax out of revenue);
+**allowance credit note** Dr `SALES_RETURNS` (delivery lines) or the charge's income account and the output tax / Cr
+`ACCOUNTS_RECEIVABLE`; **return credit note** Dr the output tax and `SALES_REVENUE` for the invoiced less the returned
+net / Cr `ACCOUNTS_RECEIVABLE` (the customer return itself keeps its V3 posting); **receipt** Dr the settlement account
+/ Cr `ACCOUNTS_RECEIVABLE` (allocated) and `CUSTOMER_ADVANCES` (rest); **advance applied** Dr `CUSTOMER_ADVANCES` / Cr
+`ACCOUNTS_RECEIVABLE`; **reversal** the receipt's entry mirrored on the reversal date.
+
+```json
+{"customerId":"opaque-customer","invoiceDate":"2026-12-01","dueDate":null,"customerReference":"PO-7781","notes":"",
+ "lines":[{"deliveryId":"opaque-delivery","description":null,"quantity":null,"unit":null,"unitPrice":null,"discountPct":null,"taxCodeId":null,"incomeAccount":null},
+          {"deliveryId":null,"description":"Freight to Kandy","quantity":"1","unit":"trip","unitPrice":"8500","discountPct":null,"taxCodeId":null,"incomeAccount":"SALES_REVENUE"}]}
+```
+
+```json
+{"customerId":"opaque-customer","receiptDate":"2026-12-01","amount":"250000.00","method":"CHEQUE","settlementAccount":"BANK",
+ "reference":"CHQ 004512","notes":"","allocations":[{"invoiceId":"opaque-invoice","amount":"177000.00"}]}
+```
+
+```json
+{"invoiceId":"opaque-invoice","kind":"ALLOWANCE","returnId":null,"creditDate":"2026-12-01","reason":"Price allowance for scuffed cartons",
+ "lines":[{"invoiceLineId":"opaque-line","netAmount":"3900.00","description":null}]}
+```
+
+`/state` key `receivables` (order 3600, ADMIN/FINANCE/SALES only): `{overdue_invoices, overdue_amount, open_invoices,
+open_amount, drafts, ready_to_invoice, ready_customers, unapplied_receipts, unapplied_amount, overdue:[≤ 5 rows: id,
+number, customer_id, customer, due_date, open_amount, days_overdue]}` (oldest due first) for the attention center.
+
 Lifecycle actions: `approve` (an approver role of the `MANUFACTURING_ORDER` policy — default PLANNER, ADMIN always — distinct from the creator; orders the policy auto-approves are created APPROVED); `reserve` (PLANNER/WAREHOUSE); `issue` (WAREHOUSE); `start`, `pause`, `resume` (OPERATOR/PLANNER); `close`, `cancel` (PLANNER). Cancellation is available only before material issue, with reservations safely released. Issued order cancellation is blocked until a controlled return/variance procedure exists.
 
 Examples:
@@ -484,7 +663,7 @@ Sales lines (V9) store the entered `quantity`, `unit`, `factor` (base units per 
 
 Units: stock, BOM quantities and documents are stored in the item's base unit. `GET /items/{id}/convert?quantity=3&unit=bag` returns `{"baseQuantity":75,"baseUnit":"kg","exact":true,...}`. Other features convert with `catalog.UnitService.toBase(actor, itemId, quantity, unit)` (or `toBaseExact`, which refuses rounding) inside their own transaction; purchase-order lines and goods receipts use it since V6, sales-order lines since V9 (supplier invoice lines are still entered in the base unit).
 
-Errors use HTTP 400 (invalid input), 401 (unauthenticated), 403 (role/CSRF/password change required), 404 (missing/unowned record), 409 (business state/quantity/reference conflict), 429 (login limit; repeated wrong current passwords), and sanitized 500s. The body depends on where the error is raised:
+Errors use HTTP 400 (invalid input), 401 (unauthenticated), 403 (role/CSRF/password change required/two-step sign-in code or set-up required), 404 (missing/unowned record), 409 (business state/quantity/reference conflict), 429 (login limit; repeated wrong current passwords; repeated wrong two-step sign-in codes), and sanitized 500s. The body depends on where the error is raised:
 
 | Cause | Status | Body |
 |---|---|---|
@@ -495,12 +674,15 @@ Errors use HTTP 400 (invalid input), 401 (unauthenticated), 403 (role/CSRF/passw
 | Role not allowed | 403 | `{"message":"Your role cannot perform this action"}` |
 | Missing/expired CSRF token | 403 | `{"message":"Access denied or session token expired. Refresh and try again."}` |
 | Temporary password not yet replaced | 403 | `{"message":"Change your temporary password to continue","code":"PASSWORD_CHANGE_REQUIRED"}` |
+| Two-step sign-in code still due (V17) | 403 | `{"message":"Enter the code from your authenticator app to finish signing in","code":"MFA_REQUIRED"}` |
+| Administrator without two-step sign-in (V17) | 403 | `{"message":"Set up two-step sign-in to continue","code":"MFA_SETUP_REQUIRED"}` |
 | Not signed in, or session revoked | 401 | `{"message":"Please sign in"}` |
 | Login rate limit | 429 | `{"message":"Too many sign-in attempts. Try again in one minute."}` |
 | Password change attempt limit (V9) | 429 | `application/problem+json`; `detail` "Too many incorrect current passwords. Try again in N minutes." |
-| Business write while the licence makes the workspace read-only (V19) | 403 | `{"message":"Read-only: … Your data is safe and can still be viewed and exported. …","code":"LICENCE_READ_ONLY","state":"EXPIRED"}` (`state` EXPIRED, MISSING or INVALID) |
-| Creating or reactivating a user beyond the licence's `maxActiveUsers` (V19, trigger) | 409 | `application/problem+json`; `detail` "Your licence allows N active users and N are active. Deactivate a user or install a licence with more users." |
-| Rejected licence file (V19) | 422 / 413 | `{"message","code"}`, `code` `LICENCE_…` (see Licensing) |
+| Two-step sign-in code attempt limit (V17) | 429 | `application/problem+json`; `detail` "Too many incorrect codes. Try again in N minutes." |
+| Business write while the licence makes the workspace read-only (V36) | 403 | `{"message":"Read-only: … Your data is safe and can still be viewed and exported. …","code":"LICENCE_READ_ONLY","state":"EXPIRED"}` (`state` EXPIRED, MISSING or INVALID) |
+| Creating or reactivating a user beyond the licence's `maxActiveUsers` (V36, trigger) | 409 | `application/problem+json`; `detail` "Your licence allows N active users and N are active. Deactivate a user or install a licence with more users." |
+| Rejected licence file (V36) | 422 / 413 | `{"message","code"}`, `code` `LICENCE_…` (see Licensing) |
 
 Clients should show `message`, falling back to `detail`. A lost response is resolved by retrying with the same key, not creating another logical transaction.
 
@@ -510,3 +692,152 @@ Clients should show `message`, falling back to `detail`. A lost response is reso
 `/state` keys `sales` (one summary row per order: totals, line count, aggregated product names, summed base quantity/delivered/returned with `uom` when all lines share one) and `salesLines` (open lines of confirmed orders with `planned` quantity, for the manufacturing-order dialog; `quantity` is the base quantity, V9 adds `entered_quantity` and `unit`) replace the former single-item `sales` rows.
 
 The workspace snapshot caps each operational list at 250 and BOM lines at 1,000. UI pagination applies inside those bounds; exports contain the loaded records. Lists move to cursor-based endpoints feature by feature. Since V8 the snapshot no longer contains the `audit` key (`GET /admin/audit`); V9 removed `users` (`GET /admin/users`), `receipts` (`GET /purchases/receipts`), `ledger` (`GET /inventory/ledger`) and `journal` (`GET /reports/journal`). The Manufacturing orders, Shop floor, Quality control and Costs & reports screens read `GET /manufacturing/orders`, `/quality/inspections`, `/reports/costs` and `/reports/journal`; `orders`, `inspections`, `lots`, `sales`, `purchases` remain for the dashboard, attention counts, pickers and exports.
+
+### Payables (`/payables/*`, V27)
+
+Reads: FINANCE, ADMIN, PLANNER and WAREHOUSE (403 for other roles); commands: FINANCE and ADMIN. Every record is
+tenant-scoped (404 for another tenant's id). Amounts are decimals (at most six places), dates `yyyy-MM-dd` (Asia/Colombo). Commands need an `Idempotency-Key`; a retry with the same key and body
+returns the first result. Balances owed to a supplier are positive. Supplier invoices matched to a purchase order are
+posted through `POST /purchases/orders/{id}/invoices` (above).
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/payables/invoices?status=&supplierId=&q=&limit=&before=` | Supplier invoices (both kinds), newest first, keyset-paged. `status`: `all` (default), `open`, `due` (open, due in the next 7 days), `overdue`, `paid`. Rows: `number, kind (PURCHASE_ORDER/EXPENSE), supplier, supplier_reference, purchase_order, invoice_date, due_date, amount, tax_amount, non_recoverable_tax, total_amount, open_amount, payment_status (OPEN/PARTIAL/PAID), overdue, days_past_due`; `counts: {open, due, overdue, open_amount, overdue_amount}` |
+| GET | `/payables/invoices/{id}` | `{invoice, lines (order lines with entered unit/quantity/price and tax code, or expense lines), taxLines, debitNotes, settlements (payments, advances, debit notes; negative = reversed), pendingPayments (draft/submitted), entries (journal entries with their lines), activity}` |
+| POST | `/payables/invoices` | Invoice without a purchase order `{supplierId, supplierReference, invoiceDate, dueDate?, notes?, lines:[{description, account, amount (net), taxCodeId?}]}` (≤ 50 lines; active postable EXPENSE accounts; a supplier number once per supplier, 409). Posts Dr each expense account / Cr ACCOUNTS_PAYABLE plus the tax. Audited `SUPPLIER_INVOICE_POSTED`; returns `{id, number, status, amount, taxAmount, nonRecoverableTax, totalAmount, dueDate, taxWarnings}` |
+| GET | `/payables/open-invoices?supplierId=&paymentId=` | A supplier's open invoices, oldest due first (≤ 200), with `pending_amount` (planned on other draft/submitted payments, excluding `paymentId`) and `available` (open − pending) |
+| POST | `/payables/invoices/{id}/debit-notes` | Price allowance `{amount (net), reason, supplierReference?, noteDate?, taxCodeId?}`: net + tax (at the invoice's code unless another purchase code is named) never above the invoice's open amount (409); applied to the invoice at once. Posts Dr ACCOUNTS_PAYABLE / Cr the invoice's cost account and Cr INPUT_TAX for recoverable tax. Audited `SUPPLIER_DEBIT_NOTE_POSTED`; returns `{id, number, netAmount, taxAmount, totalAmount, invoiceOpen}` |
+| GET | `/payables/debit-notes?supplierId=&q=&limit=&before=` | Debit notes (ALLOWANCE and RETURN), newest first, keyset-paged, with `invoice_number` and `open_amount` (not yet applied) |
+| POST | `/payables/debit-notes/{id}/apply` | `{allocations:[{invoiceId, amount}]}`: applies a note's open rest to open invoices of the same supplier (no posting: both sides are in payables). Audited `SUPPLIER_DEBIT_NOTE_APPLIED` |
+| GET | `/payables/payments?status=&supplierId=&q=&limit=&before=` | Payments, newest first, keyset-paged. `status`: `all`, `DRAFT`, `SUBMITTED`, `POSTED`, `REVERSED`, `CANCELLED` or `mine` (submitted and approvable by the viewer). Rows add `supplier, run_number, planned_amount, line_count, advance_open` and people's names; `counts: {draft, submitted, mine}` |
+| GET | `/payables/payments/{id}` | `{payment, lines (planned allocation), allocations (what it settled), entries, activity, mayApprove, approverRoles}` |
+| POST | `/payables/payments` | Draft `{supplierId, paymentDate, amount, method (BANK_TRANSFER/CHEQUE/CASH/CARD/OTHER), settlementAccount? (default BANK; an active postable ASSET account other than receivables, inventory, advances and input tax), reference?, notes?, allocations:[{invoiceId, amount}]}`: allocations ≤ the amount and ≤ what each invoice has available (409); the rest becomes an advance. Audited `SUPPLIER_PAYMENT_CREATED` |
+| POST | `/payables/payments/{id}` | Replaces a DRAFT (same body); the editor becomes the last editor. Audited `SUPPLIER_PAYMENT_UPDATED` |
+| POST | `/payables/payments/{id}/submit` | DRAFT → SUBMITTED, or straight to POSTED when the `SUPPLIER_PAYMENT` policy needs no approval for the amount (audited `SUPPLIER_PAYMENT_AUTO_APPROVED`). Re-checks every allocation and the open period |
+| POST | `/payables/payments/{id}/approve` | SUBMITTED → POSTED on the payment date: Dr ACCOUNTS_PAYABLE (allocated) + Dr SUPPLIER_ADVANCES (rest) / Cr the settlement account. 403 for a role the policy does not name; 409 for its creator, last editor or submitter (ADMIN included). Audited `SUPPLIER_PAYMENT_APPROVED` |
+| POST | `/payables/payments/{id}/return`, `/cancel`, `/reverse` | `{reason}`: SUBMITTED → DRAFT; DRAFT/SUBMITTED → CANCELLED; POSTED → REVERSED today (Dr settlement / Cr ACCOUNTS_PAYABLE for everything it settled, advance applied later included / Cr SUPPLIER_ADVANCES for its advance still open; negative allocations reopen the invoices). Audited `SUPPLIER_PAYMENT_RETURNED/CANCELLED/REVERSED` |
+| POST | `/payables/payments/{id}/apply` | `{allocations}`: applies a posted payment's open advance to open invoices (Dr ACCOUNTS_PAYABLE / Cr SUPPLIER_ADVANCES). Audited `SUPPLIER_ADVANCE_APPLIED` |
+| GET | `/payables/payment-runs?limit=&before=` | Runs, newest first, with `posted` and `pending` payment counts |
+| GET | `/payables/payment-runs/proposal?dueBy=&supplierId=&minAmount=&maxAmount=` | Open invoices due by `dueBy` that no draft/submitted payment covers, per supplier (`{dueBy, total, suppliers:[{supplierId, supplier, total, invoices}]}`, ≤ 1000 invoices); the amount range applies to each invoice's `available` |
+| POST | `/payables/payment-runs` | `{dueBy, paymentDate, method, settlementAccount?, supplierId?, minAmount?, maxAmount?, notes?, payments:[{supplierId, reference?, allocations}]}`: one DRAFT payment per supplier paying exactly its allocations (invoices due after `dueBy` → 409). Audited `PAYMENT_RUN_CREATED`; returns `{id, number, total, payments:[{id, number, supplier, amount}]}` |
+| GET | `/payables/payment-runs/{id}`, `/{id}/export` | `{run, payments, lines}`; the export is CSV, one row per paid invoice |
+| GET | `/payables/ageing?asOf=` | Per supplier with anything open on `asOf` (default today): `current, days_1_30, days_31_60, days_61_90, days_over_90` (open invoices by days past due), `invoices, open_count, oldest_due, debit_notes, advances, balance` (invoices − credits), `grni` (received, not invoiced); `totals` |
+| GET | `/payables/suppliers/{id}/open-items?asOf=` | `{asOf, supplier, invoices, debitNotes, advances, receipts (not yet invoiced), owed, credits, balance, grni}` |
+| GET | `/payables/suppliers/{id}/statement?from=&to=`, `/statement/export` | `{supplier, from, to, opening, lines:[{date, kind (INVOICE/DEBIT_NOTE/PAYMENT/ADVANCE_APPLIED/PAYMENT_REVERSAL), document, reference, description, debit, credit, balance}], debits, credits, closing, advanceBalance, company}`; the export is CSV with opening and closing rows |
+| GET | `/payables/policy`, `/payables/accounts`, `/payables/invoiceable-orders` | The `SUPPLIER_PAYMENT` approval policy (ADMIN changes it with `POST /admin/approval-policies/SUPPLIER_PAYMENT`); settlement and expense accounts for the forms; purchase orders with released receipts still to invoice |
+
+```json
+{"supplierId":"resinco","paymentDate":"2026-11-30","amount":"150000.00","method":"BANK_TRANSFER","settlementAccount":"BANK",
+ "reference":"SLIPS-2611-0193","notes":null,"allocations":[{"invoiceId":"opaque-invoice","amount":"100000.00"}]}
+```
+
+`/api/state` key `payables` (ADMIN and FINANCE, order 3700): `{awaiting_approval, awaiting_my_approval, drafts, due_soon,
+due_soon_amount, overdue, overdue_amount, awaiting}` (up to five payments the viewer may approve).
+
+### Financial statements and period close (V28)
+
+All requests require FINANCE or ADMIN. Only ADMIN may create or edit task templates.
+
+| Method and path | Inputs and result |
+| --- | --- |
+| `GET /accounting/statements/profit-and-loss` | Posting dates `from` and `to`; comparison `none`, `previous`, `year` or `range` (with `compareFrom` and `compareTo`); `zero` to include zero balances. Returns dated sections with hierarchy rows, comparison figures and totals. |
+| `GET /accounting/statements/balance-sheet` | `asOf`, optional `compareAsOf` and `zero`. Returns assets, liabilities, equity (including current earnings), comparison and balance check. |
+| `GET /accounting/statements/cash-accounts` | Eligible bank and cash accounts with `defaultId`. |
+| `GET /accounting/statements/cash-book` | `account`, `from`, `to`, `limit`, `before` cursor. Returns opening, carried, running and closing balances, period receipts and payments, document references, `items` and `next`. |
+| `GET /accounting/statements/{report}/export` | Report is `profit-and-loss`, `balance-sheet` or `cash-book`. Use its normal filters, omitting pagination. Returns CSV and records `FINANCIAL_STATEMENT_EXPORTED`. Cash export is capped at 5,000 movements. |
+| `GET /accounting/close/periods` | Periods and suggested end date. |
+| `GET /accounting/close/checklist?end=YYYY-MM-DD` | Period, computed checks with fix links, manual sign-offs, summary, capabilities, close reasons and latest checklist closing record. |
+| `GET /accounting/close/tasks` | Active and retired task templates. |
+| `POST /accounting/close/tasks`, `POST /accounting/close/tasks/{id}` | Create or replace a task template with `label`, `description`, `required`, `active` and `position`. |
+| `POST /accounting/close/periods/{end}/tasks/{taskId}` | Set `done` with an optional `note`. Closed periods are immutable. |
+| `POST /accounting/close/periods/{end}/close` | Optional `note`. Returns 409 when the period cannot be closed or a blocking check or required task remains. |
+
+Writes require CSRF and an idempotency key. Close eligibility checks chronological order, trial balance, receivables,
+payables and inventory reconciliation, submitted journals and supplier payments, and required sign-offs. Warnings
+include drafts, uninvoiced deliveries, GRNI, unapplied advances and accounts awaiting review. The existing
+`/admin/periods` commands remain available. The `period_close` state section exposes previous-month counts to FINANCE
+and ADMIN when the period has entries.
+
+### Finance integration (V29)
+
+`GET /admin/periods` counts entries and sums their debits by `posting_date` within the period, including backdated entries
+recorded later. The Posted journal view sends `postedFrom` and `postedTo` and displays `posting_date`.
+API clients can filter by creation date with `from` and `to` on `GET /reports/journal`.
+
+### Tenant operations analytics (V30)
+
+`GET /analytics/operations?from=YYYY-MM-DD&to=YYYY-MM-DD` requires ADMIN or PLANNER. Both dates are
+inclusive in Asia/Colombo. The default is 14 days ending today. Requests can span up to 366 days and
+end no later than today. Invalid dates or ranges return 400.
+
+The response includes `from`, `to`, `timezone`, `totals` and `daily`. Each daily row has a date and
+counts with the same fields as `totals`. Empty days are returned with zeros.
+
+| Count | Source and date |
+| --- | --- |
+| `salesOrders` | Sales orders by creation date, including every status |
+| `productionPostings` | Production actuals by posting timestamp |
+| `deliveryLines` | Posted delivery records by posting timestamp |
+| `inspectionsPassed`, `inspectionsFailed` | Final inspection outcomes by inspection timestamp |
+
+### Demand forecasting (V31)
+
+`GET /forecasting/items/{itemId}?asOf=YYYY-MM-DD&horizonWeeks=4` requires ADMIN or PLANNER. The picker
+uses `GET /items?type=FINISHED_GOOD`. The as-of date defaults to today in Asia/Colombo and cannot be
+in the future. The horizon is 1–12 weeks. Missing, unsupported or foreign items return 404.
+
+The response includes the item, as-of date and horizon, shipment source, coverage, 52 weeks of
+history, sufficiency status, holdout evaluation, selected method and forecast. History uses gross
+posted shipment quantities in the item's base unit, grouped by completed Monday-start weeks in
+Asia/Colombo. Returns and credits do not restate earlier outbound shipments. Quantities before
+shipment evidence are null. Gaps within observed coverage count as zero shipments.
+
+A forecast requires at least 12 observed weeks and four with positive quantities. Otherwise the
+status is `NO_HISTORY`, `TOO_FEW_WEEKS` or `SPARSE_HISTORY`. For `AVAILABLE`, two constant baselines
+use either the final training week or the mean of the final four training weeks. Both train on
+history preceding the latest four completed weeks, then predict that four-week holdout without
+refitting. Lower mean absolute error wins, with ties going to the last-week baseline. Weighted
+absolute percentage error is null when actual holdout quantity is zero. The selected method refits
+on all completed observed weeks. The result represents shipped quantities and excludes unfulfilled
+demand. The report is read-only.
+
+### Local telemetry imports (V33)
+
+ADMIN can preview and import work-center observations using `POST /telemetry/preview` and
+`POST /telemetry/import`. Both accept the same JSON object. The UI reads a local JSON file of up to
+128 KiB containing an array of observations and supplies the selected source and work center.
+
+```json
+{
+  "source": "plant-demo",
+  "machineId": "<work center id>",
+  "observations": [
+    {"eventId": "shift-001", "observedAt": "2026-10-01T08:15:00+05:30", "state": "RUNNING"}
+  ]
+}
+```
+
+Each batch contains 1–200 observations for one work center owned by the signed-in tenant. Source keys
+and event IDs accept ASCII letters, digits, periods, underscores and hyphens. Source keys allow 1–64
+characters. Event IDs allow 1–100 characters and must be unique within the batch. The observed time
+requires an explicit offset and cannot be in the future. The server truncates timestamps to UTC
+microseconds. Allowed states are `RUNNING`, `IDLE` and `STOPPED`.
+
+Both operations return `{accepted, duplicates, total}`. Preview performs validation without recording
+observations. Import requires an idempotency key and repeats validation under the tenant lock before
+writing. A source/event ID already recorded for the tenant counts as a duplicate if the work center,
+normalized time and state agree. Different content for the same source/event ID returns 409 and rolls
+back the batch. A successful import with new rows records the importing administrator and an audit event.
+
+`GET /telemetry/observations?limit=25&before=<cursor>` returns `{items, next}`, newest received observations
+first. Each item includes `id`, `source`, `machineId`, `machineName`, `eventId`, `observedAt`, `state`
+and `receivedAt`. The read is tenant-scoped. The import stores observations in a separate history for review. The ERP’s own commands and
+records remain the source for machine status, downtime, production and OEE.
+
+V34 adds `machineId=<work center id>` to the same read for one work center's history, as the Work
+centers drawer shows it. Without `machineId` the read stays ADMIN-only, as in V33. With it, every
+role may read, because every role sees the Work centers page; the items carry only the stored
+observation fields above (no importer and no raw file). A blank or malformed `machineId` (outside
+1–100 ASCII letters, digits, periods, underscores and hyphens) returns 400; an unknown work center or
+one owned by another tenant returns 404. The `before` cursor stays scoped to the filter: a cursor from
+another work center or tenant returns an empty page.

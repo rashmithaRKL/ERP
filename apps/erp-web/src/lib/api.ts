@@ -22,7 +22,7 @@ export type State = {
   trend: { day: string; completed: number; scrap: number }[];
   metrics: Row;
   sync: Row;
-  /** ADMIN and PLANNER only. */
+  /** ADMIN, PLANNER and (V24) FINANCE only. */
   financial?: Row;
   // Removed in V9 (screens read them server-paged): `users` (GET /admin/users), `receipts` (GET /purchases/receipts),
   // `ledger` (GET /inventory/ledger) and `journal` (GET /reports/journal).
@@ -40,11 +40,20 @@ export type State = {
   /** V14 recall attention: open (not contained) and contained recalls, customers still to notify on contained
    * recalls, and up to five active recalls (most severe first); screens read `GET /recalls`. */
   recalls?: RecallSummary;
-  /** V19: the evaluated licence (header banner, read-only buttons, attention center); details: `GET /licence` (ADMIN). */
+  /** V24 general-ledger attention counts (ADMIN and FINANCE only); the Accounting page reads `GET /accounting/**`. */
+  accounting?: AccountingSummary;
+  /** V28 blockers for the previous month's period-close checklist, when it has postings. */
+  period_close?: { period_end: string; closed: boolean; blocking: number; required_open: number };
+  /** V26 receivables attention counts (ADMIN, FINANCE and SALES only); the Receivables page reads
+   * `GET /receivables/**`. */
+  receivables?: ReceivablesSummary;
+  /** V27 payables attention counts (ADMIN and FINANCE only); the Payables page reads `GET /payables/**`. */
+  payables?: PayablesSummary;
+  /** V36: the evaluated licence (header banner, read-only buttons, attention center); details: `GET /licence` (ADMIN). */
   licence?: LicenceSummary;
 };
 /**
- * `licence` state key (V19). `readOnly`: business writes are refused (reads and exports always work). `message` is the
+ * `licence` state key (V36). `readOnly`: business writes are refused (reads and exports always work). `message` is the
  * plain-language sentence for banners; `clockWarning` is sent to administrators only.
  */
 export type LicenceSummary = {
@@ -61,6 +70,41 @@ export type LicenceSummary = {
   revoked: boolean;
   message: string;
   clockWarning?: boolean;
+};
+/** `receivables` state key (V26): overdue and open invoices with their open amounts, drafts, deliveries ready to
+ * invoice (and their customers), receipts with an unapplied advance and up to five overdue invoices (oldest due first). */
+export type ReceivablesSummary = {
+  overdue_invoices: number;
+  overdue_amount: Value;
+  open_invoices: number;
+  open_amount: Value;
+  drafts: number;
+  ready_to_invoice: number;
+  ready_customers: number;
+  unapplied_receipts: number;
+  unapplied_amount: Value;
+  overdue: Row[];
+};
+/** `payables` state key (V27): supplier payments awaiting approval (all, and those the viewer may approve, with up to
+ * five of them), draft payments, and open supplier invoices due in the next seven days and overdue (counts, amounts). */
+export type PayablesSummary = {
+  awaiting_approval: number;
+  awaiting_my_approval: number;
+  drafts: number;
+  due_soon: number;
+  due_soon_amount: Value;
+  overdue: number;
+  overdue_amount: Value;
+  awaiting: Row[];
+};
+/** `accounting` state key (V24): manual journals awaiting approval (all, and those the viewer may approve, with up to
+ * five of them), drafts, and active accounts flagged for review. */
+export type AccountingSummary = {
+  awaiting_approval: number;
+  awaiting_my_approval: number;
+  drafts: number;
+  needs_review: number;
+  awaiting: Row[];
 };
 /** `schedule` state key (V13): published run (null when none), late and unscheduled open orders, five latest late orders. */
 export type ScheduleSummary = {
@@ -126,8 +170,16 @@ export type User = {
   mustChangePassword?: boolean;
   lastLoginAt?: string | null;
   passwordChangedAt?: string | null;
+  /** V17 two-step sign-in: the code step of this sign-in is still due (the app shows the code screen). */
+  mfaPending?: boolean;
+  /** V17: an administrator who must set up two-step sign-in before using the workspace. */
+  mfaSetupRequired?: boolean;
+  mfaEnabled?: boolean;
+  mfaEnabledAt?: string | null;
+  mfaRequired?: boolean;
+  recoveryCodesLeft?: number;
 };
-/** V19: window event fired by `request` when the server refused a write because the workspace is read-only. */
+/** V36: window event fired by `request` when the server refused a write because the workspace is read-only. */
 export const LICENCE_CHANGED = 'dex:licence-changed';
 /** Error thrown by `request`: the server message plus its `code` (e.g. `LICENCE_READ_ONLY`) and HTTP status. */
 export type RequestError = Error & { code?: string; status?: number };
@@ -157,10 +209,13 @@ export async function request<T>(url: string, body?: unknown, key?: string): Pro
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     // The server ended this session (deactivated account, password changed or reset elsewhere) or wants a new
-    // password first: let the app shell re-check the session instead of showing errors on every request.
-    if ((res.status === 401 && !url.startsWith('/auth/')) || err.code === 'PASSWORD_CHANGE_REQUIRED')
+    // password or the two-step sign-in code first: let the app shell re-check the session instead of showing errors on every request.
+    if (
+      (res.status === 401 && !url.startsWith('/auth/')) ||
+      ['PASSWORD_CHANGE_REQUIRED', 'MFA_REQUIRED', 'MFA_SETUP_REQUIRED'].includes(err.code)
+    )
       window.dispatchEvent(new Event(SESSION_CHANGED));
-    // V19: a read-only refusal means the licence state changed since /api/state was loaded: refresh the banner.
+    // V36: a read-only refusal means the licence state changed since /api/state was loaded: refresh the banner.
     if (err.code === 'LICENCE_READ_ONLY') window.dispatchEvent(new Event(LICENCE_CHANGED));
     const error: RequestError = new Error(err.message || err.detail || `Request failed (${res.status})`);
     error.code = typeof err.code === 'string' ? err.code : undefined;

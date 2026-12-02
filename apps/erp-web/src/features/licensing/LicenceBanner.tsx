@@ -4,7 +4,7 @@ import { useWorkspace } from '../../app/workspace';
 import { licenceBanner } from './licence';
 
 /**
- * Header banner (V19) from the `licence` state key: read-only mode and the grace period for everyone; the expiry
+ * Header banner (V36) from the `licence` state key: read-only mode and the grace period for everyone; the expiry
  * warning (30 days), evaluation and clock problems for administrators, who get a link to Administration → Licence.
  */
 export function LicenceBanner() {

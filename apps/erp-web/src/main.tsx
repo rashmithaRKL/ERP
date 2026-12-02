@@ -14,6 +14,7 @@ import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import App from './app/App';
+import { LocaleProvider } from './features/i18n/LocaleProvider';
 import { MotionProvider } from './motion/motion';
 import '@fontsource-variable/dm-sans';
 import '@fontsource-variable/manrope';
@@ -28,7 +29,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     <QueryClientProvider client={client}>
       <BrowserRouter>
         <MotionProvider>
-          <App />
+          <LocaleProvider>
+            <App />
+          </LocaleProvider>
         </MotionProvider>
       </BrowserRouter>
     </QueryClientProvider>

@@ -1,0 +1,92 @@
+.telemetry-fields {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.field .telemetry-file {
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.telemetry-file::file-selector-button {
+  margin-right: 8px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--soft);
+  color: var(--heading);
+}
+
+.telemetry-example {
+  min-width: 0;
+  font-size: 12px;
+  color: var(--secondary);
+}
+
+.telemetry-example summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--heading);
+}
+
+.telemetry-example p {
+  margin: 8px 0;
+}
+
+.telemetry-example pre {
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.telemetry-history-filter {
+  flex: 1 1 220px;
+  min-width: 0;
+  max-width: 360px;
+}
+
+.telemetry-history-filter select {
+  min-width: 0;
+  width: 100%;
+}
+
+/* V34: a work center's observations in its drawer */
+.telemetry-machine .mnt-history-icon.green {
+  color: var(--tone-green);
+}
+
+.telemetry-machine .mnt-history-icon.amber {
+  color: var(--tone-amber);
+}
+
+.telemetry-machine .mnt-history-icon.red {
+  color: var(--tone-red);
+}
+
+.telemetry-machine .mnt-history li > .badge {
+  margin-top: 2px;
+}
+
+.telemetry-machine .mnt-history p {
+  overflow-wrap: anywhere;
+}
+
+.telemetry-machine .inv-load-more {
+  padding: 12px 0;
+  flex-wrap: wrap;
+}
+
+.telemetry-machine > .form-error {
+  margin-top: 10px;
+}
+
+.telemetry-machine-link {
+  margin-top: 12px;
+}
