@@ -12,10 +12,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +27,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 class TelemetryService {
     private static final Instant FIRST_SUPPORTED = Instant.parse("0001-01-01T00:00:00Z");
+    private static final Pattern MACHINE_ID = Pattern.compile("[A-Za-z0-9._-]{1,100}");
 
     private final Store s;
     private final NamedParameterJdbcTemplate named;
@@ -76,7 +79,7 @@ class TelemetryService {
     }
 
     private List<Event> newEvents(Actor actor, Batch batch) {
-        s.one("SELECT id FROM machines WHERE tenant_id=? AND id=?", actor.tenant(), batch.machineId());
+        requireMachine(actor, batch.machineId());
         var eventIds = batch.observations().stream().map(Event::eventId).toList();
         var existing = named
                 .query(
@@ -132,41 +135,57 @@ class TelemetryService {
         return Map.of("accepted", accepted, "duplicates", total - accepted, "total", total);
     }
 
-    Page observations(Actor actor, int limit, String before) {
-        actor.allow();
+    /**
+     * The tenant-wide history is ADMIN-only (V33). One work center's history (V34) is readable by every role, because
+     * the Work centers page that shows it is open to every role; it carries only the stored observation fields.
+     */
+    Page observations(Actor actor, int limit, String before, String machineId) {
+        if (machineId == null) actor.allow();
+        else if (!MACHINE_ID.matcher(machineId).matches()) throw badRequest("Choose a valid work center");
         if (limit < 1 || limit > 200) throw badRequest("Choose a page size between 1 and 200");
-        String cursor = before == null || before.isBlank() ? null : before;
-        var rows = s.db().query(
-                        """
+        if (machineId != null) requireMachine(actor, machineId);
+        String machineScope = machineId == null ? "" : "AND machine_id=:machineId";
+        var parameters = new MapSqlParameterSource()
+                .addValue("tenant", actor.tenant())
+                .addValue("machineId", machineId)
+                .addValue("before", before == null || before.isBlank() ? null : before)
+                .addValue("limit", limit + 1);
+        var rows = named.query(
+                """
+                WITH scoped AS NOT MATERIALIZED (
+                    SELECT *
+                    FROM telemetry_observations
+                    WHERE tenant_id=:tenant %s
+                )
                 SELECT o.id,o.source,o.machine_id,m.name AS machine_name,o.event_id,o.observed_at,o.state,o.received_at
-                FROM telemetry_observations o
+                FROM scoped o
                 JOIN machines m ON m.tenant_id=o.tenant_id AND m.id=o.machine_id
-                WHERE o.tenant_id=?
-                  AND (?::text IS NULL OR (o.received_at,o.id) <
-                      (SELECT c.received_at,c.id FROM telemetry_observations c WHERE c.tenant_id=o.tenant_id AND c.id=?))
+                WHERE CAST(:before AS text) IS NULL OR (o.received_at,o.id) <
+                    (SELECT c.received_at,c.id FROM scoped c WHERE c.id=:before)
                 ORDER BY o.received_at DESC,o.id DESC
-                LIMIT ?
-                """,
-                        (rs, row) -> new Observation(
-                                rs.getString("id"),
-                                rs.getString("source"),
-                                rs.getString("machine_id"),
-                                rs.getString("machine_name"),
-                                rs.getString("event_id"),
-                                rs.getObject("observed_at", OffsetDateTime.class)
-                                        .toInstant()
-                                        .toString(),
-                                rs.getString("state"),
-                                rs.getObject("received_at", OffsetDateTime.class)
-                                        .toInstant()
-                                        .toString()),
-                        actor.tenant(),
-                        cursor,
-                        cursor,
-                        limit + 1);
+                LIMIT :limit
+                """.formatted(machineScope),
+                parameters,
+                (rs, row) -> new Observation(
+                        rs.getString("id"),
+                        rs.getString("source"),
+                        rs.getString("machine_id"),
+                        rs.getString("machine_name"),
+                        rs.getString("event_id"),
+                        rs.getObject("observed_at", OffsetDateTime.class)
+                                .toInstant()
+                                .toString(),
+                        rs.getString("state"),
+                        rs.getObject("received_at", OffsetDateTime.class)
+                                .toInstant()
+                                .toString()));
         if (rows.size() <= limit) return new Page(rows, "");
         var items = rows.subList(0, limit);
         return new Page(items, items.getLast().id());
+    }
+
+    private void requireMachine(Actor actor, String machineId) {
+        s.one("SELECT id FROM machines WHERE tenant_id=? AND id=?", actor.tenant(), machineId);
     }
 
     private static ResponseStatusException badRequest(String detail) {

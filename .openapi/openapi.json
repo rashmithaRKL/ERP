@@ -16205,7 +16205,7 @@
     },
     "/telemetry/observations": {
       "get": {
-        "summary": "Recent imported observations, newest ingestion first (V33)",
+        "summary": "Recent imported observations, newest ingestion first (V33); one work center’s history with machineId (V34)",
         "parameters": [
           {
             "name": "limit",
@@ -16224,6 +16224,15 @@
               "type": "string"
             },
             "description": "Previous response’s next cursor"
+          },
+          {
+            "name": "machineId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._-]{1,100}$"
+            },
+            "description": "V34: only this tenant work center’s observations; with it every role may read, without it ADMIN only"
           }
         ],
         "responses": {
@@ -16231,13 +16240,16 @@
             "description": "Tenant-scoped items and next cursor, empty at the end"
           },
           "400": {
-            "description": "Invalid page size"
+            "description": "Invalid page size or malformed machineId"
           },
           "401": {
             "description": "Sign-in required"
           },
           "403": {
-            "description": "ADMIN only"
+            "description": "ADMIN only when machineId is omitted"
+          },
+          "404": {
+            "description": "machineId is not a work center of the signed-in tenant"
           }
         }
       }

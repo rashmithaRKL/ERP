@@ -45,3 +45,48 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.telemetry-history-filter {
+  flex: 1 1 220px;
+  min-width: 0;
+  max-width: 360px;
+}
+
+.telemetry-history-filter select {
+  min-width: 0;
+  width: 100%;
+}
+
+/* V34: a work center's observations in its drawer */
+.telemetry-machine .mnt-history-icon.green {
+  color: var(--tone-green);
+}
+
+.telemetry-machine .mnt-history-icon.amber {
+  color: var(--tone-amber);
+}
+
+.telemetry-machine .mnt-history-icon.red {
+  color: var(--tone-red);
+}
+
+.telemetry-machine .mnt-history li > .badge {
+  margin-top: 2px;
+}
+
+.telemetry-machine .mnt-history p {
+  overflow-wrap: anywhere;
+}
+
+.telemetry-machine .inv-load-more {
+  padding: 12px 0;
+  flex-wrap: wrap;
+}
+
+.telemetry-machine > .form-error {
+  margin-top: 10px;
+}
+
+.telemetry-machine-link {
+  margin-top: 12px;
+}

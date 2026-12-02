@@ -125,7 +125,9 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             Read.all("/api/maintenance/machines"),
                             Read.all("/api/maintenance/machines/" + f.machine()),
                             Read.all("/api/performance/oee?from=" + f.from() + "&to=" + f.to() + "&machine="
-                                    + f.machine() + "&bucket=day"))),
+                                    + f.machine() + "&bucket=day"),
+                            // V34: the drawer's telemetry history is one work center's observations, for every role.
+                            Read.all("/api/telemetry/observations?machineId=" + f.machine() + "&limit=10"))),
             new Page(
                     "/maintenance",
                     Set.of("ADMIN", "PLANNER", "MAINTENANCE", "OPERATOR", "VIEWER"),

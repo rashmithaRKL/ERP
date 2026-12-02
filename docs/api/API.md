@@ -818,3 +818,11 @@ back the batch. A successful import with new rows records the importing administ
 first. Each item includes `id`, `source`, `machineId`, `machineName`, `eventId`, `observedAt`, `state`
 and `receivedAt`. The read is tenant-scoped. The import stores observations in a separate history for review. The ERP’s own commands and
 records remain the source for machine status, downtime, production and OEE.
+
+V34 adds `machineId=<work center id>` to the same read for one work center's history, as the Work
+centers drawer shows it. Without `machineId` the read stays ADMIN-only, as in V33. With it, every
+role may read, because every role sees the Work centers page; the items carry only the stored
+observation fields above (no importer and no raw file). A blank or malformed `machineId` (outside
+1–100 ASCII letters, digits, periods, underscores and hyphens) returns 400; an unknown work center or
+one owned by another tenant returns 404. The `before` cursor stays scoped to the filter: a cursor from
+another work center or tenant returns an empty page.

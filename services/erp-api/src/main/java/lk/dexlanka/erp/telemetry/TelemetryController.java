@@ -38,7 +38,8 @@ class TelemetryController {
     TelemetryService.Page observations(
             Authentication authentication,
             @RequestParam(defaultValue = "25") int limit,
-            @RequestParam(required = false) String before) {
-        return service.observations(Actor.of(authentication), limit, before);
+            @RequestParam(required = false) String before,
+            @RequestParam(required = false) String machineId) {
+        return service.observations(Actor.of(authentication), limit, before, machineId);
     }
 }
