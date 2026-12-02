@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
@@ -26,6 +27,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 class TelemetryService {
     private static final Instant FIRST_SUPPORTED = Instant.parse("0001-01-01T00:00:00Z");
+    private static final Pattern MACHINE_ID = Pattern.compile("[A-Za-z0-9._-]{1,100}");
 
     private final Store s;
     private final NamedParameterJdbcTemplate named;
@@ -133,8 +135,13 @@ class TelemetryService {
         return Map.of("accepted", accepted, "duplicates", total - accepted, "total", total);
     }
 
+    /**
+     * The tenant-wide history is ADMIN-only (V33). One work center's history (V34) is readable by every role, because
+     * the Work centers page that shows it is open to every role; it carries only the stored observation fields.
+     */
     Page observations(Actor actor, int limit, String before, String machineId) {
-        actor.allow();
+        if (machineId == null) actor.allow();
+        else if (!MACHINE_ID.matcher(machineId).matches()) throw badRequest("Choose a valid work center");
         if (limit < 1 || limit > 200) throw badRequest("Choose a page size between 1 and 200");
         if (machineId != null) requireMachine(actor, machineId);
         String machineScope = machineId == null ? "" : "AND machine_id=:machineId";

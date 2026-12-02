@@ -6,8 +6,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.IntStream;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.platform.Actor;
@@ -161,7 +164,6 @@ class TelemetryObservationsTest extends IntegrationTestBase {
     void filtersByAnOwnedWorkCenterAndScopesItsCursor() throws Exception {
         var tenant = createTenant();
         var admin = createUser(tenant.id(), "ADMIN");
-        var planner = createUser(tenant.id(), "PLANNER");
         String machine = machine(tenant, "M-1");
         String otherMachine = machine(tenant, "M-2");
         var foreign = createTenant();
@@ -173,17 +175,19 @@ class TelemetryObservationsTest extends IntegrationTestBase {
         assertCounts(admin, IMPORT, batch(machine, event("second")), 1, 0);
         assertCounts(foreignAdmin, IMPORT, batch(foreignMachine, event("foreign")), 1, 0);
         String filter = LIST + "?machineId=" + machine + "&limit=1";
-        query(planner, filter).andExpect(status().isForbidden());
-        query(admin, LIST + "?machineId=" + foreignMachine).andExpect(status().isNotFound());
-        query(admin, LIST + "?machineId=" + id()).andExpect(status().isNotFound());
-        query(admin, LIST + "?machineId=").andExpect(status().isNotFound());
         query(admin, LIST)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items.length()").value(3));
+        query(admin, LIST + "?machineId=" + otherMachine)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].eventId").value("other"));
 
         var page = json(query(admin, filter)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items[0].eventId").value("second")));
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].eventId").value("second"))
+                .andExpect(jsonPath("$.items[0].machineId").value(machine)));
         String cursor = str(page, "next");
         assertThat(cursor).isNotBlank();
         query(admin, filter + "&before=" + cursor)
@@ -192,6 +196,7 @@ class TelemetryObservationsTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.items[0].eventId").value("first"))
                 .andExpect(jsonPath("$.next").value(""));
 
+        // A cursor from another work center or tenant, or an unknown one, never leaks rows past the filter.
         String otherCursor = str(row("SELECT id FROM telemetry_observations WHERE machine_id=?", otherMachine), "id");
         String foreignCursor =
                 str(row("SELECT id FROM telemetry_observations WHERE machine_id=?", foreignMachine), "id");
@@ -201,6 +206,108 @@ class TelemetryObservationsTest extends IntegrationTestBase {
                     .andExpect(jsonPath("$.items").isEmpty())
                     .andExpect(jsonPath("$.next").value(""));
         }
+    }
+
+    @Test
+    void pagesOneWorkCenterCompletelyWhenReceivedTimesTie() throws Exception {
+        var tenant = createTenant();
+        var admin = createUser(tenant.id(), "ADMIN");
+        var operator = createUser(tenant.id(), "OPERATOR");
+        String machine = machine(tenant, "M-1");
+        String otherMachine = machine(tenant, "M-2");
+        var tied = OffsetDateTime.parse("2025-03-01T08:00:00Z");
+        for (int i = 0; i < 7; i++) {
+            insertObservation(tenant, admin, i % 3 == 0 ? otherMachine : machine, "tie-" + i, tied);
+            insertObservation(tenant, admin, machine, "early-" + i, tied.minusMinutes(i + 1));
+        }
+        List<String> expected = rows("""
+                        SELECT event_id FROM telemetry_observations
+                        WHERE tenant_id=? AND machine_id=? ORDER BY received_at DESC,id DESC
+                        """, tenant.id(), machine).stream()
+                .map(r -> str(r, "event_id"))
+                .toList();
+        assertThat(expected).hasSize(11);
+
+        var seen = new ArrayList<String>();
+        String before = "";
+        for (int guard = 0; guard < 10; guard++) {
+            var page = json(query(operator, LIST + "?limit=2&machineId=" + machine + "&before=" + before)
+                    .andExpect(status().isOk()));
+            @SuppressWarnings("unchecked")
+            var items = (List<Map<String, Object>>) page.get("items");
+            items.forEach(item -> {
+                assertThat(item).containsEntry("machineId", machine);
+                seen.add(str(item, "eventId"));
+            });
+            before = str(page, "next");
+            if (before.isEmpty()) break;
+        }
+        assertThat(before).isEmpty();
+        assertThat(seen).containsExactlyElementsOf(expected);
+    }
+
+    @Test
+    void opensOneWorkCenterToEveryRoleButKeepsTheTenantHistoryAndImportsForAdministrators() throws Exception {
+        var tenant = createTenant();
+        var admin = createUser(tenant.id(), "ADMIN");
+        String machine = machine(tenant, "M-1");
+        var foreign = createTenant();
+        var foreignAdmin = createUser(foreign.id(), "ADMIN");
+        String foreignMachine = machine(foreign, "M-1");
+        assertCounts(admin, IMPORT, batch(machine, event("visible")), 1, 0);
+        assertCounts(foreignAdmin, IMPORT, batch(foreignMachine, event("hidden")), 1, 0);
+        var body = batch(machine, event("blocked"));
+
+        mvc.perform(get(LIST + "?machineId=" + machine)).andExpect(status().isUnauthorized());
+        for (String role :
+                List.of("PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE")) {
+            var actor = createUser(tenant.id(), role);
+            query(actor, LIST + "?machineId=" + machine)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items.length()").value(1))
+                    .andExpect(jsonPath("$.items[0].eventId").value("visible"))
+                    .andExpect(jsonPath("$.items[0].receivedBy").doesNotExist());
+            query(actor, LIST).andExpect(status().isForbidden());
+            query(actor, LIST + "?limit=5").andExpect(status().isForbidden());
+            query(actor, LIST + "?machineId=" + foreignMachine).andExpect(status().isNotFound());
+            command(actor, PREVIEW, body).andExpect(status().isForbidden());
+            command(actor, IMPORT, body).andExpect(status().isForbidden());
+        }
+        assertThat(observations(tenant)).isEqualTo(1);
+    }
+
+    @Test
+    void rejectsMalformedWorkCentersAndHidesOtherTenantsOnes() throws Exception {
+        var tenant = createTenant();
+        var admin = createUser(tenant.id(), "ADMIN");
+        var viewer = createUser(tenant.id(), "VIEWER");
+        var foreign = createTenant();
+        var foreignAdmin = createUser(foreign.id(), "ADMIN");
+        String foreignMachine = machine(foreign, "M-1");
+        assertCounts(foreignAdmin, IMPORT, batch(foreignMachine, event("foreign")), 1, 0);
+
+        for (var actor : List.of(admin, viewer)) {
+            for (String invalid : List.of("", "%20", "a%20b", "x'%20OR%20'1'='1", "a".repeat(101))) {
+                query(actor, LIST + "?machineId=" + invalid).andExpect(status().isBadRequest());
+            }
+            query(actor, LIST + "?machineId=" + foreignMachine)
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.items").doesNotExist());
+            query(actor, LIST + "?machineId=" + id()).andExpect(status().isNotFound());
+        }
+        query(viewer, LIST + "?machineId=" + foreignMachine + "&limit=0").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void appliesTheWorkCenterHistoryIndexMigration() {
+        assertThat(row("SELECT success FROM flyway_schema_history WHERE version='34'"))
+                .containsEntry("success", true);
+        assertThat(str(
+                        row(
+                                "SELECT indexdef FROM pg_indexes WHERE tablename='telemetry_observations' AND indexname=?",
+                                "telemetry_observations_machine_recent"),
+                        "indexdef"))
+                .contains("(tenant_id, machine_id, received_at DESC, id DESC)");
     }
 
     @Test
@@ -251,6 +358,15 @@ class TelemetryObservationsTest extends IntegrationTestBase {
                 VALUES(?,?,?,?,?,'INJECTION','IDLE',0)
                 """, machine, tenant.id(), tenant.plant(), code, "Work center " + code);
         return machine;
+    }
+
+    private void insertObservation(
+            TestTenant tenant, Actor receiver, String machine, String eventId, OffsetDateTime receivedAt) {
+        update("""
+                INSERT INTO telemetry_observations
+                    (id,tenant_id,machine_id,source,event_id,observed_at,state,received_at,received_by)
+                VALUES(?,?,?,?,?,?,'RUNNING',?,?)
+                """, id(), tenant.id(), machine, SOURCE, eventId, receivedAt, receivedAt, receiver.id());
     }
 
     private static Observation event(String eventId) {
