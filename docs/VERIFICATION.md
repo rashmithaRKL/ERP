@@ -1,6 +1,6 @@
 # Verification record
 
-## Advanced factory operations (Phase 2, V10–V16) — 25–27 November 2026
+## Advanced factory operations (Phase 2, V10–V16), Windows merges and Brave checks — 25–27 November 2026
 
 Environment as for the commercial core below (Windows 11, Node 24, Maven 3.9.10 with JDK 21, embedded PostgreSQL 14 for demo and tests, Brave with the Claude browser extension). Features were built by parallel agents in git worktrees in two waves plus an integration pass, merged in migration order (V14 merged after V15 in git, but the live demo database received V14 before V15 on one restart), and every merge was followed by the full gates.
 
@@ -30,6 +30,31 @@ Browser checks (demo workspace; no console errors after reload on any checked pa
 - Phone width: nine new or changed pages at 390 px with no horizontal overflow, measured in a same-origin 390 px frame (this Brave window cannot be resized).
 
 Not verified in this round: real operators and plant data, screen-reader behaviour, scheduler and OEE performance on large data volumes, Docker deployment, backup/restore drills (Phase 3), and creating a VIEWER user for the role check (needs an account the owner approves). Known gaps carried forward: recall containment skips lots already held under another open NCR, and orders without a routing can still run concurrently on one machine.
+
+## Advanced factory operations (Phase 2, V10–V16), macOS re-run — 27 November 2026
+
+Environment: macOS 26.7, Node 24.14.0, Maven 3.9.11 with OpenJDK 21.0.11, embedded PostgreSQL (zonky
+`embedded-postgres` 2.1.0) for tests. Run on `main` after the V16 merge (`a05e4c0`), from a clean `npm ci`.
+
+| Check | Result |
+|---|---|
+| `npm run typecheck` | passed |
+| `npm run build` | passed; largest chunk `charts` 414 kB, every chunk below 500 kB before compression |
+| `npm run format:check -w apps/erp-web` | passed |
+| Frontend unit tests (vitest) | 30 / 0 failures (6 files) |
+| `mvn spotless:check` | passed |
+| `npm run test:api` (first run) | 303 tests, **1 failure**: `PlanningDemoSeedTest` found 23 demo manufacturing orders after its rollback |
+| `npm run test:api` (after the fix below) | **303 / 0 failures**, 3 min 37 s, in the same class order that failed |
+
+Cause of the failure: `SalesDemoSeedTest` (V3) committed the `demo` tenant to the shared test database and left it
+there, while every later demo seed test rolls back and expects no demo tenant afterwards. On macOS the sales test runs
+just before the planning test; the earlier Windows runs evidently ran them the other way round. The failing test
+passed on its own. Fix (test code only): `SalesDemoSeedTest` now removes the `demo` tenant's rows from every table
+after it runs, inside one transaction with `session_replication_role = replica` so append-only triggers and foreign
+keys do not block the cleanup. No production code changed.
+
+Not verified in this round: the Phase 2 browser walkthroughs in `docs/workflows/ACCEPTANCE.md` (V10–V16 sections),
+phone-width layouts of the Phase 2 pages, Docker deployment, backup/restore drills and load targets.
 
 ## Commercial core (V3–V9) — 21–25 November 2026
 
