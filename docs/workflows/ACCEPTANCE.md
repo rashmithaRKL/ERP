@@ -336,6 +336,16 @@ advance; and a cheque payment for the EcoPack invoice submitted by Sanduni and a
    filters to the posting date and check the displayed date. Close the period in the isolated demo, then verify
    **Accounting → Periods** counts the entry and its debit total in the earlier period.
 
+## Phase 5 first-wave browser acceptance
+
+1. As **demo.planner**, open **Operations analytics**. Compare the default range and a single past day.
+   Check that the daily counts reconcile to their totals and the controls fit at phone width.
+2. Open **Demand forecasts**, choose a finished good, and change the as-of date and horizon. Check shipment
+   provenance and coverage. For an item with insufficient history, the page shows the reason and omits predictions.
+3. Switch to **demo.operator**. Confirm both navigation entries are hidden and both direct URLs restrict access.
+4. In **Administration → Organization**, switch **Interface language** to Sinhala and reload. Check the picker,
+   navigation groups, shell actions and document language. Repeat after switching back to English.
+
 ## Manual browser acceptance
 
 Check each module loads without runtime errors; create an order, switch demo role for independent approval, reserve/issue/start, record partial/final output, finalize QC and dispatch. Test empty searches, validation failures, date filters, CSV download, keyboard dialog dismissal/focus, narrow layouts and theme controls. See the verification record for actions actually executed.

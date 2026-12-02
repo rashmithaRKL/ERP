@@ -95,3 +95,14 @@ The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker de
 - Spotless, web typecheck and format, all 56 Vitest tests and the production build passed without chunk-size warnings. The full API suite passed 413 tests with zero failures or skips.
 - The new tests verified FINANCE access and denial for other roles, tenant-scoped tax account validation, V29 upgrade of legacy tax references without changing recorded tax lines, and period activity for a backdated posting. The existing posting-date journal API tests also passed.
 - Interactive finance-core browser acceptance remains pending until browser access is available.
+
+## Phase 5 first wave (V30–V32), 2 December 2026
+
+- Spotless, web typecheck and format, 63 Vitest tests and the production build passed. The largest
+  chunk was 414.51 kB, with no chunk-size warnings. All 422 API tests passed with zero failures or skips.
+- The demo used a separate embedded database and applied all migrations through V30 without startup
+  warnings. Live smoke checks reconciled 14 days of analytics counts, checked a finished good's 52
+  shipment weeks and no-history state, and confirmed both endpoints return 403 for the operator persona.
+  The forecast test fixtures cover backtesting and predictions with sufficient history.
+- Vite served the analytics, forecast and settings entry routes. Browser control was unavailable, so
+  interactive navigation, localization switching, phone layout and visual acceptance remain pending.

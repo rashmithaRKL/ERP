@@ -748,3 +748,40 @@ and ADMIN when the period has entries.
 `GET /admin/periods` counts entries and sums their debits by `posting_date` within the period, including backdated entries
 recorded later. The Posted journal view sends `postedFrom` and `postedTo` and displays `posting_date`.
 API clients can filter by creation date with `from` and `to` on `GET /reports/journal`.
+
+### Tenant operations analytics (V30)
+
+`GET /analytics/operations?from=YYYY-MM-DD&to=YYYY-MM-DD` requires ADMIN or PLANNER. Both dates are
+inclusive in Asia/Colombo. The default is 14 days ending today. Requests can span up to 366 days and
+end no later than today. Invalid dates or ranges return 400.
+
+The response includes `from`, `to`, `timezone`, `totals` and `daily`. Each daily row has a date and
+counts with the same fields as `totals`. Empty days are returned with zeros.
+
+| Count | Source and date |
+| --- | --- |
+| `salesOrders` | Sales orders by creation date, including every status |
+| `productionPostings` | Production actuals by posting timestamp |
+| `deliveryLines` | Posted delivery records by posting timestamp |
+| `inspectionsPassed`, `inspectionsFailed` | Final inspection outcomes by inspection timestamp |
+
+### Demand forecasting (V31)
+
+`GET /forecasting/items/{itemId}?asOf=YYYY-MM-DD&horizonWeeks=4` requires ADMIN or PLANNER. The picker
+uses `GET /items?type=FINISHED_GOOD`. The as-of date defaults to today in Asia/Colombo and cannot be
+in the future. The horizon is 1–12 weeks. Missing, unsupported or foreign items return 404.
+
+The response includes the item, as-of date and horizon, shipment source, coverage, 52 weeks of
+history, sufficiency status, holdout evaluation, selected method and forecast. History uses gross
+posted shipment quantities in the item's base unit, grouped by completed Monday-start weeks in
+Asia/Colombo. Returns and credits do not restate earlier outbound shipments. Quantities before
+shipment evidence are null. Gaps within observed coverage count as zero shipments.
+
+A forecast requires at least 12 observed weeks and four with positive quantities. Otherwise the
+status is `NO_HISTORY`, `TOO_FEW_WEEKS` or `SPARSE_HISTORY`. For `AVAILABLE`, two constant baselines
+use either the final training week or the mean of the final four training weeks. Both train on
+history preceding the latest four completed weeks, then predict that four-week holdout without
+refitting. Lower mean absolute error wins, with ties going to the last-week baseline. Weighted
+absolute percentage error is null when actual holdout quantity is zero. The selected method refits
+on all completed observed weeks. The result represents shipped quantities and excludes unfulfilled
+demand. The report is read-only.

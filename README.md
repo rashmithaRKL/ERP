@@ -66,6 +66,12 @@ database with tests; limits are listed in [the feature register](docs/FEATURES.m
 
 - **Finance integration** (V29): tax codes reference the tenant’s chart of accounts. Accounting period activity and the Posted journal date filters use the posting date.
 
+### Enterprise foundation (Phase 5)
+
+- **Operations analytics** (V30) shows daily sales order, production posting, delivery and inspection counts for ADMIN and PLANNER.
+- **Demand forecasts** (V31) compares two shipment baselines on completed weeks and shows the source, coverage and backtest results per item.
+- **Interface language** (V32) offers English and Sinhala for navigation groups, common shell controls and the language selector. The browser remembers the selection.
+
 ## Try the complete workflow
 
 1. Create a customer and a multi-line sales order under **Sales orders**, then confirm it.

@@ -39,7 +39,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
     /** A navigation page: who sees it (null = everyone) and what it reads. */
     record Page(String path, Set<String> roles, Function<Fixture, List<Read>> reads) {}
 
-    record Fixture(String machine, String run, String bom, String from, String to) {}
+    record Fixture(String machine, String run, String bom, String product, String from, String to) {}
 
     static final List<Page> PAGES = List.of(
             new Page("/", null, f -> List.of(Read.all("/api/state?days=14"), Read.all("/api/approval-policies"))),
@@ -156,6 +156,13 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                     "/reports",
                     Set.of("ADMIN", "PLANNER", "FINANCE"),
                     f -> List.of(Read.all("/api/reports/costs"), Read.all("/api/reports/journal"))),
+            new Page("/analytics", Set.of("ADMIN", "PLANNER"), f -> List.of(Read.all("/api/analytics/operations"))),
+            new Page(
+                    "/forecasts",
+                    Set.of("ADMIN", "PLANNER"),
+                    f -> List.of(
+                            Read.all("/api/items?type=FINISHED_GOOD"),
+                            Read.all("/api/forecasting/items/" + f.product()))),
             new Page(
                     "/accounting",
                     Set.of("ADMIN", "FINANCE"),
@@ -219,6 +226,8 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/performance",
                             "/products",
                             "/reports",
+                            "/analytics",
+                            "/forecasts",
                             "/accounting",
                             "/receivables",
                             "/payables",
@@ -242,6 +251,8 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/performance",
                             "/products",
                             "/reports",
+                            "/analytics",
+                            "/forecasts",
                             "/payables",
                             "/settings"),
             "WAREHOUSE",
@@ -344,7 +355,12 @@ class RoleAccessMatrixTest extends RoutingTestBase {
         command(planner, "/api/schedule/runs/" + run + "/publish", null).andExpect(status().isOk());
         LocalDate today = LocalDate.now();
         var fixture = new Fixture(
-                bm1, run, bom, today.minusDays(6).toString(), today.plusDays(6).toString());
+                bm1,
+                run,
+                bom,
+                bottle,
+                today.minusDays(6).toString(),
+                today.plusDays(6).toString());
         var actors = new LinkedHashMap<String, Actor>();
         for (String role : ROLES) actors.put(role, createUser(t, role));
 
@@ -383,6 +399,8 @@ class RoleAccessMatrixTest extends RoutingTestBase {
         query(viewer, "/api/reports/costs").andExpect(status().isForbidden());
         query(quality, "/api/admin/users").andExpect(status().isForbidden());
         query(maintenance, "/api/planning/mrp").andExpect(status().isForbidden());
+        query(sales, "/api/analytics/operations").andExpect(status().isForbidden());
+        query(viewer, "/api/forecasting/items/" + bottle).andExpect(status().isForbidden());
         // V24: the general ledger is for FINANCE and ADMIN only; FINANCE is no administrator.
         var finance = createUser(t, "FINANCE");
         query(planner, "/api/accounting/accounts").andExpect(status().isForbidden());

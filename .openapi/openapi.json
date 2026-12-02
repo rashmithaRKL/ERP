@@ -16014,6 +16014,97 @@
           }
         }
       }
+    },
+    "/analytics/operations": {
+      "get": {
+        "summary": "Tenant operations analytics by business date (V30)",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Inclusive. Defaults to thirteen days before the end date."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Inclusive. Defaults to today in Asia/Colombo. Maximum range 366 days."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Date range, timezone, source count totals and zero-filled daily counts"
+          },
+          "400": {
+            "description": "Invalid date or range"
+          },
+          "401": {
+            "description": "Sign-in required"
+          },
+          "403": {
+            "description": "ADMIN or PLANNER only"
+          }
+        }
+      }
+    },
+    "/forecasting/items/{itemId}": {
+      "get": {
+        "summary": "Weekly shipment forecast for a finished good, with source and holdout evidence (V31)",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "asOf",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Only completed weeks preceding the as-of week are eligible. Defaults to today in Asia/Colombo."
+          },
+          {
+            "name": "horizonWeeks",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12,
+              "default": 4
+            },
+            "description": "Forecast horizon"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Item, coverage, shipment source, completed weeks, status, holdout evaluation and forecast"
+          },
+          "400": {
+            "description": "Invalid date or range"
+          },
+          "401": {
+            "description": "Sign-in required"
+          },
+          "403": {
+            "description": "ADMIN or PLANNER only"
+          },
+          "404": {
+            "description": "Finished good unavailable to this tenant"
+          }
+        }
+      }
     }
   },
   "components": {

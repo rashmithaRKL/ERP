@@ -195,3 +195,10 @@ npm run dev                          # Vite on 127.0.0.1:5173 (needs the API on 
 Build output: an entry chunk (shell, shared components, drawers opened from anywhere), vendor chunks `react` (react, react-dom, scheduler), `motion` and `charts` (recharts and its dependencies), and one chunk per page. `manualChunks` in `vite.config.ts` assigns vendor chunks by npm package; React has its own chunk because Rollup otherwise placed React internals in `charts`, which made the entry load the charts chunk eagerly. Keep every chunk under Vite's 500 kB warning, and check that `dist/index.html` preloads only `react` and `motion` (charts load with Overview and Costs & reports).
 
 Prettier is configured in `.prettierrc` (`singleQuote`, `printWidth: 110`). CSS files are not formatted.
+
+## Interface language (V32)
+
+`features/i18n/LocaleProvider` supplies `useLocale()` and a typed `t(key)` function. Keep the English and
+Sinhala entries paired when adding controls to the catalog. Use the locale module's `formatLocaleDate`
+and `formatLocaleNumber` for new locale-aware display labels. The first pass covers app shell actions,
+navigation group labels and the language picker in **Administration → Organization**.

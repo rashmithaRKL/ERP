@@ -148,9 +148,9 @@ Each feature owns one Flyway version and one `/api/state` order range, so parall
 | `V27` | Phase 4 payables: supplier invoices in purchase units with tax, supplier payments and payment runs, allocation, supplier statements and ageing (builds on V24–V25) — **delivered** (`V27__payables.sql`, package `payables`, demo seed `ORDER + 270`) | 3700–3799 |
 | `V28` | Financial statements and period-close checklist (implemented) | 3800–3899 |
 | `V29` | Finance integration: tax account constraints and posting dates | 3900–3999 |
-| `V30` | Phase 5 tenant-scoped operations analytics | 4000–4099 |
-| `V31` | Phase 5 demand forecasting and validation | 4100–4199 |
-| `V32` | Phase 5 internationalization foundation (frontend; slot reserved, no schema change planned) | 4200–4299 |
+| `V30` | Phase 5 tenant-scoped operations analytics (V30 index migration) | 4000–4099 |
+| `V31` | Phase 5 demand forecasting and validation (read-only, no migration) | 4100–4199 |
+| `V32` | Phase 5 internationalization foundation (frontend; no schema change) | 4200–4299 |
 | `V33` | Phase 5 approved telemetry and integration adapters (reserved) | 4300–4399 |
 | `V34` | Phase 5 integration (reserved) | 4400–4499 |
 
@@ -588,3 +588,10 @@ commits the existing period close and immutable checklist record together. State
 tenant. V29 adds tenant-composite foreign keys on both tax account codes. The data model describes remediation for
 legacy references. ADMIN and FINANCE may manage tax configuration and use the tax reports. `PeriodService` reports
 journal activity by posting date. The Posted journal UI uses the existing `postedFrom` and `postedTo` filters.
+
+### Phase 5 analytics and forecasting
+
+`analytics.OperationsAnalyticsController` serves bounded counts of tenant sales, production, deliveries
+and inspections. V30 adds delivery and inspection window indexes. `forecasting.ForecastController`
+serves per-item shipment history and a holdout-tested baseline forecast. Both authorize ADMIN or
+PLANNER. No state sections or demo seeds are needed. See `docs/api/API.md` for source and date semantics.

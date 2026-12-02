@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   ShoppingCart,
+  TrendingUp,
   Workflow,
   Wrench,
 } from 'lucide-react';
@@ -38,7 +39,9 @@ import type { LazyPage } from './lazyPage';
 // Each page is its own chunk, downloaded on first visit or earlier (hover/focus in navigation, idle time).
 const AccountingPage = lazyPage(() => import('../pages/AccountingPage'));
 const AdministrationPage = lazyPage(() => import('../pages/AdministrationPage'));
+const AnalyticsPage = lazyPage(() => import('../pages/AnalyticsPage'));
 const BomsPage = lazyPage(() => import('../pages/BomsPage'));
+const ForecastsPage = lazyPage(() => import('../pages/ForecastsPage'));
 const InventoryPage = lazyPage(() => import('../pages/InventoryPage'));
 const MaintenancePage = lazyPage(() => import('../pages/MaintenancePage'));
 const ManufacturingPage = lazyPage(() => import('../pages/ManufacturingPage'));
@@ -311,6 +314,26 @@ export const routes: PageRoute[] = [
     group: 'BUSINESS',
     page: ReportsPage,
     description: 'Understand where every rupee goes.',
+  },
+  {
+    path: '/analytics',
+    label: 'Operations analytics',
+    icon: Activity,
+    roles: ['ADMIN', 'PLANNER'],
+    group: 'BUSINESS',
+    page: AnalyticsPage,
+    description: 'Compare daily order, production, delivery and inspection activity.',
+    exportRows: null,
+  },
+  {
+    path: '/forecasts',
+    label: 'Demand forecasts',
+    icon: TrendingUp,
+    roles: ['ADMIN', 'PLANNER'],
+    group: 'BUSINESS',
+    page: ForecastsPage,
+    description: 'Review shipment history, forecast quantities and backtest results.',
+    exportRows: null,
   },
   {
     path: '/accounting',
