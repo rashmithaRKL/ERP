@@ -10,6 +10,7 @@ import type { Row, Value } from '../../lib/api';
 import { fmt, text } from '../../lib/format';
 import { params } from '../admin/api';
 import { LoadMore, QueryState } from '../admin/shared';
+import { utcTime } from './history';
 import { MAX_FILE_BYTES, MAX_OBSERVATIONS, SOURCE_KEY, parseObservations } from './observations';
 import type { Batch, ImportCounts, Observation } from './observations';
 import './telemetry.css';
@@ -20,19 +21,13 @@ type Preview = { batch: Batch; counts: ImportCounts };
 type Operation = 'file' | 'preview' | 'import';
 type Page = { items: Row[]; next: string };
 
-const timeFormat = new Intl.DateTimeFormat('en-GB', {
-  dateStyle: 'medium',
-  timeStyle: 'medium',
-  timeZone: 'UTC',
-});
-
 function observedTime(value: Value) {
   if (typeof value !== 'string') return '—';
-  const time = new Date(value);
-  if (Number.isNaN(time.getTime())) return value;
+  const label = utcTime(value);
+  if (!label) return value;
   return (
     <time dateTime={value} title={value}>
-      {timeFormat.format(time)}
+      {label}
     </time>
   );
 }
