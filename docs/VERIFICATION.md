@@ -162,3 +162,21 @@ The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker de
   Local smoke checks verified the planner's analytics date window and linked item forecast, admin work-center
   filtering and cursor isolation, and operator access to one work center's history with HTTP 403 for unfiltered
   history. All three shared web routes served the app shell. Interactive browser acceptance remains pending.
+
+## V37 site and warehouse access, 3 December 2026
+
+- Built on upstream `main` at `0486083`. Sites retain the existing factory IDs, including the
+  IDs used by V36 signed licences. Company-wide access remains the default.
+- Spotless, web typecheck, formatting, 124 Vitest tests and the production web build passed.
+  The focused V37 test run and API packaging passed with 14 tests, covering tenant-safe grants,
+  revoked sessions, licence enforcement, scoped lookups and count replays. A fresh local demo
+  database applied 28 Flyway migrations through V37 and loaded the fictional scoped account.
+- At 390 px, Chrome confirmed the site editor retains the licence site ID, the scoped shell
+  redirects a company-wide URL to inventory without issuing a company state request, and a
+  warehouse user can start a count and send it for review. The API refused scoped posting and
+  excluded stock outside the grant. Removing a grant revoked the user's open session and
+  a fresh sign-in showed an empty warehouse list.
+- At desktop width, Chrome verified the dark theme, keyboard tab selection, ledger layout and
+  switching between the administrator and scoped demo personas through the profile menu.
+- The complete API suite recorded 549 tests, with 548 passing and one Windows-only test skipped
+  on macOS. The OpenAPI JSON and the path parameters for the three new routes were checked.
