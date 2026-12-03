@@ -156,6 +156,54 @@ public class Store {
         return result;
     }
 
+    /** Advisory lock key that serializes platform operator commands (V42). */
+    static final long PLATFORM_LOCK = 0x44455842L;
+
+    void lockPlatform() {
+        db.query("SELECT pg_advisory_xact_lock(?)", rs -> {}, PLATFORM_LOCK);
+    }
+
+    /**
+     * V42: {@link #once} for a platform operator command. Operators belong to no tenant, so the command takes one
+     * platform-wide transaction advisory lock (operator commands are rare and serialized) and stores {@code (key,
+     * action, hash, result)} in {@code platform_idempotency_keys} per operator. Same replay rules: an identical repeat
+     * returns the stored result, any other reuse of the key is a 409. Commands that change a workspace also lock its
+     * tenant row, which serializes them with the workspace's own commands.
+     */
+    public Map<String, Object> once(
+            Operator op, String key, String action, Object body, Supplier<Map<String, Object>> work) {
+        require(key != null && key.matches("[a-zA-Z0-9_-]{8,120}"), "A valid Idempotency-Key is required");
+        lockPlatform();
+        String hash = sha256(encode(body));
+        var previous =
+                list("SELECT * FROM platform_idempotency_keys WHERE operator_id=? AND request_key=?", op.id(), key);
+        if (!previous.isEmpty()) {
+            var p = previous.getFirst();
+            require(
+                    action.equals(p.get("action")) && hash.equals(p.get("payload_hash")),
+                    "Idempotency key was already used for a different request");
+            return decode(p.get("response").toString());
+        }
+        var result = work.get();
+        db.update(
+                "INSERT INTO platform_idempotency_keys(operator_id,request_key,action,payload_hash,response) VALUES(?,?,?,?,?::jsonb)",
+                op.id(),
+                key,
+                action,
+                hash,
+                encode(result));
+        return result;
+    }
+
+    private static String sha256(String text) {
+        try {
+            return HexFormat.of()
+                    .formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     /** Human-readable document number such as {@code PO-2026-1A2B3C}. */
     public String number(Actor a, String prefix) {
         return prefix + "-" + java.time.Year.now().getValue() + "-"

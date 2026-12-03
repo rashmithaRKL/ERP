@@ -80,6 +80,54 @@ class UserLimitTest extends LicensingTestSupport {
     }
 
     @Test
+    void aSignedLicenceAndSubscriptionEachIndependentlyLimitTheWorkspace() throws Exception {
+        var licenceLimited = createTenant();
+        var licenceAdmin = createUser(licenceLimited.id(), "ADMIN");
+        install(licenceAdmin, signed(payload(licenceLimited, 365, 1)));
+        setSubscription(licenceLimited, 2, false);
+        command(licenceAdmin, "/api/users", newUser(id() + "@example.test"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value(Matchers.containsString("Your licence allows 1 active users")));
+
+        var subscriptionLimited = createTenant();
+        var subscriptionAdmin = createUser(subscriptionLimited.id(), "ADMIN");
+        install(subscriptionAdmin, signed(payload(subscriptionLimited, 365, 2)));
+        setSubscription(subscriptionLimited, 1, false);
+        command(subscriptionAdmin, "/api/users", newUser(id() + "@example.test"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value(Matchers.containsString("Your plan includes 1 active users")));
+
+        var expiredTrial = createTenant();
+        var expiredTrialAdmin = createUser(expiredTrial.id(), "ADMIN");
+        install(expiredTrialAdmin, signed(payload(expiredTrial, 365, 5)));
+        setSubscription(expiredTrial, 5, true);
+        command(expiredTrialAdmin, "/api/users", newUser(id() + "@example.test"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("SUBSCRIPTION_EXPIRED"));
+
+        var expiredLicence = createTenant();
+        var expiredLicenceAdmin = createUser(expiredLicence.id(), "ADMIN");
+        expiredLicence(expiredLicence, 30);
+        setSubscription(expiredLicence, 5, false);
+        command(expiredLicenceAdmin, "/api/users", newUser(id() + "@example.test"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("LICENCE_READ_ONLY"));
+    }
+
+    private void setSubscription(TestTenant tenant, int seats, boolean expiredTrial) {
+        String plan = id();
+        update(
+                "INSERT INTO subscription_plans(id,code,name,modules,seat_limit) VALUES(?,?,'Test plan','{}',?)",
+                plan,
+                "TEST_" + plan.substring(0, 8).toUpperCase(java.util.Locale.ROOT),
+                seats);
+        update("""
+                INSERT INTO workspace_subscriptions(id,tenant_id,plan_id,effective_from,trial_ends_on,reason)
+                VALUES(?,?,?,platform_business_date(),CASE WHEN ? THEN platform_business_date() END,'Test subscription')
+                """, id(), tenant.id(), plan, expiredTrial);
+    }
+
+    @Test
     void theDatabaseEnforcesTheLimitForEveryWriterAndNoLimitAppliesWithoutAVerifiedLicence() {
         var t = createTenant();
         var admin = createUser(t.id(), "ADMIN");

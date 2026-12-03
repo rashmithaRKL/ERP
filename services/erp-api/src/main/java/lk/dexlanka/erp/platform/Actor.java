@@ -19,8 +19,13 @@ public record Actor(String id, String tenant, String email, String name, String 
             throw new AccessDeniedException("Your role cannot perform this action");
     }
 
-    /** The actor of an authenticated request (controller methods take {@link Authentication} as a parameter). */
+    /**
+     * The actor of an authenticated request (controller methods take {@link Authentication} as a parameter). V42: a
+     * platform operator's session has no actor and gets 403 here too (behind {@link SessionGuard} and the entitlement
+     * interceptor, which already refuse it).
+     */
     public static Actor of(Authentication auth) {
-        return ((ErpUser) auth.getPrincipal()).actor();
+        if (auth != null && auth.getPrincipal() instanceof ErpUser user) return user.actor();
+        throw new AccessDeniedException("Platform operators cannot open workspace data");
     }
 }

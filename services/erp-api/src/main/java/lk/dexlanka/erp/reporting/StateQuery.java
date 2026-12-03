@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.Entitlements;
+import lk.dexlanka.erp.platform.ModuleCatalog;
 import lk.dexlanka.erp.platform.Store;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -22,7 +24,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class StateQuery {
     private final List<StateSection> sections;
 
-    StateQuery(List<StateContributor> contributors) {
+    private final ModuleCatalog modules;
+    private final Entitlements entitlements;
+
+    StateQuery(List<StateContributor> contributors, ModuleCatalog modules, Entitlements entitlements) {
+        this.modules = modules;
+        this.entitlements = entitlements;
         var all = new ArrayList<StateSection>();
         for (var contributor : contributors) all.addAll(contributor.sections());
         all.sort(Comparator.comparingInt(StateSection::order).thenComparing(StateSection::key));
@@ -38,8 +45,16 @@ public class StateQuery {
         Store.require(Set.of(7, 14, 30, 90).contains(days), "Choose a supported reporting period");
         var request = new StateRequest(a, days);
         var data = new LinkedHashMap<String, Object>();
+        var entitlement = entitlements.of(a.tenant());
         for (var section : sections) {
-            if (section.isVisibleTo(a)) data.put(section.key(), section.loader().apply(request));
+            if (!section.isVisibleTo(a)) continue;
+            String module = modules.stateModule(section.key());
+            if (module == null || entitlement.includes(module)) {
+                data.put(section.key(), section.loader().apply(request));
+            } else if ("sales".equals(section.key()) || "purchases".equals(section.key())) {
+                // Shared pages expect these two arrays even when the workspace has no sales or procurement data.
+                data.put(section.key(), List.of());
+            }
         }
         return data;
     }

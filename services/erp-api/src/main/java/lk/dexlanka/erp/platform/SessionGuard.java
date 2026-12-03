@@ -29,6 +29,14 @@ import org.springframework.web.filter.OncePerRequestFilter;
  *       {@value MfaService#PENDING_MILLIS} ms, then the session ends. A password session of a user whom
  *       {@link MfaPolicy} requires to use it, but who has not set it up, is limited to the set-up routes
  *       ({@code code=MFA_SETUP_REQUIRED}); this also covers a user promoted to administrator mid-session.
+ *   <li><b>Suspended workspace (V42)</b> — a user of a suspended workspace loses the session on the next request.
+ *   <li><b>Platform operators (V42)</b> — revalidated against {@code platform_operators} the same way. An operator
+ *       session is served only once it is <i>verified</i> (the code step or the two-step set-up finished in this
+ *       session, or the demo persona switch); before that only the code routes ({@code MFA_REQUIRED}) or, for an
+ *       operator without two-step sign-in yet, the set-up routes ({@code MFA_SETUP_REQUIRED}) are open, and any other
+ *       unverified operator session is ended (fail closed). A verified operator reaches only the operator console and
+ *       the account routes ({@link #OPERATOR_PATHS}); everything else answers 403 {@code OPERATOR_FORBIDDEN}. A
+ *       workspace user calling the console answers 403 {@code OPERATOR_ONLY}.
  * </ul>
  *
  * <p>A per-user version in the database (rather than an in-memory session registry) works across restarts and several
@@ -64,26 +72,51 @@ class SessionGuard extends OncePerRequestFilter {
             "/api/auth/mfa/setup",
             "/api/auth/mfa/enable");
 
+    /** The account routes a verified platform operator may use besides {@code /api/operator/**} (V42). */
+    static final Set<String> OPERATOR_PATHS = Set.of(
+            "/api/health",
+            "/api/auth/config",
+            "/api/auth/csrf",
+            "/api/auth/me",
+            "/api/auth/demo",
+            "/api/auth/logout",
+            "/api/auth/password",
+            "/api/auth/mfa",
+            "/api/auth/mfa/setup",
+            "/api/auth/mfa/enable",
+            "/api/auth/mfa/verify",
+            "/api/auth/mfa/recovery-codes",
+            "/api/auth/mfa/disable");
+
+    static final String CONSOLE = "/api/operator/";
+
     private final JdbcTemplate db;
     private final MfaPolicy mfa;
+    private final boolean demo;
     private final HttpSessionSecurityContextRepository sessions = new HttpSessionSecurityContextRepository();
 
-    SessionGuard(JdbcTemplate db, MfaPolicy mfa) {
+    SessionGuard(JdbcTemplate db, MfaPolicy mfa, boolean demo) {
         this.db = db;
         this.mfa = mfa;
+        this.demo = demo;
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
             throws IOException, ServletException {
         var auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof OperatorUser operator) {
+            if (operator(req, res, operator)) chain.doFilter(req, res);
+            return;
+        }
         if (auth != null && auth.getPrincipal() instanceof ErpUser user) {
             var rows = db.queryForList(
-                    "SELECT u.tenant_id,u.email,u.name,u.role,u.active,u.session_version,u.must_change_password,u.mfa_enabled_at,t.demo FROM users u JOIN tenants t ON t.id=u.tenant_id WHERE u.id=?",
+                    "SELECT u.tenant_id,u.email,u.name,u.role,u.active,u.session_version,u.must_change_password,u.mfa_enabled_at,t.demo,t.status FROM users u JOIN tenants t ON t.id=u.tenant_id WHERE u.id=?",
                     user.actor().id());
             var row = rows.isEmpty() ? null : rows.getFirst();
             if (row == null
                     || !Boolean.TRUE.equals(row.get("active"))
+                    || !"ACTIVE".equals(row.get("status"))
                     || !user.actor().tenant().equals(row.get("tenant_id"))
                     || ((Number) row.get("session_version")).intValue() != user.sessionVersion()) {
                 var session = req.getSession(false);
@@ -110,7 +143,11 @@ class SessionGuard extends OncePerRequestFilter {
                     if (req.getSession(false) != null) sessions.saveContext(context, req, res);
                 }
                 var session = req.getSession(false);
-                String uri = req.getRequestURI();
+                String uri = req.getRequestURI().substring(req.getContextPath().length());
+                if (uri.startsWith(CONSOLE)) {
+                    deny(res, "Only platform operators can use the operator console", "OPERATOR_ONLY");
+                    return;
+                }
                 Object pending = session == null ? null : session.getAttribute(MfaService.PENDING);
                 if (pending != null) {
                     if (System.currentTimeMillis() - (Long) pending > MfaService.PENDING_MILLIS) {
@@ -139,6 +176,75 @@ class SessionGuard extends OncePerRequestFilter {
             }
         }
         chain.doFilter(req, res);
+    }
+
+    /**
+     * The platform operator checks (V42). Returns whether the request may continue down the chain; false when this
+     * method already answered it.
+     */
+    private boolean operator(HttpServletRequest req, HttpServletResponse res, OperatorUser principal)
+            throws IOException {
+        var rows = db.queryForList(
+                "SELECT email,name,active,session_version,mfa_enabled_at FROM platform_operators WHERE id=?",
+                principal.operator().id());
+        var row = rows.isEmpty() ? null : rows.getFirst();
+        var session = req.getSession(false);
+        if (row == null
+                || session == null
+                || !Boolean.TRUE.equals(row.get("active"))
+                || ((Number) row.get("session_version")).intValue() != principal.sessionVersion()) {
+            end(req);
+            return true;
+        }
+        var op = principal.operator();
+        if (!op.email().equals(row.get("email")) || !op.name().equals(row.get("name"))) {
+            var fresh = new OperatorUser(
+                    new Operator(op.id(), Objects.toString(row.get("email")), Objects.toString(row.get("name"))),
+                    principal.hash(),
+                    principal.sessionVersion());
+            var context = SecurityContextHolder.createEmptyContext();
+            context.setAuthentication(
+                    UsernamePasswordAuthenticationToken.authenticated(fresh, null, fresh.getAuthorities()));
+            SecurityContextHolder.setContext(context);
+            sessions.saveContext(context, req, res);
+        }
+        String uri = req.getRequestURI().substring(req.getContextPath().length());
+        // Even incomplete operator sign-ins cannot reach a tenant handler.
+        if (!(uri.startsWith(CONSOLE) || OPERATOR_PATHS.contains(uri))) {
+            deny(res, "Platform operators cannot open workspace data", "OPERATOR_FORBIDDEN");
+            return false;
+        }
+        Object pending = session.getAttribute(MfaService.PENDING);
+        if (pending != null) {
+            if (System.currentTimeMillis() - (Long) pending > MfaService.PENDING_MILLIS) {
+                end(req);
+                return true;
+            }
+            if (OPEN_DURING_MFA.contains(uri)) return true;
+            deny(res, "Enter the code from your authenticator app to finish signing in", "MFA_REQUIRED");
+            return false;
+        }
+        boolean verified = session.getAttribute(OperatorMfaService.VERIFIED) != null
+                || (demo
+                        && OperatorBootstrap.DEMO_ID.equals(op.id())
+                        && "platform".equals(session.getAttribute(OperatorMfaService.DEMO_PERSONA)));
+        if (!verified) {
+            if (session.getAttribute(MfaService.PASSWORD_SESSION) == null || row.get("mfa_enabled_at") != null) {
+                // Fail closed: an operator session that is neither verified nor setting up two-step sign-in ends.
+                end(req);
+                return true;
+            }
+            if (OPEN_DURING_MFA_SETUP.contains(uri)) return true;
+            deny(res, "Set up two-step sign-in to continue", "MFA_SETUP_REQUIRED");
+            return false;
+        }
+        return true;
+    }
+
+    private static void end(HttpServletRequest req) {
+        var session = req.getSession(false);
+        if (session != null) session.invalidate();
+        SecurityContextHolder.clearContext();
     }
 
     private static void deny(HttpServletResponse res, String message, String code) throws IOException {
