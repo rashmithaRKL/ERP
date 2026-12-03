@@ -1,26 +1,46 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { Check, KeyRound, LogOut, ShieldCheck, Users } from 'lucide-react';
+import { useState } from 'react';
+import { Check, KeyRound, LoaderCircle, LogOut, ShieldCheck, Users } from 'lucide-react';
 import { Badge, Overlay } from '../components';
 import '../features/admin/admin.css';
-import { request, token } from '../lib/api';
-import { useWorkspace } from './workspace';
+import { request } from '../lib/api';
+import type { User } from '../lib/api';
 
 /** Avatar menu: the signed-in user, the demo persona switcher, password change, two-step sign-in and sign-out. */
 export function ProfileDialog({
-  onChangeRole,
+  user,
   onChangePassword,
   onTwoStep,
   onClose,
 }: {
-  onChangeRole: (role: string) => void;
+  user: User;
   onChangePassword: () => void;
   onTwoStep: () => void;
   onClose: () => void;
 }) {
-  const qc = useQueryClient();
-  const { user } = useWorkspace();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const scopedPersona = user.email === 'demo.scoped@dexlanka.test';
+  async function openSession(role?: string) {
+    if (pending) return;
+    setPending(true);
+    setError('');
+    try {
+      await request(role ? `/auth/demo?role=${encodeURIComponent(role)}` : '/auth/logout', {});
+      // Bootstrap afresh after a persona change so queries from the previous account cannot be reused.
+      window.location.replace(role ? (role === 'scoped' ? '/inventory' : '/') : window.location.href);
+    } catch (e) {
+      setError((e as Error).message);
+      setPending(false);
+    }
+  }
   return (
-    <Overlay title="Your workspace profile" subtitle={user.email} onClose={onClose}>
+    <Overlay
+      title="Your workspace profile"
+      subtitle={user.email}
+      onClose={() => {
+        if (!pending) onClose();
+      }}
+    >
       <div className="profile-body">
         <div className="profile-person">
           <span className="avatar large">
@@ -47,43 +67,42 @@ export function ProfileDialog({
                 { role: 'admin', name: 'Nimal Perera', title: 'Company administrator' },
                 { role: 'planner', name: 'Dilini Fernando', title: 'Production planner' },
                 { role: 'warehouse', name: 'Amal Jayasinghe', title: 'Warehouse manager' },
+                { role: 'scoped', name: 'Nimashi Wijesinghe', title: 'Warehouse access by assignment' },
                 { role: 'operator', name: 'Kasun Silva', title: 'Machine operator' },
                 { role: 'quality', name: 'Tharushi Senanayake', title: 'Quality officer' },
                 { role: 'maintenance', name: 'Ruwan Wickramasinghe', title: 'Maintenance technician' },
                 { role: 'finance', name: 'Sanduni Rajapaksa', title: 'Accountant' },
               ].map((r) => (
-                <button key={r.role} onClick={() => onChangeRole(r.role)}>
+                <button key={r.role} disabled={pending} onClick={() => void openSession(r.role)}>
                   <Users size={17} />
                   <span>
                     <strong>{r.name}</strong>
                     <small>{r.title}</small>
                   </span>
-                  {user.role.toLowerCase() === r.role && <Check size={17} />}
+                  {(scopedPersona ? r.role === 'scoped' : user.role.toLowerCase() === r.role) && (
+                    <Check size={17} />
+                  )}
                 </button>
               ))}
             </div>
           </>
         )}
+        {error && (
+          <div className="form-error" role="alert">
+            {error}
+          </div>
+        )}
         <div className="profile-actions">
-          <button className="button secondary" onClick={onChangePassword}>
+          <button className="button secondary" disabled={pending} onClick={onChangePassword}>
             <KeyRound size={15} />
             Change password
           </button>
-          <button className="button secondary" onClick={onTwoStep}>
+          <button className="button secondary" disabled={pending} onClick={onTwoStep}>
             <ShieldCheck size={15} />
             Two-step sign-in{user.mfaEnabled ? ' · on' : ''}
           </button>
-          <button
-            className="button secondary"
-            onClick={async () => {
-              await request('/auth/logout', {});
-              await token();
-              qc.clear();
-              onClose();
-              window.location.reload();
-            }}
-          >
-            <LogOut size={15} />
+          <button className="button secondary" disabled={pending} onClick={() => void openSession()}>
+            {pending ? <LoaderCircle className="spin" size={15} /> : <LogOut size={15} />}
             {user.tenant.demo ? 'Restart demo session' : 'Sign out'}
           </button>
         </div>

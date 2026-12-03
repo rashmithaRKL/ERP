@@ -1,16 +1,15 @@
 import { useNavigate } from 'react-router-dom';
 import { ArrowUpRight, Info, Lock, TriangleAlert } from 'lucide-react';
-import { useWorkspace } from '../../app/workspace';
+import type { LicenceSummary } from '../../lib/api';
 import { licenceBanner } from './licence';
 
 /**
  * Header banner (V36) from the `licence` state key: read-only mode and the grace period for everyone; the expiry
  * warning (30 days), evaluation and clock problems for administrators, who get a link to Administration → Licence.
  */
-export function LicenceBanner() {
-  const { data, user } = useWorkspace();
+export function LicenceBanner({ licence, role }: { licence?: LicenceSummary; role: string }) {
   const navigate = useNavigate();
-  const banner = licenceBanner(data?.licence, user.role);
+  const banner = licenceBanner(licence, role);
   if (!banner) return null;
   const Icon = banner.tone === 'red' ? Lock : banner.tone === 'blue' ? Info : TriangleAlert;
   return (

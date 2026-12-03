@@ -19,6 +19,7 @@ import {
 import { LoadMore, QueryState, SearchBox, Tone, UserStatus } from './shared';
 import { useLicenceUsage } from '../licensing/api';
 import { atUserLimit, READ_ONLY_HINT, usageLabel } from '../licensing/licence';
+import { SiteAccessDialog } from './SiteAccessDialog';
 import { UserDialog } from './UserDialog';
 
 const STATUSES = [
@@ -29,7 +30,7 @@ const STATUSES = [
 
 /** Server-paged user directory with search, role and status filters; a row opens the user dialog. */
 export function UsersTab() {
-  const { openForm, user: me, data } = useWorkspace();
+  const { openForm, notify, user: me, data } = useWorkspace();
   // V36: licence usage ("7 of 10 users"); a new account beyond the licence's limit would be refused.
   const licence = useLicenceUsage();
   const users = licence.data?.users;
@@ -40,6 +41,7 @@ export function UsersTab() {
   const [role, setRole] = useState('');
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState<Row>();
+  const [scopeUser, setScopeUser] = useState<Row>();
   const q = useDebounced(search);
   const { query, rows, summary } = useAdminPaged('users', '/admin/users', {
     q,
@@ -155,6 +157,24 @@ export function UsersTab() {
             { label: 'Role', render: (r) => <Badge value={ROLE_LABELS[text(r.role)] ?? r.role} /> },
             { label: 'Status', render: (r) => <UserStatus user={r} /> },
             {
+              label: 'Site access',
+              render: (r) =>
+                r.role === 'ADMIN' ? (
+                  <span className="muted">Unrestricted</span>
+                ) : (
+                  <button
+                    className="button secondary small"
+                    aria-label={`Manage site access for ${text(r.name)}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setScopeUser(r);
+                    }}
+                  >
+                    Manage access
+                  </button>
+                ),
+            },
+            {
               label: 'Two-step',
               render: (r) =>
                 r.mfa_enabled ? (
@@ -175,6 +195,18 @@ export function UsersTab() {
         <LoadMore query={query} count={rows.length} />
       </QueryState>
       <AnimatePresence>
+        {scopeUser && (
+          <SiteAccessDialog
+            key={`scope-${scopeUser.id}`}
+            user={scopeUser}
+            readOnly={readOnly}
+            onClose={() => setScopeUser(undefined)}
+            onSaved={() => {
+              setScopeUser(undefined);
+              notify('Site access saved successfully.');
+            }}
+          />
+        )}
         {open && (
           <UserDialog
             key={open.id}

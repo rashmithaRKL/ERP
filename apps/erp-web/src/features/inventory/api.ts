@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useWorkspace } from '../../app/workspace';
 import { request } from '../../lib/api';
-import type { Row, Value } from '../../lib/api';
+import type { LicenceSummary, Row, Value } from '../../lib/api';
 
 /** One server page of `GET /api/inventory/...` lists (keyset pagination: pass `next` as `before`). */
 export type Page = { items: Row[]; next: string };
@@ -75,17 +75,18 @@ export function useDetail<T>(name: string, path: string | undefined) {
   });
 }
 
-export function useSettings() {
+export function useSettings(enabled = true) {
   return useQuery({
     queryKey: [INVENTORY, 'settings'],
     queryFn: () => request<Settings>('/inventory/settings'),
+    enabled,
   });
 }
 
-export function useWarehouses() {
+export function useWarehouses(scoped = false) {
   return useQuery({
-    queryKey: [INVENTORY, 'warehouses'],
-    queryFn: () => request<{ items: Row[] }>('/inventory/warehouses'),
+    queryKey: [INVENTORY, scoped ? 'scoped-warehouses' : 'warehouses'],
+    queryFn: () => request<{ items: Row[]; licence?: LicenceSummary }>('/inventory/warehouses'),
   });
 }
 
@@ -94,8 +95,13 @@ export function useWarehouses() {
  * (lots and items are shown on other pages too). `run` resolves to the response, or throws.
  */
 export function useInventoryCommand() {
-  const qc = useQueryClient();
   const { refresh, notify } = useWorkspace();
+  return useInventoryMutation(notify, refresh);
+}
+
+/** Scoped commands invalidate inventory queries alone. */
+export function useInventoryMutation(notify: (message: string) => void, refresh?: () => Promise<void>) {
+  const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   async function run<T = Row>(url: string, body: unknown = {}, key?: string, success?: string): Promise<T> {
     setBusy(true);
@@ -104,12 +110,12 @@ export function useInventoryCommand() {
       if (success) notify(success);
       return result;
     } finally {
-      await Promise.all([qc.invalidateQueries({ queryKey: [INVENTORY] }), refresh()]);
+      await Promise.all([qc.invalidateQueries({ queryKey: [INVENTORY] }), refresh?.()]);
       setBusy(false);
     }
   }
   async function invalidate() {
-    await Promise.all([qc.invalidateQueries({ queryKey: [INVENTORY] }), refresh()]);
+    await Promise.all([qc.invalidateQueries({ queryKey: [INVENTORY] }), refresh?.()]);
   }
   return { run, busy, invalidate };
 }

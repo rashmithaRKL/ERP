@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Check, Copy, LoaderCircle, LogOut, ShieldAlert, ShieldCheck } from 'lucide-react';
-import { useWorkspace } from '../../app/workspace';
 import { Overlay } from '../../components';
 import { request, token } from '../../lib/api';
 import type { User } from '../../lib/api';
@@ -305,9 +304,16 @@ export function MfaSetupRequired({ user, onDone }: { user: User; onDone: () => v
 type Mode = 'setup' | 'codes' | 'disable';
 
 /** Profile menu → Two-step sign-in. */
-export function TwoStepDialog({ onClose }: { onClose: () => void }) {
+export function TwoStepDialog({
+  user,
+  notify,
+  onClose,
+}: {
+  user: User;
+  notify: (message: string) => void;
+  onClose: () => void;
+}) {
   const qc = useQueryClient();
-  const { user, notify } = useWorkspace();
   const [mode, setMode] = useState<Mode>();
   const [codes, setCodes] = useState<string[] | null>();
   const refresh = () => qc.invalidateQueries({ queryKey: ['user'] });

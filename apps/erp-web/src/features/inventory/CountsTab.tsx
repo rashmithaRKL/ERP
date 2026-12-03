@@ -2,47 +2,125 @@ import { useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { ClipboardList, EyeOff } from 'lucide-react';
 import { useStateData, useWorkspace } from '../../app/workspace';
-import { option, Progress, selectField, Table } from '../../components';
+import { Empty, FormDialog, option, Progress, selectField, Table } from '../../components';
+import type { FormSpec } from '../../components';
 import { request } from '../../lib/api';
-import type { Row } from '../../lib/api';
+import type { Row, User } from '../../lib/api';
 import { fmt, labelState, num, text } from '../../lib/format';
 import { Tabs } from '../../motion/motion';
-import { OPERATORS, useDebounced, useInventoryCommand, usePaged } from './api';
+import { READ_ONLY_HINT } from '../licensing/licence';
+import { OPERATORS, useDebounced, useInventoryCommand, useInventoryMutation, usePaged } from './api';
 import { AdjustmentDrawer } from './AdjustmentDrawer';
 import { CountSheet } from './CountSheet';
-import { dateTime, LoadMore, QueryState, SearchBox, StatusBadge } from './shared';
+import { dateTime, LoadMore, QueryState, SearchBox, StatusBadge, WarehouseFilter } from './shared';
 
 const STATUSES = ['OPEN', 'all', 'COUNTING', 'REVIEW', 'POSTED', 'CANCELLED'];
 
 /** Cycle counts: start a count, open the count sheet (entry / review / posting). */
 export function CountsTab({ open: openCount }: { open: number }) {
   const data = useStateData();
-  const { can, openForm } = useWorkspace();
-  const { invalidate } = useInventoryCommand();
+  const { can, openForm, notify } = useWorkspace();
+  const actions = useInventoryCommand();
+  return (
+    <CountsView
+      warehouses={data.warehouses}
+      items={data.items}
+      openCount={openCount}
+      canCount={can(...OPERATORS)}
+      readOnly={!!data.licence?.readOnly}
+      openForm={openForm}
+      notify={notify}
+      actions={actions}
+    />
+  );
+}
+
+export function ScopedCountsTab({
+  warehouses,
+  user,
+  readOnly,
+  notify,
+}: {
+  warehouses: Row[];
+  user: User;
+  readOnly: boolean;
+  notify: (message: string) => void;
+}) {
+  const [form, setForm] = useState<FormSpec>();
+  const actions = useInventoryMutation(notify);
+  return (
+    <>
+      <CountsView
+        warehouses={warehouses}
+        canCount={OPERATORS.includes(user.role)}
+        readOnly={readOnly}
+        openForm={setForm}
+        notify={notify}
+        actions={actions}
+        scoped
+      />
+      <AnimatePresence>
+        {form && (
+          <FormDialog
+            spec={form}
+            blocked={readOnly ? READ_ONLY_HINT : undefined}
+            onClose={() => setForm(undefined)}
+            onSuccess={() => notify('Cycle count started successfully.')}
+          />
+        )}
+      </AnimatePresence>
+    </>
+  );
+}
+
+function CountsView({
+  warehouses,
+  items = [],
+  openCount,
+  canCount,
+  readOnly,
+  openForm,
+  notify,
+  actions,
+  scoped = false,
+}: {
+  warehouses: Row[];
+  items?: Row[];
+  openCount?: number;
+  canCount: boolean;
+  readOnly: boolean;
+  openForm: (spec: FormSpec) => void;
+  notify: (message: string) => void;
+  actions: ReturnType<typeof useInventoryMutation>;
+  scoped?: boolean;
+}) {
   const [status, setStatus] = useState('OPEN');
   const [warehouseId, setWarehouseId] = useState('');
   const [search, setSearch] = useState('');
   const [sheet, setSheet] = useState<string>();
   const [adjustment, setAdjustment] = useState<string>();
   const q = useDebounced(search);
-  const { query, rows } = usePaged('counts', '/inventory/counts', {
+  const { query, rows } = usePaged(scoped ? 'scoped-counts' : 'counts', '/inventory/counts', {
     status: status === 'all' ? undefined : status,
-    warehouseId,
+    warehouseId: !scoped || warehouses.some((w) => w.id === warehouseId) ? warehouseId : '',
     q,
     limit: 50,
   });
-  const types = [...new Set(data.items.map((i) => text(i.type)))];
+  const types = [...new Set(items.map((i) => text(i.type)))];
+  const activeWarehouses = warehouses.filter((w) => w.active !== false);
   const [loadingCategories, setLoadingCategories] = useState(false);
   async function startCount() {
     // Item categories (V4) with their full path; a category count includes every sub-category (V9).
     let categories: Row[] = [];
-    setLoadingCategories(true);
-    try {
-      categories = (await request<{ items: Row[] }>('/item-categories')).items;
-    } catch {
-      categories = []; // the count can still start without a category filter
-    } finally {
-      setLoadingCategories(false);
+    if (!scoped) {
+      setLoadingCategories(true);
+      try {
+        categories = (await request<{ items: Row[] }>('/item-categories')).items;
+      } catch {
+        categories = []; // the count can still start without a category filter
+      } finally {
+        setLoadingCategories(false);
+      }
     }
     openForm({
       title: 'Start a cycle count',
@@ -53,41 +131,43 @@ export function CountsTab({ open: openCount }: { open: number }) {
         selectField(
           'warehouseId',
           'Warehouse',
-          option(
-            data.warehouses.filter((w) => w.active !== false),
-            'name',
-          ),
+          option(activeWarehouses, 'name'),
+          scoped && activeWarehouses.length === 1 ? activeWarehouses[0].id : undefined,
         ),
-        {
-          ...selectField(
-            'itemId',
-            'Only this item',
-            option(
-              data.items.filter((i) => i.active !== false),
-              'name',
-            ),
-          ),
-          optional: true,
-        },
-        {
-          ...selectField(
-            'itemType',
-            'Only this item type',
-            types.map((t) => ({ value: t, label: labelState(t) })),
-          ),
-          optional: true,
-        },
-        {
-          ...selectField(
-            'categoryId',
-            'Only this category',
-            categories
-              .filter((c) => c.active !== false)
-              .map((c) => ({ value: c.id, label: text(c.path) || text(c.name) })),
-          ),
-          optional: true,
-          hint: 'Includes every sub-category. Combine with an item type to narrow it further.',
-        },
+        ...(!scoped
+          ? [
+              {
+                ...selectField(
+                  'itemId',
+                  'Only this item',
+                  option(
+                    items.filter((i) => i.active !== false),
+                    'name',
+                  ),
+                ),
+                optional: true,
+              },
+              {
+                ...selectField(
+                  'itemType',
+                  'Only this item type',
+                  types.map((t) => ({ value: t, label: labelState(t) })),
+                ),
+                optional: true,
+              },
+              {
+                ...selectField(
+                  'categoryId',
+                  'Only this category',
+                  categories
+                    .filter((c) => c.active !== false)
+                    .map((c) => ({ value: c.id, label: text(c.path) || text(c.name) })),
+                ),
+                optional: true,
+                hint: 'Includes every sub-category. Combine with an item type to narrow it further.',
+              },
+            ]
+          : []),
         selectField(
           'blind',
           'Counting mode',
@@ -104,15 +184,19 @@ export function CountsTab({ open: openCount }: { open: number }) {
           '/inventory/counts',
           {
             warehouseId: values.warehouseId,
-            itemId: values.itemId || null,
-            itemType: values.itemType || null,
             blind: values.blind === 'true',
             notes: values.notes || '',
-            categoryId: values.categoryId || null,
+            ...(!scoped
+              ? {
+                  itemId: values.itemId || null,
+                  itemType: values.itemType || null,
+                  categoryId: values.categoryId || null,
+                }
+              : {}),
           },
           key,
         );
-        await invalidate();
+        await actions.invalidate();
         setSheet(created.id);
       },
     });
@@ -133,18 +217,21 @@ export function CountsTab({ open: openCount }: { open: number }) {
       <div className="inv-toolbar">
         <div className="inv-filters">
           <SearchBox value={search} onChange={setSearch} placeholder="Search count, notes or warehouse…" />
-          <select aria-label="Warehouse" value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}>
-            <option value="">All warehouses</option>
-            {data.warehouses.map((w) => (
-              <option key={w.id} value={w.id}>
-                {text(w.name)}
-              </option>
-            ))}
-          </select>
+          <WarehouseFilter
+            warehouses={warehouses}
+            scoped={scoped}
+            value={warehouseId}
+            onChange={setWarehouseId}
+          />
         </div>
-        {can(...OPERATORS) && (
+        {canCount && (
           <div className="inv-actions">
-            <button className="button primary small" disabled={loadingCategories} onClick={startCount}>
+            <button
+              className="button primary small"
+              disabled={loadingCategories || readOnly || activeWarehouses.length === 0}
+              title={readOnly ? READ_ONLY_HINT : undefined}
+              onClick={startCount}
+            >
               <ClipboardList size={14} />
               Start count
             </button>
@@ -152,62 +239,73 @@ export function CountsTab({ open: openCount }: { open: number }) {
         )}
       </div>
       <QueryState pending={query.isPending} error={query.error} retry={() => query.refetch()}>
-        <Table
-          rows={rows}
-          compact
-          pageSize={Math.max(rows.length, 1)}
-          onRow={(r) => setSheet(r.id)}
-          columns={[
-            {
-              label: 'Count',
-              render: (r) => (
-                <div className="cell-stack">
-                  <strong>
-                    {text(r.number)} {r.blind === true && <EyeOff size={12} aria-label="Blind count" />}
-                  </strong>
-                  <span>{text(r.created_by_name)}</span>
-                </div>
-              ),
-            },
-            {
-              label: 'Scope',
-              render: (r) => (
-                <div className="cell-stack">
-                  <strong>{text(r.warehouse)}</strong>
-                  <span>
-                    {r.item ? text(r.item) : r.item_type ? labelState(r.item_type) : 'All items'}
-                    {r.category ? ` · ${text(r.category)}` : ''}
-                  </span>
-                </div>
-              ),
-            },
-            {
-              label: 'Counted',
-              render: (r) => (
-                <div className="inv-progress">
-                  <Progress value={(num(r.counted_count) / Math.max(num(r.line_count), 1)) * 100} />
-                  <span>
-                    {fmt(r.counted_count)}/{fmt(r.line_count)}
-                  </span>
-                </div>
-              ),
-            },
-            { label: 'Status', render: (r) => <StatusBadge value={r.status} /> },
-            {
-              label: 'Variance adjustment',
-              render: (r) =>
-                r.adjustment_number ? (
+        {scoped && !rows.length ? (
+          <Empty
+            title="No cycle counts match these filters"
+            body="Choose another status or warehouse to see more counts."
+          />
+        ) : (
+          <Table
+            rows={rows}
+            compact
+            pageSize={Math.max(rows.length, 1)}
+            onRow={(r) => setSheet(r.id)}
+            columns={[
+              {
+                label: 'Count',
+                render: (r) => (
                   <div className="cell-stack">
-                    <strong>{text(r.adjustment_number)}</strong>
-                    <span>{labelState(r.adjustment_status)}</span>
+                    <strong>
+                      {text(r.number)} {r.blind === true && <EyeOff size={12} aria-label="Blind count" />}
+                    </strong>
+                    <span>{text(r.created_by_name)}</span>
                   </div>
-                ) : (
-                  <span className="muted">—</span>
                 ),
-            },
-            { label: 'Started', render: (r) => dateTime(r.created_at) },
-          ]}
-        />
+              },
+              {
+                label: 'Scope',
+                render: (r) => (
+                  <div className="cell-stack">
+                    <strong>{text(r.warehouse)}</strong>
+                    <span>
+                      {r.item ? text(r.item) : r.item_type ? labelState(r.item_type) : 'All items'}
+                      {r.category ? ` · ${text(r.category)}` : ''}
+                    </span>
+                  </div>
+                ),
+              },
+              {
+                label: 'Counted',
+                render: (r) => (
+                  <div className="inv-progress">
+                    <Progress value={(num(r.counted_count) / Math.max(num(r.line_count), 1)) * 100} />
+                    <span>
+                      {fmt(r.counted_count)}/{fmt(r.line_count)}
+                    </span>
+                  </div>
+                ),
+              },
+              { label: 'Status', render: (r) => <StatusBadge value={r.status} /> },
+              ...(!scoped
+                ? [
+                    {
+                      label: 'Variance adjustment',
+                      render: (r: Row) =>
+                        r.adjustment_number ? (
+                          <div className="cell-stack">
+                            <strong>{text(r.adjustment_number)}</strong>
+                            <span>{labelState(r.adjustment_status)}</span>
+                          </div>
+                        ) : (
+                          <span className="muted">—</span>
+                        ),
+                    },
+                  ]
+                : []),
+              { label: 'Started', render: (r) => dateTime(r.created_at) },
+            ]}
+          />
+        )}
         <LoadMore query={query} count={rows.length} />
       </QueryState>
       <AnimatePresence>
@@ -215,6 +313,11 @@ export function CountsTab({ open: openCount }: { open: number }) {
           <CountSheet
             key={sheet}
             id={sheet}
+            actions={actions}
+            canCount={canCount}
+            readOnly={readOnly}
+            notify={notify}
+            scoped={scoped}
             onClose={() => setSheet(undefined)}
             onOpenAdjustment={(id) => {
               setSheet(undefined);

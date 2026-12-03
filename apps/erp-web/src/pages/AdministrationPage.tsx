@@ -7,6 +7,9 @@ import { OrganizationTab } from '../features/admin/OrganizationTab';
 import { Tabs } from '../motion/motion';
 
 // Administrator-only sections load on demand, so other roles never download them.
+const SiteAccessTab = lazy(() =>
+  import('../features/admin/SiteAccessTab').then((m) => ({ default: m.SiteAccessTab })),
+);
 const UsersTab = lazy(() => import('../features/admin/UsersTab').then((m) => ({ default: m.UsersTab })));
 const PoliciesTab = lazy(() =>
   import('../features/admin/PoliciesTab').then((m) => ({ default: m.PoliciesTab })),
@@ -32,6 +35,7 @@ const LicenceTab = lazy(() =>
 const TABS = [
   { value: 'organization', label: 'Organization' },
   { value: 'users', label: 'Users' },
+  { value: 'site-access', label: 'Site access' },
   { value: 'policies', label: 'Approval policies' },
   { value: 'imports', label: 'Imports' },
   { value: 'audit', label: 'Audit trail' },
@@ -70,6 +74,7 @@ export default function AdministrationPage() {
         }
       >
         {tab === 'users' && <UsersTab />}
+        {tab === 'site-access' && <SiteAccessTab />}
         {tab === 'policies' && <PoliciesTab />}
         {tab === 'imports' && <ImportsTab />}
         {tab === 'audit' && <AuditTab />}

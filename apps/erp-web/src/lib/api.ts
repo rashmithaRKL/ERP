@@ -190,6 +190,8 @@ export type User = {
   email: string;
   role: string;
   tenant: Row;
+  /** V37: this account uses the warehouse-scoped inventory workspace. */
+  warehouseScoped?: boolean;
   /** Set after an administrator password reset (and for new accounts): the app shows the forced change screen. */
   mustChangePassword?: boolean;
   lastLoginAt?: string | null;
@@ -236,7 +238,9 @@ export async function request<T>(url: string, body?: unknown, key?: string): Pro
     // password or the two-step sign-in code first: let the app shell re-check the session instead of showing errors on every request.
     if (
       (res.status === 401 && !url.startsWith('/auth/')) ||
-      ['PASSWORD_CHANGE_REQUIRED', 'MFA_REQUIRED', 'MFA_SETUP_REQUIRED'].includes(err.code)
+      ['PASSWORD_CHANGE_REQUIRED', 'MFA_REQUIRED', 'MFA_SETUP_REQUIRED', 'WAREHOUSE_SCOPE_REQUIRED'].includes(
+        err.code,
+      )
     )
       window.dispatchEvent(new Event(SESSION_CHANGED));
     // V36: a read-only refusal means the licence state changed since /api/state was loaded: refresh the banner.

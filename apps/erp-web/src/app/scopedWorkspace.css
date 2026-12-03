@@ -1,0 +1,14 @@
+.scoped-workspace { min-height: 100vh; }
+.scoped-workspace .skip-link { left: 16px; }
+.scoped-topbar .brand-wrap { padding: 0; }
+.scoped-topbar .brand { color: var(--heading); }
+.scoped-topbar .pro-label { color: var(--secondary); border-color: var(--border); }
+.scoped-workspace main { max-width: 1220px; padding-bottom: 40px; }
+.scoped-workspace .eyebrow { text-transform: uppercase; }
+.scoped-inventory-panel { margin-top: 20px; min-width: 0; }
+.scoped-inventory-panel .tab-list { overflow-x: auto; scrollbar-width: thin; }
+
+@media (max-width: 560px) {
+  .scoped-inventory-panel .tab-list { padding-inline: 6px; }
+  .scoped-inventory-panel .list-tabs > .tab-list button { padding-inline: 7px; }
+}

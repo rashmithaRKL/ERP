@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { ArrowRight, Check, EyeOff, LoaderCircle, RotateCcw, Save, TriangleAlert } from 'lucide-react';
-import { useWorkspace } from '../../app/workspace';
 import { Overlay, Table } from '../../components';
 import type { Row } from '../../lib/api';
 import { fmt, money, num, text } from '../../lib/format';
-import { OPERATORS, useDetail, useInventoryCommand, useSettings } from './api';
-import type { CountDetail } from './api';
+import { useDetail, useSettings } from './api';
+import type { CountDetail, useInventoryMutation } from './api';
 import {
   ActivityFeed,
   dateTime,
@@ -25,17 +24,27 @@ import {
  */
 export function CountSheet({
   id,
+  actions,
+  canCount,
+  readOnly,
+  notify,
+  scoped,
   onClose,
   onOpenAdjustment,
 }: {
   id: string;
+  actions: ReturnType<typeof useInventoryMutation>;
+  canCount: boolean;
+  readOnly: boolean;
+  notify: (message: string) => void;
+  scoped: boolean;
   onClose: () => void;
   onOpenAdjustment: (id: string) => void;
 }) {
-  const { can, notify } = useWorkspace();
-  const detail = useDetail<CountDetail>('count', `/inventory/counts/${id}`);
-  const settings = useSettings();
-  const { run, busy } = useInventoryCommand();
+  const path = `/inventory/counts/${encodeURIComponent(id)}`;
+  const detail = useDetail<CountDetail>(scoped ? 'scoped-count' : 'count', path);
+  const settings = useSettings(!scoped);
+  const { run, busy } = actions;
   const [values, setValues] = useState<Record<string, string>>({});
   const [filter, setFilter] = useState('');
   const [error, setError] = useState('');
@@ -43,7 +52,7 @@ export function CountSheet({
   const status = text(c?.status);
   const lines = detail.data?.lines ?? [];
   const hidden = !!detail.data?.hidden;
-  const editable = status === 'COUNTING' && can(...OPERATORS);
+  const editable = status === 'COUNTING' && canCount && !readOnly;
   const current = (l: Row) => values[l.id] ?? (l.counted_qty === null ? '' : String(l.counted_qty));
   const changed = lines.filter(
     (l) =>
@@ -72,7 +81,7 @@ export function CountSheet({
   async function saveEntries(success?: string) {
     if (!changed.length) return;
     await run(
-      `/inventory/counts/${id}/entries`,
+      `${path}/entries`,
       { entries: changed.map((l) => ({ lineId: l.id, countedQty: values[l.id] })) },
       undefined,
       success,
@@ -195,22 +204,29 @@ export function CountSheet({
                         {fmt(summary?.variances)} <small>of {fmt(summary?.lines)}</small>
                       </strong>
                     </div>
-                    <div>
-                      <span>Gain</span>
-                      <strong className="positive">{money(summary?.value_increase)}</strong>
-                    </div>
-                    <div>
-                      <span>Loss</span>
-                      <strong className="negative">{money(summary?.value_decrease)}</strong>
-                    </div>
-                    <div>
-                      <span>Net value</span>
-                      <strong>
-                        <MoneyDelta value={summary?.net_value} />
-                      </strong>
-                    </div>
+                    {!scoped && (
+                      <>
+                        <div>
+                          <span>Gain</span>
+                          <strong className="positive">{money(summary?.value_increase)}</strong>
+                        </div>
+                        <div>
+                          <span>Loss</span>
+                          <strong className="negative">{money(summary?.value_decrease)}</strong>
+                        </div>
+                        <div>
+                          <span>Net value</span>
+                          <strong>
+                            <MoneyDelta value={summary?.net_value} />
+                          </strong>
+                        </div>
+                      </>
+                    )}
                   </div>
-                  {status === 'REVIEW' && (
+                  {status === 'REVIEW' && scoped && (
+                    <p className="inv-threshold">An authorized reviewer can post this count.</p>
+                  )}
+                  {status === 'REVIEW' && !scoped && (
                     <p className={`inv-threshold ${needsApproval ? 'over' : ''}`}>
                       {num(summary?.variances) === 0
                         ? 'No variances: posting closes the count without changing stock.'
@@ -219,7 +235,7 @@ export function CountSheet({
                           : 'Posting creates and posts a count-variance adjustment at each lot’s current value.'}
                     </p>
                   )}
-                  {status === 'POSTED' && c.adjustment_id && (
+                  {!scoped && status === 'POSTED' && c.adjustment_id && (
                     <p className="inv-small">
                       Variance adjustment{' '}
                       <button className="text-button" onClick={() => onOpenAdjustment(text(c.adjustment_id))}>
@@ -253,28 +269,29 @@ export function CountSheet({
                       },
                       { label: 'Counted', render: (r) => qty(r.counted_qty, r.uom) },
                       { label: 'Variance', render: (r) => <Delta value={r.variance_qty} uom={r.uom} /> },
-                      { label: 'Value', render: (r) => <MoneyDelta value={r.variance_value} /> },
+                      ...(!scoped
+                        ? [{ label: 'Value', render: (r: Row) => <MoneyDelta value={r.variance_value} /> }]
+                        : []),
                     ]}
                   />
                 </>
               )}
               {text(c.notes) && <p className="inv-notes">{text(c.notes)}</p>}
-              <h3>Document activity</h3>
-              <ActivityFeed events={detail.data.events} />
+              {!scoped && (
+                <>
+                  <h3>Document activity</h3>
+                  <ActivityFeed events={detail.data.events} />
+                </>
+              )}
             </div>
-            {['COUNTING', 'REVIEW'].includes(status) && can(...OPERATORS) && (
+            {['COUNTING', 'REVIEW'].includes(status) && canCount && (
               <div className="dialog-footer detail-footer">
                 <button
                   className="button danger-ghost"
-                  disabled={busy}
+                  disabled={busy || readOnly}
                   onClick={() =>
                     attempt(() =>
-                      run(
-                        `/inventory/counts/${id}/cancel`,
-                        {},
-                        undefined,
-                        `${text(c.number)} cancelled successfully.`,
-                      ),
+                      run(`${path}/cancel`, {}, undefined, `${text(c.number)} cancelled successfully.`),
                     )
                   }
                 >
@@ -285,7 +302,7 @@ export function CountSheet({
                   <>
                     <button
                       className="button secondary"
-                      disabled={busy || !changed.length}
+                      disabled={busy || readOnly || !changed.length}
                       onClick={() => attempt(() => saveEntries('Counts saved successfully.'))}
                     >
                       <Save size={15} />
@@ -293,12 +310,12 @@ export function CountSheet({
                     </button>
                     <button
                       className="button primary"
-                      disabled={busy}
+                      disabled={busy || readOnly}
                       onClick={() =>
                         attempt(async () => {
                           await saveEntries();
                           await run(
-                            `/inventory/counts/${id}/submit`,
+                            `${path}/submit`,
                             {},
                             undefined,
                             'Count submitted for review successfully.',
@@ -312,48 +329,43 @@ export function CountSheet({
                     </button>
                   </>
                 ) : (
-                  <>
-                    <button
-                      className="button secondary"
-                      disabled={busy}
-                      onClick={() =>
-                        attempt(() =>
-                          run(
-                            `/inventory/counts/${id}/reopen`,
-                            {},
-                            undefined,
-                            'Count reopened successfully.',
-                          ),
-                        )
-                      }
-                    >
-                      <RotateCcw size={15} />
-                      Reopen for recount
-                    </button>
-                    <button
-                      className="button primary"
-                      disabled={busy}
-                      onClick={() =>
-                        attempt(async () => {
-                          const result = await run<{ adjustment: Row | null; moved: string[] }>(
-                            `/inventory/counts/${id}/post`,
-                          );
-                          const adjustment = result.adjustment;
-                          notify(
-                            !adjustment
-                              ? `${text(c.number)} posted successfully with no variances.`
-                              : adjustment.status === 'APPROVAL_REQUIRED'
-                                ? `${text(c.number)} posted successfully; variance adjustment ${text(adjustment.number)} needs a different person’s approval.`
-                                : `${text(c.number)} posted successfully; variances posted as ${text(adjustment.number)}.`,
-                          );
-                        })
-                      }
-                    >
-                      {busy && <LoaderCircle size={15} className="spin" />}
-                      Post variances
-                      <ArrowRight size={15} />
-                    </button>
-                  </>
+                  !scoped && (
+                    <>
+                      <button
+                        className="button secondary"
+                        disabled={busy || readOnly}
+                        onClick={() =>
+                          attempt(() => run(`${path}/reopen`, {}, undefined, 'Count reopened successfully.'))
+                        }
+                      >
+                        <RotateCcw size={15} />
+                        Reopen for recount
+                      </button>
+                      <button
+                        className="button primary"
+                        disabled={busy || readOnly}
+                        onClick={() =>
+                          attempt(async () => {
+                            const result = await run<{ adjustment: Row | null; moved: string[] }>(
+                              `${path}/post`,
+                            );
+                            const adjustment = result.adjustment;
+                            notify(
+                              !adjustment
+                                ? `${text(c.number)} posted successfully with no variances.`
+                                : adjustment.status === 'APPROVAL_REQUIRED'
+                                  ? `${text(c.number)} posted successfully; variance adjustment ${text(adjustment.number)} needs a different person’s approval.`
+                                  : `${text(c.number)} posted successfully; variances posted as ${text(adjustment.number)}.`,
+                            );
+                          })
+                        }
+                      >
+                        {busy && <LoaderCircle size={15} className="spin" />}
+                        Post variances
+                        <ArrowRight size={15} />
+                      </button>
+                    </>
+                  )
                 )}
               </div>
             )}

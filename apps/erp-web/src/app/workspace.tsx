@@ -89,10 +89,9 @@ export type Workspace = {
 };
 
 /**
- * Owns the workspace state for the shell. Called once by `App` (before the login gate, so the state
- * survives session refetches); everything else reads it through `useWorkspace()`.
+ * Owns the tenant-wide state for WorkspaceShell. Pages read it through `useWorkspace()`.
  */
-export function useWorkspaceState(user: User | null | undefined): Omit<Workspace, 'user'> {
+export function useWorkspaceState(user: User): Omit<Workspace, 'user'> {
   const qc = useQueryClient();
   const path = useLocation().pathname;
   const [actionError, setActionError] = useState('');
@@ -107,9 +106,8 @@ export function useWorkspaceState(user: User | null | undefined): Omit<Workspace
     JSON.parse(localStorage.getItem('dex-favorites') || '[]'),
   );
   const stateQuery = useQuery({
-    queryKey: ['state', days, user?.id],
+    queryKey: ['state', days, user.id],
     queryFn: () => request<State>(`/state?days=${days}`),
-    enabled: !!user,
   });
   const data = stateQuery.data;
   useEffect(() => {
@@ -123,7 +121,7 @@ export function useWorkspaceState(user: User | null | undefined): Omit<Workspace
     const timeout = setTimeout(() => setToast(''), 6500);
     return () => clearTimeout(timeout);
   }, [toast]);
-  const allowed = (roles: string[]) => !!user && roles.includes(user.role);
+  const allowed = (roles: string[]) => roles.includes(user.role);
   const can = (...roles: string[]) => allowed(['ADMIN', ...roles]);
   const notify = (message: string) => setToast(message);
   async function refresh() {

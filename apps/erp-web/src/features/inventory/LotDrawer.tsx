@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { Network } from 'lucide-react';
 import { Overlay, Table } from '../../components';
+import type { Row } from '../../lib/api';
 import { labelState, money, num, text } from '../../lib/format';
 import { ProductMark } from '../products/ProductMark';
 import { LotQualitySection } from '../quality/LotQualitySection';
@@ -13,18 +14,27 @@ export function LotDrawer({
   id,
   onClose,
   onOpen,
+  scoped = false,
 }: {
   id: string;
   onClose: () => void;
   onOpen: (id: string) => void;
+  scoped?: boolean;
 }) {
   const navigate = useNavigate();
-  const detail = useDetail<LotDetail>('lot', `/inventory/lots/${id}`);
+  const detail = useDetail<LotDetail>(
+    scoped ? 'scoped-lot' : 'lot',
+    `/inventory/lots/${encodeURIComponent(id)}`,
+  );
   const lot = detail.data?.lot;
   return (
     <Overlay
       title={text(lot?.number) || 'Lot'}
-      subtitle="Balance, quality status, traceability and stock movements"
+      subtitle={
+        scoped
+          ? 'Balance, quality status and stock movements'
+          : 'Balance, quality status, traceability and stock movements'
+      }
       onClose={onClose}
       drawer
       wide
@@ -55,14 +65,23 @@ export function LotDrawer({
                 <span>Reserved</span>
                 <strong>{num(lot.reserved).toLocaleString('en-LK', { maximumFractionDigits: 3 })}</strong>
               </div>
-              <div>
-                <span>Value</span>
-                <strong>{money(lot.value_amount)}</strong>
-              </div>
-              <div>
-                <span>Unit cost</span>
-                <strong>{money(lot.unit_cost)}</strong>
-              </div>
+              {scoped ? (
+                <div>
+                  <span>Available</span>
+                  <strong>{qty(lot.available, lot.uom)}</strong>
+                </div>
+              ) : (
+                <>
+                  <div>
+                    <span>Value</span>
+                    <strong>{money(lot.value_amount)}</strong>
+                  </div>
+                  <div>
+                    <span>Unit cost</span>
+                    <strong>{money(lot.unit_cost)}</strong>
+                  </div>
+                </>
+              )}
             </div>
             {lot.awaiting_inspection === true && (
               <div className="inv-warning">
@@ -70,7 +89,7 @@ export function LotDrawer({
                 control records a decision.
               </div>
             )}
-            {lot.source_type === 'TRANSFER' && (
+            {!scoped && lot.source_type === 'TRANSFER' && (
               <p className="inv-small">
                 Transferred from{' '}
                 <button className="text-button" onClick={() => onOpen(text(lot.source_id))}>
@@ -80,24 +99,26 @@ export function LotDrawer({
                   ' · its quality decision follows that lot’s pending inspection'}
               </p>
             )}
-            {lot.source_type !== 'TRANSFER' && (
+            {!scoped && lot.source_type !== 'TRANSFER' && (
               <p className="inv-small muted">Source: {labelState(lot.source_type)}</p>
             )}
-            <p>
-              <button
-                className="button secondary small"
-                onClick={() => {
-                  navigate(`/traceability?lot=${encodeURIComponent(id)}`);
-                  onClose();
-                }}
-              >
-                <Network size={13} /> Trace genealogy
-              </button>
-            </p>
+            {!scoped && (
+              <p>
+                <button
+                  className="button secondary small"
+                  onClick={() => {
+                    navigate(`/traceability?lot=${encodeURIComponent(id)}`);
+                    onClose();
+                  }}
+                >
+                  <Network size={13} /> Trace genealogy
+                </button>
+              </p>
+            )}
             {lot.open_count && (
               <p className="inv-small muted">Included in open cycle count {text(lot.open_count)}.</p>
             )}
-            {detail.data.transferredTo.length > 0 && (
+            {!scoped && detail.data.transferredTo.length > 0 && (
               <>
                 <h3>Transferred to</h3>
                 <Table
@@ -114,7 +135,7 @@ export function LotDrawer({
                 />
               </>
             )}
-            {detail.data.inspections.length > 0 && (
+            {!scoped && detail.data.inspections.length > 0 && (
               <>
                 <h3>Inspections</h3>
                 <Table
@@ -133,7 +154,7 @@ export function LotDrawer({
                 />
               </>
             )}
-            <LotQualitySection lotId={id} onOpenLot={onOpen} />
+            {!scoped && <LotQualitySection lotId={id} onOpenLot={onOpen} />}
             <h3>Movements</h3>
             <Table
               compact
@@ -142,8 +163,12 @@ export function LotDrawer({
               columns={[
                 { label: 'When', render: (r) => dateTime(r.created_at) },
                 { label: 'Movement', render: (r) => <Delta value={r.delta} uom={r.uom} /> },
-                { label: 'Value', render: (r) => money(r.value_delta) },
-                { label: 'Reference', key: 'reference' },
+                ...(!scoped
+                  ? [
+                      { label: 'Value', render: (r: Row) => money(r.value_delta) },
+                      { label: 'Reference', key: 'reference' },
+                    ]
+                  : []),
                 {
                   label: 'Reason',
                   render: (r) => <span className="capitalize">{labelState(r.reason)}</span>,

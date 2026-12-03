@@ -135,6 +135,29 @@ export function SearchBox({
   );
 }
 
+export function WarehouseFilter({
+  warehouses,
+  value,
+  onChange,
+  scoped = false,
+}: {
+  warehouses: Row[];
+  value: string;
+  onChange: (id: string) => void;
+  scoped?: boolean;
+}) {
+  return (
+    <select aria-label="Warehouse" value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{scoped ? 'All assigned warehouses' : 'All warehouses'}</option>
+      {warehouses.map((w) => (
+        <option key={w.id} value={w.id}>
+          {text(w.name)}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 export function ActivityFeed({ events }: { events: Row[] }) {
   if (!events.length) return <p className="muted inv-small">No activity recorded yet.</p>;
   return (

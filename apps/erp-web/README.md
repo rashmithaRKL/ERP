@@ -9,7 +9,9 @@ src/
   main.tsx              providers (react-query, router, motion) and global CSS imports
   styles.css            global styles (class names are shared by every page; do not rename)
   app/
-    App.tsx             shell: login gate, sidebar, header, page heading, <Routes>, toast, shared dialogs
+    App.tsx             session gate (login, password change, two-step sign-in and workspace selection)
+    WorkspaceShell.tsx  sidebar, header, page heading, <Routes>, toast and shared dialogs
+    ScopedWorkspace.tsx warehouse-scoped inventory for accounts with site or warehouse restrictions
     routes.tsx          the page registry (single source for navigation, headings and routes)
     lazyPage.tsx        lazyPage() code-split pages and preloadWhenIdle()
     PageLoader.tsx      PageSkeleton (data and chunk loading) and PageErrorBoundary
@@ -68,6 +70,18 @@ src/
    The shell renders the page heading, demo ribbon and context bar (period selector) above your component, and only renders your component once `/api/state` has loaded. Your page starts with the content below the context bar.
 
    **Lazy loading.** Each page is its own chunk. The current page's chunk downloads while the session and `/api/state` load; afterwards the shell preloads the pages the role can open, one at a time while the browser is idle (skipped with Save-Data). Hovering or focusing a sidebar/favorite link, or a page in the command palette, preloads that page immediately (`preloadRoute(path)`). A page whose chunk has loaded renders synchronously; otherwise the routed area shows `PageSkeleton` (it fades in after 140 ms, so fast loads never flash it). If a chunk cannot be downloaded (offline, a new release replaced the hashed files) or the page throws while rendering, `PageErrorBoundary` shows a "Try again / Reload" panel inside the shell instead of a blank screen; it resets on navigation. Feature CSS is imported once in `main.tsx` (before `styles.css`), so the stylesheet cascade does not depend on which page loaded first; import a new feature stylesheet there too.
+
+## Warehouse-scoped inventory (V37)
+
+The session gate uses `/api/auth/me` → `warehouseScoped` to choose the workspace after sign-in requirements
+are satisfied. Restricted accounts use `/inventory` with assigned warehouses, lots, the stock ledger and
+cycle counts. The scoped workspace uses the inventory endpoints and their own query keys. The warehouse
+response supplies the licence banner and the read-only state for count commands. The full workspace owns
+`/api/state`, the global search, exports and company-wide navigation.
+
+Administrators see site details and warehouse membership in **Administration → Site access**. Use
+**Administration → Users → Manage access** to grant an entire site or individual warehouses to a
+non-administrator. Restricted mode with no grants gives an account an empty warehouse workspace.
 
 ## `useWorkspace()`
 
