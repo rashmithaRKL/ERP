@@ -154,23 +154,22 @@ Each feature owns one Flyway version and one `/api/state` order range, so parall
 | `V35` | Phase 3 local server: hardened PostgreSQL on Windows, encrypted backup/restore, upgrade and restore drills, backup status (renumbered from V18) — **delivered** without a migration (the scripts write a status file the API reads; package `backup`, `/api/state` key `backups` at 2800, no demo seed: the demo shows a labelled sample) | 2800–2899 |
 | `V36` | Phase 3 licensing: signed per-site licence files, user limits, 14-day grace, read-only-but-exportable expiry, optional online validation (renumbered from V19) — **delivered** (`V36__licensing.sql`; `/api/state` key `licence` at 2900) | 2900–2999 |
 | `V37` | Phase 3 company/site groundwork and site/warehouse access (`V37__site_warehouse_access.sql`, `site_access`, demo seed `ORDER + 370`) | 3000–3099 |
-| `V38` | Phase 3 LAN resilience: durable browser write queue for brief server/LAN outages, replay with idempotency keys (renumbered from V21) | 3100–3199 |
-| `V39` | Phase 3 Windows installer: services, firewall, setup wizard, upgrade/rollback (unsigned; signing pluggable) (renumbered from V22) | 3200–3299 |
-| `V40` | Phase 3 integration (renumbered from V23) | 3300–3399 |
 | `V41` | Wider Phase 4 statutory tax: versioned regimes, supplier withholding and review schedules | 5100–5199 |
 | `V42` | Wider Phase 4 workspace provisioning and subscription entitlements | 5200–5299 |
+| `V43` | Phase 3 LAN resilience: durable browser write queue for brief server/LAN outages, replay with idempotency keys (renumbered from V21, then V38) | 3100–3199 |
+| `V44` | Phase 3 Windows installer: services, firewall, setup wizard, upgrade/rollback (unsigned; signing pluggable) (renumbered from V22, then V39) | 3200–3299 |
+| `V45` | Phase 3 integration (renumbered from V23, then V40) | 3300–3399 |
 
-The unbuilt Phase 3 slots were renumbered from V18–V23 to V35–V40 on 2 December 2026, after Phase 4 (V24–V29) and Phase 5 (V30–V34) reached `main`: Flyway runs with `outOfOrder=false`, so a database that has already applied V24+ would refuse a lower version. Their `/api/state` ranges (2800–3399) are unchanged; their demo seeds use `DemoSeed.ORDER + 350` to `+ 400`.
+The unbuilt Phase 3 slots were renumbered from V18–V23 to V35–V40 on 2 December 2026, after Phase 4 (V24–V29) and Phase 5 (V30–V34) reached `main`: Flyway runs with `outOfOrder=false`, so a database that has already applied V24+ would refuse a lower version. Their `/api/state` ranges (2800–3399) are unchanged; their demo seeds use `DemoSeed.ORDER + 350` to `+ 400`. On 3 December 2026 the three still-unbuilt slots moved again, from V38–V40 to V43–V45, because the wider Phase 4 V41–V42 reached `main` first; their `/api/state` ranges (3100–3399) are unchanged and their demo seeds use `+ 430` to `+ 450`.
 
 Branches are merged to `main` in ascending migration order (Flyway runs with `outOfOrder=false`), two features at a
 time. The Phase 4 finance core (V24–V29) has landed. A feature that needs a second migration uses a sub-version of its
 own number (e.g. `V3_1__…`) so it still sorts inside its slot.
 
 The wider Phase 4 work uses V41–V42 (built on `phase5`), with demo seed offsets +410 and +420. It was merged onto
-`main` together with V37 on 3 December 2026, before V38–V40 exist. Flyway runs with `outOfOrder=false`, so a database
-that has applied V41–V42 refuses a later V38–V40: either renumber those slots above V42 before they are built or keep
-databases migrated past V37 disposable until they land (an open decision for the owner). Use a separate demo database
-during development.
+`main` together with V37 on 3 December 2026. Flyway runs with `outOfOrder=false`, so the remaining Phase 3 slots
+(LAN write queue, installer, integration) were renumbered from V38–V40 to V43–V45 the same day, before any of them
+was built; V38–V40 stay unused. Use a separate demo database during development.
 
 Phase 5 work starts on `phase5` from the verified Phase 4 finance core. Each feature uses its corresponding demo-seed
 offset (`DemoSeed.ORDER + 300`, `+310`, and so on) if it needs one. A read-only or frontend-only feature can leave its

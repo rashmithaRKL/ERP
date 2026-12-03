@@ -86,7 +86,7 @@ function Get-ErpPath {
 
 function Get-ErpPgProgram {
     param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][string]$Name)
-    # TODO(V39): the installer bundles PostgreSQL 17 under "%ProgramFiles%\DexLanka ERP\pgsql"; until then point
+    # TODO(V44): the installer bundles PostgreSQL 17 under "%ProgramFiles%\DexLanka ERP\pgsql"; until then point
     # dexlanka.postgres.bin at an existing PostgreSQL 17 "bin" folder.
     $path = Join-Path (Get-ErpPath $Config 'postgres.bin') ($Name + '.exe')
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "$Name.exe not found in dexlanka.postgres.bin ($path)" }
@@ -95,7 +95,7 @@ function Get-ErpPgProgram {
 
 function Get-ErpJava {
     param([Parameter(Mandatory)]$Config)
-    # TODO(V39): the installer bundles a Java 21 runtime under "%ProgramFiles%\DexLanka ERP\runtime".
+    # TODO(V44): the installer bundles a Java 21 runtime under "%ProgramFiles%\DexLanka ERP\runtime".
     $java = Get-ErpValue $Config 'javaExe'
     if (-not $java -and $env:JAVA_HOME) { $java = Join-Path $env:JAVA_HOME 'bin\java.exe' }
     if (-not $java) { throw 'Set dexlanka.javaExe (a Java 21 java.exe)' }

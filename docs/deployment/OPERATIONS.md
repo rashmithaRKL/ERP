@@ -112,13 +112,13 @@ npm run licence:dev -- inspect dev-licensing/DEV-….licence.json
 
 ## Windows server (V35): layout, PostgreSQL, backups, restore, upgrade
 
-The scripts in `deploy/windows` (Windows PowerShell 5.1) prepare and operate a single-PC or LAN server. They are what the Windows installer (V39) will call; every parameter below is stable. They never download anything and never touch another PostgreSQL installation or service: they use only the folders, port and service names in the configuration file. Run them in an **elevated** PowerShell (drills and development can run unelevated against folders the user owns). Each script documents itself: `Get-Help .\Restore-ErpDatabase.ps1 -Full`.
+The scripts in `deploy/windows` (Windows PowerShell 5.1) prepare and operate a single-PC or LAN server. They are what the Windows installer (V44) will call; every parameter below is stable. They never download anything and never touch another PostgreSQL installation or service: they use only the folders, port and service names in the configuration file. Run them in an **elevated** PowerShell (drills and development can run unelevated against folders the user owns). Each script documents itself: `Get-Help .\Restore-ErpDatabase.ps1 -Full`.
 
 ### Layout
 
 | Location | Contents | Access (inheritance from the parent removed) |
 |---|---|---|
-| `%ProgramFiles%\DexLanka ERP\` | `app\erp-api.jar`, `pgsql\bin` (PostgreSQL 17, TODO V39), `runtime\bin\java.exe` (Java 21, TODO V39), `scripts\` (this folder) | Windows default for Program Files: read-only for users |
+| `%ProgramFiles%\DexLanka ERP\` | `app\erp-api.jar`, `pgsql\bin` (PostgreSQL 17, TODO V44), `runtime\bin\java.exe` (Java 21, TODO V44), `scripts\` (this folder) | Windows default for Program Files: read-only for users |
 | `%ProgramData%\DexLankaERP\config\` | `dexlanka.json` (API and scripts) | SYSTEM, Administrators: full; API account: read |
 | `…\data\pg17\` | the PostgreSQL cluster | + PostgreSQL service account: full |
 | `…\logs\` | `api\` (API: modify), `postgresql\` (PostgreSQL: modify), `backup.log`, `install.log`, `postgres-setup.log` | SYSTEM, Administrators |
@@ -145,7 +145,7 @@ The scripts in `deploy/windows` (Windows PowerShell 5.1) prepare and operate a s
 - `-Migrate` applies the application's migrations as the schema owner (first installation; the API never migrates).
 - Unless `-NoService`: `pg_ctl register` as **`dexlanka-postgresql`** (automatic start, restart on failure) under the virtual account **`NT SERVICE\dexlanka-postgresql`**: no password to store or rotate, and the account has rights only to its data and log folders. Alternatives: `NT AUTHORITY\NetworkService` (what the EDB installer uses; shared with other services) or a dedicated local user (set its password with `Set-Service`/CIM afterwards so it never appears on a command line). Never use LocalSystem or an administrator.
 
-**LAN option** (only when another computer must reach the database directly; normally only the API on the same server does): set `listenAddresses` to `localhost,<server LAN address>` and `lanSubnet` to one subnet in CIDR form (for example `192.168.10.0/24`; `0.0.0.0/0`, `/0` and `*` are refused); with `sslCertFile`/`sslKeyFile` the extra line is `hostssl dexlanka dexlanka_app <subnet> scram-sha-256`, otherwise `host` with a warning. Re-run the script and restart the service; open the port in Windows Firewall for that subnet only (V39 scripts the rule).
+**LAN option** (only when another computer must reach the database directly; normally only the API on the same server does): set `listenAddresses` to `localhost,<server LAN address>` and `lanSubnet` to one subnet in CIDR form (for example `192.168.10.0/24`; `0.0.0.0/0`, `/0` and `*` are refused); with `sslCertFile`/`sslKeyFile` the extra line is `hostssl dexlanka dexlanka_app <subnet> scram-sha-256`, otherwise `host` with a warning. Re-run the script and restart the service; open the port in Windows Firewall for that subnet only (V44 scripts the rule).
 
 **Roles** (details in `docs/database/MODEL.md`): `dexlanka_owner` owns the schema and runs migrations and restores; `dexlanka_app` is the API (data read/write, `TEMPORARY`, execute functions; no DDL, no `TRUNCATE`, read-only migration history; no superuser, CREATEDB or CREATEROLE); `dexlanka_backup` is a member of `pg_read_all_data` only. `sql\grants.sql` (re-applied after every migration, restore and upgrade) revokes `PUBLIC` access to the database and schema, re-owns stray tables to the owner and sets the default privileges. The API runs as the runtime role with Flyway enabled: it validates the schema history at startup and refuses to start if a migration is pending (run the upgrade script) or a checksum differs.
 
@@ -194,7 +194,7 @@ RPO = age of the backup's snapshot when the restore starts (with the daily task,
 
 ### Recorded restore drill (3 December 2026)
 
-Executed on the development PC (Windows 11, 16 GB RAM, about 5.7 GB free) with the owner's PostgreSQL 17.5 programs run **by full path** against a **throwaway cluster** in `%TEMP%` on **port 55432** (the `postgresql-x64-17` service, its data and port 5432 were not touched), the API on **port 18080**; afterwards the cluster was stopped and its folder deleted. The application jar was assembled from the compiled classes and the Maven-resolved dependencies with the JDK `jar` tool in the Spring Boot executable layout, because `mvn package` needs plugin dependencies that are not in the offline repository (nothing was downloaded); the installer build (V39) uses `mvn package`.
+Executed on the development PC (Windows 11, 16 GB RAM, about 5.7 GB free) with the owner's PostgreSQL 17.5 programs run **by full path** against a **throwaway cluster** in `%TEMP%` on **port 55432** (the `postgresql-x64-17` service, its data and port 5432 were not touched), the API on **port 18080**; afterwards the cluster was stopped and its folder deleted. The application jar was assembled from the compiled classes and the Maven-resolved dependencies with the JDK `jar` tool in the Spring Boot executable layout, because `mvn package` needs plugin dependencies that are not in the offline repository (nothing was downloaded); the installer build (V44) uses `mvn package`.
 
 | Step | Result |
 |---|---|
@@ -220,9 +220,9 @@ Not executed here (no elevation, and no service may be created on this PC): `pg_
 
 `Undo-ErpServerUpdate.ps1 -UpgradeId <id> [-PrivateKeyFile …]`: stop the API → put the previous jar back → rename the upgraded database to `dexlanka_failed_<id>` and the rollback copy to `dexlanka` (without the copy: restore the pre-upgrade backup with `-PrivateKeyFile`, through `Restore-ErpDatabase.ps1 -ReplaceLive`) → grants → start → health; logged in `rollback.json`, resumable. After an upgrade is accepted, drop the rollback copy (`DROP DATABASE "dexlanka_pre_<id>";`) and, later, the failed one.
 
-### What the installer (V39) adds
+### What the installer (V44) adds
 
-Bundling PostgreSQL 17 (`pgsql\bin`) and a Java 21 runtime (`runtime\`) — the two TODO hooks in `DexLankaErp.psm1` (`Get-ErpPgProgram`, `Get-ErpJava`) and `Install-ErpLayout.ps1`; registering the **API service** (for example WinSW) as `NT SERVICE\dexlanka-api` with `DEXLANKA_CONFIG` set, restart on failure, after `dexlanka-postgresql`; the setup wizard (bootstrap email and password file, ports, LAN option and its firewall rule); the call order `Install-ErpLayout.ps1` → `Initialize-ErpPostgres.ps1 -Migrate` → API service → `New-ErpBackupKey.ps1` on the owner's drive (`-InstallPublicKey`) → `Register-ErpBackupTask.ps1` → a first `Restore-ErpDatabase.ps1 -Drill`; upgrades through `Update-ErpServer.ps1` (plus the web assets, which V39 decides how to serve); signing (pluggable) and an end-to-end run on a clean, elevated Windows server.
+Bundling PostgreSQL 17 (`pgsql\bin`) and a Java 21 runtime (`runtime\`) — the two TODO hooks in `DexLankaErp.psm1` (`Get-ErpPgProgram`, `Get-ErpJava`) and `Install-ErpLayout.ps1`; registering the **API service** (for example WinSW) as `NT SERVICE\dexlanka-api` with `DEXLANKA_CONFIG` set, restart on failure, after `dexlanka-postgresql`; the setup wizard (bootstrap email and password file, ports, LAN option and its firewall rule); the call order `Install-ErpLayout.ps1` → `Initialize-ErpPostgres.ps1 -Migrate` → API service → `New-ErpBackupKey.ps1` on the owner's drive (`-InstallPublicKey`) → `Register-ErpBackupTask.ps1` → a first `Restore-ErpDatabase.ps1 -Drill`; upgrades through `Update-ErpServer.ps1` (plus the web assets, which V44 decides how to serve); signing (pluggable) and an end-to-end run on a clean, elevated Windows server.
 
 ## Backups (Docker/Linux candidate)
 
@@ -254,7 +254,7 @@ A persistent local server can keep accepting supported operations without public
 
 ## Installation milestone
 
-The commercial Windows single-PC/LAN installer (V39) must check compatibility, request OS permissions at action time, securely provision PostgreSQL/services/firewall, configure the organization, provision encrypted backups, run health checks, sign packages and support controlled upgrade/rollback. V35 provides the scripts it calls with stable parameters (*What the installer (V39) adds* above); the current Docker/local setup is not that installer.
+The commercial Windows single-PC/LAN installer (V44) must check compatibility, request OS permissions at action time, securely provision PostgreSQL/services/firewall, configure the organization, provision encrypted backups, run health checks, sign packages and support controlled upgrade/rollback. V35 provides the scripts it calls with stable parameters (*What the installer (V44) adds* above); the current Docker/local setup is not that installer.
 
 ## Platform operator bootstrap (V42)
 

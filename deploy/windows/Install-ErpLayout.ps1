@@ -19,7 +19,7 @@
 
     Inheritance from %ProgramData% is removed everywhere. Re-running is safe: folders and ACLs are re-applied, the
     configuration file is kept (unless -Force) and existing secrets are never replaced (a new two-step sign-in key
-    would lock every authenticator out). Run it in an elevated PowerShell; V39's installer calls it with these
+    would lock every authenticator out). Run it in an elevated PowerShell; V44's installer calls it with these
     parameters.
 
 .PARAMETER OperatorAccount
@@ -46,8 +46,8 @@ Set-StrictMode -Version 3.0
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'DexLankaErp.psm1') -Force
 
-if (-not $PgBin) { $PgBin = Join-Path $ProgramRoot 'pgsql\bin' }       # TODO(V39): bundled PostgreSQL 17
-if (-not $JavaExe) { $JavaExe = Join-Path $ProgramRoot 'runtime\bin\java.exe' } # TODO(V39): bundled Java 21
+if (-not $PgBin) { $PgBin = Join-Path $ProgramRoot 'pgsql\bin' }       # TODO(V44): bundled PostgreSQL 17
+if (-not $JavaExe) { $JavaExe = Join-Path $ProgramRoot 'runtime\bin\java.exe' } # TODO(V44): bundled Java 21
 if ($BootstrapEmail -and $BootstrapEmail -notmatch '^[^@\s"]+@[^@\s"]+$') { throw 'BootstrapEmail is not an email address' }
 if (-not (Test-ErpElevated)) { Write-ErpLog 'Not running elevated: ACLs can only be set on folders you own (drills and development).' 'WARN' }
 

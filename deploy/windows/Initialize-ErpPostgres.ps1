@@ -4,7 +4,7 @@
     Creates or re-applies the hardened PostgreSQL 17 cluster of a DexLanka ERP installation (V35).
 
 .DESCRIPTION
-    Uses only the PostgreSQL programs in dexlanka.postgres.bin (TODO(V39): bundled by the installer; nothing is
+    Uses only the PostgreSQL programs in dexlanka.postgres.bin (TODO(V44): bundled by the installer; nothing is
     downloaded) and only the data folder in dexlanka.postgres.dataDir. It never touches another PostgreSQL
     installation, service, port or data folder. Every step is idempotent:
 

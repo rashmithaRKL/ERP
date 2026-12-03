@@ -18,7 +18,7 @@
       8. start-api   start the API service
       9. health      wait for GET /api/health = UP
     If a step fails the upgrade stops and prints the rollback command (Undo-ErpServerUpdate.ps1), or runs it with
-    -RollbackOnFailure. The installer (V39) calls this script with -NewAppJar and, later, its web assets.
+    -RollbackOnFailure. The installer (V44) calls this script with -NewAppJar and, later, its web assets.
 
 .EXAMPLE
     .\Update-ErpServer.ps1 -NewAppJar D:\DexLankaERP-0.2.0\app\erp-api.jar
