@@ -3,6 +3,7 @@ package lk.dexlanka.erp.inventory;
 import jakarta.validation.Valid;
 import java.util.Map;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.WarehouseScopedRoute;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -38,6 +39,7 @@ class InventoryController {
 
     // ------------------------------------------------------------------ warehouses and settings
 
+    @WarehouseScopedRoute
     @GetMapping("/warehouses")
     Map<String, Object> warehouses(Authentication a) {
         return query.warehouses(Actor.of(a));
@@ -80,6 +82,7 @@ class InventoryController {
 
     // ------------------------------------------------------------------ lots and ledger
 
+    @WarehouseScopedRoute
     @GetMapping("/lots")
     Map<String, Object> lots(
             Authentication a,
@@ -94,11 +97,13 @@ class InventoryController {
         return query.lots(Actor.of(a), warehouseId, itemId, status, q, includeEmpty, movable, limit, before);
     }
 
+    @WarehouseScopedRoute
     @GetMapping("/lots/{id}")
     Map<String, Object> lot(Authentication a, @PathVariable String id) {
         return query.lot(Actor.of(a), id);
     }
 
+    @WarehouseScopedRoute
     @GetMapping("/ledger")
     Map<String, Object> ledger(
             Authentication a,
@@ -198,6 +203,7 @@ class InventoryController {
 
     // ------------------------------------------------------------------ cycle counts
 
+    @WarehouseScopedRoute
     @GetMapping("/counts")
     Map<String, Object> counts(
             Authentication a,
@@ -209,11 +215,13 @@ class InventoryController {
         return query.counts(Actor.of(a), status, warehouseId, q, limit, before);
     }
 
+    @WarehouseScopedRoute
     @GetMapping("/counts/{id}")
     Map<String, Object> count(Authentication a, @PathVariable String id) {
         return query.count(Actor.of(a), id);
     }
 
+    @WarehouseScopedRoute
     @PostMapping("/counts")
     Map<String, Object> startCount(
             Authentication a,
@@ -222,6 +230,7 @@ class InventoryController {
         return counts.start(Actor.of(a), c, k);
     }
 
+    @WarehouseScopedRoute
     @PostMapping("/counts/{id}/entries")
     Map<String, Object> enterCounts(
             Authentication a,
@@ -231,6 +240,7 @@ class InventoryController {
         return counts.enter(Actor.of(a), id, c, k);
     }
 
+    @WarehouseScopedRoute
     @PostMapping("/counts/{id}/submit")
     Map<String, Object> submitCount(
             Authentication a, @PathVariable String id, @RequestHeader("Idempotency-Key") String k) {
@@ -249,6 +259,7 @@ class InventoryController {
         return counts.post(Actor.of(a), id, k);
     }
 
+    @WarehouseScopedRoute
     @PostMapping("/counts/{id}/cancel")
     Map<String, Object> cancelCount(
             Authentication a, @PathVariable String id, @RequestHeader("Idempotency-Key") String k) {

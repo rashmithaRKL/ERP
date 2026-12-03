@@ -495,7 +495,7 @@ public class LicenceService {
     }
 
     /** The {@code licence} key of {@code /api/state}: what the header banner and attention center need. */
-    Map<String, Object> summary(Actor viewer) {
+    public Map<String, Object> summary(Actor viewer) {
         return summary(status(viewer.tenant()), "ADMIN".equals(viewer.role()));
     }
 

@@ -6,6 +6,8 @@ import jakarta.validation.Valid;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import lk.dexlanka.erp.demo.DemoPersonas;
+import lk.dexlanka.erp.sites.SiteAccessDemoSeed;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -49,17 +51,20 @@ class AuthController {
         this.demo = demo;
     }
 
+    @WarehouseScopedRoute
     @GetMapping("/api/health")
     Map<String, Object> health() {
         s.db().queryForObject("SELECT 1", Integer.class);
         return Map.of("status", "UP");
     }
 
+    @WarehouseScopedRoute
     @GetMapping("/api/auth/config")
     Map<String, Object> config() {
         return Map.of("demo", demo, "version", "0.1.0");
     }
 
+    @WarehouseScopedRoute
     @GetMapping("/api/auth/csrf")
     Map<String, String> csrf(CsrfToken token) {
         return Map.of("token", token.getToken(), "headerName", token.getHeaderName());
@@ -71,11 +76,12 @@ class AuthController {
      * has to set up two-step sign-in, plus the account's {@code mfaEnabled}, {@code mfaRequired} and
      * {@code recoveryCodesLeft}.
      */
+    @WarehouseScopedRoute
     @GetMapping("/api/auth/me")
     Map<String, Object> me(Authentication auth, HttpServletRequest req) {
         var a = Actor.of(auth);
         var account = s.one(
-                "SELECT must_change_password,last_login_at,password_changed_at FROM users WHERE tenant_id=? AND id=?",
+                "SELECT must_change_password,last_login_at,password_changed_at,warehouse_scoped FROM users WHERE tenant_id=? AND id=?",
                 a.tenant(),
                 a.id());
         var result = new LinkedHashMap<String, Object>();
@@ -85,6 +91,7 @@ class AuthController {
         result.put("role", a.role());
         result.put("tenant", s.one("SELECT id,name,currency,demo FROM tenants WHERE id=?", a.tenant()));
         result.put("mustChangePassword", Boolean.TRUE.equals(account.get("must_change_password")));
+        result.put("warehouseScoped", Boolean.TRUE.equals(account.get("warehouse_scoped")));
         result.put("lastLoginAt", account.get("last_login_at"));
         result.put("passwordChangedAt", account.get("password_changed_at"));
         var status = mfa.status(a);
@@ -104,6 +111,7 @@ class AuthController {
      * Changes the signed-in user's password (current password required). The user's other sessions end on their next
      * request; this session continues under a new session id.
      */
+    @WarehouseScopedRoute
     @PostMapping("/api/auth/password")
     Map<String, Object> changePassword(
             Authentication auth,
@@ -116,15 +124,22 @@ class AuthController {
         return result;
     }
 
+    @WarehouseScopedRoute
     @PostMapping("/api/auth/demo")
     Map<String, Object> demo(
             HttpServletRequest req, HttpServletResponse res, @RequestParam(defaultValue = "admin") String role) {
         if (!demo) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        if (!Set.of("admin", "planner", "operator", "warehouse", "quality", "maintenance", "finance")
+        if (!Set.of("admin", "planner", "operator", "warehouse", "quality", "maintenance", "finance", "scoped")
                 .contains(role)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown demo role");
         UserDetails u;
         try {
-            u = users.loadUserByUsername("demo." + role + "@dexlanka.test");
+            u = users.loadUserByUsername(
+                    "scoped".equals(role) ? SiteAccessDemoSeed.USER_EMAIL : "demo." + role + "@dexlanka.test");
+            var actor = ((ErpUser) u).actor();
+            if ("scoped".equals(role)
+                    && (!DemoPersonas.TENANT.equals(actor.tenant()) || !SiteAccessDemoSeed.USER_ID.equals(actor.id()))) {
+                throw new UsernameNotFoundException("Demo persona unavailable");
+            }
         } catch (UsernameNotFoundException e) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,

@@ -30,6 +30,7 @@ class MfaController {
     }
 
     /** A new secret for the authenticator app; kept in this session until {@code /enable} confirms it. */
+    @WarehouseScopedRoute
     @PostMapping("/setup")
     Map<String, Object> setup(Authentication auth, HttpServletRequest req) {
         var result = mfa.setup(Actor.of(auth));
@@ -37,6 +38,7 @@ class MfaController {
         return result;
     }
 
+    @WarehouseScopedRoute
     @PostMapping("/enable")
     Map<String, Object> enable(
             Authentication auth,
@@ -53,6 +55,7 @@ class MfaController {
     }
 
     /** The code step of a password sign-in; completes the sign-in under a new session id. */
+    @WarehouseScopedRoute
     @PostMapping("/verify")
     Map<String, Object> verify(
             Authentication auth, @Valid @RequestBody AccountCommands.MfaCode c, HttpServletRequest req) {
@@ -74,6 +77,7 @@ class MfaController {
         return result;
     }
 
+    @WarehouseScopedRoute
     @PostMapping("/recovery-codes")
     Map<String, Object> regenerate(
             Authentication auth,
@@ -82,6 +86,7 @@ class MfaController {
         return mfa.regenerate(Actor.of(auth), c, k);
     }
 
+    @WarehouseScopedRoute
     @PostMapping("/disable")
     Map<String, Object> disable(
             Authentication auth,

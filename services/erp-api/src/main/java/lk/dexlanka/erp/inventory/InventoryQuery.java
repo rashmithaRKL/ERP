@@ -14,8 +14,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import lk.dexlanka.erp.admin.ApprovalPolicyService;
+import lk.dexlanka.erp.licensing.LicenceService;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.platform.WarehouseScope;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -32,20 +34,27 @@ import org.springframework.web.server.ResponseStatusException;
 public class InventoryQuery {
     private static final Set<String> VALUATION_ROLES = Set.of("ADMIN", "PLANNER", "WAREHOUSE");
     private static final Set<String> FINANCE_ROLES = Set.of("ADMIN", "PLANNER");
+    private static final String SCOPE = "WITH scope AS (SELECT ?::boolean AS restricted, ?::text[] AS warehouses) ";
 
     private final Store s;
     private final InventoryRules rules;
     private final ApprovalPolicyService policies;
+    private final WarehouseScope access;
+    private final LicenceService licences;
 
-    InventoryQuery(Store s, InventoryRules rules, ApprovalPolicyService policies) {
+    InventoryQuery(
+            Store s, InventoryRules rules, ApprovalPolicyService policies, WarehouseScope access, LicenceService licences) {
         this.s = s;
         this.rules = rules;
         this.policies = policies;
+        this.access = access;
+        this.licences = licences;
     }
 
     // ------------------------------------------------------------------ warehouses and settings
 
     public Map<String, Object> warehouses(Actor a) {
+        var scope = access.snapshot(a);
         String production = rules.productionWarehouse(a);
         var rows = s.list("""
                 SELECT w.id,w.code,w.name,w.kind,w.active,w.created_at,f.name AS factory,
@@ -58,15 +67,16 @@ public class InventoryQuery {
                 LEFT JOIN lots l ON l.tenant_id=w.tenant_id AND l.warehouse_id=w.id
                 LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
                 WHERE w.tenant_id=?
+                  AND COALESCE(w.id = ANY(?::text[]), true)
                 GROUP BY w.id,f.name
-                ORDER BY w.active DESC,w.name""", a.tenant());
+                ORDER BY w.active DESC,w.name""", a.tenant(), scope.warehouseIds());
         var items = new ArrayList<Map<String, Object>>();
         for (var row : rows) {
             var item = new LinkedHashMap<>(row);
             item.put("production_output", row.get("id").equals(production));
             items.add(item);
         }
-        return Map.of("items", items);
+        return scope.restricted() ? Map.of("items", items, "licence", licences.summary(a)) : Map.of("items", items);
     }
 
     /**
@@ -118,6 +128,26 @@ public class InventoryQuery {
 
     // ------------------------------------------------------------------ lots
 
+    /**
+     * Transfer lot numbers and creation dates inherit their source. The scoped projection substitutes the destination
+     * lot's opaque ID and local posting date before either field can be searched or used as a pagination cursor.
+     */
+    private static final String VISIBLE_LOTS = SCOPE + """
+            , visible_lots AS NOT MATERIALIZED (
+                SELECT l.tenant_id,l.id,l.warehouse_id,l.item_id,l.status,l.source_type,l.unit_cost,
+                       CASE WHEN scope.restricted AND l.source_type='TRANSFER' THEN l.id ELSE l.number END AS number,
+                       CASE WHEN NOT scope.restricted THEN l.source_id END AS source_id,
+                       CASE WHEN scope.restricted AND l.source_type='TRANSFER'
+                           THEN COALESCE((SELECT MIN(e.created_at) FROM stock_ledger e
+                                          WHERE e.tenant_id=l.tenant_id AND e.lot_id=l.id
+                                            AND e.warehouse_id=l.warehouse_id AND e.reason='TRANSFER_IN'),
+                                         'epoch'::timestamptz)
+                           ELSE l.created_at END AS created_at
+                FROM lots l CROSS JOIN scope
+                WHERE l.tenant_id=? AND COALESCE(l.warehouse_id = ANY(scope.warehouses), true)
+            )
+            """;
+
     private static final String LOT_COLUMNS = """
             SELECT l.id,l.number,l.status,l.source_type,l.source_id,l.unit_cost,l.created_at,l.item_id,l.warehouse_id,
                    i.sku,i.name AS item,i.type AS item_type,i.uom,
@@ -127,12 +157,14 @@ public class InventoryQuery {
                    (l.status='QUARANTINE' AND l.source_type='PURCHASE') AS awaiting_inspection,
                    src.number AS source_lot,
                    (SELECT c.number FROM stock_count_lines cl JOIN stock_counts c ON c.tenant_id=cl.tenant_id AND c.id=cl.count_id
-                    WHERE cl.tenant_id=l.tenant_id AND cl.lot_id=l.id AND cl.open LIMIT 1) AS open_count
-            FROM lots l
+                    WHERE cl.tenant_id=l.tenant_id AND cl.lot_id=l.id AND cl.open
+                      AND (NOT scope.restricted OR c.warehouse_id=l.warehouse_id) LIMIT 1) AS open_count
+            FROM visible_lots l
             JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
             JOIN warehouses w ON w.tenant_id=l.tenant_id AND w.id=l.warehouse_id
             LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
             LEFT JOIN lots src ON l.source_type='TRANSFER' AND src.tenant_id=l.tenant_id AND src.id=l.source_id
+            CROSS JOIN scope
             """;
 
     /**
@@ -155,10 +187,10 @@ public class InventoryQuery {
         String st = blankToNull(status);
         String like = like(q);
         String cursor = blankToNull(before);
+        var scope = access.snapshot(a);
         var rows = s.list(
-                LOT_COLUMNS + """
-                WHERE l.tenant_id=?
-                  AND (?::text IS NULL OR l.warehouse_id=?)
+                VISIBLE_LOTS + LOT_COLUMNS + """
+                WHERE (?::text IS NULL OR l.warehouse_id=?)
                   AND (?::text IS NULL OR l.item_id=?)
                   AND (?::text IS NULL OR l.status=?)
                   AND (?::boolean OR COALESCE(b.quantity,0)>0)
@@ -166,9 +198,11 @@ public class InventoryQuery {
                                           AND NOT (l.status='QUARANTINE' AND l.source_type='PURCHASE')))
                   AND (?::text IS NULL OR l.number ILIKE ? OR i.name ILIKE ? OR i.sku ILIKE ?)
                   AND (?::text IS NULL OR (l.created_at,l.id) <
-                       (SELECT c.created_at,c.id FROM lots c WHERE c.tenant_id=l.tenant_id AND c.id=?))
+                       (SELECT c.created_at,c.id FROM visible_lots c WHERE c.id=?))
                 ORDER BY l.created_at DESC,l.id DESC
                 LIMIT ?""",
+                scope.restricted(),
+                scope.warehouseIds(),
                 a.tenant(),
                 w,
                 w,
@@ -190,19 +224,24 @@ public class InventoryQuery {
 
     /** One lot with its movements, the lots transferred from it and its inspections. */
     public Map<String, Object> lot(Actor a, String id) {
-        var lot = s.one(LOT_COLUMNS + " WHERE l.tenant_id=? AND l.id=?", a.tenant(), id);
+        var scope = access.snapshot(a);
+        var lot = s.one(
+                VISIBLE_LOTS + LOT_COLUMNS + " WHERE l.id=?", scope.restricted(), scope.warehouseIds(), a.tenant(), id);
         return Map.of(
                 "lot",
                 lot,
                 "movements",
                 s.list("""
-                        SELECT e.id,e.delta,e.value_delta,e.unit_cost,e.reference,e.reason,e.actor,e.created_at,e.uom
+                        SELECT e.id,e.delta,e.value_delta,e.unit_cost,
+                               CASE WHEN NOT ?::boolean THEN e.reference END AS reference,
+                               e.reason,e.actor,e.created_at,e.uom
                         FROM stock_ledger e
                         WHERE e.tenant_id=? AND e.lot_id=?
+                          AND COALESCE(e.warehouse_id = ANY(?::text[]), true)
                         ORDER BY e.created_at DESC,e.id DESC
-                        LIMIT 100""", a.tenant(), id),
+                        LIMIT 100""", scope.restricted(), a.tenant(), id, scope.warehouseIds()),
                 "transferredTo",
-                s.list("""
+                scope.restricted() ? List.of() : s.list("""
                         SELECT d.id,d.number,d.status,w.name AS warehouse,COALESCE(b.quantity,0) AS quantity
                         FROM lots d
                         JOIN warehouses w ON w.tenant_id=d.tenant_id AND w.id=d.warehouse_id
@@ -210,7 +249,7 @@ public class InventoryQuery {
                         WHERE d.tenant_id=? AND d.source_type='TRANSFER' AND d.source_id=?
                         ORDER BY d.number""", a.tenant(), id),
                 "inspections",
-                s.list(
+                scope.restricted() ? List.of() : s.list(
                         "SELECT id,type,status,notes,inspected_by,inspected_at,created_at FROM inspections WHERE tenant_id=? AND lot_id=? ORDER BY created_at",
                         a.tenant(),
                         id));
@@ -238,16 +277,23 @@ public class InventoryQuery {
         String fromDate = date(from);
         String toDate = date(to);
         String cursor = blankToNull(before);
+        var scope = access.snapshot(a);
         var rows = s.list(
-                """
+                VISIBLE_LOTS + """
+                , visible_entries AS NOT MATERIALIZED (
+                    SELECT e.tenant_id,e.id,e.lot_id,e.item_id,e.warehouse_id,e.uom,e.delta,e.value_delta,e.unit_cost,
+                           CASE WHEN NOT scope.restricted THEN e.reference END AS reference,
+                           e.reason,e.actor,e.created_at
+                    FROM stock_ledger e CROSS JOIN scope
+                    WHERE e.tenant_id=? AND COALESCE(e.warehouse_id = ANY(scope.warehouses), true)
+                )
                 SELECT e.id,e.lot_id,e.item_id,e.warehouse_id,e.uom,e.delta,e.value_delta,e.unit_cost,e.reference,e.reason,
                        e.actor,e.created_at,i.name AS item,i.sku,l.number AS lot,w.name AS warehouse,w.code AS warehouse_code
-                FROM stock_ledger e
+                FROM visible_entries e
                 JOIN items i ON i.tenant_id=e.tenant_id AND i.id=e.item_id
-                JOIN lots l ON l.tenant_id=e.tenant_id AND l.id=e.lot_id
+                JOIN visible_lots l ON l.tenant_id=e.tenant_id AND l.id=e.lot_id
                 JOIN warehouses w ON w.tenant_id=e.tenant_id AND w.id=e.warehouse_id
-                WHERE e.tenant_id=?
-                  AND (?::text IS NULL OR e.warehouse_id=?)
+                WHERE (?::text IS NULL OR e.warehouse_id=?)
                   AND (?::text IS NULL OR e.item_id=?)
                   AND (?::text IS NULL OR e.lot_id=?)
                   AND (?::text IS NULL OR e.reference ILIKE ?)
@@ -255,9 +301,13 @@ public class InventoryQuery {
                   AND (?::date IS NULL OR e.created_at >= (?::date)::timestamp AT TIME ZONE 'Asia/Colombo')
                   AND (?::date IS NULL OR e.created_at < (?::date + 1)::timestamp AT TIME ZONE 'Asia/Colombo')
                   AND (?::text IS NULL OR (e.created_at,e.id) <
-                       (SELECT c.created_at,c.id FROM stock_ledger c WHERE c.tenant_id=e.tenant_id AND c.id=?))
+                       (SELECT c.created_at,c.id FROM visible_entries c
+                        JOIN visible_lots cl ON cl.tenant_id=c.tenant_id AND cl.id=c.lot_id WHERE c.id=?))
                 ORDER BY e.created_at DESC,e.id DESC
                 LIMIT ?""",
+                scope.restricted(),
+                scope.warehouseIds(),
+                a.tenant(),
                 a.tenant(),
                 w,
                 w,
@@ -428,14 +478,25 @@ public class InventoryQuery {
 
     // ------------------------------------------------------------------ counts
 
+    private static final String COUNT_SCOPE = SCOPE + """
+            , visible_count_lines AS NOT MATERIALIZED (
+                SELECT x.* FROM stock_count_lines x
+                JOIN stock_counts c ON c.tenant_id=x.tenant_id AND c.id=x.count_id
+                JOIN lots l ON l.tenant_id=x.tenant_id AND l.id=x.lot_id
+                CROSS JOIN scope
+                WHERE x.tenant_id=? AND (NOT scope.restricted OR l.warehouse_id=c.warehouse_id)
+            )
+            """;
+
     private static final String COUNT_COLUMNS = """
             SELECT c.id,c.number,c.status,c.blind,c.notes,c.item_type,c.created_at,c.submitted_at,c.posted_at,c.cancelled_at,
                    c.warehouse_id,w.name AS warehouse,w.code AS warehouse_code,c.item_id,i.name AS item,
                    c.category_id,cat.name AS category,
                    c.created_by,cu.name AS created_by_name,su.name AS submitted_by_name,pu.name AS posted_by_name,
-                   c.adjustment_id,d.number AS adjustment_number,d.status AS adjustment_status,
-                   (SELECT COUNT(*) FROM stock_count_lines x WHERE x.tenant_id=c.tenant_id AND x.count_id=c.id) AS line_count,
-                   (SELECT COUNT(*) FROM stock_count_lines x
+                   CASE WHEN NOT scope.restricted THEN c.adjustment_id END AS adjustment_id,
+                   d.number AS adjustment_number,d.status AS adjustment_status,
+                   (SELECT COUNT(*) FROM visible_count_lines x WHERE x.tenant_id=c.tenant_id AND x.count_id=c.id) AS line_count,
+                   (SELECT COUNT(*) FROM visible_count_lines x
                     WHERE x.tenant_id=c.tenant_id AND x.count_id=c.id AND x.counted_qty IS NOT NULL) AS counted_count
             FROM stock_counts c
             JOIN warehouses w ON w.tenant_id=c.tenant_id AND w.id=c.warehouse_id
@@ -444,7 +505,8 @@ public class InventoryQuery {
             LEFT JOIN users pu ON pu.id=c.posted_by
             LEFT JOIN items i ON i.tenant_id=c.tenant_id AND i.id=c.item_id
             LEFT JOIN item_categories cat ON cat.tenant_id=c.tenant_id AND cat.id=c.category_id
-            LEFT JOIN stock_adjustments d ON d.tenant_id=c.tenant_id AND d.id=c.adjustment_id
+            CROSS JOIN scope
+            LEFT JOIN stock_adjustments d ON NOT scope.restricted AND d.tenant_id=c.tenant_id AND d.id=c.adjustment_id
             """;
 
     public Map<String, Object> counts(Actor a, String status, String warehouseId, String q, int limit, String before) {
@@ -453,16 +515,35 @@ public class InventoryQuery {
         String w = blankToNull(warehouseId);
         String like = like(q);
         String cursor = blankToNull(before);
+        var scope = access.snapshot(a);
         var rows = s.list(
-                COUNT_COLUMNS + """
+                COUNT_SCOPE + COUNT_COLUMNS + """
                 WHERE c.tenant_id=?
+                  AND COALESCE(c.warehouse_id = ANY(scope.warehouses), true)
                   AND (?::text IS NULL OR c.status=? OR (?::text='OPEN' AND c.status IN ('COUNTING','REVIEW')))
                   AND (?::text IS NULL OR c.warehouse_id=?)
                   AND (?::text IS NULL OR c.number ILIKE ? OR c.notes ILIKE ? OR w.name ILIKE ?)
                   AND (?::text IS NULL OR (c.created_at,c.id) <
-                       (SELECT p.created_at,p.id FROM stock_counts p WHERE p.tenant_id=c.tenant_id AND p.id=?))
+                       (SELECT p.created_at,p.id FROM stock_counts p WHERE p.tenant_id=c.tenant_id AND p.id=?
+                        AND COALESCE(p.warehouse_id = ANY(scope.warehouses), true)))
                 ORDER BY c.created_at DESC,c.id DESC
-                LIMIT ?""", a.tenant(), st, st, st, w, w, like, like, like, like, cursor, cursor, limit + 1);
+                LIMIT ?""",
+                scope.restricted(),
+                scope.warehouseIds(),
+                a.tenant(),
+                a.tenant(),
+                st,
+                st,
+                st,
+                w,
+                w,
+                like,
+                like,
+                like,
+                like,
+                cursor,
+                cursor,
+                limit + 1);
         return page(rows, limit);
     }
 
@@ -472,26 +553,38 @@ public class InventoryQuery {
      * counts show the stored posting-time figures.
      */
     public Map<String, Object> count(Actor a, String id) {
-        var header = s.one(COUNT_COLUMNS + " WHERE c.tenant_id=? AND c.id=?", a.tenant(), id);
+        var scope = access.snapshot(a);
+        var header = s.one(
+                COUNT_SCOPE + COUNT_COLUMNS + """
+                WHERE c.tenant_id=? AND c.id=? AND COALESCE(c.warehouse_id = ANY(scope.warehouses), true)
+                """,
+                scope.restricted(),
+                scope.warehouseIds(),
+                a.tenant(),
+                a.tenant(),
+                id);
         boolean open = Set.of("COUNTING", "REVIEW").contains(header.get("status"));
         boolean hidden = Boolean.TRUE.equals(header.get("blind")) && "COUNTING".equals(header.get("status"));
-        var rows = s.list("""
+        var rows = s.list(COUNT_SCOPE + """
                 SELECT x.id,x.line_no,x.lot_id,x.item_id,x.snapshot_qty,x.unit_cost,x.counted_qty,x.counted_at,
                        x.system_qty,x.variance_qty,x.variance_value,x.moved,
-                       l.number AS lot,l.status AS lot_status,l.unit_cost AS lot_unit_cost,i.name AS item,i.sku,i.uom,
+                       CASE WHEN scope.restricted AND l.source_type='TRANSFER' THEN l.id ELSE l.number END AS lot,
+                       l.status AS lot_status,l.unit_cost AS lot_unit_cost,i.name AS item,i.sku,i.uom,
                        u.name AS counted_by,
                        COALESCE(b.quantity,0) AS quantity,COALESCE(b.reserved,0) AS reserved,
                        COALESCE(b.value_amount,0) AS value_amount,
                        EXISTS (SELECT 1 FROM stock_ledger e
-                               WHERE e.tenant_id=x.tenant_id AND e.lot_id=x.lot_id AND e.created_at>=c.created_at) AS activity
-                FROM stock_count_lines x
+                               WHERE e.tenant_id=x.tenant_id AND e.lot_id=x.lot_id AND e.created_at>=c.created_at
+                                 AND (NOT scope.restricted OR e.warehouse_id=c.warehouse_id)) AS activity
+                FROM visible_count_lines x
                 JOIN stock_counts c ON c.tenant_id=x.tenant_id AND c.id=x.count_id
                 JOIN lots l ON l.tenant_id=x.tenant_id AND l.id=x.lot_id
                 JOIN items i ON i.tenant_id=x.tenant_id AND i.id=x.item_id
                 LEFT JOIN users u ON u.id=x.counted_by
                 LEFT JOIN stock_balances b ON b.tenant_id=x.tenant_id AND b.lot_id=x.lot_id
+                CROSS JOIN scope
                 WHERE x.tenant_id=? AND x.count_id=?
-                ORDER BY x.line_no""", a.tenant(), id);
+                ORDER BY x.line_no""", scope.restricted(), scope.warehouseIds(), a.tenant(), a.tenant(), id);
         var lines = new ArrayList<Map<String, Object>>();
         var moved = new ArrayList<String>();
         BigDecimal increase = BigDecimal.ZERO;
@@ -564,7 +657,7 @@ public class InventoryQuery {
         result.put("lines", lines);
         result.put("moved", moved);
         result.put("summary", summary);
-        result.put("events", events(a, str(header, "number")));
+        result.put("events", scope.restricted() ? List.of() : events(a, str(header, "number")));
         return result;
     }
 
