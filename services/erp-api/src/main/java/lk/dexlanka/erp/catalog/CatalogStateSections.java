@@ -38,7 +38,7 @@ class CatalogStateSections implements StateContributor {
     }
 
     private List<Map<String, Object>> factories(StateRequest r) {
-        return s.list("SELECT * FROM factories WHERE tenant_id=? ORDER BY name", r.tenant());
+        return s.list("SELECT * FROM factories WHERE tenant_id=? ORDER BY id", r.tenant());
     }
 
     private List<Map<String, Object>> warehouses(StateRequest r) {

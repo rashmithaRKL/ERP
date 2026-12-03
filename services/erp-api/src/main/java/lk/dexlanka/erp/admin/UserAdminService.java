@@ -42,6 +42,9 @@ public class UserAdminService {
             var changes = new ArrayList<String>();
             if (!name.equals(u.get("name"))) changes.add("name " + u.get("name") + " → " + name);
             if (!c.role().equals(u.get("role"))) {
+                require(
+                        !"ADMIN".equals(c.role()) || !Boolean.TRUE.equals(u.get("warehouse_scoped")),
+                        "Set this user's warehouse access to unrestricted before making them an administrator");
                 if ("ADMIN".equals(u.get("role")) && Boolean.TRUE.equals(u.get("active")))
                     requireAnotherAdmin(a, id, "demote");
                 changes.add("role " + label(u.get("role")) + " → " + label(c.role()));

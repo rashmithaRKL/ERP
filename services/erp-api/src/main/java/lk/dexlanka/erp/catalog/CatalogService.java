@@ -10,6 +10,7 @@ import java.util.Map;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Passwords;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.sites.SiteDirectory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,12 +22,14 @@ public class CatalogService {
     private final PasswordEncoder passwords;
     private final ItemService items;
     private final BomService bomRules;
+    private final SiteDirectory sites;
 
-    CatalogService(Store s, PasswordEncoder passwords, ItemService items, BomService bomRules) {
+    CatalogService(Store s, PasswordEncoder passwords, ItemService items, BomService bomRules, SiteDirectory sites) {
         this.s = s;
         this.passwords = passwords;
         this.items = items;
         this.bomRules = bomRules;
+        this.sites = sites;
     }
 
     /**
@@ -177,12 +180,12 @@ public class CatalogService {
         a.allow("PLANNER");
         return s.once(a, key, "machine", c, () -> {
             String id = id();
-            var plant = s.one("SELECT id FROM factories WHERE tenant_id=? ORDER BY id LIMIT 1", a.tenant());
+            String plant = sites.primarySiteId(a.tenant());
             s.db().update(
                             "INSERT INTO machines(id,tenant_id,factory_id,code,name,kind,status,hourly_rate) VALUES(?,?,?,?,?,?,'IDLE',?)",
                             id,
                             a.tenant(),
-                            plant.get("id"),
+                            plant,
                             c.code(),
                             c.name(),
                             c.kind(),
@@ -197,11 +200,7 @@ public class CatalogService {
         a.allow();
         return s.once(a, key, "organization", c, () -> {
             s.db().update("UPDATE tenants SET name=? WHERE id=?", c.name(), a.tenant());
-            s.db().update(
-                            "UPDATE factories SET name=?,location=? WHERE tenant_id=?",
-                            c.factoryName(),
-                            c.location(),
-                            a.tenant());
+            sites.updateMetadata(a.tenant(), sites.primarySiteId(a.tenant()), c.factoryName(), c.location());
             s.audit(a, "ORGANIZATION_UPDATED", c.name(), c.factoryName());
             return Map.of("status", "UPDATED");
         });
