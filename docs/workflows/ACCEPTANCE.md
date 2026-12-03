@@ -405,6 +405,22 @@ The demo shows a clearly labelled sample status (nothing is backed up in the dem
 3. Check the section at desktop width and 390 px (cards stack, tables scroll or stack, commands wrap), in dark mode and with the keyboard (tabs, table paging).
 4. On a Windows server (or the drill environment): after the backup task has run, the cards show the real backup; stop the task for two days (or edit `status\backup-status.json` in a test installation) and the bell shows the red *No successful backup in the last 48 hours* item linking to Administration → Backups; a drill older than 90 days shows the amber *Restore drill older than 90 days* item.
 
+## Site and warehouse access browser acceptance (V37)
+
+1. As demo ADMIN, open **Administration → Site access**. Confirm site metadata and the warehouses
+   associated with each site. Change the fictional site's display name and confirm the same site ID
+   appears in the licence request details.
+2. Find the scoped warehouse demo user and review their grants. Set one warehouse directly, save
+   and check the audit trail. With the user signed in elsewhere, verify that session must sign in again.
+3. As the scoped demo user, verify that the assigned warehouses, lots, ledger and counts are
+   available. Use an explicit warehouse ID outside the assignment and confirm access is refused.
+   Sign in as ADMIN again and confirm the company-wide dashboard and inventory still open.
+4. As the scoped warehouse user, start a whole-warehouse count, record quantities and submit it.
+   Review and post it as a company-wide reviewer. Repeat a request with its idempotency key and
+   confirm it only records the change once.
+5. Use a fresh demo at 390 px and try keyboard navigation. Check the empty grants message and the
+   licence read-only notice. Test direct navigation to a company-wide page and the API state route.
+
 ## Manual browser acceptance
 
 Check each module loads without runtime errors; create an order, switch demo role for independent approval, reserve/issue/start, record partial/final output, finalize QC and dispatch. Test empty searches, validation failures, date filters, CSV download, keyboard dialog dismissal/focus, narrow layouts and theme controls. See the verification record for actions actually executed.

@@ -35,21 +35,17 @@ public class SiteAccessDemoSeed implements ApplicationRunner {
     @Transactional
     public void run(ApplicationArguments args) {
         if (!demo || s.list("SELECT 1 FROM tenants WHERE id=? AND demo", TENANT).isEmpty()) return;
-        if (!s.list("SELECT 1 FROM users WHERE tenant_id=? AND id=?", TENANT, USER_ID).isEmpty()) return;
-        int created = s.db().update(
-                """
+        if (!s.list("SELECT 1 FROM users WHERE tenant_id=? AND id=?", TENANT, USER_ID)
+                .isEmpty()) return;
+        int created = s.db().update("""
                 INSERT INTO users(id,tenant_id,email,name,password_hash,role,warehouse_scoped)
                 VALUES(?,?,?,'Nimashi Wijesinghe',?,'WAREHOUSE',true)
                 ON CONFLICT DO NOTHING
-                """,
-                USER_ID,
-                TENANT,
-                USER_EMAIL,
-                passwords.encode(id() + id()));
+                """, USER_ID, TENANT, USER_EMAIL, passwords.encode(id() + id()));
         if (created == 1)
             s.db().update(
-                    "INSERT INTO user_warehouse_grants(tenant_id,user_id,warehouse_id) VALUES(?,?,'demo-raw')",
-                    TENANT,
-                    USER_ID);
+                            "INSERT INTO user_warehouse_grants(tenant_id,user_id,warehouse_id) VALUES(?,?,'demo-raw')",
+                            TENANT,
+                            USER_ID);
     }
 }

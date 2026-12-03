@@ -42,9 +42,17 @@ Release 0.1.0, 29 October 2026; Phase 1 commercial core (V3–V9) and Phase 2 ad
 | Maintenance (V11) | Maintenance page with three tabs. **Work orders**: corrective requests (operator/planner/technician; optionally with an open BREAKDOWN downtime event or linked to a reported one), independent approval by a different planner/ADMIN, scheduling (window + technician), start (machine → MAINTENANCE; refused while an MO is in progress on the machine; the work is always covered by open downtime), checklist results, findings/actions, labour hours at a configurable labour rate (journalized, reversible), spare-part issue from released lots FIFO and returns (ledger `MAINTENANCE_ISSUE`/`MAINTENANCE_RETURN`, balanced journals against `MAINTENANCE_EXPENSE`, closed-period guard), completion (machine → IDLE, downtime closed), cancellation before start; status tabs, filters, server paging, drawer with lifecycle, costs, journal and activity. **Plans**: preventive plans per machine (checklist, calendar interval and optional run-hour interval, estimated duration, priority, active), due/overdue lists, idempotent "Generate due orders" (approved and scheduled on the due date), completion reschedules from the completion date, cancellation skips an occurrence, run-hour meter readings pull plans forward. **Downtime**: stable reason codes with planned/unplanned flag, open/closed events that never overlap per machine, append-only corrections (superseded/withdrawn events), reason Pareto, MTBF/MTTR and downtime minutes per machine for 7/30/90 days (V16: MTBF = operating time / failures, operating time = the work center's shift working time from `routing.CalendarService`, around the clock without a calendar, less the downtime inside it; MTTR and downtime minutes stay elapsed time), paged log. `MAINTENANCE` role and demo persona; `SPARE_PART` item type (never a BOM component; reorder-level replenishment in MRP) | Partial; no approval-policy thresholds for maintenance orders, no automatic run hours from production, no telemetry. Maintenance windows and the downtime view block scheduling capacity (V13); planned stops leave OEE planned time and breakdowns are availability losses (V15); the Production schedule is readable by the MAINTENANCE role (V16) |
 | HR/industry/SaaS/AI | Architecture/roadmap boundaries only | Planned; no empty operational screens or imaginary services |
 
+## Site and warehouse access (V37)
+
+Administrators can review the company's sites and warehouses, update site details, and choose
+which sites or individual warehouses a user can access. The dedicated scoped inventory screen
+shows assigned warehouses, lots, stock movements and cycle counts. Warehouse users and planners
+can count assigned stock and send the result for company-wide review. Existing company-wide users
+keep their role-based access.
+
 ## Role access matrix (V16; V24 adds FINANCE and Accounting; V26 adds Receivables, V27 Payables)
 
-Navigation per role (✓ = the page is in the role's navigation and every read it makes on load answers for that role;
+Company-wide navigation per role (✓ = the page is in the role's navigation and every read it makes on load answers for that role;
 `RoleAccessMatrixTest` opens each page's reads as each role and fails on any 403). ADMIN passes every role check of the
 server but never the independence rules (a different person approves). Reads a page makes only for some roles
 (inventory valuation, skill matrix, schedule run list, administration directories) are gated in the page and on the

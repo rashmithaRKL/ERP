@@ -344,6 +344,30 @@ Import columns (header names are matched case-insensitively; spaces and hyphens 
 
 Accounting periods: a period ends on `end_date` and starts the day after the previous period's end. System postings are dated today (V24: `posting_date`, the Asia/Colombo date) and `Store.openPeriod` rejects them while a closed period covers the current date, so closing a past period locks it and closing a period that ends today stops all postings for the rest of the day. V24: manual journals and reversals carry their own posting date, which must be after the latest closed period's end (checked by the service and by the database trigger `journal_entries_open_period`). ADMIN and FINANCE close and reopen periods.
 
+### Sites and warehouse access (V37)
+
+Companies continue to use the tenant boundary. Existing factory IDs identify sites and remain
+valid for licences. Each warehouse belongs to its existing site.
+
+| Method | Path | Contract |
+| --- | --- | --- |
+| GET | `/admin/site-access` | ADMIN site directory `{sites:[{id,name,location}],warehouses:[{id,siteId,name,active}]}`. The ADMIN `site_access` section in `/state` uses the same shape. |
+| POST | `/admin/site-access/sites/{id}` | ADMIN updates `{name,location}` and receives the updated site. |
+| GET, POST | `/admin/site-access/users/{id}` | ADMIN reads or sets `{restricted,siteIds,warehouseIds}` for a tenant user. Changing access revokes their existing sessions. |
+
+Setting `restricted` selects warehouse access using the union of direct grants and warehouses
+at granted sites. An empty set in restricted mode grants no stock access. ADMIN keeps
+company-wide access. POST commands require CSRF and an idempotency key.
+
+`GET /auth/me` exposes `warehouseScoped`. Scoped sessions use their account and the
+scope-aware inventory warehouses, lots, stock ledger and count reads. Warehouse and planning
+roles can start an unfiltered count for an assigned warehouse, enter quantities, submit and
+cancel. Count posting and variance review remain company-wide. The warehouse directory includes
+the standard non-admin licence summary, and the API applies the active licence to writes.
+The company-wide state, reports and other business routes refuse restricted sessions with HTTP 403 and
+`WAREHOUSE_SCOPE_REQUIRED`. Single
+warehouse, lot and count lookups use the normal not-found response for inaccessible records.
+
 ### Licensing (`/licence`, V36, ADMIN)
 
 | Method | Path | Purpose |

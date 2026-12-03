@@ -19,7 +19,7 @@ public class WarehouseScope {
 
     public Snapshot snapshot(Actor actor) {
         var rows = s.db().query(
-                """
+                        """
                 SELECT u.warehouse_scoped, ARRAY(
                     SELECT w.id FROM warehouses w
                     WHERE u.warehouse_scoped AND w.tenant_id=u.tenant_id
@@ -30,16 +30,17 @@ public class WarehouseScope {
                 ) AS warehouse_ids
                 FROM users u WHERE u.tenant_id=? AND u.id=? AND u.active
                 """,
-                (rs, row) -> {
-                    var ids = rs.getArray("warehouse_ids");
-                    try {
-                        return new Snapshot(rs.getBoolean("warehouse_scoped"), Set.of((String[]) ids.getArray()));
-                    } finally {
-                        ids.free();
-                    }
-                },
-                actor.tenant(),
-                actor.id());
+                        (rs, row) -> {
+                            var ids = rs.getArray("warehouse_ids");
+                            try {
+                                return new Snapshot(
+                                        rs.getBoolean("warehouse_scoped"), Set.of((String[]) ids.getArray()));
+                            } finally {
+                                ids.free();
+                            }
+                        },
+                        actor.tenant(),
+                        actor.id());
         if (rows.isEmpty()) throw missing();
         return rows.getFirst();
     }

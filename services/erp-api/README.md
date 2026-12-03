@@ -153,7 +153,7 @@ Each feature owns one Flyway version and one `/api/state` order range, so parall
 | `V34` | Phase 5 integration and work-center telemetry history index | 4400–4499 |
 | `V35` | Phase 3 local server: hardened PostgreSQL on Windows, encrypted backup/restore, upgrade and restore drills, backup status (renumbered from V18) — **delivered** without a migration (the scripts write a status file the API reads; package `backup`, `/api/state` key `backups` at 2800, no demo seed: the demo shows a labelled sample) | 2800–2899 |
 | `V36` | Phase 3 licensing: signed per-site licence files, user limits, 14-day grace, read-only-but-exportable expiry, optional online validation (renumbered from V19) — **delivered** (`V36__licensing.sql`; `/api/state` key `licence` at 2900) | 2900–2999 |
-| `V37` | Phase 3 company/site groundwork (tenant = company boundary, sites) and site/warehouse access scopes (renumbered from V20) | 3000–3099 |
+| `V37` | Phase 3 company/site groundwork and site/warehouse access (`V37__site_warehouse_access.sql`, `site_access`, demo seed `ORDER + 370`) | 3000–3099 |
 | `V38` | Phase 3 LAN resilience: durable browser write queue for brief server/LAN outages, replay with idempotency keys (renumbered from V21) | 3100–3199 |
 | `V39` | Phase 3 Windows installer: services, firewall, setup wizard, upgrade/rollback (unsigned; signing pluggable) (renumbered from V22) | 3200–3299 |
 | `V40` | Phase 3 integration (renumbered from V23) | 3300–3399 |

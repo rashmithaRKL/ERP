@@ -16,8 +16,11 @@ import java.util.Map;
 import java.util.Set;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.platform.WarehouseScope;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Cycle counts: COUNTING (system quantity snapshotted per lot at start; blind counts hide it) → REVIEW (quantity and
@@ -32,11 +35,13 @@ public class CountService {
     private final Store s;
     private final InventoryRules rules;
     private final AdjustmentPosting adjustments;
+    private final WarehouseScope warehouseScope;
 
-    CountService(Store s, InventoryRules rules, AdjustmentPosting adjustments) {
+    CountService(Store s, InventoryRules rules, AdjustmentPosting adjustments, WarehouseScope warehouseScope) {
         this.s = s;
         this.rules = rules;
         this.adjustments = adjustments;
+        this.warehouseScope = warehouseScope;
     }
 
     private static final String COUNTABLE = """
@@ -58,6 +63,15 @@ public class CountService {
     @Transactional
     public Map<String, Object> start(Actor a, InventoryCommands.Count c, String key) {
         a.allow("WAREHOUSE", "PLANNER");
+        var scope = lockedScope(a);
+        scope.requireWarehouse(c.warehouseId());
+        if (scope.restricted()) {
+            require(
+                    blankToNull(c.itemId()) == null
+                            && blankToNull(c.itemType()) == null
+                            && blankToNull(c.categoryId()) == null,
+                    "Start a count for the whole assigned warehouse");
+        }
         return s.once(a, key, "count", c, () -> {
             var warehouse = s.one("SELECT * FROM warehouses WHERE tenant_id=? AND id=?", a.tenant(), c.warehouseId());
             require(
@@ -83,12 +97,14 @@ public class CountService {
                     WHERE cl.open AND cl.lot_id IN """ + "(SELECT l.id " + COUNTABLE + ") ORDER BY lot.number LIMIT 10", filter);
             require(
                     busy.isEmpty(),
-                    "Lots already in an open count: "
-                            + String.join(
-                                    ", ",
-                                    busy.stream()
-                                            .map(r -> r.get("number") + " (" + r.get("count_number") + ")")
-                                            .toList()));
+                    scope.restricted()
+                            ? "Some lots in this warehouse are already in an open count"
+                            : "Lots already in an open count: "
+                                    + String.join(
+                                            ", ",
+                                            busy.stream()
+                                                    .map(r -> r.get("number") + " (" + r.get("count_number") + ")")
+                                                    .toList()));
             var lots = s.list(
                     "SELECT l.id,l.item_id,l.unit_cost,b.quantity " + COUNTABLE + " ORDER BY i.name,l.created_at,l.id",
                     filter);
@@ -126,7 +142,7 @@ public class CountService {
                     warehouse.get("name") + " · " + lots.size() + (lots.size() == 1 ? " lot" : " lots")
                             + (categoryName == null ? "" : " · category " + categoryName + " incl. sub-categories")
                             + (c.blind() ? " · blind count" : ""));
-            return result(a, id);
+            return result(a, id, scope.restricted());
         });
     }
 
@@ -134,6 +150,7 @@ public class CountService {
     @Transactional
     public Map<String, Object> enter(Actor a, String id, InventoryCommands.CountEntries c, String key) {
         a.allow("WAREHOUSE", "PLANNER");
+        boolean restricted = requireCountAccess(a, id);
         return s.once(a, key, "count-entries:" + id, c, () -> {
             var count = header(a, id);
             require(
@@ -142,11 +159,12 @@ public class CountService {
             var seen = new HashSet<String>();
             for (var entry : c.entries()) {
                 require(seen.add(entry.lineId()), "Each lot can be entered only once per save");
-                var line = s.one(
-                        "SELECT cl.*,i.uom FROM stock_count_lines cl JOIN items i ON i.tenant_id=cl.tenant_id AND i.id=cl.item_id WHERE cl.tenant_id=? AND cl.count_id=? AND cl.id=?",
-                        a.tenant(),
-                        id,
-                        entry.lineId());
+                var line = s.one("""
+                        SELECT cl.*,i.uom FROM stock_count_lines cl
+                        JOIN items i ON i.tenant_id=cl.tenant_id AND i.id=cl.item_id
+                        JOIN lots l ON l.tenant_id=cl.tenant_id AND l.id=cl.lot_id
+                        WHERE cl.tenant_id=? AND cl.count_id=? AND cl.id=? AND (NOT ? OR l.warehouse_id=?)
+                        """, a.tenant(), id, entry.lineId(), restricted, count.get("warehouse_id"));
                 s.quantity(str(line, "uom"), entry.countedQty());
                 s.db().update(
                                 "UPDATE stock_count_lines SET counted_qty=?,counted_by=?,counted_at=now() WHERE tenant_id=? AND id=?",
@@ -160,16 +178,25 @@ public class CountService {
                     "COUNT_QUANTITIES_RECORDED",
                     str(count, "number"),
                     c.entries().size() + (c.entries().size() == 1 ? " lot" : " lots") + " counted");
-            return result(a, id);
+            return result(a, id, restricted);
         });
     }
 
     @Transactional
     public Map<String, Object> submit(Actor a, String id, String key) {
         a.allow("WAREHOUSE", "PLANNER");
+        boolean restricted = requireCountAccess(a, id);
         return s.once(a, key, "submit-count:" + id, Map.of(), () -> {
             var count = header(a, id);
             require(count.get("status").equals("COUNTING"), "Only a count in progress can be submitted for review");
+            if (restricted) {
+                var outsideWarehouse = s.list("""
+                        SELECT 1 FROM stock_count_lines cl
+                        JOIN lots l ON l.tenant_id=cl.tenant_id AND l.id=cl.lot_id
+                        WHERE cl.tenant_id=? AND cl.count_id=? AND l.warehouse_id<>? LIMIT 1
+                        """, a.tenant(), id, count.get("warehouse_id"));
+                require(outsideWarehouse.isEmpty(), "Ask a company-wide reviewer to resolve this count");
+            }
             long remaining = s.db().queryForObject(
                             "SELECT COUNT(*) FROM stock_count_lines WHERE tenant_id=? AND count_id=? AND counted_qty IS NULL",
                             Long.class,
@@ -185,13 +212,14 @@ public class CountService {
                             a.tenant(),
                             id);
             s.audit(a, "COUNT_SUBMITTED", str(count, "number"), "Ready for variance review");
-            return result(a, id);
+            return result(a, id, restricted);
         });
     }
 
     @Transactional
     public Map<String, Object> reopen(Actor a, String id, String key) {
         a.allow("WAREHOUSE", "PLANNER");
+        requireCompanyCountReview(a);
         return s.once(a, key, "reopen-count:" + id, Map.of(), () -> {
             var count = header(a, id);
             require(count.get("status").equals("REVIEW"), "Only a count under review can be reopened");
@@ -207,6 +235,7 @@ public class CountService {
     @Transactional
     public Map<String, Object> post(Actor a, String id, String key) {
         a.allow("WAREHOUSE", "PLANNER");
+        requireCompanyCountReview(a);
         return s.once(a, key, "post-count:" + id, Map.of(), () -> {
             s.openPeriod(a);
             var count = header(a, id);
@@ -288,6 +317,7 @@ public class CountService {
     @Transactional
     public Map<String, Object> cancel(Actor a, String id, String key) {
         a.allow("WAREHOUSE", "PLANNER");
+        boolean restricted = requireCountAccess(a, id);
         return s.once(a, key, "cancel-count:" + id, Map.of(), () -> {
             var count = header(a, id);
             require(Set.of("COUNTING", "REVIEW").contains(count.get("status")), "Only an open count can be cancelled");
@@ -298,8 +328,26 @@ public class CountService {
                             a.tenant(),
                             id);
             s.audit(a, "COUNT_CANCELLED", str(count, "number"), "No stock was changed");
-            return result(a, id);
+            return result(a, id, restricted);
         });
+    }
+
+    /** Keep the scope check in the command transaction, before an idempotent reply can disclose a count. */
+    private WarehouseScope.Snapshot lockedScope(Actor a) {
+        s.lock(a);
+        return warehouseScope.lockedSnapshot(a);
+    }
+
+    private boolean requireCountAccess(Actor a, String id) {
+        var scope = lockedScope(a);
+        if (scope.restricted()) scope.requireWarehouse(str(header(a, id), "warehouse_id"));
+        return scope.restricted();
+    }
+
+    private void requireCompanyCountReview(Actor a) {
+        if (lockedScope(a).restricted()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Count review requires company-wide access");
+        }
     }
 
     private Map<String, Object> header(Actor a, String id) {
@@ -307,10 +355,19 @@ public class CountService {
     }
 
     private Map<String, Object> result(Actor a, String id) {
-        var row = new LinkedHashMap<String, Object>(s.one(
-                "SELECT c.id,c.number,c.status,(SELECT COUNT(*) FROM stock_count_lines l WHERE l.tenant_id=c.tenant_id AND l.count_id=c.id) AS lines,(SELECT COUNT(*) FROM stock_count_lines l WHERE l.tenant_id=c.tenant_id AND l.count_id=c.id AND l.counted_qty IS NOT NULL) AS counted FROM stock_counts c WHERE c.tenant_id=? AND c.id=?",
-                a.tenant(),
-                id));
-        return row;
+        return result(a, id, false);
+    }
+
+    private Map<String, Object> result(Actor a, String id, boolean restricted) {
+        return new LinkedHashMap<>(s.one("""
+                SELECT c.id,c.number,c.status,COUNT(l.id) AS lines,
+                       COUNT(l.id) FILTER (WHERE cl.counted_qty IS NOT NULL) AS counted
+                FROM stock_counts c
+                LEFT JOIN stock_count_lines cl ON cl.tenant_id=c.tenant_id AND cl.count_id=c.id
+                LEFT JOIN lots l ON l.tenant_id=cl.tenant_id AND l.id=cl.lot_id
+                                 AND (NOT ? OR l.warehouse_id=c.warehouse_id)
+                WHERE c.tenant_id=? AND c.id=?
+                GROUP BY c.id,c.number,c.status
+                """, restricted, a.tenant(), id));
     }
 }

@@ -78,13 +78,11 @@ class SessionGuard extends OncePerRequestFilter {
             throws IOException, ServletException {
         var auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth != null && auth.getPrincipal() instanceof ErpUser user) {
-            var rows = db.queryForList(
-                    """
+            var rows = db.queryForList("""
                     SELECT u.tenant_id,u.email,u.name,u.role,u.active,u.session_version,u.must_change_password,
                            u.mfa_enabled_at,u.warehouse_scoped,t.demo
                     FROM users u JOIN tenants t ON t.id=u.tenant_id WHERE u.id=?
-                    """,
-                    user.actor().id());
+                    """, user.actor().id());
             var row = rows.isEmpty() ? null : rows.getFirst();
             if (row == null
                     || !Boolean.TRUE.equals(row.get("active"))

@@ -44,7 +44,8 @@ class SiteAccessService {
     public Map<String, Object> userAccess(Actor a, String id) {
         a.allow();
         var user = s.one("SELECT warehouse_scoped FROM users WHERE tenant_id=? AND id=?", a.tenant(), id);
-        return scope(a.tenant(), id, Boolean.TRUE.equals(user.get("warehouse_scoped"))).response();
+        return scope(a.tenant(), id, Boolean.TRUE.equals(user.get("warehouse_scoped")))
+                .response();
     }
 
     @Transactional
@@ -56,9 +57,12 @@ class SiteAccessService {
                     a.tenant(),
                     id);
             var next = new Scope(c.restricted(), canonical(c.siteIds()), canonical(c.warehouseIds()));
-            require(!next.restricted() || !"ADMIN".equals(user.get("role")), "Administrators require unrestricted access");
             require(
-                    next.restricted() || next.siteIds().isEmpty() && next.warehouseIds().isEmpty(),
+                    !next.restricted() || !"ADMIN".equals(user.get("role")),
+                    "Administrators require unrestricted access");
+            require(
+                    next.restricted()
+                            || next.siteIds().isEmpty() && next.warehouseIds().isEmpty(),
                     "Clear site and warehouse grants when choosing unrestricted access");
 
             var current = scope(a.tenant(), id, Boolean.TRUE.equals(user.get("warehouse_scoped")));
@@ -66,37 +70,25 @@ class SiteAccessService {
 
             s.db().update("DELETE FROM user_site_grants WHERE tenant_id=? AND user_id=?", a.tenant(), id);
             s.db().update("DELETE FROM user_warehouse_grants WHERE tenant_id=? AND user_id=?", a.tenant(), id);
-            int siteCount = s.db().update(
-                    """
+            int siteCount = s.db().update("""
                     INSERT INTO user_site_grants(tenant_id,user_id,site_id)
                     SELECT f.tenant_id,?,f.id FROM factories f
                     WHERE f.tenant_id=? AND f.id IN (SELECT jsonb_array_elements_text(?::jsonb))
-                    """,
-                    id,
-                    a.tenant(),
-                    s.encode(next.siteIds()));
+                    """, id, a.tenant(), s.encode(next.siteIds()));
             require(siteCount == next.siteIds().size(), "Every selected site must belong to your organization");
-            int warehouseCount = s.db().update(
-                    """
+            int warehouseCount = s.db().update("""
                     INSERT INTO user_warehouse_grants(tenant_id,user_id,warehouse_id)
                     SELECT w.tenant_id,?,w.id FROM warehouses w
                     WHERE w.tenant_id=? AND w.id IN (SELECT jsonb_array_elements_text(?::jsonb))
-                    """,
-                    id,
-                    a.tenant(),
-                    s.encode(next.warehouseIds()));
+                    """, id, a.tenant(), s.encode(next.warehouseIds()));
             require(
                     warehouseCount == next.warehouseIds().size(),
                     "Every selected warehouse must belong to your organization");
 
-            s.db().update(
-                    """
+            s.db().update("""
                     UPDATE users SET warehouse_scoped=?,session_version=session_version+1,updated_at=now()
                     WHERE tenant_id=? AND id=?
-                    """,
-                    next.restricted(),
-                    a.tenant(),
-                    id);
+                    """, next.restricted(), a.tenant(), id);
             s.audit(a, "USER_SITE_ACCESS_UPDATED", str(user, "email"), next.auditDetail() + " · Sessions signed out");
             return next.response();
         });
@@ -106,12 +98,15 @@ class SiteAccessService {
         return new Scope(
                 restricted,
                 canonical(s.db().queryForList(
-                        "SELECT site_id FROM user_site_grants WHERE tenant_id=? AND user_id=?", String.class, tenant, id)),
+                                "SELECT site_id FROM user_site_grants WHERE tenant_id=? AND user_id=?",
+                                String.class,
+                                tenant,
+                                id)),
                 canonical(s.db().queryForList(
-                        "SELECT warehouse_id FROM user_warehouse_grants WHERE tenant_id=? AND user_id=?",
-                        String.class,
-                        tenant,
-                        id)));
+                                "SELECT warehouse_id FROM user_warehouse_grants WHERE tenant_id=? AND user_id=?",
+                                String.class,
+                                tenant,
+                                id)));
     }
 
     private static List<String> canonical(List<String> ids) {

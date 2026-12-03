@@ -24,7 +24,7 @@ Tenant ownership comes exclusively from the authenticated server principal, neve
 
 ADMIN, PLANNER, WAREHOUSE, OPERATOR, QUALITY, SALES and VIEWER roles control backend actions (V11 adds MAINTENANCE, V24 FINANCE, the accountant who keeps the general ledger and accounting periods). An order creator cannot approve their own manufacturing/purchase order, including an administrator. ADMIN can create another authorized account. The explicit demo profile offers fictional persona switching; the production endpoint returns 404.
 
-This release supports **one operational plant per tenant** and two initially provisioned warehouses. Users have tenant-wide read access to the operational read model; costs are not a confidential per-field security boundary, although financial report aggregates and the user directory have role restrictions. Since V8, administrators reset passwords by issuing a one-time temporary password, new and reset accounts must choose their own password before working (forced rotation), and deactivation, resets and password changes revoke existing sessions: every authenticated request compares the session's `session_version` with `users.session_version` (`platform.SessionGuard`, a database check rather than an in-memory session registry, so it holds across restarts and API processes). The last active ADMIN cannot be demoted or deactivated. Configurable plant/warehouse scopes, row-level security, MFA, email-based self-service recovery, centralized rate limiting and a separate support/admin console remain release blockers for the full commercial specification. Never advertise them as implemented.
+This release supports **one operational plant per tenant** and two initially provisioned warehouses. Company-wide users have role-based access to the tenant operational read model; costs are not a confidential per-field security boundary, although financial report aggregates and the user directory have role restrictions. Since V8, administrators reset passwords by issuing a one-time temporary password, new and reset accounts must choose their own password before working (forced rotation), and deactivation, resets and password changes revoke existing sessions: every authenticated request compares the session's `session_version` with `users.session_version` (`platform.SessionGuard`, a database check rather than an in-memory session registry, so it holds across restarts and API processes). The last active ADMIN cannot be demoted or deactivated. Database row-level security, MFA, email-based self-service recovery, centralized rate limiting and a separate support/admin console remain release blockers for the full commercial specification. Never advertise them as implemented.
 
 ## ADR-004: Local writer, honest connectivity
 
@@ -86,6 +86,18 @@ OEE is measured per **work center and Asia/Colombo business day** (00:00–24:00
 **Rounding per line or per document** (tenant setting; the template proposes one — Sri Lanka: per document). *Per line*: each component's tax is rounded on each line (a compound component builds on the line's rounded earlier taxes) and document totals are sums of the rounded lines. *Per document*: the exact taxes of each code component are summed over the document and rounded once; each line's share is allocated cumulatively (round(running exact total) − previous rounded running total), so line amounts add up to the document total exactly and can be recorded per line. The two differ by at most a few cents per code: three 0.10 lines at 18 % are 0.06 per line and 0.05 per document.
 
 **Resolution and scope.** A line's code is the explicit one, else the partner's exemption valid on the document date (→ the exemption code), else the item's default, else the partner's default, else the workspace default; inactive and other-direction defaults are skipped. Zero-rated codes are taxable at 0 % (the base is reported as zero-rated supplies); exempt codes are outside the tax (the base is reported separately). V25 calculates and shows estimates only: `TaxService.record` writes `tax_lines` inside the posting transaction of the receivables and payables features (V26/V27), whose general-ledger postings use the code's account (`OUTPUT_TAX` / `INPUT_TAX`, linked to the V24 chart by the finance integration). Withholding taxes, other levies (for example SSCL), reverse charge, multi-currency tax and official return formats are not implemented.
+
+## ADR-011: Company, site and warehouse access (V37)
+
+A tenant remains the company and transaction boundary. The existing factory identity is the
+operational site and the ID used by signed licences. Assigning warehouse scope limits a tenant
+user's existing role to the union of assigned sites and warehouses. A restricted request must
+match a scope-aware handler. Company-wide state and reports stay behind company-wide access.
+
+Inventory reads apply the warehouse access set in SQL, including cursor and record lookups.
+Count writes check the current scope inside the same transaction that locks the tenant and
+reads or writes the idempotency result. The browser uses a dedicated scoped inventory session
+view and continues to honor two-step sign-in, password changes and signed-licence read-only mode.
 
 ## Future integration contracts
 

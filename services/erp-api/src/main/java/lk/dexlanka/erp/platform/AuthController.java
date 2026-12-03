@@ -137,7 +137,8 @@ class AuthController {
                     "scoped".equals(role) ? SiteAccessDemoSeed.USER_EMAIL : "demo." + role + "@dexlanka.test");
             var actor = ((ErpUser) u).actor();
             if ("scoped".equals(role)
-                    && (!DemoPersonas.TENANT.equals(actor.tenant()) || !SiteAccessDemoSeed.USER_ID.equals(actor.id()))) {
+                    && (!DemoPersonas.TENANT.equals(actor.tenant())
+                            || !SiteAccessDemoSeed.USER_ID.equals(actor.id()))) {
                 throw new UsernameNotFoundException("Demo persona unavailable");
             }
         } catch (UsernameNotFoundException e) {

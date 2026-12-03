@@ -54,7 +54,11 @@ class WarehouseScopeTest extends InventoryTestSupport {
                 .andExpect(jsonPath("$.items", hasSize(0)));
         mvc.perform(get(LOTS + "/" + resinLot).session(session)).andExpect(status().isNotFound());
 
-        update("INSERT INTO user_site_grants(tenant_id,user_id,site_id) VALUES(?,?,?)", t, account.id(), tenant.plant());
+        update(
+                "INSERT INTO user_site_grants(tenant_id,user_id,site_id) VALUES(?,?,?)",
+                t,
+                account.id(),
+                tenant.plant());
         grant(account, raw); // Also included by the site grant.
         grant(account, explicit);
         var accessible = json(mvc.perform(get(WAREHOUSES).session(session)).andExpect(status().isOk()));
@@ -105,7 +109,8 @@ class WarehouseScopeTest extends InventoryTestSupport {
     void lotsAndLedgerScopeFiltersAndCursorsUseOnlyGrantedRows() throws Exception {
         String secondLocal = lot(carton, raw, "RELEASED", "OPENING", "11", "2");
         String hiddenLot = lot(bottle, finished, "RELEASED", "OPENING", "9", "5");
-        String hiddenLedger = str(row("SELECT id FROM stock_ledger WHERE tenant_id=? AND lot_id=?", t, hiddenLot), "id");
+        String hiddenLedger =
+                str(row("SELECT id FROM stock_ledger WHERE tenant_id=? AND lot_id=?", t, hiddenLot), "id");
         restrict(warehouse);
         grant(warehouse, raw);
 
@@ -113,8 +118,12 @@ class WarehouseScopeTest extends InventoryTestSupport {
             var first = json(query(warehouse, path + "?limit=1").andExpect(status().isOk()));
             var second = json(query(warehouse, path + "?limit=1&before=" + first.get("next"))
                     .andExpect(status().isOk()));
-            assertThat(items(first)).hasSize(1).allSatisfy(r -> assertThat(r.get("warehouse_id")).isEqualTo(raw));
-            assertThat(items(second)).hasSize(1).allSatisfy(r -> assertThat(r.get("warehouse_id")).isEqualTo(raw));
+            assertThat(items(first))
+                    .hasSize(1)
+                    .allSatisfy(r -> assertThat(r.get("warehouse_id")).isEqualTo(raw));
+            assertThat(items(second))
+                    .hasSize(1)
+                    .allSatisfy(r -> assertThat(r.get("warehouse_id")).isEqualTo(raw));
             assertThat(second).containsEntry("next", "");
             query(warehouse, path + "?warehouseId=" + finished)
                     .andExpect(status().isOk())
@@ -140,7 +149,10 @@ class WarehouseScopeTest extends InventoryTestSupport {
         String incomingTransfer = transferDraft(warehouse, finished, raw, hiddenLot, "2");
         transfers.post(warehouse, incomingTransfer, id());
         String incomingLot = str(
-                row("SELECT destination_lot_id FROM stock_transfer_lines WHERE tenant_id=? AND transfer_id=?", t, incomingTransfer),
+                row(
+                        "SELECT destination_lot_id FROM stock_transfer_lines WHERE tenant_id=? AND transfer_id=?",
+                        t,
+                        incomingTransfer),
                 "destination_lot_id");
         String outgoingTransfer = transferDraft(warehouse, raw, finished, resinLot, "2");
         transfers.post(warehouse, outgoingTransfer, id());
@@ -166,7 +178,8 @@ class WarehouseScopeTest extends InventoryTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.transferredTo", hasSize(0)))
                 .andExpect(jsonPath("$.inspections", hasSize(0)));
-        for (String path : List.of(LOTS + "?q=" + hiddenNumber, LEDGER + "?q=" + hiddenNumber, LEDGER + "?reference=" + reference)) {
+        for (String path : List.of(
+                LOTS + "?q=" + hiddenNumber, LEDGER + "?q=" + hiddenNumber, LEDGER + "?reference=" + reference)) {
             query(warehouse, path).andExpect(status().isOk()).andExpect(jsonPath("$.items", hasSize(0)));
         }
         query(warehouse, LEDGER + "?lotId=" + incomingLot)
@@ -221,7 +234,11 @@ class WarehouseScopeTest extends InventoryTestSupport {
     }
 
     private void grant(Actor user, String warehouseId) {
-        update("INSERT INTO user_warehouse_grants(tenant_id,user_id,warehouse_id) VALUES(?,?,?)", t, user.id(), warehouseId);
+        update(
+                "INSERT INTO user_warehouse_grants(tenant_id,user_id,warehouse_id) VALUES(?,?,?)",
+                t,
+                user.id(),
+                warehouseId);
     }
 
     @SuppressWarnings("unchecked")

@@ -151,6 +151,8 @@ const LABELS: Record<string, string> = {
   DEMO_INITIALIZED: 'Demo data initialized',
   // Administration (V8).
   USER_UPDATED: 'User updated',
+  USER_SITE_ACCESS_UPDATED: 'User site access updated',
+  SITE_UPDATED: 'Site updated',
   USER_DEACTIVATED: 'User deactivated',
   USER_REACTIVATED: 'User reactivated',
   USER_PASSWORD_RESET: 'Temporary password issued',

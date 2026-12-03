@@ -16,6 +16,7 @@ class SiteAccessStateSections implements StateContributor {
 
     @Override
     public List<StateSection> sections() {
-        return List.of(StateSection.of("site_access", 3000, r -> sites.metadata(r.tenant(), 250)).visibleToRoles("ADMIN"));
+        return List.of(StateSection.of("site_access", 3000, r -> sites.metadata(r.tenant(), 250))
+                .visibleToRoles("ADMIN"));
     }
 }

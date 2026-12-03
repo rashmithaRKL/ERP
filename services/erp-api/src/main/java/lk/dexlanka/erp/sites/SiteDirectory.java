@@ -33,7 +33,10 @@ public class SiteDirectory {
     Map<String, Object> metadata(String tenant, int limit) {
         return Map.of(
                 "sites",
-                s.list("SELECT id,name,location FROM factories WHERE tenant_id=? ORDER BY name,id LIMIT ?", tenant, limit),
+                s.list(
+                        "SELECT id,name,location FROM factories WHERE tenant_id=? ORDER BY name,id LIMIT ?",
+                        tenant,
+                        limit),
                 "warehouses",
                 s.list(
                         "SELECT id,factory_id AS \"siteId\",name,active FROM warehouses WHERE tenant_id=? ORDER BY name,id LIMIT ?",

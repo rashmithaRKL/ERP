@@ -711,3 +711,19 @@ migration and restore):
 
 Passwords are SCRAM-SHA-256 verifiers computed by the scripts; every connection, local or LAN, uses `scram-sha-256`
 (`pg_hba.conf` has no `trust` line).
+
+## Sites and warehouse access (`V37__site_warehouse_access.sql`)
+
+The tenant is the company boundary. The existing `factories` rows identify sites and carry
+their existing signed-licence IDs. `warehouses.factory_id` retains the site membership. The
+existing primary-site selection is stable when the site is renamed.
+
+`users.warehouse_scoped` selects whether the effective access set is constrained by two
+tenant-keyed grant tables. `user_site_grants` grants every warehouse in an assigned site.
+`user_warehouse_grants` adds individual warehouses. Composite foreign keys keep both kinds
+of grant within the account's company. Existing accounts keep company-wide access and
+ADMIN accounts always use company-wide mode. Scope changes revoke the user's sessions.
+
+Scoped queries apply the effective warehouse set before filtering, pagination and aggregation.
+Count commands authorize the warehouse within the locked tenant transaction before checking
+the idempotency result. The command uses the existing stock count snapshots and review path.

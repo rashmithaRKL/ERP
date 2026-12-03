@@ -964,7 +964,7 @@
         "summary": "Authenticated user and organization",
         "responses": {
           "200": {
-            "description": "Current principal and organization, with mustChangePassword, lastLoginAt and passwordChangedAt; V17: mfaEnabled, mfaEnabledAt, mfaRequired, recoveryCodesLeft, mfaPending (the code step of this sign-in is due) and mfaSetupRequired (an administrator must set up two-step sign-in)"
+            "description": "Current principal and organization, with mustChangePassword, lastLoginAt and passwordChangedAt; V17: mfaEnabled, mfaEnabledAt, mfaRequired, recoveryCodesLeft, mfaPending (the code step of this sign-in is due) and mfaSetupRequired (an administrator must set up two-step sign-in). V37 adds warehouseScoped for sessions restricted to assigned warehouses."
           },
           "401": {
             "description": "No session"
@@ -2398,7 +2398,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "JSON object; lists are `{items, next}` (keyset pagination)"
+            "description": "JSON object; lists are `{items, next}` (keyset pagination) Scoped sessions receive assigned warehouses and the non-admin licence summary (V37)."
           },
           "404": {
             "description": "Missing or unowned"
@@ -5481,6 +5481,225 @@
           },
           "403": {
             "description": "ADMIN only"
+          }
+        }
+      }
+    },
+    "/admin/site-access": {
+      "get": {
+        "summary": "Read sites and warehouse membership (V37, ADMIN)",
+        "responses": {
+          "200": {
+            "description": "Site and warehouse directory"
+          },
+          "403": {
+            "description": "Administrator access required"
+          }
+        }
+      }
+    },
+    "/admin/site-access/sites/{id}": {
+      "post": {
+        "summary": "Update a site (V37, ADMIN)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "location"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "location": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated site with its existing ID"
+          },
+          "403": {
+            "description": "Administrator access required"
+          },
+          "404": {
+            "description": "Record not found in the organization"
+          },
+          "409": {
+            "description": "Access configuration, existing command or ownership conflict"
+          }
+        }
+      }
+    },
+    "/admin/site-access/users/{id}": {
+      "get": {
+        "summary": "Read site and warehouse grants (V37, ADMIN)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current warehouse access mode and grants",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "restricted",
+                    "siteIds",
+                    "warehouseIds"
+                  ],
+                  "properties": {
+                    "restricted": {
+                      "type": "boolean"
+                    },
+                    "siteIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "warehouseIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator access required"
+          },
+          "404": {
+            "description": "Record not found in the organization"
+          }
+        }
+      },
+      "post": {
+        "summary": "Change a user’s warehouse scope (V37, ADMIN)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "restricted",
+                  "siteIds",
+                  "warehouseIds"
+                ],
+                "properties": {
+                  "restricted": {
+                    "type": "boolean"
+                  },
+                  "siteIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "warehouseIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated scope. A change revokes active sessions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "restricted",
+                    "siteIds",
+                    "warehouseIds"
+                  ],
+                  "properties": {
+                    "restricted": {
+                      "type": "boolean"
+                    },
+                    "siteIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "warehouseIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator access required"
+          },
+          "404": {
+            "description": "Record not found in the organization"
+          },
+          "409": {
+            "description": "Access configuration, existing command or ownership conflict"
           }
         }
       }

@@ -216,3 +216,10 @@ Prettier is configured in `.prettierrc` (`singleQuote`, `printWidth: 110`). CSS 
 Sinhala entries paired when adding controls to the catalog. Use the locale module's `formatLocaleDate`
 and `formatLocaleNumber` for new locale-aware display labels. The first pass covers app shell actions,
 navigation group labels and the language picker in **Administration → Organization**.
+
+## Site and warehouse access (V37)
+
+Administrators manage site metadata in **Administration → Site access** and user grants in
+**Administration → Users**. A warehouse-scoped account loads the assigned inventory workspace
+and its own inventory requests. The same password-change and two-step sign-in gates apply
+before either workspace loads.

@@ -43,7 +43,11 @@ public class InventoryQuery {
     private final LicenceService licences;
 
     InventoryQuery(
-            Store s, InventoryRules rules, ApprovalPolicyService policies, WarehouseScope access, LicenceService licences) {
+            Store s,
+            InventoryRules rules,
+            ApprovalPolicyService policies,
+            WarehouseScope access,
+            LicenceService licences) {
         this.s = s;
         this.rules = rules;
         this.policies = policies;
@@ -249,10 +253,12 @@ public class InventoryQuery {
                         WHERE d.tenant_id=? AND d.source_type='TRANSFER' AND d.source_id=?
                         ORDER BY d.number""", a.tenant(), id),
                 "inspections",
-                scope.restricted() ? List.of() : s.list(
-                        "SELECT id,type,status,notes,inspected_by,inspected_at,created_at FROM inspections WHERE tenant_id=? AND lot_id=? ORDER BY created_at",
-                        a.tenant(),
-                        id));
+                scope.restricted()
+                        ? List.of()
+                        : s.list(
+                                "SELECT id,type,status,notes,inspected_by,inspected_at,created_at FROM inspections WHERE tenant_id=? AND lot_id=? ORDER BY created_at",
+                                a.tenant(),
+                                id));
     }
 
     // ------------------------------------------------------------------ ledger

@@ -91,19 +91,26 @@ class SiteAccessTest extends IntegrationTestBase {
         var second = login(warehouse.email(), PASSWORD);
         String key = id();
         var update = scope(
-                true, List.of(tenant.plant(), tenant.plant()), List.of(tenant.rawWarehouse(), tenant.finishedWarehouse()));
+                true,
+                List.of(tenant.plant(), tenant.plant()),
+                List.of(tenant.rawWarehouse(), tenant.finishedWarehouse()));
         var canonical = scope(
                 true,
                 List.of(tenant.plant()),
-                List.of(tenant.rawWarehouse(), tenant.finishedWarehouse()).stream().sorted().toList());
+                List.of(tenant.rawWarehouse(), tenant.finishedWarehouse()).stream()
+                        .sorted()
+                        .toList());
 
-        assertThat(json(command(admin, path, update, key).andExpect(status().isOk()))).isEqualTo(canonical);
+        assertThat(json(command(admin, path, update, key).andExpect(status().isOk())))
+                .isEqualTo(canonical);
         mvc.perform(get("/api/auth/me").session(first)).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/auth/me").session(second)).andExpect(status().isUnauthorized());
 
         var next = login(warehouse.email(), PASSWORD);
-        assertThat(json(command(admin, path, update, key).andExpect(status().isOk()))).isEqualTo(canonical);
-        assertThat(json(command(admin, path, canonical).andExpect(status().isOk()))).isEqualTo(canonical);
+        assertThat(json(command(admin, path, update, key).andExpect(status().isOk())))
+                .isEqualTo(canonical);
+        assertThat(json(command(admin, path, canonical).andExpect(status().isOk())))
+                .isEqualTo(canonical);
         command(admin, path, scope(false, noGrants, noGrants), key).andExpect(status().isConflict());
         command(admin, path, scope(true, noGrants, List.of(foreign.rawWarehouse())))
                 .andExpect(status().isConflict());
@@ -120,7 +127,8 @@ class SiteAccessTest extends IntegrationTestBase {
         mvc.perform(get("/api/auth/me").session(next)).andExpect(status().isUnauthorized());
         assertThat(json(command(admin, path, scope(false, noGrants, noGrants)).andExpect(status().isOk())))
                 .isEqualTo(scope(false, noGrants, noGrants));
-        assertThat(count("SELECT session_version FROM users WHERE id=?", warehouse.id())).isEqualTo(3);
+        assertThat(count("SELECT session_version FROM users WHERE id=?", warehouse.id()))
+                .isEqualTo(3);
     }
 
     @Test
@@ -136,7 +144,8 @@ class SiteAccessTest extends IntegrationTestBase {
         query(admin, BASE + "/users/" + foreignUser.id()).andExpect(status().isNotFound());
         command(admin, BASE + "/users/" + foreignUser.id(), restricted).andExpect(status().isNotFound());
         command(admin, adminPath, restricted).andExpect(status().isConflict());
-        command(admin, path, Map.of("siteIds", noGrants, "warehouseIds", noGrants)).andExpect(status().isBadRequest());
+        command(admin, path, Map.of("siteIds", noGrants, "warehouseIds", noGrants))
+                .andExpect(status().isBadRequest());
         command(admin, path, scope(true, List.of(""), noGrants)).andExpect(status().isBadRequest());
         command(admin, path, scope(false, List.of(tenant.plant()), noGrants)).andExpect(status().isConflict());
 
@@ -162,7 +171,9 @@ class SiteAccessTest extends IntegrationTestBase {
                 .isInstanceOf(DataIntegrityViolationException.class);
 
         command(admin, path, scope(false, noGrants, noGrants)).andExpect(status().isOk());
-        command(admin, userPath, promote).andExpect(status().isOk()).andExpect(jsonPath("$.role").value("ADMIN"));
+        command(admin, userPath, promote)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("ADMIN"));
     }
 
     private static Map<String, Object> scope(boolean restricted, List<String> siteIds, List<String> warehouseIds) {
