@@ -12622,6 +12622,633 @@
         }
       }
     },
+    "/tax/regimes": {
+      "get": {
+        "summary": "List statutory versions and application history (V41)",
+        "responses": {
+          "200": {
+            "description": "Current and pending versions, application history and review notes"
+          },
+          "403": {
+            "description": "Role does not allow access"
+          }
+        }
+      }
+    },
+    "/tax/regimes/{regime}/versions/{version}/preview": {
+      "get": {
+        "summary": "Preview applying a statutory version (V41)",
+        "parameters": [
+          {
+            "name": "regime",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Proposed changes, preserved codes and conflicts"
+          },
+          "403": {
+            "description": "Role does not allow access"
+          }
+        }
+      }
+    },
+    "/tax/regimes/{regime}/versions/{version}/apply": {
+      "post": {
+        "summary": "Apply a reviewed statutory version (V41)",
+        "parameters": [
+          {
+            "name": "regime",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Applied version summary"
+          },
+          "403": {
+            "description": "Role does not allow access"
+          }
+        }
+      }
+    },
+    "/tax/withholding/codes": {
+      "post": {
+        "summary": "Create a supplier withholding code (V41)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "rate": {
+                    "type": "number"
+                  },
+                  "effectiveFrom": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "base": {
+                    "type": "string",
+                    "enum": [
+                      "NET",
+                      "GROSS"
+                    ]
+                  },
+                  "accountCode": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "name",
+                  "rate",
+                  "effectiveFrom",
+                  "base"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Created tax code and component"
+          },
+          "403": {
+            "description": "Role does not allow access"
+          }
+        }
+      }
+    },
+    "/tax/withholding/partners": {
+      "get": {
+        "summary": "List supplier withholding profiles (V41)",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "show",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "subject",
+                "exempt",
+                "expiring"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paged supplier profiles and available codes"
+          },
+          "403": {
+            "description": "Role does not allow access"
+          }
+        }
+      }
+    },
+    "/tax/withholding/partners/{id}": {
+      "get": {
+        "summary": "Read a supplier withholding profile (V41)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Supplier profile and associated codes"
+          },
+          "403": {
+            "description": "Role does not allow access"
+          }
+        }
+      },
+      "post": {
+        "summary": "Update a supplier withholding profile (V41)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "subject": {
+                    "type": "boolean"
+                  },
+                  "taxCodeId": {
+                    "type": "string"
+                  },
+                  "exemptionReference": {
+                    "type": "string"
+                  },
+                  "exemptionFrom": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "exemptionTo": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                },
+                "required": [
+                  "subject"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated supplier withholding profile"
+          },
+          "403": {
+            "description": "Role does not allow access"
+          }
+        }
+      }
+    },
+    "/tax/withholding/certificates": {
+      "get": {
+        "summary": "List withholding certificates (V41)",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "supplier",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paged certificates and summary"
+          },
+          "403": {
+            "description": "Role does not allow access"
+          }
+        }
+      }
+    },
+    "/tax/withholding/certificates/{id}": {
+      "get": {
+        "summary": "Read a withholding certificate (V41)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Certificate with original payment and allocation snapshots"
+          },
+          "403": {
+            "description": "Role does not allow access"
+          }
+        }
+      }
+    },
+    "/tax/withholding/certificates/{id}/export": {
+      "get": {
+        "summary": "Download a withholding certificate and audit the export (V41)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Withholding certificate CSV",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role does not allow access"
+          }
+        }
+      }
+    },
+    "/tax/withholding/payments/{id}": {
+      "get": {
+        "summary": "Read withholding for a supplier payment (V41)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Payment estimate or withholding amounts, with the certificate for Tax managers"
+          },
+          "403": {
+            "description": "Role does not allow access"
+          }
+        }
+      }
+    },
+    "/tax/withholding/preview": {
+      "post": {
+        "summary": "Preview withholding for a proposed payment (V41)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "supplierId": {
+                    "type": "string"
+                  },
+                  "paymentDate": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "amount": {
+                    "type": "number"
+                  },
+                  "allocations": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "invoiceId",
+                        "amount"
+                      ],
+                      "properties": {
+                        "invoiceId": {
+                          "type": "string"
+                        },
+                        "amount": {
+                          "type": "number"
+                        }
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "supplierId",
+                  "paymentDate",
+                  "amount",
+                  "allocations"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Withholding and net disbursement estimate"
+          },
+          "403": {
+            "description": "Role does not allow access"
+          }
+        }
+      }
+    },
+    "/tax/components/{id}/levy": {
+      "post": {
+        "summary": "Set or clear the levy code for a tax component (V41)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "levyCode": {
+                    "type": "string",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated tax component"
+          },
+          "403": {
+            "description": "Role does not allow access"
+          }
+        }
+      }
+    },
+    "/tax/schedules/{schedule}": {
+      "get": {
+        "summary": "Review a statutory schedule (V41)",
+        "parameters": [
+          {
+            "name": "schedule",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "vat-output",
+                "vat-input",
+                "wht",
+                "levies"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Date-bounded schedule and totals, with screen rows capped at 1,000"
+          },
+          "403": {
+            "description": "Role does not allow access"
+          }
+        }
+      }
+    },
+    "/tax/schedules/{schedule}/export": {
+      "get": {
+        "summary": "Download a statutory schedule and audit the export (V41)",
+        "parameters": [
+          {
+            "name": "schedule",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "vat-output",
+                "vat-input",
+                "wht",
+                "levies"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Statutory schedule CSV",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role does not allow access"
+          }
+        }
+      }
+    },
     "/tax/templates/{regime}/apply": {
       "post": {
         "summary": "Apply a country template (LK = Sri Lanka VAT): idempotent, never overwrites edited or own codes; returns {regime, created, updated, unchanged, kept} (ADMIN)",

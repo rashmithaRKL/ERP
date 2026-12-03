@@ -144,7 +144,8 @@ export function codeOptions(codes: TaxCode[], side: 'SALES' | 'PURCHASES', keep?
   return codes
     .filter(
       (c) =>
-        (c.active && (c.applies_to === 'BOTH' || c.applies_to === side)) || (keep && c.id === text(keep)),
+        c.category !== 'WHT' &&
+        ((c.active && (c.applies_to === 'BOTH' || c.applies_to === side)) || (keep && c.id === text(keep))),
     )
     .map((c) => ({
       value: c.id,

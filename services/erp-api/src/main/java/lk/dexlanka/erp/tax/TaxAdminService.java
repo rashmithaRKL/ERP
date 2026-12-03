@@ -29,16 +29,16 @@ public class TaxAdminService {
     static final String[] MANAGERS = {"FINANCE"};
 
     private final Store s;
-    private final Map<String, TaxRegime> regimes = new LinkedHashMap<>();
+    private final RegimeEngine engine;
 
-    TaxAdminService(Store s, List<TaxRegime> regimes) {
+    TaxAdminService(Store s, RegimeEngine engine) {
         this.s = s;
-        for (var r : regimes) this.regimes.put(r.code(), r);
+        this.engine = engine;
     }
 
     /** The country templates by regime code. */
     public Map<String, TaxRegime> regimes() {
-        return regimes;
+        return engine.regimes();
     }
 
     // ------------------------------------------------------------------ codes
@@ -90,6 +90,10 @@ public class TaxAdminService {
         a.allow(MANAGERS);
         return s.once(a, key, "tax-code-update:" + id, c, () -> {
             var code = s.one("SELECT * FROM tax_codes WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
+            boolean withholding = "WHT".equals(code.get("category"));
+            require(
+                    !withholding || c.appliesTo().equals("PURCHASES"),
+                    "A withholding code applies to purchases (supplier payments) only");
             if (!c.active() || !c.appliesTo().equals(str(code, "applies_to"))) {
                 // a default must stay usable: deactivating or narrowing a code used as a default is refused
                 var settings = s.list("SELECT * FROM tax_settings WHERE tenant_id=?", a.tenant());
@@ -115,8 +119,13 @@ public class TaxAdminService {
             boolean reactivating = !wasActive && c.active();
             boolean outputChanged = !c.outputAccountCode().equals(str(code, "output_account_code"));
             boolean inputChanged = !c.inputAccountCode().equals(str(code, "input_account_code"));
-            if (outputChanged || reactivating) validateAccount(a, c.outputAccountCode(), "Output");
-            if (inputChanged || reactivating) validateAccount(a, c.inputAccountCode(), "Input");
+            if (withholding) {
+                if (outputChanged || reactivating) WithholdingService.validateAccount(s, a, c.outputAccountCode());
+                if (inputChanged || reactivating) WithholdingService.validateAccount(s, a, c.inputAccountCode());
+            } else {
+                if (outputChanged || reactivating) validateAccount(a, c.outputAccountCode(), "Output");
+                if (inputChanged || reactivating) validateAccount(a, c.inputAccountCode(), "Input");
+            }
             if (outputChanged) changed.add("output account " + c.outputAccountCode());
             if (inputChanged) changed.add("input account " + c.inputAccountCode());
             if (wasActive != c.active()) changed.add(c.active() ? "reactivated" : "deactivated");
@@ -145,6 +154,7 @@ public class TaxAdminService {
         return s.once(a, key, "tax-component-add:" + codeId, c, () -> {
             var code = s.one("SELECT * FROM tax_codes WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), codeId);
             require(str(code, "kind").equals("STANDARD"), "Only standard tax codes have components");
+            require(!"WHT".equals(code.get("category")), "A withholding code has exactly one component");
             int seq = s.db().queryForObject(
                             "SELECT COALESCE(MAX(seq),0)+1 FROM tax_components WHERE tenant_id=? AND tax_code_id=?",
                             Integer.class,
@@ -301,111 +311,31 @@ public class TaxAdminService {
     // ------------------------------------------------------------------ templates
 
     /**
-     * Applies a country template: creates missing codes with their rate history, adds missing rate versions to template
-     * codes nobody has edited, and keeps every other code untouched. Tenant settings take the template's rounding,
-     * price convention and defaults only where none were chosen yet. Re-applying changes nothing.
+     * Applies a country template, the regime's first version (V25): creates missing codes with their rate history, adds
+     * missing rate versions to template codes nobody has edited, and keeps every other code untouched. Tenant settings
+     * take the template's rounding, price convention and defaults only where none were chosen yet. Re-applying changes
+     * nothing. Since V41 the work is done by {@link RegimeEngine}; a newer applied version stays the applied one.
      */
     @Transactional
     public Map<String, Object> applyTemplate(Actor a, String regimeCode, String key) {
         a.allow(MANAGERS);
-        var regime = regimes.get(regimeCode);
-        if (regime == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown tax template");
+        var regime = engine.regime(regimeCode, "Unknown tax template");
         return s.once(a, key, "tax-template:" + regimeCode, Map.of("regime", regimeCode), () -> {
-            var created = new ArrayList<String>();
-            var updated = new ArrayList<String>();
-            var unchanged = new ArrayList<String>();
-            var kept = new ArrayList<String>();
-            Map<String, String> ids = new LinkedHashMap<>();
-            for (var tc : regime.codes()) {
-                var existing = s.list(
-                        "SELECT * FROM tax_codes WHERE tenant_id=? AND code=? FOR UPDATE", a.tenant(), tc.code());
-                if (existing.isEmpty()) {
-                    String id = Store.id();
-                    s.db().update(
-                                    "INSERT INTO tax_codes(id,tenant_id,code,name,applies_to,kind,template_regime,template_code,created_by) VALUES(?,?,?,?,?,?,?,?,?)",
-                                    id,
-                                    a.tenant(),
-                                    tc.code(),
-                                    tc.name(),
-                                    tc.appliesTo(),
-                                    tc.kind(),
-                                    regime.code(),
-                                    tc.code(),
-                                    a.id());
-                    int seq = 1;
-                    for (var k : tc.components()) {
-                        String component = insertComponent(a, id, seq++, k.name(), k.compound());
-                        for (var r : k.rates()) insertRate(a, component, r.effectiveFrom(), r.rate(), r.note());
-                    }
-                    created.add(tc.code());
-                    ids.put(tc.code(), id);
-                    continue;
-                }
-                var code = existing.getFirst();
-                ids.put(tc.code(), str(code, "id"));
-                boolean ours = regime.code().equals(code.get("template_regime"))
-                        && tc.code().equals(code.get("template_code"))
-                        && code.get("edited_at") == null
-                        && tc.kind().equals(code.get("kind"));
-                if (!ours) {
-                    kept.add(tc.code());
-                    continue;
-                }
-                int added = 0;
-                int seq = 1;
-                for (var k : tc.components()) {
-                    var components = s.list(
-                            "SELECT * FROM tax_components WHERE tenant_id=? AND tax_code_id=? AND seq=?",
-                            a.tenant(),
-                            code.get("id"),
-                            seq);
-                    String component = components.isEmpty()
-                            ? insertComponent(a, str(code, "id"), seq, k.name(), k.compound())
-                            : str(components.getFirst(), "id");
-                    if (components.isEmpty()) added++;
-                    LocalDate taxed = lastTaxed(a.tenant(), component);
-                    for (var r : k.rates()) {
-                        boolean present = !s.list(
-                                        "SELECT 1 FROM tax_rate_versions WHERE tenant_id=? AND component_id=? AND effective_from=?",
-                                        a.tenant(),
-                                        component,
-                                        r.effectiveFrom())
-                                .isEmpty();
-                        if (present || (taxed != null && !r.effectiveFrom().isAfter(taxed))) continue;
-                        insertRate(a, component, r.effectiveFrom(), r.rate(), r.note());
-                        added++;
-                    }
-                    seq++;
-                }
-                (added > 0 ? updated : unchanged).add(tc.code());
-            }
-            var settings = s.list("SELECT * FROM tax_settings WHERE tenant_id=? FOR UPDATE", a.tenant());
-            boolean fresh = settings.isEmpty() || settings.getFirst().get("regime") == null;
-            var st = settings.isEmpty() ? Map.<String, Object>of() : settings.getFirst();
-            String sales = (String) st.get("default_sales_code_id");
-            String purchase = (String) st.get("default_purchase_code_id");
-            String exempt = (String) st.get("exempt_code_id");
-            for (var tc : regime.codes()) {
-                String id = ids.get(tc.code());
-                if (sales == null && tc.salesDefault() && usableFor(a, id, "SALES")) sales = id;
-                if (purchase == null && tc.purchaseDefault() && usableFor(a, id, "PURCHASES")) purchase = id;
-                if (exempt == null && tc.exemptionCode() && isActiveExempt(a, id)) exempt = id;
-            }
-            boolean inclusive = fresh ? regime.pricesIncludeTax() : Boolean.TRUE.equals(st.get("prices_include_tax"));
-            String rounding = fresh ? regime.rounding() : str(st, "rounding");
-            upsertSettings(a, inclusive, rounding, regime.code(), sales, purchase, exempt, true);
+            var plan =
+                    engine.apply(a, regime, regime.versions().getFirst(), false).plan();
             s.audit(
                     a,
                     "TAX_TEMPLATE_APPLIED",
                     regime.code(),
-                    regime.name() + " · created " + list(created) + " · updated " + list(updated) + " · kept "
-                            + list(kept));
+                    regime.name() + " · created " + RegimeEngine.list(plan.codes("CREATE")) + " · updated "
+                            + RegimeEngine.list(plan.codes("ADD_RATES")) + " · kept "
+                            + RegimeEngine.list(plan.codes("KEPT")));
             var out = new LinkedHashMap<String, Object>();
             out.put("regime", regime.code());
-            out.put("created", created);
-            out.put("updated", updated);
-            out.put("unchanged", unchanged);
-            out.put("kept", kept);
+            out.put("created", plan.codes("CREATE"));
+            out.put("updated", plan.codes("ADD_RATES"));
+            out.put("unchanged", plan.codes("UNCHANGED"));
+            out.put("kept", plan.codes("KEPT"));
             return out;
         });
     }
@@ -545,29 +475,16 @@ public class TaxAdminService {
     private void checkCode(Actor a, String id, String side, String what) {
         if (id == null) return;
         var code = s.one("SELECT * FROM tax_codes WHERE tenant_id=? AND id=?", a.tenant(), id);
+        require(
+                !"WHT".equals(code.get("category")),
+                "Tax code " + code.get("code") + " is a withholding code; it applies to supplier payments, not to"
+                        + " document lines");
         require(Boolean.TRUE.equals(code.get("active")), "The " + what + " tax code must be active");
         String to = str(code, "applies_to");
         require(
                 to.equals("BOTH") || to.equals(side),
                 "Tax code " + code.get("code") + " does not apply to "
                         + (side.equals("SALES") ? "sales" : "purchases"));
-    }
-
-    private boolean usableFor(Actor a, String id, String side) {
-        if (id == null) return false;
-        var rows = s.list("SELECT * FROM tax_codes WHERE tenant_id=? AND id=?", a.tenant(), id);
-        if (rows.isEmpty() || !Boolean.TRUE.equals(rows.getFirst().get("active"))) return false;
-        String to = str(rows.getFirst(), "applies_to");
-        return to.equals("BOTH") || to.equals(side);
-    }
-
-    private boolean isActiveExempt(Actor a, String id) {
-        if (id == null) return false;
-        return !s.list(
-                        "SELECT 1 FROM tax_codes WHERE tenant_id=? AND id=? AND kind='EXEMPT' AND active",
-                        a.tenant(),
-                        id)
-                .isEmpty();
     }
 
     private boolean used(String column, String tenant, String id) {

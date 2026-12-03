@@ -33,9 +33,8 @@ function NothingRecorded({ filtered }: { filtered: boolean }) {
           </>
         ) : (
           <>
-            <strong>No tax has been recorded yet.</strong> Tax codes, rates and estimates are ready, but no
-            document posts tax yet: the register fills when customer invoices and supplier invoices with tax
-            are posted (receivables and payables, the next finance features).
+            <strong>No tax has been recorded yet.</strong> The register fills as invoices, credit or debit
+            notes and payments with withholding are posted.
           </>
         )}
       </span>
@@ -93,9 +92,10 @@ export function TaxRegisterPanel() {
         <div className="adm-filters">
           <SearchBox value={search} onChange={setSearch} placeholder="Search document or partner…" />
           <select aria-label="Direction" value={direction} onChange={(e) => setDirection(e.target.value)}>
-            <option value="">Output and input</option>
+            <option value="">All directions</option>
             <option value="OUTPUT">Output tax (sales)</option>
             <option value="INPUT">Input tax (purchases)</option>
+            <option value="WITHHELD">Withheld tax (payments)</option>
           </select>
           <select aria-label="Tax code" value={code} onChange={(e) => setCode(e.target.value)}>
             <option value="">Any tax code</option>
@@ -136,6 +136,9 @@ export function TaxRegisterPanel() {
             </span>
             <span className="adm-chip">
               Input tax <strong>{money(summary.input_tax)}</strong>
+            </span>
+            <span className="adm-chip">
+              Withheld tax <strong>{money(summary.withheld_tax)}</strong>
             </span>
           </div>
         )}
@@ -195,7 +198,7 @@ export function TaxRegisterPanel() {
                     r.direction === 'OUTPUT' ? (
                       <Tone tone="blue">Output</Tone>
                     ) : (
-                      <Tone tone="gray">Input</Tone>
+                      <Tone tone="gray">{r.direction === 'WITHHELD' ? 'Withheld' : 'Input'}</Tone>
                     ),
                 },
                 { label: 'Base', render: (r) => money(r.base) },
@@ -320,6 +323,7 @@ export function TaxReturnPanel() {
                     },
                     { label: 'Sales base', render: (r) => money(r.output_base) },
                     { label: 'Output tax', render: (r) => money(r.output_tax) },
+                    { label: 'Output levy', render: (r) => money(r.output_levy) },
                     { label: 'Purchase base', render: (r) => money(r.input_base) },
                     { label: 'Input tax', render: (r) => money(r.input_tax) },
                   ]}

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { Globe, Info, LoaderCircle, Plus, Save, TriangleAlert } from 'lucide-react';
+import { useUrlParams } from '../../app/urlState';
 import { useWorkspace } from '../../app/workspace';
 import { Panel, Table } from '../../components';
 import { request } from '../../lib/api';
@@ -20,6 +21,9 @@ import {
 import type { TaxCode, TaxSettings } from './api';
 import { TaxCodeDrawer } from './TaxCodeDrawer';
 import { TaxRegisterPanel, TaxReturnPanel } from './TaxReports';
+import { StatutorySchedules } from './StatutorySchedules';
+import { StatutoryVersions } from './StatutoryVersions';
+import { StatutoryWithholding } from './StatutoryWithholding';
 import './tax.css';
 
 const SECTIONS = [
@@ -27,6 +31,9 @@ const SECTIONS = [
   { value: 'settings', label: 'Settings and templates' },
   { value: 'register', label: 'Tax register' },
   { value: 'return', label: 'VAT return' },
+  { value: 'regimes', label: 'Regime versions' },
+  { value: 'withholding', label: 'Withholding' },
+  { value: 'schedules', label: 'Statutory schedules' },
 ];
 
 /**
@@ -34,16 +41,27 @@ const SECTIONS = [
  * templates, the tax register and the VAT return summary.
  */
 export function TaxesTab() {
-  const [section, setSection] = useState('codes');
+  const [url, update] = useUrlParams();
+  const raw = url.get('taxSection');
+  const section = SECTIONS.some(({ value }) => value === raw) ? raw! : 'codes';
   return (
     <div className="admin-section">
       <div className="tax-tabs">
-        <Tabs compact label="Tax sections" items={SECTIONS} value={section} onChange={setSection} />
+        <Tabs
+          compact
+          label="Tax sections"
+          items={SECTIONS}
+          value={section}
+          onChange={(next) => update({ taxSection: next === 'codes' ? null : next, whtCertificate: null })}
+        />
       </div>
       {section === 'codes' && <CodesPanel />}
       {section === 'settings' && <SettingsPanels />}
       {section === 'register' && <TaxRegisterPanel />}
       {section === 'return' && <TaxReturnPanel />}
+      {section === 'regimes' && <StatutoryVersions />}
+      {section === 'withholding' && <StatutoryWithholding />}
+      {section === 'schedules' && <StatutorySchedules />}
     </div>
   );
 }
@@ -157,7 +175,10 @@ function CodesPanel() {
                   </div>
                 ),
               },
-              { label: 'Kind', render: (r) => KIND_LABELS[text(r.kind)] },
+              {
+                label: 'Kind',
+                render: (r) => (r.category === 'WHT' ? 'Withholding' : KIND_LABELS[text(r.kind)]),
+              },
               { label: 'Applies to', render: (r) => APPLIES_LABELS[text(r.applies_to)] },
               {
                 label: 'Rate today',

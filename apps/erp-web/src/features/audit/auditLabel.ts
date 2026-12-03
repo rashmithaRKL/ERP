@@ -255,6 +255,13 @@ const LABELS: Record<string, string> = {
   TAX_RATE_REMOVED: 'Tax rate version removed',
   TAX_SETTINGS_UPDATED: 'Tax settings updated',
   TAX_TEMPLATE_APPLIED: 'Tax template applied',
+  TAX_REGIME_VERSION_APPLIED: 'Tax regime version applied',
+  TAX_LEVY_UPDATED: 'Tax levy updated',
+  TAX_SCHEDULE_EXPORTED: 'Statutory tax schedule exported',
+  PARTNER_WHT_UPDATED: 'Supplier withholding profile updated',
+  WHT_CERTIFICATE_ISSUED: 'Withholding certificate issued',
+  WHT_CERTIFICATE_CANCELLED: 'Withholding certificate cancelled',
+  WHT_CERTIFICATE_EXPORTED: 'Withholding certificate exported',
   PARTNER_TAX_UPDATED: 'Partner tax profile updated',
   ITEM_TAX_UPDATED: 'Item tax defaults updated',
   // Licensing (V36).

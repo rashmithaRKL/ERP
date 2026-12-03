@@ -711,3 +711,15 @@ migration and restore):
 
 Passwords are SCRAM-SHA-256 verifiers computed by the scripts; every connection, local or LAN, uses `scram-sha-256`
 (`pg_hba.conf` has no `trust` line).
+
+## Statutory tax and withholding (`V41__statutory_tax.sql`)
+
+- `tax_settings.regime_version` and append-only `tax_regime_applications` record reviewed versions.
+  Existing rates and posting snapshots retain their effective dates. Components can carry a levy code.
+- Tenant-scoped `partner_withholding` links suppliers to withholding codes and dated exemptions.
+  Allocations to invoices form the withholding base. Payment posting credits the withholding liability
+  and credits cash or bank for the net disbursement. Unallocated advances stay outside the base.
+- `wht_certificates` keeps the posted amount, supplier snapshot, rate and cancellation history.
+  Reversal writes offsetting `WITHHELD` tax lines and cancels the existing certificate. The original
+  certificate and payment references remain available.
+- `tax_schedule_exports` is an append-only record of the schedule or certificate CSV exports.

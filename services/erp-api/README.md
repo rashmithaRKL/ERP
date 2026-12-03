@@ -157,7 +157,7 @@ Each feature owns one Flyway version and one `/api/state` order range, so parall
 | `V38` | Phase 3 LAN resilience: durable browser write queue for brief server/LAN outages, replay with idempotency keys (renumbered from V21) | 3100–3199 |
 | `V39` | Phase 3 Windows installer: services, firewall, setup wizard, upgrade/rollback (unsigned; signing pluggable) (renumbered from V22) | 3200–3299 |
 | `V40` | Phase 3 integration (renumbered from V23) | 3300–3399 |
-| `V41` | Wider Phase 4 statutory tax: versioned regimes, supplier withholding and review schedules (reserved) | 5100–5199 |
+| `V41` | Wider Phase 4 statutory tax: versioned regimes, supplier withholding and review schedules | 5100–5199 |
 | `V42` | Wider Phase 4 workspace provisioning and subscription entitlements (reserved) | 5200–5299 |
 
 The unbuilt Phase 3 slots were renumbered from V18–V23 to V35–V40 on 2 December 2026, after Phase 4 (V24–V29) and Phase 5 (V30–V34) reached `main`: Flyway runs with `outOfOrder=false`, so a database that has already applied V24+ would refuse a lower version. Their `/api/state` ranges (2800–3399) are unchanged; their demo seeds use `DemoSeed.ORDER + 350` to `+ 400`.
@@ -507,6 +507,10 @@ class InventoryDemoSeed implements ApplicationRunner {
 Create demo records through the public service commands as `DemoPersonas` (so permissions, approvals, ledger, journal
 and audit are real), use fixed `Idempotency-Key`s (`demo-v<N>-…`), keep all data fictional, and never seed outside
 `app.demo=true`.
+
+`tax.StatutoryDemoSeed` (`ORDER + 410`) creates an idempotent fictional supplier, withholding profile,
+invoice and approved payment. It uses the prior month end when available and seeds within an open
+accounting period. The statutory version remains available for a manual review and apply in Taxes.
 
 ### 10. Tests
 

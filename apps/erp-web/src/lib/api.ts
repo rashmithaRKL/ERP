@@ -49,6 +49,18 @@ export type State = {
   receivables?: ReceivablesSummary;
   /** V27 payables attention counts (ADMIN and FINANCE only); the Payables page reads `GET /payables/**`. */
   payables?: PayablesSummary;
+  /** V41 statutory-tax reminders (ADMIN and FINANCE). */
+  tax_compliance?: {
+    regime: string | null;
+    applied_version: string | null;
+    pending_version: { id: string; title: string; effective_from: string } | null;
+    expiring_exemptions: Row[];
+    expiring_count: number;
+    schedule_period: { from: string; to: string };
+    unexported_schedules: { schedule: string; path: string; title: string }[];
+    unexported_count: number;
+    attention: number;
+  };
   /** V35 backup and restore-drill attention flags (ADMIN only); Administration → Backups reads `GET /admin/backups`. */
   backups?: BackupSummary;
   /** V36: the evaluated licence (header banner, read-only buttons, attention center); details: `GET /licence` (ADMIN). */

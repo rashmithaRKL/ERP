@@ -578,6 +578,29 @@ See the data model for legacy mapping corrections.
 
 No `/state` keys (range 3500–3599 unused). Nothing in V25 writes `tax_lines`; `tax.TaxService#record` is the writer for V26/V27.
 
+### Statutory tax and withholding (V41)
+
+ADMIN and FINANCE manage versions, supplier withholding profiles and exports, and preview withholding on an
+allocation. Payables readers (ADMIN, FINANCE, PLANNER and WAREHOUSE) can see what a payment
+withholds. The payment route includes the full certificate only for ADMIN and FINANCE. Apply and
+configuration commands use the normal CSRF and idempotency headers. The read-only preview POST uses
+CSRF.
+
+| Method | Path | Contract |
+| --- | --- | --- |
+| GET | `/tax/regimes` | Followed version, pending review, available versions, application history and review notes. |
+| GET | `/tax/regimes/{regime}/versions/{version}/preview` | Proposed codes and effective-dated rates, preserved customizations and conflicts. |
+| POST | `/tax/regimes/{regime}/versions/{version}/apply` | Apply the selected version after review. Tax lines and used rates retain their history. |
+| POST | `/tax/withholding/codes` | `{code,name,rate,effectiveFrom,base,accountCode?}`, with `NET` or `GROSS` as the base and `WHT_PAYABLE` as the default liability account. |
+| GET | `/tax/withholding/partners?q=&show=&limit=&after=` | Supplier profiles and withholding codes. Filter by `all`, `subject`, `exempt` or `expiring`. |
+| GET, POST | `/tax/withholding/partners/{id}` | Read or update `{subject,taxCodeId?,exemptionReference?,exemptionFrom?,exemptionTo?}`. |
+| GET | `/tax/withholding/certificates?from=&to=&supplier=&status=&q=&limit=&before=` | Paged certificate list with totals. |
+| GET | `/tax/withholding/certificates/{id}`, `/tax/withholding/certificates/{id}/export` | Certificate and its payment and allocation snapshot, or an audited CSV download. |
+| GET | `/tax/withholding/payments/{id}` | Estimate, certificate amounts or no withholding for the payment. |
+| POST | `/tax/withholding/preview` | `{supplierId,paymentDate,amount,allocations:[{invoiceId,amount}]}` returns the estimated amount withheld and net disbursement. |
+| POST | `/tax/components/{id}/levy` | `{levyCode}` classifies the component for the levy schedule. Use null to clear the code. |
+| GET | `/tax/schedules/{schedule}?from=&to=`, `/tax/schedules/{schedule}/export?from=&to=` | Date-bounded `vat-output`, `vat-input`, `wht` or `levies` rows and totals, or audited review CSV. Screen results are capped at 1,000 rows. |
+
 ### Receivables (`/receivables/*`, V26)
 
 Customer invoices from deliveries, credit notes, cash receipts with allocation, customer balances with ageing and

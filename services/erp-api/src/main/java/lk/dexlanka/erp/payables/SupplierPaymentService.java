@@ -17,6 +17,7 @@ import java.util.Map;
 import lk.dexlanka.erp.admin.ApprovalPolicyService;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.tax.WithholdingService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,6 +36,11 @@ import org.springframework.transaction.annotation.Transactional;
  * account, default BANK). An advance is applied to later invoices with Dr ACCOUNTS_PAYABLE / Cr SUPPLIER_ADVANCES. A
  * reversal posts Dr settlement account / Cr ACCOUNTS_PAYABLE (everything the payment settled) / Cr SUPPLIER_ADVANCES
  * (its advance still open) on the reversal day and reopens the invoices with negative allocations.
+ *
+ * <p>V41 withholding tax: when the supplier's WHT profile applies on the payment date, {@link WithholdingService}
+ * computes the WHT on the allocated invoice amounts and issues its certificate; the settlement account is credited only
+ * with the net paid and the WHT account (WHT_PAYABLE) with the tax. A reversal debits both back and cancels the
+ * certificate. Without WHT the entries are exactly as before.
  */
 @Service
 public class SupplierPaymentService {
@@ -45,18 +51,21 @@ public class SupplierPaymentService {
     private final PayablesPostings postings;
     private final PayableInvoiceService invoices;
     private final ApprovalPolicyService policies;
+    private final WithholdingService withholding;
 
     SupplierPaymentService(
             Store s,
             PayablesRules rules,
             PayablesPostings postings,
             PayableInvoiceService invoices,
-            ApprovalPolicyService policies) {
+            ApprovalPolicyService policies,
+            WithholdingService withholding) {
         this.s = s;
         this.rules = rules;
         this.postings = postings;
         this.invoices = invoices;
         this.policies = policies;
+        this.withholding = withholding;
     }
 
     @Transactional
@@ -240,8 +249,16 @@ public class SupplierPaymentService {
             BigDecimal settled =
                     allocations.stream().map(r -> dec(r.get("amount"))).reduce(BigDecimal.ZERO, BigDecimal::add);
             BigDecimal advance = amount.subtract(settled);
+            var withheld = withholding.reverse(a, id, today, c.reason().strip());
             var lines = new ArrayList<Store.JournalLine>();
-            lines.add(new Store.JournalLine(str(p, "settlement_account"), money(amount), BigDecimal.ZERO, null));
+            lines.add(new Store.JournalLine(
+                    str(p, "settlement_account"), money(amount.subtract(withheld.amount())), BigDecimal.ZERO, null));
+            if (withheld.amount().signum() > 0)
+                lines.add(new Store.JournalLine(
+                        withheld.account(),
+                        money(withheld.amount()),
+                        BigDecimal.ZERO,
+                        "WHT certificate " + withheld.certificateNumber() + " cancelled"));
             if (settled.signum() > 0)
                 lines.add(new Store.JournalLine("ACCOUNTS_PAYABLE", BigDecimal.ZERO, money(settled), null));
             if (advance.signum() > 0)
@@ -452,7 +469,15 @@ public class SupplierPaymentService {
             journal.add(new Store.JournalLine("ACCOUNTS_PAYABLE", money(applied), BigDecimal.ZERO, null));
         if (advance.signum() > 0)
             journal.add(new Store.JournalLine("SUPPLIER_ADVANCES", money(advance), BigDecimal.ZERO, null));
-        journal.add(new Store.JournalLine(str(p, "settlement_account"), BigDecimal.ZERO, money(amount), null));
+        var withheld = withholding.withhold(a, str(p, "id"));
+        journal.add(new Store.JournalLine(
+                str(p, "settlement_account"), BigDecimal.ZERO, money(amount.subtract(withheld.amount())), null));
+        if (withheld.amount().signum() > 0)
+            journal.add(new Store.JournalLine(
+                    withheld.account(),
+                    BigDecimal.ZERO,
+                    money(withheld.amount()),
+                    "WHT certificate " + withheld.certificateNumber()));
         String entry = s.journal(
                 a,
                 str(p, "number"),

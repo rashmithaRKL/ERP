@@ -13,6 +13,7 @@ export function TaxCodeDrawer({ code, onClose }: { code: TaxCode; onClose: () =>
   const { openForm } = useWorkspace();
   const invalidate = useInvalidateTax();
   const standard = code.kind === 'STANDARD';
+  const withholding = code.category === 'WHT';
 
   function edit() {
     openForm({
@@ -23,19 +24,25 @@ export function TaxCodeDrawer({ code, onClose }: { code: TaxCode; onClose: () =>
         {
           name: 'appliesTo',
           label: 'Applies to',
-          options: Object.entries(APPLIES_LABELS).map(([value, label]) => ({ value, label })),
+          options: Object.entries(APPLIES_LABELS)
+            .filter(([value]) => !withholding || value === 'PURCHASES')
+            .map(([value, label]) => ({ value, label })),
           defaultValue: text(code.applies_to),
         },
         {
           name: 'outputAccountCode',
-          label: 'Output tax account (sales)',
+          label: withholding ? 'Withholding liability account' : 'Output tax account (sales)',
           defaultValue: text(code.output_account_code),
         },
-        {
-          name: 'inputAccountCode',
-          label: 'Input tax account (purchases)',
-          defaultValue: text(code.input_account_code),
-        },
+        ...(!withholding
+          ? [
+              {
+                name: 'inputAccountCode',
+                label: 'Input tax account (purchases)',
+                defaultValue: text(code.input_account_code),
+              },
+            ]
+          : []),
         {
           name: 'active',
           label: 'Status',
@@ -54,7 +61,7 @@ export function TaxCodeDrawer({ code, onClose }: { code: TaxCode; onClose: () =>
             name: v.name.trim(),
             appliesTo: v.appliesTo,
             outputAccountCode: v.outputAccountCode.trim().toUpperCase(),
-            inputAccountCode: v.inputAccountCode.trim().toUpperCase(),
+            inputAccountCode: (withholding ? v.outputAccountCode : v.inputAccountCode).trim().toUpperCase(),
             active: v.active === 'true',
           },
           key,
@@ -118,7 +125,9 @@ export function TaxCodeDrawer({ code, onClose }: { code: TaxCode; onClose: () =>
           <div>
             <h2>{text(code.name)}</h2>
             <p>
-              {KIND_LABELS[text(code.kind)]} · {APPLIES_LABELS[text(code.applies_to)]}
+              {withholding
+                ? 'Withholding on supplier payments'
+                : `${KIND_LABELS[text(code.kind)]} · ${APPLIES_LABELS[text(code.applies_to)]}`}
               {standard ? ` · ${pct(code.current_rate)} today` : ''}
             </p>
           </div>
@@ -152,7 +161,7 @@ export function TaxCodeDrawer({ code, onClose }: { code: TaxCode; onClose: () =>
           <>
             <h3>
               <span>Components</span>
-              {code.components.length < 9 && (
+              {!withholding && code.components.length < 9 && (
                 <button className="button secondary small" onClick={addComponent}>
                   <Plus size={13} />
                   Add component
@@ -188,6 +197,26 @@ export function TaxCodeDrawer({ code, onClose }: { code: TaxCode; onClose: () =>
 function ComponentRates({ code, component }: { code: TaxCode; component: TaxComponent }) {
   const { openForm } = useWorkspace();
   const invalidate = useInvalidateTax();
+
+  function editLevy() {
+    openForm({
+      title: `Levy code · ${text(component.name)}`,
+      description: 'The levy code identifies this component in the statutory levy summary.',
+      fields: [
+        { name: 'levyCode', label: 'Levy code', optional: true, defaultValue: text(component.levy_code) },
+      ],
+      submit: 'Save levy code',
+      run: async (v, key) => {
+        const result = await request(
+          `/tax/components/${component.id}/levy`,
+          { levyCode: v.levyCode.trim().toUpperCase() || null },
+          key,
+        );
+        await invalidate();
+        return result;
+      },
+    });
+  }
 
   function addRate() {
     openForm({
@@ -269,6 +298,7 @@ function ComponentRates({ code, component }: { code: TaxCode; component: TaxComp
           <span>
             {component.compound ? 'compound: on base + earlier components' : 'on the taxable base'} · today{' '}
             {pct(component.current_rate)}
+            {component.levy_code && ` · Levy ${component.levy_code}`}
           </span>
         </div>
         <div className="adm-buttons">
@@ -282,6 +312,11 @@ function ComponentRates({ code, component }: { code: TaxCode; component: TaxComp
           </button>
         </div>
       </div>
+      {code.category !== 'WHT' && code.applies_to === 'SALES' && !component.used && (
+        <button type="button" className="text-button" onClick={editLevy}>
+          Edit levy code
+        </button>
+      )}
       <Table
         rows={component.rates}
         compact

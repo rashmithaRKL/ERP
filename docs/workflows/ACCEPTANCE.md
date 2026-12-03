@@ -405,6 +405,20 @@ The demo shows a clearly labelled sample status (nothing is backed up in the dem
 3. Check the section at desktop width and 390 px (cards stack, tables scroll or stack, commands wrap), in dark mode and with the keyboard (tabs, table paging).
 4. On a Windows server (or the drill environment): after the backup task has run, the cards show the real backup; stop the task for two days (or edit `status\backup-status.json` in a test installation) and the bell shows the red *No successful backup in the last 48 hours* item linking to Administration → Backups; a drill older than 90 days shows the amber *Restore drill older than 90 days* item.
 
+## Statutory tax browser acceptance (V41)
+
+1. Sign in as Finance and open **Accounting → Taxes → Regime versions**. Preview the pending Sri
+   Lanka version and inspect the effective dates and kept codes. Apply it in the demo, reload and
+   check the application history.
+2. In **Withholding**, find **Sahana Tooling Services (demo)** and review the code and certificate for
+   payment reference `STS-DEMO-PAY`. Check gross, withheld and net amounts in **Payables**. Download
+   the certificate as Finance and check the audit record. A planner sees the payment amounts.
+3. In **Statutory schedules**, choose the dates covering the demo payment, open the withholding
+   schedule, and compare totals and ledger movement with the payment. Download the CSV. Check VAT
+   input, VAT output and levy summaries for the same period.
+4. Reverse the demo payment in a fresh test database. The certificate changes to *Cancelled* and
+   the schedule shows the reversal on its posting date.
+
 ## Manual browser acceptance
 
 Check each module loads without runtime errors; create an order, switch demo role for independent approval, reserve/issue/start, record partial/final output, finalize QC and dispatch. Test empty searches, validation failures, date filters, CSV download, keyboard dialog dismissal/focus, narrow layouts and theme controls. See the verification record for actions actually executed.

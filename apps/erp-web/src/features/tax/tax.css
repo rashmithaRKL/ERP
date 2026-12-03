@@ -65,3 +65,10 @@
   .tax-empty { margin: 0 15px 15px; }
   .tax-estimate-table th, .tax-estimate-table td { padding: 7px 8px; }
 }
+
+
+.tax-version-code { padding: 10px 14px; overflow-wrap: anywhere; }
+.tax-version-code h4 { margin: 0 0 8px; color: var(--heading); }
+.tax-certificate-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 14px; }
+.tax-certificate-facts dt { color: var(--muted); font-size: 12px; }
+.tax-certificate-facts dd { margin: 3px 0 0; color: var(--heading); overflow-wrap: anywhere; }

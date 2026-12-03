@@ -655,6 +655,53 @@ export function buildAttention({
     more: ['delivery to invoice', 'deliveries to invoice'],
   });
 
+  const statutory = data.tax_compliance;
+  if (statutory && (user.role === 'ADMIN' || user.role === 'FINANCE')) {
+    const path = '/accounting?tab=taxes&taxSection=';
+    const pending = statutory.pending_version;
+    add({
+      key: 'statutory-tax',
+      tone: 'blue',
+      icon: FileText,
+      count: statutory.attention,
+      title: plural(
+        statutory.attention,
+        'statutory tax item needs review',
+        'statutory tax items need review',
+      ),
+      body: 'Review regime updates, expiring withholding exemptions and outstanding schedule exports.',
+      action: 'Open taxes',
+      path: path + 'regimes',
+      rows: [
+        ...(pending
+          ? [
+              {
+                key: 'statutory-tax:version',
+                title: `Regime version ${pending.id} is available`,
+                body: `${pending.title} · effective ${pending.effective_from}`,
+                path: path + 'regimes',
+              },
+            ]
+          : []),
+        ...statutory.expiring_exemptions.map((entry) => ({
+          key: `statutory-tax:exemption:${entry.id}`,
+          title: `${text(entry.name)} withholding exemption expires soon`,
+          body: `Valid to ${text(entry.exemption_to)}`,
+          path: path + 'withholding&whtShow=expiring',
+        })),
+        ...statutory.unexported_schedules.map((entry) => ({
+          key: `statutory-tax:schedule:${entry.schedule}`,
+          title: `${entry.title} is ready to export`,
+          body: `${statutory.schedule_period.from} to ${statutory.schedule_period.to}`,
+          path:
+            path +
+            `schedules&taxSchedule=${entry.path}&taxFrom=${statutory.schedule_period.from}&taxTo=${statutory.schedule_period.to}`,
+        })),
+      ],
+      more: ['tax item', 'tax items'],
+    });
+  }
+
   const total = groups.reduce((sum, g) => sum + g.count, 0);
   return { groups, total, caughtUp: total === 0 };
 }

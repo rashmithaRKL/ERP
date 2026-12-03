@@ -193,6 +193,9 @@ public class TaxService {
             String source = "NONE";
             if (line.taxCodeId() != null && !line.taxCodeId().isBlank()) {
                 var code = s.one("SELECT * FROM tax_codes WHERE tenant_id=? AND id=?", t, line.taxCodeId());
+                require(
+                        !"WHT".equals(code.get("category")),
+                        "Tax code " + code.get("code") + " is a withholding code; it applies to supplier payments");
                 require(Boolean.TRUE.equals(code.get("active")), "Tax code " + code.get("code") + " is inactive");
                 require(
                         applies(code, sales),
@@ -338,7 +341,7 @@ public class TaxService {
     /** {@code id} when it names an active code for the direction, else null (resolution falls through). */
     private String usable(String tenant, String id, boolean sales) {
         if (id == null) return null;
-        var rows = s.list("SELECT * FROM tax_codes WHERE tenant_id=? AND id=?", tenant, id);
+        var rows = s.list("SELECT * FROM tax_codes WHERE tenant_id=? AND id=? AND category='VAT'", tenant, id);
         return !rows.isEmpty() && Boolean.TRUE.equals(rows.getFirst().get("active")) && applies(rows.getFirst(), sales)
                 ? id
                 : null;
@@ -349,7 +352,7 @@ public class TaxService {
         String configured = (String) settings.get("exempt_code_id");
         if (usable(tenant, configured, sales) != null) return configured;
         var rows = s.list(
-                "SELECT id FROM tax_codes WHERE tenant_id=? AND kind='EXEMPT' AND active AND applies_to IN ('BOTH',?) ORDER BY code LIMIT 1",
+                "SELECT id FROM tax_codes WHERE tenant_id=? AND kind='EXEMPT' AND active AND category='VAT' AND applies_to IN ('BOTH',?) ORDER BY code LIMIT 1",
                 tenant,
                 sales ? "SALES" : "PURCHASES");
         return rows.isEmpty() ? null : (String) rows.getFirst().get("id");
