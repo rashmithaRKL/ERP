@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Order(DemoSeed.ORDER + 370)
 public class SiteAccessDemoSeed implements ApplicationRunner {
     private static final String TENANT = DemoPersonas.TENANT;
-    private static final String USER_ID = "demo-scoped";
+    public static final String USER_ID = "demo-scoped";
     public static final String USER_EMAIL = "demo.scoped@dexlanka.test";
 
     private final Store s;
