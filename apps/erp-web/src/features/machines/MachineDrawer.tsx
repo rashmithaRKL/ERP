@@ -27,6 +27,7 @@ import {
 } from '../maintenance/forms';
 import { ReasonChip, StatusChip, TypeChip } from '../maintenance/shared';
 import { MachineOee } from '../performance/Snippets';
+import { hasModule } from '../subscription/modules';
 import { MachineTelemetry } from '../telemetry/MachineTelemetry';
 
 const KIND_ICON = { DOWNTIME: Timer, WORK_ORDER: Wrench, STATUS: Gauge, METER: History } as const;
@@ -76,7 +77,10 @@ export function MachineDrawer({
   onOpenOrder: (id: string) => void;
 }) {
   const workspace = useWorkspace();
-  const { can } = workspace;
+  const { can, user } = workspace;
+  const maintenance = hasModule(user, 'MAINTENANCE');
+  const performance = hasModule(user, 'SCHEDULING_PERFORMANCE');
+  const telemetry = hasModule(user, 'TELEMETRY');
   const detail = useQuery({
     queryKey: [MAINTENANCE, 'machine', id],
     queryFn: () => request<MachineDetail>(`/maintenance/machines/${id}`),
@@ -89,7 +93,7 @@ export function MachineDrawer({
   return (
     <Overlay
       title={machine ? `${text(machine.code)} · ${text(machine.name)}` : 'Work center'}
-      subtitle="Status, downtime, maintenance and reliability"
+      subtitle={maintenance ? 'Status, downtime, maintenance and reliability' : 'Status and run hours'}
       onClose={onClose}
       drawer
       wide
@@ -108,7 +112,7 @@ export function MachineDrawer({
                 </div>
                 <StatusChip value={machine.status} />
               </div>
-              {down && (
+              {maintenance && down && (
                 <div className="mnt-down-banner" role="status">
                   <Siren size={18} />
                   <div>
@@ -136,88 +140,97 @@ export function MachineDrawer({
                   start only after a planner pauses it.
                 </p>
               )}
-              <div className="detail-stats">
-                <div>
-                  <span>MTBF · 30 days</span>
-                  <strong>{metrics.mtbfHours == null ? '—' : `${fmt(metrics.mtbfHours, 1)} h`}</strong>
+              {maintenance && (
+                <div className="detail-stats">
+                  <div>
+                    <span>MTBF · 30 days</span>
+                    <strong>{metrics.mtbfHours == null ? '—' : `${fmt(metrics.mtbfHours, 1)} h`}</strong>
+                  </div>
+                  <div>
+                    <span>MTTR · 30 days</span>
+                    <strong>{metrics.mttrMinutes == null ? '—' : duration(metrics.mttrMinutes)}</strong>
+                  </div>
+                  <div>
+                    <span>Failures</span>
+                    <strong>{fmt(metrics.failures)}</strong>
+                  </div>
+                  <div>
+                    <span>Downtime</span>
+                    <strong>{duration(metrics.downtimeMinutes)}</strong>
+                  </div>
                 </div>
-                <div>
-                  <span>MTTR · 30 days</span>
-                  <strong>{metrics.mttrMinutes == null ? '—' : duration(metrics.mttrMinutes)}</strong>
-                </div>
-                <div>
-                  <span>Failures</span>
-                  <strong>{fmt(metrics.failures)}</strong>
-                </div>
-                <div>
-                  <span>Downtime</span>
-                  <strong>{duration(metrics.downtimeMinutes)}</strong>
-                </div>
-              </div>
-
-              <h3 className="mnt-section">
-                <Gauge size={15} /> OEE · last 7 days
-              </h3>
-              <MachineOee machineId={id} />
-
-              <h3 className="mnt-section">
-                <Wrench size={15} /> Open and scheduled work
-              </h3>
-              {d.orders.length ? (
-                <Table
-                  compact
-                  label="Open maintenance work orders"
-                  pageSize={Math.max(d.orders.length, 1)}
-                  rows={d.orders}
-                  onRow={(r) => onOpenOrder(r.id)}
-                  columns={[
-                    {
-                      label: 'Work order',
-                      render: (r) => (
-                        <div className="cell-stack">
-                          <strong>{text(r.number)}</strong>
-                          <span>{text(r.title)}</span>
-                        </div>
-                      ),
-                    },
-                    { label: 'Type', render: (r) => <TypeChip type={r.type} /> },
-                    { label: 'Status', render: (r) => <StatusChip value={r.status} /> },
-                    {
-                      label: 'Window',
-                      render: (r) =>
-                        r.scheduled_start ? `${when(r.scheduled_start)} – ${when(r.scheduled_end)}` : '—',
-                    },
-                  ]}
-                />
-              ) : (
-                <p className="muted inv-small">No open maintenance work.</p>
               )}
 
-              <h3 className="mnt-section">
-                <ListChecks size={15} /> Preventive plans
-              </h3>
-              {d.plans.length ? (
-                <ul className="mnt-plan-list">
-                  {d.plans.map((p) => (
-                    <li key={text(p.id)}>
-                      <div>
-                        <strong>{text(p.title)}</strong>
-                        <span>
-                          {text(p.number)} · every {fmt(p.interval_days)} days
-                          {p.interval_hours ? ` or ${fmt(p.interval_hours, 2)} run h` : ''}
-                        </span>
-                      </div>
-                      <div className="mnt-plan-due">
-                        <StatusChip value={p.due_state} />
-                        <span>{date(p.next_due_date)}</span>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="muted inv-small">No preventive plan for this work center.</p>
+              {performance && (
+                <>
+                  <h3 className="mnt-section">
+                    <Gauge size={15} /> OEE · last 7 days
+                  </h3>
+                  <MachineOee machineId={id} />
+                </>
               )}
 
+              {maintenance && (
+                <>
+                  <h3 className="mnt-section">
+                    <Wrench size={15} /> Open and scheduled work
+                  </h3>
+                  {d.orders.length ? (
+                    <Table
+                      compact
+                      label="Open maintenance work orders"
+                      pageSize={Math.max(d.orders.length, 1)}
+                      rows={d.orders}
+                      onRow={(r) => onOpenOrder(r.id)}
+                      columns={[
+                        {
+                          label: 'Work order',
+                          render: (r) => (
+                            <div className="cell-stack">
+                              <strong>{text(r.number)}</strong>
+                              <span>{text(r.title)}</span>
+                            </div>
+                          ),
+                        },
+                        { label: 'Type', render: (r) => <TypeChip type={r.type} /> },
+                        { label: 'Status', render: (r) => <StatusChip value={r.status} /> },
+                        {
+                          label: 'Window',
+                          render: (r) =>
+                            r.scheduled_start ? `${when(r.scheduled_start)} – ${when(r.scheduled_end)}` : '—',
+                        },
+                      ]}
+                    />
+                  ) : (
+                    <p className="muted inv-small">No open maintenance work.</p>
+                  )}
+
+                  <h3 className="mnt-section">
+                    <ListChecks size={15} /> Preventive plans
+                  </h3>
+                  {d.plans.length ? (
+                    <ul className="mnt-plan-list">
+                      {d.plans.map((p) => (
+                        <li key={text(p.id)}>
+                          <div>
+                            <strong>{text(p.title)}</strong>
+                            <span>
+                              {text(p.number)} · every {fmt(p.interval_days)} days
+                              {p.interval_hours ? ` or ${fmt(p.interval_hours, 2)} run h` : ''}
+                            </span>
+                          </div>
+                          <div className="mnt-plan-due">
+                            <StatusChip value={p.due_state} />
+                            <span>{date(p.next_due_date)}</span>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="muted inv-small">No preventive plan for this work center.</p>
+                  )}
+                </>
+              )}
               <h3 className="mnt-section">
                 <History size={15} /> Recent history
               </h3>
@@ -247,7 +260,7 @@ export function MachineDrawer({
                 <p className="muted inv-small">No maintenance history yet.</p>
               )}
 
-              <MachineTelemetry machineId={id} />
+              {telemetry && <MachineTelemetry machineId={id} />}
             </div>
             <div className="dialog-footer detail-footer mnt-footer">
               {can(...PLANNERS) && !inProgress && (
@@ -264,7 +277,7 @@ export function MachineDrawer({
                 </button>
               )}
               <span className="grow" />
-              {can(...REPORTERS) && (
+              {maintenance && can(...REPORTERS) && (
                 <>
                   <button className="button secondary" onClick={() => reportDowntime(workspace, id)}>
                     Report downtime

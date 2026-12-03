@@ -18,6 +18,7 @@ import { useStateData, useWorkspace } from '../app/workspace';
 import { Badge, Panel, Stat, Table } from '../components';
 import { useAttention } from '../features/attention/useAttention';
 import { useOrderColumns } from '../features/manufacturing/orderColumns';
+import { hasModule } from '../features/subscription/modules';
 import { OverviewOee } from '../features/performance/Snippets';
 import type { State } from '../lib/api';
 import { fmt, num, text, today } from '../lib/format';
@@ -70,7 +71,7 @@ const plural = (count: number, one: string, many: string) => `${fmt(count)} ${co
 /** Route `/`: factory overview dashboard. */
 export default function OverviewPage() {
   const navigate = useNavigate();
-  const { days, setDays, openOrder, summary } = useWorkspace();
+  const { days, setDays, openOrder, summary, user } = useWorkspace();
   const { active, output, scrap, yieldPct } = summary;
   const data = useStateData();
   const points = trendPoints(data.trend);
@@ -346,7 +347,7 @@ export default function OverviewPage() {
             ))}
           </div>
           {/* V15: yesterday's measured plant OEE (null = not measured; never a fabricated figure). */}
-          <OverviewOee performance={data.performance} />
+          {hasModule(user, 'SCHEDULING_PERFORMANCE') && <OverviewOee performance={data.performance} />}
           <button className="floor-link" onClick={() => navigate('/shopfloor')}>
             Open shop floor
             <ArrowRight size={14} />

@@ -1,8 +1,10 @@
 import { useNavigate } from 'react-router-dom';
 import { Network } from 'lucide-react';
+import { useWorkspace } from '../../app/workspace';
 import { Overlay, Table } from '../../components';
 import { labelState, money, num, text } from '../../lib/format';
 import { ProductMark } from '../products/ProductMark';
+import { hasModule } from '../subscription/modules';
 import { LotQualitySection } from '../quality/LotQualitySection';
 import { useDetail } from './api';
 import type { LotDetail } from './api';
@@ -19,6 +21,8 @@ export function LotDrawer({
   onOpen: (id: string) => void;
 }) {
   const navigate = useNavigate();
+  const { user } = useWorkspace();
+  const quality = hasModule(user, 'QUALITY');
   const detail = useDetail<LotDetail>('lot', `/inventory/lots/${id}`);
   const lot = detail.data?.lot;
   return (
@@ -83,17 +87,19 @@ export function LotDrawer({
             {lot.source_type !== 'TRANSFER' && (
               <p className="inv-small muted">Source: {labelState(lot.source_type)}</p>
             )}
-            <p>
-              <button
-                className="button secondary small"
-                onClick={() => {
-                  navigate(`/traceability?lot=${encodeURIComponent(id)}`);
-                  onClose();
-                }}
-              >
-                <Network size={13} /> Trace genealogy
-              </button>
-            </p>
+            {quality && (
+              <p>
+                <button
+                  className="button secondary small"
+                  onClick={() => {
+                    navigate(`/traceability?lot=${encodeURIComponent(id)}`);
+                    onClose();
+                  }}
+                >
+                  <Network size={13} /> Trace genealogy
+                </button>
+              </p>
+            )}
             {lot.open_count && (
               <p className="inv-small muted">Included in open cycle count {text(lot.open_count)}.</p>
             )}
@@ -133,7 +139,7 @@ export function LotDrawer({
                 />
               </>
             )}
-            <LotQualitySection lotId={id} onOpenLot={onOpen} />
+            {quality && <LotQualitySection lotId={id} onOpenLot={onOpen} />}
             <h3>Movements</h3>
             <Table
               compact

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useStateData, useWorkspace } from '../app/workspace';
 import { Empty, Overlay, Panel, Stat, Table } from '../components';
+import { hasModule } from '../features/subscription/modules';
 import { canOpenForecasts, forecastItemLink } from '../features/forecasting/url';
 import { createPlannedOrder } from '../features/manufacturing/forms';
 import { useMrpPlan } from '../features/planning/api';
@@ -74,11 +75,13 @@ function When({
 }
 
 function PeggingDialog({ row, onClose }: { row: MrpRow; onClose: () => void }) {
-  const { can, openOrder } = useWorkspace();
+  const { can, openOrder, user } = useWorkspace();
   const data = useStateData();
   // Forecasts cover finished goods only; items beyond the state's first 250 simply get no link.
   const forecastable = new Set(
-    canOpenForecasts(can) ? data.items.filter((i) => i.type === 'FINISHED_GOOD').map((i) => text(i.id)) : [],
+    hasModule(user, 'ANALYTICS') && canOpenForecasts(can)
+      ? data.items.filter((i) => i.type === 'FINISHED_GOOD').map((i) => text(i.id))
+      : [],
   );
   return (
     <Overlay
@@ -173,7 +176,8 @@ function PeggingDialog({ row, onClose }: { row: MrpRow; onClose: () => void }) {
 /** Route `/planning`: multi-level material requirements planning (MRP, V7). */
 export default function PlanningPage() {
   const workspace = useWorkspace();
-  const { can } = workspace;
+  const { can, user } = workspace;
+  const canPurchase = hasModule(user, 'SALES_PROCUREMENT') && can('PLANNER', 'WAREHOUSE');
   const plan = useMrpPlan();
   const [view, setView] = useState<View>('materials');
   const [pegging, setPegging] = useState<MrpRow>();
@@ -205,7 +209,7 @@ export default function PlanningPage() {
         <span className="muted">Plan production</span>
       );
     if ((r.action === 'PURCHASE' || r.action === 'NO_BOM') && purchases.has(id))
-      return can('PLANNER', 'WAREHOUSE') ? (
+      return canPurchase ? (
         <div className="cell-stack">
           <button className="button secondary small" onClick={() => purchase(purchases.get(id)!)}>
             Create purchase
@@ -251,7 +255,7 @@ export default function PlanningPage() {
             production, whose materials join the next level&apos;s demand and are netted against stock and
             incoming purchases. Infinite capacity, lot-for-lot.
           </p>
-          {canOpenForecasts(can) && (
+          {hasModule(user, 'ANALYTICS') && canOpenForecasts(can) && (
             <Link className="text-button" to="/forecasts" style={{ marginTop: 6 }}>
               Review demand forecasts <ArrowRight size={13} aria-hidden="true" />
             </Link>
@@ -542,7 +546,7 @@ export default function PlanningPage() {
                         {
                           label: 'Action',
                           render: (r) =>
-                            can('PLANNER', 'WAREHOUSE') ? (
+                            canPurchase ? (
                               <button
                                 className="button secondary small"
                                 onClick={() => purchase(purchases.get(r.id)!)}

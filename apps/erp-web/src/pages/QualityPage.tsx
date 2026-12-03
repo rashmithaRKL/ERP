@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { useTabParam, useUrlParams } from '../app/urlState';
-import { useStateData } from '../app/workspace';
+import { useStateData, useWorkspace } from '../app/workspace';
 import { Panel } from '../components';
 import { useCursorPage } from '../features/lists/cursorPage';
 import { useQualityQuery, usePeople } from '../features/quality/api';
@@ -16,6 +16,8 @@ import { ReworkDrawer } from '../features/quality/ReworkDrawer';
 import { ReworkTab } from '../features/quality/ReworkTab';
 import { useDebounced } from '../features/quality/shared';
 import '../features/quality/quality.css';
+import { hasModule } from '../features/subscription/modules';
+import { NotIncluded } from '../features/subscription/SubscriptionNotices';
 import { fmt, money, num, text } from '../lib/format';
 import { Tabs } from '../motion/motion';
 
@@ -29,6 +31,8 @@ const VIEWS = ['inspections', 'ncrs', 'rework', 'capa', 'plans'];
  */
 export default function QualityPage() {
   const data = useStateData();
+  const { user } = useWorkspace();
+  const quality = hasModule(user, 'QUALITY');
   // Tab and open drawer live in the URL (`?tab=ncrs&ncr=…`), so links work while the page is open and can be shared.
   const [view, setView] = useTabParam(VIEWS, 'inspections');
   const [params, update] = useUrlParams();
@@ -46,11 +50,19 @@ export default function QualityPage() {
     { status: tab, type, q },
     PAGE,
   );
-  const summary = useQualityQuery<QualitySummary>('summary', '/quality/summary');
-  const people = usePeople().data?.items ?? [];
+  const summary = useQualityQuery<QualitySummary>('summary', quality ? '/quality/summary' : undefined);
+  const people = usePeople(quality).data?.items ?? [];
   const alerts = data.qualityAlerts as QualityAlerts | undefined;
   const counts = inspections.query.data?.counts || {};
   const s = summary.data;
+  const views = [
+    { value: 'inspections', label: 'Inspections', count: num(counts.PENDING) || undefined },
+    { value: 'ncrs', label: 'Nonconformances', count: num(alerts?.open_ncrs) || undefined },
+    { value: 'rework', label: 'Rework', count: num(alerts?.open_rework) || undefined },
+    { value: 'capa', label: 'CAPA', count: num(alerts?.overdue_capa_actions) || undefined },
+    { value: 'plans', label: 'Inspection plans' },
+  ];
+  const blocked = !quality && (view !== 'inspections' || !!(ncr || rework || capa));
   const open = (kind: 'ncr' | 'rework' | 'capa', id: string) =>
     update({
       ncr: kind === 'ncr' ? id : null,
@@ -64,42 +76,44 @@ export default function QualityPage() {
           <span>Awaiting inspection</span>
           <strong>{inspections.query.data ? fmt(counts.PENDING) : '—'}</strong>
         </div>
-        <div>
-          <span>Open nonconformances</span>
-          <strong className={num(alerts?.open_critical_ncrs) ? 'negative' : undefined}>
-            {alerts ? fmt(alerts.open_ncrs) : '—'}
-            {num(alerts?.open_critical_ncrs) > 0 && (
-              <small> · {fmt(alerts?.open_critical_ncrs)} critical</small>
-            )}
-          </strong>
-        </div>
-        <div>
-          <span>Quality cost, 30 days</span>
-          <strong title={s ? `Scrap ${money(s.scrapValue)} · rework ${money(s.reworkCost)}` : undefined}>
-            {s ? money(num(s.scrapValue) + num(s.reworkCost)) : '—'}
-          </strong>
-        </div>
-        <div>
-          <span>Overdue CAPA actions</span>
-          <strong className={num(alerts?.overdue_capa_actions) ? 'inv-attention' : undefined}>
-            {alerts ? fmt(alerts.overdue_capa_actions) : '—'}
-          </strong>
-        </div>
+        {quality && (
+          <>
+            <div>
+              <span>Open nonconformances</span>
+              <strong className={num(alerts?.open_critical_ncrs) ? 'negative' : undefined}>
+                {alerts ? fmt(alerts.open_ncrs) : '—'}
+                {num(alerts?.open_critical_ncrs) > 0 && (
+                  <small> · {fmt(alerts?.open_critical_ncrs)} critical</small>
+                )}
+              </strong>
+            </div>
+            <div>
+              <span>Quality cost, 30 days</span>
+              <strong title={s ? `Scrap ${money(s.scrapValue)} · rework ${money(s.reworkCost)}` : undefined}>
+                {s ? money(num(s.scrapValue) + num(s.reworkCost)) : '—'}
+              </strong>
+            </div>
+            <div>
+              <span>Overdue CAPA actions</span>
+              <strong className={num(alerts?.overdue_capa_actions) ? 'inv-attention' : undefined}>
+                {alerts ? fmt(alerts.overdue_capa_actions) : '—'}
+              </strong>
+            </div>
+          </>
+        )}
       </div>
       <Panel className="server-table quality-panel">
         <Tabs
           label="Quality views"
-          items={[
-            { value: 'inspections', label: 'Inspections', count: num(counts.PENDING) || undefined },
-            { value: 'ncrs', label: 'Nonconformances', count: num(alerts?.open_ncrs) || undefined },
-            { value: 'rework', label: 'Rework', count: num(alerts?.open_rework) || undefined },
-            { value: 'capa', label: 'CAPA', count: num(alerts?.overdue_capa_actions) || undefined },
-            { value: 'plans', label: 'Inspection plans' },
-          ]}
+          items={quality ? views : views.slice(0, 1)}
           value={view}
-          onChange={setView}
+          onChange={(next) => {
+            if (quality) setView(next);
+            else update({ tab: null, ncr: null, rework: null, capa: null });
+          }}
         />
-        {view === 'inspections' && (
+        {blocked && <NotIncluded module="QUALITY" />}
+        {!blocked && view === 'inspections' && (
           <InspectionsTab
             paged={inspections}
             tab={tab}
@@ -108,10 +122,10 @@ export default function QualityPage() {
             setType={setType}
             input={input}
             setInput={setInput}
-            onOpenNcr={(id) => open('ncr', id)}
+            onOpenNcr={quality ? (id) => open('ncr', id) : undefined}
           />
         )}
-        {view === 'ncrs' && (
+        {quality && view === 'ncrs' && (
           <>
             {s && s.topDefects.length > 0 && (
               <div className="qa-defect-strip" aria-label="Top defect codes, last 30 days">
@@ -132,12 +146,12 @@ export default function QualityPage() {
             <NcrTab onOpen={(id) => open('ncr', id)} />
           </>
         )}
-        {view === 'rework' && <ReworkTab onOpen={(id) => open('rework', id)} />}
-        {view === 'capa' && <CapaTab people={people} onOpen={(id) => open('capa', id)} />}
-        {view === 'plans' && <PlansTab />}
+        {quality && view === 'rework' && <ReworkTab onOpen={(id) => open('rework', id)} />}
+        {quality && view === 'capa' && <CapaTab people={people} onOpen={(id) => open('capa', id)} />}
+        {quality && view === 'plans' && <PlansTab />}
       </Panel>
       <AnimatePresence>
-        {ncr && (
+        {quality && ncr && (
           <NcrDrawer
             key={`ncr-${ncr}`}
             id={ncr}
@@ -147,7 +161,7 @@ export default function QualityPage() {
             onOpenCapa={(id) => open('capa', id)}
           />
         )}
-        {rework && (
+        {quality && rework && (
           <ReworkDrawer
             key={`rework-${rework}`}
             id={rework}
@@ -155,7 +169,7 @@ export default function QualityPage() {
             onOpenNcr={(id) => open('ncr', id)}
           />
         )}
-        {capa && (
+        {quality && capa && (
           <CapaDrawer
             key={`capa-${capa}`}
             id={capa}

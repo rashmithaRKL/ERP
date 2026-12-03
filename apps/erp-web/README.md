@@ -25,7 +25,7 @@ src/
 
 ## How to add a feature page
 
-1. **Create the page** in `src/pages/MyPage.tsx` with a default-exported component. Keep the file to the component (put exported helpers in `features/<domain>/`) so Fast Refresh keeps working.
+1. **Create the tenant page** in `src/pages/MyPage.tsx` with a default-exported component. Keep the file to the component (put exported helpers in `features/<domain>/`) so Fast Refresh keeps working.
 
    ```tsx
    import { useQuery } from '@tanstack/react-query';
@@ -55,7 +55,7 @@ src/
      path: '/maintenance',
      label: 'Maintenance',            // nav, breadcrumb, title and CSV file name
      icon: Wrench,                    // lucide-react icon
-     roles: ['ADMIN', 'PLANNER'],     // who sees it in navigation (omit for everyone); it is not a route guard
+     roles: ['ADMIN', 'PLANNER'],     // who sees it in navigation (omit for everyone)
      group: 'MANUFACTURING',          // sidebar section from navGroups, or null to keep it out of the main nav
      page: MaintenancePage,
      description: 'Keep every machine ready for the next run.',
@@ -65,9 +65,21 @@ src/
    },
    ```
 
+   The tenant route's module comes from the shared catalog at
+   `services/erp-api/src/main/resources/entitlements/modules.json`. Navigation checks both role and module.
+   A URL for an excluded module shows **Not included in your plan** without mounting the page.
+
    The shell renders the page heading, demo ribbon and context bar (period selector) above your component, and only renders your component once `/api/state` has loaded. Your page starts with the content below the context bar.
 
    **Lazy loading.** Each page is its own chunk. The current page's chunk downloads while the session and `/api/state` load; afterwards the shell preloads the pages the role can open, one at a time while the browser is idle (skipped with Save-Data). Hovering or focusing a sidebar/favorite link, or a page in the command palette, preloads that page immediately (`preloadRoute(path)`). A page whose chunk has loaded renders synchronously; otherwise the routed area shows `PageSkeleton` (it fades in after 140 ms, so fast loads never flash it). If a chunk cannot be downloaded (offline, a new release replaced the hashed files) or the page throws while rendering, `PageErrorBoundary` shows a "Try again / Reload" panel inside the shell instead of a blank screen; it resets on navigation. Feature CSS is imported once in `main.tsx` (before `styles.css`), so the stylesheet cascade does not depend on which page loaded first; import a new feature stylesheet there too.
+
+## Session boundaries
+
+`App` completes account gates from `/api/auth/me` before mounting either surface. Tenant sessions get the
+workspace shell and its `/api/state` query. Platform operator sessions open `/operator`, where the console reads
+`/api/operator` endpoints. Switching principals clears cached queries from the previous session. Tenant admin
+subscription details are under **Administration → Subscription**. A trial expiry can make the workspace
+read-only independently of the signed licence.
 
 ## `useWorkspace()`
 

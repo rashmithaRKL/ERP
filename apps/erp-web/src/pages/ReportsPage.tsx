@@ -14,6 +14,7 @@ import { useStateData, useWorkspace } from '../app/workspace';
 import { Empty, Panel, Stat, Table } from '../components';
 import { PageFooter, PageState, useCursorPage } from '../features/lists/cursorPage';
 import type { CursorPage } from '../features/lists/cursorPage';
+import { hasModule } from '../features/subscription/modules';
 import { request } from '../lib/api';
 import type { Row } from '../lib/api';
 import { codeLabel, csv, date, fmt, money, num, text } from '../lib/format';
@@ -39,13 +40,14 @@ function useDebounced(value: string, delay = 300) {
  * use the server's tenant-wide cost totals.
  */
 export default function ReportsPage() {
-  const { days, summary, notify } = useWorkspace();
+  const { user, allowed, days, summary, notify } = useWorkspace();
   const { output, scrap } = summary;
   const data = useStateData();
-  const finance = !!data.financial;
+  const canReadCosts = allowed(['ADMIN', 'PLANNER', 'FINANCE']);
+  const canReadJournal = canReadCosts && hasModule(user, 'FINANCE');
   const [costSearch, setCostSearch] = useState('');
   const costQ = useDebounced(costSearch);
-  const costs = useCursorPage(['reports', 'costs'], '/reports/costs', { q: costQ }, PAGE, finance);
+  const costs = useCursorPage(['reports', 'costs'], '/reports/costs', { q: costQ }, PAGE, canReadCosts);
   const [journalSearch, setJournalSearch] = useState('');
   const journalQ = useDebounced(journalSearch);
   const [account, setAccount] = useState('');
@@ -56,7 +58,7 @@ export default function ReportsPage() {
     '/reports/journal',
     { account, q: journalQ, postedFrom, postedTo },
     50,
-    finance,
+    canReadJournal,
   );
   const [accounts, setAccounts] = useState<string[]>([]);
   const listed = journal.query.data?.accounts;
@@ -93,7 +95,7 @@ export default function ReportsPage() {
     }
   }
 
-  if (!finance)
+  if (!canReadCosts)
     return (
       <Empty
         title="Financial reports require an authorized role"
@@ -107,13 +109,13 @@ export default function ReportsPage() {
       <motion.div className="stats-grid" variants={stagger} initial="hidden" animate="visible">
         <Stat
           label="Posted manufacturing cost"
-          value={money(data.financial!.actual_cost)}
+          value={money(data.financial?.actual_cost ?? materials + conversion)}
           icon={CircleDollarSign}
           note="Materials + conversion"
         />
         <Stat
           label="Unfinished WIP value"
-          value={money(data.financial!.wip)}
+          value={money(data.financial?.wip ?? totals.wip_cost)}
           icon={Layers}
           note="Remains in production"
         />
@@ -217,71 +219,73 @@ export default function ReportsPage() {
         </PageState>
         <PageFooter paged={costs} label="orders" />
       </Panel>
-      <Panel
-        title="Posted journal"
-        subtitle="Balanced journal entries by posting date"
-        className="spaced-panel server-table"
-      >
-        <div className="server-toolbar">
-          <div className="search-input">
-            <Search size={16} />
+      {canReadJournal && (
+        <Panel
+          title="Posted journal"
+          subtitle="Balanced journal entries by posting date"
+          className="spaced-panel server-table"
+        >
+          <div className="server-toolbar">
+            <div className="search-input">
+              <Search size={16} />
+              <input
+                aria-label="Search the journal"
+                placeholder="Search reference or description…"
+                value={journalSearch}
+                onChange={(e) => setJournalSearch(e.target.value)}
+              />
+            </div>
+            <select aria-label="Account" value={account} onChange={(e) => setAccount(e.target.value)}>
+              <option value="">All accounts</option>
+              {accounts.map((a) => (
+                <option key={a} value={a}>
+                  {codeLabel(a)}
+                </option>
+              ))}
+            </select>
             <input
-              aria-label="Search the journal"
-              placeholder="Search reference or description…"
-              value={journalSearch}
-              onChange={(e) => setJournalSearch(e.target.value)}
+              type="date"
+              aria-label="Posted from"
+              value={postedFrom}
+              max={postedTo || undefined}
+              onChange={(e) => setPostedFrom(e.target.value)}
             />
+            <input
+              type="date"
+              aria-label="Posted to"
+              value={postedTo}
+              min={postedFrom || undefined}
+              onChange={(e) => setPostedTo(e.target.value)}
+            />
+            <span className="muted">
+              Debits {money(totalsTo.debit)} · credits {money(totalsTo.credit)}
+            </span>
           </div>
-          <select aria-label="Account" value={account} onChange={(e) => setAccount(e.target.value)}>
-            <option value="">All accounts</option>
-            {accounts.map((a) => (
-              <option key={a} value={a}>
-                {codeLabel(a)}
-              </option>
-            ))}
-          </select>
-          <input
-            type="date"
-            aria-label="Posted from"
-            value={postedFrom}
-            max={postedTo || undefined}
-            onChange={(e) => setPostedFrom(e.target.value)}
-          />
-          <input
-            type="date"
-            aria-label="Posted to"
-            value={postedTo}
-            min={postedFrom || undefined}
-            onChange={(e) => setPostedTo(e.target.value)}
-          />
-          <span className="muted">
-            Debits {money(totalsTo.debit)} · credits {money(totalsTo.credit)}
-          </span>
-        </div>
-        <PageState paged={journal}>
-          <Table
-            rows={journal.rows}
-            compact
-            pageSize={50}
-            columns={[
-              {
-                label: 'Reference',
-                render: (r) => (
-                  <div className="cell-stack">
-                    <strong>{text(r.reference)}</strong>
-                    <span>{date(r.posting_date)}</span>
-                  </div>
-                ),
-              },
-              { label: 'Description', key: 'description' },
-              { label: 'Account', render: (r) => codeLabel(r.account) },
-              { label: 'Debit', render: (r) => (num(r.debit) ? money(r.debit) : '—') },
-              { label: 'Credit', render: (r) => (num(r.credit) ? money(r.credit) : '—') },
-            ]}
-          />
-        </PageState>
-        <PageFooter paged={journal} label="journal lines" />
-      </Panel>
+          <PageState paged={journal}>
+            <Table
+              rows={journal.rows}
+              compact
+              pageSize={50}
+              columns={[
+                {
+                  label: 'Reference',
+                  render: (r) => (
+                    <div className="cell-stack">
+                      <strong>{text(r.reference)}</strong>
+                      <span>{date(r.posting_date)}</span>
+                    </div>
+                  ),
+                },
+                { label: 'Description', key: 'description' },
+                { label: 'Account', render: (r) => codeLabel(r.account) },
+                { label: 'Debit', render: (r) => (num(r.debit) ? money(r.debit) : '—') },
+                { label: 'Credit', render: (r) => (num(r.credit) ? money(r.credit) : '—') },
+              ]}
+            />
+          </PageState>
+          <PageFooter paged={journal} label="journal lines" />
+        </Panel>
+      )}
     </>
   );
 }

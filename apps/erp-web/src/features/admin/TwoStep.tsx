@@ -5,7 +5,7 @@ import { ArrowRight, Check, Copy, LoaderCircle, LogOut, ShieldAlert, ShieldCheck
 import { useWorkspace } from '../../app/workspace';
 import { Overlay } from '../../components';
 import { request, token } from '../../lib/api';
-import type { User } from '../../lib/api';
+import type { Session } from '../../lib/api';
 import { dateTime, PASSWORD_MAX } from './api';
 import './admin.css';
 
@@ -192,7 +192,7 @@ export function SetupForm({ onDone, onCancel }: { onDone: () => void; onCancel?:
   );
 }
 
-function SignOutButton({ user }: { user: User }) {
+function SignOutButton({ user }: { user: Session }) {
   const qc = useQueryClient();
   return (
     <button
@@ -241,7 +241,7 @@ function FullPage({
 }
 
 /** Shown while `user.mfaPending`: the password was right, the code is still due. */
-export function MfaChallenge({ user, onDone }: { user: User; onDone: () => void }) {
+export function MfaChallenge({ user, onDone }: { user: Session; onDone: () => void }) {
   const [recovery, setRecovery] = useState(false);
   const { pending, error, submit } = useCommand('/auth/mfa/verify', onDone);
   return (
@@ -280,7 +280,7 @@ export function MfaChallenge({ user, onDone }: { user: User; onDone: () => void 
 }
 
 /** Shown while `user.mfaSetupRequired`: administrators must turn on two-step sign-in before working. */
-export function MfaSetupRequired({ user, onDone }: { user: User; onDone: () => void }) {
+export function MfaSetupRequired({ user, onDone }: { user: Session; onDone: () => void }) {
   return (
     <FullPage
       eyebrow="PROTECT YOUR ACCOUNT"
@@ -291,7 +291,11 @@ export function MfaSetupRequired({ user, onDone }: { user: User; onDone: () => v
           sign-in.
         </>
       }
-      lead={`Administrators of ${String(user.tenant.name ?? 'this workspace')} sign in with a password and a code from their phone.`}
+      lead={
+        user.kind === 'OPERATOR'
+          ? 'Platform operators sign in with a password and a code from their phone.'
+          : `Administrators of ${String(user.tenant.name ?? 'this workspace')} sign in with a password and a code from their phone.`
+      }
     >
       <ShieldCheck size={30} />
       <h2>Two-step sign-in</h2>

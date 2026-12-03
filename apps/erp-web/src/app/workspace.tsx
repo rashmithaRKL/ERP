@@ -7,6 +7,7 @@ import { request } from '../lib/api';
 import type { Row, State, User } from '../lib/api';
 import { num } from '../lib/format';
 import { isActive } from '../lib/rows';
+import { TRIAL_READ_ONLY_HINT } from '../features/subscription/subscription';
 import type { Field, FormSpec } from '../components';
 
 /** Cross-page figures derived from the `/api/state` payload (shell badges, overview, planning, quality…). */
@@ -42,7 +43,7 @@ export type Workspace = {
   data: State | undefined;
   stateQuery: UseQueryResult<State, Error>;
   summary: WorkspaceSummary;
-  /** Reporting period in days (header period selector). Part of the `['state', days, userId]` query key. */
+  /** Reporting period in days (header period selector). Part of the tenant-scoped `['state', …]` query key. */
   days: number;
   setDays: (days: number) => void;
   /** True when the user's role is in `roles` (no implicit ADMIN). Used for navigation visibility. */
@@ -89,10 +90,9 @@ export type Workspace = {
 };
 
 /**
- * Owns the workspace state for the shell. Called once by `App` (before the login gate, so the state
- * survives session refetches); everything else reads it through `useWorkspace()`.
+ * Owns state for an authenticated tenant workspace. Pages read it through `useWorkspace()`.
  */
-export function useWorkspaceState(user: User | null | undefined): Omit<Workspace, 'user'> {
+export function useWorkspaceState(user: User): Omit<Workspace, 'user'> {
   const qc = useQueryClient();
   const path = useLocation().pathname;
   const [actionError, setActionError] = useState('');
@@ -107,9 +107,15 @@ export function useWorkspaceState(user: User | null | undefined): Omit<Workspace
     JSON.parse(localStorage.getItem('dex-favorites') || '[]'),
   );
   const stateQuery = useQuery({
-    queryKey: ['state', days, user?.id],
+    queryKey: [
+      'state',
+      days,
+      user.tenant.id,
+      user.id,
+      user.entitlements?.modules,
+      user.entitlements?.readOnly,
+    ],
     queryFn: () => request<State>(`/state?days=${days}`),
-    enabled: !!user,
   });
   const data = stateQuery.data;
   useEffect(() => {
@@ -123,7 +129,7 @@ export function useWorkspaceState(user: User | null | undefined): Omit<Workspace
     const timeout = setTimeout(() => setToast(''), 6500);
     return () => clearTimeout(timeout);
   }, [toast]);
-  const allowed = (roles: string[]) => !!user && roles.includes(user.role);
+  const allowed = (roles: string[]) => roles.includes(user.role);
   const can = (...roles: string[]) => allowed(['ADMIN', ...roles]);
   const notify = (message: string) => setToast(message);
   async function refresh() {
@@ -141,6 +147,7 @@ export function useWorkspaceState(user: User | null | undefined): Omit<Workspace
     setBusy(true);
     setActionError('');
     try {
+      if (user.entitlements?.readOnly) throw new Error(TRIAL_READ_ONLY_HINT);
       await request(url, body);
       await refresh();
       notify('Transaction posted successfully.');

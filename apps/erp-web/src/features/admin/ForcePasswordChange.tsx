@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, KeyRound, LoaderCircle, LogOut } from 'lucide-react';
 import { request, token } from '../../lib/api';
-import type { User } from '../../lib/api';
+import type { Session } from '../../lib/api';
 import { PASSWORD_MIN } from './api';
 import { PasswordFields, usePasswordChange } from './PasswordFields';
 import './admin.css';
@@ -10,7 +10,7 @@ import './admin.css';
  * Shown instead of the workspace while `user.mustChangePassword` is set (after an administrator reset or for a new
  * account): the API refuses everything else until the temporary password is replaced.
  */
-export function ForcePasswordChange({ user, onDone }: { user: User; onDone: () => void }) {
+export function ForcePasswordChange({ user, onDone }: { user: Session; onDone: () => void }) {
   const qc = useQueryClient();
   const { pending, error, submit } = usePasswordChange(user.email, onDone);
   return (

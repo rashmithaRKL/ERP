@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { ArrowUpRight, Factory, Package, Search } from 'lucide-react';
 import { Badge, Overlay } from '../components';
+import { canNavigate } from '../features/subscription/modules';
 import { text } from '../lib/format';
 import { navItems, preloadRoute } from './routes';
 import { useWorkspace } from './workspace';
@@ -16,7 +17,7 @@ export function CommandPalette({
   onClose: () => void;
 }) {
   const navigate = useNavigate();
-  const { allowed, data, openOrder } = useWorkspace();
+  const { user, data, openOrder } = useWorkspace();
   return (
     <Overlay title="Search your workspace" onClose={onClose}>
       <div className="command-input">
@@ -33,9 +34,7 @@ export function CommandPalette({
       <div className="command-results">
         <h3>Pages</h3>
         {navItems
-          .filter(
-            (n) => (!n.roles || allowed(n.roles)) && n.label.toLowerCase().includes(search.toLowerCase()),
-          )
+          .filter((n) => canNavigate(user, n) && n.label.toLowerCase().includes(search.toLowerCase()))
           .map((n) => (
             <button
               key={n.path}

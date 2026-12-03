@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useState } from 'react';
 import type { SyntheticEvent } from 'react';
-import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -27,17 +27,20 @@ import {
   TriangleAlert,
   X,
 } from 'lucide-react';
-import { FormDialog } from '../components';
+import { Empty, FormDialog } from '../components';
 import { ChangePasswordDialog } from '../features/admin/ChangePasswordDialog';
 import { ForcePasswordChange } from '../features/admin/ForcePasswordChange';
 import { MfaChallenge, MfaSetupRequired, TwoStepDialog } from '../features/admin/TwoStep';
 import BomDialog from '../features/boms/BomDialog';
 import { LicenceBanner } from '../features/licensing/LicenceBanner';
-import { READ_ONLY_HINT } from '../features/licensing/licence';
 import { useLocale } from '../features/i18n/LocaleProvider';
 import { formatLocaleNumber } from '../features/i18n/locale';
 import { OrderDrawer } from '../features/manufacturing/OrderDrawer';
+import { canNavigate, hasModule } from '../features/subscription/modules';
+import { NotIncluded, TrialBanner } from '../features/subscription/SubscriptionNotices';
+import { writeBlock } from '../features/subscription/subscription';
 import { LICENCE_CHANGED, request, session, SESSION_CHANGED, token } from '../lib/api';
+import type { Session, User } from '../lib/api';
 import { csv, text } from '../lib/format';
 import { PageTransition, spring, useMotionPreferences } from '../motion/motion';
 import NotFoundPage from '../pages/NotFoundPage';
@@ -48,8 +51,9 @@ import { preloadWhenIdle } from './lazyPage';
 import { Login } from './Login';
 import { PageErrorBoundary, PageSkeleton } from './PageLoader';
 import { ProfileDialog } from './ProfileDialog';
-import { findRoute, navGroups, navItems, preloadRoute, routes } from './routes';
+import { findRoute, navGroups, navItems, OperatorPage, OPERATOR_PATH, preloadRoute, routes } from './routes';
 import type { PageRoute } from './routes';
+import { sessionScope, sessionSurface } from './session';
 import { useWorkspaceState, WorkspaceProvider } from './workspace';
 
 /** Delegated hover/focus handler: starts loading the page behind a navigation link before it is clicked. */
@@ -58,12 +62,150 @@ const preloadLink = (event: SyntheticEvent) => {
   if (link instanceof HTMLAnchorElement) preloadRoute(link.pathname);
 };
 
-/**
- * App shell: session gate, sidebar, header, page heading/context bar, routed page, toast and the shared
- * dialogs (forms, BOM editor, order drawer, command palette, attention center, profile, help).
- * Page content lives in `pages/` and is registered in `./routes.tsx`.
- */
+/** Account gates are shared by both principals. Only a ready tenant session mounts WorkspaceShell. */
 export default function App() {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const [dark, setDark] = useState(() => localStorage.getItem('dex-theme') === 'dark');
+  const [switching, setSwitching] = useState(false);
+  const userQuery = useQuery({
+    queryKey: ['user'],
+    queryFn: async () => {
+      const next = await session();
+      if (sessionScope(qc.getQueryData<Session | null>(['user'])) !== sessionScope(next)) {
+        qc.removeQueries({ predicate: (query) => query.queryKey[0] !== 'user' });
+      }
+      return next;
+    },
+    retry: false,
+    refetchOnWindowFocus: true,
+  });
+  const user = userQuery.data;
+  const recheck = () => qc.invalidateQueries({ queryKey: ['user'] });
+
+  useEffect(() => {
+    preloadRoute(window.location.pathname);
+  }, []);
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    localStorage.setItem('dex-theme', dark ? 'dark' : 'light');
+  }, [dark]);
+  useEffect(() => {
+    function refreshSession() {
+      void qc.invalidateQueries({ queryKey: ['user'] });
+      void qc.invalidateQueries({ queryKey: ['state'], refetchType: 'none' });
+    }
+    window.addEventListener(SESSION_CHANGED, refreshSession);
+    return () => window.removeEventListener(SESSION_CHANGED, refreshSession);
+  }, [qc]);
+
+  async function switchDemoPersona(role: string) {
+    await request(`/auth/demo?role=${encodeURIComponent(role)}`, {});
+    setSwitching(true);
+    try {
+      navigate(role === 'platform' ? OPERATOR_PATH : '/', { replace: true });
+      await token();
+    } finally {
+      await recheck();
+      setSwitching(false);
+    }
+  }
+  if (userQuery.isPending || switching)
+    return (
+      <div className="boot">
+        <div className="brand">
+          <span>Dex</span>Lanka
+        </div>
+        <LoaderCircle className="spin" />
+        <p>Opening your session…</p>
+      </div>
+    );
+  if (userQuery.isError)
+    return (
+      <div className="boot">
+        <TriangleAlert size={32} />
+        <h2>The workspace could not connect</h2>
+        <p>{userQuery.error.message}</p>
+        <p>
+          Start the backend with <code>npm run api</code>, then retry.
+        </p>
+        <button className="button primary" onClick={() => userQuery.refetch()}>
+          Try again
+        </button>
+      </div>
+    );
+  if (!user) return <Login onSuccess={recheck} />;
+  const surface = sessionSurface(user);
+  if (surface === 'challenge') return <MfaChallenge key={sessionScope(user)} user={user} onDone={recheck} />;
+  if (surface === 'password')
+    return <ForcePasswordChange key={sessionScope(user)} user={user} onDone={recheck} />;
+  if (surface === 'setup') return <MfaSetupRequired key={sessionScope(user)} user={user} onDone={recheck} />;
+
+  const toggleTheme = () => setDark((current) => !current);
+  if (user.kind === 'OPERATOR')
+    return (
+      <PageErrorBoundary key={sessionScope(user)}>
+        <Suspense fallback={<PageSkeleton />}>
+          <Routes>
+            <Route
+              path={OPERATOR_PATH}
+              element={
+                <OperatorPage
+                  user={user}
+                  dark={dark}
+                  toggleTheme={toggleTheme}
+                  switchDemoPersona={switchDemoPersona}
+                />
+              }
+            />
+            <Route path="*" element={<Navigate to={OPERATOR_PATH} replace />} />
+          </Routes>
+        </Suspense>
+      </PageErrorBoundary>
+    );
+  return (
+    <Routes>
+      <Route
+        path={OPERATOR_PATH}
+        element={
+          <main className="boot">
+            <Empty
+              title="Platform operator access required"
+              body="This page is available to platform operators."
+            />
+            <Link className="button primary" to="/">
+              Back to workspace
+            </Link>
+          </main>
+        }
+      />
+      <Route
+        path="*"
+        element={
+          <WorkspaceShell
+            key={sessionScope(user)}
+            user={user}
+            dark={dark}
+            toggleTheme={toggleTheme}
+            switchDemoPersona={switchDemoPersona}
+          />
+        }
+      />
+    </Routes>
+  );
+}
+
+function WorkspaceShell({
+  user,
+  dark,
+  toggleTheme,
+  switchDemoPersona,
+}: {
+  user: User;
+  dark: boolean;
+  toggleTheme: () => void;
+  switchDemoPersona: (role: string) => Promise<void>;
+}) {
   const { locale, t } = useLocale();
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -78,25 +220,18 @@ export default function App() {
   const [twoStep, setTwoStep] = useState(false);
   const [help, setHelp] = useState(false);
   const [mobile, setMobile] = useState(false);
-  const [dark, setDark] = useState(() => localStorage.getItem('dex-theme') === 'dark');
-  const userQuery = useQuery({ queryKey: ['user'], queryFn: session, retry: false });
-  const user = userQuery.data;
   const workspace = useWorkspaceState(user);
   const { data, stateQuery, summary, favorites, notify, refresh } = workspace;
   const path = location.pathname;
   const current = findRoute(path);
   const title = current?.label ?? 'Overview';
-  const ready = !!user && !!data;
+  const included = hasModule(user, current?.module);
+  const visibleItems = navItems.filter((route) => canNavigate(user, route));
+  const favoriteItems = visibleItems.filter((route) => favorites.includes(route.path));
+  const ready = !!data;
   useEffect(() => {
-    // The first page's chunk downloads while the session and /api/state requests are in flight.
-    preloadRoute(window.location.pathname);
-  }, []);
-  useEffect(() => {
-    // Then the other pages this role can open, one at a time while the browser is idle.
-    if (!ready || !user) return;
-    return preloadWhenIdle(
-      routes.filter((route) => !route.roles || route.roles.includes(user.role)).map((route) => route.page),
-    );
+    if (!ready) return;
+    return preloadWhenIdle(routes.filter((route) => canNavigate(user, route)).map((route) => route.page));
   }, [ready, user]);
   useEffect(() => {
     const media = window.matchMedia('(max-width:800px)');
@@ -107,10 +242,6 @@ export default function App() {
     media.addEventListener('change', update);
     return () => media.removeEventListener('change', update);
   }, []);
-  useEffect(() => {
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-    localStorage.setItem('dex-theme', dark ? 'dark' : 'light');
-  }, [dark]);
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -125,59 +256,20 @@ export default function App() {
     setMobile(false);
   }, [path]);
   useEffect(() => {
-    // A revoked session or a required password change: re-read /auth/me (login, forced change or demo re-entry).
-    const recheck = () => void qc.invalidateQueries({ queryKey: ['user'] });
-    window.addEventListener(SESSION_CHANGED, recheck);
-    return () => window.removeEventListener(SESSION_CHANGED, recheck);
-  }, [qc]);
-  useEffect(() => {
-    // V36: a write was refused as read-only, so the licence state changed: reload it for the banner and buttons.
     const reload = () => void qc.invalidateQueries({ queryKey: ['state'] });
     window.addEventListener(LICENCE_CHANGED, reload);
     return () => window.removeEventListener(LICENCE_CHANGED, reload);
   }, [qc]);
+
   async function changeRole(role: string) {
     try {
-      await request(`/auth/demo?role=${role}`, {});
-      await token();
-      await qc.invalidateQueries({ queryKey: ['user'] });
+      await switchDemoPersona(role);
       setProfile(false);
-      navigate('/');
     } catch (e) {
       notify((e as Error).message);
     }
   }
-  if (userQuery.isPending)
-    return (
-      <div className="boot">
-        <div className="brand">
-          <span>Dex</span>Lanka
-        </div>
-        <LoaderCircle className="spin" />
-        <p>Opening your workspace…</p>
-      </div>
-    );
-  if (userQuery.isError)
-    return (
-      <div className="boot">
-        <TriangleAlert size={32} />
-        <h2>The workspace could not connect</h2>
-        <p>{(userQuery.error as Error).message}</p>
-        <p>
-          Start the backend with <code>npm run api</code>, then retry.
-        </p>
-        <button className="button primary" onClick={() => userQuery.refetch()}>
-          Try again
-        </button>
-      </div>
-    );
-  if (!user) return <Login onSuccess={() => qc.invalidateQueries({ queryKey: ['user'] })} />;
-  if (user.mfaPending)
-    return <MfaChallenge user={user} onDone={() => qc.invalidateQueries({ queryKey: ['user'] })} />;
-  if (user.mustChangePassword)
-    return <ForcePasswordChange user={user} onDone={() => qc.invalidateQueries({ queryKey: ['user'] })} />;
-  if (user.mfaSetupRequired)
-    return <MfaSetupRequired user={user} onDone={() => qc.invalidateQueries({ queryKey: ['user'] })} />;
+
   const ws = { ...workspace, user };
   const { active, shortages } = summary;
   // The heading's Export button: the route's rows (derived or fetched), manufacturing orders by default, none for null.
@@ -194,9 +286,8 @@ export default function App() {
       notify((e as Error).message);
     }
   }
-  const action = current?.action;
-  // V36: business writes are refused while the licence makes the workspace read-only (reads and exports still work).
-  const readOnly = !!data?.licence?.readOnly;
+  const action = included && hasModule(user, current?.action?.module) ? current?.action : undefined;
+  const blocked = writeBlock(data?.licence, user.entitlements);
 
   return (
     <WorkspaceProvider value={ws}>
@@ -246,26 +337,24 @@ export default function App() {
               <ChevronDown size={14} />
             </button>
             <motion.nav layoutScroll aria-label={t('shell.mainNavigation')}>
-              {favorites.length > 0 && (
+              {favoriteItems.length > 0 && (
                 <div className="nav-group favorites">
                   <div className="nav-group-label">{t('nav.favorites')}</div>
-                  {navItems
-                    .filter((n) => favorites.includes(n.path) && (!n.roles || ws.allowed(n.roles)))
-                    .map((n) => (
-                      <NavLink key={n.path} to={n.path} end className="nav-item">
-                        <Star size={16} />
-                        <span className="nav-label" lang="en-LK">
-                          {n.label}
-                        </span>
-                      </NavLink>
-                    ))}
+                  {favoriteItems.map((n) => (
+                    <NavLink key={n.path} to={n.path} end className="nav-item">
+                      <Star size={16} />
+                      <span className="nav-label" lang="en-LK">
+                        {n.label}
+                      </span>
+                    </NavLink>
+                  ))}
                 </div>
               )}
               {navGroups.map((group) => (
                 <div className="nav-group" key={group}>
                   <div className="nav-group-label">{t(`nav.${group}`)}</div>
-                  {navItems
-                    .filter((n) => n.group === group && (!n.roles || ws.allowed(n.roles)))
+                  {visibleItems
+                    .filter((n) => n.group === group)
                     .map((n) => (
                       <NavLink
                         key={n.path}
@@ -372,7 +461,7 @@ export default function App() {
               <button
                 className="icon-button theme-button"
                 aria-label={t(dark ? 'shell.useLightTheme' : 'shell.useDarkTheme')}
-                onClick={() => setDark(!dark)}
+                onClick={toggleTheme}
               >
                 {dark ? <Sun size={18} /> : <Moon size={18} />}
               </button>
@@ -388,6 +477,7 @@ export default function App() {
           </header>
           <main id="main-content" tabIndex={-1}>
             <LicenceBanner />
+            <TrialBanner />
             <AnimatePresence mode="wait" initial={false}>
               <PageTransition key={path}>
                 <div className="page-heading">
@@ -398,20 +488,22 @@ export default function App() {
                     </div>
                     <h1>
                       <span lang="en-LK">{current?.heading ?? title}</span>
-                      <button
-                        className={`favorite-button ${favorites.includes(path) ? 'is-favorite' : ''}`}
-                        aria-label={t('shell.toggleFavorite')}
-                        onClick={() => ws.toggleFavorite(path)}
-                      >
-                        <Star size={17} />
-                      </button>
+                      {included && (
+                        <button
+                          className={`favorite-button ${favorites.includes(path) ? 'is-favorite' : ''}`}
+                          aria-label={t('shell.toggleFavorite')}
+                          onClick={() => ws.toggleFavorite(path)}
+                        >
+                          <Star size={17} />
+                        </button>
+                      )}
                     </h1>
                     <p lang="en-LK">
                       {current?.description || 'Manage your factory operations in one place.'}
                     </p>
                   </div>
                   <div className="page-actions">
-                    {exportRows && (
+                    {included && exportRows && (
                       <button className="button secondary export-button" onClick={() => void exportPage()}>
                         <ArrowDownToLine size={15} />
                         {t('shell.export')}
@@ -420,8 +512,8 @@ export default function App() {
                     {action && ws.can(...action.roles) && (
                       <button
                         className="button primary"
-                        disabled={readOnly}
-                        title={readOnly ? READ_ONLY_HINT : undefined}
+                        disabled={!!blocked}
+                        title={blocked}
                         onClick={() => action.run(ws)}
                       >
                         <Plus size={16} />
@@ -465,7 +557,10 @@ export default function App() {
                       className="icon-button"
                       title={t('shell.refreshData')}
                       aria-label={t('shell.refreshData')}
-                      onClick={() => stateQuery.refetch()}
+                      onClick={() => {
+                        void qc.invalidateQueries({ queryKey: ['user'] });
+                        void stateQuery.refetch();
+                      }}
                     >
                       <RefreshCw size={14} className={stateQuery.isFetching ? 'spin' : ''} />
                     </button>
@@ -486,8 +581,8 @@ export default function App() {
                     </div>
                   </div>
                 </div>
-                {stateQuery.isPending && <PageSkeleton />}
-                {stateQuery.isError && (
+                {included && stateQuery.isPending && <PageSkeleton />}
+                {included && stateQuery.isError && (
                   <div className="error-panel">
                     <TriangleAlert />
                     <div>
@@ -499,7 +594,8 @@ export default function App() {
                     </button>
                   </div>
                 )}
-                {data && (
+                {!included && <NotIncluded module={current?.module} />}
+                {included && data && (
                   // Pages are code-split: the boundary shows the skeleton while a page chunk downloads and a
                   // recoverable error if it cannot. `location` is passed explicitly so the outgoing page keeps
                   // rendering its own route while AnimatePresence plays the exit transition.
@@ -507,7 +603,18 @@ export default function App() {
                     <Suspense fallback={<PageSkeleton />}>
                       <Routes location={location}>
                         {routes.map((route) => (
-                          <Route key={route.path} path={route.path} caseSensitive element={<route.page />} />
+                          <Route
+                            key={route.path}
+                            path={route.path}
+                            caseSensitive
+                            element={
+                              hasModule(user, route.module) ? (
+                                <route.page />
+                              ) : (
+                                <NotIncluded module={route.module} />
+                              )
+                            }
+                          />
                         ))}
                         <Route path="*" element={<NotFoundPage />} />
                       </Routes>
@@ -562,7 +669,7 @@ export default function App() {
           )}
         </AnimatePresence>
         <AnimatePresence>
-          {ws.bomEditor && data && (
+          {ws.bomEditor && data && !blocked && (
             <BomDialog
               key="bom-editor"
               data={data}
@@ -577,7 +684,7 @@ export default function App() {
             <FormDialog
               key="transaction-form"
               spec={ws.form}
-              blocked={readOnly ? READ_ONLY_HINT : undefined}
+              blocked={blocked}
               onClose={() => ws.closeForm()}
               onSuccess={() => {
                 refresh();

@@ -1,3 +1,4 @@
+import { lazy } from 'react';
 import {
   Activity,
   BookOpenCheck,
@@ -33,6 +34,7 @@ import { createItem } from '../features/products/forms';
 import { createPurchase } from '../features/purchasing/forms';
 import { createSalesOrder } from '../features/sales/forms';
 import { requestNewRouting } from '../features/routings/events';
+import { pageModule } from '../features/subscription/modules';
 import { lazyPage } from './lazyPage';
 import type { LazyPage } from './lazyPage';
 
@@ -66,10 +68,16 @@ export const navGroups = ['WORKSPACE', 'MANUFACTURING', 'BUSINESS'] as const;
 export type NavGroup = (typeof navGroups)[number];
 
 /** Primary button in the page heading. Shown when `workspace.can(...roles)` (ADMIN always included). */
-export type PageAction = { label: string; roles: string[]; run: (workspace: Workspace) => void };
+export type PageAction = {
+  label: string;
+  roles: string[];
+  module?: string;
+  run: (workspace: Workspace) => void;
+};
 
 export type PageRoute = {
   path: string;
+  module?: string;
   /** Navigation, breadcrumb, command palette and page title text. */
   label: string;
   icon: LucideIcon;
@@ -102,6 +110,7 @@ const newOrder: PageAction = {
 const pagedRows = (path: string) => async () => (await request<{ items: Row[] }>(path)).items;
 
 const newPurchase: PageAction = {
+  module: 'SALES_PROCUREMENT',
   label: 'New purchase order',
   roles: ['PLANNER', 'WAREHOUSE'],
   run: (workspace) => createPurchase(workspace),
@@ -111,7 +120,7 @@ const newPurchase: PageAction = {
  * The single page registry. The sidebar, favorites, command palette, page heading and `<Routes>` are all
  * derived from it, so adding a page means adding one file in `pages/` and one entry here.
  */
-export const routes: PageRoute[] = [
+const tenantRoutes: PageRoute[] = [
   {
     path: '/',
     label: 'Overview',
@@ -415,6 +424,10 @@ export const routes: PageRoute[] = [
     exportRows: null,
   },
 ];
+
+export const routes = tenantRoutes.map((route) => ({ ...route, module: pageModule(route.path) }));
+export const OPERATOR_PATH = '/operator';
+export const OperatorPage = lazy(() => import('../pages/OperatorPage'));
 
 /** Pages listed in the sidebar sections, favorites and command palette. */
 export const navItems = routes.filter((route) => route.group !== null);
