@@ -22,6 +22,12 @@ const TaxesTab = lazy(() => import('../features/tax/TaxesTab').then((m) => ({ de
 const TelemetryTab = lazy(() =>
   import('../features/telemetry/TelemetryTab').then((m) => ({ default: m.TelemetryTab })),
 );
+const BackupsTab = lazy(() =>
+  import('../features/backups/BackupsTab').then((m) => ({ default: m.BackupsTab })),
+);
+const LicenceTab = lazy(() =>
+  import('../features/licensing/LicenceTab').then((m) => ({ default: m.LicenceTab })),
+);
 
 const TABS = [
   { value: 'organization', label: 'Organization' },
@@ -32,12 +38,15 @@ const TABS = [
   { value: 'periods', label: 'Accounting periods' },
   { value: 'taxes', label: 'Taxes' },
   { value: 'telemetry', label: 'Telemetry imports' },
+  { value: 'licence', label: 'Licence' },
+  { value: 'backups', label: 'Backups' },
 ];
 
 /**
  * Route `/settings`. Everyone sees the organization, connectivity and motion settings (and changes their own password
  * from the profile menu); administrators also get users, approval policies, CSV imports, the audit trail,
- * accounting periods and taxes (V25).
+ * accounting periods, taxes (V25), telemetry imports, (V36) the licence and (V35) backups. `?tab=licence` opens a
+ * section directly (header banner link); the attention center links to `?tab=backups`.
  */
 export default function AdministrationPage() {
   const { can } = useWorkspace();
@@ -67,6 +76,8 @@ export default function AdministrationPage() {
         {tab === 'periods' && <PeriodsTab />}
         {tab === 'taxes' && <TaxesTab />}
         {tab === 'telemetry' && <TelemetryTab />}
+        {tab === 'licence' && <LicenceTab />}
+        {tab === 'backups' && <BackupsTab />}
       </Suspense>
     </>
   );

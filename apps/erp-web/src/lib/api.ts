@@ -49,6 +49,51 @@ export type State = {
   receivables?: ReceivablesSummary;
   /** V27 payables attention counts (ADMIN and FINANCE only); the Payables page reads `GET /payables/**`. */
   payables?: PayablesSummary;
+  /** V35 backup and restore-drill attention flags (ADMIN only); Administration → Backups reads `GET /admin/backups`. */
+  backups?: BackupSummary;
+  /** V36: the evaluated licence (header banner, read-only buttons, attention center); details: `GET /licence` (ADMIN). */
+  licence?: LicenceSummary;
+};
+/**
+ * `licence` state key (V36). `readOnly`: business writes are refused (reads and exports always work). `message` is the
+ * plain-language sentence for banners; `clockWarning` is sent to administrators only.
+ */
+export type LicenceSummary = {
+  state: 'VALID' | 'GRACE' | 'EXPIRED' | 'EVALUATION' | 'MISSING' | 'INVALID' | 'DEMO';
+  readOnly: boolean;
+  enforced: boolean;
+  endsAt: string | null;
+  graceEndsAt: string | null;
+  daysLeft: number;
+  graceDaysLeft: number;
+  evaluationEndsAt: string | null;
+  evaluationDaysLeft: number;
+  expiringSoon: boolean;
+  revoked: boolean;
+  message: string;
+  clockWarning?: boolean;
+};
+/**
+ * `backups` state key (V35, ADMIN only): the server evaluates the rules (no successful backup within `max_age_hours`,
+ * no passed restore drill within `drill_max_age_days`, the latest attempt failed) from the status record the Windows
+ * backup scripts write; in the demo workspace it is a labelled sample (`demo`).
+ */
+export type BackupSummary = {
+  configured: boolean;
+  demo: boolean;
+  last_success_at: string | null;
+  last_attempt_at: string | null;
+  last_result: string | null;
+  last_message: string | null;
+  last_drill_at: string | null;
+  last_drill_result: string | null;
+  last_passed_drill_at: string | null;
+  next_backup_at: string | null;
+  backup_overdue: boolean;
+  drill_overdue: boolean;
+  last_failed: boolean;
+  max_age_hours: number;
+  drill_max_age_days: number;
 };
 /** `receivables` state key (V26): overdue and open invoices with their open amounts, drafts, deliveries ready to
  * invoice (and their customers), receipts with an unapplied advance and up to five overdue invoices (oldest due first). */
@@ -158,6 +203,10 @@ export type User = {
   mfaRequired?: boolean;
   recoveryCodesLeft?: number;
 };
+/** V36: window event fired by `request` when the server refused a write because the workspace is read-only. */
+export const LICENCE_CHANGED = 'dex:licence-changed';
+/** Error thrown by `request`: the server message plus its `code` (e.g. `LICENCE_READ_ONLY`) and HTTP status. */
+export type RequestError = Error & { code?: string; status?: number };
 /** Window event fired by `request` when the server signed this session out or requires a password change. */
 export const SESSION_CHANGED = 'dex:session-changed';
 let csrf: { token: string; headerName: string } | undefined;
@@ -190,7 +239,12 @@ export async function request<T>(url: string, body?: unknown, key?: string): Pro
       ['PASSWORD_CHANGE_REQUIRED', 'MFA_REQUIRED', 'MFA_SETUP_REQUIRED'].includes(err.code)
     )
       window.dispatchEvent(new Event(SESSION_CHANGED));
-    throw new Error(err.message || err.detail || `Request failed (${res.status})`);
+    // V36: a read-only refusal means the licence state changed since /api/state was loaded: refresh the banner.
+    if (err.code === 'LICENCE_READ_ONLY') window.dispatchEvent(new Event(LICENCE_CHANGED));
+    const error: RequestError = new Error(err.message || err.detail || `Request failed (${res.status})`);
+    error.code = typeof err.code === 'string' ? err.code : undefined;
+    error.status = res.status;
+    throw error;
   }
   return res.status === 204 ? (undefined as T) : res.json();
 }

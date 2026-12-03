@@ -247,4 +247,105 @@ describe('the shared attention model', () => {
     const operator = buildAttention(input(data, { user: { id: 'u-op', role: 'OPERATOR' } }));
     expect(operator.groups.map((g) => g.key)).toEqual(['schedule-late']);
   });
+
+  it('shows the licence notice like the header banner: read-only for everyone, expiry warnings for admins', () => {
+    const licence = {
+      state: 'VALID' as const,
+      readOnly: false,
+      enforced: true,
+      endsAt: '2026-12-10T00:00:00Z',
+      graceEndsAt: '2026-12-24T00:00:00Z',
+      daysLeft: 14,
+      graceDaysLeft: 0,
+      evaluationEndsAt: null,
+      evaluationDaysLeft: 0,
+      expiringSoon: true,
+      revoked: false,
+      message: 'The licence expires in 14 days.',
+    };
+    const soon = state({ licence });
+    expect(buildAttention(input(soon)).caughtUp).toBe(true);
+    const admin = buildAttention(input(soon, { user: { id: 'u-admin', role: 'ADMIN' } }));
+    expect(admin.groups.map((g) => [g.key, g.tone, g.path])).toEqual([
+      ['licence', 'amber', '/settings?tab=licence'],
+    ]);
+    expect(admin.total).toBe(1);
+    const readOnly = state({
+      licence: { ...licence, state: 'EXPIRED', readOnly: true, message: 'Your data is safe.' },
+    });
+    const planner = buildAttention(input(readOnly));
+    expect(planner.groups[0]).toMatchObject({ key: 'licence', tone: 'red', path: '/settings', count: 1 });
+    expect(planner.groups[0].items).toEqual([
+      { key: 'licence:notice', title: 'Read-only workspace', body: 'Your data is safe.', path: '/settings' },
+    ]);
+  });
+
+  describe('V35 backups', () => {
+    const NOW = new Date('2026-12-03T06:00:00Z');
+    const healthy = {
+      configured: true,
+      demo: false,
+      last_success_at: '2026-12-02T20:00:42Z',
+      last_attempt_at: '2026-12-02T20:00:42Z',
+      last_result: 'SUCCESS',
+      last_message: null,
+      last_drill_at: '2026-11-20T04:45:00Z',
+      last_drill_result: 'PASSED',
+      last_passed_drill_at: '2026-11-20T04:45:00Z',
+      next_backup_at: '2026-12-03T20:00:00Z',
+      backup_overdue: false,
+      drill_overdue: false,
+      last_failed: false,
+      max_age_hours: 48,
+      drill_max_age_days: 90,
+    };
+    const admin = { id: 'u-admin', role: 'ADMIN' };
+
+    it('needs no attention while the backup and the drill are recent', () => {
+      expect(buildAttention(input(state({ backups: healthy }), { user: admin, now: NOW })).caughtUp).toBe(
+        true,
+      );
+    });
+
+    it('raises a red item when no backup succeeded in 48 hours and an amber one for an old drill', () => {
+      const data = state({
+        backups: {
+          ...healthy,
+          backup_overdue: true,
+          drill_overdue: true,
+          last_success_at: '2026-11-30T20:00:00Z',
+          last_passed_drill_at: '2026-08-20T04:45:00Z',
+        },
+      });
+      const a = buildAttention(input(data, { user: admin, now: NOW }));
+      expect(a.groups.map((g) => [g.key, g.tone, g.path, g.count])).toEqual([
+        ['backups-missing', 'red', '/settings?tab=backups', 1],
+        ['restore-drill', 'amber', '/settings?tab=backups', 1],
+      ]);
+      expect(a.groups[0].title).toBe('No successful backup in the last 48 hours');
+      expect(a.groups[0].body).toBe('The last successful backup was 2 days ago.');
+      expect(a.groups[1].title).toBe('Restore drill older than 90 days');
+      expect(a.total).toBe(2);
+    });
+
+    it('flags a failed latest attempt even while the last success is recent', () => {
+      const data = state({
+        backups: {
+          ...healthy,
+          last_failed: true,
+          last_message: 'disk full',
+          last_attempt_at: '2026-12-03T05:00:00Z',
+        },
+      });
+      const a = buildAttention(input(data, { user: admin, now: NOW }));
+      expect(a.groups.map((g) => [g.key, g.tone])).toEqual([['backups-failed', 'amber']]);
+      expect(a.groups[0].items[0].body).toContain('disk full');
+    });
+
+    it('shows nothing to roles that never receive the state key', () => {
+      // The server sends `backups` to administrators only; without it no group appears for anyone.
+      expect(buildAttention(input(state(), { now: NOW })).caughtUp).toBe(true);
+      expect(buildAttention(input(state(), { user: admin, now: NOW })).caughtUp).toBe(true);
+    });
+  });
 });

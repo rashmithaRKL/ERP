@@ -29,10 +29,13 @@ export function FormDialog({
   spec,
   onClose,
   onSuccess,
+  blocked,
 }: {
   spec: FormSpec;
   onClose: () => void;
   onSuccess: () => void;
+  /** V36: why saving is not possible right now (read-only licence); shown in the form, submit disabled. */
+  blocked?: string;
 }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -101,6 +104,11 @@ export function FormDialog({
               {f.hint && <em>{f.hint}</em>}
             </label>
           ))}
+          {blocked && (
+            <div role="note" className="readonly-note">
+              {blocked}
+            </div>
+          )}
           {error && (
             <div role="alert" className="form-error">
               {error}
@@ -111,7 +119,7 @@ export function FormDialog({
           <button type="button" className="button secondary" onClick={onClose} disabled={pending}>
             Cancel
           </button>
-          <button className="button primary" disabled={pending}>
+          <button className="button primary" disabled={pending || !!blocked} title={blocked}>
             {pending && <LoaderCircle className="spin" size={16} />}
             {spec.submit || 'Save changes'}
           </button>

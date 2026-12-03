@@ -320,6 +320,21 @@ reached again is listed once more as `repeated` and not expanded). At most 2,000
 | GET | `/admin/periods` | `{items, today, latestClosed, postingBlocked}`; items: `end_date, start_date, closed, closed_by, closed_at, reopened_by, reopened_at, reopen_reason, journal_entries, journal_total` |
 | POST | `/admin/periods/close` | `{endDate}`: closes the period ending then; periods close in date order, never after today, a reopened earlier period first; audited `PERIOD_CLOSED` |
 | POST | `/admin/periods/reopen` | `{reason}` (10–400 characters): reopens the most recently closed period; audited `PERIOD_REOPENED` |
+| GET | `/admin/backups` | V35, ADMIN only (403 for every other role): the backup status the Windows scripts record (see *Backup status* below) |
+
+#### Backup status (`GET /admin/backups`, V35)
+
+Read-only; backups, restores and drills run on the server (`deploy/windows`), never through the API. Response:
+`{demo, configured, statusFile, readError, checkedAt, health, schedule, lastBackup, lastSuccess, lastDrill, lastPassedDrill, retention, updatedAt, history}`.
+
+- `configured` is false when the status file (`app.backup.status-file`) does not exist; `readError` explains a file that cannot be read (larger than 1 MiB, not JSON, another format). Both count as "no successful backup".
+- `health` is the `backups` state key (below). `schedule` = `{dailyAt, taskName, registeredAt}` (written by `Register-ErpBackupTask.ps1`).
+- A run (`lastBackup`, `lastSuccess`, `history[]`, newest first, at most 60): `{at, startedAt, result: SUCCESS|FAILED, label: daily|manual|pre-upgrade|pre-restore, file, manifest, sizeBytes, durationSeconds, schemaVersion, appVersion, keyId, verification: CHECKSUM_AND_HEADER|DECRYPTED|DECRYPTED_ARCHIVE_LISTED, message}` (failed runs carry `message`, at most 500 characters).
+- A drill (`lastDrill`, `lastPassedDrill`): `{at, result: PASSED|FAILED, backupFile, backupCreatedAt, rpoSeconds, rtoSeconds, report, message, database}`.
+- `retention` = `{keepDaily, keepWeekly, at, kept, deleted}`.
+- In the demo profile (`app.demo=true`) the body is a sample marked `"demo": true` (14 nightly runs, one failed; a passed drill 12 days ago).
+
+`/api/state` key **`backups`** (order 2800, ADMIN only; other roles never receive it): `{configured, demo, last_success_at, last_attempt_at, last_result, last_message, last_drill_at, last_drill_result, last_passed_drill_at, next_backup_at, backup_overdue, drill_overdue, last_failed, max_age_hours, drill_max_age_days}`. `backup_overdue`: no successful backup within `app.backup.max-age-hours` (48); `drill_overdue`: no passed drill within `app.backup.drill-max-age-days` (90); `last_failed`: the latest attempt failed. The attention center turns them into *No successful backup in the last 48 hours* (red), *The last backup attempt failed* (amber) and *Restore drill older than 90 days* / *No restore drill recorded* (amber).
 
 Import columns (header names are matched case-insensitively; spaces and hyphens read as underscores; comma or semicolon separated; at most 2,000 data rows and 2,000,000 characters):
 
@@ -328,6 +343,18 @@ Import columns (header names are matched case-insensitively; spaces and hyphens 
 - `opening-stock`: `item_sku, warehouse_code, quantity` (base unit, unit precision), `unit_cost` required; `lot_number` (generated `OPN-…` when blank, unique), `quality_status` (`RELEASED` default or `QUARANTINE`, which adds a pending `OPENING` inspection) optional. Each row creates a lot (`source_type OPENING`, source = batch number) and one `OPENING_STOCK_IMPORT` ledger receipt; the batch posts one balanced journal per inventory account (`RAW_INVENTORY`, `FG_INVENTORY` for finished goods) against `OPENING_EQUITY`. A closed period rejects the file.
 
 Accounting periods: a period ends on `end_date` and starts the day after the previous period's end. System postings are dated today (V24: `posting_date`, the Asia/Colombo date) and `Store.openPeriod` rejects them while a closed period covers the current date, so closing a past period locks it and closing a period that ends today stops all postings for the rest of the day. V24: manual journals and reversals carry their own posting date, which must be after the latest closed period's end (checked by the service and by the database trigger `journal_entries_open_period`). ADMIN and FINANCE close and reopen periods.
+
+### Licensing (`/licence`, V36, ADMIN)
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/licence` | `{state, readOnly, enforced, endsAt, graceEndsAt, daysLeft, graceDaysLeft, evaluationEndsAt, evaluationDaysLeft, expiringSoon, revoked, message, clockWarning, licence, problem, revocationReason, users, clock, online, installation, history}`. `licence` = the verified current licence `{licenceId, licensee, tenantId, siteId, siteName, installationId, edition, features, maxActiveUsers, issuedAt, validFrom, expiresAt, graceDays, onlineCheck, keyId, source (UPLOAD/ONLINE), installedAt, installedBy}` or null; `problem` = `{code, message}` when the stored licence does not verify; `users` = `{active, max, enforced}`; `clock` = `{systemTime, trustedTime, behind, behindMinutes}`; `online` = `{configured, enabled, lastCheckAt, lastResult (OK/RENEWED/REVOKED/UNREACHABLE/REJECTED), lastMessage, nextCheckAt, failures}`; `installation` = `{installationId, tenantId, company, sites, activeUsers, devKeysTrusted, vendorKeys}` (what a licence request needs); `history` = the last 10 installed licences. Never contains keys or signatures |
+| POST | `/licence` | `{fileName, content}` (the licence file text): verifies size (64 KB), strict JSON, format version, key id, Ed25519 signature over the canonical payload, company/site/installation binding, `validFrom`, not past its grace period and not revoked, then installs it as the current licence (the previous one becomes REPLACED history) and sets the enforced user limit. Returns `{licenceId, licensee, expiresAt, maxActiveUsers, replaced, state}` (`alreadyInstalled: true` for the current file). Rejected: 422 `{message, code}` with `LICENCE_TOO_LARGE`, `LICENCE_MALFORMED`, `LICENCE_UNSUPPORTED_FORMAT`, `LICENCE_UNKNOWN_KEY`, `LICENCE_UNTRUSTED_KEY` (a development key on a production server), `LICENCE_BAD_SIGNATURE`, `LICENCE_WRONG_TENANT`, `LICENCE_WRONG_SITE`, `LICENCE_WRONG_INSTALLATION`, `LICENCE_NOT_YET_VALID`, `LICENCE_EXPIRED` or `LICENCE_REVOKED`, audited `LICENCE_REJECTED`; a request over 256 KB is refused with 413 before it is read. Audited `LICENCE_INSTALLED` / `LICENCE_REPLACED` (and `LICENCE_STATE_CHANGED`) |
+| POST | `/licence/online-check` | Queues an online check now and returns `{queued: true}` without waiting for the network; 409 when online checks are off or the licence has no `onlineCheckUrl`. Result in `GET /licence` `online` and the audit trail (`LICENCE_ONLINE_CHECK`) |
+
+The `/state` key `licence` (order 2900, every role) carries the summary fields of `GET /licence` (`state` … `message`, plus `clockWarning` for ADMIN) for the header banner, the attention model and disabled write buttons.
+
+**Read-only mode.** While the state is `EXPIRED`, or `MISSING`/`INVALID` after the evaluation period, and `app.licensing.enforce` is on, every unsafe request (POST/PUT/PATCH/DELETE) under `/api` is refused with 403 `LICENCE_READ_ONLY` before the controller runs, except: `/auth/**` (sign-in/out, password, MFA, demo persona), `/licence` and `/licence/**`, `/admin/users/{id}/deactivate`, `/admin/users/{id}/reset-password` and `/admin/users/{id}/mfa…`, routes ending in `/export(s)` or containing `/backup(s)`, endpoints annotated `@ReadOnlyAllowed`, and `app.licensing.read-only-allow` patterns. GET/HEAD/OPTIONS are never blocked. Patterns match the route Spring MVC selected. **User limit**: `POST /users` and `POST /admin/users/{id}/reactivate` answer 409 when the licence's `maxActiveUsers` active accounts are reached (database trigger `users_licence_limit`); deactivation is never limited. The vendor's online-check contract is `.openapi/licensing-server.json`.
 
 ### Routings, shift calendars, skills and operations (V10)
 
@@ -668,6 +695,9 @@ Errors use HTTP 400 (invalid input), 401 (unauthenticated), 403 (role/CSRF/passw
 | Login rate limit | 429 | `{"message":"Too many sign-in attempts. Try again in one minute."}` |
 | Password change attempt limit (V9) | 429 | `application/problem+json`; `detail` "Too many incorrect current passwords. Try again in N minutes." |
 | Two-step sign-in code attempt limit (V17) | 429 | `application/problem+json`; `detail` "Too many incorrect codes. Try again in N minutes." |
+| Business write while the licence makes the workspace read-only (V36) | 403 | `{"message":"Read-only: … Your data is safe and can still be viewed and exported. …","code":"LICENCE_READ_ONLY","state":"EXPIRED"}` (`state` EXPIRED, MISSING or INVALID) |
+| Creating or reactivating a user beyond the licence's `maxActiveUsers` (V36, trigger) | 409 | `application/problem+json`; `detail` "Your licence allows N active users and N are active. Deactivate a user or install a licence with more users." |
+| Rejected licence file (V36) | 422 / 413 | `{"message","code"}`, `code` `LICENCE_…` (see Licensing) |
 
 Clients should show `message`, falling back to `detail`. A lost response is resolved by retrying with the same key, not creating another logical transaction.
 

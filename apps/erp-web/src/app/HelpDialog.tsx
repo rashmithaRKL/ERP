@@ -80,6 +80,20 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           customer notification, exports the notification list and closes it once everything is dispositioned.
         </p>
         <p>
+          Licensing: each site runs on a signed licence file with a number of named users. An administrator
+          installs or replaces it under Administration → Licence. When a licence expires there is a grace
+          period (normally 14 days); after that the workspace becomes read-only. Your data is never deleted,
+          hidden or encrypted: it can always be viewed and exported, and sign-in, password changes and licence
+          renewal keep working.
+        </p>
+        <p>
+          Backups (administrators): on a Windows server the database is backed up every night, encrypted with
+          the owner’s backup key and checked after writing. Administration → Backups shows the last and next
+          backup, the history and the last restore drill; the bell warns when no backup succeeded for 48 hours
+          or the last restore drill is more than 90 days old. Restores run on the server with the owner’s
+          offline key, never from the browser.
+        </p>
+        <p>
           Accounting (finance and administrators): every posting lands in a chart of accounts with asset,
           liability, equity, income and expense accounts, header accounts and balances as of any date. Manual
           journals (accruals, reclassifications, corrections) balance to the cent, post on their own posting

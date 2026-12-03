@@ -1,0 +1,86 @@
+{
+  "server": {
+    "address": "127.0.0.1",
+    "port": "${dexlanka.api.port}"
+  },
+  "spring": {
+    "config": {
+      "import": "optional:configtree:{{DATA_ROOT}}/keys/api/"
+    },
+    "datasource": {
+      "url": "jdbc:postgresql://${dexlanka.postgres.host}:${dexlanka.postgres.port}/${dexlanka.postgres.database}",
+      "username": "${dexlanka.postgres.runtimeRole}"
+    }
+  },
+  "logging": {
+    "file": {
+      "name": "{{DATA_ROOT}}/logs/api/erp-api.log"
+    }
+  },
+  "app": {
+    "bootstrap-email": "{{BOOTSTRAP_EMAIL}}",
+    "backup": {
+      "status-file": "${dexlanka.backup.statusFile}",
+      "max-age-hours": 48,
+      "drill-max-age-days": 90
+    }
+  },
+  "dexlanka": {
+    "installation": {
+      "programRoot": "{{PROGRAM_ROOT}}",
+      "dataRoot": "{{DATA_ROOT}}"
+    },
+    "javaExe": "{{JAVA_EXE}}",
+    "appJar": "{{PROGRAM_ROOT}}/app/erp-api.jar",
+    "postgres": {
+      "bin": "{{PG_BIN}}",
+      "dataDir": "{{DATA_ROOT}}/data/pg17",
+      "host": "127.0.0.1",
+      "port": "{{PG_PORT}}",
+      "database": "dexlanka",
+      "serviceName": "dexlanka-postgresql",
+      "serviceAccount": "NT SERVICE\\dexlanka-postgresql",
+      "listenAddresses": "localhost",
+      "lanSubnet": "",
+      "sslCertFile": "",
+      "sslKeyFile": "",
+      "sharedBuffers": "256MB",
+      "maxConnections": "50",
+      "localeProvider": "icu",
+      "icuLocale": "en-US",
+      "superuser": "postgres",
+      "superuserPasswordFile": "{{DATA_ROOT}}/keys/db/postgres.password",
+      "ownerRole": "dexlanka_owner",
+      "ownerPasswordFile": "{{DATA_ROOT}}/keys/db/owner.password",
+      "runtimeRole": "dexlanka_app",
+      "runtimePasswordFile": "{{DATA_ROOT}}/keys/api/spring.datasource.password",
+      "backupRole": "dexlanka_backup",
+      "backupPasswordFile": "{{DATA_ROOT}}/keys/db/backup.password"
+    },
+    "api": {
+      "serviceName": "dexlanka-api",
+      "serviceAccount": "NT SERVICE\\dexlanka-api",
+      "port": "{{API_PORT}}",
+      "healthUrl": "http://127.0.0.1:{{API_PORT}}/api/health",
+      "processMode": false
+    },
+    "backup": {
+      "dir": "{{DATA_ROOT}}/backups",
+      "publicKeyFile": "{{DATA_ROOT}}/keys/backup-public.pem",
+      "statusFile": "{{DATA_ROOT}}/status/backup-status.json",
+      "logFile": "{{DATA_ROOT}}/logs/backup.log",
+      "keepDaily": 14,
+      "keepWeekly": 8,
+      "dailyAt": "01:30",
+      "taskName": "DexLanka ERP daily backup"
+    },
+    "drill": {
+      "dir": "{{DATA_ROOT}}/drills",
+      "apiPort": "18080",
+      "maxRestoreMinutes": "60"
+    },
+    "upgrades": {
+      "dir": "{{DATA_ROOT}}/upgrades"
+    }
+  }
+}

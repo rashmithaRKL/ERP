@@ -1,9 +1,12 @@
 import {
+  ArchiveRestore,
   BookOpenCheck,
   CalendarClock,
+  DatabaseBackup,
   ClipboardCheck,
   FileText,
   HandCoins,
+  KeyRound,
   ListChecks,
   Network,
   Package,
@@ -17,6 +20,8 @@ import type { LucideIcon } from 'lucide-react';
 import type { Row, State } from '../../lib/api';
 import { fmt, num, text } from '../../lib/format';
 import { isActive } from '../../lib/rows';
+import { backupAttention } from '../backups/backupStatus';
+import { licenceBanner } from '../licensing/licence';
 
 /**
  * The single attention model (V16). The Overview "Needs your attention" panel, the attention center and the header bell
@@ -59,6 +64,8 @@ export type AttentionInput = {
   purchaseApprovers: string[];
   /** Whether the user's role sees the page behind `path` in its navigation. */
   canOpen: (path: string) => boolean;
+  /** Current time for "N hours ago" texts (V35 backups); defaults to now. */
+  now?: Date;
 };
 
 /** Detail items per group in the attention center. */
@@ -98,7 +105,14 @@ function itemsOf(
     : items;
 }
 
-export function buildAttention({ data, user, today, purchaseApprovers, canOpen }: AttentionInput): Attention {
+export function buildAttention({
+  data,
+  user,
+  today,
+  purchaseApprovers,
+  canOpen,
+  now = new Date(),
+}: AttentionInput): Attention {
   const groups: AttentionGroup[] = [];
   const add = (group: Omit<AttentionGroup, 'items'> & { rows: Draft[]; more: [string, string] }) => {
     const { rows, more, ...rest } = group;
@@ -107,6 +121,51 @@ export function buildAttention({ data, user, today, purchaseApprovers, canOpen }
     groups.push({ ...rest, count, items: itemsOf(rest.key, count, rows, rest.path, more) });
   };
   const isApprover = user.role === 'ADMIN' || purchaseApprovers.includes(user.role);
+
+  // ---- V36 licence: read-only and grace for everyone; expiry, evaluation and clock warnings for administrators (the
+  // same notice as the header banner, from `licenceBanner`).
+  const licence = licenceBanner(data.licence, user.role);
+  if (licence) {
+    const path = licence.manage ? '/settings?tab=licence' : '/settings';
+    add({
+      key: 'licence',
+      tone: licence.tone,
+      icon: KeyRound,
+      count: 1,
+      title: licence.title,
+      body: licence.message,
+      action: licence.manage ? 'Manage licence' : 'Open administration',
+      path,
+      rows: [{ key: 'licence:notice', title: licence.title, body: licence.message, path }],
+      more: ['', ''],
+    });
+  }
+
+  // ---- V35 backups (administrators only: the `backups` state key is sent to ADMIN only). A missing backup endangers
+  // every record, so it leads the red items; a failed latest attempt and an old restore drill are amber.
+  const backupPath = '/settings?tab=backups';
+  const backups = backupAttention(data.backups, now);
+  const backupGroup = (
+    key: string,
+    tone: AttentionTone,
+    icon: LucideIcon,
+    notice: { title: string; body: string },
+  ) =>
+    add({
+      key,
+      tone,
+      icon,
+      count: 1,
+      title: notice.title,
+      body: notice.body,
+      action: 'Open backups',
+      path: backupPath,
+      rows: [{ key: `${key}:notice`, title: notice.title, body: notice.body, path: backupPath }],
+      more: ['', ''],
+    });
+  if (backups.missing) backupGroup('backups-missing', 'red', DatabaseBackup, backups.missing);
+  if (backups.failed) backupGroup('backups-failed', 'amber', DatabaseBackup, backups.failed);
+  if (backups.drill) backupGroup('restore-drill', 'amber', ArchiveRestore, backups.drill);
 
   // ---- red: things that stop or endanger delivery
   const recalls = data.recalls;

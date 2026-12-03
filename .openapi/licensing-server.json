@@ -1,0 +1,273 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "DexLanka licensing service (vendor side) - online licence check",
+    "version": "1.0.0",
+    "description": "Contract between an installation of DexLanka Manufacturing Pro (the client, lk.dexlanka.erp.licensing.OnlineValidator) and the DexLanka licensing service. No such service exists yet: this document is the contract it must implement. The client calls it only when the installed licence carries an `onlineCheckUrl` (https, or http to a loopback address for development) and `app.licensing.online.enabled` is true; at most once per `app.licensing.online.interval` (default 1 day) after a successful check, backing off from 30 minutes after failures, never on a user's request thread, with a 5 s connect and 10 s request timeout and no redirects. Offline-first: an unreachable service, any non-200 answer, an answer over 64 KB or an answer that fails verification changes nothing except the check log; the licence keeps working offline. See docs/deployment/OPERATIONS.md, Licensing."
+  },
+  "servers": [
+    {
+      "url": "https://licensing.example",
+      "description": "Placeholder. The real URL is whatever the signed licence file's onlineCheckUrl names; the client posts to that exact URL."
+    }
+  ],
+  "paths": {
+    "/v1/check": {
+      "post": {
+        "summary": "Validate a licence installation; answer with a signed OK, RENEW or REVOKE",
+        "description": "The request carries exactly four fields: no company names, users, e-mail addresses or business data. The response must be a signed document (same envelope and key ring as licence files) whose payload type is DEXLANKA_LICENCE_CHECK_RESPONSE, for the same licenceId and installationId, with an issuedAt later than the last answer the installation accepted (replay protection). A verified answer's issuedAt also raises the installation's latest trusted time (clock-rollback protection).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A signed check response. Any other status is logged as UNREACHABLE and changes nothing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedCheckResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CheckRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["licenceId", "installationId", "appVersion", "activeUsers"],
+        "properties": {
+          "licenceId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._-]{3,64}$",
+            "description": "The installed licence's licenceId"
+          },
+          "installationId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Random id the installation generated at first start (licence_installation table); shown under Administration > Licence"
+          },
+          "appVersion": {
+            "type": "string",
+            "description": "Application version, e.g. 0.1.0"
+          },
+          "activeUsers": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Active named accounts of the licensed company"
+          }
+        }
+      },
+      "SignedCheckResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["payload", "signature"],
+        "description": "The Ed25519 signature covers the canonical UTF-8 bytes of `payload` (RFC 8785 JCS restricted to objects, arrays, strings, booleans, null and whole numbers: members sorted by UTF-16 code units, no insignificant whitespace, minimal string escaping). Unknown fields anywhere are rejected. Total size at most 65,536 characters.",
+        "properties": {
+          "payload": {
+            "$ref": "#/components/schemas/CheckResponsePayload"
+          },
+          "signature": {
+            "$ref": "#/components/schemas/Signature"
+          }
+        }
+      },
+      "CheckResponsePayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["formatVersion", "type", "licenceId", "installationId", "issuedAt", "action"],
+        "properties": {
+          "formatVersion": {
+            "type": "integer",
+            "enum": [1]
+          },
+          "type": {
+            "type": "string",
+            "enum": ["DEXLANKA_LICENCE_CHECK_RESPONSE"],
+            "description": "Separates check responses from licence files, so neither can be replayed as the other"
+          },
+          "licenceId": {
+            "type": "string",
+            "description": "Must equal the request's licenceId"
+          },
+          "installationId": {
+            "type": "string",
+            "description": "Must equal the request's installationId"
+          },
+          "issuedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Server time of the answer (ISO-8601 with offset). Must be later than the previous accepted answer's issuedAt (microsecond precision)"
+          },
+          "action": {
+            "type": "string",
+            "enum": ["OK", "RENEW", "REVOKE"],
+            "description": "OK: nothing changes. RENEW: `licence` holds a new signed licence file (renewal, extension, more or fewer users); it is validated exactly like an uploaded file and installed as the current licence (source ONLINE), the previous one kept as history. REVOKE: the licence is revoked at `revokedAt` (default issuedAt): its grace period starts then, after which the workspace becomes read-only. Nothing is ever deleted, hidden or encrypted."
+          },
+          "licence": {
+            "$ref": "#/components/schemas/SignedLicence"
+          },
+          "revokedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "REVOKE only; not after issuedAt"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "REVOKE only; shown to administrators and kept in the audit trail"
+          },
+          "nextCheckAfterSeconds": {
+            "type": "integer",
+            "description": "Optional. When to check again; clamped by the client to 1 hour - 7 days"
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Optional note for the check log (OK)"
+          }
+        }
+      },
+      "SignedLicence": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["payload", "signature"],
+        "description": "A complete licence file (the same document an administrator would upload).",
+        "properties": {
+          "payload": {
+            "$ref": "#/components/schemas/LicencePayload"
+          },
+          "signature": {
+            "$ref": "#/components/schemas/Signature"
+          }
+        }
+      },
+      "LicencePayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["formatVersion", "type", "licenceId", "licensee", "site", "maxActiveUsers", "issuedAt", "validFrom", "expiresAt"],
+        "properties": {
+          "formatVersion": {
+            "type": "integer",
+            "enum": [1]
+          },
+          "type": {
+            "type": "string",
+            "enum": ["DEXLANKA_LICENCE"]
+          },
+          "licenceId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._-]{3,64}$"
+          },
+          "licensee": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Company name (no control characters)"
+          },
+          "tenantId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._:-]{1,120}$",
+            "description": "Optional company (tenant) binding; omit for a file issued before the first start"
+          },
+          "site": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._:-]{1,120}$",
+                "description": "The licensed site: today a factory id of the company (V37 maps it to site_id)"
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 200
+              }
+            }
+          },
+          "installationId": {
+            "type": "string",
+            "description": "Optional installation binding"
+          },
+          "edition": {
+            "type": "string",
+            "pattern": "^[A-Z0-9_]{1,40}$",
+            "description": "Optional, reserved (default STANDARD)"
+          },
+          "features": {
+            "type": "array",
+            "maxItems": 50,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9._-]{1,60}$"
+            },
+            "description": "Optional, reserved feature flags"
+          },
+          "maxActiveUsers": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "issuedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "validFrom": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "After validFrom and issuedAt"
+          },
+          "graceDays": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 90,
+            "default": 14
+          },
+          "onlineCheckUrl": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Optional; https (or http to a loopback address). Enables this online check"
+          }
+        }
+      },
+      "Signature": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["algorithm", "keyId", "value"],
+        "properties": {
+          "algorithm": {
+            "type": "string",
+            "enum": ["Ed25519"]
+          },
+          "keyId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._-]{1,64}$",
+            "description": "A vendor key id embedded in the application (licensing/vendor-keys.json). dev- key ids are trusted only by development installations"
+          },
+          "value": {
+            "type": "string",
+            "format": "byte",
+            "description": "Base64 of the 64-byte Ed25519 signature"
+          }
+        }
+      }
+    }
+  }
+}
