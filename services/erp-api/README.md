@@ -158,13 +158,13 @@ Each feature owns one Flyway version and one `/api/state` order range, so parall
 | `V39` | Phase 3 Windows installer: services, firewall, setup wizard, upgrade/rollback (unsigned; signing pluggable) (renumbered from V22) | 3200–3299 |
 | `V40` | Phase 3 integration (renumbered from V23) | 3300–3399 |
 | `V41` | Wider Phase 4 statutory tax: versioned regimes, supplier withholding and review schedules | 5100–5199 |
-| `V42` | Wider Phase 4 workspace provisioning and subscription entitlements (reserved) | 5200–5299 |
+| `V42` | Wider Phase 4 workspace provisioning and subscription entitlements | 5200–5299 |
 
 The unbuilt Phase 3 slots were renumbered from V18–V23 to V35–V40 on 2 December 2026, after Phase 4 (V24–V29) and Phase 5 (V30–V34) reached `main`: Flyway runs with `outOfOrder=false`, so a database that has already applied V24+ would refuse a lower version. Their `/api/state` ranges (2800–3399) are unchanged; their demo seeds use `DemoSeed.ORDER + 350` to `+ 400`.
 
 Branches are merged to `main` in ascending migration order (Flyway runs with `outOfOrder=false`), two features at a
-time. Phase 4 (V24–V29) is built on the `phase4` branch in parallel with Phase 3 and merges into `main` only after V23. A feature that needs a second migration uses a sub-version of its own number (e.g. `V3_1__…`) so it still sorts
-inside its slot.
+time. The Phase 4 finance core (V24–V29) has landed. A feature that needs a second migration uses a sub-version of its
+own number (e.g. `V3_1__…`) so it still sorts inside its slot.
 
 The wider Phase 4 work uses V41–V42 on `phase5`, with demo seed offsets +410 and +420. Integrate it into
 `main` after the lower-numbered Phase 3 migrations are ready. Use a separate demo database during development.
@@ -511,6 +511,9 @@ and audit are real), use fixed `Idempotency-Key`s (`demo-v<N>-…`), keep all da
 `tax.StatutoryDemoSeed` (`ORDER + 410`) creates an idempotent fictional supplier, withholding profile,
 invoice and approved payment. It uses the prior month end when available and seeds within an open
 accounting period. The statutory version remains available for a manual review and apply in Taxes.
+
+`operator.ProvisioningDemoSeed` (`ORDER + 420`) adds the fictional platform operator, two editable
+plans and a separate manufacturing trial workspace. The demo aliases are `platform` and `trial`.
 
 ### 10. Tests
 

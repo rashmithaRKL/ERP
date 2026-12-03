@@ -87,6 +87,19 @@ OEE is measured per **work center and Asia/Colombo business day** (00:00–24:00
 
 **Resolution and scope.** A line's code is the explicit one, else the partner's exemption valid on the document date (→ the exemption code), else the item's default, else the partner's default, else the workspace default; inactive and other-direction defaults are skipped. Zero-rated codes are taxable at 0 % (the base is reported as zero-rated supplies); exempt codes are outside the tax (the base is reported separately). V25 calculates and shows estimates only: `TaxService.record` writes `tax_lines` inside the posting transaction of the receivables and payables features (V26/V27), whose general-ledger postings use the code's account (`OUTPUT_TAX` / `INPUT_TAX`, linked to the V24 chart by the finance integration). Withholding taxes, other levies (for example SSCL), reverse charge, multi-currency tax and official return formats are not implemented.
 
+## ADR-010. Platform identity and subscription enforcement (V42)
+
+Platform operators have a separate account store and principal. They share the session and CSRF
+infrastructure and complete two-step sign-in before accessing the operator console. Controller
+boundaries prevent operators from loading tenant data. Operator commands run under the platform
+transaction lock and record an audit event with the change. Suspension increments tenant user
+session versions so reactivation requires a new sign-in.
+
+The API and web app read the same module catalogue. Plan state filters mixed state payloads and
+the API checks entitlement on direct requests. Existing role checks and signed licences continue
+to enforce their own policies. Provisioning uses the existing tenant creation primitives and
+records the selected tax regime for later review in the workspace.
+
 ## Future integration contracts
 
 Adapters must own external transport and retries and call validated commands; they may never replace ledger quantities. Suitable boundaries include accounting export, barcode input, email delivery, approved business messaging and machine observations. No external vendor or government API is fabricated. No AI service receives customer data in this release.

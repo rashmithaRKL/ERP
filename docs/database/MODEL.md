@@ -718,8 +718,23 @@ Passwords are SCRAM-SHA-256 verifiers computed by the scripts; every connection,
   Existing rates and posting snapshots retain their effective dates. Components can carry a levy code.
 - Tenant-scoped `partner_withholding` links suppliers to withholding codes and dated exemptions.
   Allocations to invoices form the withholding base. Payment posting credits the withholding liability
-  and credits cash or bank for the net disbursement. Unallocated advances stay outside the base.
+  (`WHT_PAYABLE` by default) and credits cash or bank for the net disbursement. Unallocated advances stay outside the base.
 - `wht_certificates` keeps the posted amount, supplier snapshot, rate and cancellation history.
   Reversal writes offsetting `WITHHELD` tax lines and cancels the existing certificate. The original
   certificate and payment references remain available.
 - `tax_schedule_exports` is an append-only record of the schedule or certificate CSV exports.
+
+## Provisioning and subscriptions (`V42__provisioning_subscriptions.sql`)
+
+- `platform_operators` isolates operator accounts and encrypted MFA data. Separate recovery codes,
+  immutable platform audit and platform idempotency records keep operator activity outside tenant
+  business data. Email uniqueness spans both account stores.
+- Workspace status and session versions enforce suspension. The first administrator's durable
+  claim flag controls temporary password reissue. `tenants.tax_regime` is provisioning metadata.
+  An authorized tenant user applies a tax version through the versioned tax workflow.
+- `subscription_plans` records modules, optional seat cap and trial length.
+  `workspace_subscriptions` keeps immutable effective dates, trial end dates and reasons. Plans
+  are selected by Colombo business date, with an immutable sequence breaking ties. The system
+  `STANDARD` plan provides all modules to existing tenants.
+- The active-user limit trigger checks the active subscription cap alongside signed-licence limits.
+  A verified state payload includes only sections available to both the user role and the plan.

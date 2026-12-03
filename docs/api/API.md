@@ -879,3 +879,31 @@ observation fields above (no importer and no raw file). A blank or malformed `ma
 1–100 ASCII letters, digits, periods, underscores and hyphens) returns 400; an unknown work center or
 one owned by another tenant returns 404. The `before` cursor stays scoped to the filter: a cursor from
 another work center or tenant returns an empty page.
+
+### Platform operators and subscriptions (V42)
+
+`GET /auth/me` identifies an operator with `kind: OPERATOR` and `role: PLATFORM_OPERATOR`.
+Production platform operators use two-step sign-in and can access only their own account and the
+operator routes. Tenant identities report `kind: TENANT` and
+`entitlements: {plan:{code,name},modules,seatLimit,seatsUsed,trialEndsOn,trialDaysLeft,readOnly,status}`.
+ADMIN also gets the `subscription` state section. The demo adds the `platform` and `trial` aliases.
+
+All commands below require CSRF and an idempotency key. Lists return `{rows,nextCursor}` with
+`limit` and `cursor` query parameters.
+
+| Method | Path | Contract |
+| --- | --- | --- |
+| GET | `/operator/workspaces` | Paged workspace metadata, current plan, seat usage and trial end. |
+| POST | `/operator/workspaces` | `{name,currency,taxRegime,planCode,adminName,adminEmail,trialEndsOn?,location?}` provisions a workspace. The temporary administrator password is shown once. |
+| GET | `/operator/workspaces/{id}` | Workspace details, plan assignment history and first-administrator handoff metadata. |
+| POST | `/operator/workspaces/{id}/suspend`, `/reactivate` | `{reason}` changes status. Suspension revokes all workspace sessions. |
+| POST | `/operator/workspaces/{id}/resend-password` | `{reason}` reissues the original administrator's temporary password before they have claimed it. The operator receives the password once and delivers it securely. |
+| POST | `/operator/workspaces/{id}/change-plan` | `{planCode,effectiveFrom,trialEndsOn?,reason}` appends a dated assignment. |
+| GET, POST | `/operator/plans` | List plans or save `{code,name,modules,seatLimit?,trialDays?,active}`. |
+| GET | `/operator/audit` | Paged platform audit, including operator access to workspace metadata. |
+
+Absent modules return HTTP 403 with `MODULE_NOT_ENTITLED` and the module code. The
+`/state` response omits unavailable optional sections and keeps sales and purchase arrays empty
+for existing readers. An expired trial returns HTTP 403 with `SUBSCRIPTION_EXPIRED` on business
+writes. Reads, account actions and eligible previews remain available. Signed licence checks
+continue to apply independently.

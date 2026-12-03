@@ -52,7 +52,7 @@ BEGIN
   IF (NEW.kind <> OLD.kind OR NEW.code <> OLD.code OR NEW.category <> OLD.category
       OR NEW.withholding_base IS DISTINCT FROM OLD.withholding_base)
      AND EXISTS (SELECT 1 FROM tax_lines WHERE tenant_id = OLD.tenant_id AND tax_code_id = OLD.id) THEN
-    RAISE EXCEPTION 'This tax code is used by recorded tax lines; its code, kind, category and withholding base cannot change';
+    RAISE EXCEPTION 'This tax code is used by recorded tax lines; its code and kind cannot change. Its category and withholding base are immutable.';
   END IF;
   RETURN NEW;
 END; $$;

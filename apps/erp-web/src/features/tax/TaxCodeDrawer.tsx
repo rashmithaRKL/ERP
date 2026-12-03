@@ -5,6 +5,7 @@ import { request } from '../../lib/api';
 import { text, today } from '../../lib/format';
 import { longDate } from '../admin/api';
 import { Tone } from '../admin/shared';
+import { hasModule } from '../subscription/modules';
 import { APPLIES_LABELS, KIND_LABELS, pct, useInvalidateTax } from './api';
 import type { TaxCode, TaxComponent } from './api';
 
@@ -195,7 +196,7 @@ export function TaxCodeDrawer({ code, onClose }: { code: TaxCode; onClose: () =>
 }
 
 function ComponentRates({ code, component }: { code: TaxCode; component: TaxComponent }) {
-  const { openForm } = useWorkspace();
+  const { openForm, user } = useWorkspace();
   const invalidate = useInvalidateTax();
 
   function editLevy() {
@@ -312,11 +313,14 @@ function ComponentRates({ code, component }: { code: TaxCode; component: TaxComp
           </button>
         </div>
       </div>
-      {code.category !== 'WHT' && code.applies_to === 'SALES' && !component.used && (
-        <button type="button" className="text-button" onClick={editLevy}>
-          Edit levy code
-        </button>
-      )}
+      {hasModule(user, 'FINANCE') &&
+        code.category !== 'WHT' &&
+        code.applies_to === 'SALES' &&
+        !component.used && (
+          <button type="button" className="text-button" onClick={editLevy}>
+            Edit levy code
+          </button>
+        )}
       <Table
         rows={component.rates}
         compact

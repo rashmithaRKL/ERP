@@ -419,6 +419,22 @@ The demo shows a clearly labelled sample status (nothing is backed up in the dem
 4. Reverse the demo payment in a fresh test database. The certificate changes to *Cancelled* and
    the schedule shows the reversal on its posting date.
 
+## Provisioning and subscriptions browser acceptance (V42)
+
+1. Use the **Platform operator** demo persona. Open **Workspaces**, inspect **Serendib Workshop** and
+   its plan history, then open **Plans** and **Audit**.
+2. Provision a fictional disposable workspace. Confirm the first administrator's temporary password
+   appears once. Reissue it before claim, then sign in as that administrator and change the password.
+   The operator's reissue action becomes unavailable.
+3. Suspend and reactivate the disposable workspace with reasons. Verify the original admin session
+   must sign in again. Confirm both transitions appear in the platform audit.
+4. As the trial admin, check **Administration** for plan, seat and trial information. Load a direct URL
+   for an excluded module and confirm the module is unavailable. As the original demo admin, load the
+   same module and confirm the operator endpoints deny access.
+5. Exercise trial expiry with a disposable workspace and confirm the read-only banner, available
+   exports and blocked writes. Repeat while signed-licence read-only applies to check both policies.
+6. Check the operator and trial screens at 390 px, navigate by keyboard, and verify the demo role switch.
+
 ## Manual browser acceptance
 
 Check each module loads without runtime errors; create an order, switch demo role for independent approval, reserve/issue/start, record partial/final output, finalize QC and dispatch. Test empty searches, validation failures, date filters, CSV download, keyboard dialog dismissal/focus, narrow layouts and theme controls. See the verification record for actions actually executed.

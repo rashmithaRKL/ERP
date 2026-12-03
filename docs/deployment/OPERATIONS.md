@@ -255,3 +255,17 @@ A persistent local server can keep accepting supported operations without public
 ## Installation milestone
 
 The commercial Windows single-PC/LAN installer (V39) must check compatibility, request OS permissions at action time, securely provision PostgreSQL/services/firewall, configure the organization, provision encrypted backups, run health checks, sign packages and support controlled upgrade/rollback. V35 provides the scripts it calls with stable parameters (*What the installer (V39) adds* above); the current Docker/local setup is not that installer.
+
+## Platform operator bootstrap (V42)
+
+Set `PLATFORM_OPERATOR_EMAIL` and `PLATFORM_OPERATOR_PASSWORD` together in the private API
+environment to create the first platform operator. Use a dedicated email address and a unique
+password of at least 16 characters and at most 72 UTF-8 bytes. Startup uses these settings once
+and can run without them. Remove both variables from the startup environment after confirming
+the operator can sign in and has stored the recovery codes securely. The operator must enroll
+an authenticator and use two-step sign-in. Keep the existing workspace administrator bootstrap
+settings for the initial tenant. An operator cannot use a tenant address.
+
+The operator console displays a new workspace administrator's temporary credential once. Transfer
+it through your approved secure channel. The first administrator must change it. Credential
+reissue is available until the original administrator claims their account.

@@ -3,7 +3,7 @@
   "info": {
     "title": "DexLanka Manufacturing Pro",
     "version": "0.1.0",
-    "description": "Foundation release. Cookie sessions, CSRF and idempotent transactional commands. See docs/api/API.md for role and workflow boundaries. Licensing (V36): while the licence makes the workspace read-only, business write commands answer 403 `{message, code: LICENCE_READ_ONLY, state}`; reads, exports, sign-in/out, password/MFA, licence and user-deactivation routes are never blocked."
+    "description": "Foundation release. Cookie sessions, CSRF and idempotent transactional commands. See docs/api/API.md for role and workflow boundaries. Licensing (V36): while the licence makes the workspace read-only, business write commands answer 403 `{message, code: LICENCE_READ_ONLY, state}`; reads, exports, sign-in/out, password/MFA, licence and user-deactivation routes are never blocked. Platform operators complete MFA and can access only their account and the operator console. Subscription denials use MODULE_NOT_ENTITLED or SUBSCRIPTION_EXPIRED (V42)."
   },
   "servers": [
     {
@@ -964,7 +964,7 @@
         "summary": "Authenticated user and organization",
         "responses": {
           "200": {
-            "description": "Current principal and organization, with mustChangePassword, lastLoginAt and passwordChangedAt; V17: mfaEnabled, mfaEnabledAt, mfaRequired, recoveryCodesLeft, mfaPending (the code step of this sign-in is due) and mfaSetupRequired (an administrator must set up two-step sign-in)"
+            "description": "Current principal and organization, with mustChangePassword, lastLoginAt and passwordChangedAt; V17: mfaEnabled, mfaEnabledAt, mfaRequired, recoveryCodesLeft, mfaPending (the code step of this sign-in is due) and mfaSetupRequired (an administrator must set up two-step sign-in) Tenant users include subscription entitlements (V42). A platform operator has kind OPERATOR and role PLATFORM_OPERATOR."
           },
           "401": {
             "description": "No session"
@@ -16968,6 +16968,454 @@
           },
           "409": {
             "description": "Online checks are switched off, or the licence has no online check URL"
+          }
+        }
+      }
+    },
+    "/operator/workspaces": {
+      "get": {
+        "summary": "List workspace metadata (V42, platform operator)",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Workspace rows and nextCursor"
+          },
+          "403": {
+            "description": "Operator authentication or two-step sign-in required"
+          }
+        }
+      },
+      "post": {
+        "summary": "Provision a workspace and its first administrator (V42, platform operator)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "currency",
+                  "taxRegime",
+                  "planCode",
+                  "adminName",
+                  "adminEmail"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "currency": {
+                    "type": "string"
+                  },
+                  "taxRegime": {
+                    "type": "string"
+                  },
+                  "planCode": {
+                    "type": "string"
+                  },
+                  "adminName": {
+                    "type": "string"
+                  },
+                  "adminEmail": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "trialEndsOn": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "location": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Workspace and one-time temporary password",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "no-store"
+              }
+            }
+          },
+          "403": {
+            "description": "Operator authentication or two-step sign-in required"
+          }
+        }
+      }
+    },
+    "/operator/workspaces/{id}": {
+      "get": {
+        "summary": "Read workspace metadata and plan history (V42, platform operator)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Workspace, first-admin handoff state and plan history"
+          },
+          "403": {
+            "description": "Operator authentication or two-step sign-in required"
+          }
+        }
+      }
+    },
+    "/operator/workspaces/{id}/suspend": {
+      "post": {
+        "summary": "Suspend a workspace and revoke every tenant session (V42, platform operator)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 400
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated workspace status"
+          },
+          "403": {
+            "description": "Operator authentication or two-step sign-in required"
+          }
+        }
+      }
+    },
+    "/operator/workspaces/{id}/reactivate": {
+      "post": {
+        "summary": "Reactivate a suspended workspace (V42, platform operator)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 400
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated workspace status"
+          },
+          "403": {
+            "description": "Operator authentication or two-step sign-in required"
+          }
+        }
+      }
+    },
+    "/operator/workspaces/{id}/resend-password": {
+      "post": {
+        "summary": "Reissue the unclaimed first-administrator password (V42, platform operator)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 400
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One-time temporary password",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "no-store"
+              }
+            }
+          },
+          "403": {
+            "description": "Operator authentication or two-step sign-in required"
+          }
+        }
+      }
+    },
+    "/operator/workspaces/{id}/change-plan": {
+      "post": {
+        "summary": "Assign a plan on an effective date (V42, platform operator)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "planCode",
+                  "effectiveFrom",
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 400
+                  },
+                  "planCode": {
+                    "type": "string"
+                  },
+                  "effectiveFrom": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "trialEndsOn": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Recorded plan assignment"
+          },
+          "403": {
+            "description": "Operator authentication or two-step sign-in required"
+          }
+        }
+      }
+    },
+    "/operator/plans": {
+      "get": {
+        "summary": "List subscription plans (V42, platform operator)",
+        "responses": {
+          "200": {
+            "description": "Plan records and included modules"
+          },
+          "403": {
+            "description": "Operator authentication or two-step sign-in required"
+          }
+        }
+      },
+      "post": {
+        "summary": "Save a configurable plan (V42, platform operator)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "code",
+                  "name",
+                  "modules",
+                  "active"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "modules": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "seatLimit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100000,
+                    "nullable": true
+                  },
+                  "trialDays": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 365,
+                    "nullable": true
+                  },
+                  "active": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Stored plan"
+          },
+          "403": {
+            "description": "Operator authentication or two-step sign-in required"
+          }
+        }
+      }
+    },
+    "/operator/audit": {
+      "get": {
+        "summary": "List platform audit records (V42, platform operator)",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Audit rows and nextCursor"
+          },
+          "403": {
+            "description": "Operator authentication or two-step sign-in required"
           }
         }
       }

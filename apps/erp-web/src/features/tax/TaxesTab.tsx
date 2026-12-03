@@ -9,6 +9,8 @@ import { request } from '../../lib/api';
 import { date, text } from '../../lib/format';
 import { Tabs } from '../../motion/motion';
 import { QueryState, Tone } from '../admin/shared';
+import { hasModule } from '../subscription/modules';
+import { NotIncluded } from '../subscription/SubscriptionNotices';
 import {
   APPLIES_LABELS,
   codeOptions,
@@ -31,9 +33,9 @@ const SECTIONS = [
   { value: 'settings', label: 'Settings and templates' },
   { value: 'register', label: 'Tax register' },
   { value: 'return', label: 'VAT return' },
-  { value: 'regimes', label: 'Regime versions' },
-  { value: 'withholding', label: 'Withholding' },
-  { value: 'schedules', label: 'Statutory schedules' },
+  { value: 'regimes', label: 'Regime versions', finance: true },
+  { value: 'withholding', label: 'Withholding', finance: true },
+  { value: 'schedules', label: 'Statutory schedules', finance: true },
 ];
 
 /**
@@ -41,20 +43,24 @@ const SECTIONS = [
  * templates, the tax register and the VAT return summary.
  */
 export function TaxesTab() {
+  const { user } = useWorkspace();
   const [url, update] = useUrlParams();
-  const raw = url.get('taxSection');
-  const section = SECTIONS.some(({ value }) => value === raw) ? raw! : 'codes';
+  const finance = hasModule(user, 'FINANCE');
+  const selected = SECTIONS.find(({ value }) => value === url.get('taxSection'));
+  const blocked = selected?.finance && !finance;
+  const section = blocked ? undefined : (selected?.value ?? 'codes');
   return (
     <div className="admin-section">
       <div className="tax-tabs">
         <Tabs
           compact
           label="Tax sections"
-          items={SECTIONS}
-          value={section}
+          items={SECTIONS.filter((item) => finance || !item.finance)}
+          value={section ?? ''}
           onChange={(next) => update({ taxSection: next === 'codes' ? null : next, whtCertificate: null })}
         />
       </div>
+      {blocked && <NotIncluded module="FINANCE" />}
       {section === 'codes' && <CodesPanel />}
       {section === 'settings' && <SettingsPanels />}
       {section === 'register' && <TaxRegisterPanel />}
@@ -71,7 +77,9 @@ function CodesPanel() {
   const invalidate = useInvalidateTax();
   const codes = useTaxCodes();
   const [open, setOpen] = useState<string | null>(null);
-  const selected = codes.data?.items.find((c) => c.id === open);
+  const finance = hasModule(workspace.user, 'FINANCE');
+  const visibleCodes = codes.data?.items.filter((code) => finance || code.category !== 'WHT') ?? [];
+  const selected = visibleCodes.find((code) => code.id === open);
 
   function create() {
     workspace.openForm({
@@ -158,11 +166,11 @@ function CodesPanel() {
       }
     >
       <QueryState pending={codes.isPending} error={codes.error} retry={() => codes.refetch()}>
-        {codes.data && codes.data.items.length > 0 ? (
+        {visibleCodes.length > 0 ? (
           <Table
-            rows={codes.data.items}
+            rows={visibleCodes}
             compact
-            pageSize={Math.max(codes.data.items.length, 1)}
+            pageSize={visibleCodes.length}
             label="Tax codes"
             onRow={(r) => setOpen(r.id)}
             columns={[

@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.nio.file.Files;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.flywaydb.core.Flyway;
@@ -16,8 +17,8 @@ import org.junit.jupiter.api.Test;
  * (migration, including the review accounts created from unknown posted codes), and the maintenance rules.
  */
 class ChartOfAccountsTest extends AccountingTestSupport {
-    /** Every code the Java posting code uses, with its type (and the V24 reserved codes). */
-    static final Map<String, String> SYSTEM = Map.ofEntries(
+    /** System codes and types introduced or reserved by V24. */
+    static final Map<String, String> V24_SYSTEM = Map.ofEntries(
             Map.entry("RAW_INVENTORY", "ASSET"),
             Map.entry("WIP", "ASSET"),
             Map.entry("REWORK_WIP", "ASSET"),
@@ -47,14 +48,16 @@ class ChartOfAccountsTest extends AccountingTestSupport {
 
     @Test
     void aNewTenantStartsWithTheStandardChart() {
-        for (var e : SYSTEM.entrySet()) {
+        var expectedAccounts = new HashMap<>(V24_SYSTEM);
+        expectedAccounts.put("WHT_PAYABLE", "LIABILITY");
+        for (var e : expectedAccounts.entrySet()) {
             var a = account(e.getKey());
             assertThat(a.get("type")).as(e.getKey()).isEqualTo(e.getValue());
             assertThat(a).as(e.getKey()).containsEntry("system", true).containsEntry("postable", true);
             assertThat(a).as(e.getKey()).containsEntry("active", true).containsEntry("needs_review", false);
         }
         assertThat(count("SELECT COUNT(*) FROM gl_accounts WHERE tenant_id=? AND system", t))
-                .isEqualTo(SYSTEM.size());
+                .isEqualTo(expectedAccounts.size());
         // Normal balance follows the type; SALES_RETURNS is a contra income account (debit).
         assertThat(account("GRNI").get("normal_balance")).isEqualTo("CREDIT");
         assertThat(account("PURCHASE_PRICE_VARIANCE").get("normal_balance")).isEqualTo("DEBIT");
@@ -63,6 +66,8 @@ class ChartOfAccountsTest extends AccountingTestSupport {
         // Hierarchy: RAW_INVENTORY → INVENTORIES → ASSETS (header accounts take no postings).
         var inventories = account("INVENTORIES");
         assertThat(account("RAW_INVENTORY").get("parent_id")).isEqualTo(inventories.get("id"));
+        assertThat(account("WHT_PAYABLE").get("parent_id"))
+                .isEqualTo(account("LIABILITIES").get("id"));
         assertThat(inventories.get("parent_id")).isEqualTo(account("ASSETS").get("id"));
         assertThat(inventories).containsEntry("postable", false).containsEntry("system", false);
         assertThat(count("SELECT COUNT(*) FROM gl_accounts WHERE tenant_id=? AND parent_id IS NULL", t))
@@ -98,7 +103,7 @@ class ChartOfAccountsTest extends AccountingTestSupport {
             String q = schema + ".";
             for (String tenantId : List.of("t1", "t2"))
                 assertThat(count("SELECT COUNT(*) FROM " + q + "gl_accounts WHERE tenant_id=? AND system", tenantId))
-                        .isEqualTo(SYSTEM.size());
+                        .isEqualTo(V24_SYSTEM.size());
             // Unknown codes become reviewable accounts, typed conservatively by their balance.
             var cost = row("SELECT * FROM " + q + "gl_accounts WHERE tenant_id='t1' AND code='LEGACY_COST'");
             assertThat(cost)
