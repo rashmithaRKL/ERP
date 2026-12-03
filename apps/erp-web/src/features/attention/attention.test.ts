@@ -62,6 +62,29 @@ describe('the shared attention model', () => {
     expect(a).toEqual({ groups: [], total: 0, caughtUp: true });
   });
 
+  it('adds separate trial and seat notices only for workspace admins', () => {
+    const data = state({
+      subscription: {
+        plan: { code: 'TRIAL', name: 'Trial' },
+        modules: ['CORE'],
+        seatLimit: 1,
+        seatsUsed: 1,
+        trialEndsOn: TODAY,
+        trialDaysLeft: 0,
+        readOnly: true,
+        status: 'ACTIVE',
+        attention: { trialEnding: true, seatsFull: true },
+      },
+    });
+    const admin = buildAttention(input(data, { user: { id: 'admin', role: 'ADMIN' } }));
+    expect(admin.total).toBe(2);
+    expect(admin.groups.map(({ key, tone, path }) => ({ key, tone, path }))).toEqual([
+      { key: 'subscription-trial', tone: 'red', path: '/settings?tab=subscription' },
+      { key: 'subscription-seats', tone: 'amber', path: '/settings?tab=subscription' },
+    ]);
+    expect(buildAttention(input(data)).caughtUp).toBe(true);
+  });
+
   it('counts every record once and lists the same records the overview summarizes', () => {
     const data = state({
       maintenance: {

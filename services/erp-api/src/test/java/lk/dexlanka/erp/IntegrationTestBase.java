@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.ErpUser;
 import lk.dexlanka.erp.platform.Store;
@@ -151,10 +152,20 @@ public abstract class IntegrationTestBase {
         return user(new ErpUser(actor, "unused"));
     }
 
-    /** Signs in through {@code POST /api/auth/login} and returns the authenticated session. */
+    /**
+     * Signs in through {@code POST /api/auth/login} and returns the authenticated session. Each sign-in comes from its
+     * own client address: the per-address limit of {@code LoginRateLimit} (10 per minute, per process) is shared by
+     * every test class in the cached context, so tests that sign in from one address would refuse each other with 429.
+     */
     protected MockHttpSession login(String email, String password) throws Exception {
+        var random = ThreadLocalRandom.current();
+        String address = "10." + random.nextInt(256) + "." + random.nextInt(256) + "." + random.nextInt(1, 255);
         MvcResult result = mvc.perform(post("/api/auth/login")
                         .with(csrf())
+                        .with(request -> {
+                            request.setRemoteAddr(address);
+                            return request;
+                        })
                         .param("email", email)
                         .param("password", password))
                 .andExpect(status().isOk())

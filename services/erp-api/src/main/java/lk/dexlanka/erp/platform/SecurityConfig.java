@@ -1,8 +1,10 @@
 package lk.dexlanka.erp.platform;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -27,11 +29,27 @@ class SecurityConfig {
         return new BCryptPasswordEncoder(12);
     }
 
+    /**
+     * Workspace users first, then (V42) platform operators: one sign-in name space, kept disjoint by the database
+     * triggers {@code users_email_not_operator} and {@code platform_operators_email_not_user}.
+     */
     @Bean
     UserDetailsService users(Store s) {
         return email -> {
             var rows = s.list("SELECT * FROM users WHERE lower(email)=lower(?) AND active=true", email);
-            if (rows.isEmpty()) throw new UsernameNotFoundException("Invalid credentials");
+            if (rows.isEmpty()) {
+                var operators =
+                        s.list("SELECT * FROM platform_operators WHERE lower(email)=lower(?) AND active=true", email);
+                if (operators.isEmpty()) throw new UsernameNotFoundException("Invalid credentials");
+                var o = operators.getFirst();
+                return new OperatorUser(
+                        new Operator(
+                                o.get("id").toString(),
+                                o.get("email").toString(),
+                                o.get("name").toString()),
+                        o.get("password_hash").toString(),
+                        ((Number) o.get("session_version")).intValue());
+            }
             var u = rows.getFirst();
             return new ErpUser(
                     new Actor(
@@ -46,7 +64,15 @@ class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain chain(HttpSecurity http, Store store, MfaService mfa, MfaPolicy policy) throws Exception {
+    SecurityFilterChain chain(
+            HttpSecurity http,
+            Store store,
+            MfaService mfa,
+            OperatorMfaService operatorMfa,
+            MfaPolicy policy,
+            PlatformAudit audit,
+            @Value("${app.demo:false}") boolean demo)
+            throws Exception {
         http.authorizeHttpRequests(
                         a -> a.requestMatchers("/api/auth/csrf", "/api/auth/config", "/api/auth/demo", "/api/health")
                                 .permitAll()
@@ -57,19 +83,49 @@ class SecurityConfig {
                 .formLogin(f -> f.loginProcessingUrl("/api/auth/login")
                         .usernameParameter("email")
                         .successHandler((req, res, auth) -> {
+                            var session = req.getSession();
+                            // A password sign-in starts afresh: no earlier code step or demo persona carries over.
+                            session.removeAttribute(OperatorMfaService.VERIFIED);
+                            session.removeAttribute(OperatorMfaService.DEMO_PERSONA);
+                            session.removeAttribute(MfaService.PASSWORD_SESSION);
+                            session.removeAttribute(MfaService.PENDING);
+                            session.removeAttribute(MfaService.ENROLLING);
+                            res.setContentType("application/json");
+                            if (auth.getPrincipal() instanceof OperatorUser operator) {
+                                // V42: operators always use two-step sign-in (the code step, or the set-up first).
+                                boolean second =
+                                        operatorMfa.enabled(operator.operator().id());
+                                if (second) session.setAttribute(MfaService.PENDING, System.currentTimeMillis());
+                                else session.setAttribute(MfaService.PASSWORD_SESSION, true);
+                                res.getWriter()
+                                        .write("{\"authenticated\":true,\"kind\":\"OPERATOR\",\"mfaRequired\":" + second
+                                                + ",\"mustChangePassword\":false}");
+                                return;
+                            }
                             String id = ((ErpUser) auth.getPrincipal()).actor().id();
-                            boolean change = Boolean.TRUE.equals(store.db()
-                                    .queryForObject(
-                                            "SELECT must_change_password FROM users WHERE id=?", Boolean.class, id));
+                            var account = store.db()
+                                    .queryForMap(
+                                            "SELECT u.must_change_password,t.status FROM users u JOIN tenants t ON t.id=u.tenant_id WHERE u.id=?",
+                                            id);
+                            if (!"ACTIVE".equals(account.get("status"))) {
+                                // V42: a suspended workspace cannot sign in (said only after a correct password).
+                                session.invalidate();
+                                SecurityContextHolder.clearContext();
+                                res.setStatus(403);
+                                res.getWriter()
+                                        .write(
+                                                "{\"message\":\"This workspace is suspended. Contact your service provider.\",\"code\":\"WORKSPACE_SUSPENDED\"}");
+                                return;
+                            }
+                            boolean change = Boolean.TRUE.equals(account.get("must_change_password"));
                             boolean second = mfa.enabled(id);
-                            if (second) req.getSession().setAttribute(MfaService.PENDING, System.currentTimeMillis());
+                            if (second) session.setAttribute(MfaService.PENDING, System.currentTimeMillis());
                             else {
-                                req.getSession().setAttribute(MfaService.PASSWORD_SESSION, true);
+                                session.setAttribute(MfaService.PASSWORD_SESSION, true);
                                 store.db().update("UPDATE users SET last_login_at=now() WHERE id=?", id);
                             }
-                            res.setContentType("application/json");
                             res.getWriter()
-                                    .write("{\"authenticated\":true,\"mfaRequired\":" + second
+                                    .write("{\"authenticated\":true,\"kind\":\"TENANT\",\"mfaRequired\":" + second
                                             + ",\"mustChangePassword\":" + change + "}");
                         })
                         .failureHandler((req, res, e) -> {
@@ -78,8 +134,17 @@ class SecurityConfig {
                             res.getWriter().write("{\"message\":\"Email or password is incorrect\"}");
                         })
                         .permitAll())
-                .logout(l ->
-                        l.logoutUrl("/api/auth/logout").logoutSuccessHandler((req, res, auth) -> res.setStatus(204)))
+                .logout(l -> l.logoutUrl("/api/auth/logout").logoutSuccessHandler((req, res, auth) -> {
+                    if (auth != null && auth.getPrincipal() instanceof OperatorUser operator) {
+                        audit.log(
+                                operator.operator(),
+                                "OPERATOR_SIGNED_OUT",
+                                null,
+                                operator.operator().email(),
+                                "Signed out");
+                    }
+                    res.setStatus(204);
+                }))
                 .exceptionHandling(e -> e.authenticationEntryPoint((req, res, err) -> {
                             res.setStatus(401);
                             res.setContentType("application/json");
@@ -95,7 +160,7 @@ class SecurityConfig {
                 .headers(h ->
                         h.contentSecurityPolicy(c -> c.policyDirectives("default-src 'none'; frame-ancestors 'none'")));
         http.addFilterBefore(new LoginRateLimit(), UsernamePasswordAuthenticationFilter.class);
-        http.addFilterBefore(new SessionGuard(store.db(), policy), AuthorizationFilter.class);
+        http.addFilterBefore(new SessionGuard(store.db(), policy, demo), AuthorizationFilter.class);
         return http.build();
     }
 }

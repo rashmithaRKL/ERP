@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence } from 'motion/react';
 import { Check, HandCoins, LoaderCircle, Pencil, Send, Undo2, X } from 'lucide-react';
@@ -8,6 +9,8 @@ import { request } from '../../lib/api';
 import { date, money, num, text } from '../../lib/format';
 import { ActivityFeed, dateTime, Lifecycle, QueryState } from '../inventory/shared';
 import { ActionError, Facts } from '../quality/shared';
+import { WithholdingAmounts } from '../tax/WithholdingCertificate';
+import type { PaymentWithholding } from '../tax/WithholdingCertificate';
 import { METHOD_LABELS, PAYABLES, POST_ROLES, usePayablesCommand } from './api';
 import type { PaymentDetail } from './api';
 import { ApplyCreditDialog } from './ApplyCreditDialog';
@@ -35,6 +38,11 @@ export function PaymentDrawer({
   const detail = useQuery({
     queryKey: [PAYABLES, 'payment', id],
     queryFn: () => request<PaymentDetail>(`/payables/payments/${id}`),
+  });
+  const withheld = useQuery({
+    queryKey: [PAYABLES, 'payment-withholding', id],
+    queryFn: () => request<PaymentWithholding>(`/tax/withholding/payments/${encodeURIComponent(id)}`),
+    enabled: !!detail.data,
   });
   const { run, busy } = usePayablesCommand();
   const submitKey = useRef(crypto.randomUUID());
@@ -128,6 +136,23 @@ export function PaymentDrawer({
                   <strong>{money(p.advance_open)}</strong>
                 </div>
               </div>
+              {withheld.isError && <ActionError message={withheld.error.message} />}
+              {withheld.data &&
+                (withheld.data.applies ||
+                  withheld.data.status === 'CODE_INACTIVE' ||
+                  withheld.data.status === 'NO_RATE') && (
+                  <div className="pay-summary">
+                    <WithholdingAmounts value={withheld.data} />
+                    {finance && withheld.data.certificate && (
+                      <Link
+                        className="text-button"
+                        to={`/accounting?tab=taxes&taxSection=withholding&whtCertificate=${encodeURIComponent(withheld.data.certificate.id)}`}
+                      >
+                        {withheld.data.certificate.number}
+                      </Link>
+                    )}
+                  </div>
+                )}
               <Facts
                 items={[
                   ['Method', METHOD_LABELS[text(p.method)] ?? text(p.method)],

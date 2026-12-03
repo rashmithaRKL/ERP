@@ -4,6 +4,8 @@ import { useTabParam } from '../app/urlState';
 import { useWorkspace } from '../app/workspace';
 import '../features/admin/admin.css';
 import { OrganizationTab } from '../features/admin/OrganizationTab';
+import { hasModule } from '../features/subscription/modules';
+import { NotIncluded } from '../features/subscription/SubscriptionNotices';
 import { Tabs } from '../motion/motion';
 
 // Administrator-only sections load on demand, so other roles never download them.
@@ -32,58 +34,71 @@ const LicenceTab = lazy(() =>
   import('../features/licensing/LicenceTab').then((m) => ({ default: m.LicenceTab })),
 );
 
-const TABS = [
+const SubscriptionTab = lazy(() =>
+  import('../features/subscription/SubscriptionTab').then((m) => ({ default: m.SubscriptionTab })),
+);
+const TABS: { value: string; label: string; module?: string }[] = [
   { value: 'organization', label: 'Organization' },
   { value: 'users', label: 'Users' },
   { value: 'site-access', label: 'Site access' },
   { value: 'policies', label: 'Approval policies' },
   { value: 'imports', label: 'Imports' },
   { value: 'audit', label: 'Audit trail' },
-  { value: 'periods', label: 'Accounting periods' },
+  { value: 'periods', label: 'Accounting periods', module: 'FINANCE' },
   { value: 'taxes', label: 'Taxes' },
-  { value: 'telemetry', label: 'Telemetry imports' },
+  { value: 'telemetry', label: 'Telemetry imports', module: 'TELEMETRY' },
+  { value: 'subscription', label: 'Subscription' },
   { value: 'licence', label: 'Licence' },
   { value: 'backups', label: 'Backups' },
 ];
 
 /**
  * Route `/settings`. Everyone sees the organization, connectivity and motion settings (and changes their own password
- * from the profile menu); administrators also get users, approval policies, CSV imports, the audit trail,
- * accounting periods, taxes (V25), telemetry imports, (V36) the licence and (V35) backups. `?tab=licence` opens a
+ * from the profile menu); administrators also get users, site access (V37), approval policies, CSV imports,
+ * the audit trail, accounting periods, taxes, telemetry imports, subscription, licence and backups. `?tab=licence` opens a
  * section directly (header banner link); the attention center links to `?tab=backups`.
  */
 export default function AdministrationPage() {
-  const { can } = useWorkspace();
+  const { can, user } = useWorkspace();
   const [tab, setTab] = useTabParam(
     TABS.map((t) => t.value),
     'organization',
   );
   if (!can()) return <OrganizationTab />;
+  const visible = TABS.filter((item) => hasModule(user, item.module));
+  const module = TABS.find((item) => item.value === tab)?.module;
   return (
     <>
       <div className="panel admin-tabbar">
-        <Tabs label="Administration sections" items={TABS} value={tab} onChange={setTab} />
+        <Tabs label="Administration sections" items={visible} value={tab} onChange={setTab} />
       </div>
-      {tab === 'organization' && <OrganizationTab />}
-      <Suspense
-        fallback={
-          <div className="panel adm-state" role="status">
-            <LoaderCircle className="spin" size={20} />
-            <span>Loading…</span>
-          </div>
-        }
-      >
-        {tab === 'users' && <UsersTab />}
-        {tab === 'site-access' && <SiteAccessTab />}
-        {tab === 'policies' && <PoliciesTab />}
-        {tab === 'imports' && <ImportsTab />}
-        {tab === 'audit' && <AuditTab />}
-        {tab === 'periods' && <PeriodsTab />}
-        {tab === 'taxes' && <TaxesTab />}
-        {tab === 'telemetry' && <TelemetryTab />}
-        {tab === 'licence' && <LicenceTab />}
-        {tab === 'backups' && <BackupsTab />}
-      </Suspense>
+      {!hasModule(user, module) ? (
+        <NotIncluded module={module} />
+      ) : (
+        <>
+          {tab === 'organization' && <OrganizationTab />}
+          <Suspense
+            fallback={
+              <div className="panel adm-state" role="status">
+                <LoaderCircle className="spin" size={20} />
+                <span>Loading…</span>
+              </div>
+            }
+          >
+            {tab === 'users' && <UsersTab />}
+            {tab === 'site-access' && <SiteAccessTab />}
+            {tab === 'policies' && <PoliciesTab />}
+            {tab === 'imports' && <ImportsTab />}
+            {tab === 'audit' && <AuditTab />}
+            {tab === 'periods' && <PeriodsTab />}
+            {tab === 'taxes' && <TaxesTab />}
+            {tab === 'telemetry' && <TelemetryTab />}
+            {tab === 'subscription' && <SubscriptionTab />}
+            {tab === 'licence' && <LicenceTab />}
+            {tab === 'backups' && <BackupsTab />}
+          </Suspense>
+        </>
+      )}
     </>
   );
 }

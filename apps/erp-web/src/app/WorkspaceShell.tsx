@@ -31,10 +31,12 @@ import { ChangePasswordDialog } from '../features/admin/ChangePasswordDialog';
 import { TwoStepDialog } from '../features/admin/TwoStep';
 import BomDialog from '../features/boms/BomDialog';
 import { LicenceBanner } from '../features/licensing/LicenceBanner';
-import { READ_ONLY_HINT } from '../features/licensing/licence';
 import { useLocale } from '../features/i18n/LocaleProvider';
 import { formatLocaleNumber } from '../features/i18n/locale';
 import { OrderDrawer } from '../features/manufacturing/OrderDrawer';
+import { canNavigate, hasModule } from '../features/subscription/modules';
+import { NotIncluded, TrialBanner } from '../features/subscription/SubscriptionNotices';
+import { writeBlock } from '../features/subscription/subscription';
 import { LICENCE_CHANGED } from '../lib/api';
 import type { User } from '../lib/api';
 import { csv, text } from '../lib/format';
@@ -85,17 +87,19 @@ export default function WorkspaceShell({
   const path = location.pathname;
   const current = findRoute(path);
   const title = current?.label ?? 'Overview';
+  // V42: pages of modules outside the workspace's plan are hidden from navigation and show a notice instead.
+  const included = hasModule(user, current?.module);
+  const visibleItems = navItems.filter((route) => canNavigate(user, route));
+  const favoriteItems = visibleItems.filter((route) => favorites.includes(route.path));
   const ready = !!data;
   useEffect(() => {
     // The first page's chunk downloads alongside the /api/state request.
     preloadRoute(window.location.pathname);
   }, []);
   useEffect(() => {
-    // Then the other pages this role can open, one at a time while the browser is idle.
+    // Then the other pages this role and plan can open, one at a time while the browser is idle.
     if (!ready) return;
-    return preloadWhenIdle(
-      routes.filter((route) => !route.roles || route.roles.includes(user.role)).map((route) => route.page),
-    );
+    return preloadWhenIdle(routes.filter((route) => canNavigate(user, route)).map((route) => route.page));
   }, [ready, user]);
   useEffect(() => {
     const media = window.matchMedia('(max-width:800px)');
@@ -141,9 +145,9 @@ export default function WorkspaceShell({
       notify((e as Error).message);
     }
   }
-  const action = current?.action;
-  // V36: business writes are refused while the licence makes the workspace read-only (reads and exports still work).
-  const readOnly = !!data?.licence?.readOnly;
+  const action = included && hasModule(user, current?.action?.module) ? current?.action : undefined;
+  // V36/V42: business writes are refused while the licence or an ended trial makes the workspace read-only.
+  const blocked = writeBlock(data?.licence, user.entitlements);
 
   return (
     <WorkspaceProvider value={ws}>
@@ -193,26 +197,24 @@ export default function WorkspaceShell({
               <ChevronDown size={14} />
             </button>
             <motion.nav layoutScroll aria-label={t('shell.mainNavigation')}>
-              {favorites.length > 0 && (
+              {favoriteItems.length > 0 && (
                 <div className="nav-group favorites">
                   <div className="nav-group-label">{t('nav.favorites')}</div>
-                  {navItems
-                    .filter((n) => favorites.includes(n.path) && (!n.roles || ws.allowed(n.roles)))
-                    .map((n) => (
-                      <NavLink key={n.path} to={n.path} end className="nav-item">
-                        <Star size={16} />
-                        <span className="nav-label" lang="en-LK">
-                          {n.label}
-                        </span>
-                      </NavLink>
-                    ))}
+                  {favoriteItems.map((n) => (
+                    <NavLink key={n.path} to={n.path} end className="nav-item">
+                      <Star size={16} />
+                      <span className="nav-label" lang="en-LK">
+                        {n.label}
+                      </span>
+                    </NavLink>
+                  ))}
                 </div>
               )}
               {navGroups.map((group) => (
                 <div className="nav-group" key={group}>
                   <div className="nav-group-label">{t(`nav.${group}`)}</div>
-                  {navItems
-                    .filter((n) => n.group === group && (!n.roles || ws.allowed(n.roles)))
+                  {visibleItems
+                    .filter((n) => n.group === group)
                     .map((n) => (
                       <NavLink
                         key={n.path}
@@ -335,6 +337,7 @@ export default function WorkspaceShell({
           </header>
           <main id="main-content" tabIndex={-1}>
             <LicenceBanner licence={data?.licence} role={user.role} />
+            <TrialBanner entitlements={user.entitlements} role={user.role} />
             <AnimatePresence mode="wait" initial={false}>
               <PageTransition key={path}>
                 <div className="page-heading">
@@ -345,20 +348,22 @@ export default function WorkspaceShell({
                     </div>
                     <h1>
                       <span lang="en-LK">{current?.heading ?? title}</span>
-                      <button
-                        className={`favorite-button ${favorites.includes(path) ? 'is-favorite' : ''}`}
-                        aria-label={t('shell.toggleFavorite')}
-                        onClick={() => ws.toggleFavorite(path)}
-                      >
-                        <Star size={17} />
-                      </button>
+                      {included && (
+                        <button
+                          className={`favorite-button ${favorites.includes(path) ? 'is-favorite' : ''}`}
+                          aria-label={t('shell.toggleFavorite')}
+                          onClick={() => ws.toggleFavorite(path)}
+                        >
+                          <Star size={17} />
+                        </button>
+                      )}
                     </h1>
                     <p lang="en-LK">
                       {current?.description || 'Manage your factory operations in one place.'}
                     </p>
                   </div>
                   <div className="page-actions">
-                    {exportRows && (
+                    {included && exportRows && (
                       <button className="button secondary export-button" onClick={() => void exportPage()}>
                         <ArrowDownToLine size={15} />
                         {t('shell.export')}
@@ -367,8 +372,8 @@ export default function WorkspaceShell({
                     {action && ws.can(...action.roles) && (
                       <button
                         className="button primary"
-                        disabled={readOnly}
-                        title={readOnly ? READ_ONLY_HINT : undefined}
+                        disabled={!!blocked}
+                        title={blocked}
                         onClick={() => action.run(ws)}
                       >
                         <Plus size={16} />
@@ -412,7 +417,11 @@ export default function WorkspaceShell({
                       className="icon-button"
                       title={t('shell.refreshData')}
                       aria-label={t('shell.refreshData')}
-                      onClick={() => stateQuery.refetch()}
+                      onClick={() => {
+                        // V42: the plan and trial live on the session, so refresh it with the workspace data.
+                        void qc.invalidateQueries({ queryKey: ['user'] });
+                        void stateQuery.refetch();
+                      }}
                     >
                       <RefreshCw size={14} className={stateQuery.isFetching ? 'spin' : ''} />
                     </button>
@@ -433,8 +442,8 @@ export default function WorkspaceShell({
                     </div>
                   </div>
                 </div>
-                {stateQuery.isPending && <PageSkeleton />}
-                {stateQuery.isError && (
+                {included && stateQuery.isPending && <PageSkeleton />}
+                {included && stateQuery.isError && (
                   <div className="error-panel">
                     <TriangleAlert />
                     <div>
@@ -446,7 +455,8 @@ export default function WorkspaceShell({
                     </button>
                   </div>
                 )}
-                {data && (
+                {!included && <NotIncluded module={current?.module} />}
+                {included && data && (
                   // Pages are code-split: the boundary shows the skeleton while a page chunk downloads and a
                   // recoverable error if it cannot. `location` is passed explicitly so the outgoing page keeps
                   // rendering its own route while AnimatePresence plays the exit transition.
@@ -454,7 +464,18 @@ export default function WorkspaceShell({
                     <Suspense fallback={<PageSkeleton />}>
                       <Routes location={location}>
                         {routes.map((route) => (
-                          <Route key={route.path} path={route.path} caseSensitive element={<route.page />} />
+                          <Route
+                            key={route.path}
+                            path={route.path}
+                            caseSensitive
+                            element={
+                              hasModule(user, route.module) ? (
+                                <route.page />
+                              ) : (
+                                <NotIncluded module={route.module} />
+                              )
+                            }
+                          />
                         ))}
                         <Route path="*" element={<NotFoundPage />} />
                       </Routes>
@@ -509,7 +530,7 @@ export default function WorkspaceShell({
           )}
         </AnimatePresence>
         <AnimatePresence>
-          {ws.bomEditor && data && (
+          {ws.bomEditor && data && !blocked && (
             <BomDialog
               key="bom-editor"
               data={data}
@@ -524,7 +545,7 @@ export default function WorkspaceShell({
             <FormDialog
               key="transaction-form"
               spec={ws.form}
-              blocked={readOnly ? READ_ONLY_HINT : undefined}
+              blocked={blocked}
               onClose={() => ws.closeForm()}
               onSuccess={() => {
                 refresh();

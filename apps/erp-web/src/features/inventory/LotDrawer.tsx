@@ -1,9 +1,11 @@
 import { useNavigate } from 'react-router-dom';
 import { Network } from 'lucide-react';
+import { useOptionalWorkspace } from '../../app/workspace';
 import { Overlay, Table } from '../../components';
 import type { Row } from '../../lib/api';
 import { labelState, money, num, text } from '../../lib/format';
 import { ProductMark } from '../products/ProductMark';
+import { hasModule } from '../subscription/modules';
 import { LotQualitySection } from '../quality/LotQualitySection';
 import { useDetail } from './api';
 import type { LotDetail } from './api';
@@ -22,6 +24,10 @@ export function LotDrawer({
   scoped?: boolean;
 }) {
   const navigate = useNavigate();
+  // V37: the scoped inventory has no company-wide workspace, so it has no quality or traceability sections.
+  // V42: elsewhere they need the QUALITY module in the plan.
+  const workspace = useOptionalWorkspace();
+  const quality = !scoped && !!workspace && hasModule(workspace.user, 'QUALITY');
   const detail = useDetail<LotDetail>(
     scoped ? 'scoped-lot' : 'lot',
     `/inventory/lots/${encodeURIComponent(id)}`,
@@ -102,7 +108,7 @@ export function LotDrawer({
             {!scoped && lot.source_type !== 'TRANSFER' && (
               <p className="inv-small muted">Source: {labelState(lot.source_type)}</p>
             )}
-            {!scoped && (
+            {quality && (
               <p>
                 <button
                   className="button secondary small"
@@ -154,7 +160,7 @@ export function LotDrawer({
                 />
               </>
             )}
-            {!scoped && <LotQualitySection lotId={id} onOpenLot={onOpen} />}
+            {quality && <LotQualitySection lotId={id} onOpenLot={onOpen} />}
             <h3>Movements</h3>
             <Table
               compact

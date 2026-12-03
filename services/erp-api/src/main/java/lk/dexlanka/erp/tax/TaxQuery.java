@@ -276,7 +276,9 @@ public class TaxQuery {
         }
         if (blank(f.direction()) != null) {
             String d = f.direction().strip().toUpperCase(Locale.ROOT);
-            require(d.equals("OUTPUT") || d.equals("INPUT"), "Direction must be OUTPUT or INPUT");
+            require(
+                    d.equals("OUTPUT") || d.equals("INPUT") || d.equals("WITHHELD"),
+                    "Direction must be OUTPUT, INPUT or WITHHELD");
             sql.append(" AND l.direction=?");
             args.add(d);
         }
@@ -322,7 +324,8 @@ public class TaxQuery {
                 SELECT COUNT(*) AS lines,
                        COALESCE(SUM(l.base) FILTER (WHERE l.component_seq<=1),0) AS base,
                        COALESCE(SUM(l.tax) FILTER (WHERE l.direction='OUTPUT'),0) AS output_tax,
-                       COALESCE(SUM(l.tax) FILTER (WHERE l.direction='INPUT'),0) AS input_tax
+                       COALESCE(SUM(l.tax) FILTER (WHERE l.direction='INPUT'),0) AS input_tax,
+                       COALESCE(SUM(l.tax) FILTER (WHERE l.direction='WITHHELD'),0) AS withheld_tax
                 FROM tax_lines l LEFT JOIN partners p ON p.tenant_id=l.tenant_id AND p.id=l.partner_id""" + w.sql(), w.args().toArray());
         var out = new LinkedHashMap<String, Object>();
         out.put("items", items);
@@ -334,7 +337,9 @@ public class TaxQuery {
     /**
      * VAT return summary for posting dates {@code from}–{@code to}: output and input base and tax per code (the base of a
      * line counted once, from its first component), standard/zero-rated/exempt bases, and net tax payable (output −
-     * input). Administrators only. Empty until receivables/payables record tax (V26/V27).
+     * input). Administrators only. Empty until receivables/payables record tax (V26/V27). V41: withheld tax (supplier
+     * payments) is not VAT and stays out; a levy component's tax (for example SSCL) is reported as {@code output_levy}
+     * per code and in the totals, not as VAT, so {@code net_payable} is VAT only.
      */
     public Map<String, Object> taxReturn(Actor a, String from, String to) {
         a.allow(TaxAdminService.MANAGERS);
@@ -344,23 +349,25 @@ public class TaxQuery {
         var codes = s.list("""
                 SELECT c.id,c.code,c.name,c.kind,
                        COALESCE(SUM(l.base) FILTER (WHERE l.direction='OUTPUT' AND l.component_seq<=1),0) AS output_base,
-                       COALESCE(SUM(l.tax) FILTER (WHERE l.direction='OUTPUT'),0) AS output_tax,
+                       COALESCE(SUM(l.tax) FILTER (WHERE l.direction='OUTPUT' AND k.levy_code IS NULL),0) AS output_tax,
                        COALESCE(SUM(l.base) FILTER (WHERE l.direction='INPUT' AND l.component_seq<=1),0) AS input_base,
-                       COALESCE(SUM(l.tax) FILTER (WHERE l.direction='INPUT'),0) AS input_tax,
-                       COUNT(DISTINCT (l.source_type,l.source_id)) AS documents
+                       COALESCE(SUM(l.tax) FILTER (WHERE l.direction='INPUT' AND k.levy_code IS NULL),0) AS input_tax,
+                       COUNT(DISTINCT (l.source_type,l.source_id)) AS documents,
+                       COALESCE(SUM(l.tax) FILTER (WHERE l.direction='OUTPUT' AND k.levy_code IS NOT NULL),0) AS output_levy
                 FROM tax_lines l
                 JOIN tax_codes c ON c.tenant_id=l.tenant_id AND c.id=l.tax_code_id
-                WHERE l.tenant_id=? AND l.posting_date BETWEEN ? AND ?
+                LEFT JOIN tax_components k ON k.tenant_id=l.tenant_id AND k.id=l.component_id
+                WHERE l.tenant_id=? AND l.direction IN ('OUTPUT','INPUT') AND l.posting_date BETWEEN ? AND ?
                 GROUP BY c.id,c.code,c.name,c.kind
                 ORDER BY c.code""", a.tenant(), start, end);
         var components = s.list("""
                 SELECT c.code,k.name AS component,l.rate,l.direction,
-                       SUM(l.base) AS base,SUM(l.tax) AS tax
+                       SUM(l.base) AS base,SUM(l.tax) AS tax,k.levy_code
                 FROM tax_lines l
                 JOIN tax_codes c ON c.tenant_id=l.tenant_id AND c.id=l.tax_code_id
                 JOIN tax_components k ON k.tenant_id=l.tenant_id AND k.id=l.component_id
-                WHERE l.tenant_id=? AND l.posting_date BETWEEN ? AND ?
-                GROUP BY c.code,k.seq,k.name,l.rate,l.direction
+                WHERE l.tenant_id=? AND l.direction IN ('OUTPUT','INPUT') AND l.posting_date BETWEEN ? AND ?
+                GROUP BY c.code,k.seq,k.name,k.levy_code,l.rate,l.direction
                 ORDER BY c.code,k.seq,l.direction DESC,l.rate""", a.tenant(), start, end);
         var totals = new LinkedHashMap<String, Object>();
         for (String side : List.of("output", "input")) {
@@ -384,6 +391,9 @@ public class TaxQuery {
         }
         totals.put(
                 "net_payable", ((BigDecimal) totals.get("output_tax")).subtract((BigDecimal) totals.get("input_tax")));
+        totals.put(
+                "output_levy",
+                codes.stream().map(c -> (BigDecimal) c.get("output_levy")).reduce(BigDecimal.ZERO, BigDecimal::add));
         var out = new LinkedHashMap<String, Object>();
         out.put("from", start.toString());
         out.put("to", end.toString());

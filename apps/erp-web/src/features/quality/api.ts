@@ -61,7 +61,8 @@ export function useQualityQuery<T>(name: string, path: string | undefined) {
 
 export const useDefectCodes = () =>
   useQualityQuery<{ items: Row[] }>('defect-codes', '/quality/defect-codes');
-export const usePeople = () => useQualityQuery<{ items: Row[] }>('people', '/quality/people');
+export const usePeople = (enabled = true) =>
+  useQualityQuery<{ items: Row[] }>('people', enabled ? '/quality/people' : undefined);
 
 /**
  * Posts a quality command, then refreshes quality queries and the workspace (state, lists). Errors are thrown for

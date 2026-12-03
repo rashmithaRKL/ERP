@@ -1,6 +1,6 @@
 # Implemented data model
 
-Migrations: `V1__manufacturing_core.sql`, `V2__approved_bom_integrity.sql`, `V3__sales_documents_partners_returns.sql`, `V4__item_master.sql` (item master; see below), `V5__inventory_operations.sql` (inventory operations, below), `V6__procurement_documents.sql` (procurement documents, below), `V7__multi_level_bom_planning.sql` (multi-level BOMs and parent/child orders, below), `V8__administration.sql` (administration, below), `V9__integration.sql` (integration, below), `V10__routings_shifts_skills_operations.sql` (routings, shift calendars, skills and operations, below), `V11__maintenance_downtime.sql` (maintenance and downtime, below), `V12__quality_management.sql` (quality management, below), `V13__finite_capacity_scheduling.sql` (finite-capacity scheduling, below), `V14__genealogy_recalls.sql` (genealogy and recalls, below), `V15__oee_utilization.sql` (OEE and utilization snapshots, below), `V16__phase2_integration.sql` (Phase 2 integration, below), `V17__mfa_credentials.sql` (two-step sign-in, below), `V24__general_ledger.sql` (general ledger, below), `V25__taxes.sql` (taxes, below), `V26__receivables.sql` (receivables, below), `V27__payables.sql` (payables, below), `V28__financial_statements_period_close.sql` (financial statements and period close, below), `V29__finance_integration.sql` (finance integration, below), `V30__operations_analytics.sql` (operations indexes, below), `V33__telemetry_observations.sql` (local telemetry, below), `V34__telemetry_work_center_history.sql` (work-center telemetry index, below), `V36__licensing.sql` (licensing, below). Primary IDs are UUID strings except readable demonstration master IDs. Every tenant-owned table carries `tenant_id`; references use owner/id composites where operational records cross domains. Tenant-scoped document/SKU/lot/BOM revision uniqueness prevents duplicates.
+Migrations: `V1__manufacturing_core.sql`, `V2__approved_bom_integrity.sql`, `V3__sales_documents_partners_returns.sql`, `V4__item_master.sql` (item master; see below), `V5__inventory_operations.sql` (inventory operations, below), `V6__procurement_documents.sql` (procurement documents, below), `V7__multi_level_bom_planning.sql` (multi-level BOMs and parent/child orders, below), `V8__administration.sql` (administration, below), `V9__integration.sql` (integration, below), `V10__routings_shifts_skills_operations.sql` (routings, shift calendars, skills and operations, below), `V11__maintenance_downtime.sql` (maintenance and downtime, below), `V12__quality_management.sql` (quality management, below), `V13__finite_capacity_scheduling.sql` (finite-capacity scheduling, below), `V14__genealogy_recalls.sql` (genealogy and recalls, below), `V15__oee_utilization.sql` (OEE and utilization snapshots, below), `V16__phase2_integration.sql` (Phase 2 integration, below), `V17__mfa_credentials.sql` (two-step sign-in, below), `V24__general_ledger.sql` (general ledger, below), `V25__taxes.sql` (taxes, below), `V26__receivables.sql` (receivables, below), `V27__payables.sql` (payables, below), `V28__financial_statements_period_close.sql` (financial statements and period close, below), `V29__finance_integration.sql` (finance integration, below), `V30__operations_analytics.sql` (operations indexes, below), `V33__telemetry_observations.sql` (local telemetry, below), `V34__telemetry_work_center_history.sql` (work-center telemetry index, below), `V36__licensing.sql` (licensing, below), `V37__site_warehouse_access.sql` (sites and warehouse access, below), `V41__statutory_tax.sql` (statutory tax and withholding, below), `V42__provisioning_subscriptions.sql` (provisioning and subscriptions, below). Primary IDs are UUID strings except readable demonstration master IDs. Every tenant-owned table carries `tenant_id`; references use owner/id composites where operational records cross domains. Tenant-scoped document/SKU/lot/BOM revision uniqueness prevents duplicates.
 
 ```mermaid
 erDiagram
@@ -727,3 +727,30 @@ ADMIN accounts always use company-wide mode. Scope changes revoke the user's ses
 Scoped queries apply the effective warehouse set before filtering, pagination and aggregation.
 Count commands authorize the warehouse within the locked tenant transaction before checking
 the idempotency result. The command uses the existing stock count snapshots and review path.
+
+## Statutory tax and withholding (`V41__statutory_tax.sql`)
+
+- `tax_settings.regime_version` and append-only `tax_regime_applications` record reviewed versions.
+  Existing rates and posting snapshots retain their effective dates. Components can carry a levy code.
+- Tenant-scoped `partner_withholding` links suppliers to withholding codes and dated exemptions.
+  Allocations to invoices form the withholding base. Payment posting credits the withholding liability
+  (`WHT_PAYABLE` by default) and credits cash or bank for the net disbursement. Unallocated advances stay outside the base.
+- `wht_certificates` keeps the posted amount, supplier snapshot, rate and cancellation history.
+  Reversal writes offsetting `WITHHELD` tax lines and cancels the existing certificate. The original
+  certificate and payment references remain available.
+- `tax_schedule_exports` is an append-only record of the schedule or certificate CSV exports.
+
+## Provisioning and subscriptions (`V42__provisioning_subscriptions.sql`)
+
+- `platform_operators` isolates operator accounts and encrypted MFA data. Separate recovery codes,
+  immutable platform audit and platform idempotency records keep operator activity outside tenant
+  business data. Email uniqueness spans both account stores.
+- Workspace status and session versions enforce suspension. The first administrator's durable
+  claim flag controls temporary password reissue. `tenants.tax_regime` is provisioning metadata.
+  An authorized tenant user applies a tax version through the versioned tax workflow.
+- `subscription_plans` records modules, optional seat cap and trial length.
+  `workspace_subscriptions` keeps immutable effective dates, trial end dates and reasons. Plans
+  are selected by Colombo business date, with an immutable sequence breaking ties. The system
+  `STANDARD` plan provides all modules to existing tenants.
+- The active-user limit trigger checks the active subscription cap alongside signed-licence limits.
+  A verified state payload includes only sections available to both the user role and the plan.

@@ -7,6 +7,7 @@ import { request } from '../lib/api';
 import type { Row, State, User } from '../lib/api';
 import { num } from '../lib/format';
 import { isActive } from '../lib/rows';
+import { TRIAL_READ_ONLY_HINT } from '../features/subscription/subscription';
 import type { Field, FormSpec } from '../components';
 
 /** Cross-page figures derived from the `/api/state` payload (shell badges, overview, planning, quality…). */
@@ -42,7 +43,7 @@ export type Workspace = {
   data: State | undefined;
   stateQuery: UseQueryResult<State, Error>;
   summary: WorkspaceSummary;
-  /** Reporting period in days (header period selector). Part of the `['state', days, userId]` query key. */
+  /** Reporting period in days (header period selector). Part of the tenant-scoped `['state', …]` query key. */
   days: number;
   setDays: (days: number) => void;
   /** True when the user's role is in `roles` (no implicit ADMIN). Used for navigation visibility. */
@@ -106,7 +107,14 @@ export function useWorkspaceState(user: User): Omit<Workspace, 'user'> {
     JSON.parse(localStorage.getItem('dex-favorites') || '[]'),
   );
   const stateQuery = useQuery({
-    queryKey: ['state', days, user.id],
+    queryKey: [
+      'state',
+      days,
+      user.tenant.id,
+      user.id,
+      user.entitlements?.modules,
+      user.entitlements?.readOnly,
+    ],
     queryFn: () => request<State>(`/state?days=${days}`),
   });
   const data = stateQuery.data;
@@ -139,6 +147,7 @@ export function useWorkspaceState(user: User): Omit<Workspace, 'user'> {
     setBusy(true);
     setActionError('');
     try {
+      if (user.entitlements?.readOnly) throw new Error(TRIAL_READ_ONLY_HINT);
       await request(url, body);
       await refresh();
       notify('Transaction posted successfully.');
@@ -202,6 +211,14 @@ export function useWorkspace(): Workspace {
   const workspace = useContext(WorkspaceContext);
   if (!workspace) throw new Error('useWorkspace() must be used inside the signed-in workspace shell.');
   return workspace;
+}
+
+/**
+ * The workspace when rendered inside WorkspaceShell, otherwise null: components shared with the V37 scoped inventory
+ * (which has no company-wide workspace or `/api/state`) read it instead of `useWorkspace()`.
+ */
+export function useOptionalWorkspace(): Workspace | null {
+  return useContext(WorkspaceContext);
 }
 
 /** The loaded `/api/state` payload. Route pages are only rendered once it is available. */

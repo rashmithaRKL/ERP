@@ -1,0 +1,75 @@
+package lk.dexlanka.erp.operator;
+
+import java.util.List;
+import lk.dexlanka.erp.demo.DemoSeed;
+import lk.dexlanka.erp.platform.Operator;
+import lk.dexlanka.erp.platform.Store;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.annotation.Order;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+@Component
+@ConditionalOnProperty(name = "app.demo", havingValue = "true")
+@Order(DemoSeed.ORDER + 420)
+class ProvisioningDemoSeed implements ApplicationRunner {
+    private final Store s;
+    private final WorkspaceSubscriptions subscriptions;
+    private final ProvisioningService provisioning;
+
+    ProvisioningDemoSeed(Store s, WorkspaceSubscriptions subscriptions, ProvisioningService provisioning) {
+        this.s = s;
+        this.subscriptions = subscriptions;
+        this.provisioning = provisioning;
+    }
+
+    @Override
+    @Transactional
+    public void run(ApplicationArguments args) {
+        var row = s.one("SELECT id,email,name FROM platform_operators WHERE id='demo-platform-operator'");
+        var op = new Operator(Store.str(row, "id"), Store.str(row, "email"), Store.str(row, "name"));
+        subscriptions.savePlan(
+                op,
+                new OperatorCommands.Plan(
+                        "DEMO_TRIAL", "Manufacturing trial", List.of("SALES_PROCUREMENT"), 3, 14, true),
+                "demo-v42-trial-plan");
+        subscriptions.savePlan(
+                op,
+                new OperatorCommands.Plan(
+                        "DEMO_GROWTH",
+                        "Manufacturing growth",
+                        List.of(
+                                "SALES_PROCUREMENT",
+                                "QUALITY",
+                                "MAINTENANCE",
+                                "SCHEDULING_PERFORMANCE",
+                                "FINANCE",
+                                "ANALYTICS",
+                                "TELEMETRY"),
+                        25,
+                        null,
+                        true),
+                "demo-v42-growth-plan");
+        var workspace = provisioning.provision(
+                op,
+                new OperatorCommands.Provision(
+                        "Serendib Workshop",
+                        "LKR",
+                        "LK",
+                        "DEMO_TRIAL",
+                        "Kavini Jayawardena",
+                        "demo.trial@dexlanka.test",
+                        null,
+                        "Galle, Sri Lanka"),
+                "demo-v42-workspace");
+        if (workspace.get("temporaryPassword") != null) {
+            // This fictional persona switches through the demo route. No password is published.
+            s.db().update(
+                            "UPDATE users SET must_change_password=false WHERE tenant_id=? AND id=?",
+                            workspace.get("id"),
+                            workspace.get("adminId"));
+        }
+    }
+}

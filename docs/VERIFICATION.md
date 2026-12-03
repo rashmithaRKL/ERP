@@ -180,3 +180,46 @@ The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker de
   switching between the administrator and scoped demo personas through the profile menu.
 - The complete API suite recorded 549 tests, with 548 passing and one Windows-only test skipped
   on macOS. The OpenAPI JSON and the path parameters for the three new routes were checked.
+
+## V41–V42 wider Phase 4, 3 December 2026
+
+- Updated `phase5` from upstream `main` at `0486083`. V41 adds Sri Lanka statutory tax review and
+  supplier withholding. V42 adds workspace provisioning, operator MFA, plans and entitlements.
+- Spotless, web typecheck and formatting passed. All 125 web tests passed and the production build
+  reported no size warning. OpenAPI path parameters and references were checked for 25 operations.
+- Chrome at desktop and 390 px verified tax version preview and application, the persisted version
+  history, the seeded withholding certificate, CSV download, keyboard dismissal, and the review
+  schedule. The local operator console opened workspace history, plans and audit without making a
+  tenant state request. It provisioned a disposable workspace from the narrow dark-mode layout.
+- The browser switched from the operator console to the trial workspace. It verified the
+  subscription screen, direct-route module hiding, absence of restricted state keys and the
+  expired-trial banner. Live API smoke verified expired-trial write denial and continued reads,
+  first-administrator credential replay and reissue, the permanent claim lockout, and session
+  revocation after suspension and reactivation. All account and tax data used for QA was fictional.
+- The complete API suite recorded 558 tests, with 557 passing and one Windows-only test skipped on
+  macOS. The API package built. Its separate demo database applied all 29 Flyway migrations through
+  V42 in order, including V36 licensing followed by V41 and V42. The demo used its expected
+  development licence settings.
+
+## V37 and V41–V42 merge, 3 December 2026 (Windows)
+
+- `origin/phase5` (V41 statutory tax, V42 provisioning and subscriptions) merged onto `main` with V37 site and
+  warehouse access; both based on `0486083`. Sixteen files conflicted; `.openapi/openapi.json` was merged
+  structurally from the three index stages. The fresh test database applied the migrations in order (V36, V37,
+  V41, V42).
+- Combined checks: the session guard revalidates the principal (deactivation, session version, suspended
+  workspace), keeps operators and workspace users apart and applies the two-step code, forced password change and
+  two-step set-up gates; then the warehouse scope, the entitlement and the licence read-only interceptors run in that
+  fixed order. `inventory.ScopedSubscriptionAccessTest` proves a scoped account keeps its scope, sees its plan and an
+  ended trial on `/api/auth/me`, gets `SUBSCRIPTION_EXPIRED` for a count write, `WAREHOUSE_SCOPE_REQUIRED` for
+  company-wide and unentitled routes, `OPERATOR_ONLY` for the console, `PASSWORD_CHANGE_REQUIRED` before anything
+  else, and loses its session when the workspace is suspended. `RoleAccessMatrixTest` now covers the site access
+  directory, the V41 statutory reads and the closed operator console.
+- Fixes found while merging: the V42 lot drawer called `useWorkspace()`, which throws in the V37 scoped inventory
+  (no company-wide workspace); the scoped inventory ignored an ended trial; the two new interceptors shared order -1;
+  the demo persona map and the OpenAPI persona enum missed the other side's personas; test sign-ins of both
+  features shared one client address and tripped the 10-per-minute sign-in limit (429).
+- Gates: the complete API suite ran 572 tests with no failures or skips; Spotless, web typecheck, Prettier, 137
+  Vitest tests and the production build passed, the build without a chunk-size warning. Browser acceptance of the
+  merged demo is still to do: a demo database that applied V41–V42 without V37 (the `phase5` demo) must be
+  recreated, because Flyway refuses the lower V37 out of order.

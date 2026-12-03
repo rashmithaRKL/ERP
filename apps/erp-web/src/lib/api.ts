@@ -49,10 +49,23 @@ export type State = {
   receivables?: ReceivablesSummary;
   /** V27 payables attention counts (ADMIN and FINANCE only); the Payables page reads `GET /payables/**`. */
   payables?: PayablesSummary;
+  /** V41 statutory-tax reminders (ADMIN and FINANCE). */
+  tax_compliance?: {
+    regime: string | null;
+    applied_version: string | null;
+    pending_version: { id: string; title: string; effective_from: string } | null;
+    expiring_exemptions: Row[];
+    expiring_count: number;
+    schedule_period: { from: string; to: string };
+    unexported_schedules: { schedule: string; path: string; title: string }[];
+    unexported_count: number;
+    attention: number;
+  };
   /** V35 backup and restore-drill attention flags (ADMIN only); Administration → Backups reads `GET /admin/backups`. */
   backups?: BackupSummary;
   /** V36: the evaluated licence (header banner, read-only buttons, attention center); details: `GET /licence` (ADMIN). */
   licence?: LicenceSummary;
+  subscription?: SubscriptionSummary;
 };
 /**
  * `licence` state key (V36). `readOnly`: business writes are refused (reads and exports always work). `message` is the
@@ -184,14 +197,10 @@ export type BomCost = {
   source_revision: string | null;
   semi_finished: number;
 };
-export type User = {
+type Account = {
   id: string;
   name: string;
   email: string;
-  role: string;
-  tenant: Row;
-  /** V37: this account uses the warehouse-scoped inventory workspace. */
-  warehouseScoped?: boolean;
   /** Set after an administrator password reset (and for new accounts): the app shows the forced change screen. */
   mustChangePassword?: boolean;
   lastLoginAt?: string | null;
@@ -205,6 +214,38 @@ export type User = {
   mfaRequired?: boolean;
   recoveryCodesLeft?: number;
 };
+export type SubscriptionEntitlements = {
+  plan: { code: string; name: string };
+  modules: string[];
+  seatLimit: number | null;
+  seatsUsed: number | null;
+  trialEndsOn: string | null;
+  trialDaysLeft: number | null;
+  readOnly: boolean;
+  status: 'ACTIVE' | 'SUSPENDED';
+};
+
+export type SubscriptionSummary = SubscriptionEntitlements & {
+  attention: { trialEnding: boolean; seatsFull: boolean };
+};
+
+export type User = Account & {
+  kind?: 'TENANT';
+  role: string;
+  tenant: Row;
+  /** V37: this account uses the warehouse-scoped inventory workspace. */
+  warehouseScoped?: boolean;
+  entitlements?: SubscriptionEntitlements;
+};
+
+export type OperatorUser = Account & {
+  kind: 'OPERATOR';
+  role: 'PLATFORM_OPERATOR';
+  tenant: { id: null; name: string; currency: null; demo: boolean };
+};
+
+export type Session = User | OperatorUser;
+
 /** V36: window event fired by `request` when the server refused a write because the workspace is read-only. */
 export const LICENCE_CHANGED = 'dex:licence-changed';
 /** Error thrown by `request`: the server message plus its `code` (e.g. `LICENCE_READ_ONLY`) and HTTP status. */
@@ -238,9 +279,16 @@ export async function request<T>(url: string, body?: unknown, key?: string): Pro
     // password or the two-step sign-in code first: let the app shell re-check the session instead of showing errors on every request.
     if (
       (res.status === 401 && !url.startsWith('/auth/')) ||
-      ['PASSWORD_CHANGE_REQUIRED', 'MFA_REQUIRED', 'MFA_SETUP_REQUIRED', 'WAREHOUSE_SCOPE_REQUIRED'].includes(
-        err.code,
-      )
+      [
+        'PASSWORD_CHANGE_REQUIRED',
+        'MFA_REQUIRED',
+        'MFA_SETUP_REQUIRED',
+        'WAREHOUSE_SCOPE_REQUIRED',
+        'OPERATOR_FORBIDDEN',
+        'OPERATOR_ONLY',
+        'SUBSCRIPTION_EXPIRED',
+        'MODULE_NOT_ENTITLED',
+      ].includes(err.code)
     )
       window.dispatchEvent(new Event(SESSION_CHANGED));
     // V36: a read-only refusal means the licence state changed since /api/state was loaded: refresh the banner.
@@ -252,15 +300,16 @@ export async function request<T>(url: string, body?: unknown, key?: string): Pro
   }
   return res.status === 204 ? (undefined as T) : res.json();
 }
-export async function session(): Promise<User | null> {
+export async function session(): Promise<Session | null> {
   const res = await fetch('/api/auth/me');
   if (res.ok) return res.json();
   if (res.status !== 401) throw new Error('Unable to load your session.');
   const config = await request<{ demo: boolean }>('/auth/config');
   if (config.demo) {
+    await token();
     await request('/auth/demo', {});
     await token();
-    return request<User>('/auth/me');
+    return request<Session>('/auth/me');
   }
   return null;
 }

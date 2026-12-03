@@ -2,7 +2,7 @@
 
 Base: `/api`, same origin. Machine-readable OpenAPI: `.openapi/openapi.json` in the repository root.
 
-Authentication uses an HTTP-only session cookie. Fetch `GET /auth/csrf` to receive `{token,headerName}` and attach that header on every unsafe request, including login/logout. Form login is `POST /auth/login` with URL-encoded `email` and `password`; it answers `{authenticated:true, mfaRequired, mustChangePassword}` and records the account's last sign-in. V17: when the account has two-step sign-in on, `mfaRequired` is `true`, the last sign-in is not yet recorded and the session waits for the code step (see Two-step sign-in below). Only active accounts can sign in. Refresh the CSRF token after login/logout. `GET /auth/me` returns the authenticated identity and organization plus `mustChangePassword`, `lastLoginAt` and `passwordChangedAt`; V17 adds `mfaEnabled`, `mfaEnabledAt`, `mfaRequired` (the policy requires two-step sign-in for this account), `recoveryCodesLeft` (0 when off), `mfaPending` (the code step of this sign-in is still due) and `mfaSetupRequired` (a password session of an account the policy requires to use two-step sign-in, without it set up). The explicit demo profile additionally supports `POST /auth/demo?role=admin|planner|warehouse|operator|quality|maintenance|finance` (V24 adds `finance`); this returns 404 outside demo (409 when an administrator deactivated that persona).
+Authentication uses an HTTP-only session cookie. Fetch `GET /auth/csrf` to receive `{token,headerName}` and attach that header on every unsafe request, including login/logout. Form login is `POST /auth/login` with URL-encoded `email` and `password`; it answers `{authenticated:true, mfaRequired, mustChangePassword}` and records the account's last sign-in. V17: when the account has two-step sign-in on, `mfaRequired` is `true`, the last sign-in is not yet recorded and the session waits for the code step (see Two-step sign-in below). Only active accounts can sign in. Refresh the CSRF token after login/logout. `GET /auth/me` returns the authenticated identity and organization plus `mustChangePassword`, `lastLoginAt` and `passwordChangedAt`; V17 adds `mfaEnabled`, `mfaEnabledAt`, `mfaRequired` (the policy requires two-step sign-in for this account), `recoveryCodesLeft` (0 when off), `mfaPending` (the code step of this sign-in is still due) and `mfaSetupRequired` (a password session of an account the policy requires to use two-step sign-in, without it set up). The explicit demo profile additionally supports `POST /auth/demo?role=admin|planner|warehouse|operator|quality|maintenance|finance|scoped|platform|trial` (V24 adds `finance`; V37 `scoped`, the warehouse-scoped persona; V42 `platform`, the demo platform operator, and `trial`, the trial workspace administrator); this returns 404 outside demo (409 when an administrator deactivated that persona).
 
 Every authenticated request is revalidated against the account (`platform.SessionGuard`): a deactivated account, or a session older than the account's last password reset/change, is signed out (401 on that request); a role or name change made by an administrator applies to the user's next request. While `mustChangePassword` is true (after an administrator reset, and for accounts created through `POST /users`), every route except `/auth/me`, `/auth/csrf`, `/auth/config`, `/auth/logout`, `/auth/password` and `/health` answers 403 `{"message":"Change your temporary password to continue","code":"PASSWORD_CHANGE_REQUIRED"}`. V17 adds two more gates, checked before (`MFA_REQUIRED`) and after (`MFA_SETUP_REQUIRED`) the password-change gate; see Two-step sign-in.
 
@@ -602,6 +602,29 @@ See the data model for legacy mapping corrections.
 
 No `/state` keys (range 3500–3599 unused). Nothing in V25 writes `tax_lines`; `tax.TaxService#record` is the writer for V26/V27.
 
+### Statutory tax and withholding (V41)
+
+ADMIN and FINANCE manage versions, supplier withholding profiles and exports, and preview withholding on an
+allocation. Payables readers (ADMIN, FINANCE, PLANNER and WAREHOUSE) can see what a payment
+withholds. The payment route includes the full certificate only for ADMIN and FINANCE. Apply and
+configuration commands use the normal CSRF and idempotency headers. The read-only preview POST uses
+CSRF.
+
+| Method | Path | Contract |
+| --- | --- | --- |
+| GET | `/tax/regimes` | Followed version, pending review, available versions, application history and review notes. |
+| GET | `/tax/regimes/{regime}/versions/{version}/preview` | Proposed codes and effective-dated rates, preserved customizations and conflicts. |
+| POST | `/tax/regimes/{regime}/versions/{version}/apply` | Apply the selected version after review. Tax lines and used rates retain their history. |
+| POST | `/tax/withholding/codes` | `{code,name,rate,effectiveFrom,base,accountCode?}`, with `NET` or `GROSS` as the base and `WHT_PAYABLE` as the default liability account. |
+| GET | `/tax/withholding/partners?q=&show=&limit=&after=` | Supplier profiles and withholding codes. Filter by `all`, `subject`, `exempt` or `expiring`. |
+| GET, POST | `/tax/withholding/partners/{id}` | Read or update `{subject,taxCodeId?,exemptionReference?,exemptionFrom?,exemptionTo?}`. |
+| GET | `/tax/withholding/certificates?from=&to=&supplier=&status=&q=&limit=&before=` | Paged certificate list with totals. |
+| GET | `/tax/withholding/certificates/{id}`, `/tax/withholding/certificates/{id}/export` | Certificate and its payment and allocation snapshot, or an audited CSV download. |
+| GET | `/tax/withholding/payments/{id}` | Estimate, certificate amounts or no withholding for the payment. |
+| POST | `/tax/withholding/preview` | `{supplierId,paymentDate,amount,allocations:[{invoiceId,amount}]}` returns the estimated amount withheld and net disbursement. |
+| POST | `/tax/components/{id}/levy` | `{levyCode}` classifies the component for the levy schedule. Use null to clear the code. |
+| GET | `/tax/schedules/{schedule}?from=&to=`, `/tax/schedules/{schedule}/export?from=&to=` | Date-bounded `vat-output`, `vat-input`, `wht` or `levies` rows and totals, or audited review CSV. Screen results are capped at 1,000 rows. |
+
 ### Receivables (`/receivables/*`, V26)
 
 Customer invoices from deliveries, credit notes, cash receipts with allocation, customer balances with ageing and
@@ -880,3 +903,37 @@ observation fields above (no importer and no raw file). A blank or malformed `ma
 1–100 ASCII letters, digits, periods, underscores and hyphens) returns 400; an unknown work center or
 one owned by another tenant returns 404. The `before` cursor stays scoped to the filter: a cursor from
 another work center or tenant returns an empty page.
+
+### Platform operators and subscriptions (V42)
+
+`GET /auth/me` identifies an operator with `kind: OPERATOR` and `role: PLATFORM_OPERATOR`.
+Production platform operators use two-step sign-in and can access only their own account and the
+operator routes. Tenant identities report `kind: TENANT` and
+`entitlements: {plan:{code,name},modules,seatLimit,seatsUsed,trialEndsOn,trialDaysLeft,readOnly,status}`.
+ADMIN also gets the `subscription` state section. The demo adds the `platform` and `trial` aliases.
+
+All commands below require CSRF and an idempotency key. Lists return `{rows,nextCursor}` with
+`limit` and `cursor` query parameters.
+
+| Method | Path | Contract |
+| --- | --- | --- |
+| GET | `/operator/workspaces` | Paged workspace metadata, current plan, seat usage and trial end. |
+| POST | `/operator/workspaces` | `{name,currency,taxRegime,planCode,adminName,adminEmail,trialEndsOn?,location?}` provisions a workspace. The temporary administrator password is shown once. |
+| GET | `/operator/workspaces/{id}` | Workspace details, plan assignment history and first-administrator handoff metadata. |
+| POST | `/operator/workspaces/{id}/suspend`, `/reactivate` | `{reason}` changes status. Suspension revokes all workspace sessions. |
+| POST | `/operator/workspaces/{id}/resend-password` | `{reason}` reissues the original administrator's temporary password before they have claimed it. The operator receives the password once and delivers it securely. |
+| POST | `/operator/workspaces/{id}/change-plan` | `{planCode,effectiveFrom,trialEndsOn?,reason}` appends a dated assignment. |
+| GET, POST | `/operator/plans` | List plans or save `{code,name,modules,seatLimit?,trialDays?,active}`. |
+| GET | `/operator/audit` | Paged platform audit, including operator access to workspace metadata. |
+
+Absent modules return HTTP 403 with `MODULE_NOT_ENTITLED` and the module code. The
+`/state` response omits unavailable optional sections and keeps sales and purchase arrays empty
+for existing readers. An expired trial returns HTTP 403 with `SUBSCRIPTION_EXPIRED` on business
+writes. Reads, account actions and eligible previews remain available. Signed licence checks
+continue to apply independently.
+
+With V37 a request passes the session checks (revocation, suspended workspace, operator/workspace boundary,
+two-step code, forced password change, two-step set-up), then the warehouse scope, then the entitlement checks and
+last the licence read-only check. A scoped session therefore receives `WAREHOUSE_SCOPE_REQUIRED` for a company-wide or
+unentitled route, and `SUBSCRIPTION_EXPIRED` or `LICENCE_READ_ONLY` for a count write in its scope. Its `GET /auth/me`
+carries both `warehouseScoped` and `entitlements`.

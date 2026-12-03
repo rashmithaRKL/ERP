@@ -1,0 +1,141 @@
+.platform-shell {
+  min-height: 100vh;
+}
+
+.platform-shell .skip-link {
+  left: 16px;
+}
+
+.platform-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px 24px;
+  padding: 14px clamp(16px, 4vw, 48px);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.platform-identity, .platform-identity > span, .platform-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.platform-identity .brand {
+  color: var(--heading);
+}
+
+.platform-identity {
+  gap: 10px 16px;
+}
+
+.platform-identity > span {
+  color: var(--secondary);
+  font-size: 12px;
+}
+
+.platform-main {
+  display: grid;
+  gap: 16px;
+  width: min(100%, 1440px);
+  margin-inline: auto;
+  padding: 20px clamp(16px, 4vw, 48px) 48px;
+}
+
+.platform-main > * {
+  min-width: 0;
+}
+
+.platform-main .page-heading, .platform-main .admin-tabbar, .platform-demo-ribbon {
+  margin-bottom: 0;
+}
+
+.platform-main .page-heading p {
+  overflow-wrap: anywhere;
+}
+
+.platform-main .demo-ribbon {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.platform-notice {
+  font-size: 13px;
+  color: var(--tone-green);
+}
+
+.platform-stack {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.platform-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+}
+
+.platform-facts dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.platform-facts dd {
+  text-align: left;
+  margin: 3px 0 0;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.platform-admin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.platform-admin small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.platform-module-fields {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 10px 12px;
+}
+
+.platform-module-fields legend {
+  padding-inline: 4px;
+  font-weight: 650;
+}
+
+.platform-module-fields label, .platform-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+@media (max-width: 650px) {
+  .platform-header {
+    align-items: flex-start;
+  }
+
+  .platform-main .panel-heading {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .platform-main .page-heading h1 {
+    font-size: 24px;
+  }
+}

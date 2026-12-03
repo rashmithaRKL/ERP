@@ -33,7 +33,7 @@ export function InspectionsTab({
   setType: (value: string) => void;
   input: string;
   setInput: (value: string) => void;
-  onOpenNcr: (id: string) => void;
+  onOpenNcr?: (id: string) => void;
 }) {
   const { can } = useWorkspace();
   const [inspecting, setInspecting] = useState<Row>();
@@ -120,7 +120,7 @@ export function InspectionsTab({
                     </span>
                     {(r.ncr_number || r.status !== 'PENDING') && (
                       <span className="qa-row-links">
-                        {r.ncr_number && (
+                        {r.ncr_number && onOpenNcr && (
                           <button className="text-button" onClick={() => onOpenNcr(text(r.ncr_id))}>
                             {text(r.ncr_number)}
                           </button>

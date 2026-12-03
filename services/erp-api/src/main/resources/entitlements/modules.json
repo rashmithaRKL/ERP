@@ -1,0 +1,180 @@
+{
+  "$comment": "V42 module catalog shared by the API and web app. Optional modules list web pages, Spring API path patterns, core exceptions and /api/state sections. A new module also requires updating the subscription plan constraint and the STANDARD plan in a migration.",
+  "modules": [
+    {
+      "code": "CORE",
+      "label": "Manufacturing core",
+      "description": "Overview, inventory, manufacturing orders, material planning, bills of materials, routings and shifts, the shop floor, quality inspections, work centers, products, costs and reports, taxes and administration. Every plan includes it.",
+      "core": true,
+      "pages": [
+        "/",
+        "/inventory",
+        "/manufacturing",
+        "/planning",
+        "/boms",
+        "/routings",
+        "/shopfloor",
+        "/quality",
+        "/machines",
+        "/products",
+        "/reports",
+        "/settings"
+      ],
+      "api": [],
+      "except": [],
+      "state": []
+    },
+    {
+      "code": "SALES_PROCUREMENT",
+      "label": "Sales and procurement",
+      "description": "Multi-line sales orders, dispatch and customer returns; purchase orders, goods receipts, supplier invoices and supplier returns.",
+      "core": false,
+      "pages": [
+        "/sales",
+        "/purchasing"
+      ],
+      "api": [
+        "/api/sales/**",
+        "/api/purchases/**",
+        "/api/receipts/**",
+        "/api/tax/estimates/sales-orders/**",
+        "/api/tax/estimates/purchase-orders/**"
+      ],
+      "except": [],
+      "state": [
+        "sales",
+        "salesLines",
+        "purchases"
+      ]
+    },
+    {
+      "code": "QUALITY",
+      "label": "Quality management and traceability",
+      "description": "Inspection plans, nonconformances and dispositions, rework, CAPA, the quality cost summary, lot genealogy and recalls. Inspections themselves (releasing lots) are part of the core.",
+      "core": false,
+      "pages": [
+        "/traceability"
+      ],
+      "api": [
+        "/api/quality/plans/**",
+        "/api/quality/ncrs/**",
+        "/api/quality/dispositions/**",
+        "/api/quality/rework/**",
+        "/api/quality/capas/**",
+        "/api/quality/capa-actions/**",
+        "/api/quality/summary",
+        "/api/quality/lots/**",
+        "/api/quality/people",
+        "/api/recalls/**",
+        "/api/traceability/**"
+      ],
+      "except": [],
+      "state": [
+        "qualityAlerts",
+        "recalls"
+      ]
+    },
+    {
+      "code": "MAINTENANCE",
+      "label": "Maintenance",
+      "description": "Maintenance work orders, preventive plans, spare parts, downtime and maintenance metrics. Work-center status and meter readings stay in the core.",
+      "core": false,
+      "pages": [
+        "/maintenance"
+      ],
+      "api": [
+        "/api/maintenance/**"
+      ],
+      "except": [
+        "/api/maintenance/machines",
+        "/api/maintenance/machines/*",
+        "/api/maintenance/machines/*/status",
+        "/api/maintenance/machines/*/meter"
+      ],
+      "state": [
+        "maintenance"
+      ]
+    },
+    {
+      "code": "SCHEDULING_PERFORMANCE",
+      "label": "Scheduling and performance",
+      "description": "Finite-capacity scheduling (runs, Gantt, pins, estimates) and OEE and utilization. The shop floor's next operations and an order's projection stay readable in the core.",
+      "core": false,
+      "pages": [
+        "/schedule",
+        "/performance"
+      ],
+      "api": [
+        "/api/schedule/**",
+        "/api/performance/**"
+      ],
+      "except": [
+        "/api/schedule/next",
+        "/api/schedule/orders/*"
+      ],
+      "state": [
+        "schedule",
+        "performance"
+      ]
+    },
+    {
+      "code": "FINANCE",
+      "label": "Finance and accounting",
+      "description": "General ledger, manual journals, financial statements and period close, receivables and payables.",
+      "core": false,
+      "pages": [
+        "/accounting",
+        "/receivables",
+        "/payables"
+      ],
+      "api": [
+        "/api/accounting/**",
+        "/api/receivables/**",
+        "/api/payables/**",
+        "/api/reports/journal",
+        "/api/admin/periods/**",
+        "/api/tax/regimes/**",
+        "/api/tax/withholding/**",
+        "/api/tax/schedules/**",
+        "/api/tax/components/*/levy"
+      ],
+      "except": [],
+      "state": [
+        "accounting",
+        "financial",
+        "period_close",
+        "receivables",
+        "payables",
+        "tax_compliance"
+      ]
+    },
+    {
+      "code": "ANALYTICS",
+      "label": "Analytics and forecasting",
+      "description": "Operations analytics and demand forecasts.",
+      "core": false,
+      "pages": [
+        "/analytics",
+        "/forecasts"
+      ],
+      "api": [
+        "/api/analytics/**",
+        "/api/forecasting/**"
+      ],
+      "except": [],
+      "state": []
+    },
+    {
+      "code": "TELEMETRY",
+      "label": "Telemetry",
+      "description": "Work-center observation imports and their history (Administration and the work-center drawer).",
+      "core": false,
+      "pages": [],
+      "api": [
+        "/api/telemetry/**"
+      ],
+      "except": [],
+      "state": []
+    }
+  ]
+}

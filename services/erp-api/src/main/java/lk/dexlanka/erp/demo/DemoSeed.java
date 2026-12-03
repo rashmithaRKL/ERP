@@ -12,12 +12,14 @@ import lk.dexlanka.erp.manufacturing.ManufacturingCommands;
 import lk.dexlanka.erp.manufacturing.ManufacturingService;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.platform.TenantSetup;
 import lk.dexlanka.erp.procurement.ProcurementCommands;
 import lk.dexlanka.erp.procurement.ProcurementService;
 import lk.dexlanka.erp.quality.QualityCommands;
 import lk.dexlanka.erp.quality.QualityService;
 import lk.dexlanka.erp.sales.SalesCommands;
 import lk.dexlanka.erp.sales.SalesService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -46,10 +48,12 @@ public class DemoSeed implements ApplicationRunner {
     private final ProcurementService procurement;
     private final QualityService quality;
     private final SalesService sales;
+    private final TenantSetup tenants;
     private final boolean demo;
     private final String bootstrapEmail;
     private final String bootstrapPassword;
 
+    /** The pre-V42 signature (feature tests build the seed directly); creates workspaces through {@link TenantSetup}. */
     DemoSeed(
             Store s,
             PasswordEncoder p,
@@ -57,6 +61,21 @@ public class DemoSeed implements ApplicationRunner {
             ProcurementService procurement,
             QualityService quality,
             SalesService sales,
+            boolean demo,
+            String email,
+            String password) {
+        this(s, p, mo, procurement, quality, sales, new TenantSetup(s), demo, email, password);
+    }
+
+    @Autowired
+    DemoSeed(
+            Store s,
+            PasswordEncoder p,
+            ManufacturingService mo,
+            ProcurementService procurement,
+            QualityService quality,
+            SalesService sales,
+            TenantSetup tenants,
             @Value("${app.demo:false}") boolean demo,
             @Value("${app.bootstrap-email:}") String email,
             @Value("${app.bootstrap-password:}") String password) {
@@ -66,6 +85,7 @@ public class DemoSeed implements ApplicationRunner {
         this.procurement = procurement;
         this.quality = quality;
         this.sales = sales;
+        this.tenants = tenants;
         this.demo = demo;
         this.bootstrapEmail = email;
         this.bootstrapPassword = password;
@@ -84,27 +104,8 @@ public class DemoSeed implements ApplicationRunner {
     }
 
     Actor base(String tenant, String name, boolean isDemo, String email, String password) {
-        s.db().update("INSERT INTO tenants(id,name,demo) VALUES(?,?,?)", tenant, name, isDemo);
-        s.db().update(
-                        "INSERT INTO factories(id,tenant_id,name,location) VALUES(?,?,?,?)",
-                        tenant + "-plant",
-                        tenant,
-                        "Homagama factory",
-                        "Homagama, Sri Lanka");
-        s.db().update(
-                        "INSERT INTO warehouses(id,tenant_id,factory_id,name,kind) VALUES(?,?,?,?,?)",
-                        tenant + "-raw",
-                        tenant,
-                        tenant + "-plant",
-                        "Raw material warehouse",
-                        "RAW");
-        s.db().update(
-                        "INSERT INTO warehouses(id,tenant_id,factory_id,name,kind) VALUES(?,?,?,?,?)",
-                        tenant + "-finished",
-                        tenant,
-                        tenant + "-plant",
-                        "Finished goods warehouse",
-                        "FINISHED");
+        // V42: the same tenant path provisioning uses (tenant row and its seed triggers, plant, RAW and FINISHED).
+        tenants.create(tenant, name, isDemo, "LKR", "Homagama factory", "Homagama, Sri Lanka");
         s.db().update(
                         "INSERT INTO users(id,tenant_id,email,name,password_hash,role) VALUES(?,?,?,?,?,'ADMIN')",
                         tenant + "-admin",

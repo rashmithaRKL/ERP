@@ -421,6 +421,48 @@ The demo shows a clearly labelled sample status (nothing is backed up in the dem
 5. Use a fresh demo at 390 px and try keyboard navigation. Check the empty grants message and the
    licence read-only notice. Test direct navigation to a company-wide page and the API state route.
 
+## Statutory tax browser acceptance (V41)
+
+1. Sign in as Finance and open **Accounting → Taxes → Regime versions**. Preview the pending Sri
+   Lanka version and inspect the effective dates and kept codes. Apply it in the demo, reload and
+   check the application history.
+2. In **Withholding**, find **Sahana Tooling Services (demo)** and review the code and certificate for
+   payment reference `STS-DEMO-PAY`. Check gross, withheld and net amounts in **Payables**. Download
+   the certificate as Finance and check the audit record. A planner sees the payment amounts.
+3. In **Statutory schedules**, choose the dates covering the demo payment, open the withholding
+   schedule, and compare totals and ledger movement with the payment. Download the CSV. Check VAT
+   input, VAT output and levy summaries for the same period.
+4. Reverse the demo payment in a fresh test database. The certificate changes to *Cancelled* and
+   the schedule shows the reversal on its posting date.
+
+## Provisioning and subscriptions browser acceptance (V42)
+
+1. Use the **Platform operator** demo persona. Open **Workspaces**, inspect **Serendib Workshop** and
+   its plan history, then open **Plans** and **Audit**.
+2. Provision a fictional disposable workspace. Confirm the first administrator's temporary password
+   appears once. Reissue it before claim, then sign in as that administrator and change the password.
+   The operator's reissue action becomes unavailable.
+3. Suspend and reactivate the disposable workspace with reasons. Verify the original admin session
+   must sign in again. Confirm both transitions appear in the platform audit.
+4. As the trial admin, check **Administration** for plan, seat and trial information. Load a direct URL
+   for an excluded module and confirm the module is unavailable. As the original demo admin, load the
+   same module and confirm the operator endpoints deny access.
+5. Exercise trial expiry with a disposable workspace and confirm the read-only banner, available
+   exports and blocked writes. Repeat while signed-licence read-only applies to check both policies.
+6. Check the operator and trial screens at 390 px, navigate by keyboard, and verify the demo role switch.
+
+## Site access with subscriptions browser acceptance (V37 with V41–V42)
+
+1. From the profile menu, switch between every persona: the seven workspace roles, **Nimashi Wijesinghe** (scoped),
+   **Platform operator** and **Trial workspace**. The scoped persona opens Inventory only, the operator the console
+   only, and each switch shows only that account's data.
+2. As the scoped persona, open `/operator` and `/accounting` directly: the first shows *Platform operator access
+   required*, the second returns to the scoped Inventory. Open a lot: no traceability or quality section appears.
+3. As the operator, put the demo workspace on a plan without Quality, then as ADMIN open a lot: *Trace genealogy* is
+   hidden and Traceability is not in the navigation. Restore the plan. Give the trial workspace a scoped user in
+   **Administration → Users → Manage access**, end its trial, and confirm the scoped user sees the read-only banner and
+   cannot start a count, while reads still work.
+
 ## Manual browser acceptance
 
 Check each module loads without runtime errors; create an order, switch demo role for independent approval, reserve/issue/start, record partial/final output, finalize QC and dispatch. Test empty searches, validation failures, date filters, CSV download, keyboard dialog dismissal/focus, narrow layouts and theme controls. See the verification record for actions actually executed.

@@ -75,6 +75,8 @@ database with tests; limits are listed in [the feature register](docs/FEATURES.m
 - **Phase 5 integration** (V34): analytics date ranges and forecast filters are kept in shareable links; finished goods link to their demand forecast from Products and from Material planning pegging; every work-center drawer lists that work center's imported telemetry observations.
 
 - **Site and warehouse access** (V37) gives administrators a site directory and lets them assign individual warehouses or a whole site. Scoped inventory users see their assigned stock and can record cycle counts for review.
+- **Statutory tax** (V41): review effective-dated Sri Lanka templates, configure supplier withholding, review or export certificates, and reconcile statutory schedules in Taxes.
+- **Provisioning and subscriptions** (V42): platform operators provision workspaces, assign plans, manage initial administrator handoff, and suspend or reactivate workspace access. Tenant administrators see plan modules, seats and trial status in Administration.
 
 ## Try the complete workflow
 

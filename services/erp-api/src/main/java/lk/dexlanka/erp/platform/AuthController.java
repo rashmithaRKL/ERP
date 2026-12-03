@@ -4,8 +4,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import lk.dexlanka.erp.demo.DemoPersonas;
 import lk.dexlanka.erp.sites.SiteAccessDemoSeed;
 import org.springframework.beans.factory.annotation.Value;
@@ -28,7 +28,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Health, CSRF bootstrap, current identity, the signed-in user's password change and the demo-only persona switch.
- * Login/logout are Spring Security URLs.
+ * Login/logout are Spring Security URLs. V42: the identity and password routes also serve platform operators
+ * ({@code kind=OPERATOR}); workspace users get {@code kind=TENANT} and their workspace's {@code entitlements}.
  */
 @RestController
 class AuthController {
@@ -36,19 +37,42 @@ class AuthController {
     private final UserDetailsService users;
     private final PasswordService passwords;
     private final MfaService mfa;
+    private final OperatorMfaService operatorMfa;
+    private final Entitlements entitlements;
+    private final PlatformAudit audit;
     private final boolean demo;
+
+    /** Demo persona switch: the role parameter and the persona's sign-in email (V42 adds the operator and trial admin). */
+    static final Map<String, String> DEMO_PERSONAS = demoPersonas();
 
     AuthController(
             Store s,
             UserDetailsService users,
             PasswordService passwords,
             MfaService mfa,
+            OperatorMfaService operatorMfa,
+            Entitlements entitlements,
+            PlatformAudit audit,
             @Value("${app.demo:false}") boolean demo) {
         this.s = s;
         this.users = users;
         this.passwords = passwords;
         this.mfa = mfa;
+        this.operatorMfa = operatorMfa;
+        this.entitlements = entitlements;
+        this.audit = audit;
         this.demo = demo;
+    }
+
+    private static Map<String, String> demoPersonas() {
+        var personas = new LinkedHashMap<String, String>();
+        for (String role : List.of("admin", "planner", "operator", "warehouse", "quality", "maintenance", "finance"))
+            personas.put(role, "demo." + role + "@dexlanka.test");
+        // V37: the warehouse-scoped persona of the demo workspace (its account is checked again in demo()).
+        personas.put("scoped", SiteAccessDemoSeed.USER_EMAIL);
+        personas.put("platform", OperatorBootstrap.DEMO_EMAIL);
+        personas.put("trial", "demo.trial@dexlanka.test");
+        return Map.copyOf(personas);
     }
 
     @WarehouseScopedRoute
@@ -79,6 +103,7 @@ class AuthController {
     @WarehouseScopedRoute
     @GetMapping("/api/auth/me")
     Map<String, Object> me(Authentication auth, HttpServletRequest req) {
+        if (auth != null && auth.getPrincipal() instanceof OperatorUser) return operator(Operator.of(auth), req);
         var a = Actor.of(auth);
         var account = s.one(
                 "SELECT must_change_password,last_login_at,password_changed_at,warehouse_scoped FROM users WHERE tenant_id=? AND id=?",
@@ -89,7 +114,9 @@ class AuthController {
         result.put("name", a.name());
         result.put("email", a.email());
         result.put("role", a.role());
+        result.put("kind", "TENANT");
         result.put("tenant", s.one("SELECT id,name,currency,demo FROM tenants WHERE id=?", a.tenant()));
+        result.put("entitlements", entitlements.describe(a.tenant(), "ADMIN".equals(a.role())));
         result.put("mustChangePassword", Boolean.TRUE.equals(account.get("must_change_password")));
         result.put("warehouseScoped", Boolean.TRUE.equals(account.get("warehouse_scoped")));
         result.put("lastLoginAt", account.get("last_login_at"));
@@ -108,6 +135,41 @@ class AuthController {
     }
 
     /**
+     * {@code /api/auth/me} for a platform operator (V42). {@code tenant} is a placeholder naming the platform, so the
+     * shared sign-in screens can address the operator; it carries no workspace.
+     */
+    private Map<String, Object> operator(Operator op, HttpServletRequest req) {
+        var account = s.one("SELECT last_login_at,password_changed_at FROM platform_operators WHERE id=?", op.id());
+        var result = new LinkedHashMap<String, Object>();
+        result.put("id", op.id());
+        result.put("name", op.name());
+        result.put("email", op.email());
+        result.put("role", "PLATFORM_OPERATOR");
+        result.put("kind", "OPERATOR");
+        var tenant = new LinkedHashMap<String, Object>();
+        tenant.put("id", null);
+        tenant.put("name", "the DexLanka platform");
+        tenant.put("currency", null);
+        tenant.put("demo", demo);
+        result.put("tenant", tenant);
+        result.put("mustChangePassword", false);
+        result.put("lastLoginAt", account.get("last_login_at"));
+        result.put("passwordChangedAt", account.get("password_changed_at"));
+        var status = operatorMfa.status(op);
+        result.putAll(status);
+        var session = req.getSession(false);
+        result.put("mfaPending", session != null && session.getAttribute(MfaService.PENDING) != null);
+        result.put(
+                "mfaSetupRequired",
+                session != null
+                        && session.getAttribute(MfaService.PENDING) == null
+                        && session.getAttribute(OperatorMfaService.VERIFIED) == null
+                        && session.getAttribute(OperatorMfaService.DEMO_PERSONA) == null
+                        && !Boolean.TRUE.equals(status.get("mfaEnabled")));
+        return result;
+    }
+
+    /**
      * Changes the signed-in user's password (current password required). The user's other sessions end on their next
      * request; this session continues under a new session id.
      */
@@ -119,37 +181,72 @@ class AuthController {
             @RequestHeader("Idempotency-Key") String k,
             HttpServletRequest req,
             HttpServletResponse res) {
+        if (auth != null && auth.getPrincipal() instanceof OperatorUser) {
+            var op = Operator.of(auth);
+            var result = operatorMfa.changePassword(op, c, k);
+            signIn(users.loadUserByUsername(op.email()), req, res);
+            return result;
+        }
         var result = passwords.change(Actor.of(auth), c, k);
         signIn(users.loadUserByUsername(Actor.of(auth).email()), req, res);
         return result;
     }
 
+    /**
+     * The demo persona switch (demo profile only; 404 otherwise). V42 adds {@code platform} (the demo platform operator)
+     * and {@code trial} (the administrator of the fictional trial workspace); V37 added {@code scoped} (the
+     * warehouse-scoped persona of the demo workspace). A persona session is not a password session, so it skips
+     * two-step sign-in like every demo persona (ADR-008).
+     */
     @WarehouseScopedRoute
     @PostMapping("/api/auth/demo")
     Map<String, Object> demo(
             HttpServletRequest req, HttpServletResponse res, @RequestParam(defaultValue = "admin") String role) {
         if (!demo) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        if (!Set.of("admin", "planner", "operator", "warehouse", "quality", "maintenance", "finance", "scoped")
-                .contains(role)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown demo role");
+        String email = DEMO_PERSONAS.get(role);
+        if (email == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown demo role");
         UserDetails u;
         try {
-            u = users.loadUserByUsername(
-                    "scoped".equals(role) ? SiteAccessDemoSeed.USER_EMAIL : "demo." + role + "@dexlanka.test");
-            var actor = ((ErpUser) u).actor();
+            u = users.loadUserByUsername(email);
             if ("scoped".equals(role)
-                    && (!DemoPersonas.TENANT.equals(actor.tenant())
-                            || !SiteAccessDemoSeed.USER_ID.equals(actor.id()))) {
+                    && !(u instanceof ErpUser scoped
+                            && DemoPersonas.TENANT.equals(scoped.actor().tenant())
+                            && SiteAccessDemoSeed.USER_ID.equals(scoped.actor().id())))
                 throw new UsernameNotFoundException("Demo persona unavailable");
-            }
         } catch (UsernameNotFoundException e) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "This demo persona is deactivated; an administrator can reactivate it under Administration → Users");
         }
+        if ("platform".equals(role)
+                && (!(u instanceof OperatorUser operator)
+                        || !OperatorBootstrap.DEMO_ID.equals(operator.operator().id())))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The demo platform operator is unavailable");
+        if (u instanceof ErpUser user
+                && !"ACTIVE"
+                        .equals(s.db().queryForObject(
+                                        "SELECT status FROM tenants WHERE id=?",
+                                        String.class,
+                                        user.actor().tenant())))
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "This demo persona's workspace is suspended. Reactivate it in the operator console");
         signIn(u, req, res);
-        s.db().update(
-                        "UPDATE users SET last_login_at=now() WHERE id=?",
-                        ((ErpUser) u).actor().id());
+        var session = req.getSession();
+        session.removeAttribute(MfaService.PENDING);
+        session.removeAttribute(MfaService.PASSWORD_SESSION);
+        session.removeAttribute(MfaService.ENROLLING);
+        session.removeAttribute(OperatorMfaService.VERIFIED);
+        session.setAttribute(OperatorMfaService.DEMO_PERSONA, role);
+        if (u instanceof OperatorUser operator) {
+            s.db().update(
+                            "UPDATE platform_operators SET last_login_at=now() WHERE id=?",
+                            operator.operator().id());
+            audit.log(operator.operator(), "OPERATOR_SIGNED_IN", null, email, "Demo persona sign-in");
+        } else
+            s.db().update(
+                            "UPDATE users SET last_login_at=now() WHERE id=?",
+                            ((ErpUser) u).actor().id());
         return Map.of("authenticated", true);
     }
 

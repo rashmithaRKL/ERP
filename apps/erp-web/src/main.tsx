@@ -9,6 +9,8 @@ import './features/purchasing/purchasing.css';
 import './components/LineItemsEditor.css';
 import './features/routings/routings.css';
 import './features/licensing/licensing.css';
+import './features/operator/operator.css';
+import './features/subscription/subscription.css';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';

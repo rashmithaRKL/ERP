@@ -35,7 +35,7 @@ function query(values: Filters) {
 /**
  * Previous/next paging over a keyset-paged endpoint. The cursor stack resets whenever `filters` change. `key` is the
  * query-key prefix (`['manufacturing', 'orders']`); `workspace.refresh()` invalidates the `manufacturing`, `quality`
- * and `reports` prefixes after every transaction.
+ * and `reports` prefixes after every transaction. Platform lists use the `cursor` parameter and a rows/nextCursor envelope.
  */
 export function useCursorPage(
   key: readonly string[],
@@ -43,6 +43,7 @@ export function useCursorPage(
   filters: Filters,
   limit: number,
   enabled = true,
+  cursorParam: 'before' | 'cursor' = 'before',
 ) {
   const signature = JSON.stringify(filters);
   const [paging, setPaging] = useState<{ signature: string; cursors: string[] }>({ signature, cursors: [] });
@@ -50,7 +51,12 @@ export function useCursorPage(
   const before = cursors[cursors.length - 1];
   const result = useQuery({
     queryKey: [...key, filters, limit, before ?? ''],
-    queryFn: () => request<CursorPage>(`${path}${query({ ...filters, limit, before })}`),
+    queryFn: async () => {
+      const url = `${path}${query({ ...filters, limit, [cursorParam]: before })}`;
+      if (cursorParam === 'before') return request<CursorPage>(url);
+      const { rows, nextCursor } = await request<{ rows: Row[]; nextCursor: string | null }>(url);
+      return { items: rows, next: nextCursor ?? '' };
+    },
     placeholderData: keepPreviousData,
     enabled,
   });

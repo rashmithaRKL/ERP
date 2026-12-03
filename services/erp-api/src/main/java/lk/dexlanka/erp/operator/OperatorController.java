@@ -1,0 +1,113 @@
+package lk.dexlanka.erp.operator;
+
+import jakarta.validation.Valid;
+import java.util.List;
+import java.util.Map;
+import lk.dexlanka.erp.platform.Operator;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/operator")
+class OperatorController {
+    private final ProvisioningService provisioning;
+    private final WorkspaceSubscriptions subscriptions;
+    private final OperatorQuery query;
+
+    OperatorController(ProvisioningService provisioning, WorkspaceSubscriptions subscriptions, OperatorQuery query) {
+        this.provisioning = provisioning;
+        this.subscriptions = subscriptions;
+        this.query = query;
+    }
+
+    @GetMapping("/workspaces")
+    OperatorQuery.Page workspaces(
+            Authentication auth,
+            @RequestParam(defaultValue = "25") int limit,
+            @RequestParam(required = false) String cursor) {
+        return query.workspaces(Operator.of(auth), limit, cursor);
+    }
+
+    @GetMapping("/workspaces/{id}")
+    Map<String, Object> workspace(Authentication auth, @PathVariable String id) {
+        return query.workspace(Operator.of(auth), id);
+    }
+
+    @PostMapping("/workspaces")
+    ResponseEntity<Map<String, Object>> provision(
+            Authentication auth,
+            @Valid @RequestBody OperatorCommands.Provision body,
+            @RequestHeader("Idempotency-Key") String key) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(provisioning.provision(Operator.of(auth), body, key));
+    }
+
+    @PostMapping("/workspaces/{id}/suspend")
+    Map<String, Object> suspend(
+            Authentication auth,
+            @PathVariable String id,
+            @Valid @RequestBody OperatorCommands.StatusChange body,
+            @RequestHeader("Idempotency-Key") String key) {
+        return subscriptions.status(Operator.of(auth), id, body, key, "SUSPENDED");
+    }
+
+    @PostMapping("/workspaces/{id}/reactivate")
+    Map<String, Object> reactivate(
+            Authentication auth,
+            @PathVariable String id,
+            @Valid @RequestBody OperatorCommands.StatusChange body,
+            @RequestHeader("Idempotency-Key") String key) {
+        return subscriptions.status(Operator.of(auth), id, body, key, "ACTIVE");
+    }
+
+    @PostMapping("/workspaces/{id}/change-plan")
+    Map<String, Object> changePlan(
+            Authentication auth,
+            @PathVariable String id,
+            @Valid @RequestBody OperatorCommands.ChangePlan body,
+            @RequestHeader("Idempotency-Key") String key) {
+        return subscriptions.changePlan(Operator.of(auth), id, body, key);
+    }
+
+    @PostMapping("/workspaces/{id}/resend-password")
+    ResponseEntity<Map<String, Object>> resendPassword(
+            Authentication auth,
+            @PathVariable String id,
+            @Valid @RequestBody OperatorCommands.StatusChange body,
+            @RequestHeader("Idempotency-Key") String key) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(provisioning.resendPassword(Operator.of(auth), id, body, key));
+    }
+
+    @GetMapping("/plans")
+    List<Map<String, Object>> plans(Authentication auth) {
+        return query.plans(Operator.of(auth));
+    }
+
+    @PostMapping("/plans")
+    Map<String, Object> savePlan(
+            Authentication auth,
+            @Valid @RequestBody OperatorCommands.Plan body,
+            @RequestHeader("Idempotency-Key") String key) {
+        return subscriptions.savePlan(Operator.of(auth), body, key);
+    }
+
+    @GetMapping("/audit")
+    OperatorQuery.Page audit(
+            Authentication auth,
+            @RequestParam(defaultValue = "25") int limit,
+            @RequestParam(required = false) String cursor) {
+        return query.audit(Operator.of(auth), limit, cursor);
+    }
+}

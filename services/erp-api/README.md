@@ -157,12 +157,20 @@ Each feature owns one Flyway version and one `/api/state` order range, so parall
 | `V38` | Phase 3 LAN resilience: durable browser write queue for brief server/LAN outages, replay with idempotency keys (renumbered from V21) | 3100–3199 |
 | `V39` | Phase 3 Windows installer: services, firewall, setup wizard, upgrade/rollback (unsigned; signing pluggable) (renumbered from V22) | 3200–3299 |
 | `V40` | Phase 3 integration (renumbered from V23) | 3300–3399 |
+| `V41` | Wider Phase 4 statutory tax: versioned regimes, supplier withholding and review schedules | 5100–5199 |
+| `V42` | Wider Phase 4 workspace provisioning and subscription entitlements | 5200–5299 |
 
 The unbuilt Phase 3 slots were renumbered from V18–V23 to V35–V40 on 2 December 2026, after Phase 4 (V24–V29) and Phase 5 (V30–V34) reached `main`: Flyway runs with `outOfOrder=false`, so a database that has already applied V24+ would refuse a lower version. Their `/api/state` ranges (2800–3399) are unchanged; their demo seeds use `DemoSeed.ORDER + 350` to `+ 400`.
 
 Branches are merged to `main` in ascending migration order (Flyway runs with `outOfOrder=false`), two features at a
-time. Phase 4 (V24–V29) is built on the `phase4` branch in parallel with Phase 3 and merges into `main` only after V23. A feature that needs a second migration uses a sub-version of its own number (e.g. `V3_1__…`) so it still sorts
-inside its slot.
+time. The Phase 4 finance core (V24–V29) has landed. A feature that needs a second migration uses a sub-version of its
+own number (e.g. `V3_1__…`) so it still sorts inside its slot.
+
+The wider Phase 4 work uses V41–V42 (built on `phase5`), with demo seed offsets +410 and +420. It was merged onto
+`main` together with V37 on 3 December 2026, before V38–V40 exist. Flyway runs with `outOfOrder=false`, so a database
+that has applied V41–V42 refuses a later V38–V40: either renumber those slots above V42 before they are built or keep
+databases migrated past V37 disposable until they land (an open decision for the owner). Use a separate demo database
+during development.
 
 Phase 5 work starts on `phase5` from the verified Phase 4 finance core. Each feature uses its corresponding demo-seed
 offset (`DemoSeed.ORDER + 300`, `+310`, and so on) if it needs one. A read-only or frontend-only feature can leave its
@@ -346,9 +354,12 @@ annotate contributors with `@Transactional`. Existing keys, in order:
 | 2500 | `performance` (V15: yesterday's time-weighted plant OEE `{day, oee, availability, performance, quality, timeCoverage, outputCoverage, utilization, measuredDays, closedDays, warningCount, workCenters}`, or `null` when no work center has a measured OEE that day) | performance |
 | 2800 | `backups` (V35, ADMIN only: `configured`, `demo`, `last_success_at`, `last_attempt_at`, `last_result`, `last_message`, `last_drill_at`, `last_drill_result`, `last_passed_drill_at`, `next_backup_at`, `backup_overdue` (no success within `app.backup.max-age-hours`, 48), `drill_overdue` (no passed drill within `app.backup.drill-max-age-days`, 90), `last_failed`, `max_age_hours`, `drill_max_age_days`; read from the status file, not the database) | backup |
 | 2900 | `licence` (V36, every role: `state`, `readOnly`, `enforced`, `endsAt`, `graceEndsAt`, `daysLeft`, `graceDaysLeft`, `evaluationEndsAt`, `evaluationDaysLeft`, `expiringSoon`, `revoked`, `message` and, for ADMIN, `clockWarning`; the header banner, the attention model and disabled write buttons read it; details `GET /api/licence`) | licensing |
+| 3000 | `site_access` (V37, ADMIN only: a bounded preview of sites and their warehouses; the full directory is `GET /api/admin/site-access`) | sites |
 | 3400 | `accounting` (V24, ADMIN and FINANCE only: `awaiting_approval` manual journals, `awaiting_my_approval` = those the viewer may approve under the `MANUAL_JOURNAL` policy and the independence rule, `drafts`, `needs_review` active accounts, and up to five `awaiting` rows for the attention center) | accounting |
 | 3600 | `receivables` (V26, ADMIN, FINANCE and SALES only: `overdue_invoices` and `overdue_amount` (open and past due on today's business date), `open_invoices`, `open_amount`, `drafts`, `ready_to_invoice` deliveries (delivered, on no draft or posted invoice) and their `ready_customers`, `unapplied_receipts`, `unapplied_amount`, and up to five `overdue` rows, oldest due first) | receivables |
 | 3700 | `payables` (V27, ADMIN and FINANCE only: `awaiting_approval` supplier payments, `awaiting_my_approval` = those the viewer may approve under the `SUPPLIER_PAYMENT` policy and the independence rule, `drafts`, open invoices `due_soon` (next 7 days) and `overdue` with `due_soon_amount`/`overdue_amount`, and up to five `awaiting` payments the viewer may approve) | payables |
+| 5100 | `tax_compliance` (V41, ADMIN and FINANCE only, FINANCE plan module: `regime`, `applied_version`, `pending_version`, expiring withholding exemptions, the statutory schedule period and its unexported schedules, `attention`) | tax |
+| 5200 | `subscription` (V42, ADMIN only: the workspace plan, modules, seats used and seat limit, trial end, `readOnly`, `status`, and `attention.trialEnding` / `attention.seatsFull`) | operator |
 
 V9 removed keys no screen reads any more: `users` (110), `receipts` (240, `GET /api/purchases/receipts`), `ledger` (250, `GET /api/inventory/ledger`) and `journal` (320, `GET /api/reports/journal`). The Manufacturing orders, Shop floor, Quality control and Costs & reports screens read the V9 paged endpoints; `orders` and `inspections` stay for the dashboard and attention counts. V9 contributes no new keys (range 1900–1999 unused). V10 contributes no keys either (range 2000–2099 unused): routings,
 calendars, skills and operations are read from their own endpoints; `orders` rows gain the columns `routing_id` and
@@ -502,6 +513,13 @@ class InventoryDemoSeed implements ApplicationRunner {
 Create demo records through the public service commands as `DemoPersonas` (so permissions, approvals, ledger, journal
 and audit are real), use fixed `Idempotency-Key`s (`demo-v<N>-…`), keep all data fictional, and never seed outside
 `app.demo=true`.
+
+`tax.StatutoryDemoSeed` (`ORDER + 410`) creates an idempotent fictional supplier, withholding profile,
+invoice and approved payment. It uses the prior month end when available and seeds within an open
+accounting period. The statutory version remains available for a manual review and apply in Taxes.
+
+`operator.ProvisioningDemoSeed` (`ORDER + 420`) adds the fictional platform operator, two editable
+plans and a separate manufacturing trial workspace. The demo aliases are `platform` and `trial`.
 
 ### 10. Tests
 

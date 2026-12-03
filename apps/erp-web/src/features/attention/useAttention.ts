@@ -1,15 +1,10 @@
 import { findRoute } from '../../app/routes';
 import { useWorkspace } from '../../app/workspace';
+import { canNavigate } from '../subscription/modules';
 import { today } from '../../lib/format';
 import { useApprovalPolicy } from '../approvals/policies';
 import { buildAttention } from './attention';
 import type { Attention } from './attention';
-
-/** True when the role sees the page behind `path` in its navigation (pages without `roles` are for everyone). */
-export function roleCanOpen(role: string, path: string) {
-  const route = findRoute(path);
-  return !route?.roles || route.roles.includes(role);
-}
 
 /** The signed-in user's attention model (overview panel, attention center, header bell). */
 export function useAttention(): Attention {
@@ -21,6 +16,9 @@ export function useAttention(): Attention {
     user,
     today: today(),
     purchaseApprovers: approverRoles,
-    canOpen: (path) => roleCanOpen(user.role, path),
+    canOpen: (path) => {
+      const route = findRoute(path);
+      return !route || canNavigate(user, route);
+    },
   });
 }

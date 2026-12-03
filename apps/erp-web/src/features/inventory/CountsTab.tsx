@@ -35,17 +35,19 @@ export function CountsTab({ open: openCount }: { open: number }) {
   );
 }
 
+/** `blocked`: why writes are refused (V36 licence or V42 ended trial); undefined while writes are allowed. */
 export function ScopedCountsTab({
   warehouses,
   user,
-  readOnly,
+  blocked,
   notify,
 }: {
   warehouses: Row[];
   user: User;
-  readOnly: boolean;
+  blocked?: string;
   notify: (message: string) => void;
 }) {
+  const readOnly = !!blocked;
   const [form, setForm] = useState<FormSpec>();
   const actions = useInventoryMutation(notify);
   return (
@@ -54,6 +56,7 @@ export function ScopedCountsTab({
         warehouses={warehouses}
         canCount={OPERATORS.includes(user.role)}
         readOnly={readOnly}
+        hint={blocked}
         openForm={setForm}
         notify={notify}
         actions={actions}
@@ -63,7 +66,7 @@ export function ScopedCountsTab({
         {form && (
           <FormDialog
             spec={form}
-            blocked={readOnly ? READ_ONLY_HINT : undefined}
+            blocked={blocked}
             onClose={() => setForm(undefined)}
             onSuccess={() => notify('Cycle count started successfully.')}
           />
@@ -79,6 +82,7 @@ function CountsView({
   openCount,
   canCount,
   readOnly,
+  hint = READ_ONLY_HINT,
   openForm,
   notify,
   actions,
@@ -89,6 +93,8 @@ function CountsView({
   openCount?: number;
   canCount: boolean;
   readOnly: boolean;
+  /** The disabled start button's tooltip (the licence hint unless the caller names another reason). */
+  hint?: string;
   openForm: (spec: FormSpec) => void;
   notify: (message: string) => void;
   actions: ReturnType<typeof useInventoryMutation>;
@@ -229,7 +235,7 @@ function CountsView({
             <button
               className="button primary small"
               disabled={loadingCategories || readOnly || activeWarehouses.length === 0}
-              title={readOnly ? READ_ONLY_HINT : undefined}
+              title={readOnly ? hint : undefined}
               onClick={startCount}
             >
               <ClipboardList size={14} />

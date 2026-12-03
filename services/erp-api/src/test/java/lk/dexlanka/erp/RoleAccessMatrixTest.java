@@ -1,6 +1,7 @@
 package lk.dexlanka.erp;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.LocalDate;
@@ -15,7 +16,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * V16 role access matrix (V24 adds the FINANCE role and the Accounting page; V26 the Receivables page for ADMIN,
- * FINANCE and SALES; V27 the Payables page for ADMIN, FINANCE, PLANNER and WAREHOUSE). For each of the nine roles, every page listed in that role's navigation (mirroring {@code
+ * FINANCE and SALES; V27 the Payables page for ADMIN, FINANCE, PLANNER and WAREHOUSE; V37 the site access directory and
+ * V41 the statutory tax sections; V42 keeps the operator console closed to every workspace role). For each of the nine roles, every page listed in that role's navigation (mirroring {@code
  * roles} in {@code apps/erp-web/src/app/routes.tsx}; keep both in sync) is opened the way the web app opens it: the read
  * endpoints the page calls on load (and its tabs) must answer for that role, never 403. Endpoints a page only calls for
  * some roles (valuation, skill matrix, schedule run list, administration) are listed with those roles, as the page
@@ -174,7 +176,12 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             Read.all("/api/accounting/policy"),
                             Read.all("/api/accounting/trial-balance"),
                             Read.all("/api/approval-policies"),
-                            Read.all("/api/admin/periods"))),
+                            Read.all("/api/admin/periods"),
+                            // V41: Accounting → Taxes → Regime versions, Withholding and Statutory schedules.
+                            Read.all("/api/tax/regimes"),
+                            Read.all("/api/tax/withholding/partners"),
+                            Read.all("/api/tax/withholding/certificates"),
+                            Read.all("/api/tax/schedules/wht?from=" + f.from() + "&to=" + f.to()))),
             new Page(
                     "/receivables",
                     Set.of("ADMIN", "FINANCE", "SALES"),
@@ -207,7 +214,9 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             Read.only("/api/admin/audit/facets", "ADMIN"),
                             Read.only("/api/telemetry/observations", "ADMIN"),
                             Read.only("/api/admin/backups", "ADMIN"),
-                            Read.only("/api/admin/periods", "ADMIN"))));
+                            Read.only("/api/admin/periods", "ADMIN"),
+                            // V37: Administration → Site access.
+                            Read.only("/api/admin/site-access", "ADMIN"))));
 
     /** The pages in each role's navigation, as documented (the expected matrix). */
     static final Map<String, List<String>> NAVIGATION = Map.of(
@@ -416,5 +425,17 @@ class RoleAccessMatrixTest extends RoutingTestBase {
         query(sales, "/api/payables/invoices").andExpect(status().isForbidden());
         query(viewer, "/api/payables/ageing").andExpect(status().isForbidden());
         query(maintenance, "/api/payables/payments").andExpect(status().isForbidden());
+        // V37: the site directory and warehouse grants are ADMIN only.
+        query(warehouse, "/api/admin/site-access").andExpect(status().isForbidden());
+        query(finance, "/api/admin/site-access/users/" + warehouse.id()).andExpect(status().isForbidden());
+        // V41: statutory tax review is for FINANCE and ADMIN.
+        query(planner, "/api/tax/regimes").andExpect(status().isForbidden());
+        query(sales, "/api/tax/withholding/certificates").andExpect(status().isForbidden());
+        query(viewer, "/api/tax/schedules/wht?from=2026-01-01&to=2026-01-31").andExpect(status().isForbidden());
+        // V42: no workspace role, ADMIN included, reaches the operator console.
+        for (var actor : List.of(admin, finance, sales))
+            query(actor, "/api/operator/workspaces")
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("OPERATOR_ONLY"));
     }
 }

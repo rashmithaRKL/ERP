@@ -12,6 +12,8 @@ import { LedgerView } from '../features/inventory/LedgerTab';
 import { LotsView } from '../features/inventory/LotsTab';
 import { QueryState, StatusBadge } from '../features/inventory/shared';
 import { LicenceBanner } from '../features/licensing/LicenceBanner';
+import { TrialBanner } from '../features/subscription/SubscriptionNotices';
+import { writeBlock } from '../features/subscription/subscription';
 import { LICENCE_CHANGED } from '../lib/api';
 import type { Row, User } from '../lib/api';
 import { fmt, labelState, text } from '../lib/format';
@@ -45,6 +47,8 @@ export default function ScopedWorkspace({
   const list = useWarehouses(true);
   const warehouses = list.data?.items ?? [];
   const licence = list.data?.licence;
+  // V36 licence read-only or (V42) an ended trial: the scoped workspace refuses writes like the company-wide one.
+  const blocked = writeBlock(licence, user.entitlements);
   const reload = list.refetch;
 
   useEffect(() => {
@@ -94,6 +98,7 @@ export default function ScopedWorkspace({
       </header>
       <main id="scoped-inventory" tabIndex={-1}>
         <LicenceBanner licence={licence} role={user.role} />
+        <TrialBanner entitlements={user.entitlements} role={user.role} />
         <div className="page-heading">
           <div>
             <div className="eyebrow">
@@ -125,12 +130,7 @@ export default function ScopedWorkspace({
                 {tab === 'lots' && <LotsView warehouses={warehouses} scoped />}
                 {tab === 'ledger' && <LedgerView warehouses={warehouses} scoped />}
                 {tab === 'counts' && (
-                  <ScopedCountsTab
-                    warehouses={warehouses}
-                    user={user}
-                    readOnly={!!licence?.readOnly}
-                    notify={notify}
-                  />
+                  <ScopedCountsTab warehouses={warehouses} user={user} blocked={blocked} notify={notify} />
                 )}
               </>
             )}

@@ -20,13 +20,13 @@ const scopedUser: User = {
   warehouseScoped: true,
 };
 
-async function renderSession(user: User | null) {
+async function renderSession(user: User | null, path = '/inventory') {
   const client = new QueryClient();
   client.setQueryData(['user'], user);
   client.setQueryData(['inventory', 'scoped-warehouses'], { items: [] });
   const stream = await renderToReadableStream(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/inventory']}>
+      <MemoryRouter initialEntries={[path]}>
         <MotionProvider>
           <LocaleProvider>
             <App />
@@ -56,6 +56,32 @@ describe('workspace session gate', () => {
     expect(html).toContain('No warehouses assigned');
     expect(html).not.toContain('Company-wide workspace');
     expect(html).not.toContain('Search workspace');
+  });
+
+  it('shows the V42 ended-trial banner in the scoped inventory without loading company-wide data', async () => {
+    const { html, queryKeys } = await renderSession({
+      ...scopedUser,
+      entitlements: {
+        plan: { code: 'TRIAL', name: 'Manufacturing trial' },
+        modules: ['CORE'],
+        seatLimit: 3,
+        seatsUsed: 2,
+        trialEndsOn: '2026-12-01',
+        trialDaysLeft: 0,
+        readOnly: true,
+        status: 'ACTIVE',
+      },
+    });
+    expect(queryKeys).toEqual([['user'], ['inventory', 'scoped-warehouses']]);
+    expect(html).toContain('Workspace is read-only.');
+    expect(html).not.toContain('View subscription');
+    expect(html).not.toContain('Company-wide workspace');
+  });
+
+  it('keeps a scoped account out of the operator console', async () => {
+    const { html } = await renderSession(scopedUser, '/operator');
+    expect(html).toContain('Platform operator access required');
+    expect(html).not.toContain('Company-wide workspace');
   });
 
   it('displays sign-in when there is no session', async () => {

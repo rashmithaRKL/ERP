@@ -1,15 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { CircleAlert, CircleCheck, Info, ListOrdered, LoaderCircle } from 'lucide-react';
 import { useStateData, useWorkspace } from '../../app/workspace';
 import { Overlay } from '../../components';
+import { request } from '../../lib/api';
 import { date, money, text, today } from '../../lib/format';
 import { formatCents, toCents } from '../accounting/cents';
+import { useDebounced } from '../admin/api';
+import { WithholdingAmounts } from '../tax/WithholdingCertificate';
+import type { PaymentWithholding } from '../tax/WithholdingCertificate';
 import {
   allocateOldestFirst,
   centsText,
   decimalCents,
   METHOD_LABELS,
+  PAYABLES,
   suppliersOf,
   useOpenInvoices,
   usePayablesAccounts,
@@ -82,6 +88,33 @@ export function PaymentDialog({
     return c === null || c > decimalCents(inv.available);
   });
   const advance = total !== null && !over ? total - allocated : 0n;
+  const paymentAllocations = invoices
+    .filter((inv) => (toCents(allocations[inv.id] ?? '') ?? 0n) > 0n)
+    .map((inv) => ({ invoiceId: inv.id, amount: allocations[inv.id].replaceAll(',', '') }));
+  const previewBody =
+    supplierId &&
+    paymentDate &&
+    total !== null &&
+    total > 0n &&
+    !over &&
+    !invalid.length &&
+    open.isSuccess &&
+    paymentAllocations.length
+      ? JSON.stringify({
+          supplierId,
+          paymentDate,
+          amount: amount.replaceAll(',', ''),
+          allocations: paymentAllocations,
+        })
+      : '';
+  const debouncedPreview = useDebounced(previewBody);
+  const withholding = useQuery({
+    queryKey: [PAYABLES, 'withholding-preview', debouncedPreview],
+    queryFn: () => request<PaymentWithholding>('/tax/withholding/preview', JSON.parse(debouncedPreview)),
+    enabled: !!previewBody && previewBody === debouncedPreview,
+    retry: false,
+  });
+  const currentPreview = !!previewBody && previewBody === debouncedPreview;
 
   async function save(submit: boolean) {
     if (total === null || total === 0n) return setError('Enter the payment amount in rupees and cents.');
@@ -97,9 +130,7 @@ export function PaymentDialog({
       settlementAccount: account,
       reference: reference.trim() || null,
       notes: notes.trim() || null,
-      allocations: invoices
-        .filter((inv) => (toCents(allocations[inv.id] ?? '') ?? 0n) > 0n)
-        .map((inv) => ({ invoiceId: inv.id, amount: allocations[inv.id].replaceAll(',', '') })),
+      allocations: paymentAllocations,
     };
     try {
       const saved = await run<{ id: string; number: string }>(
@@ -377,6 +408,19 @@ export function PaymentDialog({
             </span>
           ) : null}
         </div>
+        {previewBody && (
+          <div className="pay-summary" aria-live="polite">
+            {!currentPreview || withholding.isPending ? (
+              <span>Calculating withholding…</span>
+            ) : withholding.error ? (
+              <span className="form-error" role="alert">
+                {withholding.error.message}
+              </span>
+            ) : (
+              withholding.data && <WithholdingAmounts value={withholding.data} />
+            )}
+          </div>
+        )}
         {error && (
           <div className="form-error" role="alert" style={{ margin: '0 22px 16px' }}>
             {error}

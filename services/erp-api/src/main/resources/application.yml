@@ -30,6 +30,10 @@ app:
   demo: false
   bootstrap-password: ${BOOTSTRAP_PASSWORD:}
   bootstrap-email: ${BOOTSTRAP_EMAIL:}
+  # V42: optional; creates the first platform operator on a start with none (password 16+ characters).
+  platform-operator:
+    email: ${PLATFORM_OPERATOR_EMAIL:}
+    password: ${PLATFORM_OPERATOR_PASSWORD:}
   mfa:
     # V17: base64 of 32 random bytes (openssl rand -base64 32); the API refuses to start without it.
     encryption-key: ${MFA_ENCRYPTION_KEY:}

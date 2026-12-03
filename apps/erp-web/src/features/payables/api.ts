@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useWorkspace } from '../../app/workspace';
+import { invalidateTax } from '../tax/api';
 import { request } from '../../lib/api';
 import type { Row, Value } from '../../lib/api';
 import { num, text } from '../../lib/format';
@@ -204,6 +205,7 @@ export function usePayablesCommand() {
         qc.invalidateQueries({ queryKey: [PAYABLES] }),
         qc.invalidateQueries({ queryKey: ['purchasing'] }),
         qc.invalidateQueries({ queryKey: APPROVAL_POLICIES }),
+        invalidateTax(qc),
         refresh(),
       ]);
       if (success) notify(success);

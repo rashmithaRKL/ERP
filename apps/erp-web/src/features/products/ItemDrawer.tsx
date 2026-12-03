@@ -21,6 +21,7 @@ import type { Row } from '../../lib/api';
 import { date, fmt, humanizeText, labelState, money, num, text } from '../../lib/format';
 import { Tabs } from '../../motion/motion';
 import { auditLabel } from '../audit/auditLabel';
+import { hasModule } from '../subscription/modules';
 import { canOpenForecasts, forecastItemLink } from '../forecasting/url';
 import { addBarcode, editConversion, editItem } from './forms';
 import { ItemTypeBadge } from './ItemTypeBadge';
@@ -77,7 +78,7 @@ function ItemBody({
   onOpenFamily: (id: string) => void;
 }) {
   const workspace = useWorkspace();
-  const { can, busy, mutate } = workspace;
+  const { can, busy, mutate, user } = workspace;
   const [tab, setTab] = useState('overview');
   const item = data.item;
   const uom = text(item.uom);
@@ -106,7 +107,7 @@ function ItemBody({
                   <strong>{data.variants.code}</strong> {text(item.variant_label)}
                 </span>
               )}
-              {item.type === 'FINISHED_GOOD' && canOpenForecasts(can) && (
+              {item.type === 'FINISHED_GOOD' && hasModule(user, 'ANALYTICS') && canOpenForecasts(can) && (
                 <Link className="text-button" to={forecastItemLink(text(item.id))}>
                   Demand forecast <ArrowRight size={13} aria-hidden="true" />
                 </Link>

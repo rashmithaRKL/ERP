@@ -25,8 +25,6 @@
 
 /* Administration → Taxes */
 .tax-tabs { margin-bottom: 20px; }
-.tax-tabs .list-tabs { border-bottom: 0; }
-.tax-tabs .list-tabs .tab-list { overflow-x: auto; scrollbar-width: none; }
 .tax-rate { font-variant-numeric: tabular-nums; }
 .tax-settings-form { padding: 0 20px 20px; display: flex; flex-direction: column; gap: 16px; }
 .tax-settings-form .adm-form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -59,9 +57,19 @@
   .tax-settings-form .adm-form-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
 @media (max-width: 650px) {
+  .tax-tabs .mini-tabs { height: auto; }
+  .tax-tabs .mini-tabs.motion-tabs .tab-list { flex-wrap: wrap; gap: 0 14px; overflow: visible; }
+  .tax-tabs .mini-tabs.motion-tabs .tab-list > button { min-height: 36px; font-size: 11px; }
   .tax-settings-form, .tax-template { padding: 0 15px 15px; }
   .tax-settings-form .adm-form-grid { grid-template-columns: minmax(0, 1fr); }
   .tax-figures { padding: 0 15px 15px; gap: 8px; }
   .tax-empty { margin: 0 15px 15px; }
   .tax-estimate-table th, .tax-estimate-table td { padding: 7px 8px; }
 }
+
+
+.tax-version-code { padding: 10px 14px; overflow-wrap: anywhere; }
+.tax-version-code h4 { margin: 0 0 8px; color: var(--heading); }
+.tax-certificate-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 14px; }
+.tax-certificate-facts dt { color: var(--muted); font-size: 12px; }
+.tax-certificate-facts dd { margin: 3px 0 0; color: var(--heading); overflow-wrap: anywhere; }

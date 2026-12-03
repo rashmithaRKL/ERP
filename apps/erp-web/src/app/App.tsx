@@ -1,14 +1,19 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle, TriangleAlert } from 'lucide-react';
+import { Empty } from '../components';
 import { ForcePasswordChange } from '../features/admin/ForcePasswordChange';
 import { MfaChallenge, MfaSetupRequired } from '../features/admin/TwoStep';
-import { session, SESSION_CHANGED } from '../lib/api';
+import { request, session, SESSION_CHANGED, token } from '../lib/api';
+import type { Session } from '../lib/api';
 import { Login } from './Login';
-import { PageErrorBoundary } from './PageLoader';
+import { PageErrorBoundary, PageSkeleton } from './PageLoader';
+import { OPERATOR_PATH, sessionScope, sessionSurface } from './session';
 
 const WorkspaceShell = lazy(() => import('./WorkspaceShell'));
 const ScopedWorkspace = lazy(() => import('./ScopedWorkspace'));
+const OperatorPage = lazy(() => import('../pages/OperatorPage'));
 
 function OpeningWorkspace() {
   return (
@@ -22,36 +27,61 @@ function OpeningWorkspace() {
   );
 }
 
-/** Resolve the session and account requirements before mounting either workspace. */
+/**
+ * Resolve the session and the account requirements (two-step code, forced password change, two-step set-up) for
+ * both principals before mounting a surface: the operator console (V42), the warehouse-scoped inventory (V37) or the
+ * company-wide workspace. A change of principal, workspace, role or warehouse scope discards every cached record.
+ */
 export default function App() {
   const qc = useQueryClient();
-  const userQuery = useQuery({ queryKey: ['user'], queryFn: session, retry: false });
-  const user = userQuery.data;
+  const navigate = useNavigate();
   const [dark, setDark] = useState(() => localStorage.getItem('dex-theme') === 'dark');
-  const [rechecking, setRechecking] = useState(false);
-  const recheckInFlight = useRef(false);
-  const reloadUser = () => qc.invalidateQueries({ queryKey: ['user'] });
+  const [switching, setSwitching] = useState(false);
+  const userQuery = useQuery({
+    queryKey: ['user'],
+    queryFn: async () => {
+      const next = await session();
+      if (sessionScope(qc.getQueryData<Session | null>(['user'])) !== sessionScope(next)) {
+        qc.removeQueries({ predicate: (query) => query.queryKey[0] !== 'user' });
+      }
+      return next;
+    },
+    retry: false,
+    refetchOnWindowFocus: true,
+  });
+  const user = userQuery.data;
+  const recheck = () => qc.invalidateQueries({ queryKey: ['user'] });
 
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     localStorage.setItem('dex-theme', dark ? 'dark' : 'light');
   }, [dark]);
   useEffect(() => {
-    const recheck = () => {
-      if (recheckInFlight.current) return;
-      recheckInFlight.current = true;
-      setRechecking(true);
-      void qc.invalidateQueries({ queryKey: ['user'] }, { cancelRefetch: false }).finally(() => {
-        qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'user' });
-        recheckInFlight.current = false;
-        setRechecking(false);
-      });
-    };
-    window.addEventListener(SESSION_CHANGED, recheck);
-    return () => window.removeEventListener(SESSION_CHANGED, recheck);
+    // A revoked session, an account requirement, a changed warehouse scope or subscription: re-read /auth/me.
+    function refreshSession() {
+      void qc.invalidateQueries({ queryKey: ['user'] });
+      void qc.invalidateQueries({ queryKey: ['state'], refetchType: 'none' });
+    }
+    window.addEventListener(SESSION_CHANGED, refreshSession);
+    return () => window.removeEventListener(SESSION_CHANGED, refreshSession);
   }, [qc]);
 
-  if (userQuery.isPending || rechecking) return <OpeningWorkspace />;
+  /** The operator console's persona switch (V42); the workspaces' profile menus reload the page instead. */
+  async function switchDemoPersona(role: string) {
+    await request(`/auth/demo?role=${encodeURIComponent(role)}`, {});
+    setSwitching(true);
+    try {
+      navigate(role === 'platform' ? OPERATOR_PATH : role === 'scoped' ? '/inventory' : '/', {
+        replace: true,
+      });
+      await token();
+    } finally {
+      await recheck();
+      setSwitching(false);
+    }
+  }
+
+  if (userQuery.isPending || switching) return <OpeningWorkspace />;
   if (userQuery.isError)
     return (
       <div className="boot">
@@ -66,17 +96,62 @@ export default function App() {
         </button>
       </div>
     );
-  if (!user) return <Login onSuccess={reloadUser} />;
-  if (user.mfaPending) return <MfaChallenge user={user} onDone={reloadUser} />;
-  if (user.mustChangePassword) return <ForcePasswordChange user={user} onDone={reloadUser} />;
-  if (user.mfaSetupRequired) return <MfaSetupRequired user={user} onDone={reloadUser} />;
+  if (!user) return <Login onSuccess={recheck} />;
+  const surface = sessionSurface(user);
+  if (surface === 'challenge') return <MfaChallenge key={sessionScope(user)} user={user} onDone={recheck} />;
+  if (surface === 'password')
+    return <ForcePasswordChange key={sessionScope(user)} user={user} onDone={recheck} />;
+  if (surface === 'setup') return <MfaSetupRequired key={sessionScope(user)} user={user} onDone={recheck} />;
 
-  const Shell = user.warehouseScoped ? ScopedWorkspace : WorkspaceShell;
+  const toggleTheme = () => setDark((current) => !current);
+  if (user.kind === 'OPERATOR')
+    return (
+      <PageErrorBoundary key={sessionScope(user)}>
+        <Suspense fallback={<PageSkeleton />}>
+          <Routes>
+            <Route
+              path={OPERATOR_PATH}
+              element={
+                <OperatorPage
+                  user={user}
+                  dark={dark}
+                  toggleTheme={toggleTheme}
+                  switchDemoPersona={switchDemoPersona}
+                />
+              }
+            />
+            <Route path="*" element={<Navigate to={OPERATOR_PATH} replace />} />
+          </Routes>
+        </Suspense>
+      </PageErrorBoundary>
+    );
+  const Shell = surface === 'scoped' ? ScopedWorkspace : WorkspaceShell;
   return (
-    <PageErrorBoundary key={user.id}>
-      <Suspense fallback={<OpeningWorkspace />}>
-        <Shell user={user} dark={dark} onToggleTheme={() => setDark(!dark)} />
-      </Suspense>
-    </PageErrorBoundary>
+    <Routes>
+      <Route
+        path={OPERATOR_PATH}
+        element={
+          <main className="boot">
+            <Empty
+              title="Platform operator access required"
+              body="This page is available to platform operators."
+            />
+            <Link className="button primary" to="/">
+              Back to workspace
+            </Link>
+          </main>
+        }
+      />
+      <Route
+        path="*"
+        element={
+          <PageErrorBoundary key={sessionScope(user)}>
+            <Suspense fallback={<OpeningWorkspace />}>
+              <Shell user={user} dark={dark} onToggleTheme={toggleTheme} />
+            </Suspense>
+          </PageErrorBoundary>
+        }
+      />
+    </Routes>
   );
 }

@@ -15,10 +15,18 @@ import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-/** Restricted sessions may call only reviewed handlers with an explicitly permitted method and MVC route. */
+/**
+ * Restricted sessions may call only reviewed handlers with an explicitly permitted method and MVC route.
+ *
+ * <p>Interceptor order (after {@link SessionGuard}): this one first ({@value #ORDER}), then the V42
+ * {@link EntitlementInterceptor} (principal boundary, plan modules, an ended trial; order -1) and last the V36 licence
+ * read-only interceptor (order 0). Each refuses on its own, so the order only decides which refusal a request that
+ * fails several checks receives: a scoped account always learns first that the route is outside its warehouse scope.
+ */
 @Component
 class WarehouseAccessEnforcement implements HandlerInterceptor, WebMvcConfigurer {
     static final String RESTRICTED = WarehouseAccessEnforcement.class.getName() + ".restricted";
+    static final int ORDER = -2;
 
     private static final Set<String> GET = Set.of(
             "/api/health",
@@ -52,7 +60,7 @@ class WarehouseAccessEnforcement implements HandlerInterceptor, WebMvcConfigurer
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(this).order(-1);
+        registry.addInterceptor(this).order(ORDER);
     }
 
     @Override
