@@ -162,3 +162,23 @@ The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker de
   Local smoke checks verified the planner's analytics date window and linked item forecast, admin work-center
   filtering and cursor isolation, and operator access to one work center's history with HTTP 403 for unfiltered
   history. All three shared web routes served the app shell. Interactive browser acceptance remains pending.
+
+## V41–V42 wider Phase 4, 3 December 2026
+
+- Updated `phase5` from upstream `main` at `0486083`. V41 adds Sri Lanka statutory tax review and
+  supplier withholding. V42 adds workspace provisioning, operator MFA, plans and entitlements.
+- Spotless, web typecheck and formatting passed. All 125 web tests passed and the production build
+  reported no size warning. OpenAPI path parameters and references were checked for 25 operations.
+- Chrome at desktop and 390 px verified tax version preview and application, the persisted version
+  history, the seeded withholding certificate, CSV download, keyboard dismissal, and the review
+  schedule. The local operator console opened workspace history, plans and audit without making a
+  tenant state request. It provisioned a disposable workspace from the narrow dark-mode layout.
+- The browser switched from the operator console to the trial workspace. It verified the
+  subscription screen, direct-route module hiding, absence of restricted state keys and the
+  expired-trial banner. Live API smoke verified expired-trial write denial and continued reads,
+  first-administrator credential replay and reissue, the permanent claim lockout, and session
+  revocation after suspension and reactivation. All account and tax data used for QA was fictional.
+- The complete API suite recorded 558 tests, with 557 passing and one Windows-only test skipped on
+  macOS. The API package built. Its separate demo database applied all 29 Flyway migrations through
+  V42 in order, including V36 licensing followed by V41 and V42. The demo used its expected
+  development licence settings.
