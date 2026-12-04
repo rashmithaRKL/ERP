@@ -191,7 +191,11 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             Read.all("/api/receivables/credit-notes?kind=all&limit=25"),
                             Read.all("/api/receivables/receipts?status=all&limit=25"),
                             Read.all("/api/receivables/customers?limit=100"),
-                            Read.only("/api/accounting/accounts", "ADMIN", "FINANCE"))),
+                            Read.only("/api/accounting/accounts", "ADMIN", "FINANCE"),
+                            // V46: Refunds and Write-offs tabs, FINANCE and ADMIN only.
+                            Read.only("/api/receivables/refunds?status=all&limit=25", "ADMIN", "FINANCE"),
+                            Read.only("/api/receivables/write-offs?status=all&limit=25", "ADMIN", "FINANCE"),
+                            Read.only("/api/receivables/write-offs/policy", "ADMIN", "FINANCE"))),
             new Page(
                     "/payables",
                     Set.of("ADMIN", "FINANCE", "PLANNER", "WAREHOUSE"),
@@ -425,6 +429,10 @@ class RoleAccessMatrixTest extends RoutingTestBase {
         query(sales, "/api/payables/invoices").andExpect(status().isForbidden());
         query(viewer, "/api/payables/ageing").andExpect(status().isForbidden());
         query(maintenance, "/api/payables/payments").andExpect(status().isForbidden());
+        // V46: refunds and write-offs are FINANCE and ADMIN only, although SALES reads the rest of receivables.
+        query(sales, "/api/receivables/refunds").andExpect(status().isForbidden());
+        query(sales, "/api/receivables/write-offs").andExpect(status().isForbidden());
+        query(viewer, "/api/receivables/write-offs/policy").andExpect(status().isForbidden());
         // V37: the site directory and warehouse grants are ADMIN only.
         query(warehouse, "/api/admin/site-access").andExpect(status().isForbidden());
         query(finance, "/api/admin/site-access/users/" + warehouse.id()).andExpect(status().isForbidden());

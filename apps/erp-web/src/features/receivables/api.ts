@@ -52,6 +52,11 @@ export const STATEMENT_TYPES: Record<string, string> = {
   CREDIT_NOTE: 'Credit note',
   RECEIPT: 'Receipt',
   RECEIPT_REVERSAL: 'Receipt reversed',
+  // V46
+  REFUND: 'Refund',
+  REFUND_REVERSAL: 'Refund reversed',
+  WRITE_OFF: 'Write-off',
+  WRITE_OFF_REVERSAL: 'Write-off reversed',
 };
 
 /** A keyset page of a receivables list: `next` is the cursor of the following page ("" on the last page). */

@@ -124,6 +124,18 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           printable and as CSV.
         </p>
         <p>
+          Refunds and write-offs (finance, administrators): an unapplied customer advance can be paid back
+          from its receipt or the customer&apos;s statement (customer advances against the bank or cash
+          account), never more than is left, and reversed if the transfer comes back. An uncollectable invoice
+          balance is written off from the invoice with a reason; small write-offs post when submitted, larger
+          ones wait for a second person under the customer write-off approval policy (never the person who
+          created, edited or submitted it), and small balances can be cleared in bulk, one write-off per
+          invoice. A write-off settles the invoice like a payment and posts bad-debt expense against
+          receivables; it does not reverse the output tax of the invoice, so claim any bad-debt tax relief
+          separately. Reversing a write-off reopens the invoice. Refunds and write-offs appear on the customer
+          statement and in the ageing.
+        </p>
+        <p>
           Payables (finance posts; planners and warehouse users read): supplier invoices are matched to
           quality-released receipts in the purchase unit or the base unit, or recorded without an order for
           services and utilities, with input tax and a due date from the supplier&apos;s payment days. Price

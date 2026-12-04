@@ -17654,6 +17654,843 @@
           }
         }
       }
+    },
+    "/receivables/refunds": {
+      "get": {
+        "summary": "Customer refunds newest first, keyset-paged, with status counts and the refunded total (V46)",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "`all` (default), `posted`, `reversed`",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "posted",
+                "reversed"
+              ]
+            }
+          },
+          {
+            "name": "customerId",
+            "in": "query",
+            "required": false,
+            "description": "Customer partner id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "receiptId",
+            "in": "query",
+            "required": false,
+            "description": "Receipt id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Number, reference, receipt number or customer",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1–200 (default 25)",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Cursor: `next` of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, next, counts}`"
+          },
+          "403": {
+            "description": "FINANCE/ADMIN only (MODULE_NOT_ENTITLED without the FINANCE module)"
+          },
+          "409": {
+            "description": "Unknown status filter or page size outside 1-200"
+          }
+        }
+      },
+      "post": {
+        "summary": "Pay back (part of) a posted receipt's unapplied advance: Dr CUSTOMER_ADVANCES / Cr the settlement account (V46, FINANCE)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Receipt not posted, more than the advance left, date before the receipt, future or closed period, settlement account, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerRefund"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/receivables/refunds/export": {
+      "get": {
+        "summary": "Customer refunds as CSV (V46)",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "`all` (default), `posted`, `reversed`",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "posted",
+                "reversed"
+              ]
+            }
+          },
+          {
+            "name": "customerId",
+            "in": "query",
+            "required": false,
+            "description": "Customer partner id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "receiptId",
+            "in": "query",
+            "required": false,
+            "description": "Receipt id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Number, reference, receipt number or customer",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV (UTF-8 with BOM)",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FINANCE/ADMIN only (MODULE_NOT_ENTITLED without the FINANCE module)"
+          }
+        }
+      }
+    },
+    "/receivables/refunds/{id}": {
+      "get": {
+        "summary": "One refund with its receipt, journal entries and activity (V46)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Refund id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{refund, journal, activity}`"
+          },
+          "403": {
+            "description": "FINANCE/ADMIN only (MODULE_NOT_ENTITLED without the FINANCE module)"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      }
+    },
+    "/receivables/refunds/{id}/reverse": {
+      "post": {
+        "summary": "POSTED -> REVERSED (a returned transfer): the opposite entry, the advance restored (V46, FINANCE)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Refund id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Already reversed, date before the refund, future or closed period, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiptReverse"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/receivables/write-offs": {
+      "get": {
+        "summary": "Invoice write-offs newest first, keyset-paged, with status counts (V46)",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "`all` (default), `mine` (awaiting the viewer's approval), `draft`, `submitted`, `posted`, `reversed`, `cancelled`",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "mine",
+                "draft",
+                "submitted",
+                "posted",
+                "reversed",
+                "cancelled"
+              ]
+            }
+          },
+          {
+            "name": "customerId",
+            "in": "query",
+            "required": false,
+            "description": "Customer partner id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "invoiceId",
+            "in": "query",
+            "required": false,
+            "description": "Invoice id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Number, invoice number, customer or reason",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1–200 (default 25)",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Cursor: `next` of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, next, counts}`"
+          },
+          "403": {
+            "description": "FINANCE/ADMIN only (MODULE_NOT_ENTITLED without the FINANCE module)"
+          },
+          "409": {
+            "description": "Unknown status filter or page size outside 1-200"
+          }
+        }
+      },
+      "post": {
+        "summary": "Draft a write-off of (part of) a posted invoice's open amount (V46, FINANCE)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Invoice not open, more than open less pending write-offs, date before the invoice or its latest settlement, future date, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerWriteOff"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/receivables/write-offs/export": {
+      "get": {
+        "summary": "Invoice write-offs as CSV (V46)",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "`all` (default), `mine` (awaiting the viewer's approval), `draft`, `submitted`, `posted`, `reversed`, `cancelled`",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "mine",
+                "draft",
+                "submitted",
+                "posted",
+                "reversed",
+                "cancelled"
+              ]
+            }
+          },
+          {
+            "name": "customerId",
+            "in": "query",
+            "required": false,
+            "description": "Customer partner id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "invoiceId",
+            "in": "query",
+            "required": false,
+            "description": "Invoice id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Number, invoice number, customer or reason",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV (UTF-8 with BOM)",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FINANCE/ADMIN only (MODULE_NOT_ENTITLED without the FINANCE module)"
+          }
+        }
+      }
+    },
+    "/receivables/write-offs/policy": {
+      "get": {
+        "summary": "The CUSTOMER_WRITE_OFF approval policy (V46; changed by ADMIN through /admin/approval-policies/CUSTOMER_WRITE_OFF)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{documentType, approvalRequired, amountThreshold, approverRoles, customized, wired, updatedAt, updatedBy}`"
+          },
+          "403": {
+            "description": "FINANCE/ADMIN only (MODULE_NOT_ENTITLED without the FINANCE module)"
+          }
+        }
+      }
+    },
+    "/receivables/write-offs/small-balances": {
+      "get": {
+        "summary": "Preview of the bulk small-balance write-off: open invoices whose open amount less pending write-offs is at most maxAmount (V46)",
+        "parameters": [
+          {
+            "name": "maxAmount",
+            "in": "query",
+            "required": true,
+            "description": "Above zero, at most 10000",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "customerId",
+            "in": "query",
+            "required": false,
+            "description": "Customer partner id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "required": false,
+            "description": "Write-off date (default today)",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{maxAmount, date, items, count, total, approvalRequired, more, policy}` (at most 200 items)"
+          },
+          "403": {
+            "description": "FINANCE/ADMIN only (MODULE_NOT_ENTITLED without the FINANCE module)"
+          },
+          "409": {
+            "description": "Limit not above zero or above 10000"
+          }
+        }
+      },
+      "post": {
+        "summary": "Write off small balances: one SMALL_BALANCE write-off per qualifying invoice, each submitted under the policy (V46, FINANCE)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "A listed invoice no longer qualifies, none qualifies, more than 200, future or closed period, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SmallBalanceWriteOff"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/receivables/write-offs/{id}": {
+      "get": {
+        "summary": "One write-off with the invoice's figures, mayApprove, the policy, journal entries, other write-offs of the invoice and activity (V46)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Write-off id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{writeOff, mayApprove, policy, journal, others, activity}`"
+          },
+          "403": {
+            "description": "FINANCE/ADMIN only (MODULE_NOT_ENTITLED without the FINANCE module)"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      },
+      "post": {
+        "summary": "Replace a DRAFT write-off (V46, FINANCE)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Write-off id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Not a draft, another customer's invoice, amount or date rules, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerWriteOff"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/receivables/write-offs/{id}/submit": {
+      "post": {
+        "summary": "DRAFT -> SUBMITTED; posts at once (Dr BAD_DEBT_EXPENSE / Cr ACCOUNTS_RECEIVABLE, output tax untouched) when the policy needs no second person (V46, FINANCE)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Write-off id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Not a draft, amount or date rules, closed period, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/receivables/write-offs/{id}/approve": {
+      "post": {
+        "summary": "SUBMITTED -> POSTED by an approver of the CUSTOMER_WRITE_OFF policy who neither created, edited nor submitted it (V46)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Write-off id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Not awaiting approval, self-approval, more than the invoice's open amount now, closed period, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/receivables/write-offs/{id}/return": {
+      "post": {
+        "summary": "SUBMITTED -> DRAFT with a reason (V46, FINANCE)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Write-off id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Not awaiting approval or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reason"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/receivables/write-offs/{id}/cancel": {
+      "post": {
+        "summary": "DRAFT or SUBMITTED -> CANCELLED with a reason (V46, FINANCE)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Write-off id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Posted (reverse it), already cancelled or reversed, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reason"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/receivables/write-offs/{id}/reverse": {
+      "post": {
+        "summary": "POSTED -> REVERSED (the debt was recovered): the opposite entry, the invoice open again (V46, FINANCE)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Write-off id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Not posted, date before the write-off, future or closed period, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiptReverse"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -23026,6 +23863,122 @@
             "type": "string",
             "maxLength": 200000,
             "description": "The licence file text: `{\"payload\": {...}, \"signature\": {\"algorithm\": \"Ed25519\", \"keyId\", \"value\"}}`; the server enforces the 64 KB file limit"
+          }
+        }
+      },
+      "CustomerRefund": {
+        "type": "object",
+        "required": [
+          "receiptId",
+          "refundDate",
+          "amount",
+          "method"
+        ],
+        "properties": {
+          "receiptId": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "refundDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^\\d{1,12}(\\.\\d{1,2})?$"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "BANK_TRANSFER",
+              "CHEQUE",
+              "CASH",
+              "CARD",
+              "OTHER"
+            ]
+          },
+          "settlementAccount": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[A-Z0-9][A-Z0-9_.-]{0,39}$",
+            "description": "An active postable ASSET account other than ACCOUNTS_RECEIVABLE (default: the receipt's)"
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 400
+          }
+        }
+      },
+      "CustomerWriteOff": {
+        "type": "object",
+        "required": [
+          "invoiceId",
+          "writeOffDate",
+          "amount",
+          "reason"
+        ],
+        "properties": {
+          "invoiceId": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "writeOffDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^\\d{1,12}(\\.\\d{1,2})?$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 400
+          }
+        }
+      },
+      "SmallBalanceWriteOff": {
+        "type": "object",
+        "required": [
+          "maxAmount",
+          "writeOffDate",
+          "reason"
+        ],
+        "properties": {
+          "maxAmount": {
+            "type": "string",
+            "pattern": "^\\d{1,12}(\\.\\d{1,2})?$",
+            "description": "Above zero, at most 10000"
+          },
+          "writeOffDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 400
+          },
+          "customerId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "invoiceIds": {
+            "type": "array",
+            "nullable": true,
+            "maxItems": 200,
+            "description": "From the preview; null = every qualifying invoice",
+            "items": {
+              "type": "string",
+              "maxLength": 80
+            }
           }
         }
       }

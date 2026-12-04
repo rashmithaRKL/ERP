@@ -520,6 +520,33 @@ export function buildAttention({
     })),
     more: ['overdue invoice', 'overdue invoices'],
   });
+  // V46: invoice write-offs the viewer may approve (CUSTOMER_WRITE_OFF policy and independence, applied by the server).
+  const settlement = data.receivables_settlement;
+  const writeOffs = settlement?.awaiting ?? [];
+  add({
+    key: 'write-off-approvals',
+    tone: 'amber',
+    icon: HandCoins,
+    count: num(settlement?.write_offs_awaiting_my_approval),
+    title: plural(
+      num(settlement?.write_offs_awaiting_my_approval),
+      'invoice write-off awaits your approval',
+      'invoice write-offs await your approval',
+    ),
+    body: 'Approve them to post the write-offs, or return them to draft.',
+    action: 'Open write-offs',
+    path:
+      num(settlement?.write_offs_awaiting_my_approval) === 1 && writeOffs.length === 1
+        ? `/receivables?tab=write-offs&writeOff=${encodeURIComponent(writeOffs[0].id)}`
+        : '/receivables?tab=write-offs',
+    rows: writeOffs.map((w) => ({
+      key: `write-off-approval:${w.id}`,
+      title: `${text(w.number)} awaits approval`,
+      body: `${text(w.customer)} · ${text(w.invoice_number)} · Rs. ${fmt(w.amount, 2)} · submitted by ${text(w.submitted_by_name)}`,
+      path: `/receivables?tab=write-offs&writeOff=${encodeURIComponent(w.id)}`,
+    })),
+    more: ['write-off to approve', 'write-offs to approve'],
+  });
   // V27: supplier payments the viewer may approve (SUPPLIER_PAYMENT policy and independence, applied by the server),
   // and open supplier invoices past their due date.
   const payables = data.payables;
@@ -667,6 +694,30 @@ export function buildAttention({
       },
     ],
     more: ['account to review', 'accounts to review'],
+  });
+
+  // V46: customer advances held longer than the refundable period (refund or apply them).
+  const advances = settlement?.refundable ?? [];
+  add({
+    key: 'refundable-advances',
+    tone: 'blue',
+    icon: HandCoins,
+    count: num(settlement?.refundable_advances),
+    title: plural(
+      num(settlement?.refundable_advances),
+      'customer advance is unapplied',
+      'customer advances are unapplied',
+    ),
+    body: `Rs. ${fmt(settlement?.refundable_amount, 2)} held for more than ${fmt(settlement?.refundable_after_days)} days. Apply it to invoices or refund it.`,
+    action: 'Open receipts',
+    path: '/receivables?tab=receipts',
+    rows: advances.map((r) => ({
+      key: `refundable-advance:${r.id}`,
+      title: `${text(r.number)} has Rs. ${fmt(r.unallocated_amount, 2)} unapplied`,
+      body: `${text(r.customer)} · received ${day(r.receipt_date)} · ${plural(num(r.days_held), 'day', 'days')} ago`,
+      path: `/receivables?tab=receipts&receipt=${encodeURIComponent(r.id)}`,
+    })),
+    more: ['advance', 'advances'],
   });
 
   // V26: delivered quantities not yet on any customer invoice.

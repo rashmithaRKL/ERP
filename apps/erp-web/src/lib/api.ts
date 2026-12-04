@@ -51,6 +51,8 @@ export type State = {
   receivables?: ReceivablesSummary;
   /** V27 payables attention counts (ADMIN and FINANCE only); the Payables page reads `GET /payables/**`. */
   payables?: PayablesSummary;
+  /** V46 write-offs awaiting approval and refundable customer advances (ADMIN and FINANCE only). */
+  receivables_settlement?: ReceivablesSettlementSummary;
   /** V41 statutory-tax reminders (ADMIN and FINANCE). */
   tax_compliance?: {
     regime: string | null;
@@ -123,6 +125,20 @@ export type ReceivablesSummary = {
   unapplied_receipts: number;
   unapplied_amount: Value;
   overdue: Row[];
+};
+/** `receivables_settlement` state key (V46): write-offs awaiting approval (all, with their amount, and those the viewer
+ * may approve, with up to five of them), draft write-offs, and receipts holding an advance for more than
+ * `refundable_after_days` (with up to five of the oldest). */
+export type ReceivablesSettlementSummary = {
+  write_offs_awaiting_approval: number;
+  write_offs_awaiting_amount: Value;
+  write_offs_awaiting_my_approval: number;
+  write_off_drafts: number;
+  refundable_advances: number;
+  refundable_amount: Value;
+  refundable_after_days: number;
+  awaiting: Row[];
+  refundable: Row[];
 };
 /** `payables` state key (V27): supplier payments awaiting approval (all, and those the viewer may approve, with up to
  * five of them), draft payments, and open supplier invoices due in the next seven days and overdue (counts, amounts). */

@@ -211,6 +211,18 @@ const LABELS: Record<string, string> = {
   RECEIPT_POSTED: 'Customer receipt posted',
   RECEIPT_ALLOCATED: 'Customer advance applied',
   RECEIPT_REVERSED: 'Customer receipt reversed',
+  // Customer refunds and write-offs (V46).
+  CUSTOMER_REFUND_POSTED: 'Customer advance refunded',
+  CUSTOMER_REFUND_REVERSED: 'Customer refund reversed',
+  CUSTOMER_WRITE_OFF_CREATED: 'Invoice write-off drafted',
+  CUSTOMER_WRITE_OFF_UPDATED: 'Invoice write-off draft edited',
+  CUSTOMER_WRITE_OFF_SUBMITTED: 'Invoice write-off submitted',
+  CUSTOMER_WRITE_OFF_AUTO_APPROVED: 'Invoice write-off auto-approved by policy',
+  CUSTOMER_WRITE_OFF_APPROVED: 'Invoice write-off approved and posted',
+  CUSTOMER_WRITE_OFF_RETURNED: 'Invoice write-off returned to draft',
+  CUSTOMER_WRITE_OFF_CANCELLED: 'Invoice write-off cancelled',
+  CUSTOMER_WRITE_OFF_REVERSED: 'Invoice write-off reversed',
+  CUSTOMER_WRITE_OFF_BATCH: 'Small balances written off',
   // Payables (V27).
   SUPPLIER_INVOICE_POSTED: 'Supplier invoice posted',
   SUPPLIER_DEBIT_NOTE_POSTED: 'Supplier debit note posted',

@@ -436,6 +436,13 @@ public class PeriodCloseQuery {
                      - COALESCE((SELECT SUM(gross_amount) FROM customer_credit_notes WHERE tenant_id=:t AND credit_date<=:e),0)
                      - COALESCE((SELECT SUM(amount) FROM customer_receipts WHERE tenant_id=:t AND receipt_date<=:e),0)
                      + COALESCE((SELECT SUM(amount) FROM customer_receipts
+                                 WHERE tenant_id=:t AND status='REVERSED' AND reversed_on<=:e),0)
+                     + COALESCE((SELECT SUM(amount) FROM customer_refunds WHERE tenant_id=:t AND refund_date<=:e),0)
+                     - COALESCE((SELECT SUM(amount) FROM customer_refunds
+                                 WHERE tenant_id=:t AND status='REVERSED' AND reversed_on<=:e),0)
+                     - COALESCE((SELECT SUM(amount) FROM customer_write_offs
+                                 WHERE tenant_id=:t AND status IN ('POSTED','REVERSED') AND write_off_date<=:e),0)
+                     + COALESCE((SELECT SUM(amount) FROM customer_write_offs
                                  WHERE tenant_id=:t AND status='REVERSED' AND reversed_on<=:e),0) AS documents,
                        COALESCE((SELECT SUM(d.revenue_amount) FROM deliveries d
                                  JOIN sales_orders so ON so.tenant_id=d.tenant_id AND so.id=d.sales_order_id
@@ -728,7 +735,12 @@ public class PeriodCloseQuery {
                   SELECT r.amount
                          - CASE WHEN r.reversed_on IS NOT NULL AND r.reversed_on<=:e THEN r.amount ELSE 0 END
                          - COALESCE((SELECT SUM(x.amount) FROM customer_receipt_allocations x
-                                     WHERE x.tenant_id=r.tenant_id AND x.receipt_id=r.id AND x.allocated_on<=:e),0) AS open
+                                     WHERE x.tenant_id=r.tenant_id AND x.receipt_id=r.id AND x.allocated_on<=:e),0)
+                         - COALESCE((SELECT SUM(f.amount) FROM customer_refunds f
+                                     WHERE f.tenant_id=r.tenant_id AND f.receipt_id=r.id AND f.refund_date<=:e),0)
+                         + COALESCE((SELECT SUM(f.amount) FROM customer_refunds f
+                                     WHERE f.tenant_id=r.tenant_id AND f.receipt_id=r.id AND f.status='REVERSED'
+                                       AND f.reversed_on<=:e),0) AS open
                   FROM customer_receipts r WHERE r.tenant_id=:t AND r.receipt_date<=:e) x""", p);
         long customers = ((Number) customer.get("n")).longValue();
         checks.add(check(

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence } from 'motion/react';
-import { HandCoins, Undo2 } from 'lucide-react';
+import { HandCoins, Undo2, Wallet } from 'lucide-react';
 import { useWorkspace } from '../../app/workspace';
 import { Overlay, Table } from '../../components';
 import { request } from '../../lib/api';
@@ -12,6 +12,9 @@ import { ALLOCATION_KINDS, METHODS, POSTERS, RECEIVABLES, useReceivablesCommand 
 import type { ReceiptDetail } from './api';
 import { ReasonDialog } from './ReasonDialog';
 import { ApplyAdvanceDialog } from './ReceiptDialog';
+import { RefundDialog } from './RefundDialog';
+import { RefundBadge } from './RefundsTab';
+import { useReceiptRefunds } from './settlement';
 import { Amount, InvoiceBadge, JournalLines, ReceiptBadge, Stats } from './shared';
 
 /**
@@ -23,10 +26,13 @@ export function ReceiptDrawer({
   id,
   onClose,
   onOpenInvoice,
+  onOpenRefund,
 }: {
   id: string;
   onClose: () => void;
   onOpenInvoice: (id: string) => void;
+  /** V46: opens a refund of the receipt's advance (finance). */
+  onOpenRefund?: (id: string) => void;
 }) {
   const { can } = useWorkspace();
   const detail = useQuery({
@@ -36,6 +42,9 @@ export function ReceiptDrawer({
   const { run, busy } = useReceivablesCommand();
   const [applying, setApplying] = useState(false);
   const [reversing, setReversing] = useState(false);
+  const [refunding, setRefunding] = useState(false);
+  const refunds = useReceiptRefunds(id, can(...POSTERS));
+  const refundRows = refunds.data?.items ?? [];
   const d = detail.data;
   const r = d?.receipt;
   const posted = r?.status === 'POSTED';
@@ -80,6 +89,9 @@ export function ReceiptDrawer({
                   ['Amount', money(r.amount)],
                   ['Allocated', money(r.allocated_amount)],
                   ['Advance left', money(posted ? r.unallocated_amount : 0)],
+                  ...(num(r.refunded_amount) > 0
+                    ? ([['Refunded', money(r.refunded_amount)]] as [string, string][])
+                    : []),
                 ]}
               />
               <Facts
@@ -129,6 +141,33 @@ export function ReceiptDrawer({
                   Nothing is allocated; the whole amount {posted ? 'is held' : 'was held'} as an advance.
                 </p>
               )}
+              {refundRows.length > 0 && (
+                <>
+                  <h3>Refunds of the advance</h3>
+                  <Table
+                    rows={refundRows}
+                    compact
+                    label="Refunds of the advance"
+                    pageSize={refundRows.length}
+                    onRow={(f) => onOpenRefund?.(f.id)}
+                    columns={[
+                      {
+                        label: 'Refund',
+                        render: (f) => (
+                          <div className="cell-stack">
+                            <strong>{text(f.number)}</strong>
+                            <span>
+                              {date(f.refund_date)} · {METHODS[text(f.method)] ?? text(f.method)}
+                            </span>
+                          </div>
+                        ),
+                      },
+                      { label: 'Status', render: (f) => <RefundBadge status={f.status} /> },
+                      { label: 'Amount', render: (f) => <Amount value={f.amount} dash={false} /> },
+                    ]}
+                  />
+                </>
+              )}
               <h3>Posted entries</h3>
               <JournalLines rows={d.journal} label="Receipt entries" />
               <h3>Activity</h3>
@@ -142,6 +181,12 @@ export function ReceiptDrawer({
                 </button>
                 <span className="grow" />
                 {num(r.unallocated_amount) > 0 && (
+                  <button className="button secondary" disabled={busy} onClick={() => setRefunding(true)}>
+                    <Wallet size={15} />
+                    Refund advance
+                  </button>
+                )}
+                {num(r.unallocated_amount) > 0 && (
                   <button className="button primary" disabled={busy} onClick={() => setApplying(true)}>
                     <HandCoins size={15} />
                     Apply advance
@@ -154,6 +199,7 @@ export function ReceiptDrawer({
       </QueryState>
       <AnimatePresence>
         {applying && r && <ApplyAdvanceDialog key="apply" receipt={r} onClose={() => setApplying(false)} />}
+        {refunding && r && <RefundDialog key="refund" receipt={r} onClose={() => setRefunding(false)} />}
         {reversing && r && (
           <ReasonDialog
             key="reverse"

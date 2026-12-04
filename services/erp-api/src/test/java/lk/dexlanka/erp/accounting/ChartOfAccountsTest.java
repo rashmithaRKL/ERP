@@ -50,6 +50,8 @@ class ChartOfAccountsTest extends AccountingTestSupport {
     void aNewTenantStartsWithTheStandardChart() {
         var expectedAccounts = new HashMap<>(V24_SYSTEM);
         expectedAccounts.put("WHT_PAYABLE", "LIABILITY");
+        // V46: customer write-offs post to bad-debt expense.
+        expectedAccounts.put("BAD_DEBT_EXPENSE", "EXPENSE");
         for (var e : expectedAccounts.entrySet()) {
             var a = account(e.getKey());
             assertThat(a.get("type")).as(e.getKey()).isEqualTo(e.getValue());
@@ -68,6 +70,8 @@ class ChartOfAccountsTest extends AccountingTestSupport {
         assertThat(account("RAW_INVENTORY").get("parent_id")).isEqualTo(inventories.get("id"));
         assertThat(account("WHT_PAYABLE").get("parent_id"))
                 .isEqualTo(account("LIABILITIES").get("id"));
+        assertThat(account("BAD_DEBT_EXPENSE").get("parent_id"))
+                .isEqualTo(account("EXPENSES").get("id"));
         assertThat(inventories.get("parent_id")).isEqualTo(account("ASSETS").get("id"));
         assertThat(inventories).containsEntry("postable", false).containsEntry("system", false);
         assertThat(count("SELECT COUNT(*) FROM gl_accounts WHERE tenant_id=? AND parent_id IS NULL", t))

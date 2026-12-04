@@ -144,6 +144,7 @@
         "financial",
         "period_close",
         "receivables",
+        "receivables_settlement",
         "payables",
         "tax_compliance"
       ]

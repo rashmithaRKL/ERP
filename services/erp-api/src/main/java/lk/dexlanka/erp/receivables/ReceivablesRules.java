@@ -83,11 +83,14 @@ final class ReceivablesRules {
         return s.one("SELECT * FROM partners WHERE tenant_id=? AND id=? AND type='CUSTOMER'", a.tenant(), id);
     }
 
-    /** The settlement status of a posted invoice from its gross, credited and paid amounts. */
-    static String settlement(BigDecimal gross, BigDecimal credited, BigDecimal paid) {
-        boolean open = gross.subtract(credited).subtract(paid).signum() > 0;
-        if (open) return paid.signum() > 0 ? "PARTLY_PAID" : "POSTED";
-        return paid.signum() > 0 ? "PAID" : "CREDITED";
+    /**
+     * The settlement status of a posted invoice from its gross, credited and settled amounts ({@code settled}: paid
+     * plus, since V46, written off: a write-off settles an invoice like an allocation).
+     */
+    static String settlement(BigDecimal gross, BigDecimal credited, BigDecimal settled) {
+        boolean open = gross.subtract(credited).subtract(settled).signum() > 0;
+        if (open) return settled.signum() > 0 ? "PARTLY_PAID" : "POSTED";
+        return settled.signum() > 0 ? "PAID" : "CREDITED";
     }
 
     /**
@@ -95,17 +98,28 @@ final class ReceivablesRules {
      * Returns the new status.
      */
     static String settle(Store s, Actor a, String invoiceId, BigDecimal paid, BigDecimal credited) {
+        return settle(s, a, invoiceId, paid, credited, BigDecimal.ZERO);
+    }
+
+    /**
+     * V46: adds {@code paid}, {@code credited} and {@code writtenOff} (negative on a reversal) to a posted invoice
+     * (locked by the caller) and re-derives its status. Returns the new status.
+     */
+    static String settle(
+            Store s, Actor a, String invoiceId, BigDecimal paid, BigDecimal credited, BigDecimal writtenOff) {
         var inv = s.one(
-                "SELECT gross_amount,credited_amount,paid_amount FROM customer_invoices WHERE tenant_id=? AND id=?",
+                "SELECT gross_amount,credited_amount,paid_amount,written_off_amount FROM customer_invoices WHERE tenant_id=? AND id=?",
                 a.tenant(),
                 invoiceId);
         BigDecimal newPaid = dec(inv.get("paid_amount")).add(paid);
         BigDecimal newCredited = dec(inv.get("credited_amount")).add(credited);
-        String status = settlement(dec(inv.get("gross_amount")), newCredited, newPaid);
+        BigDecimal newWrittenOff = dec(inv.get("written_off_amount")).add(writtenOff);
+        String status = settlement(dec(inv.get("gross_amount")), newCredited, newPaid.add(newWrittenOff));
         s.db().update(
-                        "UPDATE customer_invoices SET paid_amount=?,credited_amount=?,status=?,updated_by=?,updated_at=now() WHERE tenant_id=? AND id=?",
+                        "UPDATE customer_invoices SET paid_amount=?,credited_amount=?,written_off_amount=?,status=?,updated_by=?,updated_at=now() WHERE tenant_id=? AND id=?",
                         newPaid,
                         newCredited,
+                        newWrittenOff,
                         status,
                         a.id(),
                         a.tenant(),

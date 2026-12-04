@@ -8,16 +8,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.accounting.PeriodCloseQuery;
 import lk.dexlanka.erp.sales.SalesCommands;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * Ageing buckets on their boundary days and as of an earlier date, and the customer statement: opening and closing
  * balances, running balance, the reconciliation to ACCOUNTS_RECEIVABLE less CUSTOMER_ADVANCES of the ledger, and the CSV
- * export.
+ * export; with V46 refunds and write-offs the statement, the ageing and the period-close reconciliation still agree with
+ * the ledger.
  */
 class StatementAndAgeingTest extends ReceivablesFixture {
+    @Autowired
+    PeriodCloseQuery checklists;
 
     /** A posted 118.00 charge invoice dated and due on {@code due}. */
     String dueOn(LocalDate due) {
@@ -211,5 +216,78 @@ class StatementAndAgeingTest extends ReceivablesFixture {
                 .andExpect(status().isConflict());
         query(finance, "/api/receivables/customers/" + customer + "/statement?to=not-a-date")
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void refundsAndWriteOffsKeepTheStatementTheAgeingAndThePeriodCloseInStep() throws Exception {
+        String older = dueOn(today.minusDays(20));
+        String recent = dueOn(today.minusDays(5));
+        String rct = str(receive(customer, today.minusDays(4), "300", List.of(alloc(older, "118"))), "id");
+        command(
+                        finance,
+                        "/api/receivables/refunds",
+                        new SettlementCommands.Refund(
+                                rct, today.minusDays(2).toString(), bd("50"), "BANK_TRANSFER", null, "RF-9", null))
+                .andExpect(status().isOk());
+        String wo = str(
+                json(command(
+                                finance,
+                                "/api/receivables/write-offs",
+                                new SettlementCommands.WriteOff(
+                                        recent, today.minusDays(1).toString(), bd("18"), "Disputed freight charge"))
+                        .andExpect(status().isOk())),
+                "id");
+        command(finance, "/api/receivables/write-offs/" + wo + "/submit", null)
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.status")
+                        .value("POSTED"));
+
+        var st = json(query(
+                        finance,
+                        "/api/receivables/customers/" + customer + "/statement?from=" + today.minusDays(7) + "&to="
+                                + today)
+                .andExpect(status().isOk()));
+        assertThat(dec(st.get("opening"))).isEqualByComparingTo("118");
+        var lines = (List<Map<String, Object>>) st.get("lines");
+        assertThat(lines)
+                .extracting(l -> l.get("type") + ":"
+                        + dec(l.get("balance")).stripTrailingZeros().toPlainString())
+                .containsExactly("INVOICE:236", "RECEIPT:-64", "REFUND:-14", "WRITE_OFF:-32");
+        assertThat(dec(st.get("closing"))).isEqualByComparingTo("-32");
+        var rec = (Map<String, Object>) st.get("reconciliation");
+        assertThat(balance("ACCOUNTS_RECEIVABLE", today).add(balance("CUSTOMER_ADVANCES", today)))
+                .isEqualByComparingTo(dec(rec.get("ledger_balance")))
+                .isEqualByComparingTo(openBalance(customer));
+        var ageing = (Map<String, Object>) st.get("ageing");
+        assertThat(dec(ageing.get("days_1_30"))).isEqualByComparingTo("100");
+        assertThat(dec(ageing.get("unapplied"))).isEqualByComparingTo("132");
+        assertThat(dec(ageing.get("balance"))).isEqualByComparingTo("-32");
+
+        // As of earlier dates the ageing list matches the ledger: before both, after the refund only.
+        for (var asOf : List.of(today.minusDays(3), today.minusDays(2), today.minusDays(1), today)) {
+            var row = ageingRow(asOf);
+            assertThat(dec(row.get("balance")))
+                    .as("ageing balance at " + asOf)
+                    .isEqualByComparingTo(balance("ACCOUNTS_RECEIVABLE", asOf).add(balance("CUSTOMER_ADVANCES", asOf)));
+        }
+        assertThat(dec(ageingRow(today.minusDays(3)).get("unapplied"))).isEqualByComparingTo("182");
+        assertThat(dec(ageingRow(today.minusDays(2)).get("days_1_30"))).isEqualByComparingTo("118");
+
+        // The period-close receivables reconciliation stays OK today and at the earlier dates.
+        for (var end : List.of(today, today.minusDays(2))) {
+            var checks = (List<Map<String, Object>>)
+                    checklists.checklist(finance, end.toString()).get("checks");
+            assertThat(checks)
+                    .filteredOn(c -> "AR_RECONCILIATION".equals(c.get("code")))
+                    .singleElement()
+                    .satisfies(c -> assertThat(c.get("status"))
+                            .as(String.valueOf(c.get("detail")))
+                            .isEqualTo("OK"));
+        }
+        query(finance, "/api/receivables/customers/" + customer + "/statement/export?from=" + today.minusDays(7))
+                .andExpect(status().isOk())
+                .andExpect(content().string(Matchers.containsString("REFUND")))
+                .andExpect(content().string(Matchers.containsString("WRITE_OFF")));
     }
 }

@@ -24,7 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
  * Customer balances, ageing and statements (V26; FINANCE, SALES and ADMIN), all as of a business date.
  *
  * <p>The statement balance is document-based: posted invoices (gross, on the invoice date) less credit notes, less
- * receipts, plus receipt reversals. Ageing splits it into the open amount of each invoice as of the date by days past
+ * receipts, plus receipt reversals; V46 adds refunds (plus) and their reversals (minus), posted write-offs (minus, on
+ * the write-off date) and their reversals (plus). Ageing splits it into the open amount of each invoice as of the date by days past
  * due (current = not yet due, 1-30, 31-60, 61-90, over 90) less the receipts' unapplied advances. The reconciliation
  * adds what is in ACCOUNTS_RECEIVABLE without being invoiced yet (delivered, not invoiced net; returns of invoiced
  * deliveries awaiting a credit note), so that the ledger-basis balance of all customers equals ACCOUNTS_RECEIVABLE less
@@ -56,6 +57,28 @@ public class StatementQuery {
                      'Payment reversed: ' || r.reversal_reason,r.amount,0,r.reversed_at
               FROM customer_receipts r
               WHERE r.tenant_id=:t AND r.customer_id=:c AND r.status='REVERSED' AND r.reversed_on BETWEEN :from AND :to
+              UNION ALL
+              SELECT f.refund_date,'REFUND',f.id,f.number,COALESCE(f.reference,''),
+                     'Refund paid (' || lower(replace(f.method,'_',' ')) || ') from the advance of ' || rr.number,
+                     f.amount,0,f.created_at
+              FROM customer_refunds f JOIN customer_receipts rr ON rr.tenant_id=f.tenant_id AND rr.id=f.receipt_id
+              WHERE f.tenant_id=:t AND f.customer_id=:c AND f.refund_date BETWEEN :from AND :to
+              UNION ALL
+              SELECT f.reversed_on,'REFUND_REVERSAL',f.id,f.number,COALESCE(f.reference,''),
+                     'Refund reversed: ' || f.reversal_reason,0,f.amount,f.reversed_at
+              FROM customer_refunds f
+              WHERE f.tenant_id=:t AND f.customer_id=:c AND f.status='REVERSED' AND f.reversed_on BETWEEN :from AND :to
+              UNION ALL
+              SELECT w.write_off_date,'WRITE_OFF',w.id,w.number,wi.number,
+                     'Written off on ' || wi.number || ': ' || w.reason,0,w.amount,w.posted_at
+              FROM customer_write_offs w JOIN customer_invoices wi ON wi.tenant_id=w.tenant_id AND wi.id=w.invoice_id
+              WHERE w.tenant_id=:t AND w.customer_id=:c AND w.status IN ('POSTED','REVERSED')
+                AND w.write_off_date BETWEEN :from AND :to
+              UNION ALL
+              SELECT w.reversed_on,'WRITE_OFF_REVERSAL',w.id,w.number,wi.number,
+                     'Write-off reversed (debt recovered): ' || w.reversal_reason,w.amount,0,w.reversed_at
+              FROM customer_write_offs w JOIN customer_invoices wi ON wi.tenant_id=w.tenant_id AND wi.id=w.invoice_id
+              WHERE w.tenant_id=:t AND w.customer_id=:c AND w.status='REVERSED' AND w.reversed_on BETWEEN :from AND :to
             ) x ORDER BY x.date,x.at,x.number""";
 
     /** Document-basis balance of one customer at the end of :d. */
@@ -67,6 +90,15 @@ public class StatementQuery {
                  - COALESCE((SELECT SUM(amount) FROM customer_receipts
                              WHERE tenant_id=:t AND customer_id=:c AND receipt_date<=:d),0)
                  + COALESCE((SELECT SUM(amount) FROM customer_receipts
+                             WHERE tenant_id=:t AND customer_id=:c AND status='REVERSED' AND reversed_on<=:d),0)
+                 + COALESCE((SELECT SUM(amount) FROM customer_refunds
+                             WHERE tenant_id=:t AND customer_id=:c AND refund_date<=:d),0)
+                 - COALESCE((SELECT SUM(amount) FROM customer_refunds
+                             WHERE tenant_id=:t AND customer_id=:c AND status='REVERSED' AND reversed_on<=:d),0)
+                 - COALESCE((SELECT SUM(amount) FROM customer_write_offs
+                             WHERE tenant_id=:t AND customer_id=:c AND status IN ('POSTED','REVERSED')
+                               AND write_off_date<=:d),0)
+                 + COALESCE((SELECT SUM(amount) FROM customer_write_offs
                              WHERE tenant_id=:t AND customer_id=:c AND status='REVERSED' AND reversed_on<=:d),0)""";
 
     /**
@@ -114,7 +146,13 @@ public class StatementQuery {
                      - COALESCE((SELECT SUM(c.gross_amount) FROM customer_credit_notes c
                                  WHERE c.tenant_id=i.tenant_id AND c.invoice_id=i.id AND c.credit_date<=:d),0)
                      - COALESCE((SELECT SUM(x.amount) FROM customer_receipt_allocations x
-                                 WHERE x.tenant_id=i.tenant_id AND x.invoice_id=i.id AND x.allocated_on<=:d),0) AS open
+                                 WHERE x.tenant_id=i.tenant_id AND x.invoice_id=i.id AND x.allocated_on<=:d),0)
+                     - COALESCE((SELECT SUM(w.amount) FROM customer_write_offs w
+                                 WHERE w.tenant_id=i.tenant_id AND w.invoice_id=i.id AND w.status IN ('POSTED','REVERSED')
+                                   AND w.write_off_date<=:d),0)
+                     + COALESCE((SELECT SUM(w.amount) FROM customer_write_offs w
+                                 WHERE w.tenant_id=i.tenant_id AND w.invoice_id=i.id AND w.status='REVERSED'
+                                   AND w.reversed_on<=:d),0) AS open
               FROM customer_invoices i
               WHERE i.tenant_id=:t AND i.posted_at IS NOT NULL AND i.invoice_date<=:d
             ), buckets AS (
@@ -133,7 +171,12 @@ public class StatementQuery {
                      SUM(r.amount
                          - CASE WHEN r.reversed_on IS NOT NULL AND r.reversed_on<=:d THEN r.amount ELSE 0 END
                          - COALESCE((SELECT SUM(x.amount) FROM customer_receipt_allocations x
-                                     WHERE x.tenant_id=r.tenant_id AND x.receipt_id=r.id AND x.allocated_on<=:d),0)) AS unapplied
+                                     WHERE x.tenant_id=r.tenant_id AND x.receipt_id=r.id AND x.allocated_on<=:d),0)
+                         - COALESCE((SELECT SUM(f.amount) FROM customer_refunds f
+                                     WHERE f.tenant_id=r.tenant_id AND f.receipt_id=r.id AND f.refund_date<=:d),0)
+                         + COALESCE((SELECT SUM(f.amount) FROM customer_refunds f
+                                     WHERE f.tenant_id=r.tenant_id AND f.receipt_id=r.id AND f.status='REVERSED'
+                                       AND f.reversed_on<=:d),0)) AS unapplied
               FROM customer_receipts r
               WHERE r.tenant_id=:t AND r.receipt_date<=:d
               GROUP BY r.customer_id

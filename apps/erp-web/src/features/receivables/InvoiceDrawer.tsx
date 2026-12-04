@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
-import { Banknote, Check, FileMinus, LoaderCircle, Pencil, X } from 'lucide-react';
+import { Banknote, Check, Eraser, FileMinus, LoaderCircle, Pencil, X } from 'lucide-react';
 import { useWorkspace } from '../../app/workspace';
 import { Overlay, Table } from '../../components';
 import type { Row } from '../../lib/api';
@@ -21,7 +21,11 @@ import { CreditNoteDialog } from './CreditNoteDialog';
 import { InvoiceEditor } from './InvoiceEditor';
 import { ReasonDialog } from './ReasonDialog';
 import { ReceiptDialog } from './ReceiptDialog';
+import { decimal, serverCents } from './money';
+import { useInvoiceWriteOffs } from './settlement';
 import { Amount, CreditKindBadge, InvoiceBadge, JournalLines, Stats, TaxTable } from './shared';
+import { WriteOffDialog } from './WriteOffDialog';
+import { WriteOffBadge } from './WriteOffsTab';
 
 const STEP: Record<string, number> = { DRAFT: 0, POSTED: 1, PARTLY_PAID: 2, PAID: 3, CREDITED: 3 };
 
@@ -47,11 +51,14 @@ export function InvoiceDrawer({
   onClose,
   onOpenCredit,
   onOpenReceipt,
+  onOpenWriteOff,
 }: {
   id: string;
   onClose: () => void;
   onOpenCredit: (id: string) => void;
   onOpenReceipt: (id: string) => void;
+  /** V46: opens a write-off of the invoice (finance). */
+  onOpenWriteOff?: (id: string) => void;
 }) {
   const { can, notify } = useWorkspace();
   const detail = useInvoice(id);
@@ -61,6 +68,7 @@ export function InvoiceDrawer({
   const [cancelling, setCancelling] = useState(false);
   const [crediting, setCrediting] = useState(false);
   const [receiving, setReceiving] = useState(false);
+  const [writingOff, setWritingOff] = useState(false);
   const [error, setError] = useState('');
   const d = detail.data;
   const inv = d?.invoice;
@@ -84,6 +92,15 @@ export function InvoiceDrawer({
         }
       : inv;
   const poster = can(...POSTERS);
+  // V46 write-offs of the invoice (finance only): what other write-offs wait on it limits a new one.
+  const writeOffs = useInvoiceWriteOffs(id, poster && !!inv && status !== 'DRAFT' && status !== 'CANCELLED');
+  const writeOffRows = writeOffs.data?.items.filter((w) => w.status !== 'CANCELLED') ?? [];
+  const writeOffAvailable = decimal(
+    serverCents(inv?.open_amount) -
+      writeOffRows
+        .filter((w) => w.status === 'DRAFT' || w.status === 'SUBMITTED')
+        .reduce((sum, w) => sum + serverCents(w.amount), 0n),
+  );
 
   async function post() {
     setError('');
@@ -166,6 +183,7 @@ export function InvoiceDrawer({
                   ['Charges', num(figures.charges_net) ? money(figures.charges_net) : ''],
                   ['Credited', num(inv.credited_amount) ? money(inv.credited_amount) : ''],
                   ['Paid', num(inv.paid_amount) ? money(inv.paid_amount) : ''],
+                  ['Written off', num(inv.written_off_amount) ? money(inv.written_off_amount) : ''],
                   [
                     'Posted',
                     inv.posted_at ? `${dateTime(inv.posted_at)} by ${text(inv.posted_by_name)}` : '',
@@ -250,6 +268,33 @@ export function InvoiceDrawer({
                   />
                 </>
               )}
+              {writeOffRows.length > 0 && (
+                <>
+                  <h3>Write-offs</h3>
+                  <Table
+                    rows={writeOffRows}
+                    compact
+                    label="Write-offs"
+                    pageSize={writeOffRows.length}
+                    onRow={(w) => onOpenWriteOff?.(w.id)}
+                    columns={[
+                      {
+                        label: 'Write-off',
+                        render: (w) => (
+                          <div className="cell-stack">
+                            <strong>{text(w.number)}</strong>
+                            <span>
+                              {date(w.write_off_date)} · {text(w.reason)}
+                            </span>
+                          </div>
+                        ),
+                      },
+                      { label: 'Status', render: (w) => <WriteOffBadge status={w.status} /> },
+                      { label: 'Amount', render: (w) => <Amount value={w.amount} dash={false} /> },
+                    ]}
+                  />
+                </>
+              )}
               {d.returns.length > 0 && (
                 <>
                   <h3>Returns awaiting a credit note</h3>
@@ -311,6 +356,12 @@ export function InvoiceDrawer({
                     Post invoice
                   </button>
                 )}
+                {open && poster && serverCents(writeOffAvailable) > 0n && (
+                  <button className="button secondary" disabled={busy} onClick={() => setWritingOff(true)}>
+                    <Eraser size={15} />
+                    Write off
+                  </button>
+                )}
                 {open && poster && (
                   <button className="button secondary" disabled={busy} onClick={() => setCrediting(true)}>
                     <FileMinus size={15} />
@@ -356,6 +407,14 @@ export function InvoiceDrawer({
             invoice={d}
             onClose={() => setCrediting(false)}
             onSaved={onOpenCredit}
+          />
+        )}
+        {writingOff && inv && (
+          <WriteOffDialog
+            key="write-off"
+            invoice={inv}
+            available={writeOffAvailable}
+            onClose={() => setWritingOff(false)}
           />
         )}
         {receiving && inv && (
