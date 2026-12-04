@@ -3,14 +3,18 @@ package lk.dexlanka.erp.web;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.net.URI;
 import java.util.List;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.platform.ModuleCatalog;
@@ -43,6 +47,12 @@ class PackagedWebTest extends IntegrationTestBase {
                     .andExpect(header().string(CSP, containsString("script-src 'self'")))
                     .andExpect(header().string(CSP, containsString("connect-src 'self'")))
                     .andExpect(header().string(CSP, containsString("frame-ancestors 'none'")))
+                    // Print frames (srcdoc) inherit the policy and carry their own <style> block.
+                    .andExpect(header().string(CSP, containsString("style-src 'self' 'unsafe-inline'")))
+                    .andExpect(header().string(CSP, containsString("default-src 'none'")))
+                    .andExpect(header().string("Referrer-Policy", "same-origin"))
+                    .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                    .andExpect(header().string("X-Frame-Options", "DENY"))
                     .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
         }
         mvc.perform(head("/operator"))
@@ -59,9 +69,19 @@ class PackagedWebTest extends IntegrationTestBase {
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("max-age=31536000")))
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("immutable")))
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+        mvc.perform(get(SCRIPT)).andExpect(content().contentTypeCompatibleWith("text/javascript"));
+        mvc.perform(head(SCRIPT))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("immutable")))
+                .andExpect(content().string(""));
         mvc.perform(get("/assets/index-aBcD_123.css"))
                 .andExpect(status().isOk())
-                .andExpect(content().contentTypeCompatibleWith("text/css"));
+                .andExpect(content().contentTypeCompatibleWith("text/css"))
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("immutable")));
+        mvc.perform(get("/assets/font-aBcD_123.woff2"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith("font/woff2"))
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("immutable")));
         mvc.perform(get("/favicon.svg"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith("image/svg+xml"))
@@ -77,6 +97,7 @@ class PackagedWebTest extends IntegrationTestBase {
                 "/api",
                 "/api/state",
                 "/api/unknown",
+                "/actuator/health",
                 "/unknown",
                 "/sales/unknown",
                 "/application.yml",
@@ -96,6 +117,75 @@ class PackagedWebTest extends IntegrationTestBase {
         mvc.perform(get("/api/unknown").with(as(actor)).accept(MediaType.TEXT_HTML))
                 .andExpect(status().isNotFound())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+    }
+
+    @Test
+    void refusesEncodedTraversalAndBackslashesBeforeAnyResourceLookup() throws Exception {
+        for (String path : List.of(
+                "/assets/..%2Fapplication.yml",
+                "/assets/..%2f..%2fapplication.yml",
+                "/assets/%2e%2e/application.yml",
+                "/assets/%2E%2E%2Fpackaged-web%2Findex.html",
+                "/assets/..%5Capplication.yml",
+                "/assets/..%5c..%5capplication.yml",
+                "/assets/%252e%252e%252fapplication.yml",
+                "/assets/index-aBcD_123.js%00",
+                "/assets/index-aBcD_123.js;x=y",
+                "/assets//index-aBcD_123.js",
+                "/%2e%2e/application.yml",
+                "/sales/%2e%2e/api/state",
+                "/settings%2f..%2fapi%2fstate")) {
+            mvc.perform(get(URI.create(path)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(content().string(not(containsString(SHELL))))
+                    .andExpect(content().string(not(containsString("packagedWebFixture"))));
+        }
+    }
+
+    @Test
+    void neverServesTheShellOrClasspathFilesForUnknownPathsOfASignedInUser() throws Exception {
+        var actor = createUser(createTenant().id(), "PLANNER");
+        for (String path : List.of(
+                "/api/unknown",
+                "/api/x",
+                "/api/sales/unknown",
+                "/actuator",
+                "/actuator/health",
+                "/unknown",
+                "/sales/unknown",
+                "/settings/profile",
+                "/index.htm",
+                "/application.yml",
+                "/packaged-web/index.html",
+                "/assets/index.html",
+                "/assets/missing-aBcD_123.js",
+                "/assets/index-aBcD_123.js.map",
+                "/assets/index-aBcD_123.html",
+                "/assets/sub/index-aBcD_123.js",
+                "/favicon.ico")) {
+            mvc.perform(get(path).with(as(actor)).accept(MediaType.TEXT_HTML))
+                    .andExpect(status().isNotFound())
+                    .andExpect(content().string(not(containsString(SHELL))))
+                    .andExpect(content().string(not(containsString("packagedWebFixture"))));
+        }
+        mvc.perform(get("/api/unknown").with(as(actor)).accept(MediaType.TEXT_HTML))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(header().string(CSP, "default-src 'none'; frame-ancestors 'none'"));
+        mvc.perform(get("/api/health"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.status").value("UP"));
+    }
+
+    @Test
+    void servesTheShellOnlyForReads() throws Exception {
+        var actor = createUser(createTenant().id(), "PLANNER");
+        for (var request :
+                List.of(post("/settings"), put("/settings"), delete("/sales"), patch(SCRIPT), post("/index.html"))) {
+            mvc.perform(request.with(as(actor)).with(csrf()))
+                    .andExpect(status().is4xxClientError())
+                    .andExpect(content().string(not(containsString(SHELL))));
+        }
     }
 
     @Test
