@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence } from 'motion/react';
-import { Check, HandCoins, LoaderCircle, Pencil, Send, Undo2, X } from 'lucide-react';
+import { Check, Eraser, HandCoins, LoaderCircle, Pencil, Send, Undo2, Wallet, X } from 'lucide-react';
 import { useWorkspace } from '../../app/workspace';
 import { Overlay, Table } from '../../components';
 import { request } from '../../lib/api';
@@ -15,7 +15,9 @@ import { METHOD_LABELS, PAYABLES, POST_ROLES, usePayablesCommand } from './api';
 import type { PaymentDetail } from './api';
 import { ApplyCreditDialog } from './ApplyCreditDialog';
 import { PaymentDialog } from './PaymentDialog';
+import { RefundDialog } from './RefundDialog';
 import { EntryList, PaymentBadge, ReasonDialog } from './shared';
+import { WriteOffDialog } from './WriteOffDialog';
 
 type Reasoned = 'return' | 'cancel' | 'reverse';
 
@@ -23,16 +25,20 @@ type Reasoned = 'return' | 'cancel' | 'reverse';
  * One supplier payment (`GET /payables/payments/{id}`): lifecycle, facts, planned allocation or what it settled, the
  * journal entries and activity; edit, submit, approve, return, cancel, reverse and apply the advance as the role and
  * the payment policy allow (the server decides `mayApprove`: an approver role who neither created, edited nor
- * submitted it).
+ * submitted it). V48: a refund received or a write-off of the open advance, and the refunds and write-offs made of it.
  */
 export function PaymentDrawer({
   id,
   onClose,
   onOpenInvoice,
+  onOpenRefund,
+  onOpenWriteOff,
 }: {
   id: string;
   onClose: () => void;
   onOpenInvoice: (id: string) => void;
+  onOpenRefund?: (id: string) => void;
+  onOpenWriteOff?: (id: string) => void;
 }) {
   const { can, notify } = useWorkspace();
   const detail = useQuery({
@@ -49,6 +55,7 @@ export function PaymentDrawer({
   const approveKey = useRef(crypto.randomUUID());
   const [editing, setEditing] = useState(false);
   const [applying, setApplying] = useState(false);
+  const [settling, setSettling] = useState<'refund' | 'write-off'>();
   const [reasoned, setReasoned] = useState<Reasoned>();
   const [error, setError] = useState('');
   const d = detail.data;
@@ -83,6 +90,12 @@ export function PaymentDrawer({
     cancel: finance && (status === 'DRAFT' || status === 'SUBMITTED'),
     reverse: finance && status === 'POSTED',
     apply: finance && status === 'POSTED' && num(p?.advance_open) > 0,
+    refund: finance && status === 'POSTED' && num(p?.advance_open) > 0,
+    writeOff:
+      finance &&
+      status === 'POSTED' &&
+      num(p?.advance_open) > 0 &&
+      !(d?.writeOffs ?? []).some((w) => w.status === 'DRAFT' || w.status === 'SUBMITTED'),
   };
   const settled = status === 'POSTED' || status === 'REVERSED';
 
@@ -236,6 +249,46 @@ export function PaymentDrawer({
                   No invoice allocation: the whole amount {settled ? 'was' : 'will be'} held as an advance.
                 </p>
               )}
+              {(d.refunds.length > 0 || d.writeOffs.length > 0) && (
+                <>
+                  <h3>Refunds and write-offs of the advance</h3>
+                  <ul className="pay-entries">
+                    {d.refunds.map((r) => (
+                      <li key={`refund-${r.id}`}>
+                        <div>
+                          <strong>
+                            Refund {text(r.number)}
+                            {r.status === 'REVERSED' ? ' (reversed)' : ''}
+                          </strong>
+                          <span>
+                            {date(r.refund_date)} · {money(r.amount)}
+                          </span>
+                        </div>
+                        {onOpenRefund && (
+                          <button className="text-button" onClick={() => onOpenRefund(text(r.id))}>
+                            Open refund
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                    {d.writeOffs.map((w) => (
+                      <li key={`write-off-${w.id}`}>
+                        <div>
+                          <strong>Write-off {text(w.number)}</strong>
+                          <span>
+                            {date(w.write_off_date)} · {money(w.amount)} · <PaymentBadge status={w.status} />
+                          </span>
+                        </div>
+                        {onOpenWriteOff && (
+                          <button className="text-button" onClick={() => onOpenWriteOff(text(w.id))}>
+                            Open write-off
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
               <h3>Postings</h3>
               <EntryList entries={d.entries} />
               <h3>Activity</h3>
@@ -267,6 +320,22 @@ export function PaymentDrawer({
                   <button className="button secondary" disabled={busy} onClick={() => setApplying(true)}>
                     <HandCoins size={15} />
                     Apply advance
+                  </button>
+                )}
+                {can_.refund && (
+                  <button className="button secondary" disabled={busy} onClick={() => setSettling('refund')}>
+                    <Wallet size={15} />
+                    Refund received
+                  </button>
+                )}
+                {can_.writeOff && (
+                  <button
+                    className="button secondary"
+                    disabled={busy}
+                    onClick={() => setSettling('write-off')}
+                  >
+                    <Eraser size={15} />
+                    Write off advance
                   </button>
                 )}
                 {can_.reverse && (
@@ -308,6 +377,36 @@ export function PaymentDrawer({
               open: p.advance_open,
             }}
             onClose={() => setApplying(false)}
+          />
+        )}
+        {settling === 'refund' && p && (
+          <RefundDialog
+            key="refund"
+            source={{
+              kind: 'advance',
+              id,
+              number: text(p.number),
+              supplier: text(p.supplier),
+              open: p.advance_open,
+              date: p.payment_date,
+            }}
+            onClose={() => setSettling(undefined)}
+            onSaved={onOpenRefund}
+          />
+        )}
+        {settling === 'write-off' && p && (
+          <WriteOffDialog
+            key="write-off"
+            target={{
+              kind: 'ADVANCE',
+              id,
+              number: text(p.number),
+              supplier: text(p.supplier),
+              open: p.advance_open,
+              date: p.payment_date,
+            }}
+            onClose={() => setSettling(undefined)}
+            onSaved={onOpenWriteOff}
           />
         )}
         {reasoned === 'cancel' && p && (

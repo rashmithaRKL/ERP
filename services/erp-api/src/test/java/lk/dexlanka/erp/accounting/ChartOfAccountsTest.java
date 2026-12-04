@@ -52,6 +52,9 @@ class ChartOfAccountsTest extends AccountingTestSupport {
         expectedAccounts.put("WHT_PAYABLE", "LIABILITY");
         // V46: customer write-offs post to bad-debt expense.
         expectedAccounts.put("BAD_DEBT_EXPENSE", "EXPENSE");
+        // V48: supplier write-offs.
+        expectedAccounts.put("PAYABLES_WRITE_OFF_INCOME", "INCOME");
+        expectedAccounts.put("SUPPLIER_ADVANCE_LOSS", "EXPENSE");
         for (var e : expectedAccounts.entrySet()) {
             var a = account(e.getKey());
             assertThat(a.get("type")).as(e.getKey()).isEqualTo(e.getValue());

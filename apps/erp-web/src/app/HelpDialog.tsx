@@ -155,6 +155,15 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           supplier for everything due by a date. Balances & ageing shows what is owed per supplier by days
           past due; each supplier opens its open items and a statement with a running balance (CSV).
         </p>
+        <p>
+          Supplier refunds and write-offs (finance and administrators act; planners and warehouse users read):
+          money a supplier pays back is recorded against a payment&apos;s open advance, or against a debit
+          note&apos;s rest while the supplier owes us, never more than is open, and can be reversed. A small
+          invoice remainder the supplier will not claim, or an advance that will not come back, is written
+          off; above the supplier write-off threshold a second person approves it (never its creator), below
+          it posts on submit. Input tax is not changed. Write off small remainders in bulk from the Write-offs
+          tab; advances open over 60 days appear in the attention center.
+        </p>
         <h3>What remains on the roadmap</h3>
         <p>
           Financial statements, personnel workflows, machine telemetry, extended onboarding, cloud

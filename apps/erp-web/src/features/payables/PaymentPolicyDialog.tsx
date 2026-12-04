@@ -6,11 +6,30 @@ import { text } from '../../lib/format';
 import { usePayablesCommand } from './api';
 import type { PaymentPolicy } from './api';
 
+const POLICY_WORDS = {
+  SUPPLIER_PAYMENT: { title: 'Supplier payment approval', noun: 'payment', plural: 'supplier payments' },
+  SUPPLIER_WRITE_OFF: {
+    title: 'Supplier write-off approval',
+    noun: 'write-off',
+    plural: 'supplier write-offs',
+  },
+};
+
 /**
- * The SUPPLIER_PAYMENT approval policy (administrators): whether a second person approves, above which amount, and
- * whether finance users approve besides administrators. Saved through `POST /admin/approval-policies/SUPPLIER_PAYMENT`.
+ * The SUPPLIER_PAYMENT (or, V48, SUPPLIER_WRITE_OFF) approval policy (administrators): whether a second person
+ * approves, above which amount, and whether finance users approve besides administrators. Saved through
+ * `POST /admin/approval-policies/{documentType}`.
  */
-export function PaymentPolicyDialog({ policy, onClose }: { policy: PaymentPolicy; onClose: () => void }) {
+export function PaymentPolicyDialog({
+  policy,
+  onClose,
+  documentType = 'SUPPLIER_PAYMENT',
+}: {
+  policy: PaymentPolicy;
+  onClose: () => void;
+  documentType?: keyof typeof POLICY_WORDS;
+}) {
+  const words = POLICY_WORDS[documentType];
   const { run, busy } = usePayablesCommand();
   const key = useRef(crypto.randomUUID());
   const [required, setRequired] = useState(policy.approvalRequired);
@@ -21,14 +40,14 @@ export function PaymentPolicyDialog({ policy, onClose }: { policy: PaymentPolicy
     setError('');
     try {
       await run(
-        '/admin/approval-policies/SUPPLIER_PAYMENT',
+        `/admin/approval-policies/${documentType}`,
         {
           approvalRequired: required,
           amountThreshold: required && v.threshold ? v.threshold : null,
           approverRoles: required && v.finance === 'on' ? ['FINANCE'] : [],
         },
         key.current,
-        'Supplier payment approval policy saved successfully.',
+        `${words.title} policy saved successfully.`,
       );
       onClose();
     } catch (err) {
@@ -37,15 +56,15 @@ export function PaymentPolicyDialog({ policy, onClose }: { policy: PaymentPolicy
   }
   return (
     <Overlay
-      title="Supplier payment approval"
-      subtitle="Nobody approves a payment they created, edited or submitted, administrators included."
+      title={words.title}
+      subtitle={`Nobody approves a ${words.noun} they created, edited or submitted, administrators included.`}
       onClose={() => !busy && onClose()}
     >
       <form onSubmit={submit}>
         <div className="form-fields">
           <label className="inv-check" style={{ gridColumn: '1 / -1' }}>
             <input type="checkbox" checked={required} onChange={(e) => setRequired(e.target.checked)} />A
-            second person approves supplier payments
+            second person approves {words.plural}
           </label>
           <label className="field">
             <span>
@@ -58,9 +77,9 @@ export function PaymentPolicyDialog({ policy, onClose }: { policy: PaymentPolicy
               step="0.01"
               disabled={!required}
               defaultValue={text(policy.amountThreshold)}
-              placeholder="Every payment"
+              placeholder={`Every ${words.noun}`}
             />
-            <em>Payments at or below this amount post when they are submitted.</em>
+            <em>Amounts at or below this post when they are submitted.</em>
           </label>
           <label className="inv-check">
             <input

@@ -647,6 +647,56 @@ export function buildAttention({
     ],
     more: ['overdue invoice', 'overdue invoices'],
   });
+  // V48: supplier write-offs the viewer may approve (SUPPLIER_WRITE_OFF policy and independence, applied by the
+  // server), and supplier advances still open long after their payment (refund, apply or write them off).
+  const payablesSettlement = data.payables_settlement;
+  const supplierWriteOffs = payablesSettlement?.awaiting ?? [];
+  add({
+    key: 'supplier-write-off-approvals',
+    tone: 'amber',
+    icon: HandCoins,
+    count: num(payablesSettlement?.awaiting_my_approval),
+    title: plural(
+      num(payablesSettlement?.awaiting_my_approval),
+      'supplier write-off awaits your approval',
+      'supplier write-offs await your approval',
+    ),
+    body: 'Approve them to post the write-offs, or return them to draft.',
+    action: 'Open write-offs',
+    path:
+      num(payablesSettlement?.awaiting_my_approval) === 1 && supplierWriteOffs.length === 1
+        ? `/payables?tab=write-offs&writeOff=${encodeURIComponent(supplierWriteOffs[0].id)}`
+        : '/payables?tab=write-offs',
+    rows: supplierWriteOffs.map((w) => ({
+      key: `supplier-write-off-approval:${w.id}`,
+      title: `${text(w.number)} awaits approval`,
+      body: `${text(w.supplier)} · Rs. ${fmt(w.amount, 2)} · ${w.kind === 'ADVANCE' ? 'unused advance' : 'invoice remainder'}`,
+      path: `/payables?tab=write-offs&writeOff=${encodeURIComponent(w.id)}`,
+    })),
+    more: ['write-off to approve', 'write-offs to approve'],
+  });
+  const supplierAdvances = payablesSettlement?.advances ?? [];
+  add({
+    key: 'supplier-advances-old',
+    tone: 'blue',
+    icon: HandCoins,
+    count: num(payablesSettlement?.old_advances),
+    title: plural(
+      num(payablesSettlement?.old_advances),
+      `supplier advance is open over ${num(payablesSettlement?.old_advance_days) || 60} days`,
+      `supplier advances are open over ${num(payablesSettlement?.old_advance_days) || 60} days`,
+    ),
+    body: `Rs. ${fmt(payablesSettlement?.old_advances_amount, 2)} paid in advance is not yet applied. Apply it, record a refund or write it off.`,
+    action: 'Open payments',
+    path: '/payables?tab=payments',
+    rows: supplierAdvances.map((p) => ({
+      key: `supplier-advance-old:${p.id}`,
+      title: `${text(p.number)} · Rs. ${fmt(p.open_amount, 2)} advance open`,
+      body: `${text(p.supplier)} · paid ${day(p.payment_date)}`,
+      path: `/payables?tab=payments&payment=${encodeURIComponent(p.id)}`,
+    })),
+    more: ['old advance', 'old advances'],
+  });
 
   const late = data.purchases.filter(
     (p) => ['APPROVED', 'PARTIAL'].includes(text(p.status)) && p.due_date && day(p.due_date) < today,

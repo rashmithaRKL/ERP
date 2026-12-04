@@ -856,7 +856,7 @@ posted through `POST /purchases/orders/{id}/invoices` (above).
 | GET | `/payables/payment-runs/{id}`, `/{id}/export` | `{run, payments, lines}`; the export is CSV, one row per paid invoice |
 | GET | `/payables/ageing?asOf=` | Per supplier with anything open on `asOf` (default today): `current, days_1_30, days_31_60, days_61_90, days_over_90` (open invoices by days past due), `invoices, open_count, oldest_due, debit_notes, advances, balance` (invoices − credits), `grni` (received, not invoiced); `totals` |
 | GET | `/payables/suppliers/{id}/open-items?asOf=` | `{asOf, supplier, invoices, debitNotes, advances, receipts (not yet invoiced), owed, credits, balance, grni}` |
-| GET | `/payables/suppliers/{id}/statement?from=&to=`, `/statement/export` | `{supplier, from, to, opening, lines:[{date, kind (INVOICE/DEBIT_NOTE/PAYMENT/ADVANCE_APPLIED/PAYMENT_REVERSAL), document, reference, description, debit, credit, balance}], debits, credits, closing, advanceBalance, company}`; the export is CSV with opening and closing rows |
+| GET | `/payables/suppliers/{id}/statement?from=&to=`, `/statement/export` | `{supplier, from, to, opening, lines:[{date, kind (INVOICE/DEBIT_NOTE/PAYMENT/ADVANCE_APPLIED/PAYMENT_REVERSAL; V48: REFUND/REFUND_REVERSAL/WRITE_OFF/WRITE_OFF_REVERSAL), document, reference, description, debit, credit, advance (V48: the line's change of the supplier advance), balance}], debits, credits, closing, advanceBalance, company}`; the export is CSV with opening and closing rows |
 | GET | `/payables/policy`, `/payables/accounts`, `/payables/invoiceable-orders` | The `SUPPLIER_PAYMENT` approval policy (ADMIN changes it with `POST /admin/approval-policies/SUPPLIER_PAYMENT`); settlement and expense accounts for the forms; purchase orders with released receipts still to invoice |
 
 ```json
@@ -925,6 +925,41 @@ customer)` answers the same question for a later server-side check.
 level first: customer_id, customer, level_no, level_name, invoice_count, total), active_holds, holds_clearable (no
 overdue invoice left), holds (≤ 5: id, customer_id, customer, level_name, placed_at, clearable), active_blocks,
 open_disputes, last_run, last_run_date}`.
+
+### Supplier refunds and write-offs (`/payables/refunds/*`, `/payables/write-offs/*`, V48)
+
+Same roles, tenancy, amounts, dates and idempotency as Payables above. Refunds and write-offs are stored as
+`payable_allocations` rows of source type `REFUND` / `WRITE_OFF`, so every open amount (invoice, advance, debit note)
+and the payment-detail `advance_open` reflect them. A payment cannot be reversed while a refund or write-off of its
+advance stands (409 naming them). Input tax is never changed by a write-off.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/payables/refunds?status=&source=&supplierId=&q=&limit=&before=` | Refunds received, newest first, keyset-paged. `status`: `all` (default), `POSTED`, `REVERSED`; `source`: `all`, `ADVANCE`, `DEBIT_NOTE` (another value: 409). Rows: `number, source_type, payment_id/payment_number or debit_note_id/debit_note_number, supplier, refund_date, amount, method, settlement_account, reference, notes, status`, reversal fields and people's names; `counts: {posted, reversed, posted_amount}` |
+| GET | `/payables/refunds/export` | The same filters as CSV |
+| GET | `/payables/refunds/{id}` | `{refund, source (the payment or debit note with credit and open_amount now), entries, activity}` |
+| POST | `/payables/refunds` | `{paymentId? \| debitNoteId? (exactly one), refundDate, amount, method, settlementAccount? (default BANK; an active postable ASSET account other than receivables, inventory, advances and input tax), reference?, notes?}`. An advance: the payment is POSTED and `amount` ≤ its open advance; posts Dr settlement / Cr SUPPLIER_ADVANCES. A debit note: `amount` ≤ the note's open rest and ≤ what the supplier owes us (open notes and advances less open invoices; *owes us nothing* / *owes us only Rs. …*, 409); posts Dr settlement / Cr ACCOUNTS_PAYABLE. Not future-dated, not before the source document, in an open period. Audited `SUPPLIER_REFUND_RECORDED`; returns `{id, number (SRF-…), status, amount, sourceType, sourceOpen}` |
+| POST | `/payables/refunds/{id}/reverse` | `{reason}`: POSTED → REVERSED today with the opposite entry and a negative allocation (the credit is open again). Audited `SUPPLIER_REFUND_REVERSED` |
+| GET | `/payables/write-offs?status=&kind=&supplierId=&q=&limit=&before=` | Write-offs, newest first, keyset-paged. `status`: `all`, `DRAFT`, `SUBMITTED`, `POSTED`, `REVERSED`, `CANCELLED` or `mine` (submitted and approvable by the viewer); `kind`: `all`, `INVOICE`, `ADVANCE`. Rows add `supplier, invoice_number, invoice_reference, payment_number` and people's names; `counts: {draft, submitted, mine, posted_amount}` |
+| GET | `/payables/write-offs/export` | The same filters as CSV |
+| GET | `/payables/write-offs/{id}` | `{writeOff, target (the invoice or payment with open_amount now), entries, activity, mayApprove, approverRoles}` |
+| GET | `/payables/write-offs/policy` | The `SUPPLIER_WRITE_OFF` approval policy (default: approval above Rs. 5,000, approvers FINANCE; ADMIN always; ADMIN changes it with `POST /admin/approval-policies/SUPPLIER_WRITE_OFF`, approver roles FINANCE only) |
+| GET | `/payables/write-offs/remainders?maxAmount=&supplierId=` | Bulk candidates: part-paid invoices whose open remainder is > 0 and ≤ `maxAmount`, not planned on a draft/submitted payment and without a write-off in progress, oldest due first (≤ 200): `{maxAmount, items, total, needApproval}` |
+| POST | `/payables/write-offs` | `{kind (INVOICE \| ADVANCE), invoiceId? \| paymentId?, amount, writeOffDate? (default today; not future, not before the document), reason}`: an invoice remainder ≤ what is open less what draft/submitted payments plan; an advance ≤ the payment's open advance; one write-off in progress per invoice or advance (409). Created and submitted at once: at or below the policy threshold it posts (audited `SUPPLIER_WRITE_OFF_AUTO_APPROVED`), otherwise SUBMITTED (`SUPPLIER_WRITE_OFF_SUBMITTED`). Posting: invoice Dr ACCOUNTS_PAYABLE / Cr PAYABLES_WRITE_OFF_INCOME (a `WRITE_OFF` allocation settles the invoice); advance Dr SUPPLIER_ADVANCE_LOSS / Cr SUPPLIER_ADVANCES. Returns `{id, number (SWO-…), status, kind, amount, invoiceId, paymentId, targetOpen}` |
+| POST | `/payables/write-offs/bulk` | `{maxAmount, supplierId?, writeOffDate?, reason, invoiceIds (1–200)}`: writes off each invoice's whole remainder (each part-paid, ≤ `maxAmount`, not planned, no write-off in progress; otherwise the whole batch is refused, 409), one write-off per invoice submitted under the policy. Audited `SUPPLIER_WRITE_OFFS_BULK` (reference `SWO-BULK`); returns `{count, total, posted, awaitingApproval, writeOffs}` |
+| POST | `/payables/write-offs/{id}` | Edits a DRAFT (returned) write-off `{amount, writeOffDate?, reason}`; the editor becomes the last editor. Audited `SUPPLIER_WRITE_OFF_UPDATED` |
+| POST | `/payables/write-offs/{id}/submit` | DRAFT → SUBMITTED or POSTED per the policy (re-checks the open amount and period) |
+| POST | `/payables/write-offs/{id}/approve` | SUBMITTED → POSTED on the write-off date. 403 for a role the policy does not name; 409 for its creator, last editor or submitter (ADMIN included). Audited `SUPPLIER_WRITE_OFF_APPROVED` |
+| POST | `/payables/write-offs/{id}/return`, `/cancel`, `/reverse` | `{reason}`: SUBMITTED → DRAFT; DRAFT/SUBMITTED → CANCELLED; POSTED → REVERSED today (opposite entry, negative allocation: the open amount is restored). Audited `SUPPLIER_WRITE_OFF_RETURNED/CANCELLED/REVERSED` |
+
+```json
+{"kind":"INVOICE","invoiceId":"opaque-invoice","paymentId":null,"amount":"37.50","writeOffDate":"2026-12-04",
+ "reason":"Supplier rounded its remittance advice; remainder not payable"}
+```
+
+`/api/state` key `payables_settlement` (ADMIN and FINANCE, order 5800): `{awaiting_approval, awaiting_my_approval,
+drafts, old_advances, old_advances_amount, old_advance_days (60), awaiting (up to five write-offs the viewer may
+approve), advances (the five oldest posted payments dated more than 60 days ago with an advance still open)}`.
 
 ### Financial statements and period close (V28)
 

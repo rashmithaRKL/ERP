@@ -19130,6 +19130,817 @@
           }
         }
       }
+    },
+    "/payables/refunds": {
+      "get": {
+        "summary": "Supplier refunds received, newest first, keyset-paged (V48)",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "all, POSTED or REVERSED (other values: 409)"
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "all, ADVANCE or DEBIT_NOTE"
+          },
+          {
+            "name": "supplierId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "One supplier"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Number, reference, supplier or source document"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Page size 1–200 (default 25)"
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Cursor: the `next` of the previous page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, next, counts:{posted, reversed, posted_amount}}`"
+          },
+          "400": {
+            "description": "Malformed filter or date"
+          },
+          "403": {
+            "description": "Not a payables reader (FINANCE/ADMIN/PLANNER/WAREHOUSE)"
+          },
+          "409": {
+            "description": "Unknown status or source"
+          }
+        }
+      },
+      "post": {
+        "summary": "Record a refund received of an advance or a debit note's rest (V48); posts Dr settlement / Cr SUPPLIER_ADVANCES or ACCOUNTS_PAYABLE; audited SUPPLIER_REFUND_RECORDED",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (open amount, debit balance, independence, one in progress, period, date, status) or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierRefund"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payables/refunds/export": {
+      "get": {
+        "summary": "Supplier refunds as CSV, same filters (V48)",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "all, POSTED or REVERSED"
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "all, ADVANCE or DEBIT_NOTE"
+          },
+          {
+            "name": "supplierId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "One supplier"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Search text"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "text/csv"
+          },
+          "400": {
+            "description": "Malformed filter or date"
+          },
+          "403": {
+            "description": "Not a payables reader (FINANCE/ADMIN/PLANNER/WAREHOUSE)"
+          }
+        }
+      }
+    },
+    "/payables/refunds/{id}": {
+      "get": {
+        "summary": "One refund: `{refund, source, entries, activity}` (V48)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Refund id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Refund detail"
+          },
+          "400": {
+            "description": "Malformed filter or date"
+          },
+          "403": {
+            "description": "Not a payables reader (FINANCE/ADMIN/PLANNER/WAREHOUSE)"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      }
+    },
+    "/payables/refunds/{id}/reverse": {
+      "post": {
+        "summary": "POSTED -> REVERSED today with a reason; the credit is open again (V48); audited SUPPLIER_REFUND_REVERSED",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Refund id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (open amount, debit balance, independence, one in progress, period, date, status) or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayableReason"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payables/write-offs": {
+      "get": {
+        "summary": "Supplier write-offs, newest first, keyset-paged (V48)",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "all, DRAFT, SUBMITTED, POSTED, REVERSED, CANCELLED or mine"
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "all, INVOICE or ADVANCE"
+          },
+          {
+            "name": "supplierId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "One supplier"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Number, document, supplier or reason"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Page size 1–200 (default 25)"
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Cursor: the `next` of the previous page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, next, counts:{draft, submitted, mine, posted_amount}}`"
+          },
+          "400": {
+            "description": "Malformed filter or date"
+          },
+          "403": {
+            "description": "Not a payables reader (FINANCE/ADMIN/PLANNER/WAREHOUSE)"
+          },
+          "409": {
+            "description": "Unknown status or kind"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create and submit a write-off of an invoice remainder or an unused advance (V48); posts at or below the SUPPLIER_WRITE_OFF threshold, otherwise awaits approval",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (open amount, debit balance, independence, one in progress, period, date, status) or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierWriteOff"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payables/write-offs/export": {
+      "get": {
+        "summary": "Supplier write-offs as CSV, same filters (V48)",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Status filter"
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "all, INVOICE or ADVANCE"
+          },
+          {
+            "name": "supplierId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "One supplier"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Search text"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "text/csv"
+          },
+          "400": {
+            "description": "Malformed filter or date"
+          },
+          "403": {
+            "description": "Not a payables reader (FINANCE/ADMIN/PLANNER/WAREHOUSE)"
+          }
+        }
+      }
+    },
+    "/payables/write-offs/policy": {
+      "get": {
+        "summary": "The SUPPLIER_WRITE_OFF approval policy (V48; ADMIN changes it with POST /admin/approval-policies/SUPPLIER_WRITE_OFF)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{documentType, approvalRequired, amountThreshold, approverRoles, customized, updatedAt, updatedBy}`"
+          },
+          "400": {
+            "description": "Malformed filter or date"
+          },
+          "403": {
+            "description": "Not a payables reader (FINANCE/ADMIN/PLANNER/WAREHOUSE)"
+          }
+        }
+      }
+    },
+    "/payables/write-offs/remainders": {
+      "get": {
+        "summary": "Bulk candidates: part-paid invoices with an open remainder up to maxAmount, not planned and without a write-off in progress (V48)",
+        "parameters": [
+          {
+            "name": "maxAmount",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number"
+            },
+            "description": "Largest remainder to include (> 0)"
+          },
+          {
+            "name": "supplierId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "One supplier"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{maxAmount, items, total, needApproval}`"
+          },
+          "400": {
+            "description": "Malformed filter or date"
+          },
+          "403": {
+            "description": "Not a payables reader (FINANCE/ADMIN/PLANNER/WAREHOUSE)"
+          },
+          "409": {
+            "description": "Limit not above zero"
+          }
+        }
+      }
+    },
+    "/payables/write-offs/bulk": {
+      "post": {
+        "summary": "Write off the whole remainder of each listed invoice (all or nothing), one write-off per invoice under the policy (V48); audited SUPPLIER_WRITE_OFFS_BULK",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (open amount, debit balance, independence, one in progress, period, date, status) or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierBulkWriteOff"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payables/write-offs/{id}": {
+      "get": {
+        "summary": "One write-off: `{writeOff, target, entries, activity, mayApprove, approverRoles}` (V48)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Write-off id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Write-off detail"
+          },
+          "400": {
+            "description": "Malformed filter or date"
+          },
+          "403": {
+            "description": "Not a payables reader (FINANCE/ADMIN/PLANNER/WAREHOUSE)"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      },
+      "post": {
+        "summary": "Edit a DRAFT (returned) write-off (V48); audited SUPPLIER_WRITE_OFF_UPDATED",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Write-off id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (open amount, debit balance, independence, one in progress, period, date, status) or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierWriteOffEdit"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payables/write-offs/{id}/submit": {
+      "post": {
+        "summary": "DRAFT -> SUBMITTED, or POSTED when the policy needs no approval for the amount (V48)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Write-off id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (open amount, debit balance, independence, one in progress, period, date, status) or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/payables/write-offs/{id}/approve": {
+      "post": {
+        "summary": "SUBMITTED -> POSTED on the write-off date by an independent approver (V48); audited SUPPLIER_WRITE_OFF_APPROVED",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Write-off id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only; approval per the SUPPLIER_WRITE_OFF policy), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (open amount, debit balance, independence, one in progress, period, date, status) or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/payables/write-offs/{id}/return": {
+      "post": {
+        "summary": "SUBMITTED -> DRAFT with a reason (V48)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Write-off id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (open amount, debit balance, independence, one in progress, period, date, status) or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayableReason"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payables/write-offs/{id}/cancel": {
+      "post": {
+        "summary": "DRAFT/SUBMITTED -> CANCELLED with a reason (V48)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Write-off id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (open amount, debit balance, independence, one in progress, period, date, status) or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayableReason"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payables/write-offs/{id}/reverse": {
+      "post": {
+        "summary": "POSTED -> REVERSED today with a reason; the open amount is restored (V48)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Write-off id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (open amount, debit balance, independence, one in progress, period, date, status) or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayableReason"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -24752,6 +25563,158 @@
             "type": "string",
             "minLength": 5,
             "maxLength": 400
+          }
+        }
+      },
+      "SupplierRefund": {
+        "type": "object",
+        "required": [
+          "refundDate",
+          "amount",
+          "method"
+        ],
+        "properties": {
+          "paymentId": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "A posted payment whose advance is refunded (exactly one of paymentId/debitNoteId)"
+          },
+          "debitNoteId": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "A debit note whose open rest is refunded while the supplier owes us"
+          },
+          "refundDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^\\d{1,12}(\\.\\d{1,6})?$",
+            "description": "Decimal amount"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "BANK_TRANSFER",
+              "CHEQUE",
+              "CASH",
+              "CARD",
+              "OTHER"
+            ]
+          },
+          "settlementAccount": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "Default BANK"
+          },
+          "reference": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 400
+          }
+        }
+      },
+      "SupplierWriteOff": {
+        "type": "object",
+        "required": [
+          "kind",
+          "amount",
+          "reason"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "INVOICE",
+              "ADVANCE"
+            ]
+          },
+          "invoiceId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "paymentId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^\\d{1,12}(\\.\\d{1,6})?$",
+            "description": "Decimal amount"
+          },
+          "writeOffDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Posting date; default today"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          }
+        }
+      },
+      "SupplierWriteOffEdit": {
+        "type": "object",
+        "required": [
+          "amount",
+          "reason"
+        ],
+        "properties": {
+          "amount": {
+            "type": "string",
+            "pattern": "^\\d{1,12}(\\.\\d{1,6})?$",
+            "description": "Decimal amount"
+          },
+          "writeOffDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          }
+        }
+      },
+      "SupplierBulkWriteOff": {
+        "type": "object",
+        "required": [
+          "maxAmount",
+          "reason",
+          "invoiceIds"
+        ],
+        "properties": {
+          "maxAmount": {
+            "type": "string",
+            "pattern": "^\\d{1,12}(\\.\\d{1,6})?$",
+            "description": "Decimal amount"
+          },
+          "supplierId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "writeOffDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          },
+          "invoiceIds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            }
           }
         }
       }

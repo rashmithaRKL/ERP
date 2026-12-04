@@ -246,6 +246,17 @@ const LABELS: Record<string, string> = {
   SUPPLIER_PAYMENT_REVERSED: 'Supplier payment reversed',
   SUPPLIER_ADVANCE_APPLIED: 'Supplier advance applied',
   PAYMENT_RUN_CREATED: 'Payment run created',
+  // Supplier refunds and write-offs (V48).
+  SUPPLIER_REFUND_RECORDED: 'Supplier refund received',
+  SUPPLIER_REFUND_REVERSED: 'Supplier refund reversed',
+  SUPPLIER_WRITE_OFF_SUBMITTED: 'Supplier write-off submitted',
+  SUPPLIER_WRITE_OFF_AUTO_APPROVED: 'Supplier write-off auto-approved by policy',
+  SUPPLIER_WRITE_OFF_APPROVED: 'Supplier write-off approved and posted',
+  SUPPLIER_WRITE_OFF_RETURNED: 'Supplier write-off returned to draft',
+  SUPPLIER_WRITE_OFF_UPDATED: 'Supplier write-off draft edited',
+  SUPPLIER_WRITE_OFF_CANCELLED: 'Supplier write-off cancelled',
+  SUPPLIER_WRITE_OFF_REVERSED: 'Supplier write-off reversed',
+  SUPPLIER_WRITE_OFFS_BULK: 'Supplier remainders written off in bulk',
   // Financial statements and period close (V28).
   FINANCIAL_STATEMENT_EXPORTED: 'Financial statement exported',
   PERIOD_CLOSE_TASK_ADDED: 'Close task added',

@@ -128,6 +128,12 @@ A screen alone does not satisfy a business workflow. Each supported command has 
 87. Issue: idempotent (a retry with the same key returns the same run; a second issue of the same customer on the same date is refused with 409 because nothing new is due); runs, letters and lines are append-only in the database; each invoice's level advances, so the next run proposes the next level only when it is reached; a later receipt or reversal changes the next preview, never an issued letter (`DunningRunTest`).
 88. Credit hold: a hold level places one active hold per customer, recorded with the letter; FINANCE lifts it with a reason (409 when already lifted); the sales order drawer shows it as a warning only (`DunningAccessTest`).
 89. Letters: placeholders are rendered once from tenant and customer data, so a customer name or reference that contains `{{total}}` or markup stays literal; printed letters escape every value (`features/dunning/letters.test.ts`); CSV cells starting with `= + - @` are neutralised; FINANCE and ADMIN act, SALES reads (403 on the preview and every command), other roles get 403, another tenant's records 404, a plan without the FINANCE module 403 `MODULE_NOT_ENTITLED`, and the `dunning` state key reaches ADMIN and FINANCE only (`DunningAccessTest`, `RoleAccessMatrixTest`).
+90. Supplier refunds (V48): a refund of a posted payment's advance posts Dr the receiving bank or cash account / Cr SUPPLIER_ADVANCES on its date, never above the open advance (by the command and by the database trigger), never future-dated or dated before the payment; a refund of a debit note's rest posts Dr bank / Cr ACCOUNTS_PAYABLE and is limited to what the supplier owes us (open credits less open invoices) as well as the note's rest; the open advance or note shrinks everywhere (open items, applying the credit, the period-close advance check); a reversal posts the opposite entry today and reopens the credit; the payment cannot be reversed while a refund or write-off of its advance stands (`payables.SupplierRefundTest`).
+91. Supplier write-offs: an invoice remainder posts Dr ACCOUNTS_PAYABLE / Cr PAYABLES_WRITE_OFF_INCOME and settles the invoice through a `WRITE_OFF` allocation; an unused advance posts Dr SUPPLIER_ADVANCE_LOSS / Cr SUPPLIER_ADVANCES; neither exceeds what is open (less what draft and submitted payments plan), the tax register and INPUT_TAX are unchanged, and a reversal restores the open amount (`payables.SupplierWriteOffTest`).
+92. Write-off approval per the `SUPPLIER_WRITE_OFF` policy (default: above Rs. 5,000, approvers Finance and Admin): at or below the threshold it posts on submit (audited as auto-approved); above it a second person approves, never the creator, last editor or submitter, administrators included (refused by the service and a database CHECK); return to draft, edit, resubmit and cancel with reasons; one write-off in progress per invoice or advance (`payables.SupplierWriteOffTest`).
+93. Bulk remainders: only part-paid invoices whose whole remainder is at most the limit, not planned on a payment and without a write-off in progress; one write-off per invoice under the policy; one invalid invoice refuses the whole batch; a retried key returns the same result (`payables.SupplierWriteOffTest`).
+94. Statements and ageing still reconcile after refunds and write-offs: the supplier statement's closing balance equals ACCOUNTS_PAYABLE, its advance balance equals SUPPLIER_ADVANCES, and the period-close AP reconciliation check stays OK (`payables.PaymentRunAndBalancesTest`, `demo.SettlementDemoSeedTest`).
+95. FINANCE and ADMIN act; PLANNER and WAREHOUSE read refunds and write-offs (403 on every command); other roles get 403 and another tenant's refunds and write-offs 404; the `payables_settlement` state key (write-offs awaiting approval and advances open over 60 days) is sent to ADMIN and FINANCE only; closed periods refuse refunds, write-offs and their reversals (`payables.SupplierRefundTest`, `SupplierWriteOffTest`, `RoleAccessMatrixTest`).
 
 ## Multi-level browser acceptance (V7 demo data)
 
@@ -562,6 +568,21 @@ Not settled without Windows: recursive `ExtractTemporaryFiles`, `Set-NetFirewall
 filter parameters, the default TLS protocol of Windows PowerShell 5.1, the WinSW v2/v3 XML schema and
 log location, and Group Policy execution policy. Record each result here.
 
+## Customer refunds and write-offs browser acceptance (V46)
+
+Use the seeded finance and administrator personas and fictional records.
+
+1. As Sanduni, open **Receivables → Refunds**. Open the Ceylon Beverage refund and check
+   the advance remaining and its journal. From the source receipt, try refunding more than
+   the remaining advance, then record a small refund and reverse it with a reason.
+2. Open **Receivables → Write-offs**. Check the posted Island write-off and the Serendib
+   write-off awaiting approval. Verify Sanduni cannot approve her own submission.
+3. Switch to Nimal, approve the Serendib write-off from its drawer and check the lower
+   invoice balance. Reverse the entry and check that the balance reopens.
+4. Open the customer statement and compare the postings with **Accounting → Period close**.
+   Check the invoice tax lines and the posted and reversed amounts. A SALES user can
+   open Receivables but cannot read refunds or write-offs.
+
 ## Dunning browser acceptance (V47 demo data)
 
 Personas: *demo.finance* (Sanduni Rajapaksa, Accountant) and *demo.admin* (Nimal Perera). On top of the V26 receivables
@@ -615,6 +636,43 @@ dispute on the first Island Consumer Products invoice (the freight charge) and b
 13. At 390 px and in dark mode: the summary tiles fall to two columns, the toolbars wrap, tables scroll with the
     customer column (and its checkbox) sticky, drawers stack their tables into cards, and the levels editor stacks its
     fields. Every control is reachable by keyboard (tabs with the arrow keys, rows with Enter).
+
+## Supplier refunds and write-offs browser acceptance (V48)
+
+Personas: *demo.finance* (Sanduni Rajapaksa) and *demo.admin* (Nimal Perera); *demo.planner* reads only. The V48 demo
+seed (on top of V27, dates relative to the day the demo database was created) recorded: a Rs. 20,000 bank-transfer
+refund of the Lanka Polymer Trading advance (`LPT-RFD-0412`, Rs. 30,000 of the advance stays open); EcoPack service
+invoice `EPC-SRV-1207` paid short by Rs. 37.50 with that remainder written off and posted (within the Rs. 5,000
+threshold); and `EPC-SRV-1213` paid for the regrinding only, its disputed express-delivery share written off by Sanduni
+and awaiting approval.
+
+1. As *Sanduni*: **Payables → Refunds** lists `SRF-…` for Lanka Polymer Trading, *Advance PAY-…*, *Into BANK*,
+   *posted*. Open it: *Still open on it* Rs. 30,000, *Postings* Dr BANK / Cr SUPPLIER_ADVANCES; filter by *Debit
+   notes* (empty), search `LPT`; **CSV** downloads (lead: only where a download is acceptable).
+2. **Payments** → the Lanka Polymer payment: *Refunds and write-offs of the advance* lists the refund. **Refund
+   received** → amount above the open advance → *At most Rs. 30,000 can be refunded*; a valid amount and a reference
+   → **Record refund**: the refund drawer opens; **Reverse** with a reason: the advance is open again.
+3. **Write-offs** → the policy note reads *write-offs above Rs. 5,000 need a second person's approval …* and *Input tax
+   … is not changed*. *Awaiting approval* shows the `EPC-SRV-1213` write-off; it is not in *Awaiting you* for Sanduni
+   (she created it) and its drawer says *Waiting for an administrator or a finance user who neither created, edited
+   nor submitted it*. The posted Rs. 37.50 write-off shows Dr ACCOUNTS_PAYABLE / Cr PAYABLES_WRITE_OFF_INCOME.
+4. Open an invoice with an open amount → **Write off** → amount above *open and not planned on a payment* is refused;
+   a small amount with a reason → **Write off**: *posted successfully (within the approval policy)*; the invoice's
+   *Settled by* shows *Write-off SWO-…*. **Reverse** it from its drawer: the invoice opens again.
+5. **Write off small remainders** → limit 100: part-paid invoices with a remainder up to Rs. 100 are listed and ticked;
+   untick one, enter a reason → **Write off N**: a toast reports how many posted and how many await approval.
+6. Avatar → *Nimal Perera*: the bell lists *1 supplier write-off awaits your approval* (and, where an advance is
+   older than 60 days, *… supplier advance is open over 60 days*). **Write-offs → Awaiting you** → the EcoPack
+   write-off → **Approve & post**: status *posted*, the invoice is paid. **Return to draft** and **Cancel** on another
+   one take a reason; Sanduni edits a returned draft and submits again. As Nimal, **Change** the policy (for example
+   *Only above* 20000).
+7. The supplier drawer of Lanka Polymer Trading → *Credits to apply*: the advance offers **Refund received** and
+   **Write off**; a debit note offers **Refund received** only while the supplier owes us. **Statement** shows
+   *Refund received* / *Written off* lines and an *Advance* column; its closing balance still matches *Balances &
+   ageing*.
+8. Roles: as *demo.planner* the *Refunds* and *Write-offs* tabs read (CSV too) with no *Refund received*, *Write off*,
+   *Approve* or bulk button; as *demo.sales* or *demo.operator* there is no Payables entry. At 390 px the tabs
+   scroll, the bulk list hides its due and total columns, dialogs stack; dark theme keeps the badges readable.
 
 ## Manual browser acceptance
 

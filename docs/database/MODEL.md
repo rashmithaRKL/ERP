@@ -1,6 +1,6 @@
 # Implemented data model
 
-Migrations: `V1__manufacturing_core.sql`, `V2__approved_bom_integrity.sql`, `V3__sales_documents_partners_returns.sql`, `V4__item_master.sql` (item master; see below), `V5__inventory_operations.sql` (inventory operations, below), `V6__procurement_documents.sql` (procurement documents, below), `V7__multi_level_bom_planning.sql` (multi-level BOMs and parent/child orders, below), `V8__administration.sql` (administration, below), `V9__integration.sql` (integration, below), `V10__routings_shifts_skills_operations.sql` (routings, shift calendars, skills and operations, below), `V11__maintenance_downtime.sql` (maintenance and downtime, below), `V12__quality_management.sql` (quality management, below), `V13__finite_capacity_scheduling.sql` (finite-capacity scheduling, below), `V14__genealogy_recalls.sql` (genealogy and recalls, below), `V15__oee_utilization.sql` (OEE and utilization snapshots, below), `V16__phase2_integration.sql` (Phase 2 integration, below), `V17__mfa_credentials.sql` (two-step sign-in, below), `V24__general_ledger.sql` (general ledger, below), `V25__taxes.sql` (taxes, below), `V26__receivables.sql` (receivables, below), `V27__payables.sql` (payables, below), `V28__financial_statements_period_close.sql` (financial statements and period close, below), `V29__finance_integration.sql` (finance integration, below), `V30__operations_analytics.sql` (operations indexes, below), `V33__telemetry_observations.sql` (local telemetry, below), `V34__telemetry_work_center_history.sql` (work-center telemetry index, below), `V36__licensing.sql` (licensing, below), `V37__site_warehouse_access.sql` (sites and warehouse access, below), `V41__statutory_tax.sql` (statutory tax and withholding, below), `V42__provisioning_subscriptions.sql` (provisioning and subscriptions, below), `V47__dunning.sql` (dunning, below). Primary IDs are UUID strings except readable demonstration master IDs. Every tenant-owned table carries `tenant_id`; references use owner/id composites where operational records cross domains. Tenant-scoped document/SKU/lot/BOM revision uniqueness prevents duplicates.
+Migrations: `V1__manufacturing_core.sql`, `V2__approved_bom_integrity.sql`, `V3__sales_documents_partners_returns.sql`, `V4__item_master.sql` (item master; see below), `V5__inventory_operations.sql` (inventory operations, below), `V6__procurement_documents.sql` (procurement documents, below), `V7__multi_level_bom_planning.sql` (multi-level BOMs and parent/child orders, below), `V8__administration.sql` (administration, below), `V9__integration.sql` (integration, below), `V10__routings_shifts_skills_operations.sql` (routings, shift calendars, skills and operations, below), `V11__maintenance_downtime.sql` (maintenance and downtime, below), `V12__quality_management.sql` (quality management, below), `V13__finite_capacity_scheduling.sql` (finite-capacity scheduling, below), `V14__genealogy_recalls.sql` (genealogy and recalls, below), `V15__oee_utilization.sql` (OEE and utilization snapshots, below), `V16__phase2_integration.sql` (Phase 2 integration, below), `V17__mfa_credentials.sql` (two-step sign-in, below), `V24__general_ledger.sql` (general ledger, below), `V25__taxes.sql` (taxes, below), `V26__receivables.sql` (receivables, below), `V27__payables.sql` (payables, below), `V28__financial_statements_period_close.sql` (financial statements and period close, below), `V29__finance_integration.sql` (finance integration, below), `V30__operations_analytics.sql` (operations indexes, below), `V33__telemetry_observations.sql` (local telemetry, below), `V34__telemetry_work_center_history.sql` (work-center telemetry index, below), `V36__licensing.sql` (licensing, below), `V37__site_warehouse_access.sql` (sites and warehouse access, below), `V41__statutory_tax.sql` (statutory tax and withholding, below), `V42__provisioning_subscriptions.sql` (provisioning and subscriptions, below), `V46__receivables_refunds_write_offs.sql` (customer settlements, below), `V47__dunning.sql` (dunning, below), `V48__payables_settlement.sql` (supplier settlements, below). Primary IDs are UUID strings except readable demonstration master IDs. Every tenant-owned table carries `tenant_id`; references use owner/id composites where operational records cross domains. Tenant-scoped document/SKU/lot/BOM revision uniqueness prevents duplicates.
 
 ```mermaid
 erDiagram
@@ -766,6 +766,19 @@ The count detail returns an opaque version derived from each line's existing `co
 Count writes check that version within the tenant transaction, after the idempotency lookup
 for an already successful delivery. Another user's newer entry produces a conflict for review.
 
+## Customer refunds and write-offs (`V46__receivables_refunds_write_offs.sql`)
+
+- A posted `customer_refunds` row refunds an unapplied customer receipt advance. The receipt tracks
+  `refunded_amount`. Its remaining advance is the receipt amount less allocations and posted refunds.
+  Reverse the refund before reversing its source receipt.
+- `customer_write_offs` tracks invoice write-off drafts, submissions, posted entries and reversals.
+  Posted write-offs reduce the invoice's generated open amount. The `CUSTOMER_WRITE_OFF` policy
+  determines when a different approver is required, with a default threshold of Rs. 1,000.
+- Bank refunds debit `CUSTOMER_ADVANCES` and credit the selected settlement account. Invoice
+  write-offs debit `BAD_DEBT_EXPENSE` and credit `ACCOUNTS_RECEIVABLE`. Reversals post the opposite
+  entries. Customer statements, historical ageing and period-close reconciliation include both.
+  The invoice's output tax and tax lines stay as posted.
+
 ## Dunning (`V47__dunning.sql`)
 
 Reminder letters for overdue customer invoices. Dunning reads the V26 receivables tables (`customer_invoices`,
@@ -808,3 +821,31 @@ erDiagram
   one-time close: setting the closing columns on an open row and nothing else.
 - `customer_dunning_hold(tenant, customer)` returns whether the customer has an active hold, for a later server-side
   check; today the sales order drawer shows the hold as a warning only and the sales credit-limit warning is unchanged.
+
+## Supplier refunds and write-offs (`V48__payables_settlement.sql`)
+
+- Two system accounts for every tenant (backfilled; new tenants through the `tenant_payables_settlement_accounts`
+  trigger): `PAYABLES_WRITE_OFF_INCOME` (INCOME, under `INCOME`) and `SUPPLIER_ADVANCE_LOSS` (EXPENSE, under
+  `EXPENSES`). The approval-policy document types gain `SUPPLIER_WRITE_OFF`.
+- `supplier_refunds` (`SRF-…`): money a supplier paid back, of a posted payment's advance (`source_type` ADVANCE,
+  `payment_id`) or of a debit note's rest (DEBIT_NOTE, `debit_note_id`); `refund_date`, `amount`, `method`,
+  `settlement_account` (chart foreign key), `reference`, `notes`, `entry_id`; POSTED → REVERSED with
+  `reversed_by/at`, `reversal_date`, `reversal_reason`, `reversal_entry_id`. The `supplier_refund_guard` trigger
+  forbids deletes and every change except that reversal.
+- `supplier_write_offs` (`SWO-…`): `kind` INVOICE (`invoice_id`, account `PAYABLES_WRITE_OFF_INCOME`) or ADVANCE
+  (`payment_id`, account `SUPPLIER_ADVANCE_LOSS`), `write_off_date`, `amount`, `reason`, optional `bulk_limit` (a bulk
+  invoice write-off never exceeds it); DRAFT → SUBMITTED → POSTED → REVERSED or CANCELLED with the submit, approval
+  (`approval_required`, `approval_threshold` as decided), return, cancel and reversal fields. A `CHECK` keeps the
+  approver apart from the creator, the last editor and the submitter; partial unique indexes allow one DRAFT or
+  SUBMITTED write-off per invoice and per advance; the `supplier_write_off_guard` trigger forbids deletes, keeps the
+  identity and target, freezes CANCELLED/REVERSED rows and lets a POSTED one only become REVERSED.
+- `payable_allocations` gains the source types `REFUND` (no invoice; `refund_id` and the payment or debit note it
+  consumes) and `WRITE_OFF` (`write_off_id` and either the invoice it settles or the payment whose advance it consumes);
+  `invoice_id` becomes optional and `payable_allocations_source_shape` fixes the columns each source type names.
+  Reversals add a negative row pointing at the reversed one, as for payments. Because refunds and write-offs are
+  allocations, every existing "document total less its allocations" open amount (invoices, advances, debit notes,
+  the period-close open-advance check) includes them.
+- `payable_allocation_within_open()` is replaced: invoice-level checks (supplier match, never above the total or
+  below zero) run only for rows with an invoice; rows without one must belong to the supplier of their payment or
+  debit note; payments and debit notes are still never consumed beyond their amount.
+- The tax register and input tax are not touched by refunds or write-offs.

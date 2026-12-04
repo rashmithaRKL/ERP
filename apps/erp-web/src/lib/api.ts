@@ -55,6 +55,8 @@ export type State = {
   payables?: PayablesSummary;
   /** V46 write-offs awaiting approval and refundable customer advances (ADMIN and FINANCE only). */
   receivables_settlement?: ReceivablesSettlementSummary;
+  /** V48 supplier write-offs awaiting approval and advances open over 60 days (ADMIN and FINANCE only). */
+  payables_settlement?: PayablesSettlementSummary;
   /** V41 statutory-tax reminders (ADMIN and FINANCE). */
   tax_compliance?: {
     regime: string | null;
@@ -172,6 +174,19 @@ export type PayablesSummary = {
   overdue: number;
   overdue_amount: Value;
   awaiting: Row[];
+};
+/** `payables_settlement` state key (V48): supplier write-offs awaiting approval (all, and those the viewer may approve,
+ * with up to five of them), write-off drafts, and supplier advances still open `old_advance_days` (60) days after their
+ * payment (count, amount and the five oldest). */
+export type PayablesSettlementSummary = {
+  awaiting_approval: number;
+  awaiting_my_approval: number;
+  drafts: number;
+  old_advances: number;
+  old_advances_amount: Value;
+  old_advance_days: number;
+  awaiting: Row[];
+  advances: Row[];
 };
 /** `accounting` state key (V24): manual journals awaiting approval (all, and those the viewer may approve, with up to
  * five of them), drafts, and active accounts flagged for review. */

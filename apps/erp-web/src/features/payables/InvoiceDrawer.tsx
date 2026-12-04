@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AnimatePresence } from 'motion/react';
-import { Banknote, FileMinus2, UserRound } from 'lucide-react';
+import { Banknote, Eraser, FileMinus2, UserRound } from 'lucide-react';
 import { useWorkspace } from '../../app/workspace';
 import { Overlay, Table } from '../../components';
 import { date, fmt, money, num, text } from '../../lib/format';
@@ -11,26 +11,30 @@ import { ApplyCreditDialog } from './ApplyCreditDialog';
 import { DebitNoteDialog } from './DebitNoteDialog';
 import { PaymentDialog } from './PaymentDialog';
 import { DueCell, EntryList, InvoiceBadge, PaymentBadge } from './shared';
+import { WriteOffDialog } from './WriteOffDialog';
 
 /**
  * One supplier invoice (`GET /payables/invoices/{id}`): amounts with tax and what is still open, the due date, its
  * lines (purchase-order lines as entered, in purchase or base units, or expense lines), tax lines, debit notes, what
- * settled it, payments still planned on it, postings and activity. Finance users pay it or post a debit note.
+ * settled it, payments still planned on it, postings and activity. Finance users pay it or post a debit note, or
+ * (V48) write off its open remainder.
  */
 export function InvoiceDrawer({
   id,
   onClose,
   onOpenPayment,
   onOpenSupplier,
+  onOpenWriteOff,
 }: {
   id: string;
   onClose: () => void;
   onOpenPayment: (id: string) => void;
   onOpenSupplier: (id: string) => void;
+  onOpenWriteOff?: (id: string) => void;
 }) {
   const { can } = useWorkspace();
   const detail = useInvoiceDetail(id);
-  const [action, setAction] = useState<'pay' | 'note' | 'apply'>();
+  const [action, setAction] = useState<'pay' | 'note' | 'apply' | 'write-off'>();
   const [credit, setCredit] = useState<{ id: string; number: string; open: unknown }>();
   const d = detail.data;
   const inv = d?.invoice;
@@ -43,6 +47,7 @@ export function InvoiceDrawer({
     decimalCents(inv?.open_amount),
   );
   const expense = inv?.kind === 'EXPENSE';
+  const pendingWriteOff = (d?.writeOffs ?? []).find((w) => w.status === 'DRAFT' || w.status === 'SUBMITTED');
   return (
     <Overlay
       title={text(inv?.number) || 'Supplier invoice'}
@@ -240,7 +245,9 @@ export function InvoiceDrawer({
                             ? `Debit note ${text(x.note_number)}`
                             : x.source_type === 'ADVANCE'
                               ? `Advance from ${text(x.payment_number)}`
-                              : `Payment ${text(x.payment_number)}`}
+                              : x.source_type === 'WRITE_OFF'
+                                ? `Write-off ${text(x.write_off_number)}`
+                                : `Payment ${text(x.payment_number)}`}
                           {num(x.amount) < 0 ? ' (reversed)' : ''}
                         </strong>
                         <span>
@@ -250,6 +257,11 @@ export function InvoiceDrawer({
                       {x.payment_id && (
                         <button className="text-button" onClick={() => onOpenPayment(text(x.payment_id))}>
                           Open payment
+                        </button>
+                      )}
+                      {x.write_off_id && onOpenWriteOff && (
+                        <button className="text-button" onClick={() => onOpenWriteOff(text(x.write_off_id))}>
+                          Open write-off
                         </button>
                       )}
                     </li>
@@ -278,6 +290,30 @@ export function InvoiceDrawer({
                   </ul>
                 </>
               )}
+              {pendingWriteOff && (
+                <>
+                  <h3>Write-off in progress</h3>
+                  <ul className="pay-entries">
+                    <li>
+                      <div>
+                        <strong>
+                          {text(pendingWriteOff.number)} · {money(pendingWriteOff.amount)}
+                        </strong>
+                        <PaymentBadge status={pendingWriteOff.status} />
+                      </div>
+                      <code>{text(pendingWriteOff.reason)}</code>
+                      {onOpenWriteOff && (
+                        <button
+                          className="text-button"
+                          onClick={() => onOpenWriteOff(text(pendingWriteOff.id))}
+                        >
+                          Open write-off
+                        </button>
+                      )}
+                    </li>
+                  </ul>
+                </>
+              )}
               <h3>Postings</h3>
               <EntryList entries={d.entries} />
               <h3>Activity</h3>
@@ -294,6 +330,21 @@ export function InvoiceDrawer({
                   <button className="button secondary" onClick={() => setAction('note')}>
                     <FileMinus2 size={15} />
                     Debit note
+                  </button>
+                  <button
+                    className="button secondary"
+                    disabled={payable <= 0n || !!pendingWriteOff}
+                    title={
+                      pendingWriteOff
+                        ? `Write-off ${text(pendingWriteOff.number)} is already in progress`
+                        : payable <= 0n
+                          ? 'Already planned in full on other payments'
+                          : undefined
+                    }
+                    onClick={() => setAction('write-off')}
+                  >
+                    <Eraser size={15} />
+                    Write off
                   </button>
                   <button
                     className="button primary"
@@ -324,6 +375,21 @@ export function InvoiceDrawer({
             }}
             onClose={() => setAction(undefined)}
             onSaved={onOpenPayment}
+          />
+        )}
+        {action === 'write-off' && inv && (
+          <WriteOffDialog
+            key="write-off"
+            target={{
+              kind: 'INVOICE',
+              id: inv.id,
+              number: text(inv.number),
+              supplier: text(inv.supplier),
+              open: centsText(payable),
+              date: inv.invoice_date,
+            }}
+            onClose={() => setAction(undefined)}
+            onSaved={onOpenWriteOff}
           />
         )}
         {action === 'apply' && inv && credit && (

@@ -148,6 +148,7 @@
         "receivables_settlement",
         "dunning",
         "payables",
+        "payables_settlement",
         "tax_compliance"
       ]
     },

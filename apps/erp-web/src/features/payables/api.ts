@@ -74,6 +74,8 @@ export type InvoiceDetail = {
   debitNotes: Row[];
   settlements: Row[];
   pendingPayments: Row[];
+  /** V48: write-offs of its remainder (any status). */
+  writeOffs: Row[];
   entries: Row[];
   activity: Row[];
 };
@@ -83,6 +85,9 @@ export type PaymentDetail = {
   payment: Row;
   lines: Row[];
   allocations: Row[];
+  /** V48: refunds received of its advance and write-offs of it. */
+  refunds: Row[];
+  writeOffs: Row[];
   entries: Row[];
   activity: Row[];
   mayApprove: boolean;
@@ -141,7 +146,39 @@ export const STATEMENT_KIND_LABELS: Record<string, string> = {
   PAYMENT: 'Payment',
   ADVANCE_APPLIED: 'Advance applied',
   PAYMENT_REVERSAL: 'Payment reversed',
+  REFUND: 'Refund received',
+  REFUND_REVERSAL: 'Refund reversed',
+  WRITE_OFF: 'Written off',
+  WRITE_OFF_REVERSAL: 'Write-off reversed',
 };
+
+/** What a supplier refund gives back (V48). */
+export const REFUND_SOURCE_LABELS: Record<string, string> = {
+  ADVANCE: 'Advance',
+  DEBIT_NOTE: 'Debit note',
+};
+
+/** What a supplier write-off clears (V48). */
+export const WRITE_OFF_KIND_LABELS: Record<string, string> = {
+  INVOICE: 'Invoice remainder',
+  ADVANCE: 'Unused advance',
+};
+
+/** `GET /payables/refunds/{id}`: the refund, the credit it refunded (with what is open on it now), postings, activity. */
+export type RefundDetail = { refund: Row; source: Row; entries: Row[]; activity: Row[] };
+
+/** `GET /payables/write-offs/{id}`: the write-off, what it clears (open now), postings, activity, approval rights. */
+export type WriteOffDetail = {
+  writeOff: Row;
+  target: Row;
+  entries: Row[];
+  activity: Row[];
+  mayApprove: boolean;
+  approverRoles: string[];
+};
+
+/** `GET /payables/write-offs/remainders`: part-paid invoices whose open remainder is at most `maxAmount`. */
+export type Remainders = { maxAmount: Value; items: Row[]; total: Value; needApproval: number };
 
 /** Ageing buckets of `GET /payables/ageing`, in display order. */
 export const AGEING_BUCKETS: [string, string][] = [
@@ -163,6 +200,14 @@ export function usePaymentPolicy() {
   return useQuery({
     queryKey: [PAYABLES, 'policy'],
     queryFn: () => request<PaymentPolicy>('/payables/policy'),
+  });
+}
+
+/** The SUPPLIER_WRITE_OFF approval policy (V48). */
+export function useWriteOffPolicy() {
+  return useQuery({
+    queryKey: [PAYABLES, 'write-off-policy'],
+    queryFn: () => request<PaymentPolicy>('/payables/write-offs/policy'),
   });
 }
 
