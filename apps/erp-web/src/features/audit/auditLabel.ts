@@ -223,6 +223,15 @@ const LABELS: Record<string, string> = {
   CUSTOMER_WRITE_OFF_CANCELLED: 'Invoice write-off cancelled',
   CUSTOMER_WRITE_OFF_REVERSED: 'Invoice write-off reversed',
   CUSTOMER_WRITE_OFF_BATCH: 'Small balances written off',
+  // Dunning (V47).
+  DUNNING_LEVELS_UPDATED: 'Dunning levels updated',
+  DUNNING_RUN_ISSUED: 'Dunning run issued',
+  DUNNING_HOLD_PLACED: 'Customer placed on credit hold',
+  DUNNING_HOLD_LIFTED: 'Credit hold lifted',
+  DUNNING_BLOCK_ADDED: 'Dunning block added',
+  DUNNING_BLOCK_ENDED: 'Dunning block ended',
+  DUNNING_DISPUTE_OPENED: 'Invoice dispute opened',
+  DUNNING_DISPUTE_RESOLVED: 'Invoice dispute resolved',
   // Payables (V27).
   SUPPLIER_INVOICE_POSTED: 'Supplier invoice posted',
   SUPPLIER_DEBIT_NOTE_POSTED: 'Supplier debit note posted',

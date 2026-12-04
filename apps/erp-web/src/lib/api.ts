@@ -49,6 +49,8 @@ export type State = {
   /** V26 receivables attention counts (ADMIN, FINANCE and SALES only); the Receivables page reads
    * `GET /receivables/**`. */
   receivables?: ReceivablesSummary;
+  /** V47 dunning attention (ADMIN and FINANCE only); the Collections tab of Receivables reads `GET /dunning/**`. */
+  dunning?: DunningSummary;
   /** V27 payables attention counts (ADMIN and FINANCE only); the Payables page reads `GET /payables/**`. */
   payables?: PayablesSummary;
   /** V46 write-offs awaiting approval and refundable customer advances (ADMIN and FINANCE only). */
@@ -139,6 +141,25 @@ export type ReceivablesSettlementSummary = {
   refundable_after_days: number;
   awaiting: Row[];
   refundable: Row[];
+};
+
+/**
+ * `dunning` state key (V47): customers due for a new dunning level today (count, amount, up to five, highest level
+ * first), active credit holds (and those whose customer has nothing overdue left, up to five), active blocks, open
+ * disputes and the last issued run.
+ */
+export type DunningSummary = {
+  as_of: string;
+  due_customers: number;
+  due_amount: Value;
+  due: Record<string, Value>[];
+  active_holds: number;
+  holds_clearable: number;
+  holds: Row[];
+  active_blocks: number;
+  open_disputes: number;
+  last_run: Row | null;
+  last_run_date: string | null;
 };
 /** `payables` state key (V27): supplier payments awaiting approval (all, and those the viewer may approve, with up to
  * five of them), draft payments, and open supplier invoices due in the next seven days and overdue (counts, amounts). */

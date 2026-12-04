@@ -3,6 +3,7 @@ import { AnimatePresence } from 'motion/react';
 import { useTabParam, useUrlParams } from '../app/urlState';
 import { useStateData, useWorkspace } from '../app/workspace';
 import { Empty, Panel } from '../components';
+import { CollectionsTab } from '../features/dunning/CollectionsTab';
 import '../features/accounting/accounting.css';
 import '../features/inventory/inventory.css';
 import '../features/quality/quality.css';
@@ -33,6 +34,7 @@ const TABS: { value: string; label: string; finance?: boolean }[] = [
   { value: 'balances', label: 'Customer balances' },
   { value: 'refunds', label: 'Refunds', finance: true },
   { value: 'write-offs', label: 'Write-offs', finance: true },
+  { value: 'collections', label: 'Collections' },
 ];
 
 /** The URL parameter of each document drawer; one drawer is open at a time. */
@@ -150,6 +152,7 @@ export default function ReceivablesPage() {
         {tab === 'balances' && <BalancesTab onOpen={(id) => open('customer', id)} />}
         {tab === 'refunds' && <RefundsTab onOpen={(id) => open('refund', id)} />}
         {tab === 'write-offs' && <WriteOffsTab onOpen={(id) => open('writeOff', id)} />}
+        {tab === 'collections' && <CollectionsTab />}
       </Panel>
       <AnimatePresence>
         {ids.invoice && (

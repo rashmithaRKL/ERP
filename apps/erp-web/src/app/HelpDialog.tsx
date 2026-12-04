@@ -136,6 +136,15 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           statement and in the ageing.
         </p>
         <p>
+          Collections (dunning; finance and administrators act, sales reads): ordered dunning levels by days
+          overdue, each with a minimum overdue amount, a letter text with placeholders and an optional credit
+          hold. A run previews, as of a date, the highest level each customer has reached and not yet been
+          sent; blocked customers and disputed invoices are left out. Issuing records the letters and each
+          invoice&apos;s level for good; letters print one per page, export as CSV and open as an email draft
+          in your own mail program (nothing is sent and no interest or fees are charged). A credit hold shows
+          as a warning on sales orders and is lifted by finance with a reason.
+        </p>
+        <p>
           Payables (finance posts; planners and warehouse users read): supplier invoices are matched to
           quality-released receipts in the purchase unit or the base unit, or recorded without an order for
           services and utilities, with input tax and a due date from the supplier&apos;s payment days. Price

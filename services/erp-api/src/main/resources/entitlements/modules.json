@@ -130,6 +130,7 @@
       "api": [
         "/api/accounting/**",
         "/api/receivables/**",
+        "/api/dunning/**",
         "/api/payables/**",
         "/api/reports/journal",
         "/api/admin/periods/**",
@@ -145,6 +146,7 @@
         "period_close",
         "receivables",
         "receivables_settlement",
+        "dunning",
         "payables",
         "tax_compliance"
       ]

@@ -8,11 +8,13 @@ import {
   HandCoins,
   KeyRound,
   ListChecks,
+  Mail,
   Network,
   Package,
   ShieldAlert,
   ShoppingCart,
   Timer,
+  Unlock,
   Truck,
   Wrench,
 } from 'lucide-react';
@@ -546,6 +548,54 @@ export function buildAttention({
       path: `/receivables?tab=write-offs&writeOff=${encodeURIComponent(w.id)}`,
     })),
     more: ['write-off to approve', 'write-offs to approve'],
+  });
+
+  // V47: customers due for a new dunning level today, and credit holds whose customer has nothing overdue left.
+  const dunning = data.dunning;
+  const collections = '/receivables?tab=collections';
+  add({
+    key: 'dunning-due',
+    tone: 'amber',
+    icon: Mail,
+    count: num(dunning?.due_customers),
+    title: plural(
+      num(dunning?.due_customers),
+      'customer is due for a dunning letter',
+      'customers are due for a dunning letter',
+    ),
+    body: `Rs. ${fmt(dunning?.due_amount, 2)} overdue. Preview the letters and issue the collections run.`,
+    action: 'Open collections',
+    path: collections,
+    rows: (dunning?.due ?? []).map((d) => ({
+      key: `dunning-due:${text(d.customer_id)}`,
+      title: `${text(d.customer)}: ${text(d.level_name)}`,
+      body: `${plural(num(d.invoice_count), 'invoice', 'invoices')} · Rs. ${fmt(d.total, 2)} overdue`,
+      path: `${collections}&history=${encodeURIComponent(text(d.customer_id))}`,
+    })),
+    more: ['customer due', 'customers due'],
+  });
+  add({
+    key: 'dunning-holds-clearable',
+    tone: 'blue',
+    icon: Unlock,
+    count: num(dunning?.holds_clearable),
+    title: plural(
+      num(dunning?.holds_clearable),
+      'credit hold can be reviewed',
+      'credit holds can be reviewed',
+    ),
+    body: 'These customers have nothing overdue any more. Lift the dunning hold with a reason.',
+    action: 'Open credit holds',
+    path: `${collections}&view=holds`,
+    rows: (dunning?.holds ?? [])
+      .filter((h) => h.clearable)
+      .map((h) => ({
+        key: `dunning-hold:${h.id}`,
+        title: `${text(h.customer)} has nothing overdue`,
+        body: `On hold since ${day(h.placed_at)} (${text(h.level_name)})`,
+        path: `${collections}&history=${encodeURIComponent(text(h.customer_id))}`,
+      })),
+    more: ['hold to review', 'holds to review'],
   });
   // V27: supplier payments the viewer may approve (SUPPLIER_PAYMENT policy and independence, applied by the server),
   // and open supplier invoices past their due date.

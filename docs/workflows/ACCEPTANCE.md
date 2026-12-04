@@ -34,6 +34,7 @@ A screen alone does not satisfy a business workflow. Each supported command has 
 | Licensing (V36) | Administrator installs the signed per-site licence file (Administration → Licence) → VALID with "N of M users" → 30-day expiry warning for administrators → GRACE banner for everyone (normally 14 days) → read-only: business writes refused with `LICENCE_READ_ONLY`, every read, report and export still works → a renewed file (upload or signed online renewal) ends read-only mode | No vendor signing key is embedded yet (development keys only, in the demo); no vendor licensing service exists (contract only); the demo runs unenforced |
 | Taxes (V25) | Administrator applies a country template (Sri Lanka VAT: standard rate history, zero-rated, exempt; idempotent, edited codes kept) or creates codes → components (optionally compound) with effective-dated rates → settings (prices inclusive/exclusive, rounding per line/document, default and exemption codes) → partner registration/exemption and partner/item default codes → line code resolved (line → valid partner exemption → item → partner → workspace) → `TaxService.calculate` per line and component with document totals per code → estimate in the sales/purchase order drawer; `TaxService.record` writes the register for the invoicing features | Nothing posts tax yet (V26/V27); register and VAT return summary are empty until then; templates are a starting point to be verified by a qualified accountant, no certification is claimed |
 | Receivables (V26) | Delivered, not yet invoiced lines of one customer (+ freight/service charge lines) → draft invoice with a live tax preview (SALES or FINANCE) → post (FINANCE): tax recorded, Dr receivables / Cr output tax, charges and the price difference to revenue; dispatch postings unchanged → credit note (allowance per line, or a return posted after the invoice; never above the open amount) → receipt allocated oldest due first (editable, partial) with the rest held as an advance → advance applied later → reversal of a bounced receipt reopens its invoices → ageing as of any date and a customer statement (print, CSV) reconciled to the ledger | A delivery is invoiced whole; no customer refunds, write-offs, dunning, interest, PDF/e-invoices, customer portal or multi-currency |
+| Dunning (V47) | Overdue posted invoices → preview as of a date (FINANCE/ADMIN): per customer the highest level reached and not yet sent, blocked customers, below-minimum amounts and disputed invoices left out with the reason → untick customers → issue: run, one letter per customer and each invoice's level recorded append-only, credit hold placed by a hold level → print all letters, CSV, email draft or copied text → hold lifted with a reason; SALES reads runs, histories, holds, blocks and disputes | No interest or fees, no email sending (print, CSV and `mailto:` drafts only); the hold is a warning on the sales order drawer, never a block, and the sales credit-limit warning is unchanged; letters use the tenant's own level texts |
 
 ## Defined critical outcomes
 
@@ -121,6 +122,12 @@ A screen alone does not satisfy a business workflow. Each supported command has 
 81. Clock set back: licence dates use the latest trusted time, which never moves back; administrators are warned and `LICENCE_CLOCK_ROLLBACK` is audited; nothing is blocked because of it (`LicenceLifecycleTest`).
 82. Online check: only licence id, installation id, app version and active users are sent; a signed OK/RENEW/REVOKE for this licence and installation is applied, a forged, stale (replayed), foreign or oversized answer is rejected, an unreachable or slow server changes nothing and backs off (30 minutes doubling to the interval), and requests never wait for the network (`OnlineCheckTest`).
 83. Demo setting: with `app.licensing.enforce=false` nothing is ever read-only and the state is DEMO; the normal profile enforces and never trusts development keys (`ReadOnlyEnforcementTest`).
+84. Dunning levels (V47): every tenant starts with three levels (7 days / 1,000, 21 days / 1,000, 45 days / 5,000 with credit hold) from the migration and the tenant trigger; saving replaces the active set in order and refuses duplicate names, days that do not increase and unknown placeholders (409); levels are deactivated, never deleted (`dunning.DunningRunTest`).
+85. Level boundaries: an invoice 6 days overdue gets no letter, 7 days the first level, 20 the first, 21 the second, 44 the second and 45 the third; a level whose reaching invoices total less than its minimum falls back to the next lower level or holds the customer back as *below minimum* (`DunningRunTest`).
+86. Exclusions: a customer with an active block (until-date on or after the as-of date) and an invoice with an open dispute are left out and listed with the reason; ending the block or resolving the dispute brings them back (`DunningRunTest`).
+87. Issue: idempotent (a retry with the same key returns the same run; a second issue of the same customer on the same date is refused with 409 because nothing new is due); runs, letters and lines are append-only in the database; each invoice's level advances, so the next run proposes the next level only when it is reached; a later receipt or reversal changes the next preview, never an issued letter (`DunningRunTest`).
+88. Credit hold: a hold level places one active hold per customer, recorded with the letter; FINANCE lifts it with a reason (409 when already lifted); the sales order drawer shows it as a warning only (`DunningAccessTest`).
+89. Letters: placeholders are rendered once from tenant and customer data, so a customer name or reference that contains `{{total}}` or markup stays literal; printed letters escape every value (`features/dunning/letters.test.ts`); CSV cells starting with `= + - @` are neutralised; FINANCE and ADMIN act, SALES reads (403 on the preview and every command), other roles get 403, another tenant's records 404, a plan without the FINANCE module 403 `MODULE_NOT_ENTITLED`, and the `dunning` state key reaches ADMIN and FINANCE only (`DunningAccessTest`, `RoleAccessMatrixTest`).
 
 ## Multi-level browser acceptance (V7 demo data)
 
@@ -554,6 +561,60 @@ Keep the Setup log and `logs\install.log` for the record, and confirm neither co
 Not settled without Windows: recursive `ExtractTemporaryFiles`, `Set-NetFirewallRule -InputObject` with
 filter parameters, the default TLS protocol of Windows PowerShell 5.1, the WinSW v2/v3 XML schema and
 log location, and Group Policy execution policy. Record each result here.
+
+## Dunning browser acceptance (V47 demo data)
+
+Personas: *demo.finance* (Sanduni Rajapaksa, Accountant) and *demo.admin* (Nimal Perera). On top of the V26 receivables
+demo, the V47 seed issued one run as of the day it ran, as the accountant, to every customer due: Lanka Fresh Dairy
+(*Second notice*) and Serendib Foods (*Final notice*, which put Serendib on credit hold). After the run it opened a
+dispute on the first Island Consumer Products invoice (the freight charge) and blocked Ceylon Beverage Industries for
+60 days. Amounts depend on the demo orders; check them against the drawers rather than fixed figures.
+
+1. Avatar → *Sanduni Rajapaksa* → **Receivables** → **Collections** (`/receivables?tab=collections`). The summary shows
+   *Due for a letter today* (Rs. 0.00 on the seeding day), *Credit holds 1*, *Blocks · open disputes 1 · 1* and the
+   *Last run* `DR-…` with 2 letters. The note under it says that no interest or fees are charged and nothing is emailed.
+2. **Due now** (the default view for finance): *As of* is today and cannot be set in the future. On the seeding day no
+   customer is due; *Not proposed* lists Lanka Fresh Dairy and Serendib as *already sent*, and an overdue Island invoice
+   with the dispute under *Disputed invoices left out*. Each row opens the customer's dunning history.
+3. Make a customer due: **Invoices** → **New invoice** → a customer without a letter (for example Island Consumer
+   Products) → **Add charge** Rs. 5,000 → invoice date and **Due date** 30 days back → **Save draft** → **Post**. Back on
+   **Collections → Due now** the customer is listed with the level its invoices reached (*L2 · Second notice* for 30
+   days), its overdue invoices and the total; untick and tick it (the count and total in the toolbar follow), **Select all** / **Clear**.
+4. **Issue letter** → the dialog lists the letters, the total and the holds to be placed → optional notes → **Issue 1
+   letter**: the toast names the run and its drawer opens (`?run=`). Retrying is safe; the customer is no longer due.
+5. Run drawer: *As of*, letters, total, holds; click a letter row to show it below (*To*, *Subject*, the letter text
+   with each invoice line). **Print letter** and **Print all letters** print one letter per page without the app around
+   it; **CSV** downloads `dunning-run.csv`; **Email draft** opens the mail program with the subject and text (nothing is
+   sent by the application); **Copy text** shows *Letter text copied successfully.*
+6. **Runs** lists the seeded run and the new one, newest first; a row opens its drawer.
+7. **Credit holds**: Serendib *on hold* with its run and level and *Overdue now* in red. Before lifting, open **Sales
+   orders** → a Serendib order: the drawer shows *Credit hold (dunning): …* with a *Dunning history* link; nothing on
+   the order is blocked (warning only). Back in **Credit holds** → **Lift** → a reason (5–400 characters) → *Credit
+   hold lifted successfully.*; *Include lifted holds* shows it with the reason; the sales order warning is gone.
+8. **Blocks & disputes**: Ceylon's block (*active*, until-date, reason) and Island's dispute (*open*). **End** the
+   block and **Resolve** the dispute with a reason; **Block a customer** (customer, until-date, reason) and **Open a
+   dispute** (customer, then one of its open invoices, note) add new ones. *Include ended* / *Include resolved* show
+   the history.
+9. A customer's history (`?history=`, from any row): hold and block notices with **Lift hold** / **End block**, open
+   invoices with *Level reached* and dispute (**Dispute** / **Resolve** per row; a row opens the invoice drawer),
+   letters (a row opens the run), hold and block history; **Statement** opens the customer statement; **Block
+   dunning** when no block is active.
+10. **Dunning levels**: the three default levels with the placeholder list. Set the second level's days below the
+    first → *Level 2: days overdue must be more than level 1's …*; put `{{foo}}` in a letter → the server's message
+    names the unknown placeholder; **Add level**, move it up or down, remove it; **Save levels** → *Dunning levels saved
+    successfully.* Issued letters keep the text they were sent with.
+11. Avatar → *Nimal Perera*: the same tab and actions. **Administration → Audit trail** lists *Dunning run issued*,
+    *Customer placed on credit hold*, *Credit hold lifted*, *Dunning block added/ended*, *Invoice dispute
+    opened/resolved* and *Dunning levels updated*. The bell lists *N customers are due for a dunning letter* when
+    customers are due and *N credit holds can be reviewed* when a customer on hold has nothing overdue left.
+12. Roles: a SALES user (create one under **Administration → Users**) sees **Collections** without *Due now*: runs,
+    letters (print, CSV, email draft), holds, blocks and disputes read-only, the levels read-only, no summary and no
+    action buttons; `GET /api/dunning/preview` answers 403. As *Dilini Fernando* (demo.planner) there is no Receivables
+    entry and `GET /api/dunning/runs` answers 403. With the operator persona, a plan without *Finance* gives 403
+    `MODULE_NOT_ENTITLED` on `/api/dunning/**`.
+13. At 390 px and in dark mode: the summary tiles fall to two columns, the toolbars wrap, tables scroll with the
+    customer column (and its checkbox) sticky, drawers stack their tables into cards, and the levels editor stacks its
+    fields. Every control is reachable by keyboard (tabs with the arrow keys, rows with Enter).
 
 ## Manual browser acceptance
 

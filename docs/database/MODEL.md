@@ -1,6 +1,6 @@
 # Implemented data model
 
-Migrations: `V1__manufacturing_core.sql`, `V2__approved_bom_integrity.sql`, `V3__sales_documents_partners_returns.sql`, `V4__item_master.sql` (item master; see below), `V5__inventory_operations.sql` (inventory operations, below), `V6__procurement_documents.sql` (procurement documents, below), `V7__multi_level_bom_planning.sql` (multi-level BOMs and parent/child orders, below), `V8__administration.sql` (administration, below), `V9__integration.sql` (integration, below), `V10__routings_shifts_skills_operations.sql` (routings, shift calendars, skills and operations, below), `V11__maintenance_downtime.sql` (maintenance and downtime, below), `V12__quality_management.sql` (quality management, below), `V13__finite_capacity_scheduling.sql` (finite-capacity scheduling, below), `V14__genealogy_recalls.sql` (genealogy and recalls, below), `V15__oee_utilization.sql` (OEE and utilization snapshots, below), `V16__phase2_integration.sql` (Phase 2 integration, below), `V17__mfa_credentials.sql` (two-step sign-in, below), `V24__general_ledger.sql` (general ledger, below), `V25__taxes.sql` (taxes, below), `V26__receivables.sql` (receivables, below), `V27__payables.sql` (payables, below), `V28__financial_statements_period_close.sql` (financial statements and period close, below), `V29__finance_integration.sql` (finance integration, below), `V30__operations_analytics.sql` (operations indexes, below), `V33__telemetry_observations.sql` (local telemetry, below), `V34__telemetry_work_center_history.sql` (work-center telemetry index, below), `V36__licensing.sql` (licensing, below), `V37__site_warehouse_access.sql` (sites and warehouse access, below), `V41__statutory_tax.sql` (statutory tax and withholding, below), `V42__provisioning_subscriptions.sql` (provisioning and subscriptions, below). Primary IDs are UUID strings except readable demonstration master IDs. Every tenant-owned table carries `tenant_id`; references use owner/id composites where operational records cross domains. Tenant-scoped document/SKU/lot/BOM revision uniqueness prevents duplicates.
+Migrations: `V1__manufacturing_core.sql`, `V2__approved_bom_integrity.sql`, `V3__sales_documents_partners_returns.sql`, `V4__item_master.sql` (item master; see below), `V5__inventory_operations.sql` (inventory operations, below), `V6__procurement_documents.sql` (procurement documents, below), `V7__multi_level_bom_planning.sql` (multi-level BOMs and parent/child orders, below), `V8__administration.sql` (administration, below), `V9__integration.sql` (integration, below), `V10__routings_shifts_skills_operations.sql` (routings, shift calendars, skills and operations, below), `V11__maintenance_downtime.sql` (maintenance and downtime, below), `V12__quality_management.sql` (quality management, below), `V13__finite_capacity_scheduling.sql` (finite-capacity scheduling, below), `V14__genealogy_recalls.sql` (genealogy and recalls, below), `V15__oee_utilization.sql` (OEE and utilization snapshots, below), `V16__phase2_integration.sql` (Phase 2 integration, below), `V17__mfa_credentials.sql` (two-step sign-in, below), `V24__general_ledger.sql` (general ledger, below), `V25__taxes.sql` (taxes, below), `V26__receivables.sql` (receivables, below), `V27__payables.sql` (payables, below), `V28__financial_statements_period_close.sql` (financial statements and period close, below), `V29__finance_integration.sql` (finance integration, below), `V30__operations_analytics.sql` (operations indexes, below), `V33__telemetry_observations.sql` (local telemetry, below), `V34__telemetry_work_center_history.sql` (work-center telemetry index, below), `V36__licensing.sql` (licensing, below), `V37__site_warehouse_access.sql` (sites and warehouse access, below), `V41__statutory_tax.sql` (statutory tax and withholding, below), `V42__provisioning_subscriptions.sql` (provisioning and subscriptions, below), `V47__dunning.sql` (dunning, below). Primary IDs are UUID strings except readable demonstration master IDs. Every tenant-owned table carries `tenant_id`; references use owner/id composites where operational records cross domains. Tenant-scoped document/SKU/lot/BOM revision uniqueness prevents duplicates.
 
 ```mermaid
 erDiagram
@@ -765,3 +765,46 @@ claim and settle each entry. Session cookies, passwords and CSRF tokens stay out
 The count detail returns an opaque version derived from each line's existing `counted_at`.
 Count writes check that version within the tenant transaction, after the idempotency lookup
 for an already successful delivery. Another user's newer entry produces a conflict for review.
+
+## Dunning (`V47__dunning.sql`)
+
+Reminder letters for overdue customer invoices. Dunning reads the V26 receivables tables (`customer_invoices`,
+`partners`) and never writes them: it posts nothing to the ledger and charges no interest or fees. Letters are rendered
+when a run is issued and kept as append-only history; a later receipt, credit note or reversal never rewrites them, the
+next preview re-evaluates the invoices at their current open amounts. Nothing is emailed (no SMTP): the web app offers a
+`mailto:` draft, copy text, print and CSV.
+
+```mermaid
+erDiagram
+    TENANTS ||--o{ DUNNING_LEVELS : "ordered levels"
+    DUNNING_RUNS ||--|{ DUNNING_LETTERS : "one per customer"
+    DUNNING_LETTERS ||--|{ DUNNING_LETTER_LINES : "one per invoice"
+    DUNNING_LETTERS }o--|| DUNNING_LEVELS : "level sent"
+    DUNNING_LETTER_LINES }o--|| CUSTOMER_INVOICES : "level reached"
+    DUNNING_LETTERS ||--o| DUNNING_HOLDS : "may place"
+    PARTNERS ||--o{ DUNNING_HOLDS : "credit hold"
+    PARTNERS ||--o{ DUNNING_BLOCKS : "left out until"
+    CUSTOMER_INVOICES ||--o{ DUNNING_DISPUTES : "left out while open"
+```
+
+- `dunning_levels`: per tenant, `level_no` 1–9, `name`, `days_overdue` (1–3650), `min_amount`, `subject`, `body`
+  (placeholders `{{customer}}`, `{{company}}`, `{{invoices}}`, `{{total}}`, `{{date}}`, `{{level}}`, `{{oldest_due}}`,
+  `{{days_overdue}}`), `place_hold` and `active`. Partial unique indexes keep one active level per number and per days
+  overdue; the save command keeps the days strictly increasing with the number. Levels are never deleted
+  (`protect_dunning_level`; letters reference them): the editor deactivates the ones it drops and keeps the ids it is
+  given. `seed_dunning_levels(tenant)` adds the default set (7 days / 1,000 friendly reminder, 21 days / 1,000 second
+  notice, 45 days / 5,000 final notice with hold) once per tenant: run for every existing tenant by the migration and
+  for new tenants by the `tenant_dunning_levels` trigger. `seed_chart_of_accounts` is not touched.
+- `dunning_runs` (`DR-…`, `as_of`, `letter_count`, `total_amount`, `holds_placed`, `notes`, `created_by`),
+  `dunning_letters` (one per run and customer: snapshot of the customer name and billing address, the level id, number
+  and name, the rendered `subject` and `body`, `invoice_count`, `total_amount`, `hold_placed`) and
+  `dunning_letter_lines` (one per letter and invoice: number, dates, customer reference, `days_overdue` > 0,
+  `open_amount` > 0 at issue and the `level_no` the invoice reached with this letter) are append-only
+  (`reject_history_mutation`). An invoice's current dunning level is the highest `level_no` of its lines.
+- `dunning_blocks` (customer, `reason`, `until_date`, ended by/at/reason), `dunning_disputes` (invoice and customer,
+  `note`, resolved by/at and `resolution`; one open dispute per invoice) and `dunning_holds` (customer, the placing
+  letter, level number and name, placed by/at, lifted by/at and `lift_reason`; one active hold per customer).
+  `protect_dunning_closable` (with the closing column names as trigger arguments) forbids deletes and allows only the
+  one-time close: setting the closing columns on an open row and nothing else.
+- `customer_dunning_hold(tenant, customer)` returns whether the customer has an active hold, for a later server-side
+  check; today the sales order drawer shows the hold as a warning only and the sales credit-limit warning is unchanged.

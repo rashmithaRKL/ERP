@@ -18491,6 +18491,645 @@
           }
         }
       }
+    },
+    "/dunning/levels": {
+      "get": {
+        "summary": "Active dunning levels in order and the placeholders their texts may use (V47)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{items, placeholders}`"
+          },
+          "403": {
+            "description": "FINANCE/SALES/ADMIN only, or FINANCE module not entitled (`MODULE_NOT_ENTITLED`)"
+          }
+        }
+      },
+      "post": {
+        "summary": "Replace the active dunning levels in order (V47, FINANCE)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), module not entitled, or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Duplicate name, days not strictly increasing, unknown placeholder or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DunningLevels"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/dunning/preview": {
+      "get": {
+        "summary": "Dunning proposal as of a date: customers due with the proposed level and invoices, customers held back and disputed invoices (V47, FINANCE)",
+        "parameters": [
+          {
+            "name": "asOf",
+            "in": "query",
+            "required": false,
+            "description": "Business date (default today; never in the future)",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{asOf, levels, customers, held_back, disputed, totals}`"
+          },
+          "403": {
+            "description": "FINANCE/ADMIN only, or module not entitled"
+          },
+          "409": {
+            "description": "Date in the future"
+          }
+        }
+      }
+    },
+    "/dunning/runs": {
+      "get": {
+        "summary": "Issued dunning runs newest first, keyset-paged (V47)",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1–200 (default 25)",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Cursor: `next` of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, next, total}`"
+          },
+          "403": {
+            "description": "FINANCE/SALES/ADMIN only, or FINANCE module not entitled (`MODULE_NOT_ENTITLED`)"
+          },
+          "409": {
+            "description": "Page size outside 1-200"
+          }
+        }
+      },
+      "post": {
+        "summary": "Issue a dunning run to the chosen customers: letters, invoice levels and credit holds recorded append-only (V47, FINANCE)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), module not entitled, or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "A customer is not due as of the date, listed twice, date in the future or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DunningIssue"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/dunning/runs/{id}": {
+      "get": {
+        "summary": "A run with one summary row per letter (V47)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Run id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{run, letters}`"
+          },
+          "403": {
+            "description": "FINANCE/SALES/ADMIN only, or FINANCE module not entitled (`MODULE_NOT_ENTITLED`)"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      }
+    },
+    "/dunning/runs/{id}/letters": {
+      "get": {
+        "summary": "Every letter of a run in full, with its invoice lines and the company name (V47)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Run id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{run, company, letters}`"
+          },
+          "403": {
+            "description": "FINANCE/SALES/ADMIN only, or FINANCE module not entitled (`MODULE_NOT_ENTITLED`)"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      }
+    },
+    "/dunning/runs/{id}/export": {
+      "get": {
+        "summary": "A run as CSV, one row per letter line; formula-like text cells neutralised (V47)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Run id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV (UTF-8 with BOM)",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FINANCE/SALES/ADMIN only, or FINANCE module not entitled (`MODULE_NOT_ENTITLED`)"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      }
+    },
+    "/dunning/letters/{id}": {
+      "get": {
+        "summary": "One letter in full (V47)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Letter id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{company, letter}`"
+          },
+          "403": {
+            "description": "FINANCE/SALES/ADMIN only, or FINANCE module not entitled (`MODULE_NOT_ENTITLED`)"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      }
+    },
+    "/dunning/customers/{id}": {
+      "get": {
+        "summary": "A customer's dunning history: hold, block, letters and open invoices with their level and disputes (V47)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Customer partner id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{customer, hold, holds, block, blocks, letters, invoices}`"
+          },
+          "403": {
+            "description": "FINANCE/SALES/ADMIN only, or FINANCE module not entitled (`MODULE_NOT_ENTITLED`)"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      }
+    },
+    "/dunning/customers/{id}/hold": {
+      "get": {
+        "summary": "Whether the customer is on dunning credit hold now (a warning, never a block) (V47)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Customer partner id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{customer_id, customer, dunning_hold, hold}`"
+          },
+          "403": {
+            "description": "FINANCE/SALES/ADMIN only, or FINANCE module not entitled (`MODULE_NOT_ENTITLED`)"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      }
+    },
+    "/dunning/blocks": {
+      "get": {
+        "summary": "Dunning blocks (V47)",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "`active` (default) or `all`",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "all"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items}` (at most 200)"
+          },
+          "403": {
+            "description": "FINANCE/SALES/ADMIN only, or FINANCE module not entitled (`MODULE_NOT_ENTITLED`)"
+          },
+          "409": {
+            "description": "Unknown status"
+          }
+        }
+      },
+      "post": {
+        "summary": "Block dunning for a customer until a date (V47, FINANCE)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), module not entitled, or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Date before today, customer already blocked or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DunningBlock"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/dunning/blocks/{id}/end": {
+      "post": {
+        "summary": "End an active dunning block (V47, FINANCE)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Block id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), module not entitled, or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Already ended or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DunningReason"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/dunning/disputes": {
+      "get": {
+        "summary": "Invoice disputes (V47)",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "`active` (default) or `all`",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "all"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items}` (at most 200)"
+          },
+          "403": {
+            "description": "FINANCE/SALES/ADMIN only, or FINANCE module not entitled (`MODULE_NOT_ENTITLED`)"
+          },
+          "409": {
+            "description": "Unknown status"
+          }
+        }
+      },
+      "post": {
+        "summary": "Open a dispute on a posted invoice; it is left out of dunning until resolved (V47, FINANCE)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), module not entitled, or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Invoice not posted, already disputed or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DunningDispute"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/dunning/disputes/{id}/resolve": {
+      "post": {
+        "summary": "Resolve an invoice dispute (V47, FINANCE)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Dispute id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), module not entitled, or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Already resolved or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DunningReason"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/dunning/holds": {
+      "get": {
+        "summary": "Credit holds placed by dunning letters, with the customer's overdue amount now (V47)",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "`active` (default) or `all`",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "all"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items}` (at most 200)"
+          },
+          "403": {
+            "description": "FINANCE/SALES/ADMIN only, or FINANCE module not entitled (`MODULE_NOT_ENTITLED`)"
+          },
+          "409": {
+            "description": "Unknown status"
+          }
+        }
+      }
+    },
+    "/dunning/holds/{id}/lift": {
+      "post": {
+        "summary": "Lift a credit hold with a reason (V47, FINANCE)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Hold id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), module not entitled, or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Already lifted or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DunningReason"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -23979,6 +24618,140 @@
               "type": "string",
               "maxLength": 80
             }
+          }
+        }
+      },
+      "DunningLevels": {
+        "type": "object",
+        "required": [
+          "levels"
+        ],
+        "properties": {
+          "levels": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 9,
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "daysOverdue",
+                "minAmount",
+                "subject",
+                "body"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "nullable": true,
+                  "description": "An existing level to keep; null adds a level"
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 60
+                },
+                "daysOverdue": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 3650
+                },
+                "minAmount": {
+                  "type": "string",
+                  "description": "Decimal, at least 0, at most two decimals"
+                },
+                "subject": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "description": "May use {{customer}}, {{company}}, {{invoices}}, {{total}}, {{date}}, {{level}}, {{oldest_due}}, {{days_overdue}}"
+                },
+                "body": {
+                  "type": "string",
+                  "maxLength": 4000
+                },
+                "placeHold": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      },
+      "DunningIssue": {
+        "type": "object",
+        "required": [
+          "customerIds"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Default today"
+          },
+          "customerIds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 500,
+            "items": {
+              "type": "string"
+            }
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 400
+          }
+        }
+      },
+      "DunningBlock": {
+        "type": "object",
+        "required": [
+          "customerId",
+          "reason",
+          "untilDate"
+        ],
+        "properties": {
+          "customerId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 400
+          },
+          "untilDate": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "DunningDispute": {
+        "type": "object",
+        "required": [
+          "invoiceId",
+          "note"
+        ],
+        "properties": {
+          "invoiceId": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 400
+          }
+        }
+      },
+      "DunningReason": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 400
           }
         }
       }

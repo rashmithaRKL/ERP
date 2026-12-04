@@ -867,6 +867,65 @@ posted through `POST /purchases/orders/{id}/invoices` (above).
 `/api/state` key `payables` (ADMIN and FINANCE, order 3700): `{awaiting_approval, awaiting_my_approval, drafts, due_soon,
 due_soon_amount, overdue, overdue_amount, awaiting}` (up to five payments the viewer may approve).
 
+### Dunning (`/dunning/*`, V47)
+
+Dunning levels, runs of reminder letters for overdue customer invoices, credit holds, dunning blocks and invoice
+disputes, under the FINANCE module (with receivables; another plan gets 403 `MODULE_NOT_ENTITLED`). **FINANCE** (and
+ADMIN) preview and issue runs, keep the levels, blocks and disputes and lift holds; **SALES** reads levels, runs,
+letters, customer histories, holds, blocks and disputes, but not the preview. Every other role gets 403; a record of
+another tenant is 404. Commands need an `Idempotency-Key`; a retry with the same key and body returns the first
+result. Dates are `yyyy-MM-dd` business dates (Asia/Colombo). No interest or fees are charged and nothing is emailed:
+letters are printed, exported as CSV or opened as an email draft in the browser.
+
+The engine reads open posted invoices (`POSTED` or `PARTLY_PAID` with an open amount), past their due date on the
+as-of date, at their **current** open amount. An invoice reaches the highest level whose days overdue it has reached;
+its level so far is the highest level of its letter lines. A customer's proposal is the highest level L that some
+eligible invoice has reached and not yet been sent, provided the open amount of the invoices that reached L is at least
+L's minimum (otherwise the next lower level is tried). The letter lists every eligible overdue invoice of the customer;
+each line's new level is `max(sent, min(L, reached))`. Invoices with an open dispute are left out; a customer with an
+active block (not ended, until-date on or after the as-of date) gets no letter.
+
+| Method | Path | Purpose / allowed roles (ADMIN also allowed) |
+|---|---|---|
+| GET | `/dunning/levels` | `{items:[{id, level_no, name, days_overdue, min_amount, subject, body, place_hold}], placeholders}` (active levels in order); FINANCE/SALES |
+| POST | `/dunning/levels` | `{levels:[{id?, name (≤ 60), daysOverdue (1–3650), minAmount (≥ 0, cents), subject (≤ 200), body (≤ 4000), placeHold}]}` (1–9) replaces the active set in order: names unique, days strictly increasing, placeholders known (409 `Level N uses the unknown placeholder {{x}}; …`), `id` an existing level (404). A level left out is deactivated (never deleted; its letters keep it). Audited `DUNNING_LEVELS_UPDATED`; FINANCE |
+| GET | `/dunning/preview?asOf=` | Read-only proposal as of `asOf` (default today; 409 in the future): `{asOf, levels, customers:[{customer_id, customer, email, level_id, level_no, level_name, place_hold, on_hold, previous_level_no, invoice_count, total, oldest_due_date, max_days_overdue, invoices:[{invoice_id, number, invoice_date, due_date, customer_reference, days_overdue, open_amount, sent_level_no, reached_level_no, new_level_no}]}], held_back:[{customer_id, customer, reason (BLOCKED\|BELOW_MINIMUM\|UP_TO_DATE), detail, amount, level_no}], disputed:[{dispute_id, invoice_id, number, customer_id, customer, due_date, days_overdue, open_amount, note}], totals:{customers, amount, holds}}`; FINANCE |
+| POST | `/dunning/runs` | Issue `{asOf?, customerIds (1–500, each once), notes? (≤ 400)}`: re-evaluates as of `asOf` and records the run (`DR-…`), one letter per customer (customer name and billing address, level, rendered subject and body, invoice count, total) and one line per invoice (open amount, days overdue, new level); 409 when a customer is not due (`… is not due for a dunning letter as of …; refresh the preview`), 404 for an unknown customer. A hold level places a credit hold on a customer not already on hold. Runs, letters and lines are append-only (database triggers). Returns `{id, number, as_of, letter_count, total_amount, holds_placed, letters}`. Audited `DUNNING_RUN_ISSUED` and `DUNNING_HOLD_PLACED` per hold; FINANCE |
+| GET | `/dunning/runs?limit=&before=` | Issued runs newest first (keyset-paged, `limit` 1–200, default 25): `{items:[{id, number, as_of, letter_count, total_amount, holds_placed, notes, created_at, created_by_name}], next, total}`; FINANCE/SALES |
+| GET | `/dunning/runs/{id}` | `{run, letters:[{id, customer_id, customer, email, level_no, level_name, invoice_count, total_amount, hold_placed, subject}]}`; FINANCE/SALES |
+| GET | `/dunning/runs/{id}/letters` | Every letter in full for printing and email drafts: `{run, company:{name, currency}, letters:[{…, billing_address, subject, body, lines:[{invoice_id, invoice_number, invoice_date, due_date, customer_reference, days_overdue, open_amount, level_no}]}]}`; FINANCE/SALES |
+| GET | `/dunning/runs/{id}/export` | The run as CSV (`dunning-run.csv`): run number and date, then one row per letter line (customer, email, level, invoice, dates, reference, days overdue, open amount, letter total, credit hold); text cells starting with `= + - @`, tab or CR are prefixed with `'`; FINANCE/SALES |
+| GET | `/dunning/letters/{id}` | `{company, letter}` (one letter in full); FINANCE/SALES |
+| GET | `/dunning/customers/{id}` | A customer's dunning history: `{customer, hold, holds, block, blocks, letters (≤ 100, newest first), invoices (open, with days_overdue, level_no reached and any open dispute)}`; FINANCE/SALES |
+| GET | `/dunning/customers/{id}/hold` | `{customer_id, customer, dunning_hold, hold}`: whether the customer is on dunning credit hold now (the sales order drawer's warning); FINANCE/SALES |
+| GET | `/dunning/blocks?status=active\|all` | Blocks (≤ 200, newest first) with `active` (not ended, until-date today or later); FINANCE/SALES |
+| POST | `/dunning/blocks` | `{customerId, reason (5–400), untilDate}` (today or later; one active block per customer, 409). Audited `DUNNING_BLOCK_ADDED`; FINANCE |
+| POST | `/dunning/blocks/{id}/end` | `{reason}` ends an active block early. Audited `DUNNING_BLOCK_ENDED`; FINANCE |
+| GET | `/dunning/disputes?status=active\|all` | Disputes (≤ 200) with the invoice number, due date, open amount and status; FINANCE/SALES |
+| POST | `/dunning/disputes` | `{invoiceId, note (5–400)}` on a posted invoice (one open dispute per invoice, 409). Audited `DUNNING_DISPUTE_OPENED`; FINANCE |
+| POST | `/dunning/disputes/{id}/resolve` | `{reason}` (the resolution). Audited `DUNNING_DISPUTE_RESOLVED`; FINANCE |
+| GET | `/dunning/holds?status=active\|all` | Credit holds (≤ 200, newest first) with the placing letter's run and level, `open_balance` and the customer's `overdue_amount` now; FINANCE/SALES |
+| POST | `/dunning/holds/{id}/lift` | `{reason}` lifts an active hold (409 when already lifted). Audited `DUNNING_HOLD_LIFTED`; FINANCE |
+
+Placeholders in a level's subject and body (rendered once, when the run is issued, from the tenant's and the customer's
+data; a placeholder inside a value is never expanded again): `{{customer}}`, `{{company}}`, `{{invoices}}` (one line per
+invoice: number, date, due date, days overdue, open amount and the customer's reference), `{{total}}`, `{{date}}`,
+`{{level}}`, `{{oldest_due}}`, `{{days_overdue}}`. Amounts read `Rs. 1,234.56` for LKR; dates `4 Dec 2026`.
+
+The credit hold is a flag for people, not a block: sales orders are confirmed and delivered as before and the sales
+order's credit-limit warning (`credit` on `GET /sales/orders/{id}`) is unchanged; the web app shows the hold as a
+separate warning from `GET /dunning/customers/{id}/hold`. The database function `customer_dunning_hold(tenant,
+customer)` answers the same question for a later server-side check.
+
+```json
+{"asOf":"2026-12-04","customerIds":["lakfood","serendib"],"notes":"Monthly collections run"}
+```
+
+`/state` key `dunning` (order 5700, ADMIN and FINANCE only): `{as_of, due_customers, due_amount, due (≤ 5, highest
+level first: customer_id, customer, level_no, level_name, invoice_count, total), active_holds, holds_clearable (no
+overdue invoice left), holds (≤ 5: id, customer_id, customer, level_name, placed_at, clearable), active_blocks,
+open_disputes, last_run, last_run_date}`.
+
 ### Financial statements and period close (V28)
 
 All requests require FINANCE or ADMIN. Only ADMIN may create or edit task templates.

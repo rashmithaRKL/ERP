@@ -1,0 +1,110 @@
+/* Collections and dunning (V47): features/dunning/*. Built on the shared tokens in styles.css and the receivables,
+   accounting and inventory classes (rcv-, acc-, inv-); every selector here is scoped to dun- names, so the colours
+   follow the light and dark themes through the tokens. */
+
+.dun-summary {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 16px 18px 2px;
+}
+.dun-summary > div {
+  min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 7px; background: var(--soft);
+}
+.dun-summary span { display: block; font-size: 11px; color: var(--muted); }
+.dun-summary strong {
+  display: block; margin-top: 3px; font-size: 17px; font-weight: 700; color: var(--heading);
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.dun-summary strong.dun-due { color: var(--tone-amber); }
+.dun-summary small { display: block; margin-top: 2px; font-size: 11px; color: var(--secondary); }
+
+.dun-bar { padding-top: 10px; padding-bottom: 10px; flex-wrap: nowrap; }
+.dun-bar > p { font-size: 12px; line-height: 1.5; color: var(--secondary); max-width: 780px; }
+.dun-bar > .button { flex: none; }
+
+/* Preview rows: the checkbox and the customer share the first (sticky) cell */
+.dun-pick { display: flex; align-items: flex-start; gap: 9px; min-width: 0; cursor: pointer; }
+.dun-pick > input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--tone-red); }
+.dun-invoices { display: flex; flex-direction: column; gap: 1px; font-size: 12px; color: var(--secondary); white-space: nowrap; }
+
+.dun-section { padding: 4px 18px 14px; }
+.dun-section > h3 { font-size: 13px; margin: 12px 0 8px; }
+.dun-section-head {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 18px 6px;
+}
+.dun-section-head > h3 { display: flex; align-items: center; gap: 7px; font-size: 13px; }
+.dun-heading { font-size: 13px; margin: 22px 0 8px; }
+.drawer-body > .dun-meta { margin: 10px 0 14px; }
+.dun-clear { font-size: 12px; color: var(--tone-green); white-space: nowrap; }
+.dun-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--secondary); }
+.dun-list strong { color: var(--heading); font-weight: 600; }
+.dun-sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0);
+  white-space: nowrap; border: 0;
+}
+.dun-link { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+
+/* Hold and block notices in the customer history */
+.dun-notice {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px;
+  padding: 10px 12px; border: 1px solid var(--border); border-left: 3px solid var(--tone-violet); border-radius: 6px;
+  background: var(--soft); font-size: 12px; color: var(--secondary);
+}
+.dun-notice.danger { border-left-color: var(--tone-red); }
+.dun-notice > p { flex: 1 1 280px; margin: 0; line-height: 1.55; }
+.dun-notice strong { color: var(--heading); }
+
+/* A letter as recorded */
+.dun-letter { margin-top: 16px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--soft); }
+.dun-letter-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 12px; }
+.dun-letter-head span { display: block; font-size: 11px; color: var(--muted); }
+.dun-letter-head strong { display: block; font-size: 13px; color: var(--heading); overflow-wrap: anywhere; }
+.dun-letter-head em { display: block; font-style: normal; font-size: 12px; color: var(--secondary); overflow-wrap: anywhere; }
+.dun-letter-body {
+  margin-top: 12px; padding: 12px 14px; max-height: 340px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  font-size: 12.5px; line-height: 1.6; color: var(--text); background: var(--surface); border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.dun-letter-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+/* Levels editor */
+.dun-levels { display: flex; flex-direction: column; gap: 14px; padding: 18px 22px; }
+.dun-placeholders { font-size: 12px; color: var(--secondary); }
+.dun-chips { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 6px 0 0; padding: 0; list-style: none; }
+.dun-chips li { font-size: 11px; color: var(--muted); }
+.dun-chips code {
+  font-size: 11px; color: var(--heading); background: var(--soft); border: 1px solid var(--border); border-radius: 4px;
+  padding: 1px 5px;
+}
+.dun-level {
+  position: relative; display: flex; flex-direction: column; gap: 12px; min-width: 0; margin: 0; padding: 12px 14px 14px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--soft);
+}
+.dun-level > legend { padding: 0 4px; font-size: 12px; font-weight: 600; color: var(--heading); }
+.dun-level-tools { position: absolute; top: -4px; right: 8px; display: flex; gap: 2px; background: var(--soft); }
+.dun-level-grid {
+  display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px; align-items: end;
+}
+.dun-level textarea { font-family: inherit; line-height: 1.5; }
+.dun-hold {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 38px; font-size: 12px; color: var(--secondary);
+  white-space: nowrap; cursor: pointer;
+}
+.dun-hold > input { width: 15px; height: 15px; accent-color: var(--tone-red); }
+.dun-add { align-self: flex-start; }
+
+@media (max-width: 1000px) {
+  .dun-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 650px) {
+  .dun-summary { padding: 14px 14px 2px; gap: 8px; }
+  .dun-summary strong { font-size: 15px; }
+  .dun-bar { flex-wrap: wrap; }
+  .dun-section { padding: 4px 14px 12px; }
+  .dun-section-head { padding: 14px 14px 6px; }
+  .dun-letter { padding: 12px; }
+  .dun-letter-head { grid-template-columns: minmax(0, 1fr); }
+  .dun-levels { padding: 14px 16px; }
+  .dun-level { padding: 12px 10px; }
+  .dun-level-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .dun-level-grid > .field:first-child { grid-column: 1 / -1; }
+  .dun-invoices { white-space: normal; }
+}
