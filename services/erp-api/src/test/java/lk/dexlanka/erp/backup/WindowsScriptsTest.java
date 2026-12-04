@@ -97,4 +97,103 @@ class WindowsScriptsTest {
         String roles = Files.readString(scripts().resolve("sql/roles.sql"), StandardCharsets.UTF_8);
         assertThat(roles).contains("NOSUPERUSER").contains("\\getenv").doesNotContain("PASSWORD '");
     }
+
+    private static String read(String name) throws IOException {
+        return Files.readString(scripts().resolve(name), StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void scriptsAreAsciiSoWindowsPowerShellReadsThemWithoutABom() throws IOException {
+        for (Path f : powershellFiles()) {
+            byte[] bytes = Files.readAllBytes(f);
+            for (int i = 0; i < bytes.length; i++) {
+                assertThat(bytes[i] & 0xff).as("%s byte %d", f.getFileName(), i).isLessThan(0x80);
+            }
+        }
+    }
+
+    /** V44: the installer's PowerShell keeps the rules from the static review (pwsh cannot run in CI). */
+    @Test
+    void installerScriptsValidateInputsAndKeepTheLanRuleNarrow() throws IOException {
+        String install = read("Install-ErpServer.ps1");
+        String layout = read("Install-ErpLayout.ps1");
+        String binding = read("ErpApiBinding.ps1");
+        String firewall = read("Set-ErpLanFirewall.ps1");
+        String service = read("Register-ErpApiService.ps1");
+        String module = read("DexLankaErp.psm1");
+
+        // The email reaches JSON text and Spring: no backslash, quote, $ placeholder, control character or newline.
+        String email = "'^[^@\\s\"\\\\${}\\p{Cc}]+@[^@\\s\"\\\\${}\\p{Cc}]+\\z'";
+        assertThat(install).contains("$BootstrapEmail -notmatch " + email);
+        assertThat(layout).contains("$BootstrapEmail -notmatch " + email);
+
+        // The extracted payload is checked against bundle-manifest.json before anything is installed.
+        assertThat(install)
+                .containsPattern("(?m)^Assert-StagedBundle\\r?$")
+                .contains("(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash -ne [string]$entry.sha256")
+                .contains("$file.Length -ne [int64]$entry.size")
+                .contains("-Recurse -Force -File).Count -ne $listed.Count + 1");
+        assertThat(install.indexOf("\nAssert-StagedBundle")).isLessThan(install.indexOf("$lock = [Threading.Mutex]"));
+
+        // LAN scope: one IPv4 CIDR from /8 to /32, validated before setup changes anything and again for the rule.
+        assertThat(binding)
+                .contains("([89]|[12][0-9]|3[0-2])\\z")
+                .doesNotContain("([1-9]|[12][0-9]|3[0-2])")
+                .contains("$lanSubnet = ConvertTo-ErpLanSubnet $lanSubnet 'dexlanka.api.lanSubnet'");
+        assertThat(install).contains("$LanSubnet = ConvertTo-ErpLanSubnet $LanSubnet '-LanSubnet'");
+        assertThat(firewall)
+                .contains("Profile = @('Domain', 'Private')")
+                .contains("EdgeTraversalPolicy = 'Block'")
+                .contains("Protocol = 'TCP'")
+                .contains("LocalAddress = $binding.Address")
+                .contains("LocalPort = $binding.Port")
+                .contains("RemoteAddress = $binding.LanSubnet")
+                .contains("Program = $java")
+                .contains("-PolicyStore PersistentStore")
+                .doesNotContain("'Any'")
+                .doesNotContain("Public")
+                .doesNotContain("netsh");
+
+        // WinSW XML is written by XmlWriter (escaped) and service changes go through argument arrays, never a string.
+        assertThat(service)
+                .contains("[System.Xml.XmlWriter]::Create($tempXml, $settings)")
+                .contains("DtdProcessing = 'Prohibit'")
+                .contains("'%[^%]+%'")
+                .doesNotContain("<service>")
+                .doesNotContain("<env ");
+        for (String line : service.split("\\r?\\n")) {
+            if (line.matches(".*\\$sc\\b.*") && !line.startsWith("$sc = Join-Path $env:SystemRoot")) {
+                assertThat(line).as(line).contains("Invoke-ErpNative -FilePath $sc -ArgumentList @(");
+            }
+        }
+
+        // The secrets setup writes are prompted securely and never logged.
+        assertThat(install)
+                .contains("Read-Host 'PKCS#12 keystore password' -AsSecureString")
+                .contains("ZeroFreeBSTR")
+                .doesNotContainPattern("Write-ErpLog[^\\n]*\\$plain")
+                .doesNotContainPattern("Write-ErpLog[^\\n]*New-ErpSecret");
+
+        // Windows PowerShell 5.1 offers TLS 1.2 to the LAN API's HTTPS health and web checks.
+        assertThat(module)
+                .containsPattern("(?s)function Wait-ErpHealth \\{.{0,300}?\\$Process = \\$null\\)\\s+Enable-ErpTls12")
+                .containsPattern("function Assert-ErpPackagedWeb \\{\\s+param\\([^\\n]*\\)\\s+Enable-ErpTls12");
+    }
+
+    @Test
+    void theSetupWizardPassesOnlyValidatedValuesToPowerShell() throws IOException {
+        String iss = read("installer/DexLankaERP.iss");
+        assertThat(iss)
+                .contains("PrivilegesRequired=admin")
+                .contains("ArchitecturesAllowed=x64os")
+                .contains("ArchitecturesInstallIn64BitMode=x64os")
+                .contains("Uninstallable=no")
+                .contains("if Value[1] = '-' then")
+                .contains("'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._+-'")
+                .contains("(Pos('\"', Value) <> 0) or (Value[Length(Value)] = '\\')")
+                .contains("' -BootstrapEmail ' + Quoted(ServerPage.Values[0])")
+                .contains("' -ApiPort ' + IntToStr(StrToIntDef(ServerPage.Values[1], 0))")
+                .contains("' -PgPort ' + IntToStr(StrToIntDef(ServerPage.Values[2], 0))")
+                .contains("{sys}\\WindowsPowerShell\\v1.0\\powershell.exe");
+    }
 }

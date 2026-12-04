@@ -542,9 +542,18 @@ function Stop-ErpApi {
     }
 }
 
+function Enable-ErpTls12 {
+    # Windows PowerShell 5.1 can default to TLS 1.0 for Invoke-WebRequest; the LAN API's Tomcat needs TLS 1.2 or later.
+    $protocols = [int][Net.ServicePointManager]::SecurityProtocol
+    if ($protocols -ne 0 -and ($protocols -band 3072) -eq 0) {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]($protocols -bor 3072)
+    }
+}
+
 function Wait-ErpHealth {
     <# Polls GET <url> until {"status":"UP"}; returns the seconds it took. Throws on timeout or when $Process exits. #>
     param([Parameter(Mandatory)][string]$Url, [int]$TimeoutSeconds = 180, $Process = $null)
+    Enable-ErpTls12
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
     while ($watch.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
         if ($Process -and $Process.HasExited) { throw "The API process exited (code $($Process.ExitCode)) before it was healthy" }
@@ -559,6 +568,7 @@ function Wait-ErpHealth {
 
 function Assert-ErpPackagedWeb {
     param([Parameter(Mandatory)][string]$HealthUrl)
+    Enable-ErpTls12
     $origin = ([Uri]$HealthUrl).GetLeftPart([UriPartial]::Authority)
     $page = Invoke-WebRequest -Uri "$origin/" -UseBasicParsing -TimeoutSec 15 -MaximumRedirection 0
     if ($page.StatusCode -ne 200 -or $page.Headers['Content-Type'] -notlike 'text/html*' -or

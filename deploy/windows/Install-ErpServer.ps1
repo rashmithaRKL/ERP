@@ -26,6 +26,7 @@ param(
 Set-StrictMode -Version 3.0
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'DexLankaErp.psm1') -Force
+. (Join-Path $PSScriptRoot 'ErpApiBinding.ps1')
 
 function Resolve-InstallRoot([string]$Path) {
     $full = [IO.Path]::GetFullPath($Path).TrimEnd('\')
@@ -51,6 +52,31 @@ function Invoke-SetupScript([string]$Root, [string]$Name, [string[]]$Arguments) 
 
 function Invoke-StageScript([string]$Name, [string[]]$Arguments) {
     Invoke-SetupScript $BundleRoot $Name $Arguments
+}
+
+function Assert-StagedBundle {
+    # Integrity of the extracted payload (authenticity comes from the signed setup executable).
+    $manifestFile = Join-Path $BundleRoot 'bundle-manifest.json'
+    if (-not (Test-Path -LiteralPath $manifestFile -PathType Leaf)) { throw 'The staged installer is missing bundle-manifest.json.' }
+    $manifest = [IO.File]::ReadAllText($manifestFile) | ConvertFrom-Json
+    if ($manifest.formatVersion -ne 1) { throw 'The staged installer has an unsupported bundle-manifest.json.' }
+    $listed = @{}
+    foreach ($entry in @($manifest.files)) {
+        $relative = [string]$entry.path
+        if ($relative -notmatch '^[A-Za-z0-9_][^\\:*?"<>|]*\z' -or $relative -match '(^|/)\.{1,2}(/|\z)' -or $relative.Contains('//')) {
+            throw "bundle-manifest.json lists an unsafe path: $relative"
+        }
+        $windowsPath = $relative.Replace('/', '\')
+        $file = Get-Item -LiteralPath (Join-Path $BundleRoot $windowsPath) -Force -ErrorAction SilentlyContinue
+        if (-not $file -or $file.PSIsContainer -or $file.Length -ne [int64]$entry.size -or
+            (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash -ne [string]$entry.sha256) {
+            throw "The staged installer file $relative does not match bundle-manifest.json."
+        }
+        $listed[$windowsPath] = $true
+    }
+    if (@(Get-ChildItem -LiteralPath $BundleRoot -Recurse -Force -File).Count -ne $listed.Count + 1) {
+        throw 'The staged installer folder holds files that bundle-manifest.json does not list.'
+    }
 }
 
 function Set-PackagedWeb($Document) {
@@ -189,6 +215,7 @@ foreach ($file in $required) {
         throw "The staged installer is missing $file."
     }
 }
+Assert-StagedBundle
 $configFile = Join-Path $DataRoot 'config\dexlanka.json'
 $installMarker = Join-Path $ProgramRoot '.dexlanka-installing'
 $payloadMarker = Join-Path $ProgramRoot '.dexlanka-payload-ready'
@@ -229,7 +256,7 @@ function Install-ManagedServer {
         return
     }
 
-    if ($BootstrapEmail -notmatch '^[^@\s"]+@[^@\s"]+$') { throw 'Supply a valid administrator email with -BootstrapEmail.' }
+    if ($BootstrapEmail -notmatch '^[^@\s"\\${}\p{Cc}]+@[^@\s"\\${}\p{Cc}]+\z') { throw 'Supply a valid administrator email with -BootstrapEmail.' }
     if ($ApiPort -eq $PgPort) { throw 'Choose different ports for the API and PostgreSQL.' }
     if ($lan) {
         if (-not $LanAddress -or -not $LanSubnet -or -not $TlsKeyStoreFile) {
@@ -239,6 +266,7 @@ function Install-ManagedServer {
             -not (Get-NetIPAddress -AddressFamily IPv4 -IPAddress $LanAddress -ErrorAction SilentlyContinue)) {
             throw 'Use an IPv4 address assigned to a LAN interface on this host.'
         }
+        $LanSubnet = ConvertTo-ErpLanSubnet $LanSubnet '-LanSubnet'
         if (-not $LanHost) { $LanHost = $LanAddress }
         if ($LanHost -notmatch '^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$' -or
             $LanAddress -notin [Net.Dns]::GetHostAddresses($LanHost).IPAddressToString) {

@@ -48,7 +48,8 @@ Import-Module (Join-Path $PSScriptRoot 'DexLankaErp.psm1') -Force
 
 if (-not $PgBin) { $PgBin = Join-Path $ProgramRoot 'pgsql\bin' }       # TODO(V44): bundled PostgreSQL 17
 if (-not $JavaExe) { $JavaExe = Join-Path $ProgramRoot 'runtime\bin\java.exe' } # TODO(V44): bundled Java 21
-if ($BootstrapEmail -and $BootstrapEmail -notmatch '^[^@\s"]+@[^@\s"]+$') { throw 'BootstrapEmail is not an email address' }
+# The email is substituted into JSON text and read by Spring: no backslash, quote, $ placeholder or control character.
+if ($BootstrapEmail -and $BootstrapEmail -notmatch '^[^@\s"\\${}\p{Cc}]+@[^@\s"\\${}\p{Cc}]+\z') { throw 'BootstrapEmail is not an email address' }
 if (-not (Test-ErpElevated)) { Write-ErpLog 'Not running elevated: ACLs can only be set on folders you own (drills and development).' 'WARN' }
 
 Set-ErpLogFile (Join-Path $DataRoot 'logs\install.log')

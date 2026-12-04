@@ -6,11 +6,30 @@ function ConvertTo-ErpIpv4Address {
     param([string]$Value, [string]$Setting)
 
     $address = $null
-    if ($Value -notmatch '^(0|[1-9][0-9]{0,2})(\.(0|[1-9][0-9]{0,2})){3}$' -or
+    if ($Value -notmatch '^(0|[1-9][0-9]{0,2})(\.(0|[1-9][0-9]{0,2})){3}\z' -or
         -not [System.Net.IPAddress]::TryParse($Value, [ref]$address)) {
         throw "$Setting must be a dotted-decimal IPv4 address."
     }
     return $address
+}
+
+function ConvertTo-ErpLanSubnet {
+    param([string]$Value, [string]$Setting)
+
+    # A LAN scope: one IPv4 CIDR no wider than /8 (the largest private range), normalized to its network address.
+    if ($Value -notmatch '^([^/]+)/([89]|[12][0-9]|3[0-2])\z') {
+        throw "$Setting must specify one IPv4 CIDR with a prefix from /8 through /32."
+    }
+    $prefix = [int]$Matches[2]
+    $network = ConvertTo-ErpIpv4Address $Matches[1] $Setting
+    $networkBytes = $network.GetAddressBytes()
+    $hostBits = 32 - $prefix
+    for ($octet = 3; $octet -ge 0 -and $hostBits -gt 0; $octet--) {
+        $bitsToClear = [Math]::Min($hostBits, 8)
+        $networkBytes[$octet] = ($networkBytes[$octet] -shr $bitsToClear) -shl $bitsToClear
+        $hostBits -= $bitsToClear
+    }
+    return '{0}/{1}' -f [System.Net.IPAddress]::new($networkBytes), $prefix
 }
 
 function Get-ErpApiBinding {
@@ -42,20 +61,7 @@ function Get-ErpApiBinding {
         if (-not $tls -or $isLoopback -or $firstOctet -eq 0 -or $firstOctet -ge 224) {
             throw 'LAN mode requires server.ssl.enabled=true and an explicit non-loopback IPv4 unicast address.'
         }
-        if ($lanSubnet -notmatch '^([^/]+)/([1-9]|[12][0-9]|3[0-2])$') {
-            throw 'dexlanka.api.lanSubnet must specify one IPv4 CIDR with a prefix from /1 through /32.'
-        }
-        $prefix = [int]$Matches[2]
-        $network = ConvertTo-ErpIpv4Address $Matches[1] 'dexlanka.api.lanSubnet'
-        $networkBytes = $network.GetAddressBytes()
-        $hostBits = 32 - $prefix
-        for ($octet = 3; $octet -ge 0 -and $hostBits -gt 0; $octet--) {
-            $bitsToClear = [Math]::Min($hostBits, 8)
-            $networkBytes[$octet] = ($networkBytes[$octet] -shr $bitsToClear) -shl $bitsToClear
-            $hostBits -= $bitsToClear
-        }
-        $networkAddress = [System.Net.IPAddress]::new($networkBytes)
-        $lanSubnet = "$networkAddress/$prefix"
+        $lanSubnet = ConvertTo-ErpLanSubnet $lanSubnet 'dexlanka.api.lanSubnet'
     } elseif (-not $isLoopback) {
         throw 'Single-PC mode requires an IPv4 loopback address. Configure a LAN subnet and TLS for LAN mode.'
     }
