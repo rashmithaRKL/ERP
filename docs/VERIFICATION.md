@@ -223,3 +223,20 @@ The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker de
   Vitest tests and the production build passed, the build without a chunk-size warning. Browser acceptance of the
   merged demo is still to do: a demo database that applied V41–V42 without V37 (the `phase5` demo) must be
   recreated, because Flyway refuses the lower V37 out of order.
+
+## V43 browser write queue, 4 December 2026
+
+- Updated from upstream `main` at `849fc01`. That baseline integrates V37 and V41–V42 and
+  reserves V43 for the LAN write queue. The V43 demo applied 30 migrations through V42.
+  V43 uses the existing idempotency records and adds no Flyway migration.
+- Spotless, API packaging, web typecheck, formatting and production build passed.
+  All 155 Vitest tests passed. The complete API suite ran 575 tests with 574 passes,
+  zero failures or errors, and one Windows-only test skipped on macOS.
+- In Chrome at 390 px, a fictional scoped account saved count quantities during a simulated
+  outage. The pending write survived a reload. Dropping the response after the server saved
+  the quantities forced an identical body and key to replay without changing the entry version.
+  A stale save reached the review panel and left a newer count intact. Switching to a different
+  account kept the earlier queue out of that workspace and stopped delivery.
+- Chrome on desktop replayed one shop-floor quantity report and showed a queued notice during
+  the outage. Two tabs sharing native IndexedDB received a single lease for the oldest write.
+  An expired lease could be reclaimed, and the stale sender could not settle it.
