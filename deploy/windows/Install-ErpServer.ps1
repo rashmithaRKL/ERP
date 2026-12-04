@@ -215,6 +215,19 @@ foreach ($file in $required) {
         throw "The staged installer is missing $file."
     }
 }
+function Assert-StagedRuntime {
+    $java = Join-Path $BundleRoot 'runtime\bin\java.exe'
+    try {
+        [void](Invoke-ErpNative -FilePath $java -ArgumentList @('-version') -TimeoutSeconds 20 -Quiet)
+        foreach ($binary in 'initdb.exe', 'postgres.exe') {
+            $path = Join-Path $BundleRoot "pgsql\bin\$binary"
+            [void](Invoke-ErpNative -FilePath $path -ArgumentList @('--version') -TimeoutSeconds 20 -Quiet)
+        }
+    } catch {
+        throw "The bundled runtime could not start. Check the vendor prerequisites, including the Microsoft Visual C++ x64 runtime for PostgreSQL. $($_.Exception.Message)"
+    }
+}
+
 Assert-StagedBundle
 $configFile = Join-Path $DataRoot 'config\dexlanka.json'
 $installMarker = Join-Path $ProgramRoot '.dexlanka-installing'
@@ -258,6 +271,7 @@ function Install-ManagedServer {
 
     if ($BootstrapEmail -notmatch '^[^@\s"\\${}\p{Cc}]+@[^@\s"\\${}\p{Cc}]+\z') { throw 'Supply a valid administrator email with -BootstrapEmail.' }
     if ($ApiPort -eq $PgPort) { throw 'Choose different ports for the API and PostgreSQL.' }
+    Assert-StagedRuntime
     if ($lan) {
         if (-not $LanAddress -or -not $LanSubnet -or -not $TlsKeyStoreFile) {
             throw 'LAN setup needs -LanAddress, -LanSubnet and -TlsKeyStoreFile.'
@@ -355,20 +369,20 @@ function Install-ManagedServer {
 
     $bootstrapPath = Join-Path $DataRoot 'keys\api\app.bootstrap-password'
     [void](Write-ErpSecretFile -Path $bootstrapPath -Value (New-ErpSecret))
-    Invoke-StageScript 'Initialize-ErpPostgres.ps1' @('-ConfigFile', $configFile, '-Migrate')
+    Invoke-StageScript 'Initialize-ErpPostgres.ps1' @('-ConfigFile', $configFile, '-Migrate', '-ManagedInstall')
     if (Get-ErpService 'dexlanka-api') {
         Invoke-StageScript 'Register-ErpApiService.ps1' @('-ConfigFile', $configFile, '-CheckOnly')
         Stop-ErpApi -Config $config
     }
     Invoke-StageScript 'Register-ErpApiService.ps1' @('-ConfigFile', $configFile)
     $config = Read-ErpConfig $configFile
-    [void](Start-ErpApi -Config $config)
+    Start-Service -Name 'dexlanka-api'
     [void](Wait-ErpHealth -Url $config.api.healthUrl -TimeoutSeconds $HealthTimeoutSeconds)
     Assert-ErpPackagedWeb -HealthUrl $config.api.healthUrl
     Enable-Backups $config
     Invoke-StageScript 'Set-ErpLanFirewall.ps1' @('-ConfigFile', $configFile)
     Set-Service -Name 'dexlanka-api' -StartupType Automatic
-    Remove-Item -LiteralPath $payloadMarker, $installMarker
+    Remove-Item -LiteralPath $installMarker, $payloadMarker
     Write-ErpLog "Setup complete. The initial password file is $bootstrapPath (administrator access)." 'STEP'
     Write-ErpLog ("Open {0}" -f ([Uri]$config.api.healthUrl).GetLeftPart([UriPartial]::Authority))
 }

@@ -43,3 +43,28 @@ Launch the installer on a native x64 Windows host. It requests administrator ele
 For an existing installation, the wizard reuses the configuration and calls the staged server installer. The PowerShell installer owns the upgrade and rollback flow. When retrying an interrupted fresh setup with the same release, enter the original email and ports. The wizard reports preparation or service failures and identifies the Setup log. It supplies no automatic uninstaller.
 
 Use the staged `payload\scripts\Install-ErpServer.ps1` for administrator-managed setup, including explicitly configured LAN/TLS. See the [Windows operations runbook](../../../docs/deployment/OPERATIONS.md).
+
+## Verify on a disposable Windows host
+
+Run from elevated Windows PowerShell 5.1 on a clean x64 test host. Use the real staged
+vendor inputs and check the setup exit code.
+
+```powershell
+$setup = Start-Process -FilePath 'C:\Release\DexLanka-ERP-0.1.0-x64.exe' -ArgumentList @(
+    '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LOG',
+    '/BOOTSTRAPEMAIL=qa@example.invalid', '/APIPORT=18080', '/PGPORT=15432'
+) -Wait -PassThru
+if ($setup.ExitCode -ne 0) { throw "Setup failed with exit code $($setup.ExitCode)." }
+.\deploy\windows\installer\Test-ErpInstallation.ps1 -ExpectedSchema 42 -ExpectBootstrapPassword
+```
+
+Pass a test PEM public key with `/BACKUPPUBLICKEY="C:\Release\backup-public.pem"` and add
+`-RequireBackup` to check the scheduled task and encrypted backup. The verification script
+reads the ACLs, service configuration, inbound rule, API, web assets, and Flyway state.
+It returns a JSON report without including passwords or key material.
+
+Set `DEXLANKA_TEST_ISCC` to a local Inno Setup compiler path to compile the wizard
+against fabricated inputs during the Python tests. The Windows API test suite also
+parses the deployment scripts in Windows PowerShell 5.1.
+Use the [Windows acceptance checklist](../../../docs/workflows/ACCEPTANCE.md#windows-installation-acceptance-v44)
+for the checks that require an installation.

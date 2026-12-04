@@ -5,11 +5,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.List;
+import java.util.Map;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.TotpCodes;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 class QueuedWritesTest extends InventoryTestSupport {
+    private static final String COUNTER_PASSWORD = "queued-counter-test-123";
+
     private String beginCount() {
         return str(counts.start(warehouse, new InventoryCommands.Count(raw, null, null, true, null), id()), "id");
     }
@@ -31,10 +36,25 @@ class QueuedWritesTest extends InventoryTestSupport {
 
     private org.springframework.test.web.servlet.ResultActions send(
             Actor auth, Actor owner, String path, Object body, String key) throws Exception {
-        return mvc.perform(commandRequest(path, body, key)
-                .with(as(auth))
+        return mvc.perform(queuedCommand(owner, path, body, key).with(as(auth)));
+    }
+
+    private MockHttpServletRequestBuilder queuedCommand(Actor owner, String path, Object body, String key) {
+        return commandRequest(path, body, key)
                 .header("X-Dex-Queue-Tenant", owner.tenant())
-                .header("X-Dex-Queue-User", owner.id()));
+                .header("X-Dex-Queue-User", owner.id());
+    }
+
+    private void grantWarehouseAccess(Actor user, List<String> warehouses) throws Exception {
+        command(
+                        admin,
+                        "/api/admin/site-access/users/" + user.id(),
+                        Map.of("restricted", true, "siteIds", List.of(), "warehouseIds", warehouses))
+                .andExpect(status().isOk());
+    }
+
+    private long countEntryAudits() {
+        return count("SELECT COUNT(*) FROM audit_events WHERE tenant_id=? AND action='COUNT_QUANTITIES_RECORDED'", t);
     }
 
     @Test
@@ -103,5 +123,89 @@ class QueuedWritesTest extends InventoryTestSupport {
                 .isNull();
         assertThat(decimal("SELECT counted_qty FROM stock_count_lines WHERE tenant_id=? AND id=?", t, changed))
                 .isEqualByComparingTo("48");
+    }
+
+    @Test
+    void scopedQueueWaitsForTwoStepSignInAndAnActiveSubscription() throws Exception {
+        Actor counter = createUser(t, "WAREHOUSE", COUNTER_PASSWORD);
+        grantWarehouseAccess(counter, List.of(raw));
+        var firstSession = login(counter.email(), COUNTER_PASSWORD);
+        String secret =
+                str(json(command(firstSession, "/api/auth/mfa/setup", Map.of()).andExpect(status().isOk())), "secret");
+        var enabled = json(command(
+                        firstSession,
+                        "/api/auth/mfa/enable",
+                        Map.of("currentPassword", COUNTER_PASSWORD, "code", TotpCodes.now(secret)))
+                .andExpect(status().isOk()));
+        String recovery = (String) ((List<?>) enabled.get("recoveryCodes")).getFirst();
+
+        String count = beginCount();
+        String path = entriesPath(count);
+        String line = line(count, resinLot);
+        var body = entries(line, "95", "new");
+        String key = id();
+        update("""
+                INSERT INTO workspace_subscriptions(id,tenant_id,plan_id,effective_from,trial_ends_on,reason)
+                VALUES(?,?,'plan-standard',platform_business_date(),platform_business_date(),'Trial ended')
+                """, id(), t);
+
+        var pendingSession = login(counter.email(), COUNTER_PASSWORD);
+        mvc.perform(queuedCommand(counter, path, body, key).session(pendingSession))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MFA_REQUIRED"));
+        command(pendingSession, "/api/auth/mfa/verify", Map.of("code", recovery))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.authenticated").value(true));
+        mvc.perform(queuedCommand(counter, path, body, key).session(pendingSession))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("SUBSCRIPTION_EXPIRED"));
+        assertThat(count("SELECT COUNT(*) FROM idempotency_keys WHERE tenant_id=? AND request_key=?", t, key))
+                .isZero();
+        assertThat(row("SELECT counted_qty FROM stock_count_lines WHERE tenant_id=? AND id=?", t, line)
+                        .get("counted_qty"))
+                .isNull();
+        assertThat(countEntryAudits()).isZero();
+
+        update("""
+                INSERT INTO workspace_subscriptions(id,tenant_id,plan_id,effective_from,reason)
+                VALUES(?,?,'plan-standard',platform_business_date(),'Subscription renewed')
+                """, id(), t);
+        mvc.perform(queuedCommand(counter, path, body, key).session(pendingSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.counted").value(1));
+        assertThat(decimal("SELECT counted_qty FROM stock_count_lines WHERE tenant_id=? AND id=?", t, line))
+                .isEqualByComparingTo("95");
+        assertThat(countEntryAudits()).isEqualTo(1);
+    }
+
+    @Test
+    void queuedResponseRequiresTheCurrentWarehouseGrantEvenAfterTheWriteSucceeds() throws Exception {
+        Actor counter = createUser(t, "WAREHOUSE", COUNTER_PASSWORD);
+        grantWarehouseAccess(counter, List.of(raw));
+        var firstSession = login(counter.email(), COUNTER_PASSWORD);
+        String count = beginCount();
+        String path = entriesPath(count);
+        String line = line(count, resinLot);
+        var body = entries(line, "90", "new");
+        String key = id();
+        var applied = json(mvc.perform(queuedCommand(counter, path, body, key).session(firstSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.counted").value(1)));
+
+        grantWarehouseAccess(counter, List.of(finished));
+        mvc.perform(queuedCommand(counter, path, body, key).session(firstSession))
+                .andExpect(status().isUnauthorized());
+        var restrictedSession = login(counter.email(), COUNTER_PASSWORD);
+        mvc.perform(queuedCommand(counter, path, body, key).session(restrictedSession))
+                .andExpect(status().isNotFound());
+
+        grantWarehouseAccess(counter, List.of(raw));
+        var restoredSession = login(counter.email(), COUNTER_PASSWORD);
+        assertThat(json(mvc.perform(queuedCommand(counter, path, body, key).session(restoredSession))
+                        .andExpect(status().isOk())))
+                .isEqualTo(applied);
+        assertThat(decimal("SELECT counted_qty FROM stock_count_lines WHERE tenant_id=? AND id=?", t, line))
+                .isEqualByComparingTo("90");
+        assertThat(countEntryAudits()).isEqualTo(1);
     }
 }

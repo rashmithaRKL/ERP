@@ -24,7 +24,7 @@ class WindowsScriptsTest {
     }
 
     static List<Path> powershellFiles() throws IOException {
-        try (Stream<Path> files = Files.list(scripts())) {
+        try (Stream<Path> files = Files.walk(scripts(), 2)) {
             return files.filter(
                             f -> f.toString().endsWith(".ps1") || f.toString().endsWith(".psm1"))
                     .sorted()
@@ -48,7 +48,8 @@ class WindowsScriptsTest {
                         "Install-ErpServer.ps1",
                         "Register-ErpApiService.ps1",
                         "Set-ErpLanFirewall.ps1",
-                        "ErpApiBinding.ps1");
+                        "ErpApiBinding.ps1",
+                        "Test-ErpInstallation.ps1");
         assertThat(scripts().resolve("sql/roles.sql")).exists();
         assertThat(scripts().resolve("sql/grants.sql")).exists();
         assertThat(scripts().resolve("templates/dexlanka.json")).exists();

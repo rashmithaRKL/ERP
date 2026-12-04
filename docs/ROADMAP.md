@@ -48,6 +48,10 @@ After the Windows acceptance pass, exercise V43 queue recovery on the installed 
 reboot and restore drills, and the release gates for the installed upgrade path. Site-to-site
 partition ownership and cloud reconciliation also remain open.
 
+The V45 development branch adds automated coverage for MFA, subscription renewal and
+warehouse access during queue replay. It also prepares unattended Windows setup and a
+read-only installation check. Clean-host acceptance with real vendor inputs is still open.
+
 ## Production release blockers
 
 - [ ] Production PostgreSQL version and Docker images validated on the target OS; full dependency vulnerability review and update policy. (V35: hardened local PostgreSQL 17 for Windows scripted — scram-sha-256 only, no `trust`, localhost by default with an explicit-subnet LAN option and optional SSL, data checksums, logging, separate schema-owner / least-privilege runtime / read-only backup roles — and exercised on PostgreSQL 17.5 in the recorded drill; still open: the installer's bundled PostgreSQL build, an elevated run of the service registration on a clean server, and the Docker path, which still uses one database role.)

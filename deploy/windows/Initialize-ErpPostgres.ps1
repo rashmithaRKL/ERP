@@ -34,7 +34,8 @@
 param(
     [Parameter(Mandatory)][string]$ConfigFile,
     [switch]$NoService,
-    [switch]$Migrate
+    [switch]$Migrate,
+    [switch]$ManagedInstall
 )
 Set-StrictMode -Version 3.0
 $ErrorActionPreference = 'Stop'
@@ -51,6 +52,41 @@ $lan = [string](Get-ErpValue $config 'postgres.lanSubnet' '')
 $sslCert = [string](Get-ErpValue $config 'postgres.sslCertFile' '')
 $sslKey = [string](Get-ErpValue $config 'postgres.sslKeyFile' '')
 $logDir = (Join-Path $dataRoot 'logs\postgresql').Replace('\', '/')
+$serviceName = [string](Get-ErpValue $config 'postgres.serviceName' 'dexlanka-postgresql')
+$account = [string](Get-ErpValue $config 'postgres.serviceAccount' "NT SERVICE\$serviceName")
+
+function Register-PostgresService {
+    if (-not (Test-ErpElevated)) { throw 'Registering the PostgreSQL service requires elevated PowerShell.' }
+    if (-not (Get-ErpService $serviceName)) {
+        Stop-ErpPostgres $config
+        Invoke-ErpNative -FilePath (Get-ErpPgProgram $config 'pg_ctl') -ArgumentList @(
+            'register', '-N', $serviceName, '-U', $account, '-D', $data, '-S', 'auto', '-w') | Out-Null
+    }
+    Set-ErpAcl -Path (Join-Path $dataRoot 'data') -Full @($account)
+    Set-ErpAcl -Path (Join-Path $dataRoot 'logs\postgresql') -Modify @($account)
+    Invoke-ErpNative -FilePath "$env:SystemRoot\System32\sc.exe" -ArgumentList @(
+        'failure', $serviceName, 'reset=', '86400', 'actions=', 'restart/60000/restart/60000/restart/300000') | Out-Null
+}
+
+function Protect-ManagedInitPaths {
+    Set-ErpAcl -Path $pgRoot -Read @($account, 'NT SERVICE\dexlanka-api')
+    Set-ErpAcl -Path $data -Full @($account)
+    Set-ErpAcl -Path $passwordFile
+}
+
+if ($ManagedInstall) {
+    if ($NoService -or -not (Test-ErpElevated)) {
+        throw 'Managed installation requires an elevated PowerShell and a PostgreSQL service.'
+    }
+    $pgRoot = Join-Path (Get-ErpPath $config 'installation.programRoot') 'pgsql'
+    $passwordFile = Join-Path $dataRoot 'keys\db\postgres.password'
+    if ((Get-ErpPath $config 'postgres.bin') -ne (Join-Path $pgRoot 'bin') -or
+        $data -ne (Join-Path $dataRoot 'data\pg17') -or
+        (Get-ErpPath $config 'postgres.superuserPasswordFile') -ne $passwordFile -or
+        $serviceName -ne 'dexlanka-postgresql' -or $account -ne 'NT SERVICE\dexlanka-postgresql') {
+        throw 'Managed installation requires the bundled PostgreSQL layout and virtual service account.'
+    }
+}
 
 if ($listen -notmatch '^[A-Za-z0-9.:,* -]+$') { throw "dexlanka.postgres.listenAddresses is not a list of addresses: $listen" }
 if ($listen -match '\*|0\.0\.0\.0|::(?![0-9a-f])') { throw 'Listening on every interface is not allowed; list the server''s LAN address explicitly' }
@@ -67,6 +103,11 @@ if ($ssl) {
 
 # ---------------------------------------------------------------- 1. initdb
 Write-ErpLog "PostgreSQL cluster in $data (port $port)" 'STEP'
+if ($ManagedInstall) {
+    if (-not (Test-Path -LiteralPath $data)) { New-Item -ItemType Directory -Path $data | Out-Null }
+    # Restore the installation ACLs also when resuming after an interrupted initdb.
+    Protect-ManagedInitPaths
+}
 if (Test-Path -LiteralPath (Join-Path $data 'PG_VERSION')) {
     Write-ErpLog 'The cluster exists (PG_VERSION found); initdb skipped'
 } else {
@@ -79,7 +120,18 @@ if (Test-Path -LiteralPath (Join-Path $data 'PG_VERSION')) {
         'libc' { }
         default { throw 'dexlanka.postgres.localeProvider is icu, builtin or libc' }
     }
-    Invoke-ErpNative -FilePath (Get-ErpPgProgram $config 'initdb') -ArgumentList $initdb -TimeoutSeconds 600 | Out-Null
+    try {
+        if ($ManagedInstall) {
+            # PostgreSQL's Windows restricted token disables the Administrators group.
+            $operator = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+            Set-ErpAcl -Path $pgRoot -Read @($account, 'NT SERVICE\dexlanka-api', $operator)
+            Set-ErpAcl -Path $data -Full @($account, $operator)
+            Set-ErpAcl -Path $passwordFile -Read @($operator)
+        }
+        Invoke-ErpNative -FilePath (Get-ErpPgProgram $config 'initdb') -ArgumentList $initdb -TimeoutSeconds 600 | Out-Null
+    } finally {
+        if ($ManagedInstall) { Protect-ManagedInitPaths }
+    }
     Write-ErpLog 'initdb finished (UTF-8, data checksums, scram-sha-256)'
 }
 
@@ -145,6 +197,7 @@ if ($lan) {
 Write-ErpLog 'pg_hba.conf written'
 
 # ---------------------------------------------------------------- 4. start (or reload)
+if ($ManagedInstall) { Register-PostgresService }
 if (Test-ErpPostgresReady $config) {
     Invoke-ErpPsql -Config $config -Sql 'SELECT pg_reload_conf();' | Out-Null
     Write-ErpLog 'PostgreSQL is running; configuration reloaded (a listen_addresses, port, ssl or shared_buffers change needs a restart)'
@@ -175,19 +228,8 @@ if ($NoService) {
     Write-ErpLog 'No Windows service registered (-NoService)'
     return
 }
-if (-not (Test-ErpElevated)) { throw 'Registering the PostgreSQL service needs an elevated PowerShell (or re-run with -NoService)' }
-$serviceName = [string](Get-ErpValue $config 'postgres.serviceName' 'dexlanka-postgresql')
-$account = [string](Get-ErpValue $config 'postgres.serviceAccount' "NT SERVICE\$serviceName")
-if (-not (Get-ErpService $serviceName)) {
-    Stop-ErpPostgres $config # the pg_ctl instance started above
-    # pg_ctl register passes no password for a virtual or built-in account. For a named local account, register it
-    # here and set the account with Set-Service/CIM afterwards so its password never appears on a command line.
-    Invoke-ErpNative -FilePath (Get-ErpPgProgram $config 'pg_ctl') -ArgumentList @('register', '-N', $serviceName, '-U', $account, '-D', $data, '-S', 'auto', '-w') | Out-Null
-    Write-ErpLog "Service $serviceName registered (account $account, automatic start)"
+if (-not $ManagedInstall) {
+    Register-PostgresService
+    Start-ErpPostgres $config
 }
-Set-ErpAcl -Path (Join-Path $dataRoot 'data') -Full @($account)
-Set-ErpAcl -Path (Join-Path $dataRoot 'logs\postgresql') -Modify @($account)
-# Restart the service after a crash (twice a minute apart, then every 5 minutes; the counter resets daily).
-Invoke-ErpNative -FilePath "$env:SystemRoot\System32\sc.exe" -ArgumentList @('failure', $serviceName, 'reset=', '86400', 'actions=', 'restart/60000/restart/60000/restart/300000') | Out-Null
-Start-ErpPostgres $config
 Write-ErpLog "PostgreSQL runs as the Windows service $serviceName" 'STEP'

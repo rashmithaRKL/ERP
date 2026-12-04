@@ -276,6 +276,12 @@ Distribute binaries after the [clean Windows checks](../workflows/ACCEPTANCE.md#
   SHA-256 against `bundle-manifest.json` and refuses files the manifest does not list. The
   administrator email may not contain whitespace, control characters, `\`, `"`, `$`, `{` or `}`.
   `-LanSubnet` must be a `/8` to `/32` IPv4 prefix and is normalised to its network address.
+  On a fresh installation, setup checks that Java and PostgreSQL executables start before
+  creating the installation directories. Prepare the prerequisites for the approved
+  PostgreSQL build, including the Microsoft Visual C++ x64 runtime if needed.
+  Managed PostgreSQL setup grants the elevated operator's user SID access to the bundled
+  PostgreSQL programs, cluster directory and superuser password file while `initdb` runs.
+  It restores the installation ACLs before starting the PostgreSQL service and applying migrations.
 - **Known gap.** No path updates the bundled Java, PostgreSQL or WinSW yet: an upgrade replaces
   only the application JAR and scripts. Plan runtime security updates as a separate release step.
 

@@ -80,13 +80,15 @@ begin
   ServerPage.Add('Administrator email', False);
   ServerPage.Add('API port', False);
   ServerPage.Add('PostgreSQL port', False);
-  ServerPage.Values[1] := '8080';
-  ServerPage.Values[2] := '5432';
+  ServerPage.Values[0] := ExpandConstant('{param:BOOTSTRAPEMAIL|}');
+  ServerPage.Values[1] := ExpandConstant('{param:APIPORT|8080}');
+  ServerPage.Values[2] := ExpandConstant('{param:PGPORT|5432}');
 
   BackupPage := CreateInputFilePage(ServerPage.ID, 'Encrypted backups',
     'Select the backup owner''s public key if it is available.',
     'Leave this field empty to configure encrypted backups after setup.');
   BackupPage.Add('Backup public key (optional)', 'PEM public key (*.pem)|*.pem|All files (*.*)|*.*', '.pem');
+  BackupPage.Values[0] := ExpandConstant('{param:BACKUPPUBLICKEY|}');
 
   ProgressPage := CreateOutputMarqueeProgressPage('Setting up DexLanka ERP',
     'Keep Setup open while the server is prepared and checked.');
@@ -139,30 +141,37 @@ begin
   Result := FileExists(Value);
 end;
 
-function NextButtonClick(CurPageID: Integer): Boolean;
+function FreshSettingsError(ValidateServer, ValidateBackup: Boolean): String;
 var
-  Problem, KeyFile: String;
+  KeyFile: String;
 begin
-  Problem := '';
-  if CurPageID = ServerPage.ID then
+  Result := '';
+  if ValidateServer then
   begin
     ServerPage.Values[0] := Trim(ServerPage.Values[0]);
     ServerPage.Values[1] := Trim(ServerPage.Values[1]);
     ServerPage.Values[2] := Trim(ServerPage.Values[2]);
     if not ValidEmail(ServerPage.Values[0]) then
-      Problem := 'Enter the first administrator''s email address.'
+      Result := 'Enter the first administrator''s email address.'
     else if not ValidPort(ServerPage.Values[1]) or not ValidPort(ServerPage.Values[2]) then
-      Problem := 'Enter API and PostgreSQL port numbers from 1 to 65535.'
+      Result := 'Enter API and PostgreSQL port numbers from 1 to 65535.'
     else if StrToIntDef(ServerPage.Values[1], 0) = StrToIntDef(ServerPage.Values[2], 0) then
-      Problem := 'Choose different API and PostgreSQL ports.';
+      Result := 'Choose different API and PostgreSQL ports.';
   end;
-  if CurPageID = BackupPage.ID then
+  if (Result = '') and ValidateBackup then
   begin
     KeyFile := Trim(BackupPage.Values[0]);
     BackupPage.Values[0] := KeyFile;
     if (KeyFile <> '') and not ValidKeyFile(KeyFile) then
-      Problem := 'Select an existing backup public key file on a local drive.';
+      Result := 'Select an existing backup public key file on a local drive.';
   end;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Problem: String;
+begin
+  Problem := FreshSettingsError(CurPageID = ServerPage.ID, CurPageID = BackupPage.ID);
   Result := Problem = '';
   if not Result then
     SuppressibleMsgBox(Problem, mbError, MB_OK, IDOK);
@@ -260,7 +269,12 @@ begin
         if (Upgrading <> IsExistingInstallation) or (Retrying <> IsFreshRetry) then
           InstallError := 'The server installation changed while Setup was open. Close Setup and run it again.'
         else
-          InstallError := RunServerSetup;
+        begin
+          if not Upgrading then
+            InstallError := FreshSettingsError(True, True);
+          if InstallError = '' then
+            InstallError := RunServerSetup;
+        end;
       except
         InstallError := GetExceptionMessage;
       end;

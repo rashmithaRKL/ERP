@@ -257,3 +257,25 @@ The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker de
 - Not run: anything that needs Windows. The clean Windows x64 checklist is in
   [ACCEPTANCE](workflows/ACCEPTANCE.md#windows-installation-acceptance-v44); the release stays unsigned
   until the owner supplies a signing certificate.
+
+## V45 Phase 3 integration, 4 December 2026
+
+- Added queue regressions for replay across MFA and subscription renewal and for cached
+  responses after warehouse access is revoked and restored. The 23 focused API tests
+  passed. The complete API suite ran 587 tests with 586 passes, no failures or errors
+  and one Windows-only PowerShell parser test skipped on macOS. V45 adds no migration,
+  state contribution or demo seed.
+- The Windows setup changes scope the PostgreSQL initializer's temporary file access and
+  check executable startup before preparing a fresh installation. The installer accepts
+  unattended input and the installed-server check reports service, ACL, network, web
+  and schema results without reading the bootstrap password.
+- Spotless, typecheck, web formatting, all 155 Vitest tests and the production build
+  passed. The Windows-package JAR staged with fabricated vendor inputs. The Python
+  builder suite passed 21 tests on macOS and skipped the real Inno Setup compiler test.
+- A fresh packaged demo on macOS applied 30 migrations through V42. In Chrome at
+  390 px, a count survived an offline reload and the browser replayed the same body and
+  idempotency key after an intentionally lost response. The count was recorded once.
+  A stale quantity entered review, and a different account could neither see nor send
+  the queued write.
+- Clean Windows acceptance still needs approved vendor inputs and a disposable host.
+  Signing, LAN client access, upgrade rollback, reboot and restore drills remain release checks.

@@ -487,6 +487,9 @@ PostgreSQL 17 x64 binaries ZIP, WinSW x64 executable and Inno Setup 6.3+. macOS 
 (`npm run test:installer`), the packaged JAR and the static script checks; everything below needs Windows.
 Keep the Setup log and `logs\install.log` for the record, and confirm neither contains a password or key.
 
+Use the [unattended setup and read-only Windows verification script](../../deploy/windows/installer/README.md#verify-on-a-disposable-windows-host)
+to collect the service, ACL, port, firewall, web and schema results on a disposable host.
+
 **Release build**
 
 1. `py -3 -m unittest discover -s deploy/windows/installer -p "test_*.py"` passes (21 tests), and
@@ -554,6 +557,22 @@ Keep the Setup log and `logs\install.log` for the record, and confirm neither co
 Not settled without Windows: recursive `ExtractTemporaryFiles`, `Set-NetFirewallRule -InputObject` with
 filter parameters, the default TLS protocol of Windows PowerShell 5.1, the WinSW v2/v3 XML schema and
 log location, and Group Policy execution policy. Record each result here.
+
+## Installed Phase 3 integration (V45)
+
+Use the installed product on a disposable test host. Prepare a scoped warehouse user with
+MFA, a trial-enabled workspace and a count sheet. Use fictional records for the walkthrough.
+
+1. Queue a count entry during a workstation outage. Expire the test subscription and let
+   the session lapse. Reconnect and sign in with both factors. Before renewal, the write
+   must remain unapplied and the count and audit history must show no change.
+2. Renew the subscription, then retry the queued entry. Check that the original key and
+   quantity are used and that the count and audit history record the entry once.
+3. Repeat with a response lost after the server saves the count. Revoke the user's warehouse
+   grant, reauthenticate, and retry. The original response is unavailable outside the scope.
+   Restore the grant, sign in and retry. The original response is returned without a second write.
+4. Repeat the release upgrade, rollback, reboot and restore checks from the Windows acceptance
+   checklist. Verify the queue against the same origin after the successful upgrade and rollback.
 
 ## Manual browser acceptance
 

@@ -137,6 +137,14 @@ class BuildReleaseTest(unittest.TestCase):
         self.assertEqual([p.name for p in self.releases.iterdir() if p.name.startswith(".dexlanka-build-")], [],
                          "a failed build must remove its scratch directory")
 
+    @unittest.skipUnless(os.environ.get("DEXLANKA_TEST_ISCC"), "requires an installed Windows Inno Setup compiler")
+    def test_real_inno_compiler_packs_the_wizard_with_fixture_files(self):
+        compiler = Path(os.environ["DEXLANKA_TEST_ISCC"])
+        release = builder.build_release(self.args(iscc=compiler))
+        installer = release / "DexLanka-ERP-0.1.0-x64.exe"
+        with installer.open("rb") as executable:
+            self.assertEqual(executable.read(2), b"MZ")
+
     # ------------------------------------------------------------------------------------------------ success
 
     def test_stages_payload_with_allowlisted_scripts_and_manifest(self):
