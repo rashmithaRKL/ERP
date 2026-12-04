@@ -240,3 +240,20 @@ The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker de
 - Chrome on desktop replayed one shop-floor quantity report and showed a queued notice during
   the outage. Two tabs sharing native IndexedDB received a single lease for the oldest write.
   An expired lease could be reclaimed, and the stale sender could not settle it.
+
+## V44 Windows installer, 4 December 2026 (macOS)
+
+- Codex built V44 (`4a47940`: WinSW services, LAN firewall, Inno Setup wizard, release builder and the
+  `windows-package` JAR that serves the web app and API on one origin). Claude verified and hardened it
+  (`da3c5c0`, `f14c0da`, `46457ab`): setup now checks the payload against `bundle-manifest.json`,
+  the administrator email and `-LanSubnet` (`/8`–`/32`) are validated before any change, HTTPS health
+  checks enable TLS 1.2 in Windows PowerShell 5.1, the signing command refuses literal quotes, and the
+  packaged web CSP allows the print frame's inline styles and sends `Referrer-Policy: same-origin`.
+- Spotless, `-Pwindows-package clean package` (BUILD SUCCESS on macOS; 119 web files in the JAR), the
+  complete API suite (585 tests, zero failures, one Windows-only skip), 155 Vitest tests, typecheck, web
+  format, the production build without a size warning, and `npm run test:installer` (21 tests with
+  fabricated Java, PostgreSQL, WinSW and JAR inputs; no vendor downloads) passed. A staging run of the
+  real JAR with fake vendor inputs succeeded.
+- Not run: anything that needs Windows. The clean Windows x64 checklist is in
+  [ACCEPTANCE](workflows/ACCEPTANCE.md#windows-installation-acceptance-v44); the release stays unsigned
+  until the owner supplies a signing certificate.

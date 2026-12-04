@@ -13,6 +13,7 @@
     "api": "node scripts/dev.mjs --api-only",
     "verify": "npm run typecheck && npm run build && npm run test:api",
     "start": "node scripts/dev.mjs",
-    "licence:dev": "node scripts/licence-dev.mjs"
+    "licence:dev": "node scripts/licence-dev.mjs",
+    "test:installer": "python3 -m unittest discover -s deploy/windows/installer -p \"test_*.py\""
   }
 }

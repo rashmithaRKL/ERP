@@ -480,6 +480,81 @@ The demo shows a clearly labelled sample status (nothing is backed up in the dem
    and confirm that approved writes, password changes and operation finish still require the API.
    Use fictional data for the entire walkthrough.
 
+## Windows installation acceptance (V44)
+
+Run on a clean Windows x64 host (Windows 10 1809+ or Server 2019+) with the approved Java 21 x64 ZIP,
+PostgreSQL 17 x64 binaries ZIP, WinSW x64 executable and Inno Setup 6.3+. macOS covers the builder
+(`npm run test:installer`), the packaged JAR and the static script checks; everything below needs Windows.
+Keep the Setup log and `logs\install.log` for the record, and confirm neither contains a password or key.
+
+**Release build**
+
+1. `py -3 -m unittest discover -s deploy/windows/installer -p "test_*.py"` passes (21 tests), and
+   `npm run test:api` passes with no skip for `WindowsScriptsTest.everyScriptParsesInWindowsPowerShell`.
+2. `build-release.py` succeeds with the real vendor inputs and their SHA-256 values. Confirm the vendor
+   ZIPs contain no `~`, `{`, `}`, trailing dot or space, or device names (check EDB's pgAdmin folder),
+   and that `%TEMP%\is-XXXXX.tmp\payload\` plus the longest manifest path stays under 260 characters.
+3. With `--iscc`, `DexLanka-ERP-<version>-x64.exe` is produced. For a signed build, pass a `$q`-quoted
+   `--sign-command` and check that `Get-AuthenticodeSignature` reports `Valid`.
+
+**Fresh single-PC installation**
+
+4. Setup asks for elevation; an x86 or ARM64 Windows is refused. `Assert-StagedBundle` passes, which
+   also proves Inno extracted every payload subfolder, and the Setup log shows 64-bit PowerShell.
+5. Install with an email containing `+` and the default ports, then rerun with other ports
+   (for example 8443 and 5433). A port already in use is refused with a clear message.
+6. `sc.exe qc dexlanka-api` shows the WinSW executable under Program Files, `NT SERVICE\dexlanka-api`,
+   a dependency on `dexlanka-postgresql` and automatic start; `sc.exe qfailure dexlanka-api` shows
+   restarts at 60 s, 60 s and 300 s; PostgreSQL runs as `NT SERVICE\dexlanka-postgresql`. WinSW logs
+   appear under `%ProgramData%\DexLankaERP\logs\api` without access errors.
+7. `icacls`: the one-time password file is SYSTEM and Administrators full control plus read for
+   `NT SERVICE\dexlanka-api` only (a standard user cannot open it); `keys\db` is SYSTEM and
+   Administrators only; program files are SYSTEM and Administrators plus read for both services.
+8. In the browser at `http://127.0.0.1:<port>/`: the login loads with no CSP errors in DevTools;
+   responses carry CSP, `Referrer-Policy: same-origin`, `nosniff` and `X-Frame-Options: DENY`; hashed
+   assets are `immutable`, the shell is not cached, scripts are `text/javascript`, fonts `font/woff2`.
+   Deep links such as `/accounting?tab=...` reload, `/api/nope` is a JSON 404, `/assets/..%2f..` is a 400.
+9. Print a customer statement, a financial statement and a tax schedule: each keeps its styling.
+10. Sign in with the one-time password, complete the password change and two-step setup, then delete
+    the password file. With no `DexLankaERP-Api-Https-Lan` rule, another PC cannot reach the API.
+
+**Interrupted installation**
+
+11. Stop setup during the service stage and rerun with the same email and ports: it completes without
+    new secrets. A different email, or a different release while the install marker exists, is refused.
+12. Rerunning on a completed installation takes the upgrade path; without a backup key it stops with
+    the "install the public backup key" message.
+
+**Backups**
+
+13. A fresh install with a PEM public key takes the first encrypted backup and registers
+    "DexLanka ERP daily backup". A key that is not PEM is refused and leaves no key file behind.
+
+**LAN mode**
+
+14. `Install-ErpServer.ps1 -LanAddress <ip> -LanSubnet <cidr> -LanHost <name> -TlsKeyStoreFile <p12>`
+    prompts for the certificate password and its HTTPS health check passes on a stock host (compare
+    `[Net.ServicePointManager]::SecurityProtocol` before and after). `/7` and `/0` are refused before
+    any change; `192.168.10.20/24` is stored as `192.168.10.0/24`.
+15. The firewall rule's address, port and application filters show the LAN IP locally, only the subnet
+    remotely, TCP on the API port, Domain and Private profiles, `java.exe` and edge traversal blocked.
+    A client inside the subnet on a Private network connects; one outside it, or a Public profile, is
+    blocked. Rerunning updates the rule, a same-named rule from someone else is refused, and `-Remove`
+    deletes it. The session cookie is `Secure` and HSTS is present.
+
+**Upgrade, rollback and restart**
+
+16. The next release's setup against this installation takes the pre-upgrade backup, swaps the JAR,
+    passes the web check, removes `installer-pending.json` and updates the scripts.
+17. A forced health-check failure (for example a broken JAR) rolls back the JAR and database; the next
+    run starts a new upgrade, and a failed rollback blocks reruns.
+18. After a reboot both services start on their own and the API waits for PostgreSQL. Where Group
+    Policy enforces `AllSigned`, record whether the unsigned scripts run (they may need signing).
+
+Not settled without Windows: recursive `ExtractTemporaryFiles`, `Set-NetFirewallRule -InputObject` with
+filter parameters, the default TLS protocol of Windows PowerShell 5.1, the WinSW v2/v3 XML schema and
+log location, and Group Policy execution policy. Record each result here.
+
 ## Manual browser acceptance
 
 Check each module loads without runtime errors; create an order, switch demo role for independent approval, reserve/issue/start, record partial/final output, finalize QC and dispatch. Test empty searches, validation failures, date filters, CSV download, keyboard dialog dismissal/focus, narrow layouts and theme controls. See the verification record for actions actually executed.

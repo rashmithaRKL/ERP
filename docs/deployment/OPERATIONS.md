@@ -239,7 +239,9 @@ Supply approved Windows x64 redistributables and their independently obtained SH
 digests. The builder stages a new `payload` directory and records the shipped files and
 digests in `bundle-manifest.json`. On Windows, add `--iscc <path to ISCC.exe>` with
 Inno Setup 6.3 or newer to also build the setup executable. Pass `--sign-command` with an
-approved signing command containing the Inno Setup `$f` placeholder for a signed release.
+approved signing command containing the Inno Setup `$f` placeholder for a signed release;
+write any quote inside it as Inno's `$q`, because the builder refuses literal double quotes.
+Test the builder itself with `npm run test:installer` (fabricated inputs, no downloads).
 Distribute binaries after the [clean Windows checks](../workflows/ACCEPTANCE.md#windows-installation-acceptance-v44).
 
 - **Single PC.** Run the executable with administrator approval and supply the initial
@@ -270,6 +272,12 @@ Distribute binaries after the [clean Windows checks](../workflows/ACCEPTANCE.md#
   together through `Update-ErpServer.ps1 -RollbackOnFailure -VerifyWeb`. A failed health
   check triggers rollback. Retry an interrupted install with the same release and
   settings. The application upgrade retains the installed Java and PostgreSQL distributions.
+- **Input checks.** Before changing anything, setup verifies every staged file's size and
+  SHA-256 against `bundle-manifest.json` and refuses files the manifest does not list. The
+  administrator email may not contain whitespace, control characters, `\`, `"`, `$`, `{` or `}`.
+  `-LanSubnet` must be a `/8` to `/32` IPv4 prefix and is normalised to its network address.
+- **Known gap.** No path updates the bundled Java, PostgreSQL or WinSW yet: an upgrade replaces
+  only the application JAR and scripts. Plan runtime security updates as a separate release step.
 
 ## Backups (Docker/Linux candidate)
 
