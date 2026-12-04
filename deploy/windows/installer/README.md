@@ -22,9 +22,19 @@ py -3 deploy/windows/installer/build-release.py `
 
 The example uses the current Maven JAR version. Set `$JavaSha256`, `$PostgresSha256`, and `$WinSwSha256` to the approved 64-character hexadecimal checksums first. Staging also works with `python3` on macOS and Linux. The builder checks the JAR for the embedded web shell and hashed JavaScript entry, checks the vendor binaries' architecture, and preserves the two ZIP distributions' files under `payload/runtime` and `payload/pgsql`. It copies the JAR to `payload/app/erp-api.jar`, WinSW to `payload/service/dexlanka-api.exe`, and the allowlisted deployment scripts to `payload/scripts`. `payload/bundle-manifest.json` records the version and the size and SHA-256 of each payload file. The builder only reads local inputs and emits artifacts under the chosen release directory.
 
+## Test the builder
+
+The builder's tests fabricate small Java, PostgreSQL, WinSW and JAR inputs (no vendor downloads) and run on any host with Python 3.10 or later. Run them from the repository root:
+
+```sh
+python3 -m unittest discover -s deploy/windows/installer -p "test_*.py"
+```
+
+On Windows use `py -3` in place of `python3`. They cover the payload layout, the script allowlist, `bundle-manifest.json` sizes and SHA-256 values, and the refusal of wrong checksums, existing outputs, symbolic links, unsafe ZIP paths, non-x64 binaries, a JAR without the packaged web app, bad version numbers and unsafe signing commands. They replace ISCC with a stub, so building a real setup executable stays a Windows check.
+
 ## Build the installer executable
 
-Run the same command on Windows with `--iscc 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'` to also produce `DexLanka-ERP-0.1.0-x64.exe`. Use the approved Inno Setup 6.x compiler, version 6.3 or later, with its companion files. The default development installer is unsigned. To use an approved Authenticode signing tool, append `--sign-command '<configured signing command> $f'`. The single quotes preserve the Inno `$f` placeholder in PowerShell. Provision signing credentials through your existing signer configuration. [Inno Setup SignTool documentation](https://jrsoftware.org/inno-setup/documentation/topic_setup_signtool.htm)
+Run the same command on Windows with `--iscc 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'` to also produce `DexLanka-ERP-0.1.0-x64.exe`. Use the approved Inno Setup 6.x compiler, version 6.3 or later, with its companion files. The default development installer is unsigned. To use an approved Authenticode signing tool, append `--sign-command '<configured signing command> $f'`. The single quotes preserve the Inno `$f` placeholder in PowerShell. A double quote inside the `/S` value would be consumed by command-line parsing, so write each quote in the signing command as Inno's documented `$q` placeholder, for example `--sign-command '$qC:\Program Files (x86)\Windows Kits\10\bin\10.0.22621.0\x64\signtool.exe$q sign /a /fd sha256 /tr <timestamp URL> /td sha256 $f'`; the builder rejects a command containing `"`. Provision signing credentials through your existing signer configuration. [Inno Setup SignTool documentation](https://jrsoftware.org/inno-setup/documentation/topic_setup_signtool.htm)
 
 ## Run guided setup
 

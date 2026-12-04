@@ -16,6 +16,7 @@ import tempfile
 import zipfile
 
 
+IS_WINDOWS = os.name == "nt"
 INSTALLER_DIR = Path(__file__).absolute().parent
 DEPLOY_DIR = INSTALLER_DIR.parent
 SERVER_SCRIPTS = (
@@ -298,12 +299,15 @@ def main():
     parser.add_argument("--version", required=True, type=release_version)
     parser.add_argument("--output-dir", required=True, type=Path, help="new release directory with an existing parent")
     parser.add_argument("--iscc", type=Path, help="optional Inno Setup 6.x ISCC.exe on Windows (minimum 6.3)")
-    parser.add_argument("--sign-command", help="optional Inno Setup SignTool command containing $f")
+    parser.add_argument("--sign-command", help="optional Inno Setup SignTool command containing $f; write quotes as $q")
     args = parser.parse_args()
-    if args.iscc and os.name != "nt":
+    if args.iscc and not IS_WINDOWS:
         parser.error("--iscc requires Windows. Omit it to stage a payload on this host.")
     if args.sign_command and (not args.iscc or "$f" not in args.sign_command):
         parser.error("--sign-command requires --iscc and must contain the Inno SignTool $f placeholder")
+    if args.sign_command and ('"' in args.sign_command or any(ord(char) < 32 for char in args.sign_command)):
+        # Quotes inside the /S value would be consumed by command-line parsing; Inno expands $q to one.
+        parser.error("--sign-command cannot contain double quotes or control characters; write each quote as $q")
     try:
         output = build_release(args)
     except (OSError, ValueError, KeyError, RuntimeError, zipfile.BadZipFile) as error:
