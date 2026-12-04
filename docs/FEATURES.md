@@ -76,6 +76,14 @@ shows pending requests and writes that need review. Reconnection sends saved req
 after the original account is authenticated. A saved write counts as posted after server
 confirmation. Count submission and operation finish remain online actions.
 
+## Windows installer (V44)
+
+Setup source bundles Java 21, PostgreSQL 17 and the executable JAR, which serves the web
+app on the API's origin. The wizard sets up a single-PC server. The elevated CLI supports
+HTTPS on one LAN address with an explicit client subnet. The upgrade workflow keeps an
+encrypted backup and a database rollback copy together with the previous application JAR.
+See the [build and deployment runbook](deployment/OPERATIONS.md#windows-packaging-and-installation-v44).
+
 ## Role access matrix (V16; V24 adds FINANCE and Accounting; V26 adds Receivables, V27 Payables)
 
 Company-wide navigation per role (✓ = the page is in the role's navigation and every read it makes on load answers for that role;

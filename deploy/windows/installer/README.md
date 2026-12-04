@@ -1,0 +1,35 @@
+# Windows release builder
+
+Build the web assets and the executable API JAR from the repository root.
+
+```powershell
+npm run build
+node scripts/maven.mjs -f services/erp-api/pom.xml -Pwindows-package clean package
+```
+
+Use Python 3.10 or later and local copies of an approved redistributable Java 21 Windows x64 ZIP, PostgreSQL 17 Windows x64 binaries ZIP, and standalone WinSW Windows x64 executable. Supply a previously verified SHA-256 for each vendor artifact. Keep the release inputs and output parent on trusted local paths without symbolic links or junctions. The output directory must be new.
+
+The ZIPs may contain a top-level distribution folder or start at the distribution root. The Java ZIP must include `release`, `bin/java.exe`, `bin/server/jvm.dll`, and `lib/modules`. Use the full PostgreSQL binaries ZIP with `include/pg_config.h`, the `bin` programs and dependent DLLs, and the `lib` and `share` runtime data. Use the prebuilt standalone WinSW executable for the deployment so this build does not require a separate WinSW runtime installation.
+
+```powershell
+py -3 deploy/windows/installer/build-release.py `
+  --app-jar services/erp-api/target/erp-api-0.1.0.jar `
+  --java-zip C:\ReleaseInputs\java21-x64.zip --java-sha256 $JavaSha256 `
+  --postgres-zip C:\ReleaseInputs\postgresql17-x64.zip --postgres-sha256 $PostgresSha256 `
+  --winsw-exe C:\ReleaseInputs\WinSW-x64.exe --winsw-sha256 $WinSwSha256 `
+  --version 0.1.0 --output-dir C:\Releases\DexLanka-ERP-0.1.0
+```
+
+The example uses the current Maven JAR version. Set `$JavaSha256`, `$PostgresSha256`, and `$WinSwSha256` to the approved 64-character hexadecimal checksums first. Staging also works with `python3` on macOS and Linux. The builder checks the JAR for the embedded web shell and hashed JavaScript entry, checks the vendor binaries' architecture, and preserves the two ZIP distributions' files under `payload/runtime` and `payload/pgsql`. It copies the JAR to `payload/app/erp-api.jar`, WinSW to `payload/service/dexlanka-api.exe`, and the allowlisted deployment scripts to `payload/scripts`. `payload/bundle-manifest.json` records the version and the size and SHA-256 of each payload file. The builder only reads local inputs and emits artifacts under the chosen release directory.
+
+## Build the installer executable
+
+Run the same command on Windows with `--iscc 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'` to also produce `DexLanka-ERP-0.1.0-x64.exe`. Use the approved Inno Setup 6.x compiler, version 6.3 or later, with its companion files. The default development installer is unsigned. To use an approved Authenticode signing tool, append `--sign-command '<configured signing command> $f'`. The single quotes preserve the Inno `$f` placeholder in PowerShell. Provision signing credentials through your existing signer configuration. [Inno Setup SignTool documentation](https://jrsoftware.org/inno-setup/documentation/topic_setup_signtool.htm)
+
+## Run guided setup
+
+Launch the installer on a native x64 Windows host. It requests administrator elevation and stages the bundle in its temporary directory. A fresh installation asks for the first administrator's email, the API and PostgreSQL ports, and an optional owner public backup key. The defaults are port 8080 for the local API and 5432 for local PostgreSQL. On success, the wizard shows the sign-in URL and the location of the administrator-protected one-time password file under `%ProgramData%\DexLankaERP\keys\api`. Backup configuration can be completed after setup when the owner supplies the public key.
+
+For an existing installation, the wizard reuses the configuration and calls the staged server installer. The PowerShell installer owns the upgrade and rollback flow. When retrying an interrupted fresh setup with the same release, enter the original email and ports. The wizard reports preparation or service failures and identifies the Setup log. It supplies no automatic uninstaller.
+
+Use the staged `payload\scripts\Install-ErpServer.ps1` for administrator-managed setup, including explicitly configured LAN/TLS. See the [Windows operations runbook](../../../docs/deployment/OPERATIONS.md).

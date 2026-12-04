@@ -86,8 +86,7 @@ function Get-ErpPath {
 
 function Get-ErpPgProgram {
     param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][string]$Name)
-    # TODO(V44): the installer bundles PostgreSQL 17 under "%ProgramFiles%\DexLanka ERP\pgsql"; until then point
-    # dexlanka.postgres.bin at an existing PostgreSQL 17 "bin" folder.
+    # V44 installs PostgreSQL 17 under "%ProgramFiles%\DexLanka ERP\pgsql".
     $path = Join-Path (Get-ErpPath $Config 'postgres.bin') ($Name + '.exe')
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "$Name.exe not found in dexlanka.postgres.bin ($path)" }
     return $path
@@ -95,7 +94,7 @@ function Get-ErpPgProgram {
 
 function Get-ErpJava {
     param([Parameter(Mandatory)]$Config)
-    # TODO(V44): the installer bundles a Java 21 runtime under "%ProgramFiles%\DexLanka ERP\runtime".
+    # V44 installs Java 21 under "%ProgramFiles%\DexLanka ERP\runtime".
     $java = Get-ErpValue $Config 'javaExe'
     if (-not $java -and $env:JAVA_HOME) { $java = Join-Path $env:JAVA_HOME 'bin\java.exe' }
     if (-not $java) { throw 'Set dexlanka.javaExe (a Java 21 java.exe)' }
@@ -556,6 +555,16 @@ function Wait-ErpHealth {
         Start-Sleep -Milliseconds 1000
     }
     throw "The API did not report healthy at $Url within $TimeoutSeconds seconds"
+}
+
+function Assert-ErpPackagedWeb {
+    param([Parameter(Mandatory)][string]$HealthUrl)
+    $origin = ([Uri]$HealthUrl).GetLeftPart([UriPartial]::Authority)
+    $page = Invoke-WebRequest -Uri "$origin/" -UseBasicParsing -TimeoutSec 15 -MaximumRedirection 0
+    if ($page.StatusCode -ne 200 -or $page.Headers['Content-Type'] -notlike 'text/html*' -or
+        $page.Content -notmatch 'id="root"') {
+        throw "The packaged web app did not return its application page at $origin/."
+    }
 }
 
 Export-ModuleMember -Function *-Erp*

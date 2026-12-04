@@ -112,13 +112,13 @@ npm run licence:dev -- inspect dev-licensing/DEV-….licence.json
 
 ## Windows server (V35): layout, PostgreSQL, backups, restore, upgrade
 
-The scripts in `deploy/windows` (Windows PowerShell 5.1) prepare and operate a single-PC or LAN server. They are what the Windows installer (V44) will call; every parameter below is stable. They never download anything and never touch another PostgreSQL installation or service: they use only the folders, port and service names in the configuration file. Run them in an **elevated** PowerShell (drills and development can run unelevated against folders the user owns). Each script documents itself: `Get-Help .\Restore-ErpDatabase.ps1 -Full`.
+The scripts in `deploy/windows` (Windows PowerShell 5.1) prepare and operate the installed server. They use the installation's configured directories, ports and service names. Run them in an **elevated** PowerShell. Drills and development can run unelevated against folders the user owns. Use `Get-Help .\Restore-ErpDatabase.ps1 -Full` for parameters and examples.
 
 ### Layout
 
 | Location | Contents | Access (inheritance from the parent removed) |
 |---|---|---|
-| `%ProgramFiles%\DexLanka ERP\` | `app\erp-api.jar`, `pgsql\bin` (PostgreSQL 17, TODO V44), `runtime\bin\java.exe` (Java 21, TODO V44), `scripts\` (this folder) | Windows default for Program Files: read-only for users |
+| `%ProgramFiles%\DexLanka ERP\` | `app\erp-api.jar`, `pgsql\bin` (PostgreSQL 17), `runtime\bin\java.exe` (Java 21), `service\dexlanka-api.exe` (WinSW), `scripts\` | SYSTEM and Administrators write. ERP services read and execute. |
 | `%ProgramData%\DexLankaERP\config\` | `dexlanka.json` (API and scripts) | SYSTEM, Administrators: full; API account: read |
 | `…\data\pg17\` | the PostgreSQL cluster | + PostgreSQL service account: full |
 | `…\logs\` | `api\` (API: modify), `postgresql\` (PostgreSQL: modify), `backup.log`, `install.log`, `postgres-setup.log` | SYSTEM, Administrators |
@@ -220,9 +220,56 @@ Not executed here (no elevation, and no service may be created on this PC): `pg_
 
 `Undo-ErpServerUpdate.ps1 -UpgradeId <id> [-PrivateKeyFile …]`: stop the API → put the previous jar back → rename the upgraded database to `dexlanka_failed_<id>` and the rollback copy to `dexlanka` (without the copy: restore the pre-upgrade backup with `-PrivateKeyFile`, through `Restore-ErpDatabase.ps1 -ReplaceLive`) → grants → start → health; logged in `rollback.json`, resumable. After an upgrade is accepted, drop the rollback copy (`DROP DATABASE "dexlanka_pre_<id>";`) and, later, the failed one.
 
-### What the installer (V44) adds
+### Windows packaging and installation (V44)
 
-Bundling PostgreSQL 17 (`pgsql\bin`) and a Java 21 runtime (`runtime\`) — the two TODO hooks in `DexLankaErp.psm1` (`Get-ErpPgProgram`, `Get-ErpJava`) and `Install-ErpLayout.ps1`; registering the **API service** (for example WinSW) as `NT SERVICE\dexlanka-api` with `DEXLANKA_CONFIG` set, restart on failure, after `dexlanka-postgresql`; the setup wizard (bootstrap email and password file, ports, LAN option and its firewall rule); the call order `Install-ErpLayout.ps1` → `Initialize-ErpPostgres.ps1 -Migrate` → API service → `New-ErpBackupKey.ps1` on the owner's drive (`-InstallPublicKey`) → `Register-ErpBackupTask.ps1` → a first `Restore-ErpDatabase.ps1 -Drill`; upgrades through `Update-ErpServer.ps1` (plus the web assets, which V44 decides how to serve); signing (pluggable) and an end-to-end run on a clean, elevated Windows server.
+Build the local web assets and package them into the server JAR on a development host.
+
+```sh
+npm run build
+node scripts/maven.mjs -f services/erp-api/pom.xml -Pwindows-package clean package
+python3 deploy/windows/installer/build-release.py \
+  --app-jar services/erp-api/target/erp-api-0.1.0.jar \
+  --java-zip path/to/java21-x64.zip --java-sha256 JAVA_SHA256 \
+  --postgres-zip path/to/postgres17-x64.zip --postgres-sha256 POSTGRES_SHA256 \
+  --winsw-exe path/to/winsw-x64.exe --winsw-sha256 WINSW_SHA256 \
+  --version 0.1.0 --output-dir windows-release
+```
+
+Supply approved Windows x64 redistributables and their independently obtained SHA-256
+digests. The builder stages a new `payload` directory and records the shipped files and
+digests in `bundle-manifest.json`. On Windows, add `--iscc <path to ISCC.exe>` with
+Inno Setup 6.3 or newer to also build the setup executable. Pass `--sign-command` with an
+approved signing command containing the Inno Setup `$f` placeholder for a signed release.
+Distribute binaries after the [clean Windows checks](../workflows/ACCEPTANCE.md#windows-installation-acceptance-v44).
+
+- **Single PC.** Run the executable with administrator approval and supply the initial
+  administrator's email. The browser opens the local API at `http://127.0.0.1:8080` by
+  default. Read the generated initial password from
+  `%ProgramData%\DexLankaERP\keys\api\app.bootstrap-password` while elevated. Complete password
+  change and two-step setup if prompted, then remove the initial password file after a
+  successful sign-in. The login and other pages are served by the API JAR.
+- **LAN.** In an elevated Windows PowerShell on a clean host, start from a trusted,
+  administrator-controlled staged payload. Use the host's LAN IPv4 address, a client
+  subnet and a PKCS#12 certificate trusted by the host and clients.
+
+```powershell
+.\payload\scripts\Install-ErpServer.ps1 -BundleRoot .\payload -BootstrapEmail owner@example.lk -LanAddress 192.168.10.20 -LanSubnet 192.168.10.0/24 -LanHost erp.example.lk -TlsKeyStoreFile C:\Setup\erp.p12
+```
+
+  The script prompts for the certificate password. Connect on the browser using the
+  certificate name, for example `https://erp.example.lk:8080`. The managed firewall rule
+  permits the API's HTTPS port on Domain and Private profiles for the supplied subnet.
+  PostgreSQL uses loopback for both installation modes.
+- **Backup and recovery.** Supply the owner's PEM public key during setup or follow
+  the key-custody steps above. With a supplied key, setup takes a first encrypted backup
+  and registers the daily task. If you add a key later, run the installed
+  `Backup-ErpDatabase.ps1` and `Register-ErpBackupTask.ps1`. Use the recovery key with
+  `Restore-ErpDatabase.ps1 -Drill` to prove a restore into a separate database.
+- **Upgrade.** Use the next setup package against the managed installation. Configure
+  the public backup key first. Setup backs up the database and updates the API and web app
+  together through `Update-ErpServer.ps1 -RollbackOnFailure -VerifyWeb`. A failed health
+  check triggers rollback. Retry an interrupted install with the same release and
+  settings. The application upgrade retains the installed Java and PostgreSQL distributions.
 
 ## Backups (Docker/Linux candidate)
 
@@ -251,10 +298,6 @@ This Docker path has not been drilled (Docker is unavailable in the authoring en
 On Windows use `Update-ErpServer.ps1` and `Undo-ErpServerUpdate.ps1` (*Upgrade and rollback* above). Back up before deploying. Test each new Flyway migration against a recovery clone (a restore drill of last night's backup is exactly that); the previous checksum is immutable. PostgreSQL runs supported migrations transactionally; a migration error stops startup and rolls back the failing migration's DDL. Never repair a failed production migration by editing posted operational data. Restore/roll forward through a reviewed change and verify schema version before future synchronization.
 
 A persistent local server can keep accepting supported operations without public internet, provided LAN, power, browser assets, local authentication and database remain available. Browser-only disconnection from that local server is **not supported for writes**. Cloud synchronization, version negotiation, partition ownership/transfer and reconciliation are later milestones. Never mark local outbox rows acknowledged unless a future real recipient commits them.
-
-## Installation milestone
-
-The commercial Windows single-PC/LAN installer (V44) must check compatibility, request OS permissions at action time, securely provision PostgreSQL/services/firewall, configure the organization, provision encrypted backups, run health checks, sign packages and support controlled upgrade/rollback. V35 provides the scripts it calls with stable parameters (*What the installer (V44) adds* above); the current Docker/local setup is not that installer.
 
 ## Platform operator bootstrap (V42)
 

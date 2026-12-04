@@ -17,7 +17,7 @@ Status language: **verified** means executed evidence exists; **implemented** me
 V37 keeps one operational site per installation and reuses the company and site identities
 already used by local licensing. Administrators manage scope by site or warehouse. Scoped
 warehouse users can browse assigned stock and submit cycle counts for company-wide review.
-The Windows installer and Phase 3 integration remain the V44–V45 milestones.
+V37 is integrated on `main` with V41–V43.
 
 ### Statutory tax (V41)
 
@@ -31,9 +31,22 @@ packages remain planned. V41–V42 reached `main` before the remaining Phase 3 s
 
 ### LAN write queue (V43)
 
-The development branch adds durable, ordered replay from the open browser workspace for
+V43 on `main` adds durable, ordered replay from the open browser workspace for
 shop-floor quantity reports and cycle-count entries. Pending writes use the original account
-and idempotency key. Windows packaging and site-to-site synchronization are separate roadmap work.
+and idempotency key.
+
+### Windows installer (V44)
+
+Installer source stages an x64 Java 21 runtime, PostgreSQL 17 and WinSW using verified input
+checksums. The application JAR serves the web app and the API on one origin. Setup installs the
+services, configures encrypted backups when a public key is supplied and upgrades through V35's
+backup and rollback flow. Clean Windows acceptance and a signed release remain open.
+
+### Phase 3 integration (V45)
+
+After the Windows acceptance pass, exercise V43 queue recovery on the installed product,
+reboot and restore drills, and the release gates for the installed upgrade path. Site-to-site
+partition ownership and cloud reconciliation also remain open.
 
 ## Production release blockers
 
@@ -48,7 +61,7 @@ and idempotency key. Windows packaging and site-to-site synchronization are sepa
 - [ ] Configurable taxes, invoicing/financial controls and localization reviewed with qualified accounting/privacy professionals; no certification claimed.
 - [ ] Encrypted backup/restore drill with agreed RPO/RTO, recovery runbook, retention/key custody and offsite copies. (V35 delivered for Windows: encrypted, verified daily backups with retention, key custody and restore/upgrade/rollback runbooks in `docs/deployment/OPERATIONS.md`, a timed drill script and one recorded drill on demo data — RPO 28 s, RTO 15.2 s — with the backup status and attention items in Administration → Backups. Still open: an RPO/RTO agreed with the customer and proven by a drill on its own data and hardware, and offsite copy automation.)
 - [ ] Accessibility assessment including contrast, keyboard and screen readers; comprehensive automated browser regression suite. (Phase 2 adds SVG views with keyboard alternatives to assess: the schedule Gantt with its pin dialog, the genealogy graph with its indented tree, the OEE heatmap.)
-- [ ] Installer compatibility, signatures, permissions, firewall rules, encrypted storage and service update rollback validated. (V35 provides the scripts the installer calls — layout and ACLs, cluster, backup task, upgrade with a rollback copy and rollback, proven in the drill environment; the installer itself is V44.)
+- [ ] Validate installer compatibility, signatures, permissions, firewall rules, encrypted storage and service update rollback on clean Windows. See the [V44 acceptance checklist](workflows/ACCEPTANCE.md#windows-installation-acceptance-v44).
 - [ ] Security testing, operational monitoring, alerting and customer-authorized diagnostics.
 - [ ] Distributed/offline failure cases and inter-factory transfer custody proven before offline/cloud marketing claims.
 

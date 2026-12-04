@@ -60,7 +60,7 @@ class WarehouseAccessEnforcement implements HandlerInterceptor, WebMvcConfigurer
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(this).order(ORDER);
+        registry.addInterceptor(this).addPathPatterns("/api/**").order(ORDER);
     }
 
     @Override

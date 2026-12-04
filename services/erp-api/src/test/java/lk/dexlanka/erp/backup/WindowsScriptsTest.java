@@ -44,7 +44,11 @@ class WindowsScriptsTest {
                         "Register-ErpBackupTask.ps1",
                         "Restore-ErpDatabase.ps1",
                         "Update-ErpServer.ps1",
-                        "Undo-ErpServerUpdate.ps1");
+                        "Undo-ErpServerUpdate.ps1",
+                        "Install-ErpServer.ps1",
+                        "Register-ErpApiService.ps1",
+                        "Set-ErpLanFirewall.ps1",
+                        "ErpApiBinding.ps1");
         assertThat(scripts().resolve("sql/roles.sql")).exists();
         assertThat(scripts().resolve("sql/grants.sql")).exists();
         assertThat(scripts().resolve("templates/dexlanka.json")).exists();

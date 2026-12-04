@@ -198,7 +198,7 @@ try {
             try { $probe.Start() } catch { throw "Port $ApiPort is in use; choose another -ApiPort" } finally { try { $probe.Stop() } catch { } }
             $url = 'jdbc:postgresql://{0}:{1}/{2}' -f (Get-ErpValue $config 'postgres.host' '127.0.0.1'), (Get-ErpValue $config 'postgres.port' 5432), $TargetDatabase
             $script:api = Start-ErpApi -Config $config -ProcessMode -LogFile (Join-Path $reportDir 'api.log') -SpringArguments @(
-                "--server.port=$ApiPort", '--server.address=127.0.0.1', "--spring.datasource.url=$url")
+                "--server.port=$ApiPort", '--server.address=127.0.0.1', '--server.ssl.enabled=false', "--spring.datasource.url=$url")
             $seconds = Wait-ErpHealth -Url "http://127.0.0.1:$ApiPort/api/health" -TimeoutSeconds $HealthTimeoutSeconds -Process $script:api
             $report.apiHealthSeconds = $seconds
             $anonymous = $null

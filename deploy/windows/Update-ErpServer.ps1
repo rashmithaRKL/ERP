@@ -18,7 +18,7 @@
       8. start-api   start the API service
       9. health      wait for GET /api/health = UP
     If a step fails the upgrade stops and prints the rollback command (Undo-ErpServerUpdate.ps1), or runs it with
-    -RollbackOnFailure. The installer (V44) calls this script with -NewAppJar and, later, its web assets.
+    -RollbackOnFailure. The installer passes a JAR containing both the API and web app and sets -VerifyWeb.
 
 .EXAMPLE
     .\Update-ErpServer.ps1 -NewAppJar D:\DexLankaERP-0.2.0\app\erp-api.jar
@@ -29,7 +29,8 @@ param(
     [string]$NewAppJar = $null,
     [ValidatePattern('^\d{8}_\d{6}$')][string]$UpgradeId = $null,
     [int]$HealthTimeoutSeconds = 300,
-    [switch]$RollbackOnFailure
+    [switch]$RollbackOnFailure,
+    [switch]$VerifyWeb
 )
 Set-StrictMode -Version 3.0
 $ErrorActionPreference = 'Stop'
@@ -111,7 +112,9 @@ try {
     Invoke-UpgradeStep 'start-api' { $script:api = Start-ErpApi -Config $config; 'API started' }
     Invoke-UpgradeStep 'health' {
         $p = Get-Variable -Name api -Scope Script -ValueOnly -ErrorAction SilentlyContinue
-        $s = Wait-ErpHealth -Url ([string](Get-ErpValue $config 'api.healthUrl' 'http://127.0.0.1:8080/api/health')) -TimeoutSeconds $HealthTimeoutSeconds -Process $p
+        $url = [string](Get-ErpValue $config 'api.healthUrl' 'http://127.0.0.1:8080/api/health')
+        $s = Wait-ErpHealth -Url $url -TimeoutSeconds $HealthTimeoutSeconds -Process $p
+        if ($VerifyWeb) { Assert-ErpPackagedWeb -HealthUrl $url }
         "healthy after $s s"
     }
     $state.result = 'SUCCEEDED'

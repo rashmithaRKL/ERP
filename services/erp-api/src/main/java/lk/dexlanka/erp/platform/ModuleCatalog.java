@@ -44,6 +44,7 @@ public class ModuleCatalog {
 
     private final List<Compiled> gated;
     private final Map<String, String> stateModules;
+    private final List<String> pages;
 
     @Autowired
     ModuleCatalog(ObjectMapper json) {
@@ -73,6 +74,8 @@ public class ModuleCatalog {
         if (!codes.contains(CORE)) throw new IllegalStateException(RESOURCE + " must define the CORE module");
         this.gated = List.copyOf(compiled);
         this.stateModules = Map.copyOf(state);
+        this.pages =
+                modules.stream().flatMap(m -> m.pages().stream()).distinct().toList();
     }
 
     private static List<Module> load(ObjectMapper json) {
@@ -91,6 +94,11 @@ public class ModuleCatalog {
         return gated.stream()
                 .map(c -> c.module().code())
                 .collect(Collectors.toCollection(java.util.LinkedHashSet::new));
+    }
+
+    /** The tenant app's page routes across all modules, including the core. */
+    public List<String> pages() {
+        return pages;
     }
 
     /** The optional module a request path needs, or empty for a core path. */

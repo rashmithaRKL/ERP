@@ -4,7 +4,7 @@ A React/TypeScript application and Java 21 / Spring Boot modular monolith, backe
 
 ## Run locally
 
-Prerequisites: Node.js 22.12+ (Node 24 used for verification), npm, Java 21, and internet access for the first dependency download. macOS/Linux demo uses a checksum-verified Maven bootstrap and embedded **real PostgreSQL**, with data persisted under `.local/postgres`. Windows development requires Maven on PATH; the commercial Windows installer is not implemented.
+Prerequisites: Node.js 22.12+ (Node 24 used for verification), npm, Java 21, and internet access for the first dependency download. macOS/Linux demo uses a checksum-verified Maven bootstrap and embedded **real PostgreSQL**, with data persisted under `.local/postgres`. Windows development requires Maven on PATH. See [Windows packaging and installation](docs/deployment/OPERATIONS.md#windows-packaging-and-installation-v44) for the V44 installer source and release inputs.
 
 ```sh
 npm ci
