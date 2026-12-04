@@ -159,6 +159,9 @@ Each feature owns one Flyway version and one `/api/state` order range, so parall
 | `V43` | Phase 3 LAN resilience: IndexedDB queue for quantity reports and count entries, using existing idempotency (V43; no migration, state section or seed) | 3100–3199 |
 | `V44` | Phase 3 Windows installer: services, firewall, setup wizard, upgrade/rollback (unsigned; signing pluggable) (renumbered from V22, then V39) — **implemented** (no migration; clean Windows acceptance pending) | 3200–3299 |
 | `V45` | Phase 3 integration (renumbered from V23, then V40) | 3300–3399 |
+| `V46` | Phase 4 receivables settlement: customer refunds of credits and advances, invoice write-offs with approval (seed `ORDER + 460`) | 5600–5699 |
+| `V47` | Phase 4 dunning: reminder levels, dunning runs, letters and customer holds (seed `ORDER + 470`) | 5700–5799 |
+| `V48` | Phase 4 payables settlement: supplier refunds received, supplier balance write-offs with approval (seed `ORDER + 480`) | 5800–5899 |
 
 The unbuilt Phase 3 slots were renumbered from V18–V23 to V35–V40 on 2 December 2026, after Phase 4 (V24–V29) and Phase 5 (V30–V34) reached `main`: Flyway runs with `outOfOrder=false`, so a database that has already applied V24+ would refuse a lower version. Their `/api/state` ranges (2800–3399) are unchanged; their demo seeds use `DemoSeed.ORDER + 350` to `+ 400`. On 3 December 2026 the three still-unbuilt slots moved again, from V38–V40 to V43–V45, because the wider Phase 4 V41–V42 reached `main` first; their `/api/state` ranges (3100–3399) are unchanged and their demo seeds use `+ 430` to `+ 450`.
 
