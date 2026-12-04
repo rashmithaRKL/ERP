@@ -166,7 +166,9 @@ public class CountService {
                         JOIN lots l ON l.tenant_id=cl.tenant_id AND l.id=cl.lot_id
                         WHERE cl.tenant_id=? AND cl.count_id=? AND cl.id=? AND (NOT ? OR l.warehouse_id=?)
                         """, a.tenant(), id, entry.lineId(), restricted, count.get("warehouse_id"));
-                require(entry.expectedVersion() == null || entry.expectedVersion().equals(line.get("entry_version")),
+                require(
+                        entry.expectedVersion() == null
+                                || entry.expectedVersion().equals(line.get("entry_version")),
                         "A quantity changed after this count was opened. Review the latest count before saving.");
                 s.quantity(str(line, "uom"), entry.countedQty());
                 s.db().update(

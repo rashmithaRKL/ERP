@@ -15,6 +15,7 @@ import { LicenceBanner } from '../features/licensing/LicenceBanner';
 import { TrialBanner } from '../features/subscription/SubscriptionNotices';
 import { writeBlock } from '../features/subscription/subscription';
 import { LICENCE_CHANGED } from '../lib/api';
+import { OfflineOutbox } from '../features/offline/OfflineOutbox';
 import type { Row, User } from '../lib/api';
 import { fmt, labelState, text } from '../lib/format';
 import { Tabs } from '../motion/motion';
@@ -76,6 +77,7 @@ export default function ScopedWorkspace({
           </div>
         </div>
         <div className="topbar-right">
+          <OfflineOutbox />
           <button
             className="icon-button"
             aria-label={t(dark ? 'shell.useLightTheme' : 'shell.useDarkTheme')}

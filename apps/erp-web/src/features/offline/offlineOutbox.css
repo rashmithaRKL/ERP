@@ -1,0 +1,122 @@
+.offline-outbox-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--secondary);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.offline-outbox-trigger:hover {
+  background: var(--soft);
+}
+
+.offline-outbox-trigger-attention,
+.offline-outbox-reason {
+  color: var(--tone-amber);
+}
+
+.offline-outbox-count {
+  min-width: 17px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--soft);
+  font-size: 11px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.offline-outbox-body {
+  display: grid;
+  gap: 16px;
+  padding: 18px 22px 22px;
+  font-size: 13px;
+}
+
+.offline-outbox-summary {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--soft);
+  color: var(--text);
+}
+
+.offline-outbox-feedback {
+  color: var(--secondary);
+}
+
+.offline-outbox-feedback.failed {
+  color: var(--tone-red);
+}
+
+.offline-outbox-list {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  margin: 8px 0 0;
+  list-style: none;
+}
+
+.offline-outbox-entry {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+.offline-outbox-entry-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.offline-outbox-detail {
+  color: var(--secondary);
+  font-size: 12px;
+}
+
+.offline-outbox-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.offline-outbox-confirm {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--soft);
+}
+
+@media (max-width: 650px) {
+  .offline-outbox-trigger {
+    min-height: 36px;
+    padding-inline: 5px;
+    gap: 3px;
+  }
+
+  .offline-outbox-trigger-label {
+    display: none;
+  }
+
+  .offline-outbox-body {
+    padding: 16px 18px 20px;
+  }
+
+  .offline-outbox-actions > .button.small {
+    min-height: 36px;
+  }
+}

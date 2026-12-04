@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ArrowRight, Check, EyeOff, LoaderCircle, RotateCcw, Save, TriangleAlert } from 'lucide-react';
 import { Overlay, Table } from '../../components';
 import type { Row } from '../../lib/api';
 import { fmt, money, num, text } from '../../lib/format';
+import { newRequestKey } from '../../lib/idempotency';
+import { useOfflineQueue } from '../offline/OfflineQueueProvider';
 import { useDetail, useSettings } from './api';
 import type { CountDetail, useInventoryMutation } from './api';
 import {
@@ -45,6 +47,12 @@ export function CountSheet({
   const detail = useDetail<CountDetail>(scoped ? 'scoped-count' : 'count', path);
   const settings = useSettings(!scoped);
   const { run, busy } = actions;
+  const queue = useOfflineQueue();
+  const entriesPath = `${path}/entries`;
+  const queuedEntries = queue.entries.some((entry) => entry.path === entriesPath);
+  const saving = useRef(false);
+  const commandKey = useRef<{ payload: string; key: string } | null>(null);
+  const [queueing, setQueueing] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
   const [filter, setFilter] = useState('');
   const [error, setError] = useState('');
@@ -79,14 +87,36 @@ export function CountSheet({
     }
   }
   async function saveEntries(success?: string) {
-    if (!changed.length) return;
-    await run(
-      `${path}/entries`,
-      { entries: changed.map((l) => ({ lineId: l.id, countedQty: values[l.id] })) },
-      undefined,
-      success,
-    );
-    setValues({});
+    if (saving.current || queuedEntries) return false;
+    if (!changed.length) return true;
+    saving.current = true;
+    setQueueing(true);
+    try {
+      const entries = changed.map((line) => {
+        if (typeof line.entry_version !== 'string')
+          throw new Error('Refresh this count before saving quantities.');
+        return { lineId: line.id, countedQty: values[line.id], expectedVersion: line.entry_version };
+      });
+      const payload = JSON.stringify(entries);
+      if (commandKey.current?.payload !== payload) commandKey.current = { payload, key: newRequestKey() };
+      const result = await queue.submit({
+        path: entriesPath,
+        body: { entries },
+        label: `Count quantities · ${text(c?.number)}`,
+        key: commandKey.current.key,
+      });
+      commandKey.current = null;
+      setValues({});
+      if (result.kind === 'queued') {
+        notify('Count quantities saved in the write queue.');
+        return false;
+      }
+      if (success) notify(success);
+      return true;
+    } finally {
+      saving.current = false;
+      setQueueing(false);
+    }
   }
 
   return (
@@ -286,9 +316,14 @@ export function CountSheet({
             </div>
             {['COUNTING', 'REVIEW'].includes(status) && canCount && (
               <div className="dialog-footer detail-footer">
+                {queuedEntries && (
+                  <span className="muted" role="status">
+                    Quantities are waiting in the write queue.
+                  </span>
+                )}
                 <button
                   className="button danger-ghost"
-                  disabled={busy || readOnly}
+                  disabled={busy || readOnly || queueing || queuedEntries}
                   onClick={() =>
                     attempt(() =>
                       run(`${path}/cancel`, {}, undefined, `${text(c.number)} cancelled successfully.`),
@@ -302,7 +337,7 @@ export function CountSheet({
                   <>
                     <button
                       className="button secondary"
-                      disabled={busy || readOnly || !changed.length}
+                      disabled={busy || readOnly || queueing || queuedEntries || !changed.length}
                       onClick={() => attempt(() => saveEntries('Counts saved successfully.'))}
                     >
                       <Save size={15} />
@@ -310,10 +345,10 @@ export function CountSheet({
                     </button>
                     <button
                       className="button primary"
-                      disabled={busy || readOnly}
+                      disabled={busy || readOnly || queueing || queuedEntries}
                       onClick={() =>
                         attempt(async () => {
-                          await saveEntries();
+                          if (!(await saveEntries())) return;
                           await run(
                             `${path}/submit`,
                             {},

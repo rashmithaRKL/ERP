@@ -1,3 +1,5 @@
+import { newRequestKey } from './idempotency';
+
 export type Value = string | number | boolean | null;
 export type Row = { id: string; [key: string]: Value };
 export type State = {
@@ -253,42 +255,63 @@ export type RequestError = Error & { code?: string; status?: number };
 /** Window event fired by `request` when the server signed this session out or requires a password change. */
 export const SESSION_CHANGED = 'dex:session-changed';
 let csrf: { token: string; headerName: string } | undefined;
-export async function token() {
-  const res = await fetch('/api/auth/csrf', { credentials: 'same-origin' });
-  if (!res.ok) throw new Error('The server is unavailable. Start the API and try again.');
-  csrf = await res.json();
+export async function token(signal?: AbortSignal) {
+  const res = await fetch('/api/auth/csrf', { credentials: 'same-origin', signal });
+  if (!res.ok)
+    throw Object.assign(new Error('The server is unavailable. Start the API and try again.'), {
+      status: res.status,
+    });
+  const fresh = await res.json();
+  if (typeof fresh?.headerName !== 'string' || typeof fresh?.token !== 'string') {
+    throw Object.assign(new Error('The server did not return a session token.'), { status: 502 });
+  }
+  csrf = fresh;
 }
-export async function request<T>(url: string, body?: unknown, key?: string): Promise<T> {
-  if (body !== undefined && !csrf) await token();
+type RequestOptions = {
+  signal?: AbortSignal;
+  headers?: Record<string, string>;
+  serializedBody?: string;
+  refreshSessionOnError?: boolean;
+};
+export async function request<T>(
+  url: string,
+  body?: unknown,
+  key?: string,
+  options: RequestOptions = {},
+): Promise<T> {
+  const write = body !== undefined || options.serializedBody !== undefined;
+  if (write && !csrf) await token(options.signal);
   const res = await fetch(`/api${url}`, {
-    method: body === undefined ? 'GET' : 'POST',
+    method: write ? 'POST' : 'GET',
     credentials: 'same-origin',
-    headers:
-      body === undefined
-        ? {}
-        : {
-            'Content-Type': 'application/json',
-            [csrf!.headerName]: csrf!.token,
-            'Idempotency-Key': key || crypto.randomUUID(),
-          },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: options.signal,
+    headers: !write
+      ? options.headers
+      : {
+          ...options.headers,
+          'Content-Type': 'application/json',
+          [csrf!.headerName]: csrf!.token,
+          'Idempotency-Key': key || newRequestKey(),
+        },
+    body: write ? (options.serializedBody ?? JSON.stringify(body)) : undefined,
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     // The server ended this session (deactivated account, password changed or reset elsewhere) or wants a new
     // password or the two-step sign-in code first: let the app shell re-check the session instead of showing errors on every request.
     if (
-      (res.status === 401 && !url.startsWith('/auth/')) ||
-      [
-        'PASSWORD_CHANGE_REQUIRED',
-        'MFA_REQUIRED',
-        'MFA_SETUP_REQUIRED',
-        'WAREHOUSE_SCOPE_REQUIRED',
-        'OPERATOR_FORBIDDEN',
-        'OPERATOR_ONLY',
-        'SUBSCRIPTION_EXPIRED',
-        'MODULE_NOT_ENTITLED',
-      ].includes(err.code)
+      options.refreshSessionOnError !== false &&
+      ((res.status === 401 && !url.startsWith('/auth/')) ||
+        [
+          'PASSWORD_CHANGE_REQUIRED',
+          'MFA_REQUIRED',
+          'MFA_SETUP_REQUIRED',
+          'WAREHOUSE_SCOPE_REQUIRED',
+          'OPERATOR_FORBIDDEN',
+          'OPERATOR_ONLY',
+          'SUBSCRIPTION_EXPIRED',
+          'MODULE_NOT_ENTITLED',
+        ].includes(err.code))
     )
       window.dispatchEvent(new Event(SESSION_CHANGED));
     // V36: a read-only refusal means the licence state changed since /api/state was loaded: refresh the banner.

@@ -237,3 +237,11 @@ Administrators manage site metadata in **Administration → Site access** and us
 **Administration → Users**. A warehouse-scoped account loads the assigned inventory workspace
 and its own inventory requests. The same password-change and two-step sign-in gates apply
 before either workspace loads.
+
+## LAN write queue (V43)
+
+An open tenant workspace keeps eligible saved writes on the same browser using IndexedDB.
+Use **Write queue** to see pending or rejected entries. The API keeps authoritative state and
+confirms a replay under the account that saved it. Reloading while the server is reachable
+restores that account's queue. The scoped inventory workspace supports count entries in the
+same queue.

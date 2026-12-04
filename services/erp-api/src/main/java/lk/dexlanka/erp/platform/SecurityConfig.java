@@ -155,8 +155,9 @@ class SecurityConfig {
                             res.setStatus(403);
                             res.setContentType("application/json");
                             if (err instanceof CsrfException && QueuedWriteOwner.isQueued(req)) {
-                                res.getWriter().write("{\"message\":\"Refresh your session to send queued writes\",\"code\":\""
-                                        + QueuedWriteOwner.SESSION_REQUIRED + "\"}");
+                                res.getWriter()
+                                        .write("{\"message\":\"Refresh your session to send queued writes\",\"code\":\""
+                                                + QueuedWriteOwner.SESSION_REQUIRED + "\"}");
                                 return;
                             }
                             res.getWriter()

@@ -18,7 +18,7 @@ A screen alone does not satisfy a business workflow. Each supported command has 
 | CAPA (V12) | CAPA from NCRs or standalone → root cause (6M + five whys) → corrective/preventive actions with owners and due dates → start → all actions done → verification by someone other than the owner → closed (or reopened when not effective) | Notifications for overdue actions are attention counts only |
 | Genealogy trace (V14) | Any lot, MO, GRN, PO, SO, delivery reference or supplier + receipt dates → backward to receipts/suppliers through every semi-finished level, transfers, rework and customer returns → forward to every order that consumed it, output lots, transfers, rework, deliveries per customer, returns, supplier returns, scrap, maintenance issues and adjustments, with quantity and date per link; depth 1–30, cycle-safe | Serial numbers and expiry/FEFO not modelled; at most 2,000 lots per direction |
 | Recall (V14) | Open from suspect lots or supplier receipts (scope forward or forward + siblings) → affected lots/shipments/customers computed → recalculate while open → contain: RECALL NCR per released lot in stock (V12 hold; already-held lots listed) → snapshot frozen → notify each customer (date, contact, notes) → CSV notification list → close when all notified and every held lot dispositioned, or override by a different quality user with a reason | No e-mail sending; lots that were already held at containment are not re-held when released later (flagged in the drawer) |
-| Local operations | Same local API/PostgreSQL transaction boundaries | Browser offline queue and cloud reconciliation not implemented or verified |
+| Local operations | Same local API/PostgreSQL transaction boundaries | V43 adds a workstation queue for eligible writes. Cloud reconciliation remains planned. |
 | Costing | Actual FIFO materials + entered labour/machine → WIP/finished/scrap → dispatch COGS | Manufacturing subledger; full finance and statutory statements later |
 | Multi-level BOM | Semi-finished BOM approved first → parent BOM approved (no cycle at any depth) → explosion/where-used/cost roll-up through all levels → copy approved revision to draft → edit → compare → approve | Alternative components, phantom BOMs, effectivity dates and engineering change orders later |
 | Parent/child production | Parent MO (draft/approved) → child MOs for semi-finished shortages (due lead time before the parent) → independent approval of each child → reserve/issue/start/output → final QC releases the SF lot into the raw store → parent's ordinary reservation consumes it | Children are not rescheduled or cancelled automatically when the parent changes; capacity is not checked |
@@ -462,6 +462,23 @@ The demo shows a clearly labelled sample status (nothing is backed up in the dem
    hidden and Traceability is not in the navigation. Restore the plan. Give the trial workspace a scoped user in
    **Administration → Users → Manage access**, end its trial, and confirm the scoped user sees the read-only banner and
    cannot start a count, while reads still work.
+
+## LAN write queue browser acceptance (V43)
+
+1. As Warehouse or the scoped warehouse persona, open a count sheet while connected. Disconnect
+   the browser, enter quantities and select **Save counts**. Open **Write queue** and confirm that
+   the entry is pending. Count submit waits for the saved quantities to be accepted.
+2. Reconnect under the same account. Confirm the entry is sent and the count reflects the saved
+   quantities. Repeat with a response deliberately dropped after the server accepts the request.
+   The second attempt uses the same key and the count is recorded once.
+3. Hold a saved write, reload while connected and confirm it survives in the same browser, then
+   switch to a different demo account and check its queue is separate.
+4. While one account holds a saved count entry, update that line from another session. Reconnect
+   the first account, confirm the old value does not overwrite the newer value and review the
+   conflict. Discard the old entry and reopen the count to enter any required correction.
+5. Repeat with **Shop floor → Report** on an active operation. Check the queue display at 390 px
+   and confirm that approved writes, password changes and operation finish still require the API.
+   Use fictional data for the entire walkthrough.
 
 ## Manual browser acceptance
 

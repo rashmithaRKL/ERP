@@ -5,6 +5,8 @@ import { LoaderCircle, TriangleAlert } from 'lucide-react';
 import { Empty } from '../components';
 import { ForcePasswordChange } from '../features/admin/ForcePasswordChange';
 import { MfaChallenge, MfaSetupRequired } from '../features/admin/TwoStep';
+import { OfflineQueueProvider } from '../features/offline/OfflineQueueProvider';
+import { invalidateRoutingData } from '../features/routings/api';
 import { request, session, SESSION_CHANGED, token } from '../lib/api';
 import type { Session } from '../lib/api';
 import { Login } from './Login';
@@ -37,6 +39,7 @@ export default function App() {
   const navigate = useNavigate();
   const [dark, setDark] = useState(() => localStorage.getItem('dex-theme') === 'dark');
   const [switching, setSwitching] = useState(false);
+  const [rechecking, setRechecking] = useState(false);
   const userQuery = useQuery({
     queryKey: ['user'],
     queryFn: async () => {
@@ -59,8 +62,14 @@ export default function App() {
   useEffect(() => {
     // A revoked session, an account requirement, a changed warehouse scope or subscription: re-read /auth/me.
     function refreshSession() {
-      void qc.invalidateQueries({ queryKey: ['user'] });
-      void qc.invalidateQueries({ queryKey: ['state'], refetchType: 'none' });
+      setRechecking(true);
+      void qc
+        .invalidateQueries({ queryKey: ['user'] }, { cancelRefetch: false, throwOnError: true })
+        .catch(() => qc.setQueryData(['user'], null))
+        .finally(() => {
+          void qc.invalidateQueries({ queryKey: ['state'], refetchType: 'none' });
+          setRechecking(false);
+        });
     }
     window.addEventListener(SESSION_CHANGED, refreshSession);
     return () => window.removeEventListener(SESSION_CHANGED, refreshSession);
@@ -81,8 +90,8 @@ export default function App() {
     }
   }
 
-  if (userQuery.isPending || switching) return <OpeningWorkspace />;
-  if (userQuery.isError)
+  if (userQuery.isPending || switching || rechecking) return <OpeningWorkspace />;
+  if (userQuery.isError && !user)
     return (
       <div className="boot">
         <TriangleAlert size={32} />
@@ -147,7 +156,19 @@ export default function App() {
         element={
           <PageErrorBoundary key={sessionScope(user)}>
             <Suspense fallback={<OpeningWorkspace />}>
-              <Shell user={user} dark={dark} onToggleTheme={toggleTheme} />
+              <OfflineQueueProvider
+                owner={{ tenantId: user.tenant.id, userId: user.id }}
+                onDelivered={async (job) => {
+                  await Promise.all([
+                    qc.invalidateQueries({ queryKey: ['state'] }),
+                    job.path.startsWith('/inventory/')
+                      ? qc.invalidateQueries({ queryKey: ['inventory'] })
+                      : invalidateRoutingData(qc),
+                  ]);
+                }}
+              >
+                <Shell user={user} dark={dark} onToggleTheme={toggleTheme} />
+              </OfflineQueueProvider>
             </Suspense>
           </PageErrorBoundary>
         }

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { LoaderCircle } from 'lucide-react';
+import { newRequestKey } from '../lib/idempotency';
 import { Overlay } from './Overlay';
 
 export type Field = {
@@ -21,6 +22,7 @@ export type FormSpec = {
   submit?: string;
   run: (values: Record<string, string>, key: string) => Promise<unknown>;
 };
+export const FORM_QUEUED = Symbol('form-queued');
 /**
  * Generic transaction form. `spec.run` receives the submitted values and a stable idempotency key
  * (one per dialog instance, so retries after an error reuse the same key).
@@ -39,15 +41,15 @@ export function FormDialog({
 }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const requestKey = useRef(crypto.randomUUID());
+  const requestKey = useRef(newRequestKey());
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const values = Object.fromEntries(new FormData(e.currentTarget).entries()) as Record<string, string>;
     setPending(true);
     setError('');
     try {
-      await spec.run(values, requestKey.current);
-      onSuccess();
+      const result = await spec.run(values, requestKey.current);
+      if (result !== FORM_QUEUED) onSuccess();
       onClose();
     } catch (err) {
       setError((err as Error).message);

@@ -3,6 +3,10 @@ import { useQuery } from '@tanstack/react-query';
 import { Check, KeyRound, LoaderCircle, LogOut, ShieldCheck, Users } from 'lucide-react';
 import { Badge, Overlay } from '../components';
 import '../features/admin/admin.css';
+import {
+  OFFLINE_QUEUE_SESSION_ENDING,
+  OFFLINE_QUEUE_SESSION_RESUMED,
+} from '../features/offline/OfflineQueueProvider';
 import { request } from '../lib/api';
 import type { User } from '../lib/api';
 import { OPERATOR_PATH } from './session';
@@ -42,11 +46,13 @@ export function ProfileDialog({
     if (pending) return;
     setPending(true);
     setError('');
+    window.dispatchEvent(new Event(OFFLINE_QUEUE_SESSION_ENDING));
     try {
       await request(role ? `/auth/demo?role=${encodeURIComponent(role)}` : '/auth/logout', {});
       // Bootstrap afresh after a persona change so queries from the previous account cannot be reused.
       window.location.replace(role ? personaHome(role) : window.location.href);
     } catch (e) {
+      window.dispatchEvent(new Event(OFFLINE_QUEUE_SESSION_RESUMED));
       setError((e as Error).message);
       setPending(false);
     }

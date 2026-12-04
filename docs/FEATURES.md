@@ -68,6 +68,14 @@ shows assigned warehouses, lots, stock movements and cycle counts. Warehouse use
 can count assigned stock and send the result for company-wide review. Existing company-wide users
 keep their role-based access.
 
+## LAN write queue (V43)
+
+Shop-floor quantity reports and cycle-count entries can be saved from an open workspace during
+a short outage. IndexedDB keeps the saved requests in that browser profile. **Write queue**
+shows pending requests and writes that need review. Reconnection sends saved requests in order
+after the original account is authenticated. A saved write counts as posted after server
+confirmation. Count submission and operation finish remain online actions.
+
 ## Role access matrix (V16; V24 adds FINANCE and Accounting; V26 adds Receivables, V27 Payables)
 
 Company-wide navigation per role (✓ = the page is in the role's navigation and every read it makes on load answers for that role;

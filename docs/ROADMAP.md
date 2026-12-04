@@ -17,7 +17,7 @@ Status language: **verified** means executed evidence exists; **implemented** me
 V37 keeps one operational site per installation and reuses the company and site identities
 already used by local licensing. Administrators manage scope by site or warehouse. Scoped
 warehouse users can browse assigned stock and submit cycle counts for company-wide review.
-The LAN write queue, Windows installer and Phase 3 integration are the V43–V45 milestones (renumbered from V38–V40 after V41–V42 landed).
+The Windows installer and Phase 3 integration remain the V44–V45 milestones.
 
 ### Statutory tax (V41)
 
@@ -28,6 +28,12 @@ V41 adds effective-dated Sri Lanka tax versions, supplier withholding and ledger
 V42 adds an isolated operator console, tenant provisioning, effective-dated
 plans, module and seat entitlements, and trial read-only access. Billing automation and industry
 packages remain planned. V41–V42 reached `main` before the remaining Phase 3 slots, which were therefore renumbered to V43–V45 (see the slot table in `services/erp-api/README.md`).
+
+### LAN write queue (V43)
+
+The development branch adds durable, ordered replay from the open browser workspace for
+shop-floor quantity reports and cycle-count entries. Pending writes use the original account
+and idempotency key. Windows packaging and site-to-site synchronization are separate roadmap work.
 
 ## Production release blockers
 

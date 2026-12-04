@@ -156,7 +156,7 @@ Each feature owns one Flyway version and one `/api/state` order range, so parall
 | `V37` | Phase 3 company/site groundwork and site/warehouse access (`V37__site_warehouse_access.sql`, `site_access`, demo seed `ORDER + 370`) | 3000–3099 |
 | `V41` | Wider Phase 4 statutory tax: versioned regimes, supplier withholding and review schedules | 5100–5199 |
 | `V42` | Wider Phase 4 workspace provisioning and subscription entitlements | 5200–5299 |
-| `V43` | Phase 3 LAN resilience: durable browser write queue for brief server/LAN outages, replay with idempotency keys (renumbered from V21, then V38) | 3100–3199 |
+| `V43` | Phase 3 LAN resilience: IndexedDB queue for quantity reports and count entries, using existing idempotency (V43; no migration, state section or seed) | 3100–3199 |
 | `V44` | Phase 3 Windows installer: services, firewall, setup wizard, upgrade/rollback (unsigned; signing pluggable) (renumbered from V22, then V39) | 3200–3299 |
 | `V45` | Phase 3 integration (renumbered from V23, then V40) | 3300–3399 |
 

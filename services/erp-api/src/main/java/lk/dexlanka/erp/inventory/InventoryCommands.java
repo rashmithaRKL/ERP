@@ -105,6 +105,7 @@ public final class InventoryCommands {
 
             @NotNull @DecimalMin("0") @Digits(integer = 12, fraction = 6)
             BigDecimal countedQty,
+
             @JsonInclude(JsonInclude.Include.NON_NULL) @Pattern(regexp = "new|-?[0-9]{1,20}")
             String expectedVersion) {
         public CountEntry(String lineId, BigDecimal countedQty) {

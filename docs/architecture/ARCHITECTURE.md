@@ -119,6 +119,18 @@ interceptor runs next, then the entitlement interceptor (principal boundary by c
 plan modules, an ended trial) and last the signed-licence read-only interceptor. Each refuses on its
 own, so a scoped user in a read-only workspace is still limited to assigned warehouses and cannot write.
 
+## ADR-012: Durable browser writes during brief LAN outages (V43)
+
+The local API remains the sole writer. The open browser workspace persists eligible commands
+before transmission and reuses the same body and idempotency key every time. IndexedDB grants
+one tab an expiring lease on the user's oldest entry. A lease expiry or a lost response can
+cause retransmission. The API's idempotency record prevents a second posting.
+
+Replay checks the active account and obtains CSRF protection before sending. The server verifies
+the expected owner on the same request as the write. Existing role, warehouse and licence
+controls still apply. A conflict stops later writes for that owner until review. Production
+state stays on the API. A fresh app load requires the local server and an authenticated account.
+
 ## Future integration contracts
 
 Adapters must own external transport and retries and call validated commands; they may never replace ledger quantities. Suitable boundaries include accounting export, barcode input, email delivery, approved business messaging and machine observations. No external vendor or government API is fabricated. No AI service receives customer data in this release.

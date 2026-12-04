@@ -22,7 +22,8 @@ public class QueuedWriteOwner implements HandlerInterceptor, WebMvcConfigurer {
     static final String TENANT = "X-Dex-Queue-Tenant";
     public static final String USER = "X-Dex-Queue-User";
     static final String SESSION_REQUIRED = "QUEUED_SESSION_REQUIRED";
-    private static final Set<String> COMMANDS = Set.of("/api/operations/{id}/report", "/api/inventory/counts/{id}/entries");
+    private static final Set<String> COMMANDS =
+            Set.of("/api/operations/{id}/report", "/api/inventory/counts/{id}/entries");
 
     private final ObjectMapper json;
 
@@ -32,7 +33,7 @@ public class QueuedWriteOwner implements HandlerInterceptor, WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(this).order(-2);
+        registry.addInterceptor(this).order(-3);
     }
 
     @Override
@@ -43,7 +44,8 @@ public class QueuedWriteOwner implements HandlerInterceptor, WebMvcConfigurer {
             return deny(res, 400, "QUEUED_WRITE_NOT_SUPPORTED", "This action cannot be sent from the write queue");
         }
         var authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication != null && authentication.getPrincipal() instanceof ErpUser user
+        if (authentication != null
+                && authentication.getPrincipal() instanceof ErpUser user
                 && equalHeader(user.actor().tenant(), req.getHeader(TENANT))
                 && equalHeader(user.actor().id(), req.getHeader(USER))) return true;
         return deny(res, 403, SESSION_REQUIRED, "Sign in with the account that saved this write");

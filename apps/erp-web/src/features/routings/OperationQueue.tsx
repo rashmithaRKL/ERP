@@ -16,10 +16,12 @@ import {
 import { useWorkspace } from '../../app/workspace';
 import type { Workspace } from '../../app/workspace';
 import { Badge, Empty, Panel, Progress } from '../../components';
+import { FORM_QUEUED } from '../../components/FormDialog';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
 import { date, fmt, num, text } from '../../lib/format';
 import { PageFooter, PageState, useCursorPage } from '../lists/cursorPage';
+import { useOfflineQueue } from '../offline/OfflineQueueProvider';
 import { invalidateRoutingData } from './api';
 import { PlannedActual, SkillHint, StatusChip, useElapsedMinutes } from './shared';
 
@@ -113,7 +115,8 @@ function OperationCard({
   workspace: Workspace;
   qc: QueryClient;
 }) {
-  const { can, openForm, openOrder } = workspace;
+  const { can, notify, openForm, openOrder } = workspace;
+  const queue = useOfflineQueue();
   const elapsed = useElapsedMinutes(op.open_since);
   const actual = num(op.actual_setup_minutes) + num(op.actual_run_minutes) + (elapsed || 0);
   const input = num(op.input_qty);
@@ -125,6 +128,7 @@ function OperationCard({
   const onHold = op.order_status === 'ON_HOLD';
   const label = `operation ${text(op.seq)} of ${text(op.order_number)}`;
   const url = (action: string) => `/operations/${op.id}/${action}`;
+  const reportQueued = queue.entries.some((entry) => entry.path === url('report'));
   const setupFirst = num(op.setup_minutes) > 0 && num(op.actual_setup_minutes) === 0;
 
   /** Start or resume; a supervisor without the skill gives an override reason, an operator cannot start. */
@@ -169,11 +173,21 @@ function OperationCard({
       ],
       submit: action === 'finish' ? 'Finish operation' : 'Report quantity',
       run: async (v, key) => {
-        await request(
-          url(action),
-          { goodQty: v.goodQty || '0', scrapQty: v.scrapQty || '0', notes: v.notes },
-          key,
-        );
+        const body = { goodQty: v.goodQty || '0', scrapQty: v.scrapQty || '0', notes: v.notes };
+        if (action === 'report') {
+          const result = await queue.submit({
+            path: url(action),
+            body,
+            key,
+            label: `Quantity report · ${label}`,
+          });
+          if (result.kind === 'queued') {
+            notify('Quantity report saved in the write queue.');
+            return FORM_QUEUED;
+          }
+          return;
+        }
+        await request(url(action), body, key);
         await invalidateRoutingData(qc);
       },
     });
@@ -236,6 +250,11 @@ function OperationCard({
         {op.operator_name && op.status !== 'READY' && <span className="muted">{text(op.operator_name)}</span>}
       </div>
       {op.instructions && <p className="op-instructions">{text(op.instructions)}</p>}
+      {reportQueued && (
+        <p className="op-instructions" role="status">
+          A quantity report is waiting in the write queue.
+        </p>
+      )}
       <div className="job-actions">
         {!runner ? (
           <span className="muted">View-only for your role</span>
@@ -284,12 +303,20 @@ function OperationCard({
                 Setup done
               </button>
             ) : (
-              <button className="button primary" disabled={busy} onClick={() => quantities('report')}>
+              <button
+                className="button primary"
+                disabled={busy || reportQueued}
+                onClick={() => quantities('report')}
+              >
                 <Plus size={17} />
                 Report
               </button>
             )}
-            <button className="button secondary" disabled={busy} onClick={() => quantities('finish')}>
+            <button
+              className="button secondary"
+              disabled={busy || reportQueued}
+              onClick={() => quantities('finish')}
+            >
               Finish
             </button>
             <button
@@ -317,7 +344,11 @@ function OperationCard({
                 <Play size={17} />
                 Resume
               </button>
-              <button className="button secondary" disabled={busy} onClick={() => quantities('finish')}>
+              <button
+                className="button secondary"
+                disabled={busy || reportQueued}
+                onClick={() => quantities('finish')}
+              >
                 Finish
               </button>
             </>

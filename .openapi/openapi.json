@@ -3335,7 +3335,7 @@
         ],
         "responses": {
           "200": {
-            "description": "JSON object; lists are `{items, next}` (keyset pagination)"
+            "description": "JSON object; lists are `{items, next}` (keyset pagination) Count lines expose entry_version for V43 queued saves."
           },
           "404": {
             "description": "Missing or unowned"
@@ -3345,7 +3345,7 @@
     },
     "/inventory/counts/{id}/entries": {
       "post": {
-        "summary": "Record counted quantities while COUNTING (WAREHOUSE/PLANNER)",
+        "summary": "Record counted quantities while COUNTING (WAREHOUSE/PLANNER) (eligible for V43 browser replay)",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -3360,6 +3360,12 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/QueuedTenant"
+          },
+          {
+            "$ref": "#/components/parameters/QueuedUser"
           }
         ],
         "requestBody": {
@@ -3380,7 +3386,7 @@
             "description": "Invalid input"
           },
           "403": {
-            "description": "Role/CSRF denied"
+            "description": "Role/CSRF denied. Queued writes may return QUEUED_SESSION_REQUIRED for mismatched ownership or CSRF."
           },
           "404": {
             "description": "Record not found or unowned"
@@ -7514,7 +7520,7 @@
     },
     "/operations/{id}/report": {
       "post": {
-        "summary": "V10: report good and scrap quantities of an operation; OPERATOR/PLANNER",
+        "summary": "V10: report good and scrap quantities of an operation; OPERATOR/PLANNER (eligible for V43 browser replay)",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -7529,6 +7535,12 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/QueuedTenant"
+          },
+          {
+            "$ref": "#/components/parameters/QueuedUser"
           }
         ],
         "requestBody": {
@@ -7549,7 +7561,7 @@
             "description": "Invalid input"
           },
           "403": {
-            "description": "Role/CSRF denied"
+            "description": "Role/CSRF denied. Queued writes may return QUEUED_SESSION_REQUIRED for mismatched ownership or CSRF."
           },
           "404": {
             "description": "Record not found or unowned"
@@ -17669,6 +17681,22 @@
         "schema": {
           "type": "string"
         }
+      },
+      "QueuedTenant": {
+        "name": "X-Dex-Queue-Tenant",
+        "in": "header",
+        "description": "URL-encoded tenant ID of the authenticated account that saved the write. Use both queue headers for V43 replay.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "QueuedUser": {
+        "name": "X-Dex-Queue-User",
+        "in": "header",
+        "description": "URL-encoded user ID of the authenticated account that saved the write. Use both queue headers for V43 replay.",
+        "schema": {
+          "type": "string"
+        }
       }
     },
     "schemas": {
@@ -19270,6 +19298,11 @@
                       "minimum": 0
                     }
                   ]
+                },
+                "expectedVersion": {
+                  "type": "string",
+                  "pattern": "^(new|-?[0-9]{1,20})$",
+                  "description": "Copy entry_version from the count line. Required for V43 queue requests. A stale value rejects the entire command."
                 }
               }
             }

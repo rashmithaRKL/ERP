@@ -754,3 +754,14 @@ the idempotency result. The command uses the existing stock count snapshots and 
   `STANDARD` plan provides all modules to existing tenants.
 - The active-user limit trigger checks the active subscription cap alongside signed-licence limits.
   A verified state payload includes only sections available to both the user role and the plan.
+
+## Browser write queue (V43)
+
+V43 adds browser storage and uses the existing server idempotency records. It has no Flyway
+migration. Browser entries contain the company and user IDs, original request body and key,
+creation time, review state and an expiring delivery lease. IndexedDB transactions insert,
+claim and settle each entry. Session cookies, passwords and CSRF tokens stay out of this storage.
+
+The count detail returns an opaque version derived from each line's existing `counted_at`.
+Count writes check that version within the tenant transaction, after the idempotency lookup
+for an already successful delivery. Another user's newer entry produces a conflict for review.

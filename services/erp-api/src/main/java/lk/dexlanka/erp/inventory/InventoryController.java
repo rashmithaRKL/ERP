@@ -241,7 +241,8 @@ class InventoryController {
             @RequestHeader("Idempotency-Key") String k,
             @RequestHeader(value = QueuedWriteOwner.USER, required = false) String queueUser) {
         if (queueUser != null) {
-            Store.require(c.entries().stream().allMatch(entry -> entry.expectedVersion() != null),
+            Store.require(
+                    c.entries().stream().allMatch(entry -> entry.expectedVersion() != null),
                     "Open the latest count before saving queued quantities");
         }
         return counts.enter(Actor.of(a), id, c, k);

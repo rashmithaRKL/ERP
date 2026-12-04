@@ -38,6 +38,7 @@ import { canNavigate, hasModule } from '../features/subscription/modules';
 import { NotIncluded, TrialBanner } from '../features/subscription/SubscriptionNotices';
 import { writeBlock } from '../features/subscription/subscription';
 import { LICENCE_CHANGED } from '../lib/api';
+import { OfflineOutbox } from '../features/offline/OfflineOutbox';
 import type { User } from '../lib/api';
 import { csv, text } from '../lib/format';
 import { PageTransition, spring, useMotionPreferences } from '../motion/motion';
@@ -305,6 +306,7 @@ export default function WorkspaceShell({
               <strong lang="en-LK">{title}</strong>
             </div>
             <div className="topbar-right">
+              <OfflineOutbox />
               <button
                 className="global-search"
                 aria-label={t('shell.searchWorkspace')}

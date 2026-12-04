@@ -368,6 +368,24 @@ The company-wide state, reports and other business routes refuse restricted sess
 `WAREHOUSE_SCOPE_REQUIRED`. Single
 warehouse, lot and count lookups use the normal not-found response for inaccessible records.
 
+### Replaying browser writes after a LAN outage (V43)
+
+The browser can replay two existing commands:
+
+- `POST /operations/{id}/report` records the submitted good and scrap quantities on an operation.
+- `POST /inventory/counts/{id}/entries` records counted quantities. Use each line's
+  `entry_version` returned by `GET /inventory/counts/{id}` as the entry's `expectedVersion`.
+  A changed version returns 409 and rolls back the entire batch. The value `new` represents an
+  uncounted line.
+
+A replay sends the original JSON body and `Idempotency-Key`, a fresh CSRF token, and the
+URL-encoded IDs in `X-Dex-Queue-Tenant` and `X-Dex-Queue-User`. The active authenticated
+tenant and user must match both headers. A missing or incompatible session pauses the queue
+(`QUEUED_SESSION_REQUIRED` for owner or CSRF mismatch). Other tagged routes return
+`QUEUED_WRITE_NOT_SUPPORTED`. Existing authorization, warehouse access, subscriptions,
+licensing and validation still apply. The existing successful response is returned on a replay
+after confirmation was lost. Legacy online count calls can omit `expectedVersion`.
+
 ### Licensing (`/licence`, V36, ADMIN)
 
 | Method | Path | Purpose |
