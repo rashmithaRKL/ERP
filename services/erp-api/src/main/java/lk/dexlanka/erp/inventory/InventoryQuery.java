@@ -573,6 +573,7 @@ public class InventoryQuery {
         boolean hidden = Boolean.TRUE.equals(header.get("blind")) && "COUNTING".equals(header.get("status"));
         var rows = s.list(COUNT_SCOPE + """
                 SELECT x.id,x.line_no,x.lot_id,x.item_id,x.snapshot_qty,x.unit_cost,x.counted_qty,x.counted_at,
+                       COALESCE((EXTRACT(EPOCH FROM x.counted_at)*1000000)::bigint::text,'new') AS entry_version,
                        x.system_qty,x.variance_qty,x.variance_value,x.moved,
                        CASE WHEN scope.restricted AND l.source_type='TRANSFER' THEN l.id ELSE l.number END AS lot,
                        l.status AS lot_status,l.unit_cost AS lot_unit_cost,i.name AS item,i.sku,i.uom,
@@ -610,6 +611,7 @@ public class InventoryQuery {
                     "uom",
                     "unit_cost",
                     "counted_qty",
+                    "entry_version",
                     "counted_by",
                     "counted_at")) line.put(k, row.get(k));
             BigDecimal system;

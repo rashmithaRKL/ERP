@@ -1,5 +1,6 @@
 package lk.dexlanka.erp.inventory;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -103,7 +104,13 @@ public final class InventoryCommands {
             @NotBlank @Size(max = 64) String lineId,
 
             @NotNull @DecimalMin("0") @Digits(integer = 12, fraction = 6)
-            BigDecimal countedQty) {}
+            BigDecimal countedQty,
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Pattern(regexp = "new|-?[0-9]{1,20}")
+            String expectedVersion) {
+        public CountEntry(String lineId, BigDecimal countedQty) {
+            this(lineId, countedQty, null);
+        }
+    }
 
     public record CountEntries(@NotEmpty @Size(max = 500) List<@Valid @NotNull CountEntry> entries) {}
 }

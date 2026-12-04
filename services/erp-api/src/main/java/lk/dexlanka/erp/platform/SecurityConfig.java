@@ -12,6 +12,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 
 /**
@@ -153,6 +154,11 @@ class SecurityConfig {
                         .accessDeniedHandler((req, res, err) -> {
                             res.setStatus(403);
                             res.setContentType("application/json");
+                            if (err instanceof CsrfException && QueuedWriteOwner.isQueued(req)) {
+                                res.getWriter().write("{\"message\":\"Refresh your session to send queued writes\",\"code\":\""
+                                        + QueuedWriteOwner.SESSION_REQUIRED + "\"}");
+                                return;
+                            }
                             res.getWriter()
                                     .write(
                                             "{\"message\":\"Access denied or session token expired. Refresh and try again.\"}");

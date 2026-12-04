@@ -3,6 +3,8 @@ package lk.dexlanka.erp.inventory;
 import jakarta.validation.Valid;
 import java.util.Map;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.QueuedWriteOwner;
+import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.platform.WarehouseScopedRoute;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -236,7 +238,12 @@ class InventoryController {
             Authentication a,
             @PathVariable String id,
             @Valid @RequestBody InventoryCommands.CountEntries c,
-            @RequestHeader("Idempotency-Key") String k) {
+            @RequestHeader("Idempotency-Key") String k,
+            @RequestHeader(value = QueuedWriteOwner.USER, required = false) String queueUser) {
+        if (queueUser != null) {
+            Store.require(c.entries().stream().allMatch(entry -> entry.expectedVersion() != null),
+                    "Open the latest count before saving queued quantities");
+        }
         return counts.enter(Actor.of(a), id, c, k);
     }
 

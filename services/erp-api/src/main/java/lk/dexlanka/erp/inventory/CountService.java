@@ -160,11 +160,14 @@ public class CountService {
             for (var entry : c.entries()) {
                 require(seen.add(entry.lineId()), "Each lot can be entered only once per save");
                 var line = s.one("""
-                        SELECT cl.*,i.uom FROM stock_count_lines cl
+                        SELECT cl.*,i.uom,COALESCE((EXTRACT(EPOCH FROM cl.counted_at)*1000000)::bigint::text,'new') AS entry_version
+                        FROM stock_count_lines cl
                         JOIN items i ON i.tenant_id=cl.tenant_id AND i.id=cl.item_id
                         JOIN lots l ON l.tenant_id=cl.tenant_id AND l.id=cl.lot_id
                         WHERE cl.tenant_id=? AND cl.count_id=? AND cl.id=? AND (NOT ? OR l.warehouse_id=?)
                         """, a.tenant(), id, entry.lineId(), restricted, count.get("warehouse_id"));
+                require(entry.expectedVersion() == null || entry.expectedVersion().equals(line.get("entry_version")),
+                        "A quantity changed after this count was opened. Review the latest count before saving.");
                 s.quantity(str(line, "uom"), entry.countedQty());
                 s.db().update(
                                 "UPDATE stock_count_lines SET counted_qty=?,counted_by=?,counted_at=now() WHERE tenant_id=? AND id=?",
