@@ -961,6 +961,59 @@ advance stands (409 naming them). Input tax is never changed by a write-off.
 drafts, old_advances, old_advances_amount, old_advance_days (60), awaiting (up to five write-offs the viewer may
 approve), advances (the five oldest posted payments dated more than 60 days ago with an advance still open)}`.
 
+### Bank reconciliation (`/banking/*`, V50)
+
+FINANCE and ADMIN only (other roles 403; reopening ADMIN only); part of the FINANCE plan module; warehouse-scoped
+accounts get `WAREHOUSE_SCOPE_REQUIRED`. Every POST takes an `Idempotency-Key` (a retry answers the stored response)
+and is audited; another workspace's ids answer 404. Amounts are signed from the bank account's point of view
+(positive = money into the account). Writes are never queued by the browser write queue (V43).
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/banking/accounts` | Registered bank accounts: `bank_name, account_last4, currency, opening_date, opening_balance, active, account_code/name, last_reconciled, open_reconciliation(_id), open_status, unmatched_lines, statement_to, book_balance (today), days_since_reconciled, stale (> 35 days)` |
+| GET | `/banking/eligible-accounts?asOf=` | Ledger accounts that may be registered (BANK and the postable asset accounts of its group, not CASH, not yet registered) with their balance, and the workspace `currency` |
+| GET | `/banking/accounts/{id}` | One account: `bankName, accountLast4, accountCode, accountName, currency, openingDate, openingBalance, active, glAccountId, importTemplate, lastReconciled, hasFinalised, today` (today's figures, as below) |
+| POST | `/banking/accounts` | `{glAccountId, bankName, accountNumber ([0-9 -]{4,40}; only the last four digits are stored), openingDate (not future), openingBalance}`. Audited `BANK_ACCOUNT_REGISTERED` |
+| POST | `/banking/accounts/{id}` | `{bankName, accountNumber?, openingDate, openingBalance, active}`; the opening is fixed once a reconciliation was finalised or matched lines are on or before the new date (409). Audited `BANK_ACCOUNT_UPDATED` |
+| POST | `/banking/accounts/{id}/imports/preview` | Validation only (nothing stored): the body of an import; returns `{ok, total, importable, skipped, skippedByReason {ZERO, DUPLICATE, BEFORE_OPENING, RECONCILED}, errors, warnings, periodFrom, periodTo, openingBalance, closingBalance, balanceSource (NONE, RUNNING, DECLARED), rows}` |
+| POST | `/banking/accounts/{id}/imports` | `{fileName, mapping {skipRows 0–50, dateFormat (yyyy-MM-dd, dd/MM/yyyy, MM/dd/yyyy, d/M/yyyy, M/d/yyyy, dd-MM-yyyy, dd.MM.yyyy, yyyy/MM/dd, dd MMM yyyy, dd-MMM-yyyy), dateColumn, descriptionColumn?, referenceColumn?, amountMode SIGNED \| DEBIT_CREDIT, amountColumn? \| debitColumn? + creditColumn?, balanceColumn?, decimalSeparator . \| ,}, rows (1–5,000 rows of cells), openingBalance?, closingBalance?, saveTemplate}`. Refused (409) on any row error (date, amount, both debit and credit, future date), a running balance that does not follow or declared balances that do not agree, or nothing new to import; duplicates (same date, amount, reference and description, counted) are skipped and reported. Audited `BANK_STATEMENT_IMPORTED`; returns `{id, number (BSI-…), imported, skipped, duplicates, periodFrom, periodTo, warnings}` |
+| GET | `/banking/accounts/{id}/imports?limit=&before=` | Imports, newest first, keyset-paged, with matched and journalled line counts |
+| GET | `/banking/imports/{id}` | One import with its mapping and report |
+| POST | `/banking/imports/{id}/delete` | `{reason}`: removes its lines while none is matched or journalled (409 otherwise); the import stays as DELETED. Audited `BANK_STATEMENT_IMPORT_DELETED` |
+| GET | `/banking/accounts/{id}/statement-lines?status=unmatched\|matched\|all&from=&to=&q=&limit=&before=` | Statement lines in date order, keyset-paged, with match (kind, rule, score, cleared date, `locked_by` reconciliation), `matched_to` documents and journal; `totals {lines, unmatched, unmatched_amount}` |
+| GET | `/banking/accounts/{id}/candidates?status=&from=&to=&q=&limit=&before=` | The bank account's ledger lines after the opening date with their source document (receipt, payment, refund, manual journal), party and match |
+| GET | `/banking/accounts/{id}/suggestions?days=5` | Auto-match suggestions (nothing stored): one-to-one, exact amount and either a document reference (≥ 4 characters) found in the statement text (`AMOUNT_REFERENCE`, score 90–100) or a date within `days` (0–30; `AMOUNT_DATE`, score 70 − 2 × days). Deterministic: best score, then nearest date, then statement and ledger order; `alternatives` counts equally good candidates. Each has an `explanation` |
+| POST | `/banking/accounts/{id}/matches` | `{groups: [{statementLineIds, ledgerLineIds, kind MANUAL \| SUGGESTED, rule?, score?}] (1–200)}`: each group one line on one side, sums exactly equal, lines of this account, unmatched and after the opening date; refused while a reconciliation awaits approval. Audited `BANK_LINES_MATCHED`; returns `{matches}` |
+| POST | `/banking/matches/{id}/unmatch` | Undoes a match unless a finalised reconciliation locks it or one awaits approval (409). Audited `BANK_LINES_UNMATCHED` |
+| POST | `/banking/statement-lines/{id}/journal` | `{kind CHARGE \| INTEREST \| OTHER, account? (OTHER), postingDate? (default the line date), narration?}`: creates and submits a manual journal (Dr BANK_CHARGES / Cr bank, Dr bank / Cr INTEREST_INCOME, or the given account) under the `MANUAL_JOURNAL` approval policy in an open period; the line is matched (kind JOURNAL, audited `BANK_LINE_MATCHED_BY_JOURNAL`) when the journal posts and freed when it is cancelled. Audited `BANK_JOURNAL_CREATED`; returns `{journalId, number, status, matched}` |
+| GET | `/banking/accounts/{id}/reconciliations?limit=&before=` | Reconciliations, newest end date first |
+| POST | `/banking/accounts/{id}/reconciliations` | `{endDate (after the opening and the last finalised end date, not future), statementBalance?}`: one in progress per account. Audited `BANK_RECONCILIATION_CREATED` |
+| GET | `/banking/reconciliations/{id}` | `{reconciliation, account, company, figures {endDate, bookBalance, statementBalance, statementBalanceSource (DECLARED, RUNNING_BALANCE, STATEMENT_CLOSING, STATEMENT_LINES), statementLinesBalance, outstandingDeposits, unpresentedPayments, unrecordedItems, adjustedBank, adjustedBook, difference, openingDifference, statementGap}, frozen, deposits, payments, unrecorded, adjustments, locked, can {edit, finalise, delete, approve, return, reopen}}` — live while open, the frozen snapshot once finalised. Difference = (statement + outstanding deposits − unpresented payments) − (book + unrecorded items) |
+| GET | `/banking/reconciliations/{id}/export` | The report as CSV (audited `BANK_RECONCILIATION_EXPORTED`) |
+| POST | `/banking/reconciliations/{id}` | `{endDate, statementBalance?}` while OPEN. Audited `BANK_RECONCILIATION_UPDATED` |
+| POST | `/banking/reconciliations/{id}/finalise` | OPEN with a zero difference → FINALISED (items frozen, matches cleared by the end date locked; audited `BANK_RECONCILIATION_FINALISED`), or → PENDING_APPROVAL when the finaliser recorded posted adjustment journals in its period (`BANK_RECONCILIATION_SUBMITTED`) |
+| POST | `/banking/reconciliations/{id}/approve` | PENDING_APPROVAL → FINALISED by a different FINANCE/ADMIN who recorded no adjustment in it (409 otherwise). Audited `BANK_RECONCILIATION_APPROVED` |
+| POST | `/banking/reconciliations/{id}/return` | `{reason}`: PENDING_APPROVAL → OPEN. Audited `BANK_RECONCILIATION_RETURNED` |
+| POST | `/banking/reconciliations/{id}/delete` | An OPEN reconciliation never finalised. Audited `BANK_RECONCILIATION_DELETED` |
+| POST | `/banking/reconciliations/{id}/reopen` | ADMIN, `{reason}`: the latest FINALISED one (none in progress) → OPEN, version + 1, matches unlocked (earlier versions' items kept). Audited `BANK_RECONCILIATION_REOPENED` |
+
+Locks: the database refuses unmatching, deleting or changing a match, its statement lines or ledger links while a
+finalised reconciliation holds them, and refuses reversing a journal entry (`POST /accounting/entries/{id}/reverse`)
+or a customer receipt, supplier payment or refund whose bank line is locked (409 naming the reconciliation).
+
+```json
+{"fileName":"lcb-november.csv","mapping":{"skipRows":1,"dateFormat":"dd/MM/yyyy","dateColumn":0,"descriptionColumn":1,
+ "referenceColumn":2,"amountMode":"DEBIT_CREDIT","amountColumn":null,"debitColumn":3,"creditColumn":4,"balanceColumn":5,
+ "decimalSeparator":"."},"rows":[["Txn date","Narration","Cheque/Ref","Withdrawals","Deposits","Balance"],
+ ["03/11/2026","CEFT CREDIT CEYLON BEVERAGES","RCT-2026-AB12CD","","15,000.00","265,000.00"]],
+ "openingBalance":"250000.00","closingBalance":null,"saveTemplate":true}
+```
+
+`/api/state` key `banking` (ADMIN and FINANCE, order 6000, FINANCE module): `{accounts, stale_days (35), stale_count,
+stale (up to five active accounts not reconciled for more than 35 days since the last finalised end date or the opening
+date: id, bank_name, account_last4, account_code, since, days), unmatched_lines, unmatched (up to five accounts),
+awaiting_approval, awaiting_my_approval, awaiting (reconciliations the viewer may approve)}`.
+
 ### Financial statements and period close (V28)
 
 All requests require FINANCE or ADMIN. Only ADMIN may create or edit task templates.
