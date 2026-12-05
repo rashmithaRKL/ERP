@@ -98,10 +98,13 @@ public class BankingDemoSeed implements ApplicationRunner {
                 SELECT MIN(e.posting_date)::text AS d FROM journal_lines l
                 JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
                 WHERE l.tenant_id=? AND l.account='BANK'""", T);
-        LocalDate opening = first.getFirst().get("d") == null
-                ? today.minusDays(40)
-                : LocalDate.parse(first.getFirst().get("d").toString()).minusDays(1);
-        if (!opening.isBefore(today.minusDays(1))) opening = today.minusDays(40);
+        // Forty days back, or the day before the first bank posting when that is earlier.
+        LocalDate opening = today.minusDays(40);
+        if (first.getFirst().get("d") != null) {
+            LocalDate before =
+                    LocalDate.parse(first.getFirst().get("d").toString()).minusDays(1);
+            if (before.isBefore(opening)) opening = before;
+        }
         BigDecimal openingBalance =
                 dec(s.db().queryForObject("""
                         SELECT COALESCE(SUM(l.debit-l.credit),0) FROM journal_lines l

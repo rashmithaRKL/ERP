@@ -35,7 +35,7 @@ BEGIN
   PERFORM seed_bank_reconciliation_accounts(NEW.id);
   RETURN NULL;
 END $$;
-CREATE TRIGGER tenant_bank_reconciliation_accounts AFTER INSERT ON tenants
+CREATE TRIGGER tenant_seed_bank_reconciliation_accounts AFTER INSERT ON tenants
   FOR EACH ROW EXECUTE FUNCTION seed_tenant_bank_reconciliation_accounts();
 SELECT seed_bank_reconciliation_accounts(id) FROM tenants;
 
