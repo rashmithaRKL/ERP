@@ -160,6 +160,16 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                     "/reports",
                     Set.of("ADMIN", "PLANNER", "FINANCE"),
                     f -> List.of(Read.all("/api/reports/costs"), Read.all("/api/reports/journal"))),
+            new Page(
+                    "/costing",
+                    Set.of("ADMIN", "PLANNER", "FINANCE", "VIEWER"),
+                    f -> List.of(
+                            Read.all("/api/costing/standards?limit=25"),
+                            Read.all("/api/costing/items?coverage=missing&limit=50"),
+                            Read.all("/api/costing/work-centers"),
+                            Read.all("/api/costing/variances/rollup?groupBy=month"),
+                            Read.all("/api/costing/variances/rollup?groupBy=type"),
+                            Read.all("/api/costing/variances/orders?limit=25"))),
             new Page("/analytics", Set.of("ADMIN", "PLANNER"), f -> List.of(Read.all("/api/analytics/operations"))),
             new Page(
                     "/forecasts",
@@ -254,6 +264,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/performance",
                             "/products",
                             "/reports",
+                            "/costing",
                             "/analytics",
                             "/forecasts",
                             "/accounting",
@@ -279,6 +290,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/performance",
                             "/products",
                             "/reports",
+                            "/costing",
                             "/analytics",
                             "/forecasts",
                             "/payables",
@@ -345,6 +357,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/machines",
                             "/maintenance",
                             "/performance",
+                            "/costing",
                             "/settings"),
             "MAINTENANCE",
                     List.of(
@@ -369,6 +382,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/traceability",
                             "/machines",
                             "/reports",
+                            "/costing",
                             "/accounting",
                             "/receivables",
                             "/payables",
@@ -460,6 +474,11 @@ class RoleAccessMatrixTest extends RoutingTestBase {
         query(planner, "/api/tax/regimes").andExpect(status().isForbidden());
         query(sales, "/api/tax/withholding/certificates").andExpect(status().isForbidden());
         query(viewer, "/api/tax/schedules/wht?from=2026-01-01&to=2026-01-31").andExpect(status().isForbidden());
+        // V51: standard costs and variances are read by ADMIN, FINANCE, PLANNER and VIEWER.
+        query(sales, "/api/costing/variances/orders").andExpect(status().isForbidden());
+        query(operator, "/api/costing/standards").andExpect(status().isForbidden());
+        query(maintenance, "/api/costing/variances/rollup").andExpect(status().isForbidden());
+        query(warehouse, "/api/costing/work-centers").andExpect(status().isForbidden());
         // V42: no workspace role, ADMIN included, reaches the operator console.
         for (var actor : List.of(admin, finance, sales))
             query(actor, "/api/operator/workspaces")

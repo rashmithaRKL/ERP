@@ -69,10 +69,7 @@ class StandardCostTest extends CostingTestBase {
         assertThat(dec(costing.standard(planner, preStd).get("unit_cost"))).isEqualByComparingTo("5.5");
         approved(planner, purchased(resin, "200", EFFECTIVE));
         var again = standards.update(
-                planner,
-                str(draft, "id"),
-                manufactured(bot2, botBom, routing, "200", "20", EFFECTIVE),
-                id());
+                planner, str(draft, "id"), manufactured(bot2, botBom, routing, "200", "20", EFFECTIVE), id());
         var after = lines(again);
         assertThat(after.get("PRE").get("price_source")).isEqualTo("STANDARD");
         assertThat(after.get("PRE").get("source_version_id")).isEqualTo(preStd);
@@ -98,7 +95,8 @@ class StandardCostTest extends CostingTestBase {
                 .isEqualTo(3);
 
         // An approved version is immutable, in the database too.
-        assertThatThrownBy(() -> update("UPDATE standard_cost_versions SET unit_cost=1 WHERE tenant_id=? AND id=?", t, id1))
+        assertThatThrownBy(() ->
+                        update("UPDATE standard_cost_versions SET unit_cost=1 WHERE tenant_id=? AND id=?", t, id1))
                 .hasMessageContaining("immutable");
         assertThatThrownBy(() -> update("DELETE FROM standard_cost_versions WHERE tenant_id=? AND id=?", t, id1))
                 .hasMessageContaining("never deleted");
@@ -143,18 +141,19 @@ class StandardCostTest extends CostingTestBase {
     @Test
     void retriesAreIdempotentAndKeysCannotBeReused() throws Exception {
         var body = purchased(resin, "100", EFFECTIVE);
-        var first = json(command(planner, "/api/costing/standards", body, "costing-key-1").andExpect(status().isOk()));
-        var again = json(command(planner, "/api/costing/standards", body, "costing-key-1").andExpect(status().isOk()));
+        var first = json(command(planner, "/api/costing/standards", body, "costing-key-1")
+                .andExpect(status().isOk()));
+        var again = json(command(planner, "/api/costing/standards", body, "costing-key-1")
+                .andExpect(status().isOk()));
         assertThat(again.get("id")).isEqualTo(first.get("id"));
-        assertThat(count("SELECT COUNT(*) FROM standard_cost_versions WHERE tenant_id=?", t)).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM standard_cost_versions WHERE tenant_id=?", t))
+                .isEqualTo(1);
         command(planner, "/api/costing/standards", purchased(resin, "101", EFFECTIVE), "costing-key-1")
                 .andExpect(status().isConflict());
         String path = "/api/costing/standards/" + first.get("id") + "/approve";
         command(planner, path, null, "costing-approve-1").andExpect(status().isOk());
         command(planner, path, null, "costing-approve-1").andExpect(status().isOk());
-        assertThat(count(
-                        "SELECT COUNT(*) FROM audit_events WHERE tenant_id=? AND action='STANDARD_COST_APPROVED'",
-                        t))
+        assertThat(count("SELECT COUNT(*) FROM audit_events WHERE tenant_id=? AND action='STANDARD_COST_APPROVED'", t))
                 .isEqualTo(1);
     }
 
@@ -197,4 +196,4 @@ class StandardCostTest extends CostingTestBase {
                                 : l.get("element") + " " + l.get("operation_seq"),
                         l -> l));
     }
-
+}
