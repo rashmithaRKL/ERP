@@ -299,3 +299,32 @@ The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker de
   page errors or CSP violations.
 - The complete API suite ran 623 tests with 622 passes, no failures or errors and one
   Windows PowerShell parser test skipped on macOS.
+
+## V43–V48 merge and browser acceptance, 5 December 2026 (Windows)
+
+- `main` was fast-forwarded through V43 (LAN write queue) and `phase3-v45` (V44 installer, V45 integration), then
+  `phase4-v46` (V46 customer refunds and write-offs, V47 dunning, V48 supplier settlements) was merged onto it. Both
+  sides carry V44; only documentation conflicted and both sides were kept. The new `/api/receivables/**`,
+  `/api/dunning/**` and `/api/payables/**` routes and their state sections belong to the FINANCE module in
+  `entitlements/modules.json`.
+- Gates on the merge: the complete API suite ran 625 tests with no failures, errors or skips; Spotless, web typecheck, Prettier, 174 Vitest tests and the production
+  build (entry 133 kB) passed.
+- The previous demo database no longer started after an unclean shutdown (PostgreSQL could not find a valid
+  checkpoint record; the embedded demo cluster runs without `fsync`). It was set aside unchanged and a fresh demo
+  database was created: Flyway applied all 33 migrations up to V48 and every demo seed ran without a warning.
+- API checks per demo persona: admin and finance read V46–V48 refunds, write-offs, dunning runs, levels and holds;
+  the planner reads supplier refunds only (`403` for customer refunds and dunning); warehouse is refused finance
+  reads; the scoped persona sees one warehouse and gets `WAREHOUSE_SCOPE_REQUIRED` elsewhere; the trial workspace
+  gets `MODULE_NOT_ENTITLED` for finance; the platform operator gets `OPERATOR_FORBIDDEN` for workspace data and
+  tenant users get `OPERATOR_ONLY` for the console.
+- Brave (desktop 1280 px and phone 390 px, no horizontal overflow, no failed requests, no console errors):
+  Receivables → Refunds, Write-offs and Collections; Payables → Refunds and Write-offs. V46 cycle: the finance
+  user's own write-off shows no approval action and `POST …/approve` returns `409` ("A different authorized person
+  must approve this document"); the administrator approved and posted it (invoice open balance to Rs. 0) and
+  reversed it with a reason (balance reopened at Rs. 286,433.20). V43: with every API call failing, a count entry
+  saved as "1 write in the queue", stayed in IndexedDB (`dexlanka-offline-queue`) and blocked **Submit for review**;
+  after reconnecting the queue emptied, submit was enabled again and the server recorded the quantity once. V42:
+  operator console (workspaces, plans, audit) at both widths and kept on `/operator`; the trial workspace shows
+  only core, sales and purchasing pages, "Not included in your plan" on finance pages and 14 trial days on
+  Administration → Subscription. V37: the scoped persona is redirected from `/accounting` to its one-warehouse
+  inventory at both widths.
