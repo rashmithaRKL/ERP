@@ -961,6 +961,58 @@ advance stands (409 naming them). Input tax is never changed by a write-off.
 drafts, old_advances, old_advances_amount, old_advance_days (60), awaiting (up to five write-offs the viewer may
 approve), advances (the five oldest posted payments dated more than 60 days ago with an advance still open)}`.
 
+### Standard costs and variances (`/costing/*`, V51)
+
+Standard cost versions per item, work-center standard rates and overhead, and the variance analysis of manufacturing
+orders against them, in the core module (every plan). **ADMIN, FINANCE and PLANNER** read and act; **VIEWER** reads.
+Every other role gets 403, a warehouse-scoped session 403 `WAREHOUSE_SCOPE_REQUIRED`, and a record of another tenant
+404. Commands need an `Idempotency-Key`; a retry with the same key and body returns the first result. Amounts per
+good unit carry up to 12 decimals; order amounts 6. Variances are a read model: nothing is posted and actual costing
+is unchanged.
+
+| Method | Path | Purpose / allowed roles (ADMIN also allowed) |
+|---|---|---|
+| GET | `/costing/standards?status=&itemId=&q=&limit=&before=` | Versions newest first, keyset-paged: `{items:[{id, number, item_id, sku, item_name, kind, status, effective_from, bom_revision, routing_revision, lot_size, scrap_pct, price_source, material_cost, labour_cost, overhead_cost, unit_cost, warning_count, created_by_name, approved_by_name, …}], next, counts:{DRAFT, APPROVED, …}}`; FINANCE/PLANNER/VIEWER |
+| GET | `/costing/standards/{id}` | One version with `warnings`, `lines` (MATERIAL: `item_id, sku, quantity, price, price_source` STANDARD/ROLLUP/ITEM_STANDARD, `source_number`; SETUP/RUN: `operation_seq, operation_name, machine_code, minutes, rate, overhead_basis, overhead_rate, overhead_per_hour`; each `cost_per_unit, overhead_per_unit`) and `history` (the item's versions) |
+| POST | `/costing/standards` | `{itemId, kind MANUFACTURED\|PURCHASED, effectiveFrom, bomId?, routingId?, lotSize?, scrapPct?, priceSource?, unitCost?, notes?}` drafts and computes a version. MANUFACTURED: a finished or semi-finished item, an approved BOM revision of it (default its latest), an approved routing of it (default the current one; none = material only), lot size (default the BOM output) and expected scrap (0 ≤ x < 100). PURCHASED: `priceSource` MANUAL with `unitCost`, or LAST_PURCHASE / AVERAGE (409 when there is none). One draft per item (409). Audited `STANDARD_COST_CREATED`; FINANCE/PLANNER |
+| POST | `/costing/standards/{id}` | Same body: edits and recomputes a draft (item and kind fixed; 409 once approved). `STANDARD_COST_UPDATED` |
+| POST | `/costing/standards/{id}/approve` | Puts a draft in effect: its effective date must be on or after the latest approved version's (409); that version becomes SUPERSEDED. Independent approval is not required. `STANDARD_COST_APPROVED` |
+| POST | `/costing/standards/{id}/cancel` | `{reason?}` cancels a draft. `STANDARD_COST_CANCELLED` |
+| GET | `/costing/items?type=&coverage=missing&q=&limit=&after=` | Items with the standard in effect today (`standard_id, standard_number, unit_cost, effective_from`), a pending draft (`draft_id`) and `has_bom`; `coverage=missing` lists those without a standard in effect; keyset by SKU (`after` or `before` = `next`) |
+| GET | `/costing/proposal?itemId=` | What a new version starts from: `{item, kind, boms, default_bom_id, default_lot_size, routings, current_routing_id, in_effect, item_standard_cost, last_purchase_price, average_cost}` |
+| GET | `/costing/work-centers` | `{items:[{id, code, name, hourly_rate, standard_rate, rate, overhead_basis, overhead_rate, overhead_per_hour, updated_at, updated_by_name}]}` |
+| POST | `/costing/work-centers/{machineId}` | `{standardRate? (null = hourly cost), overheadBasis NONE\|HOUR\|PERCENT, overheadRate?}` (a rate with NONE or above 1,000 % is 409). New and recomputed drafts use it; approved versions keep their rates. `COSTING_RATES_UPDATED`; FINANCE/PLANNER |
+| GET | `/costing/variances/orders?from=&to=&productId=&workCenterId=&type=&scope=&unfavourable=&minPct=&limit=&before=` | The order variance register: orders with output, latest output first, keyset-paged. `from`/`to` are months `yyyy-MM` of the last output; `scope` completed (default: QUALITY_REVIEW, COMPLETED, CLOSED), in_progress (labelled `partial`) or all; `type` keeps orders with a non-zero variance of that type. Rows: `{id, number, product_id, sku, product, status, partial, quantity, good_qty, scrap_qty, machine_id, work_center, start_date, completed_on, material_cost, conversion_cost, actual_cost, has_standard, standard_id, standard_number, standard_effective_from, standard_unit_cost, standard_cost, variance, variance_pct, favourable, timed, by_type, unexplained}` |
+| GET | `/costing/variances/orders/export?…` | The register for the same filters as CSV (at most 5,000 orders; text cells guarded against formula injection). Audited `COST_VARIANCES_EXPORTED` |
+| GET | `/costing/variances/orders/{id}` | One order: the row above plus `analysis` (NO_OUTPUT, NO_STANDARD, PARTIAL, COMPLETE), `materials` (per component: actual and standard quantity and price, price, usage, substitution and yield variances), `operations` (per operation: work center, rate, overhead, standard and actual setup/run minutes, rate, efficiency, overhead, lot size and yield variances) and `lines` (every non-zero driver `{type, work_center_id, key, label, amount}`) |
+| GET | `/costing/variances/rollup?groupBy=month\|product\|workCenter\|type&from=&to=&productId=&workCenterId=&scope=` | Totals per group over a period (default the last 6 months, at most 24): `{group_by, from, to, items:[{key, label, orders, standard, actual, variance, variance_pct, favourable, by_type, top_drivers:[{type, label, amount, orders}]}], totals, no_standard_orders, truncated}`. Groups add up to `totals`, and `totals` equal the register's sums of `standard_cost` and `variance` (orders without a standard are counted apart). Per work center, material lines belong to the order's work center and operation lines to the one that logged most minutes |
+
+Variance types (positive = unfavourable, cost above standard; G good, S scrap, Ga = G + S, q standard quantity per
+good unit before scrap, p standard price, R standard rate per hour, h overhead per hour):
+
+- `MATERIAL_PRICE` = actual issue cost − issued quantity × p; `MATERIAL_USAGE` = (issued − q × Ga) × p;
+  `SUBSTITUTION` = issued quantity of a component the standard does not contain × its own standard price (its whole
+  cost without one);
+- `LABOUR_RATE` = booked conversion cost − logged minutes at standard rates (per operation by its share; the whole
+  conversion when nothing was logged); `SETUP_EFFICIENCY` = (setup minutes − standard setup) × R ÷ 60;
+  `RUN_EFFICIENCY` = (run minutes − run minutes per unit × Ga) × R ÷ 60. An order without time logs takes the standard
+  minutes for its output, so its efficiency is zero;
+- `OVERHEAD_EFFICIENCY` = (logged − standard minutes) × h ÷ 60; `OVERHEAD_SPENDING` = − logged minutes × h ÷ 60
+  (actual costing books no overhead);
+- `LOT_SIZE` = one setup at standard − G × the setup cost per unit; `YIELD` = standard cost of the gross output − G ×
+  the standard unit cost (material and run), positive when more was scrapped than the standard expects;
+- `UNEXPLAINED` = (actual − standard) − the drivers at full precision: zero in normal cases. The drivers are rounded to
+  6 decimals and that rounding is added to the largest one, so the lines add up exactly to actual − standard.
+
+`/state` key `costing` (order 6100; ADMIN, FINANCE, PLANNER and VIEWER): `{month, threshold_pct (app.costing.attention-threshold-pct,
+default 5), completed_orders, without_standard, unfavourable_orders, unfavourable (≤ 5, largest % first: id, number, sku,
+product, variance, variance_pct, completed_on), items_without_standard (finished/semi-finished items with an approved
+BOM and no standard in effect today), drafts}`.
+
+```json
+{"itemId":"bottle","kind":"MANUFACTURED","effectiveFrom":"2026-12-01","lotSize":"9000","scrapPct":"0.5","notes":""}
+```
+
 ### Financial statements and period close (V28)
 
 All requests require FINANCE or ADMIN. Only ADMIN may create or edit task templates.

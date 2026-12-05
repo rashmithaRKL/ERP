@@ -1,6 +1,6 @@
 # Implemented data model
 
-Migrations: `V1__manufacturing_core.sql`, `V2__approved_bom_integrity.sql`, `V3__sales_documents_partners_returns.sql`, `V4__item_master.sql` (item master; see below), `V5__inventory_operations.sql` (inventory operations, below), `V6__procurement_documents.sql` (procurement documents, below), `V7__multi_level_bom_planning.sql` (multi-level BOMs and parent/child orders, below), `V8__administration.sql` (administration, below), `V9__integration.sql` (integration, below), `V10__routings_shifts_skills_operations.sql` (routings, shift calendars, skills and operations, below), `V11__maintenance_downtime.sql` (maintenance and downtime, below), `V12__quality_management.sql` (quality management, below), `V13__finite_capacity_scheduling.sql` (finite-capacity scheduling, below), `V14__genealogy_recalls.sql` (genealogy and recalls, below), `V15__oee_utilization.sql` (OEE and utilization snapshots, below), `V16__phase2_integration.sql` (Phase 2 integration, below), `V17__mfa_credentials.sql` (two-step sign-in, below), `V24__general_ledger.sql` (general ledger, below), `V25__taxes.sql` (taxes, below), `V26__receivables.sql` (receivables, below), `V27__payables.sql` (payables, below), `V28__financial_statements_period_close.sql` (financial statements and period close, below), `V29__finance_integration.sql` (finance integration, below), `V30__operations_analytics.sql` (operations indexes, below), `V33__telemetry_observations.sql` (local telemetry, below), `V34__telemetry_work_center_history.sql` (work-center telemetry index, below), `V36__licensing.sql` (licensing, below), `V37__site_warehouse_access.sql` (sites and warehouse access, below), `V41__statutory_tax.sql` (statutory tax and withholding, below), `V42__provisioning_subscriptions.sql` (provisioning and subscriptions, below), `V46__receivables_refunds_write_offs.sql` (customer settlements, below), `V47__dunning.sql` (dunning, below), `V48__payables_settlement.sql` (supplier settlements, below). Primary IDs are UUID strings except readable demonstration master IDs. Every tenant-owned table carries `tenant_id`; references use owner/id composites where operational records cross domains. Tenant-scoped document/SKU/lot/BOM revision uniqueness prevents duplicates.
+Migrations: `V1__manufacturing_core.sql`, `V2__approved_bom_integrity.sql`, `V3__sales_documents_partners_returns.sql`, `V4__item_master.sql` (item master; see below), `V5__inventory_operations.sql` (inventory operations, below), `V6__procurement_documents.sql` (procurement documents, below), `V7__multi_level_bom_planning.sql` (multi-level BOMs and parent/child orders, below), `V8__administration.sql` (administration, below), `V9__integration.sql` (integration, below), `V10__routings_shifts_skills_operations.sql` (routings, shift calendars, skills and operations, below), `V11__maintenance_downtime.sql` (maintenance and downtime, below), `V12__quality_management.sql` (quality management, below), `V13__finite_capacity_scheduling.sql` (finite-capacity scheduling, below), `V14__genealogy_recalls.sql` (genealogy and recalls, below), `V15__oee_utilization.sql` (OEE and utilization snapshots, below), `V16__phase2_integration.sql` (Phase 2 integration, below), `V17__mfa_credentials.sql` (two-step sign-in, below), `V24__general_ledger.sql` (general ledger, below), `V25__taxes.sql` (taxes, below), `V26__receivables.sql` (receivables, below), `V27__payables.sql` (payables, below), `V28__financial_statements_period_close.sql` (financial statements and period close, below), `V29__finance_integration.sql` (finance integration, below), `V30__operations_analytics.sql` (operations indexes, below), `V33__telemetry_observations.sql` (local telemetry, below), `V34__telemetry_work_center_history.sql` (work-center telemetry index, below), `V36__licensing.sql` (licensing, below), `V37__site_warehouse_access.sql` (sites and warehouse access, below), `V41__statutory_tax.sql` (statutory tax and withholding, below), `V42__provisioning_subscriptions.sql` (provisioning and subscriptions, below), `V46__receivables_refunds_write_offs.sql` (customer settlements, below), `V47__dunning.sql` (dunning, below), `V48__payables_settlement.sql` (supplier settlements, below), `V51__costing_variances.sql` (standard costs and variances, below). Primary IDs are UUID strings except readable demonstration master IDs. Every tenant-owned table carries `tenant_id`; references use owner/id composites where operational records cross domains. Tenant-scoped document/SKU/lot/BOM revision uniqueness prevents duplicates.
 
 ```mermaid
 erDiagram
@@ -849,3 +849,49 @@ erDiagram
   below zero) run only for rows with an invoice; rows without one must belong to the supplier of their payment or
   debit note; payments and debit notes are still never consumed beyond their amount.
 - The tax register and input tax are not touched by refunds or write-offs.
+
+## Standard costs and variances (`V51__costing_variances.sql`)
+
+Standard cost versions per item and the work-center standard rates they are computed with. Variances are a read
+model computed on request from the manufacturing orders, the stock ledger and operation time logs; nothing is stored
+for them and nothing is posted, so actual costing (V1/V7 `material_cost`, `conversion_cost`, WIP allocation and
+journals) is unchanged.
+
+```mermaid
+erDiagram
+    ITEMS ||--o{ STANDARD_COST_VERSIONS : "versions"
+    STANDARD_COST_VERSIONS ||--|{ STANDARD_COST_LINES : "breakdown"
+    STANDARD_COST_VERSIONS }o--o| BOMS : "approved revision"
+    STANDARD_COST_VERSIONS }o--o| ROUTINGS : "approved routing"
+    STANDARD_COST_LINES }o--o| STANDARD_COST_VERSIONS : "component standard used"
+    MACHINES ||--o| COSTING_WORK_CENTER_RATES : "standard rate, overhead"
+```
+
+- `costing_work_center_rates` (PK tenant + machine): optional `standard_rate` per hour (null = the machine's
+  `hourly_rate`), `overhead_basis` NONE / HOUR (rupees per work-center hour) / PERCENT (of the labour/machine
+  cost, at most 1,000 %) and `overhead_rate`, `updated_by`/`updated_at`. Changing rates affects new and recomputed
+  drafts only.
+- `standard_cost_versions` (`SC-…`): `item_id`, `kind` MANUFACTURED (with `bom_id`/`bom_revision`, optional
+  `routing_id`/`routing_revision`, `lot_size` = good units one setup is spread over, `scrap_pct` expected on top of the
+  BOM yield, 0 ≤ x < 100) or PURCHASED (`price_source` MANUAL, LAST_PURCHASE or AVERAGE), `effective_from`, per good
+  unit `material_cost`, `labour_cost`, `overhead_cost` and `unit_cost` (`numeric(28,12)`), `warnings` (jsonb list,
+  e.g. a component priced from the item master), `notes`; lifecycle DRAFT → APPROVED → SUPERSEDED, or DRAFT →
+  CANCELLED, with who/when columns enforced by CHECKs. One draft per item (`standard_cost_versions_one_draft`).
+  Approval needs an effective date on or after the latest approved version's and supersedes the earlier approved
+  version (`superseded_by`). `protect_standard_cost_version`: never deleted, identity fixed, SUPERSEDED and
+  CANCELLED rows frozen, an APPROVED row may only become SUPERSEDED.
+- `standard_cost_lines` (per version, `line_no`): `element` MATERIAL (`item_id`, `quantity` per good unit, `price`,
+  `price_source` STANDARD / ROLLUP / ITEM_STANDARD and `source_version_id` of the component standard used) or SETUP /
+  RUN (operation `operation_seq`/`operation_name`, `machine_id`, `minutes` per lot or per unit, `rate`,
+  `overhead_basis`, `overhead_rate`, `overhead_per_hour`), with `cost_per_unit` and `overhead_per_unit`.
+  `protect_standard_cost_line`: lines change only while their version is a draft, so an approved breakdown is
+  immutable.
+- Computation, with y = 1 − scrap % / 100: material = Σ BOM quantity ÷ (output × yield) × price ÷ y; setup per unit =
+  setup minutes × rate ÷ 60 ÷ lot size; run per unit = run minutes × rate ÷ 60 ÷ y; overhead the same with the overhead
+  per hour (HOUR: the rate; PERCENT: rate × % ÷ 100). A component's price is its approved standard in effect on the
+  effective date, else a roll-up of its own latest approved BOM and current routing (depth ≤ 8, cycle-safe), else
+  `items.standard_cost` (with a warning).
+- The standard of an order is the APPROVED or SUPERSEDED version of its product with the latest `effective_from` on or
+  before the order's start date (`started_at` in Asia/Colombo, else `created_at`), ties by `approved_at`.
+- Indexes for the read model: `stock_ledger_reference_reason` (tenant, reference, reason: an order's material issues)
+  and `production_actuals_order_created` (an order's last output, the register order and month).

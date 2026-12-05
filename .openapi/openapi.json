@@ -19941,6 +19941,728 @@
           }
         }
       }
+    },
+    "/costing/standards": {
+      "get": {
+        "summary": "Standard cost versions, newest first (V51)",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "DRAFT, APPROVED, SUPERSEDED or CANCELLED",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "query",
+            "required": false,
+            "description": "One item",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "SKU, item name or version number",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1–200 (default 25)",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Cursor: `next` of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, next, counts}`"
+          },
+          "403": {
+            "description": "Not ADMIN/FINANCE/PLANNER/VIEWER, or a warehouse-scoped session (`WAREHOUSE_SCOPE_REQUIRED`)"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      },
+      "post": {
+        "summary": "Draft and compute a standard cost version (V51, FINANCE/PLANNER)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/PLANNER/ADMIN only), warehouse-scoped session, or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Not a finished/semi-finished item with an approved BOM, BOM or routing not approved or of another item, no purchase or stock to propose a price from, a draft already exists, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CostingStandard"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/costing/standards/{id}": {
+      "get": {
+        "summary": "One standard cost version with its breakdown lines, warnings and the item's versions (V51)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Version with `warnings`, `lines`, `history`"
+          },
+          "403": {
+            "description": "Not ADMIN/FINANCE/PLANNER/VIEWER, or a warehouse-scoped session (`WAREHOUSE_SCOPE_REQUIRED`)"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      },
+      "post": {
+        "summary": "Edit and recompute a draft version (V51, FINANCE/PLANNER)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/PLANNER/ADMIN only), warehouse-scoped session, or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Not a draft, item or kind changed, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CostingStandard"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/costing/standards/{id}/approve": {
+      "post": {
+        "summary": "Approve a draft: it takes effect and supersedes the earlier approved version (V51, FINANCE/PLANNER)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/PLANNER/ADMIN only), warehouse-scoped session, or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Not a draft, effective date before the latest approved version, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/costing/standards/{id}/cancel": {
+      "post": {
+        "summary": "Cancel a draft version (V51, FINANCE/PLANNER)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/PLANNER/ADMIN only), warehouse-scoped session, or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Not a draft, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CostingReason"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/costing/items": {
+      "get": {
+        "summary": "Items and their standard cost coverage (V51)",
+        "parameters": [
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "description": "Item type",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "coverage",
+            "in": "query",
+            "required": false,
+            "description": "`missing`: only items without a standard in effect today",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "SKU or name",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1–200 (default 50)",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Cursor: `next` of the previous page (last SKU)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Same as `after`",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, next}`"
+          },
+          "403": {
+            "description": "Not ADMIN/FINANCE/PLANNER/VIEWER, or a warehouse-scoped session (`WAREHOUSE_SCOPE_REQUIRED`)"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      }
+    },
+    "/costing/proposal": {
+      "get": {
+        "summary": "What a new standard of an item starts from: BOMs, routings, the standard in effect and proposed prices (V51)",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{item, kind, boms, default_bom_id, default_lot_size, routings, current_routing_id, in_effect, item_standard_cost, last_purchase_price, average_cost}`"
+          },
+          "403": {
+            "description": "Not ADMIN/FINANCE/PLANNER/VIEWER, or a warehouse-scoped session (`WAREHOUSE_SCOPE_REQUIRED`)"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      }
+    },
+    "/costing/work-centers": {
+      "get": {
+        "summary": "Work-center standard rates and overhead (V51)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{items}`"
+          },
+          "403": {
+            "description": "Not ADMIN/FINANCE/PLANNER/VIEWER, or a warehouse-scoped session (`WAREHOUSE_SCOPE_REQUIRED`)"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      }
+    },
+    "/costing/work-centers/{machineId}": {
+      "post": {
+        "summary": "Set a work center's standard rate and overhead (V51, FINANCE/PLANNER)",
+        "parameters": [
+          {
+            "name": "machineId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/PLANNER/ADMIN only), warehouse-scoped session, or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Overhead rate without a basis, a percentage above 1,000, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CostingRates"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/costing/variances/orders": {
+      "get": {
+        "summary": "The order variance register: orders with output against the standard in effect when they started (V51)",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "Month `yyyy-MM` of the last output",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Month `yyyy-MM`",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "productId",
+            "in": "query",
+            "required": false,
+            "description": "Product item id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workCenterId",
+            "in": "query",
+            "required": false,
+            "description": "Work center (machine) id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "description": "Variance type (MATERIAL_PRICE, MATERIAL_USAGE, SUBSTITUTION, LABOUR_RATE, SETUP_EFFICIENCY, RUN_EFFICIENCY, OVERHEAD_EFFICIENCY, OVERHEAD_SPENDING, LOT_SIZE, YIELD, UNEXPLAINED)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "description": "completed (default), in_progress or all",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "unfavourable",
+            "in": "query",
+            "required": false,
+            "description": "Only orders above standard",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "minPct",
+            "in": "query",
+            "required": false,
+            "description": "Minimum variance % of standard",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1–200 (default 25)",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Cursor: `next` of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, next}`"
+          },
+          "403": {
+            "description": "Not ADMIN/FINANCE/PLANNER/VIEWER, or a warehouse-scoped session (`WAREHOUSE_SCOPE_REQUIRED`)"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      }
+    },
+    "/costing/variances/orders/export": {
+      "get": {
+        "summary": "The order variance register as CSV, audited (V51)",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "Month `yyyy-MM` of the last output",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Month `yyyy-MM`",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "productId",
+            "in": "query",
+            "required": false,
+            "description": "Product item id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workCenterId",
+            "in": "query",
+            "required": false,
+            "description": "Work center (machine) id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "description": "Variance type (MATERIAL_PRICE, MATERIAL_USAGE, SUBSTITUTION, LABOUR_RATE, SETUP_EFFICIENCY, RUN_EFFICIENCY, OVERHEAD_EFFICIENCY, OVERHEAD_SPENDING, LOT_SIZE, YIELD, UNEXPLAINED)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "description": "completed (default), in_progress or all",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "unfavourable",
+            "in": "query",
+            "required": false,
+            "description": "Only orders above standard",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "minPct",
+            "in": "query",
+            "required": false,
+            "description": "Minimum variance % of standard",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not ADMIN/FINANCE/PLANNER/VIEWER, or a warehouse-scoped session (`WAREHOUSE_SCOPE_REQUIRED`)"
+          }
+        }
+      }
+    },
+    "/costing/variances/orders/{id}": {
+      "get": {
+        "summary": "One order's variance drill-down: drivers, material and operation lines (V51)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`analysis` NO_OUTPUT, NO_STANDARD, PARTIAL or COMPLETE with `by_type`, `materials`, `operations`, `lines`"
+          },
+          "403": {
+            "description": "Not ADMIN/FINANCE/PLANNER/VIEWER, or a warehouse-scoped session (`WAREHOUSE_SCOPE_REQUIRED`)"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      }
+    },
+    "/costing/variances/rollup": {
+      "get": {
+        "summary": "Variance roll-up by month, product, work center or type (V51)",
+        "parameters": [
+          {
+            "name": "groupBy",
+            "in": "query",
+            "required": false,
+            "description": "month (default), product, workCenter or type",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "Month `yyyy-MM` (default 5 months before `to`)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Month `yyyy-MM` (default this month; at most 24 months)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "productId",
+            "in": "query",
+            "required": false,
+            "description": "Product item id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workCenterId",
+            "in": "query",
+            "required": false,
+            "description": "Work center id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "description": "completed (default), in_progress or all",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{group_by, from, to, items, totals, no_standard_orders, truncated}`"
+          },
+          "403": {
+            "description": "Not ADMIN/FINANCE/PLANNER/VIEWER, or a warehouse-scoped session (`WAREHOUSE_SCOPE_REQUIRED`)"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -25715,6 +26437,104 @@
               "type": "string",
               "maxLength": 64
             }
+          }
+        }
+      },
+      "CostingStandard": {
+        "type": "object",
+        "required": [
+          "itemId",
+          "kind",
+          "effectiveFrom"
+        ],
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "MANUFACTURED",
+              "PURCHASED"
+            ]
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "bomId": {
+            "type": "string",
+            "nullable": true,
+            "description": "MANUFACTURED: an approved BOM revision of the item (default its latest)"
+          },
+          "routingId": {
+            "type": "string",
+            "nullable": true,
+            "description": "MANUFACTURED: an approved routing of the item (default the current one)"
+          },
+          "lotSize": {
+            "type": "string",
+            "description": "MANUFACTURED: good units per standard lot, > 0 (default the BOM output)",
+            "nullable": true
+          },
+          "scrapPct": {
+            "type": "string",
+            "description": "MANUFACTURED: expected scrap %, 0 ≤ x < 100",
+            "nullable": true
+          },
+          "priceSource": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "MANUAL",
+              "LAST_PURCHASE",
+              "AVERAGE"
+            ]
+          },
+          "unitCost": {
+            "type": "string",
+            "description": "PURCHASED with MANUAL: price per base unit, ≥ 0",
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        }
+      },
+      "CostingRates": {
+        "type": "object",
+        "required": [
+          "overheadBasis"
+        ],
+        "properties": {
+          "standardRate": {
+            "type": "string",
+            "description": "Per hour, ≥ 0; null = the work center's hourly cost",
+            "nullable": true
+          },
+          "overheadBasis": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "HOUR",
+              "PERCENT"
+            ]
+          },
+          "overheadRate": {
+            "type": "string",
+            "description": "Rupees per hour (HOUR) or percent of labour/machine cost (PERCENT, ≤ 1000)",
+            "nullable": true
+          }
+        }
+      },
+      "CostingReason": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 400
           }
         }
       }
