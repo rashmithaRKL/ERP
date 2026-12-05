@@ -44,8 +44,8 @@ import org.springframework.web.server.ResponseStatusException;
  * <p>Cost of sales (the documented mapping): the system accounts {@link #COST_OF_SALES} and every account below an
  * EXPENSE header coded {@value #COST_OF_SALES_HEADER}; every other expense account is an operating expense, every income
  * account revenue. The balance sheet adds a computed "Current earnings" line under equity: income less expenses posted up
- * to the date and not yet moved to retained earnings (V24 has no year-end closing entries), so assets always equal
- * liabilities plus equity.
+ * to the date and not yet moved to retained earnings by a V49 year-end closing journal, so assets always equal
+ * liabilities plus equity. V49: the profit and loss leaves out closing journals and their reversals.
  */
 @Service
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -89,11 +89,15 @@ public class StatementsQuery {
         Range comparison = comparison(f, t, compare, compareFrom, compareTo);
         var end = asOf(a, t);
         var columns = new ArrayList<Map<String, BigDecimal>>();
-        columns.add(minus(end.balances(), asOf(a, f.minusDays(1)).balances()));
+        columns.add(withoutClosing(a, minus(end.balances(), asOf(a, f.minusDays(1)).balances()), f, t));
         if (comparison != null)
-            columns.add(minus(
-                    asOf(a, comparison.to()).balances(),
-                    asOf(a, comparison.from().minusDays(1)).balances()));
+            columns.add(withoutClosing(
+                    a,
+                    minus(
+                            asOf(a, comparison.to()).balances(),
+                            asOf(a, comparison.from().minusDays(1)).balances()),
+                    comparison.from(),
+                    comparison.to()));
         var chart = end.rows();
         Set<String> cost = costOfSales(chart);
         var revenue = section("revenue", "Revenue", chart, r -> type(r, "INCOME"), -1, columns, zero);
@@ -599,8 +603,33 @@ public class StatementsQuery {
         return out;
     }
 
+    /**
+     * V49: the movements of {@code from}..{@code to} less those of year-end closing journals and their reversals, so that
+     * profit or loss never shows the transfer of the year's result to retained earnings.
+     */
+    private Map<String, BigDecimal> withoutClosing(
+            Actor a, Map<String, BigDecimal> movements, LocalDate from, LocalDate to) {
+        var closing = s.list(
+                """
+                SELECT g.id,SUM(l.debit-l.credit) AS amount
+                FROM journal_lines l
+                JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
+                JOIN gl_accounts g ON g.tenant_id=l.tenant_id AND g.code=l.account
+                WHERE l.tenant_id=? AND e.posting_date BETWEEN ? AND ?
+                  AND EXISTS (SELECT 1 FROM journal_entries c WHERE c.tenant_id=e.tenant_id AND c.source='CLOSING'
+                              AND (c.id=e.id OR c.id=e.reverses_entry_id))
+                GROUP BY g.id""",
+                a.tenant(),
+                from,
+                to);
+        if (closing.isEmpty()) return movements;
+        var out = new HashMap<String, BigDecimal>(movements);
+        for (var r : closing) out.merge(str(r, "id"), dec(r.get("amount")).negate(), BigDecimal::add);
+        return out;
+    }
+
     /** Accounts classified as cost of sales: the fixed codes, a COST_OF_SALES header and everything below it. */
-    private static Set<String> costOfSales(List<Map<String, Object>> chart) {
+    static Set<String> costOfSales(List<Map<String, Object>> chart) {
         var byId = new HashMap<String, Map<String, Object>>();
         for (var r : chart) byId.put(str(r, "id"), r);
         var out = new HashSet<String>();
