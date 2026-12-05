@@ -42,8 +42,9 @@ import org.springframework.stereotype.Component;
  *   <li>LOT_SIZE = one setup at standard − the setup share of the good output (G ÷ lot size);
  *   <li>YIELD = the standard cost of the actual gross output (material and run, at standard) − the standard cost of the
  *       good output: positive when more units were scrapped than the standard expects;
- *   <li>UNEXPLAINED = (actual − standard) − Σ of the rounded drivers: rounding to 6 decimals (zero in normal cases),
- *       and any material issue whose ledger value differs from the order's material cost.
+ *   <li>UNEXPLAINED = (actual − standard) − Σ of the drivers at full precision, rounded to 6 decimals: zero in normal
+ *       cases, otherwise a material issue whose ledger value differs from the order's material cost. The drivers are
+ *       rounded to 6 decimals and that rounding (millionths of a rupee) is added to the largest one.
  * </ul>
  */
 @Component
@@ -502,8 +503,30 @@ class VarianceEngine {
         BigDecimal standard = money(g.multiply(unit));
         BigDecimal actual = dec(o.get("material_cost")).add(dec(o.get("conversion_cost")));
         BigDecimal variance = actual.subtract(standard);
+        // What the drivers do not explain at full precision (normally nothing), rounded to 6 decimals; the rounding of
+        // the drivers themselves goes to the largest driver, so the lines add up exactly.
+        BigDecimal full = lines.stream().map(Line::amount).reduce(BigDecimal.ZERO, (x, y) -> x.add(y, MC));
+        BigDecimal unexplained = money(variance.subtract(full, MC));
         BigDecimal explained = rounded.stream().map(Line::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal unexplained = variance.subtract(explained);
+        BigDecimal residual = variance.subtract(unexplained).subtract(explained);
+        if (residual.signum() != 0 && !rounded.isEmpty()) {
+            int largest = 0;
+            for (int i = 1; i < rounded.size(); i++)
+                if (rounded.get(i)
+                                .amount()
+                                .abs()
+                                .compareTo(rounded.get(largest).amount().abs())
+                        > 0) largest = i;
+            var l = rounded.get(largest);
+            rounded.set(
+                    largest,
+                    new Line(
+                            l.type(),
+                            l.workCenterId(),
+                            l.key(),
+                            l.label(),
+                            l.amount().add(residual)));
+        } else unexplained = unexplained.add(residual);
         rounded.add(new Line("UNEXPLAINED", orderWc, "unexplained", "Unexplained / rounding", unexplained));
         var byType = new LinkedHashMap<String, BigDecimal>();
         for (var t : TYPES) byType.put(t, BigDecimal.ZERO.setScale(6));
