@@ -58,7 +58,9 @@ public class ReversalService {
      */
     Map<String, Object> reverseClosing(Actor a, String entryId, LocalDate date, String reason) {
         var entry = s.one("SELECT * FROM journal_entries WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), entryId);
-        require(Store.CLOSING.equals(entry.get("source")), "Entry " + str(entry, "reference") + " is no closing journal");
+        require(
+                Store.CLOSING.equals(entry.get("source")),
+                "Entry " + str(entry, "reference") + " is no closing journal");
         return reverseEntry(a, entry, date, reason);
     }
 

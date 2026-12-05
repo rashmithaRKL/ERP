@@ -30,5 +30,6 @@ public final class YearEndCommands {
     public record Reason(@NotBlank @Size(min = 5, max = 400) String reason) {}
 
     /** The cash-flow category of a balance-sheet account. */
-    public record CashFlow(@NotBlank @Pattern(regexp = CATEGORIES) String category) {}
+    public record CashFlow(
+            @NotBlank @Pattern(regexp = CATEGORIES) String category) {}
 }

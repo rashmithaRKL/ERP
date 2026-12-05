@@ -89,7 +89,8 @@ public class StatementsQuery {
         Range comparison = comparison(f, t, compare, compareFrom, compareTo);
         var end = asOf(a, t);
         var columns = new ArrayList<Map<String, BigDecimal>>();
-        columns.add(withoutClosing(a, minus(end.balances(), asOf(a, f.minusDays(1)).balances()), f, t));
+        columns.add(withoutClosing(
+                a, minus(end.balances(), asOf(a, f.minusDays(1)).balances()), f, t));
         if (comparison != null)
             columns.add(withoutClosing(
                     a,
@@ -609,8 +610,7 @@ public class StatementsQuery {
      */
     private Map<String, BigDecimal> withoutClosing(
             Actor a, Map<String, BigDecimal> movements, LocalDate from, LocalDate to) {
-        var closing = s.list(
-                """
+        var closing = s.list("""
                 SELECT g.id,SUM(l.debit-l.credit) AS amount
                 FROM journal_lines l
                 JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
@@ -618,10 +618,7 @@ public class StatementsQuery {
                 WHERE l.tenant_id=? AND e.posting_date BETWEEN ? AND ?
                   AND EXISTS (SELECT 1 FROM journal_entries c WHERE c.tenant_id=e.tenant_id AND c.source='CLOSING'
                               AND (c.id=e.id OR c.id=e.reverses_entry_id))
-                GROUP BY g.id""",
-                a.tenant(),
-                from,
-                to);
+                GROUP BY g.id""", a.tenant(), from, to);
         if (closing.isEmpty()) return movements;
         var out = new HashMap<String, BigDecimal>(movements);
         for (var r : closing) out.merge(str(r, "id"), dec(r.get("amount")).negate(), BigDecimal::add);
