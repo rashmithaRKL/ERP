@@ -2,6 +2,7 @@ import {
   Activity,
   BookOpenCheck,
   Boxes,
+  Calculator,
   CalendarRange,
   Cpu,
   Factory,
@@ -55,6 +56,7 @@ const PurchasingPage = lazyPage(() => import('../pages/PurchasingPage'));
 const QualityPage = lazyPage(() => import('../pages/QualityPage'));
 const ReceivablesPage = lazyPage(() => import('../pages/ReceivablesPage'));
 const ReportsPage = lazyPage(() => import('../pages/ReportsPage'));
+const CostingPage = lazyPage(() => import('../pages/CostingPage'));
 const RoutingsPage = lazyPage(() => import('../pages/RoutingsPage'));
 const SalesPage = lazyPage(() => import('../pages/SalesPage'));
 const SchedulePage = lazyPage(() => import('../pages/SchedulePage'));
@@ -322,6 +324,17 @@ const tenantRoutes: PageRoute[] = [
     group: 'BUSINESS',
     page: ReportsPage,
     description: 'Understand where every rupee goes.',
+  },
+  {
+    path: '/costing',
+    label: 'Standard costs & variances',
+    icon: Calculator,
+    // V51: planners and finance maintain standards; viewers read the variances.
+    roles: ['ADMIN', 'FINANCE', 'PLANNER', 'VIEWER'],
+    group: 'BUSINESS',
+    page: CostingPage,
+    description: 'Standard cost versions and what drives each order away from them.',
+    exportRows: null,
   },
   {
     path: '/analytics',

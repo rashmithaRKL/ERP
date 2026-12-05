@@ -1,6 +1,7 @@
 import {
   ArchiveRestore,
   BookOpenCheck,
+  Calculator,
   CalendarClock,
   DatabaseBackup,
   ClipboardCheck,
@@ -11,6 +12,7 @@ import {
   Mail,
   Network,
   Package,
+  Scale,
   ShieldAlert,
   ShoppingCart,
   Timer,
@@ -596,6 +598,46 @@ export function buildAttention({
         path: `${collections}&history=${encodeURIComponent(text(h.customer_id))}`,
       })),
     more: ['hold to review', 'holds to review'],
+  });
+  // V51: this month's completed orders with an unfavourable variance above the threshold, and items without a standard.
+  const costing = data.costing;
+  const threshold = `${fmt(costing?.threshold_pct)} %`;
+  add({
+    key: 'costing-variances',
+    tone: 'amber',
+    icon: Scale,
+    count: num(costing?.unfavourable_orders),
+    title: plural(
+      num(costing?.unfavourable_orders),
+      `completed order this month has an unfavourable cost variance above ${threshold}`,
+      `completed orders this month have an unfavourable cost variance above ${threshold}`,
+    ),
+    body: 'Open the variance drivers: material price and usage, labour rate, efficiency, overhead and yield.',
+    action: 'Open variances',
+    path: '/costing?tab=variances',
+    rows: (costing?.unfavourable ?? []).map((o) => ({
+      key: `costing-variance:${o.id}`,
+      title: `${text(o.number)} · ${text(o.sku)}: +${fmt(o.variance_pct, 1)} % of standard`,
+      body: `Rs. ${fmt(o.variance, 2)} over standard · last output ${day(o.completed_on)}`,
+      path: `/costing?tab=variances&order=${encodeURIComponent(o.id)}`,
+    })),
+    more: ['order over the threshold', 'orders over the threshold'],
+  });
+  add({
+    key: 'costing-missing-standards',
+    tone: 'blue',
+    icon: Calculator,
+    count: num(costing?.items_without_standard),
+    title: plural(
+      num(costing?.items_without_standard),
+      'item has no approved standard cost',
+      'items have no approved standard cost',
+    ),
+    body: 'Their orders cannot be analysed for variances. Compute and approve a standard from the approved BOM.',
+    action: 'Open standard costs',
+    path: '/costing?tab=standards',
+    rows: [],
+    more: ['item without a standard', 'items without a standard'],
   });
   // V27: supplier payments the viewer may approve (SUPPLIER_PAYMENT policy and independence, applied by the server),
   // and open supplier invoices past their due date.

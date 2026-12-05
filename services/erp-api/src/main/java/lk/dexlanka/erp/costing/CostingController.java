@@ -90,8 +90,10 @@ class CostingController {
             @RequestParam(required = false) String coverage,
             @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "50") int limit,
-            @RequestParam(required = false) String after) {
-        return query.items(Actor.of(a), type, coverage, q, limit, after);
+            @RequestParam(required = false) String after,
+            @RequestParam(required = false) String before) {
+        // The cursor is the last SKU of the previous page; `before` is accepted too, like the other keyset lists.
+        return query.items(Actor.of(a), type, coverage, q, limit, after != null ? after : before);
     }
 
     @GetMapping("/proposal")
