@@ -120,7 +120,7 @@
     {
       "code": "FINANCE",
       "label": "Finance and accounting",
-      "description": "General ledger, manual journals, financial statements and period close, receivables and payables.",
+      "description": "General ledger, manual journals, financial statements and period close, bank reconciliation, receivables and payables.",
       "core": false,
       "pages": [
         "/accounting",
@@ -132,6 +132,7 @@
         "/api/receivables/**",
         "/api/dunning/**",
         "/api/payables/**",
+        "/api/banking/**",
         "/api/reports/journal",
         "/api/admin/periods/**",
         "/api/tax/regimes/**",
@@ -149,6 +150,7 @@
         "dunning",
         "payables",
         "payables_settlement",
+        "banking",
         "tax_compliance"
       ]
     },

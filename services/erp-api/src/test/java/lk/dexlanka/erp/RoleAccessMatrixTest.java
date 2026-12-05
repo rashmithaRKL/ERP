@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 /**
  * V16 role access matrix (V24 adds the FINANCE role and the Accounting page; V26 the Receivables page for ADMIN,
  * FINANCE and SALES; V27 the Payables page for ADMIN, FINANCE, PLANNER and WAREHOUSE, V48 its settlement tabs; V37 the site access directory and
- * V41 the statutory tax sections; V42 keeps the operator console closed to every workspace role; V47 adds the dunning reads of Receivables → Collections). For each of the nine roles, every page listed in that role's navigation (mirroring {@code
+ * V41 the statutory tax sections; V42 keeps the operator console closed to every workspace role; V47 adds the dunning reads of Receivables → Collections; V50 the bank reconciliation reads of Accounting). For each of the nine roles, every page listed in that role's navigation (mirroring {@code
  * roles} in {@code apps/erp-web/src/app/routes.tsx}; keep both in sync) is opened the way the web app opens it: the read
  * endpoints the page calls on load (and its tabs) must answer for that role, never 403. Endpoints a page only calls for
  * some roles (valuation, skill matrix, schedule run list, administration) are listed with those roles, as the page
@@ -181,7 +181,10 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             Read.all("/api/tax/regimes"),
                             Read.all("/api/tax/withholding/partners"),
                             Read.all("/api/tax/withholding/certificates"),
-                            Read.all("/api/tax/schedules/wht?from=" + f.from() + "&to=" + f.to()))),
+                            Read.all("/api/tax/schedules/wht?from=" + f.from() + "&to=" + f.to()),
+                            // V50: Accounting → Bank reconciliation.
+                            Read.all("/api/banking/accounts"),
+                            Read.all("/api/banking/eligible-accounts"))),
             new Page(
                     "/receivables",
                     Set.of("ADMIN", "FINANCE", "SALES"),
@@ -449,6 +452,11 @@ class RoleAccessMatrixTest extends RoutingTestBase {
         query(sales, "/api/dunning/preview").andExpect(status().isForbidden());
         query(planner, "/api/dunning/runs").andExpect(status().isForbidden());
         query(viewer, "/api/dunning/holds").andExpect(status().isForbidden());
+
+        // V50: bank reconciliation is FINANCE and ADMIN only.
+        query(planner, "/api/banking/accounts").andExpect(status().isForbidden());
+        query(sales, "/api/banking/eligible-accounts").andExpect(status().isForbidden());
+        query(viewer, "/api/banking/accounts").andExpect(status().isForbidden());
 
         // V48: refunds and write-offs follow the payables readers.
         query(sales, "/api/payables/refunds").andExpect(status().isForbidden());
