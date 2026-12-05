@@ -184,10 +184,11 @@ public class PayablesQuery {
         var settlements = s.list("""
                 SELECT x.id,x.source_type,x.amount,x.allocation_date,x.created_at,x.reverses_allocation_id,
                        p.number AS payment_number,p.id AS payment_id,p.status AS payment_status,n.number AS note_number,
-                       n.id AS note_id
+                       n.id AS note_id,w.number AS write_off_number,w.id AS write_off_id
                 FROM payable_allocations x
                 LEFT JOIN supplier_payments p ON p.tenant_id=x.tenant_id AND p.id=x.payment_id
                 LEFT JOIN supplier_debit_notes n ON n.tenant_id=x.tenant_id AND n.id=x.debit_note_id
+                LEFT JOIN supplier_write_offs w ON w.tenant_id=x.tenant_id AND w.id=x.write_off_id
                 WHERE x.tenant_id=? AND x.invoice_id=?
                 ORDER BY x.created_at,x.id""", t, id);
         var pending = s.list("""
@@ -202,16 +203,22 @@ public class PayablesQuery {
                         FROM journal_lines l WHERE l.tenant_id=e.tenant_id AND l.entry_id=e.id) AS lines
                 FROM journal_entries e
                 WHERE e.tenant_id=? AND (e.reference=? OR e.reference IN
-                      (SELECT n.number FROM supplier_debit_notes n WHERE n.tenant_id=? AND n.invoice_id=?))
+                      (SELECT n.number FROM supplier_debit_notes n WHERE n.tenant_id=? AND n.invoice_id=?)
+                      OR e.reference IN (SELECT w.number FROM supplier_write_offs w WHERE w.tenant_id=? AND w.invoice_id=?))
                   AND e.created_at >= ?::timestamptz - interval '1 minute'
                 ORDER BY e.created_at,e.id
-                LIMIT 50""", t, invoice.get("supplier_reference"), t, id, invoice.get("created_at"));
+                LIMIT 50""", t, invoice.get("supplier_reference"), t, id, t, id, invoice.get("created_at"));
         var activity = s.list(
-                "SELECT * FROM audit_events WHERE tenant_id=? AND (reference=? OR reference IN (SELECT number FROM supplier_debit_notes WHERE tenant_id=? AND invoice_id=?)) ORDER BY created_at,id LIMIT 100",
+                "SELECT * FROM audit_events WHERE tenant_id=? AND (reference=? OR reference IN (SELECT number FROM supplier_debit_notes WHERE tenant_id=? AND invoice_id=?) OR reference IN (SELECT number FROM supplier_write_offs WHERE tenant_id=? AND invoice_id=?)) ORDER BY created_at,id LIMIT 100",
                 t,
                 invoice.get("number"),
                 t,
+                id,
+                t,
                 id);
+        var writeOffs = s.list("""
+                SELECT w.id,w.number,w.kind,w.status,w.amount,w.write_off_date,w.reason,w.created_at
+                FROM supplier_write_offs w WHERE w.tenant_id=? AND w.invoice_id=? ORDER BY w.created_at,w.id""", t, id);
         var out = new LinkedHashMap<String, Object>();
         out.put("invoice", invoice);
         out.put("lines", lines);
@@ -219,6 +226,7 @@ public class PayablesQuery {
         out.put("debitNotes", notes);
         out.put("settlements", settlements);
         out.put("pendingPayments", pending);
+        out.put("writeOffs", writeOffs);
         out.put("entries", entries);
         out.put("activity", activity);
         return out;
@@ -359,6 +367,12 @@ public class PayablesQuery {
                 "SELECT * FROM audit_events WHERE tenant_id=? AND reference=? ORDER BY created_at,id LIMIT 100",
                 t,
                 p.get("number"));
+        var refunds = s.list("""
+                SELECT r.id,r.number,r.status,r.amount,r.refund_date,r.method,r.reference,r.created_at
+                FROM supplier_refunds r WHERE r.tenant_id=? AND r.payment_id=? ORDER BY r.created_at,r.id""", t, id);
+        var writeOffs = s.list("""
+                SELECT w.id,w.number,w.status,w.amount,w.write_off_date,w.reason,w.created_at
+                FROM supplier_write_offs w WHERE w.tenant_id=? AND w.payment_id=? ORDER BY w.created_at,w.id""", t, id);
         var decision = policies.approverDecision(t, ApprovalPolicyService.SUPPLIER_PAYMENT, str(p, "created_by"));
         boolean mayApprove = p.get("status").equals("SUBMITTED")
                 && decision.mayApprove(a)
@@ -368,6 +382,8 @@ public class PayablesQuery {
         out.put("payment", p);
         out.put("lines", lines);
         out.put("allocations", allocations);
+        out.put("refunds", refunds);
+        out.put("writeOffs", writeOffs);
         out.put("entries", entries);
         out.put("activity", activity);
         out.put("mayApprove", mayApprove);
@@ -671,7 +687,10 @@ public class PayablesQuery {
      * A supplier's statement for {@code from}–{@code to} (document dates): the opening balance owed, every line that
      * moved ACCOUNTS_PAYABLE for the supplier (invoices credit; debit notes, payments' settled part, advances applied
      * debit; payment reversals credit) with a running balance, and the closing balance. Advances still held are
-     * reported beside it ({@code advanceBalance}); they are in SUPPLIER_ADVANCES, not in payables.
+     * reported beside it ({@code advanceBalance}); they are in SUPPLIER_ADVANCES, not in payables. V48: invoice
+     * write-offs debit, refunds of a debit note's rest credit (the supplier's debit balance is paid back), and their
+     * reversals the opposite; every line also carries its movement of the advances held ({@code advance}: payments'
+     * advances, advances applied, refunded or written off), so advance refunds and write-offs appear too.
      */
     public Map<String, Object> statement(Actor a, String supplierId, String from, String to) {
         a.allow(READERS);
@@ -686,37 +705,87 @@ public class PayablesQuery {
         String movements = """
                 SELECT si.invoice_date AS date,'INVOICE' AS kind,si.number AS document,si.supplier_reference AS reference,
                        CASE WHEN si.kind='EXPENSE' THEN 'Supplier invoice' ELSE 'Supplier invoice (purchase order)' END AS description,
-                       0::numeric AS debit,si.total_amount AS credit,si.created_at AS at,si.id
+                       0::numeric AS debit,si.total_amount AS credit,0::numeric AS advance,si.created_at AS at,si.id
                 FROM supplier_invoices si WHERE si.tenant_id=? AND si.supplier_id=?
                 UNION ALL
                 SELECT n.note_date,'DEBIT_NOTE',n.number,n.supplier_reference,
                        CASE WHEN n.kind='RETURN' THEN 'Debit note: goods returned' ELSE 'Debit note: ' || n.reason END,
-                       n.total_amount,0,n.created_at,n.id
+                       n.total_amount,0,0,n.created_at,n.id
                 FROM supplier_debit_notes n WHERE n.tenant_id=? AND n.supplier_id=?
                 UNION ALL
                 SELECT p.payment_date,'PAYMENT',p.number,p.reference,
                        'Payment' || CASE WHEN p.advance_amount>0 THEN ' (' || to_char(p.advance_amount,'FM999,999,999,990.00') || ' held as an advance)' ELSE '' END,
-                       p.applied_amount,0,p.posted_at,p.id
+                       p.applied_amount,0,p.advance_amount,p.posted_at,p.id
                 FROM supplier_payments p WHERE p.tenant_id=? AND p.supplier_id=? AND p.status IN ('POSTED','REVERSED')
                 UNION ALL
                 SELECT x.allocation_date,'ADVANCE_APPLIED',p.number,p.reference,'Advance applied to ' || si.number,
-                       x.amount,0,x.created_at,x.id
+                       x.amount,0,-x.amount,x.created_at,x.id
                 FROM payable_allocations x
                 JOIN supplier_payments p ON p.tenant_id=x.tenant_id AND p.id=x.payment_id
                 JOIN supplier_invoices si ON si.tenant_id=x.tenant_id AND si.id=x.invoice_id
                 WHERE x.tenant_id=? AND x.supplier_id=? AND x.source_type='ADVANCE' AND x.amount>0
                 UNION ALL
                 SELECT p.reversal_date,'PAYMENT_REVERSAL',p.number,p.reference,'Payment reversed: ' || p.reversal_reason,
-                       0,p.reversal_ap_amount,p.reversed_at,p.id
+                       0,p.reversal_ap_amount,-p.reversal_advance_amount,p.reversed_at,p.id
                 FROM supplier_payments p WHERE p.tenant_id=? AND p.supplier_id=? AND p.status='REVERSED'
+                UNION ALL
+                SELECT r.refund_date,'REFUND',r.number,r.reference,
+                       'Refund received of ' || CASE WHEN r.source_type='ADVANCE' THEN 'advance ' || p.number
+                                                     ELSE 'debit note ' || n.number END,
+                       0,CASE WHEN r.source_type='DEBIT_NOTE' THEN r.amount ELSE 0 END,
+                       CASE WHEN r.source_type='ADVANCE' THEN -r.amount ELSE 0 END,r.created_at,r.id
+                FROM supplier_refunds r
+                LEFT JOIN supplier_payments p ON p.tenant_id=r.tenant_id AND p.id=r.payment_id
+                LEFT JOIN supplier_debit_notes n ON n.tenant_id=r.tenant_id AND n.id=r.debit_note_id
+                WHERE r.tenant_id=? AND r.supplier_id=?
+                UNION ALL
+                SELECT r.reversal_date,'REFUND_REVERSAL',r.number,r.reference,'Refund reversed: ' || r.reversal_reason,
+                       CASE WHEN r.source_type='DEBIT_NOTE' THEN r.amount ELSE 0 END,0,
+                       CASE WHEN r.source_type='ADVANCE' THEN r.amount ELSE 0 END,r.reversed_at,r.id
+                FROM supplier_refunds r WHERE r.tenant_id=? AND r.supplier_id=? AND r.status='REVERSED'
+                UNION ALL
+                SELECT w.write_off_date,'WRITE_OFF',w.number,COALESCE(si.supplier_reference,p.number),
+                       CASE WHEN w.kind='INVOICE' THEN 'Written off: remainder of ' || si.number || ' · ' || w.reason
+                            ELSE 'Written off: advance of ' || p.number || ' · ' || w.reason END,
+                       CASE WHEN w.kind='INVOICE' THEN w.amount ELSE 0 END,0,
+                       CASE WHEN w.kind='ADVANCE' THEN -w.amount ELSE 0 END,w.posted_at,w.id
+                FROM supplier_write_offs w
+                LEFT JOIN supplier_invoices si ON si.tenant_id=w.tenant_id AND si.id=w.invoice_id
+                LEFT JOIN supplier_payments p ON p.tenant_id=w.tenant_id AND p.id=w.payment_id
+                WHERE w.tenant_id=? AND w.supplier_id=? AND w.status IN ('POSTED','REVERSED')
+                UNION ALL
+                SELECT w.reversal_date,'WRITE_OFF_REVERSAL',w.number,'','Write-off reversed: ' || w.reversal_reason,
+                       0,CASE WHEN w.kind='INVOICE' THEN w.amount ELSE 0 END,
+                       CASE WHEN w.kind='ADVANCE' THEN w.amount ELSE 0 END,w.reversed_at,w.id
+                FROM supplier_write_offs w WHERE w.tenant_id=? AND w.supplier_id=? AND w.status='REVERSED'
                 """;
-        Object[] args = {t, supplierId, t, supplierId, t, supplierId, t, supplierId, t, supplierId};
+        Object[] args = {
+            t,
+            supplierId,
+            t,
+            supplierId,
+            t,
+            supplierId,
+            t,
+            supplierId,
+            t,
+            supplierId,
+            t,
+            supplierId,
+            t,
+            supplierId,
+            t,
+            supplierId,
+            t,
+            supplierId
+        };
         var opening = dec(s.one(
                         "SELECT COALESCE(SUM(credit-debit),0) AS b FROM (" + movements + ") m WHERE m.date<?",
                         concat(args, start))
                 .get("b"));
         var lines = s.list(
-                "SELECT * FROM (" + movements + ") m WHERE m.date BETWEEN ? AND ? AND (m.debit<>0 OR m.credit<>0)"
+                "SELECT * FROM (" + movements
+                        + ") m WHERE m.date BETWEEN ? AND ? AND (m.debit<>0 OR m.credit<>0 OR m.advance<>0)"
                         + " ORDER BY m.date,m.at,m.id",
                 concat(args, start, end));
         BigDecimal running = opening;
@@ -757,7 +826,7 @@ public class PayablesQuery {
         var out = new StringBuilder("﻿");
         out.append("Supplier,").append(cell(supplier.get("name"))).append("\r\n");
         out.append("Period,").append(cell(from + " to " + to)).append("\r\n");
-        out.append("Date,Type,Document,Reference,Description,Debit,Credit,Balance\r\n");
+        out.append("Date,Type,Document,Reference,Description,Debit,Credit,Balance,Advance\r\n");
         out.append(String.join(
                         ",",
                         cell(from),
@@ -779,7 +848,8 @@ public class PayablesQuery {
                             cell(l.get("description")),
                             number(l.get("debit")),
                             number(l.get("credit")),
-                            number(l.get("balance"))))
+                            number(l.get("balance")),
+                            number(l.get("advance"))))
                     .append("\r\n");
         out.append(String.join(
                         ",",

@@ -9,12 +9,111 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * V27 payment runs (proposal, draft creation in one idempotent command, CSV), supplier ageing on bucket boundaries,
- * open items, statements agreeing with the ledger, the state attention counts and the read permissions per role.
+ * open items, statements agreeing with the ledger, the state attention counts and the read permissions per role. V48:
+ * statements, ageing and the period-close reconciliation still agree with ACCOUNTS_PAYABLE and SUPPLIER_ADVANCES
+ * after refunds received and write-offs (and their reversals).
  */
 class PaymentRunAndBalancesTest extends PayablesFixture {
+    @Autowired
+    SupplierRefundService refunds;
+
+    @Autowired
+    SupplierWriteOffService writeOffs;
+
+    @Autowired
+    lk.dexlanka.erp.accounting.PeriodCloseQuery checklists;
+
+    @Test
+    void statementAgeingAndTheLedgerReconcileAfterRefundsAndWriteOffs() throws Exception {
+        String a = str(
+                expenseInvoice(supplier, "RW-1", daysAgo(20), daysAgo(5), expense("A", "UTILITIES", "100", null)),
+                "id"); // 118
+        String b =
+                str(expenseInvoice(supplier, "RW-2", daysAgo(4), null, expense("B", "UTILITIES", "200", null)), "id");
+        // 118 + 100 of 236 paid, 300 held as an advance.
+        String pay =
+                postedPayment(finance, finance2, payment(supplier, today(), "518", alloc(a, "118"), alloc(b, "100")));
+        // A rounding remainder written off, then a second remainder written off and reversed.
+        writeOffs.create(
+                finance,
+                new SettlementCommands.WriteOff("INVOICE", b, null, bd("36"), null, "Disputed handling charge"),
+                id());
+        // 100 of the advance refunded, 50 written off, 20 refunded and reversed.
+        refunds.record(
+                finance,
+                new SettlementCommands.Refund(pay, null, today(), bd("100"), "BANK_TRANSFER", null, "R1", null),
+                id());
+        String lost = str(
+                writeOffs.create(
+                        finance,
+                        new SettlementCommands.WriteOff("ADVANCE", null, pay, bd("50"), null, "Not recoverable"),
+                        id()),
+                "id");
+        String bounced = str(
+                refunds.record(
+                        finance,
+                        new SettlementCommands.Refund(pay, null, today(), bd("20"), "CHEQUE", null, "R2", null),
+                        id()),
+                "id");
+        refunds.reverse(finance, bounced, new PayablesCommands.Reason("Cheque bounced"), id());
+        assertThat(open(b)).isEqualByComparingTo("100");
+
+        var statement = json(query(
+                finance, "/api/payables/suppliers/" + supplier + "/statement?from=" + daysAgo(30) + "&to=" + today()));
+        // 118 + 236 - 218 paid - 36 written off = 100 owed; the advance 300 - 100 - 50 = 150 still held.
+        assertThat(dec(statement.get("closing"))).isEqualByComparingTo("100");
+        assertThat(dec(statement.get("closing")))
+                .isEqualByComparingTo(account("ACCOUNTS_PAYABLE", null).negate());
+        assertThat(dec(statement.get("advanceBalance"))).isEqualByComparingTo("150");
+        assertThat(dec(statement.get("advanceBalance"))).isEqualByComparingTo(account("SUPPLIER_ADVANCES", null));
+        @SuppressWarnings("unchecked")
+        var lines = (List<Map<String, Object>>) statement.get("lines");
+        assertThat(lines).extracting(l -> l.get("kind")).contains("WRITE_OFF", "REFUND", "REFUND_REVERSAL", "PAYMENT");
+        BigDecimal advanceMovement =
+                lines.stream().map(l -> dec(l.get("advance"))).reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertThat(advanceMovement).isEqualByComparingTo("150");
+        var csv = query(
+                        finance,
+                        "/api/payables/suppliers/" + supplier + "/statement/export?from=" + daysAgo(30) + "&to="
+                                + today())
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertThat(csv).contains("Balance,Advance").contains("\"REFUND\"").contains("\"WRITE_OFF\"");
+
+        var ageing = json(query(finance, "/api/payables/ageing"));
+        @SuppressWarnings("unchecked")
+        var row = ((List<Map<String, Object>>) ageing.get("items")).getFirst();
+        assertThat(dec(row.get("invoices"))).isEqualByComparingTo("100");
+        assertThat(dec(row.get("advances"))).isEqualByComparingTo("150");
+        assertThat(dec(row.get("balance"))).isEqualByComparingTo("-50");
+        var items = json(query(planner, "/api/payables/suppliers/" + supplier + "/open-items"));
+        assertThat(dec(items.get("balance"))).isEqualByComparingTo("-50");
+
+        // The period-close reconciliation holds, also after the advance write-off is reversed.
+        assertThat(apReconciliation()).isEqualTo("OK");
+        writeOffs.reverse(finance, lost, new PayablesCommands.Reason("Recovered after all"), id());
+        assertThat(account("SUPPLIER_ADVANCES", null)).isEqualByComparingTo("200");
+        assertThat(apReconciliation()).isEqualTo("OK");
+        assertThat(journalImbalance()).isZero();
+    }
+
+    private Object apReconciliation() {
+        @SuppressWarnings("unchecked")
+        var checks = (List<Map<String, Object>>)
+                checklists.checklist(finance, today()).get("checks");
+        return checks.stream()
+                .filter(c -> "AP_RECONCILIATION".equals(c.get("code")))
+                .findFirst()
+                .orElseThrow()
+                .get("status");
+    }
+
     @Test
     void aPaymentRunProposesPerSupplierAndCreatesDraftsOnce() throws Exception {
         String due1 = str(

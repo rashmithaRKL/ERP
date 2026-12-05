@@ -164,6 +164,9 @@ public class ReceiptService {
             var r = locked(a, id);
             String number = str(r, "number");
             require(str(r, "status").equals("POSTED"), "Receipt " + number + " is already reversed");
+            require(
+                    dec(r.get("refunded_amount")).signum() == 0,
+                    "Receipt " + number + " has refunds of its advance; reverse the refunds first");
             LocalDate date = ReceivablesRules.date(c.date(), "reversal date");
             var latest = s.one(
                     "SELECT GREATEST(r.receipt_date,(SELECT MAX(allocated_on) FROM customer_receipt_allocations x WHERE x.tenant_id=r.tenant_id AND x.receipt_id=r.id)) AS d FROM customer_receipts r WHERE r.tenant_id=? AND r.id=?",

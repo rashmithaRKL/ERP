@@ -34,6 +34,7 @@ A screen alone does not satisfy a business workflow. Each supported command has 
 | Licensing (V36) | Administrator installs the signed per-site licence file (Administration → Licence) → VALID with "N of M users" → 30-day expiry warning for administrators → GRACE banner for everyone (normally 14 days) → read-only: business writes refused with `LICENCE_READ_ONLY`, every read, report and export still works → a renewed file (upload or signed online renewal) ends read-only mode | No vendor signing key is embedded yet (development keys only, in the demo); no vendor licensing service exists (contract only); the demo runs unenforced |
 | Taxes (V25) | Administrator applies a country template (Sri Lanka VAT: standard rate history, zero-rated, exempt; idempotent, edited codes kept) or creates codes → components (optionally compound) with effective-dated rates → settings (prices inclusive/exclusive, rounding per line/document, default and exemption codes) → partner registration/exemption and partner/item default codes → line code resolved (line → valid partner exemption → item → partner → workspace) → `TaxService.calculate` per line and component with document totals per code → estimate in the sales/purchase order drawer; `TaxService.record` writes the register for the invoicing features | Nothing posts tax yet (V26/V27); register and VAT return summary are empty until then; templates are a starting point to be verified by a qualified accountant, no certification is claimed |
 | Receivables (V26) | Delivered, not yet invoiced lines of one customer (+ freight/service charge lines) → draft invoice with a live tax preview (SALES or FINANCE) → post (FINANCE): tax recorded, Dr receivables / Cr output tax, charges and the price difference to revenue; dispatch postings unchanged → credit note (allowance per line, or a return posted after the invoice; never above the open amount) → receipt allocated oldest due first (editable, partial) with the rest held as an advance → advance applied later → reversal of a bounced receipt reopens its invoices → ageing as of any date and a customer statement (print, CSV) reconciled to the ledger | A delivery is invoiced whole; no customer refunds, write-offs, dunning, interest, PDF/e-invoices, customer portal or multi-currency |
+| Dunning (V47) | Overdue posted invoices → preview as of a date (FINANCE/ADMIN): per customer the highest level reached and not yet sent, blocked customers, below-minimum amounts and disputed invoices left out with the reason → untick customers → issue: run, one letter per customer and each invoice's level recorded append-only, credit hold placed by a hold level → print all letters, CSV, email draft or copied text → hold lifted with a reason; SALES reads runs, histories, holds, blocks and disputes | No interest or fees, no email sending (print, CSV and `mailto:` drafts only); the hold is a warning on the sales order drawer, never a block, and the sales credit-limit warning is unchanged; letters use the tenant's own level texts |
 
 ## Defined critical outcomes
 
@@ -121,6 +122,18 @@ A screen alone does not satisfy a business workflow. Each supported command has 
 81. Clock set back: licence dates use the latest trusted time, which never moves back; administrators are warned and `LICENCE_CLOCK_ROLLBACK` is audited; nothing is blocked because of it (`LicenceLifecycleTest`).
 82. Online check: only licence id, installation id, app version and active users are sent; a signed OK/RENEW/REVOKE for this licence and installation is applied, a forged, stale (replayed), foreign or oversized answer is rejected, an unreachable or slow server changes nothing and backs off (30 minutes doubling to the interval), and requests never wait for the network (`OnlineCheckTest`).
 83. Demo setting: with `app.licensing.enforce=false` nothing is ever read-only and the state is DEMO; the normal profile enforces and never trusts development keys (`ReadOnlyEnforcementTest`).
+84. Dunning levels (V47): every tenant starts with three levels (7 days / 1,000, 21 days / 1,000, 45 days / 5,000 with credit hold) from the migration and the tenant trigger; saving replaces the active set in order and refuses duplicate names, days that do not increase and unknown placeholders (409); levels are deactivated, never deleted (`dunning.DunningRunTest`).
+85. Level boundaries: an invoice 6 days overdue gets no letter, 7 days the first level, 20 the first, 21 the second, 44 the second and 45 the third; a level whose reaching invoices total less than its minimum falls back to the next lower level or holds the customer back as *below minimum* (`DunningRunTest`).
+86. Exclusions: a customer with an active block (until-date on or after the as-of date) and an invoice with an open dispute are left out and listed with the reason; ending the block or resolving the dispute brings them back (`DunningRunTest`).
+87. Issue: idempotent (a retry with the same key returns the same run; a second issue of the same customer on the same date is refused with 409 because nothing new is due); runs, letters and lines are append-only in the database; each invoice's level advances, so the next run proposes the next level only when it is reached; a later receipt or reversal changes the next preview, never an issued letter (`DunningRunTest`).
+88. Credit hold: a hold level places one active hold per customer, recorded with the letter; FINANCE lifts it with a reason (409 when already lifted); the sales order drawer shows it as a warning only (`DunningAccessTest`).
+89. Letters: placeholders are rendered once from tenant and customer data, so a customer name or reference that contains `{{total}}` or markup stays literal; printed letters escape every value (`features/dunning/letters.test.ts`); CSV cells starting with `= + - @` are neutralised; FINANCE and ADMIN act, SALES reads (403 on the preview and every command), other roles get 403, another tenant's records 404, a plan without the FINANCE module 403 `MODULE_NOT_ENTITLED`, and the `dunning` state key reaches ADMIN and FINANCE only (`DunningAccessTest`, `RoleAccessMatrixTest`).
+90. Supplier refunds (V48): a refund of a posted payment's advance posts Dr the receiving bank or cash account / Cr SUPPLIER_ADVANCES on its date, never above the open advance (by the command and by the database trigger), never future-dated or dated before the payment; a refund of a debit note's rest posts Dr bank / Cr ACCOUNTS_PAYABLE and is limited to what the supplier owes us (open credits less open invoices) as well as the note's rest; the open advance or note shrinks everywhere (open items, applying the credit, the period-close advance check); a reversal posts the opposite entry today and reopens the credit; the payment cannot be reversed while a refund or write-off of its advance stands (`payables.SupplierRefundTest`).
+91. Supplier write-offs: an invoice remainder posts Dr ACCOUNTS_PAYABLE / Cr PAYABLES_WRITE_OFF_INCOME and settles the invoice through a `WRITE_OFF` allocation; an unused advance posts Dr SUPPLIER_ADVANCE_LOSS / Cr SUPPLIER_ADVANCES; neither exceeds what is open (less what draft and submitted payments plan), the tax register and INPUT_TAX are unchanged, and a reversal restores the open amount (`payables.SupplierWriteOffTest`).
+92. Write-off approval per the `SUPPLIER_WRITE_OFF` policy (default: above Rs. 5,000, approvers Finance and Admin): at or below the threshold it posts on submit (audited as auto-approved); above it a second person approves, never the creator, last editor or submitter, administrators included (refused by the service and a database CHECK); return to draft, edit, resubmit and cancel with reasons; one write-off in progress per invoice or advance (`payables.SupplierWriteOffTest`).
+93. Bulk remainders: only part-paid invoices whose whole remainder is at most the limit, not planned on a payment and without a write-off in progress; one write-off per invoice under the policy; one invalid invoice refuses the whole batch; a retried key returns the same result (`payables.SupplierWriteOffTest`).
+94. Statements and ageing still reconcile after refunds and write-offs: the supplier statement's closing balance equals ACCOUNTS_PAYABLE, its advance balance equals SUPPLIER_ADVANCES, and the period-close AP reconciliation check stays OK (`payables.PaymentRunAndBalancesTest`, `demo.SettlementDemoSeedTest`).
+95. FINANCE and ADMIN act; PLANNER and WAREHOUSE read refunds and write-offs (403 on every command); other roles get 403 and another tenant's refunds and write-offs 404; the `payables_settlement` state key (write-offs awaiting approval and advances open over 60 days) is sent to ADMIN and FINANCE only; closed periods refuse refunds, write-offs and their reversals (`payables.SupplierRefundTest`, `SupplierWriteOffTest`, `RoleAccessMatrixTest`).
 
 ## Multi-level browser acceptance (V7 demo data)
 
@@ -573,6 +586,112 @@ MFA, a trial-enabled workspace and a count sheet. Use fictional records for the 
    Restore the grant, sign in and retry. The original response is returned without a second write.
 4. Repeat the release upgrade, rollback, reboot and restore checks from the Windows acceptance
    checklist. Verify the queue against the same origin after the successful upgrade and rollback.
+
+## Customer refunds and write-offs browser acceptance (V46)
+
+Use the seeded finance and administrator personas and fictional records.
+
+1. As Sanduni, open **Receivables → Refunds**. Open the Ceylon Beverage refund and check
+   the advance remaining and its journal. From the source receipt, try refunding more than
+   the remaining advance, then record a small refund and reverse it with a reason.
+2. Open **Receivables → Write-offs**. Check the posted Island write-off and the Serendib
+   write-off awaiting approval. Verify Sanduni cannot approve her own submission.
+3. Switch to Nimal, approve the Serendib write-off from its drawer and check the lower
+   invoice balance. Reverse the entry and check that the balance reopens.
+4. Open the customer statement and compare the postings with **Accounting → Period close**.
+   Check the invoice tax lines and the posted and reversed amounts. A SALES user can
+   open Receivables but cannot read refunds or write-offs.
+
+## Dunning browser acceptance (V47 demo data)
+
+Personas: *demo.finance* (Sanduni Rajapaksa, Accountant) and *demo.admin* (Nimal Perera). On top of the V26 receivables
+demo, the V47 seed issued one run as of the day it ran, as the accountant, to every customer due: Lanka Fresh Dairy
+(*Second notice*) and Serendib Foods (*Final notice*, which put Serendib on credit hold). After the run it opened a
+dispute on the first Island Consumer Products invoice (the freight charge) and blocked Ceylon Beverage Industries for
+60 days. Amounts depend on the demo orders; check them against the drawers rather than fixed figures.
+
+1. Avatar → *Sanduni Rajapaksa* → **Receivables** → **Collections** (`/receivables?tab=collections`). The summary shows
+   *Due for a letter today* (Rs. 0.00 on the seeding day), *Credit holds 1*, *Blocks · open disputes 1 · 1* and the
+   *Last run* `DR-…` with 2 letters. The note under it says that no interest or fees are charged and nothing is emailed.
+2. **Due now** (the default view for finance): *As of* is today and cannot be set in the future. On the seeding day no
+   customer is due; *Not proposed* lists Lanka Fresh Dairy and Serendib as *already sent*, and an overdue Island invoice
+   with the dispute under *Disputed invoices left out*. Each row opens the customer's dunning history.
+3. Make a customer due: **Invoices** → **New invoice** → a customer without a letter (for example Island Consumer
+   Products) → **Add charge** Rs. 5,000 → invoice date and **Due date** 30 days back → **Save draft** → **Post**. Back on
+   **Collections → Due now** the customer is listed with the level its invoices reached (*L2 · Second notice* for 30
+   days), its overdue invoices and the total; untick and tick it (the count and total in the toolbar follow), **Select all** / **Clear**.
+4. **Issue letter** → the dialog lists the letters, the total and the holds to be placed → optional notes → **Issue 1
+   letter**: the toast names the run and its drawer opens (`?run=`). Retrying is safe; the customer is no longer due.
+5. Run drawer: *As of*, letters, total, holds; click a letter row to show it below (*To*, *Subject*, the letter text
+   with each invoice line). **Print letter** and **Print all letters** print one letter per page without the app around
+   it; **CSV** downloads `dunning-run.csv`; **Email draft** opens the mail program with the subject and text (nothing is
+   sent by the application); **Copy text** shows *Letter text copied successfully.*
+6. **Runs** lists the seeded run and the new one, newest first; a row opens its drawer.
+7. **Credit holds**: Serendib *on hold* with its run and level and *Overdue now* in red. Before lifting, open **Sales
+   orders** → a Serendib order: the drawer shows *Credit hold (dunning): …* with a *Dunning history* link; nothing on
+   the order is blocked (warning only). Back in **Credit holds** → **Lift** → a reason (5–400 characters) → *Credit
+   hold lifted successfully.*; *Include lifted holds* shows it with the reason; the sales order warning is gone.
+8. **Blocks & disputes**: Ceylon's block (*active*, until-date, reason) and Island's dispute (*open*). **End** the
+   block and **Resolve** the dispute with a reason; **Block a customer** (customer, until-date, reason) and **Open a
+   dispute** (customer, then one of its open invoices, note) add new ones. *Include ended* / *Include resolved* show
+   the history.
+9. A customer's history (`?history=`, from any row): hold and block notices with **Lift hold** / **End block**, open
+   invoices with *Level reached* and dispute (**Dispute** / **Resolve** per row; a row opens the invoice drawer),
+   letters (a row opens the run), hold and block history; **Statement** opens the customer statement; **Block
+   dunning** when no block is active.
+10. **Dunning levels**: the three default levels with the placeholder list. Set the second level's days below the
+    first → *Level 2: days overdue must be more than level 1's …*; put `{{foo}}` in a letter → the server's message
+    names the unknown placeholder; **Add level**, move it up or down, remove it; **Save levels** → *Dunning levels saved
+    successfully.* Issued letters keep the text they were sent with.
+11. Avatar → *Nimal Perera*: the same tab and actions. **Administration → Audit trail** lists *Dunning run issued*,
+    *Customer placed on credit hold*, *Credit hold lifted*, *Dunning block added/ended*, *Invoice dispute
+    opened/resolved* and *Dunning levels updated*. The bell lists *N customers are due for a dunning letter* when
+    customers are due and *N credit holds can be reviewed* when a customer on hold has nothing overdue left.
+12. Roles: a SALES user (create one under **Administration → Users**) sees **Collections** without *Due now*: runs,
+    letters (print, CSV, email draft), holds, blocks and disputes read-only, the levels read-only, no summary and no
+    action buttons; `GET /api/dunning/preview` answers 403. As *Dilini Fernando* (demo.planner) there is no Receivables
+    entry and `GET /api/dunning/runs` answers 403. With the operator persona, a plan without *Finance* gives 403
+    `MODULE_NOT_ENTITLED` on `/api/dunning/**`.
+13. At 390 px and in dark mode: the summary tiles fall to two columns, the toolbars wrap, tables scroll with the
+    customer column (and its checkbox) sticky, drawers stack their tables into cards, and the levels editor stacks its
+    fields. Every control is reachable by keyboard (tabs with the arrow keys, rows with Enter).
+
+## Supplier refunds and write-offs browser acceptance (V48)
+
+Personas: *demo.finance* (Sanduni Rajapaksa) and *demo.admin* (Nimal Perera); *demo.planner* reads only. The V48 demo
+seed (on top of V27, dates relative to the day the demo database was created) recorded: a Rs. 20,000 bank-transfer
+refund of the Lanka Polymer Trading advance (`LPT-RFD-0412`, Rs. 30,000 of the advance stays open); EcoPack service
+invoice `EPC-SRV-1207` paid short by Rs. 37.50 with that remainder written off and posted (within the Rs. 5,000
+threshold); and `EPC-SRV-1213` paid for the regrinding only, its disputed express-delivery share written off by Sanduni
+and awaiting approval.
+
+1. As *Sanduni*: **Payables → Refunds** lists `SRF-…` for Lanka Polymer Trading, *Advance PAY-…*, *Into BANK*,
+   *posted*. Open it: *Still open on it* Rs. 30,000, *Postings* Dr BANK / Cr SUPPLIER_ADVANCES; filter by *Debit
+   notes* (empty), search `LPT`; **CSV** downloads (lead: only where a download is acceptable).
+2. **Payments** → the Lanka Polymer payment: *Refunds and write-offs of the advance* lists the refund. **Refund
+   received** → amount above the open advance → *At most Rs. 30,000 can be refunded*; a valid amount and a reference
+   → **Record refund**: the refund drawer opens; **Reverse** with a reason: the advance is open again.
+3. **Write-offs** → the policy note reads *write-offs above Rs. 5,000 need a second person's approval …* and *Input tax
+   … is not changed*. *Awaiting approval* shows the `EPC-SRV-1213` write-off; it is not in *Awaiting you* for Sanduni
+   (she created it) and its drawer says *Waiting for an administrator or a finance user who neither created, edited
+   nor submitted it*. The posted Rs. 37.50 write-off shows Dr ACCOUNTS_PAYABLE / Cr PAYABLES_WRITE_OFF_INCOME.
+4. Open an invoice with an open amount → **Write off** → amount above *open and not planned on a payment* is refused;
+   a small amount with a reason → **Write off**: *posted successfully (within the approval policy)*; the invoice's
+   *Settled by* shows *Write-off SWO-…*. **Reverse** it from its drawer: the invoice opens again.
+5. **Write off small remainders** → limit 100: part-paid invoices with a remainder up to Rs. 100 are listed and ticked;
+   untick one, enter a reason → **Write off N**: a toast reports how many posted and how many await approval.
+6. Avatar → *Nimal Perera*: the bell lists *1 supplier write-off awaits your approval* (and, where an advance is
+   older than 60 days, *… supplier advance is open over 60 days*). **Write-offs → Awaiting you** → the EcoPack
+   write-off → **Approve & post**: status *posted*, the invoice is paid. **Return to draft** and **Cancel** on another
+   one take a reason; Sanduni edits a returned draft and submits again. As Nimal, **Change** the policy (for example
+   *Only above* 20000).
+7. The supplier drawer of Lanka Polymer Trading → *Credits to apply*: the advance offers **Refund received** and
+   **Write off**; a debit note offers **Refund received** only while the supplier owes us. **Statement** shows
+   *Refund received* / *Written off* lines and an *Advance* column; its closing balance still matches *Balances &
+   ageing*.
+8. Roles: as *demo.planner* the *Refunds* and *Write-offs* tabs read (CSV too) with no *Refund received*, *Write off*,
+   *Approve* or bulk button; as *demo.sales* or *demo.operator* there is no Payables entry. At 390 px the tabs
+   scroll, the bulk list hides its due and total columns, dialogs stack; dark theme keeps the badges readable.
 
 ## Manual browser acceptance
 

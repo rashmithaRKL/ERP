@@ -279,3 +279,23 @@ The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker de
   the queued write.
 - Clean Windows acceptance still needs approved vendor inputs and a disposable host.
   Signing, LAN client access, upgrade rollback, reboot and restore drills remain release checks.
+
+## V46–V48 settlement and collections, 4 December 2026
+
+- Integrated customer refunds and invoice write-offs, dunning, and supplier refunds and
+  write-offs from the three feature worktrees. Reconciled the shared approval policies and
+  gave customer and supplier write-offs separate attention groups. The combined state uses
+  slots 5600, 5700 and 5800, with demo seed offsets +460, +470 and +480.
+- Spotless, web typecheck, Prettier, all 174 Vitest tests, the production web build without a
+  size warning, the packaged JAR and 21 installer-source tests passed. All 36 focused finance
+  API tests passed.
+- The packaged demo on macOS used a fresh PostgreSQL data directory. It applied 33 migrations
+  through V48 and loaded both settlement seeds and the dunning run.
+- Chrome opened customer and supplier refund drawers, recorded and reversed a refund for
+  each, and confirmed that each original advance balance was restored. The finance persona
+  could not approve its own customer write-off. The administrator approved both seeded
+  customer and supplier write-offs. At 390 px, a dunning letter loaded with its recorded
+  credit hold. Browser assets and API calls stayed on one origin and the test recorded no
+  page errors or CSP violations.
+- The complete API suite ran 623 tests with 622 passes, no failures or errors and one
+  Windows PowerShell parser test skipped on macOS.

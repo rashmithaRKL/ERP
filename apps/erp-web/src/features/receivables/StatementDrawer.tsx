@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { AnimatePresence } from 'motion/react';
-import { Banknote, Download, Printer } from 'lucide-react';
+import { Banknote, Download, Printer, Wallet } from 'lucide-react';
 import { useStateData, useWorkspace } from '../../app/workspace';
 import { Empty, Overlay, Table } from '../../components';
 import { request } from '../../lib/api';
@@ -13,8 +13,10 @@ import { Facts } from '../quality/shared';
 import { POSTERS, RECEIVABLES, STATEMENT_TYPES, qs } from './api';
 import type { Statement } from './api';
 import { ReceiptDialog } from './ReceiptDialog';
+import { RefundDialog } from './RefundDialog';
 import { Amount, Stats } from './shared';
 import { BUCKETS, printHtml, shiftDate, statementHtml, statementTarget } from './statement';
+import type { StatementTarget } from './statement';
 
 /**
  * A customer's statement (`GET /receivables/customers/{id}/statement`): opening balance, every posted invoice, credit
@@ -29,13 +31,14 @@ export function StatementDrawer({
 }: {
   customerId: string;
   onClose: () => void;
-  onOpen: (kind: 'invoice' | 'credit' | 'receipt', id: string) => void;
+  onOpen: (kind: StatementTarget, id: string) => void;
 }) {
   const data = useStateData();
   const { can, notify } = useWorkspace();
   const [to, setTo] = useState(today());
   const [from, setFrom] = useState(shiftDate(today(), -90));
   const [receiving, setReceiving] = useState(false);
+  const [refunding, setRefunding] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const valid = !!from && !!to && from <= to;
   const statement = useQuery({
@@ -223,6 +226,12 @@ export function StatementDrawer({
             CSV
           </button>
           <span className="grow" />
+          {can(...POSTERS) && num(st.ageing?.unapplied) > 0 && (
+            <button className="button secondary" onClick={() => setRefunding(true)}>
+              <Wallet size={15} />
+              Refund advance
+            </button>
+          )}
           {can(...POSTERS) && (
             <button className="button primary" onClick={() => setReceiving(true)}>
               <Banknote size={15} />
@@ -238,6 +247,14 @@ export function StatementDrawer({
             customerId={customerId}
             onClose={() => setReceiving(false)}
             onSaved={(receipt) => notify(`${text(receipt.number)} recorded successfully.`)}
+          />
+        )}
+        {refunding && (
+          <RefundDialog
+            key="refund"
+            customerId={customerId}
+            onClose={() => setRefunding(false)}
+            onSaved={(refund) => onOpen('refund', text(refund.id))}
           />
         )}
       </AnimatePresence>

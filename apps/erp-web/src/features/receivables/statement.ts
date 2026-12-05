@@ -28,8 +28,16 @@ export const longDate = (iso: unknown) =>
       })
     : '';
 
-/** The drawer a statement line opens: the invoice, the credit note or the receipt (also for a reversal). */
-export function statementTarget(type: unknown): 'invoice' | 'credit' | 'receipt' {
+/** The drawer a statement line opens. */
+export type StatementTarget = 'invoice' | 'credit' | 'receipt' | 'refund' | 'writeOff';
+
+/**
+ * The drawer a statement line opens: the invoice, the credit note, the receipt (also for a reversal) or, since V46, the
+ * refund or the write-off (also for their reversals).
+ */
+export function statementTarget(type: unknown): StatementTarget {
+  if (type === 'REFUND' || type === 'REFUND_REVERSAL') return 'refund';
+  if (type === 'WRITE_OFF' || type === 'WRITE_OFF_REVERSAL') return 'writeOff';
   return type === 'INVOICE' ? 'invoice' : type === 'CREDIT_NOTE' ? 'credit' : 'receipt';
 }
 

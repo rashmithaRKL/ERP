@@ -21,7 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Per-tenant approval policies for {@value #MANUFACTURING_ORDER}, {@value #PURCHASE_ORDER}, {@value #STOCK_ADJUSTMENT}
- * (V24) {@value #MANUAL_JOURNAL} and (V27) {@value #SUPPLIER_PAYMENT}: whether a second person must approve, above which document value, and which roles may
+ * (V24) {@value #MANUAL_JOURNAL}, (V27) {@value #SUPPLIER_PAYMENT}, (V46) {@value #CUSTOMER_WRITE_OFF} and (V48) {@value #SUPPLIER_WRITE_OFF}: whether a second person must approve, above which document value, and which roles may
  * approve (ADMIN always may). The self-approval ban is absolute and not part of a policy: {@link Decision#requireApprover}
  * rejects the document's creator, including an ADMIN.
  *
@@ -52,17 +52,44 @@ public class ApprovalPolicyService {
      * page shows it).
      */
     public static final String SUPPLIER_PAYMENT = "SUPPLIER_PAYMENT";
+    /**
+     * V46: customer invoice write-offs (package {@code receivables}), evaluated when submitted (amount = write-off
+     * amount). Approved by FINANCE (and ADMIN) only; by default only write-offs above {@link
+     * #DEFAULT_WRITE_OFF_THRESHOLD} need a second person, so small balances post when submitted. Like {@link
+     * #MANUAL_JOURNAL} it is kept out of {@link #DOCUMENT_TYPES} (the Receivables page shows it).
+     */
+    public static final String CUSTOMER_WRITE_OFF = "CUSTOMER_WRITE_OFF";
+
+    /**
+     * V48: supplier balance write-offs (package {@code payables}), evaluated when submitted (amount = write-off amount).
+     * Approved by FINANCE (and ADMIN) only; by default only above {@link #DEFAULT_WRITE_OFF_THRESHOLD} (smaller ones post
+     * on submit). Like {@link #SUPPLIER_PAYMENT} it is kept out of {@link #DOCUMENT_TYPES} (the Payables page shows it).
+     */
+    public static final String SUPPLIER_WRITE_OFF = "SUPPLIER_WRITE_OFF";
     /** The operational document types of the Administration → Approval policies tab. */
     public static final List<String> DOCUMENT_TYPES = List.of(MANUFACTURING_ORDER, PURCHASE_ORDER, STOCK_ADJUSTMENT);
-    /** Every document type with a policy (V24 adds {@link #MANUAL_JOURNAL}, V27 {@link #SUPPLIER_PAYMENT}). */
-    public static final List<String> ALL_TYPES =
-            List.of(MANUFACTURING_ORDER, PURCHASE_ORDER, STOCK_ADJUSTMENT, MANUAL_JOURNAL, SUPPLIER_PAYMENT);
+    /**
+     * Every document type with a policy (V24 adds {@link #MANUAL_JOURNAL}, V27 {@link #SUPPLIER_PAYMENT}, V46 {@link
+     * #CUSTOMER_WRITE_OFF}, V48 {@link #SUPPLIER_WRITE_OFF}.
+     */
+    public static final List<String> ALL_TYPES = List.of(
+            MANUFACTURING_ORDER,
+            PURCHASE_ORDER,
+            STOCK_ADJUSTMENT,
+            MANUAL_JOURNAL,
+            SUPPLIER_PAYMENT,
+            CUSTOMER_WRITE_OFF,
+            SUPPLIER_WRITE_OFF);
     /** Document types whose commands evaluate the policy (all of them since V9; manual journals since V24). */
     public static final List<String> WIRED = ALL_TYPES;
     /** V24: FINANCE approves manual journals only, and manual journals are approved by FINANCE only (ADMIN always). */
     static final List<String> FINANCE_ROLES = List.of("FINANCE");
 
     static final BigDecimal DEFAULT_ADJUSTMENT_THRESHOLD = new BigDecimal("50000");
+    /** V46: write-offs up to this amount post when submitted unless the tenant changes the policy. */
+    public static final BigDecimal DEFAULT_CUSTOMER_WRITE_OFF_THRESHOLD = new BigDecimal("1000");
+    /** V48: supplier write-offs up to Rs. 5,000 post on submit by default; larger ones need a second person. */
+    public static final BigDecimal DEFAULT_SUPPLIER_WRITE_OFF_THRESHOLD = new BigDecimal("5000");
 
     private final Store s;
 
@@ -147,6 +174,10 @@ public class ApprovalPolicyService {
                         null);
             case MANUAL_JOURNAL, SUPPLIER_PAYMENT ->
                 new Policy(documentType, true, null, FINANCE_ROLES, false, null, null);
+            case CUSTOMER_WRITE_OFF ->
+                new Policy(documentType, true, DEFAULT_CUSTOMER_WRITE_OFF_THRESHOLD, FINANCE_ROLES, false, null, null);
+            case SUPPLIER_WRITE_OFF ->
+                new Policy(documentType, true, DEFAULT_SUPPLIER_WRITE_OFF_THRESHOLD, FINANCE_ROLES, false, null, null);
             default -> throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown document type");
         };
     }
@@ -251,7 +282,18 @@ public class ApprovalPolicyService {
                 require(
                         FINANCE_ROLES.containsAll(roles),
                         "Supplier payments are approved by Finance and administrators only");
-            else require(!roles.contains("FINANCE"), "Finance approves manual journals and supplier payments only");
+            else if (CUSTOMER_WRITE_OFF.equals(documentType))
+                require(
+                        FINANCE_ROLES.containsAll(roles),
+                        "Customer write-offs are approved by Finance and administrators only");
+            else if (SUPPLIER_WRITE_OFF.equals(documentType))
+                require(
+                        FINANCE_ROLES.containsAll(roles),
+                        "Supplier write-offs are approved by Finance and administrators only");
+            else
+                require(
+                        !roles.contains("FINANCE"),
+                        "Finance approves manual journals, supplier payments and customer or supplier write-offs only");
             store(a, documentType, c.approvalRequired(), c.amountThreshold(), roles);
             var p = policy(a.tenant(), documentType);
             s.audit(a, "APPROVAL_POLICY_UPDATED", documentType, describe(p));
@@ -288,6 +330,8 @@ public class ApprovalPolicyService {
             case PURCHASE_ORDER -> "Purchase orders";
             case MANUAL_JOURNAL -> "Manual journals";
             case SUPPLIER_PAYMENT -> "Supplier payments";
+            case CUSTOMER_WRITE_OFF -> "Customer write-offs";
+            case SUPPLIER_WRITE_OFF -> "Supplier write-offs";
             default -> "Stock adjustments";
         };
         if (!p.approvalRequired()) return label + ": no second approval";

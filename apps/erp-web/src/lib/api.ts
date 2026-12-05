@@ -49,8 +49,14 @@ export type State = {
   /** V26 receivables attention counts (ADMIN, FINANCE and SALES only); the Receivables page reads
    * `GET /receivables/**`. */
   receivables?: ReceivablesSummary;
+  /** V47 dunning attention (ADMIN and FINANCE only); the Collections tab of Receivables reads `GET /dunning/**`. */
+  dunning?: DunningSummary;
   /** V27 payables attention counts (ADMIN and FINANCE only); the Payables page reads `GET /payables/**`. */
   payables?: PayablesSummary;
+  /** V46 write-offs awaiting approval and refundable customer advances (ADMIN and FINANCE only). */
+  receivables_settlement?: ReceivablesSettlementSummary;
+  /** V48 supplier write-offs awaiting approval and advances open over 60 days (ADMIN and FINANCE only). */
+  payables_settlement?: PayablesSettlementSummary;
   /** V41 statutory-tax reminders (ADMIN and FINANCE). */
   tax_compliance?: {
     regime: string | null;
@@ -124,6 +130,39 @@ export type ReceivablesSummary = {
   unapplied_amount: Value;
   overdue: Row[];
 };
+/** `receivables_settlement` state key (V46): write-offs awaiting approval (all, with their amount, and those the viewer
+ * may approve, with up to five of them), draft write-offs, and receipts holding an advance for more than
+ * `refundable_after_days` (with up to five of the oldest). */
+export type ReceivablesSettlementSummary = {
+  write_offs_awaiting_approval: number;
+  write_offs_awaiting_amount: Value;
+  write_offs_awaiting_my_approval: number;
+  write_off_drafts: number;
+  refundable_advances: number;
+  refundable_amount: Value;
+  refundable_after_days: number;
+  awaiting: Row[];
+  refundable: Row[];
+};
+
+/**
+ * `dunning` state key (V47): customers due for a new dunning level today (count, amount, up to five, highest level
+ * first), active credit holds (and those whose customer has nothing overdue left, up to five), active blocks, open
+ * disputes and the last issued run.
+ */
+export type DunningSummary = {
+  as_of: string;
+  due_customers: number;
+  due_amount: Value;
+  due: Record<string, Value>[];
+  active_holds: number;
+  holds_clearable: number;
+  holds: Row[];
+  active_blocks: number;
+  open_disputes: number;
+  last_run: Row | null;
+  last_run_date: string | null;
+};
 /** `payables` state key (V27): supplier payments awaiting approval (all, and those the viewer may approve, with up to
  * five of them), draft payments, and open supplier invoices due in the next seven days and overdue (counts, amounts). */
 export type PayablesSummary = {
@@ -135,6 +174,19 @@ export type PayablesSummary = {
   overdue: number;
   overdue_amount: Value;
   awaiting: Row[];
+};
+/** `payables_settlement` state key (V48): supplier write-offs awaiting approval (all, and those the viewer may approve,
+ * with up to five of them), write-off drafts, and supplier advances still open `old_advance_days` (60) days after their
+ * payment (count, amount and the five oldest). */
+export type PayablesSettlementSummary = {
+  awaiting_approval: number;
+  awaiting_my_approval: number;
+  drafts: number;
+  old_advances: number;
+  old_advances_amount: Value;
+  old_advance_days: number;
+  awaiting: Row[];
+  advances: Row[];
 };
 /** `accounting` state key (V24): manual journals awaiting approval (all, and those the viewer may approve, with up to
  * five of them), drafts, and active accounts flagged for review. */

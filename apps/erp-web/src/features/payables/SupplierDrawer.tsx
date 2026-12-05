@@ -15,6 +15,10 @@ import type { OpenItems, Statement } from './api';
 import { ApplyCreditDialog } from './ApplyCreditDialog';
 import type { Credit } from './ApplyCreditDialog';
 import { PaymentDialog } from './PaymentDialog';
+import { RefundDialog } from './RefundDialog';
+import type { RefundSource } from './RefundDialog';
+import { WriteOffDialog } from './WriteOffDialog';
+import type { WriteOffTarget } from './WriteOffDialog';
 
 const amount = (x: unknown) => <span className="acc-amount">{num(x) ? money(x) : '—'}</span>;
 
@@ -22,18 +26,23 @@ const amount = (x: unknown) => <span className="acc-amount">{num(x) ? money(x) :
  * One supplier's payables: open items as of a date (invoices, debit notes and advances still to apply, receipts not
  * yet invoiced; `GET /payables/suppliers/{id}/open-items`) and the statement for a period (opening balance, every
  * movement with a running balance, closing balance; CSV; `…/statement`). Finance users pay the supplier or apply an
- * open credit from here.
+ * open credit from here, and (V48) record a refund received of an advance or of a debit note while the supplier owes
+ * us, or write off an unused advance.
  */
 export function SupplierDrawer({
   id,
   onClose,
   onOpenInvoice,
   onOpenPayment,
+  onOpenRefund,
+  onOpenWriteOff,
 }: {
   id: string;
   onClose: () => void;
   onOpenInvoice: (id: string) => void;
   onOpenPayment: (id: string) => void;
+  onOpenRefund?: (id: string) => void;
+  onOpenWriteOff?: (id: string) => void;
 }) {
   const { can } = useWorkspace();
   const finance = can(...POST_ROLES);
@@ -43,6 +52,8 @@ export function SupplierDrawer({
   const [to, setTo] = useState(today());
   const [paying, setPaying] = useState(false);
   const [credit, setCredit] = useState<Credit>();
+  const [refund, setRefund] = useState<RefundSource>();
+  const [writeOff, setWriteOff] = useState<WriteOffTarget>();
   const items = useQuery({
     queryKey: [PAYABLES, 'open-items', id, asOf],
     queryFn: () => request<OpenItems>(`/payables/suppliers/${id}/open-items?asOf=${asOf || today()}`),
@@ -117,6 +128,8 @@ export function SupplierDrawer({
                 onOpenInvoice={onOpenInvoice}
                 onOpenPayment={onOpenPayment}
                 onApply={setCredit}
+                onRefund={setRefund}
+                onWriteOff={setWriteOff}
               />
             )}
           </QueryState>
@@ -143,6 +156,22 @@ export function SupplierDrawer({
           />
         )}
         {credit && <ApplyCreditDialog key="apply" credit={credit} onClose={() => setCredit(undefined)} />}
+        {refund && (
+          <RefundDialog
+            key="refund"
+            source={refund}
+            onClose={() => setRefund(undefined)}
+            onSaved={onOpenRefund}
+          />
+        )}
+        {writeOff && (
+          <WriteOffDialog
+            key="write-off"
+            target={writeOff}
+            onClose={() => setWriteOff(undefined)}
+            onSaved={onOpenWriteOff}
+          />
+        )}
       </AnimatePresence>
     </Overlay>
   );
@@ -154,14 +183,20 @@ function OpenItemsView({
   onOpenInvoice,
   onOpenPayment,
   onApply,
+  onRefund,
+  onWriteOff,
 }: {
   data: OpenItems;
   finance: boolean;
   onOpenInvoice: (id: string) => void;
   onOpenPayment: (id: string) => void;
   onApply: (credit: Credit) => void;
+  onRefund: (source: RefundSource) => void;
+  onWriteOff: (target: WriteOffTarget) => void;
 }) {
   const s = data.supplier;
+  // The supplier owes us when its open credits exceed its open invoices: only then can a debit note be refunded.
+  const owesUs = -num(data.balance);
   const credits: Row[] = [
     ...data.debitNotes.map((n) => ({ ...n, credit_kind: 'note', date: n.note_date, label: text(n.reason) })),
     ...data.advances.map((p) => ({
@@ -266,6 +301,41 @@ function OpenItemsView({
                     }
                   >
                     Apply to invoices
+                  </button>
+                )}
+                {finance && (c.credit_kind === 'advance' || owesUs > 0) && (
+                  <button
+                    className="button secondary small"
+                    onClick={() =>
+                      onRefund({
+                        kind: c.credit_kind === 'note' ? 'note' : 'advance',
+                        id: c.id,
+                        number: text(c.number),
+                        supplier: text(s.name),
+                        open: c.open_amount,
+                        owesUs: c.credit_kind === 'note' ? String(owesUs) : undefined,
+                        date: c.date,
+                      })
+                    }
+                  >
+                    Refund received
+                  </button>
+                )}
+                {finance && c.credit_kind === 'advance' && (
+                  <button
+                    className="button secondary small"
+                    onClick={() =>
+                      onWriteOff({
+                        kind: 'ADVANCE',
+                        id: c.id,
+                        number: text(c.number),
+                        supplier: text(s.name),
+                        open: c.open_amount,
+                        date: c.date,
+                      })
+                    }
+                  >
+                    Write off
                   </button>
                 )}
               </div>
@@ -427,6 +497,9 @@ function StatementView({
               },
               { label: 'Debit', render: (r) => amount(r.debit) },
               { label: 'Credit', render: (r) => amount(r.credit) },
+              ...(st.lines.some((l) => num(l.advance) !== 0)
+                ? [{ label: 'Advance', render: (r: Row) => amount(r.advance) }]
+                : []),
               {
                 label: 'Balance',
                 render: (r) => <strong className="acc-amount">{money(r.balance)}</strong>,
@@ -435,7 +508,8 @@ function StatementView({
           />
           <p className="muted inv-small">
             Credits are what the supplier billed; debits are debit notes and what payments settled. The
-            balance is owed to the supplier.
+            balance is owed to the supplier. Refunds received of a debit balance are credits; the Advance
+            column shows advances paid (+), refunded or written off (−).
             {num(st.advanceBalance) > 0
               ? ` Besides it, ${money(st.advanceBalance)} is held as an advance (not yet applied) on ${date(st.to)}.`
               : ''}

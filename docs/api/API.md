@@ -14,8 +14,8 @@ All business mutations require a unique `Idempotency-Key` header; keep it across
 
 | Method | Path | Purpose / allowed roles (ADMIN also allowed) |
 |---|---|---|
-| GET | `/state?days=7|14|30|90` | Tenant read snapshot; all signed-in roles; financial aggregates PLANNER/ADMIN (V24: and FINANCE); V24 `accounting` attention counts ADMIN/FINANCE only (`awaiting_approval`, `awaiting_my_approval`, `drafts`, `needs_review`, up to five `awaiting` journals); V26 `receivables` attention counts ADMIN/FINANCE/SALES only (see Receivables) |
-| GET | `/approval-policies` | V9: `{items:[{documentType, approvalRequired, amountThreshold, approverRoles}]}` for `MANUFACTURING_ORDER`, `PURCHASE_ORDER`, `STOCK_ADJUSTMENT` and (V24, last) `MANUAL_JOURNAL` (built-in default when none is stored); all roles, so screens show approve buttons to the approver roles |
+| GET | `/state?days=7|14|30|90` | Tenant read snapshot; all signed-in roles; financial aggregates PLANNER/ADMIN (V24: and FINANCE); V24 `accounting` attention counts ADMIN/FINANCE only (`awaiting_approval`, `awaiting_my_approval`, `drafts`, `needs_review`, up to five `awaiting` journals); V26 `receivables` attention counts ADMIN/FINANCE/SALES only (see Receivables); V46 `receivables_settlement` ADMIN/FINANCE only (see Customer refunds and write-offs) |
+| GET | `/approval-policies` | V9: `{items:[{documentType, approvalRequired, amountThreshold, approverRoles}]}` for `MANUFACTURING_ORDER`, `PURCHASE_ORDER`, `STOCK_ADJUSTMENT` and (V24) `MANUAL_JOURNAL`, (V27) `SUPPLIER_PAYMENT` and (V46, last) `CUSTOMER_WRITE_OFF` (built-in default when none is stored); all roles, so screens show approve buttons to the approver roles |
 | GET | `/manufacturing/orders?status=&q=&limit=&before=` | V9: manufacturing orders, newest first, keyset-paged (`limit` 1–200, default 25). `status`: `all` (default), a group `active` (not completed/closed/cancelled), `floor` (RELEASED, IN_PROGRESS, ON_HOLD, PARTIALLY_COMPLETED, QUALITY_REVIEW: the shop floor) or `production` (IN_PROGRESS, PARTIALLY_COMPLETED), or one status code; `q` matches number, product name/SKU, work center code and customer. Returns `{items, next, total, counts}`: rows have the `orders` columns of `/state` plus `parent_number`; `total` counts the filter, `counts` are the tenant's orders per status (unfiltered); all roles |
 | GET | `/manufacturing/{id}` | Tenant-owned snapshot/materials/actuals/audit |
 | POST | `/manufacturing` | Create snapshotted order; optional `parentOrderId` (V7) makes it a child order. V9: when the `MANUFACTURING_ORDER` approval policy needs no second person for the estimated cost (switched off, or cost at/below the threshold) the order is created APPROVED and audited `MO_AUTO_APPROVED` ("Auto-approved by policy…"); otherwise it is a DRAFT awaiting approval; PLANNER |
@@ -309,7 +309,7 @@ reached again is listed once more as `repeated` and not expanded). At most 2,000
 | POST | `/admin/users/{id}/reset-password` | Issues a one-time temporary password, returned once as `temporaryPassword` (an idempotent replay returns `null`; the password is never stored in clear text); the user must change it at the next sign-in and open sessions end; not for yourself; audited `USER_PASSWORD_RESET` |
 | POST | `/admin/users/{id}/reset-mfa` | V17: turns off another user's two-step sign-in (lost phone): removes the encrypted secret and every recovery code and signs out the user's open sessions; returns the user row (`mfa_enabled: false`). Not for yourself (409, use the profile menu), 409 when two-step sign-in is not on, 404 for a user of another tenant; an administrator must set it up again at the next password sign-in; audited `USER_MFA_RESET` |
 | GET | `/admin/approval-policies` | `{items}`: one policy per `MANUFACTURING_ORDER`, `PURCHASE_ORDER`, `STOCK_ADJUSTMENT` (the operational documents; the V24 `MANUAL_JOURNAL` policy is read from `GET /accounting/policy` and `GET /approval-policies`) with `approvalRequired, amountThreshold, approverRoles, customized, wired, updatedAt, updatedBy` (`wired` is true for all three since V9) |
-| POST | `/admin/approval-policies/{documentType}` | `{approvalRequired, amountThreshold (null = every document), approverRoles ⊆ PLANNER, WAREHOUSE, QUALITY, SALES, OPERATOR}`; ADMIN always approves, a creator never approves their own document; audited `APPROVAL_POLICY_UPDATED`. In effect for every document type (V9): stock adjustments and count variances when posted (gross value), manufacturing orders when created (estimated cost), purchase orders when submitted (order total). A document at or below the threshold, or any document while approval is off, takes effect directly (`MO_AUTO_APPROVED` / `PO_AUTO_APPROVED` / posted adjustment); approve rights always follow the current approver roles, so a document already waiting is never stranded. V24: `documentType` may be `MANUAL_JOURNAL` (manual journals when submitted, amount = total debits; approver roles ⊆ `FINANCE`, 409 otherwise); `FINANCE` is refused (409) as an approver of the other documents |
+| POST | `/admin/approval-policies/{documentType}` | `{approvalRequired, amountThreshold (null = every document), approverRoles ⊆ PLANNER, WAREHOUSE, QUALITY, SALES, OPERATOR}`; ADMIN always approves, a creator never approves their own document; audited `APPROVAL_POLICY_UPDATED`. In effect for every document type (V9): stock adjustments and count variances when posted (gross value), manufacturing orders when created (estimated cost), purchase orders when submitted (order total). A document at or below the threshold, or any document while approval is off, takes effect directly (`MO_AUTO_APPROVED` / `PO_AUTO_APPROVED` / posted adjustment); approve rights always follow the current approver roles, so a document already waiting is never stranded. V24: `documentType` may be `MANUAL_JOURNAL` (manual journals when submitted, amount = total debits; approver roles ⊆ `FINANCE`, 409 otherwise); `FINANCE` is refused (409) as an approver of the other documents. V46: `CUSTOMER_WRITE_OFF` (invoice write-offs when submitted, amount = the write-off; default approval above Rs. 1,000, approver roles ⊆ `FINANCE`, 409 otherwise) |
 | POST | `/admin/imports/{kind}/validate` | `kind` = `items`, `partners` or `opening-stock`. Dry run of `{fileName, content}` (CSV text): runs the whole import in a rolled-back transaction and returns `{rows, validRows, valid, errors:[{row, column, message}], preview, summary, alreadyImported}`; no Idempotency-Key needed, nothing is kept |
 | POST | `/admin/imports/{kind}/commit` | Imports the same file in one transaction, only when every row is valid (409 with the first error otherwise). Idempotent per file content: an already imported file returns its batch with `duplicate: true`. Audited `IMPORT_COMMITTED` plus the per-record audit of each created record |
 | GET | `/admin/imports?limit&before` | Committed batches, newest first |
@@ -673,8 +673,8 @@ the same key returns the first result. Lists are keyset-paged (`limit` 1–200, 
 | POST | `/receivables/receipts/{id}/allocate` | `{date, allocations?}` applies the unallocated advance of a POSTED receipt on `date` (on or after the receipt and each invoice); null = oldest due first. Audited `RECEIPT_ALLOCATED`; FINANCE |
 | POST | `/receivables/receipts/{id}/reverse` | `{date, reason (5–400)}`: POSTED → REVERSED on or after the receipt and its latest allocation (a bounced cheque); every allocation gets a negative REVERSAL row, so the invoices are open again. Audited `RECEIPT_REVERSED`; FINANCE |
 | GET | `/receivables/customers?asOf=&q=&all=&limit=&before=` | Ageing per customer as of `asOf` (default today; documents dated up to it): `not_due, days_1_30, days_31_60, days_61_90, days_over_90` (open invoice amounts by days past due on `asOf`), `overdue`, `unapplied` (advances), `balance` (open − unapplied), `uninvoiced` and `uninvoiced_deliveries`, `open_invoices`, `overdue_invoices`, `oldest_days_overdue`, `payment_days`, `credit_limit`, `active`; customers with nothing open are left out unless `all=true`; sorted by name (`limit` 1–200, default 100). `{asOf, items, next, totals}` with `totals` over every matching customer; FINANCE/SALES |
-| GET | `/receivables/customers/{id}/open-items` | `{customer (with open_balance), invoices (open, oldest due first, with days_overdue), receipts (posted, with an advance left)}`; FINANCE/SALES |
-| GET | `/receivables/customers/{id}/statement?from=&to=` | Statement (default: the 90 days up to today; at most five years): `{customer, from, to, opening, lines:[{date, type (INVOICE\|CREDIT_NOTE\|RECEIPT\|RECEIPT_REVERSAL), id, number, reference, description, debit, credit, balance}], debits, credits, closing, ageing (at `to`), reconciliation: {statement_balance, uninvoiced, returns_awaiting_credit, ledger_balance}}`; FINANCE/SALES |
+| GET | `/receivables/customers/{id}/open-items` | `{customer (with open_balance), invoices (open, oldest due first, with days_overdue), receipts (posted, with an advance left; V46 adds `settlement_account` and `refunded_amount`)}`; FINANCE/SALES |
+| GET | `/receivables/customers/{id}/statement?from=&to=` | Statement (default: the 90 days up to today; at most five years): `{customer, from, to, opening, lines:[{date, type (INVOICE\|CREDIT_NOTE\|RECEIPT\|RECEIPT_REVERSAL; V46: REFUND (debit), REFUND_REVERSAL (credit), WRITE_OFF (credit), WRITE_OFF_REVERSAL (debit)), id, number, reference, description, debit, credit, balance}], debits, credits, closing, ageing (at `to`), reconciliation: {statement_balance, uninvoiced, returns_awaiting_credit, ledger_balance}}`; FINANCE/SALES |
 | GET | `/receivables/customers/{id}/statement/export?from=&to=` | The statement as CSV (`customer-statement-<to>.csv`: header, opening, lines with running balance, closing, ageing); FINANCE/SALES |
 
 Postings (source `SYSTEM`, dated on the document date, reference = the document number; no new ledger account):
@@ -706,6 +706,59 @@ net / Cr `ACCOUNTS_RECEIVABLE` (the customer return itself keeps its V3 posting)
 `/state` key `receivables` (order 3600, ADMIN/FINANCE/SALES only): `{overdue_invoices, overdue_amount, open_invoices,
 open_amount, drafts, ready_to_invoice, ready_customers, unapplied_receipts, unapplied_amount, overdue:[≤ 5 rows: id,
 number, customer_id, customer, due_date, open_amount, days_overdue]}` (oldest due first) for the attention center.
+
+#### Customer refunds and write-offs (V46)
+
+Refunds of customer advances and write-offs of invoice balances. **FINANCE and ADMIN only**, reads included (SALES and
+every other role 403; another tenant's records 404; the FINANCE module gates them like the rest of `/receivables/**`).
+Same rules as above: business dates, never in the future or a closed period, money to the cent, an `Idempotency-Key`
+on every command, keyset-paged lists `{items, next, counts}` (`limit` 1–200, default 25), CSV exports of at most 10,000
+rows.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/receivables/refunds?status=&customerId=&receiptId=&q=&limit=&before=` | Refunds newest first. `status`: `all` (default), `posted`, `reversed`; `q` matches number, reference, receipt number and customer. Rows: `id, number, status, customer_id, customer, receipt_id, receipt_number, refund_date, amount, method, settlement_account, reference, notes, reversed_on, reversal_reason, created_at, created_by_name`; `counts: {all, posted, reversed, posted_amount}` |
+| GET | `/receivables/refunds/export?status=&customerId=&receiptId=&q=` | The same rows as CSV (`customer-refunds-<date>.csv`) |
+| GET | `/receivables/refunds/{id}` | `{refund, journal, activity}`: the refund with the receipt (`receipt_number`, `receipt_date`, `receipt_amount`, `receipt_status`, `receipt_advance_left`), `settlement_account_name`, people; `journal` = the refund's entry and its reversal |
+| POST | `/receivables/refunds` | `{receiptId, refundDate, amount, method (BANK_TRANSFER\|CHEQUE\|CASH\|CARD\|OTHER), settlementAccount? (default: the receipt's; an active postable ASSET account other than ACCOUNTS_RECEIVABLE, 409), reference?, notes?}`: pays back part or all of a POSTED receipt's unapplied advance — never more than is left (409), dated on or after the receipt. Posts Dr `CUSTOMER_ADVANCES` / Cr the settlement account; the receipt's `refunded_amount` grows and its `unallocated_amount` falls. Returns `{id, number (RFD-…), status, receiptId, advanceLeft, entryId}`. Audited `CUSTOMER_REFUND_POSTED` |
+| POST | `/receivables/refunds/{id}/reverse` | `{date, reason (5–400)}`: POSTED → REVERSED on or after the refund (a returned transfer): the opposite entry, the advance restored. Audited `CUSTOMER_REFUND_REVERSED`. A receipt is not reversed while a refund of its advance stands (409) |
+| GET | `/receivables/write-offs?status=&customerId=&invoiceId=&q=&limit=&before=` | Write-offs newest first. `status`: `all` (default), `mine` (awaiting the viewer's approval), `draft`, `submitted`, `posted`, `reversed`, `cancelled`; `q` matches number, invoice number, customer and reason. Rows: `id, number, status, kind (BAD_DEBT\|SMALL_BALANCE), batch_id, customer_id, customer, invoice_id, invoice_number, invoice_status, invoice_open_amount, due_date, write_off_date, amount, reason, approval_required, submitted_at, posted_at, reversed_on, reversal_reason, created_at, created_by, created_by_name, submitted_by_name, approved_by_name`; `counts: {all, mine, draft, submitted, posted, reversed, cancelled, submitted_amount, posted_amount}` |
+| GET | `/receivables/write-offs/export?status=&customerId=&invoiceId=&q=` | CSV (`customer-write-offs-<date>.csv`) |
+| GET | `/receivables/write-offs/policy` | The `CUSTOMER_WRITE_OFF` approval policy `{documentType, approvalRequired, amountThreshold, approverRoles, customized, wired, updatedAt, updatedBy}` (changed by ADMIN through `POST /admin/approval-policies/CUSTOMER_WRITE_OFF`; approver roles: FINANCE or none, ADMIN always) |
+| GET | `/receivables/write-offs/small-balances?maxAmount=&customerId=&date=` | Preview of the bulk write-off: open invoices whose open amount less write-offs already waiting is above zero and at most `maxAmount` (above zero and at most 10,000, 409; not a number, 400), last settled on or before `date` (default today), oldest due first: `{maxAmount, date, items:[{id, number, customer_id, customer, invoice_date, due_date, status, gross_amount, open_amount, pending, amount, approval_required}], count, total, approvalRequired, more (more than 200), policy}` |
+| GET | `/receivables/write-offs/{id}` | `{writeOff, mayApprove, policy, journal, others, activity}`: the write-off with the invoice's figures (`invoice_gross_amount, invoice_tax_amount, invoice_paid_amount, invoice_credited_amount, invoice_written_off_amount, invoice_open_amount`, status, dates) and people; `mayApprove` = SUBMITTED and the viewer is an approver who neither created, last edited nor submitted it; `others` = the invoice's other write-offs (not cancelled) |
+| POST | `/receivables/write-offs` | Draft `{invoiceId, writeOffDate, amount, reason (5–400)}` against a POSTED or PARTLY_PAID invoice with an open amount: the date on or after the invoice and its latest allocation, credit note or write-off (409), the amount never more than the open amount less the other DRAFT/SUBMITTED write-offs of the invoice (409). Returns `{id, number (WO-…), status, invoiceId, amount, entryId, invoiceStatus, invoiceOpen}`. Audited `CUSTOMER_WRITE_OFF_CREATED` |
+| POST | `/receivables/write-offs/{id}` | Replaces a DRAFT (same body; the same customer). Audited `CUSTOMER_WRITE_OFF_UPDATED` |
+| POST | `/receivables/write-offs/{id}/submit` | No body. DRAFT → SUBMITTED, the rules checked again and the policy evaluated on the amount: above the threshold (or any amount without one) it waits for approval; otherwise it posts at once (audited `CUSTOMER_WRITE_OFF_AUTO_APPROVED`). Audited `CUSTOMER_WRITE_OFF_SUBMITTED` |
+| POST | `/receivables/write-offs/{id}/approve` | No body. SUBMITTED → POSTED by an approver role of the policy (403 otherwise) who neither created, last edited nor submitted it (409, ADMIN included; a database check too); 409 when the invoice has since been paid below the amount. Audited `CUSTOMER_WRITE_OFF_APPROVED` |
+| POST | `/receivables/write-offs/{id}/return` | `{reason}`: SUBMITTED → DRAFT. Audited `CUSTOMER_WRITE_OFF_RETURNED` |
+| POST | `/receivables/write-offs/{id}/cancel` | `{reason}`: DRAFT or SUBMITTED → CANCELLED (a posted write-off is reversed instead, 409). Audited `CUSTOMER_WRITE_OFF_CANCELLED` |
+| POST | `/receivables/write-offs/{id}/reverse` | `{date, reason}`: POSTED → REVERSED on or after the write-off (the debt was recovered): the opposite entry, the invoice open again. Audited `CUSTOMER_WRITE_OFF_REVERSED` |
+| POST | `/receivables/write-offs/small-balances` | `{maxAmount (above zero, at most 10000), writeOffDate, reason, customerId?, invoiceIds? (≤ 200, from the preview)}`: one SMALL_BALANCE write-off per invoice that still qualifies (each listed invoice must, 409; none at all, 409; more than 200, 409), each created and submitted under the policy, grouped by a batch number. Returns `{batch (WOB-…), count, posted, awaitingApproval, total, items}`. Audited `CUSTOMER_WRITE_OFF_BATCH` plus each write-off's own events |
+
+Postings (source `SYSTEM`, reference = the document number, dated on the document or reversal date): **refund** Dr
+`CUSTOMER_ADVANCES` / Cr the settlement account; **write-off** Dr `BAD_DEBT_EXPENSE` (a new system EXPENSE account
+under `EXPENSES`, created for every tenant) / Cr `ACCOUNTS_RECEIVABLE` for the amount written off, tax included;
+reversals mirror them. **A write-off does not reverse output tax**: no tax line is written and `OUTPUT_TAX` is
+untouched; bad-debt tax relief is outside the ERP. A posted write-off settles the invoice like an allocation
+(`written_off_amount`; the invoice becomes PAID when nothing is left), a refund raises what the customer owes
+(`customer_open_balance` adds refunds and subtracts posted write-offs). Refunds and write-offs and their reversals are
+statement lines and count in the ageing as of any date; the period-close receivables reconciliation (V28) includes them.
+
+```json
+{"receiptId":"opaque-receipt","refundDate":"2026-12-04","amount":"40000.00","method":"BANK_TRANSFER","settlementAccount":"BANK",
+ "reference":"CBI-RF-2611","notes":"Part of the advance paid back"}
+```
+
+```json
+{"invoiceId":"opaque-invoice","writeOffDate":"2026-12-04","amount":"350.00","reason":"Bank charges deducted by the customer"}
+```
+
+`/state` key `receivables_settlement` (order 5600, ADMIN/FINANCE only): `{write_offs_awaiting_approval,
+write_offs_awaiting_amount, write_offs_awaiting_my_approval, write_off_drafts, refundable_advances, refundable_amount,
+refundable_after_days (30), awaiting:[≤ 5: id, number, amount, write_off_date, submitted_at, invoice_number, customer,
+submitted_by_name], refundable:[≤ 5 oldest: id, number, customer_id, customer, receipt_date, unallocated_amount,
+days_held]}`; `refundable_*` counts posted receipts holding an advance received more than 30 days ago.
 
 Lifecycle actions: `approve` (an approver role of the `MANUFACTURING_ORDER` policy — default PLANNER, ADMIN always — distinct from the creator; orders the policy auto-approves are created APPROVED); `reserve` (PLANNER/WAREHOUSE); `issue` (WAREHOUSE); `start`, `pause`, `resume` (OPERATOR/PLANNER); `close`, `cancel` (PLANNER). Cancellation is available only before material issue, with reservations safely released. Issued order cancellation is blocked until a controlled return/variance procedure exists.
 
@@ -803,7 +856,7 @@ posted through `POST /purchases/orders/{id}/invoices` (above).
 | GET | `/payables/payment-runs/{id}`, `/{id}/export` | `{run, payments, lines}`; the export is CSV, one row per paid invoice |
 | GET | `/payables/ageing?asOf=` | Per supplier with anything open on `asOf` (default today): `current, days_1_30, days_31_60, days_61_90, days_over_90` (open invoices by days past due), `invoices, open_count, oldest_due, debit_notes, advances, balance` (invoices − credits), `grni` (received, not invoiced); `totals` |
 | GET | `/payables/suppliers/{id}/open-items?asOf=` | `{asOf, supplier, invoices, debitNotes, advances, receipts (not yet invoiced), owed, credits, balance, grni}` |
-| GET | `/payables/suppliers/{id}/statement?from=&to=`, `/statement/export` | `{supplier, from, to, opening, lines:[{date, kind (INVOICE/DEBIT_NOTE/PAYMENT/ADVANCE_APPLIED/PAYMENT_REVERSAL), document, reference, description, debit, credit, balance}], debits, credits, closing, advanceBalance, company}`; the export is CSV with opening and closing rows |
+| GET | `/payables/suppliers/{id}/statement?from=&to=`, `/statement/export` | `{supplier, from, to, opening, lines:[{date, kind (INVOICE/DEBIT_NOTE/PAYMENT/ADVANCE_APPLIED/PAYMENT_REVERSAL; V48: REFUND/REFUND_REVERSAL/WRITE_OFF/WRITE_OFF_REVERSAL), document, reference, description, debit, credit, advance (V48: the line's change of the supplier advance), balance}], debits, credits, closing, advanceBalance, company}`; the export is CSV with opening and closing rows |
 | GET | `/payables/policy`, `/payables/accounts`, `/payables/invoiceable-orders` | The `SUPPLIER_PAYMENT` approval policy (ADMIN changes it with `POST /admin/approval-policies/SUPPLIER_PAYMENT`); settlement and expense accounts for the forms; purchase orders with released receipts still to invoice |
 
 ```json
@@ -813,6 +866,100 @@ posted through `POST /purchases/orders/{id}/invoices` (above).
 
 `/api/state` key `payables` (ADMIN and FINANCE, order 3700): `{awaiting_approval, awaiting_my_approval, drafts, due_soon,
 due_soon_amount, overdue, overdue_amount, awaiting}` (up to five payments the viewer may approve).
+
+### Dunning (`/dunning/*`, V47)
+
+Dunning levels, runs of reminder letters for overdue customer invoices, credit holds, dunning blocks and invoice
+disputes, under the FINANCE module (with receivables; another plan gets 403 `MODULE_NOT_ENTITLED`). **FINANCE** (and
+ADMIN) preview and issue runs, keep the levels, blocks and disputes and lift holds; **SALES** reads levels, runs,
+letters, customer histories, holds, blocks and disputes, but not the preview. Every other role gets 403; a record of
+another tenant is 404. Commands need an `Idempotency-Key`; a retry with the same key and body returns the first
+result. Dates are `yyyy-MM-dd` business dates (Asia/Colombo). No interest or fees are charged and nothing is emailed:
+letters are printed, exported as CSV or opened as an email draft in the browser.
+
+The engine reads open posted invoices (`POSTED` or `PARTLY_PAID` with an open amount), past their due date on the
+as-of date, at their **current** open amount. An invoice reaches the highest level whose days overdue it has reached;
+its level so far is the highest level of its letter lines. A customer's proposal is the highest level L that some
+eligible invoice has reached and not yet been sent, provided the open amount of the invoices that reached L is at least
+L's minimum (otherwise the next lower level is tried). The letter lists every eligible overdue invoice of the customer;
+each line's new level is `max(sent, min(L, reached))`. Invoices with an open dispute are left out; a customer with an
+active block (not ended, until-date on or after the as-of date) gets no letter.
+
+| Method | Path | Purpose / allowed roles (ADMIN also allowed) |
+|---|---|---|
+| GET | `/dunning/levels` | `{items:[{id, level_no, name, days_overdue, min_amount, subject, body, place_hold}], placeholders}` (active levels in order); FINANCE/SALES |
+| POST | `/dunning/levels` | `{levels:[{id?, name (≤ 60), daysOverdue (1–3650), minAmount (≥ 0, cents), subject (≤ 200), body (≤ 4000), placeHold}]}` (1–9) replaces the active set in order: names unique, days strictly increasing, placeholders known (409 `Level N uses the unknown placeholder {{x}}; …`), `id` an existing level (404). A level left out is deactivated (never deleted; its letters keep it). Audited `DUNNING_LEVELS_UPDATED`; FINANCE |
+| GET | `/dunning/preview?asOf=` | Read-only proposal as of `asOf` (default today; 409 in the future): `{asOf, levels, customers:[{customer_id, customer, email, level_id, level_no, level_name, place_hold, on_hold, previous_level_no, invoice_count, total, oldest_due_date, max_days_overdue, invoices:[{invoice_id, number, invoice_date, due_date, customer_reference, days_overdue, open_amount, sent_level_no, reached_level_no, new_level_no}]}], held_back:[{customer_id, customer, reason (BLOCKED\|BELOW_MINIMUM\|UP_TO_DATE), detail, amount, level_no}], disputed:[{dispute_id, invoice_id, number, customer_id, customer, due_date, days_overdue, open_amount, note}], totals:{customers, amount, holds}}`; FINANCE |
+| POST | `/dunning/runs` | Issue `{asOf?, customerIds (1–500, each once), notes? (≤ 400)}`: re-evaluates as of `asOf` and records the run (`DR-…`), one letter per customer (customer name and billing address, level, rendered subject and body, invoice count, total) and one line per invoice (open amount, days overdue, new level); 409 when a customer is not due (`… is not due for a dunning letter as of …; refresh the preview`), 404 for an unknown customer. A hold level places a credit hold on a customer not already on hold. Runs, letters and lines are append-only (database triggers). Returns `{id, number, as_of, letter_count, total_amount, holds_placed, letters}`. Audited `DUNNING_RUN_ISSUED` and `DUNNING_HOLD_PLACED` per hold; FINANCE |
+| GET | `/dunning/runs?limit=&before=` | Issued runs newest first (keyset-paged, `limit` 1–200, default 25): `{items:[{id, number, as_of, letter_count, total_amount, holds_placed, notes, created_at, created_by_name}], next, total}`; FINANCE/SALES |
+| GET | `/dunning/runs/{id}` | `{run, letters:[{id, customer_id, customer, email, level_no, level_name, invoice_count, total_amount, hold_placed, subject}]}`; FINANCE/SALES |
+| GET | `/dunning/runs/{id}/letters` | Every letter in full for printing and email drafts: `{run, company:{name, currency}, letters:[{…, billing_address, subject, body, lines:[{invoice_id, invoice_number, invoice_date, due_date, customer_reference, days_overdue, open_amount, level_no}]}]}`; FINANCE/SALES |
+| GET | `/dunning/runs/{id}/export` | The run as CSV (`dunning-run.csv`): run number and date, then one row per letter line (customer, email, level, invoice, dates, reference, days overdue, open amount, letter total, credit hold); text cells starting with `= + - @`, tab or CR are prefixed with `'`; FINANCE/SALES |
+| GET | `/dunning/letters/{id}` | `{company, letter}` (one letter in full); FINANCE/SALES |
+| GET | `/dunning/customers/{id}` | A customer's dunning history: `{customer, hold, holds, block, blocks, letters (≤ 100, newest first), invoices (open, with days_overdue, level_no reached and any open dispute)}`; FINANCE/SALES |
+| GET | `/dunning/customers/{id}/hold` | `{customer_id, customer, dunning_hold, hold}`: whether the customer is on dunning credit hold now (the sales order drawer's warning); FINANCE/SALES |
+| GET | `/dunning/blocks?status=active\|all` | Blocks (≤ 200, newest first) with `active` (not ended, until-date today or later); FINANCE/SALES |
+| POST | `/dunning/blocks` | `{customerId, reason (5–400), untilDate}` (today or later; one active block per customer, 409). Audited `DUNNING_BLOCK_ADDED`; FINANCE |
+| POST | `/dunning/blocks/{id}/end` | `{reason}` ends an active block early. Audited `DUNNING_BLOCK_ENDED`; FINANCE |
+| GET | `/dunning/disputes?status=active\|all` | Disputes (≤ 200) with the invoice number, due date, open amount and status; FINANCE/SALES |
+| POST | `/dunning/disputes` | `{invoiceId, note (5–400)}` on a posted invoice (one open dispute per invoice, 409). Audited `DUNNING_DISPUTE_OPENED`; FINANCE |
+| POST | `/dunning/disputes/{id}/resolve` | `{reason}` (the resolution). Audited `DUNNING_DISPUTE_RESOLVED`; FINANCE |
+| GET | `/dunning/holds?status=active\|all` | Credit holds (≤ 200, newest first) with the placing letter's run and level, `open_balance` and the customer's `overdue_amount` now; FINANCE/SALES |
+| POST | `/dunning/holds/{id}/lift` | `{reason}` lifts an active hold (409 when already lifted). Audited `DUNNING_HOLD_LIFTED`; FINANCE |
+
+Placeholders in a level's subject and body (rendered once, when the run is issued, from the tenant's and the customer's
+data; a placeholder inside a value is never expanded again): `{{customer}}`, `{{company}}`, `{{invoices}}` (one line per
+invoice: number, date, due date, days overdue, open amount and the customer's reference), `{{total}}`, `{{date}}`,
+`{{level}}`, `{{oldest_due}}`, `{{days_overdue}}`. Amounts read `Rs. 1,234.56` for LKR; dates `4 Dec 2026`.
+
+The credit hold is a flag for people, not a block: sales orders are confirmed and delivered as before and the sales
+order's credit-limit warning (`credit` on `GET /sales/orders/{id}`) is unchanged; the web app shows the hold as a
+separate warning from `GET /dunning/customers/{id}/hold`. The database function `customer_dunning_hold(tenant,
+customer)` answers the same question for a later server-side check.
+
+```json
+{"asOf":"2026-12-04","customerIds":["lakfood","serendib"],"notes":"Monthly collections run"}
+```
+
+`/state` key `dunning` (order 5700, ADMIN and FINANCE only): `{as_of, due_customers, due_amount, due (≤ 5, highest
+level first: customer_id, customer, level_no, level_name, invoice_count, total), active_holds, holds_clearable (no
+overdue invoice left), holds (≤ 5: id, customer_id, customer, level_name, placed_at, clearable), active_blocks,
+open_disputes, last_run, last_run_date}`.
+
+### Supplier refunds and write-offs (`/payables/refunds/*`, `/payables/write-offs/*`, V48)
+
+Same roles, tenancy, amounts, dates and idempotency as Payables above. Refunds and write-offs are stored as
+`payable_allocations` rows of source type `REFUND` / `WRITE_OFF`, so every open amount (invoice, advance, debit note)
+and the payment-detail `advance_open` reflect them. A payment cannot be reversed while a refund or write-off of its
+advance stands (409 naming them). Input tax is never changed by a write-off.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/payables/refunds?status=&source=&supplierId=&q=&limit=&before=` | Refunds received, newest first, keyset-paged. `status`: `all` (default), `POSTED`, `REVERSED`; `source`: `all`, `ADVANCE`, `DEBIT_NOTE` (another value: 409). Rows: `number, source_type, payment_id/payment_number or debit_note_id/debit_note_number, supplier, refund_date, amount, method, settlement_account, reference, notes, status`, reversal fields and people's names; `counts: {posted, reversed, posted_amount}` |
+| GET | `/payables/refunds/export` | The same filters as CSV |
+| GET | `/payables/refunds/{id}` | `{refund, source (the payment or debit note with credit and open_amount now), entries, activity}` |
+| POST | `/payables/refunds` | `{paymentId? \| debitNoteId? (exactly one), refundDate, amount, method, settlementAccount? (default BANK; an active postable ASSET account other than receivables, inventory, advances and input tax), reference?, notes?}`. An advance: the payment is POSTED and `amount` ≤ its open advance; posts Dr settlement / Cr SUPPLIER_ADVANCES. A debit note: `amount` ≤ the note's open rest and ≤ what the supplier owes us (open notes and advances less open invoices; *owes us nothing* / *owes us only Rs. …*, 409); posts Dr settlement / Cr ACCOUNTS_PAYABLE. Not future-dated, not before the source document, in an open period. Audited `SUPPLIER_REFUND_RECORDED`; returns `{id, number (SRF-…), status, amount, sourceType, sourceOpen}` |
+| POST | `/payables/refunds/{id}/reverse` | `{reason}`: POSTED → REVERSED today with the opposite entry and a negative allocation (the credit is open again). Audited `SUPPLIER_REFUND_REVERSED` |
+| GET | `/payables/write-offs?status=&kind=&supplierId=&q=&limit=&before=` | Write-offs, newest first, keyset-paged. `status`: `all`, `DRAFT`, `SUBMITTED`, `POSTED`, `REVERSED`, `CANCELLED` or `mine` (submitted and approvable by the viewer); `kind`: `all`, `INVOICE`, `ADVANCE`. Rows add `supplier, invoice_number, invoice_reference, payment_number` and people's names; `counts: {draft, submitted, mine, posted_amount}` |
+| GET | `/payables/write-offs/export` | The same filters as CSV |
+| GET | `/payables/write-offs/{id}` | `{writeOff, target (the invoice or payment with open_amount now), entries, activity, mayApprove, approverRoles}` |
+| GET | `/payables/write-offs/policy` | The `SUPPLIER_WRITE_OFF` approval policy (default: approval above Rs. 5,000, approvers FINANCE; ADMIN always; ADMIN changes it with `POST /admin/approval-policies/SUPPLIER_WRITE_OFF`, approver roles FINANCE only) |
+| GET | `/payables/write-offs/remainders?maxAmount=&supplierId=` | Bulk candidates: part-paid invoices whose open remainder is > 0 and ≤ `maxAmount`, not planned on a draft/submitted payment and without a write-off in progress, oldest due first (≤ 200): `{maxAmount, items, total, needApproval}` |
+| POST | `/payables/write-offs` | `{kind (INVOICE \| ADVANCE), invoiceId? \| paymentId?, amount, writeOffDate? (default today; not future, not before the document), reason}`: an invoice remainder ≤ what is open less what draft/submitted payments plan; an advance ≤ the payment's open advance; one write-off in progress per invoice or advance (409). Created and submitted at once: at or below the policy threshold it posts (audited `SUPPLIER_WRITE_OFF_AUTO_APPROVED`), otherwise SUBMITTED (`SUPPLIER_WRITE_OFF_SUBMITTED`). Posting: invoice Dr ACCOUNTS_PAYABLE / Cr PAYABLES_WRITE_OFF_INCOME (a `WRITE_OFF` allocation settles the invoice); advance Dr SUPPLIER_ADVANCE_LOSS / Cr SUPPLIER_ADVANCES. Returns `{id, number (SWO-…), status, kind, amount, invoiceId, paymentId, targetOpen}` |
+| POST | `/payables/write-offs/bulk` | `{maxAmount, supplierId?, writeOffDate?, reason, invoiceIds (1–200)}`: writes off each invoice's whole remainder (each part-paid, ≤ `maxAmount`, not planned, no write-off in progress; otherwise the whole batch is refused, 409), one write-off per invoice submitted under the policy. Audited `SUPPLIER_WRITE_OFFS_BULK` (reference `SWO-BULK`); returns `{count, total, posted, awaitingApproval, writeOffs}` |
+| POST | `/payables/write-offs/{id}` | Edits a DRAFT (returned) write-off `{amount, writeOffDate?, reason}`; the editor becomes the last editor. Audited `SUPPLIER_WRITE_OFF_UPDATED` |
+| POST | `/payables/write-offs/{id}/submit` | DRAFT → SUBMITTED or POSTED per the policy (re-checks the open amount and period) |
+| POST | `/payables/write-offs/{id}/approve` | SUBMITTED → POSTED on the write-off date. 403 for a role the policy does not name; 409 for its creator, last editor or submitter (ADMIN included). Audited `SUPPLIER_WRITE_OFF_APPROVED` |
+| POST | `/payables/write-offs/{id}/return`, `/cancel`, `/reverse` | `{reason}`: SUBMITTED → DRAFT; DRAFT/SUBMITTED → CANCELLED; POSTED → REVERSED today (opposite entry, negative allocation: the open amount is restored). Audited `SUPPLIER_WRITE_OFF_RETURNED/CANCELLED/REVERSED` |
+
+```json
+{"kind":"INVOICE","invoiceId":"opaque-invoice","paymentId":null,"amount":"37.50","writeOffDate":"2026-12-04",
+ "reason":"Supplier rounded its remittance advice; remainder not payable"}
+```
+
+`/api/state` key `payables_settlement` (ADMIN and FINANCE, order 5800): `{awaiting_approval, awaiting_my_approval,
+drafts, old_advances, old_advances_amount, old_advance_days (60), awaiting (up to five write-offs the viewer may
+approve), advances (the five oldest posted payments dated more than 60 days ago with an advance still open)}`.
 
 ### Financial statements and period close (V28)
 

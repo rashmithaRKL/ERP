@@ -253,7 +253,7 @@ public class ReceivablesQuery {
                         ORDER BY i.due_date,i.invoice_date,i.number""", today, today, a.tenant(), customerId));
         out.put("receipts", s.list("""
                         SELECT r.id,r.number,r.receipt_date::text AS receipt_date,r.amount,r.allocated_amount,
-                               r.unallocated_amount,r.method,r.reference
+                               r.unallocated_amount,r.method,r.reference,r.settlement_account,r.refunded_amount
                         FROM customer_receipts r
                         WHERE r.tenant_id=? AND r.customer_id=? AND r.status='POSTED' AND r.unallocated_amount>0
                         ORDER BY r.receipt_date,r.number""", a.tenant(), customerId));

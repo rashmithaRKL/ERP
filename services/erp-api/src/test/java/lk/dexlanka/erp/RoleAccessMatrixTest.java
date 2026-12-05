@@ -16,8 +16,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * V16 role access matrix (V24 adds the FINANCE role and the Accounting page; V26 the Receivables page for ADMIN,
- * FINANCE and SALES; V27 the Payables page for ADMIN, FINANCE, PLANNER and WAREHOUSE; V37 the site access directory and
- * V41 the statutory tax sections; V42 keeps the operator console closed to every workspace role). For each of the nine roles, every page listed in that role's navigation (mirroring {@code
+ * FINANCE and SALES; V27 the Payables page for ADMIN, FINANCE, PLANNER and WAREHOUSE, V48 its settlement tabs; V37 the site access directory and
+ * V41 the statutory tax sections; V42 keeps the operator console closed to every workspace role; V47 adds the dunning reads of Receivables → Collections). For each of the nine roles, every page listed in that role's navigation (mirroring {@code
  * roles} in {@code apps/erp-web/src/app/routes.tsx}; keep both in sync) is opened the way the web app opens it: the read
  * endpoints the page calls on load (and its tabs) must answer for that role, never 403. Endpoints a page only calls for
  * some roles (valuation, skill matrix, schedule run list, administration) are listed with those roles, as the page
@@ -191,7 +191,18 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             Read.all("/api/receivables/credit-notes?kind=all&limit=25"),
                             Read.all("/api/receivables/receipts?status=all&limit=25"),
                             Read.all("/api/receivables/customers?limit=100"),
-                            Read.only("/api/accounting/accounts", "ADMIN", "FINANCE"))),
+                            Read.only("/api/accounting/accounts", "ADMIN", "FINANCE"),
+                            // V46: Refunds and Write-offs tabs, FINANCE and ADMIN only.
+                            Read.only("/api/receivables/refunds?status=all&limit=25", "ADMIN", "FINANCE"),
+                            Read.only("/api/receivables/write-offs?status=all&limit=25", "ADMIN", "FINANCE"),
+                            Read.only("/api/receivables/write-offs/policy", "ADMIN", "FINANCE"),
+                            // V47: Receivables → Collections (dunning); the run preview is for FINANCE and ADMIN.
+                            Read.all("/api/dunning/levels"),
+                            Read.all("/api/dunning/runs?limit=25"),
+                            Read.all("/api/dunning/holds"),
+                            Read.all("/api/dunning/blocks"),
+                            Read.all("/api/dunning/disputes"),
+                            Read.only("/api/dunning/preview", "ADMIN", "FINANCE"))),
             new Page(
                     "/payables",
                     Set.of("ADMIN", "FINANCE", "PLANNER", "WAREHOUSE"),
@@ -203,6 +214,10 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             Read.all("/api/payables/policy"),
                             Read.all("/api/payables/accounts"),
                             Read.all("/api/payables/invoiceable-orders"),
+                            // V48: the Refunds and Write-offs tabs.
+                            Read.all("/api/payables/refunds?status=all&limit=25"),
+                            Read.all("/api/payables/write-offs?status=all&limit=25"),
+                            Read.all("/api/payables/write-offs/policy"),
                             Read.all("/api/approval-policies"))),
             new Page(
                     "/settings",
@@ -425,6 +440,19 @@ class RoleAccessMatrixTest extends RoutingTestBase {
         query(sales, "/api/payables/invoices").andExpect(status().isForbidden());
         query(viewer, "/api/payables/ageing").andExpect(status().isForbidden());
         query(maintenance, "/api/payables/payments").andExpect(status().isForbidden());
+        // V46: refunds and write-offs are FINANCE and ADMIN only, although SALES reads the rest of receivables.
+        query(sales, "/api/receivables/refunds").andExpect(status().isForbidden());
+        query(sales, "/api/receivables/write-offs").andExpect(status().isForbidden());
+        query(viewer, "/api/receivables/write-offs/policy").andExpect(status().isForbidden());
+
+        // V47: dunning is read by FINANCE, ADMIN and SALES; only FINANCE and ADMIN preview runs.
+        query(sales, "/api/dunning/preview").andExpect(status().isForbidden());
+        query(planner, "/api/dunning/runs").andExpect(status().isForbidden());
+        query(viewer, "/api/dunning/holds").andExpect(status().isForbidden());
+
+        // V48: refunds and write-offs follow the payables readers.
+        query(sales, "/api/payables/refunds").andExpect(status().isForbidden());
+        query(viewer, "/api/payables/write-offs").andExpect(status().isForbidden());
         // V37: the site directory and warehouse grants are ADMIN only.
         query(warehouse, "/api/admin/site-access").andExpect(status().isForbidden());
         query(finance, "/api/admin/site-access/users/" + warehouse.id()).andExpect(status().isForbidden());

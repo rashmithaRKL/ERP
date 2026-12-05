@@ -17,6 +17,7 @@ import { Badge, Empty, Overlay, Progress, Table } from '../../components';
 import type { Row } from '../../lib/api';
 import { date, fmt, humanizeText, labelState, money, num, text } from '../../lib/format';
 import { auditLabel } from '../audit/auditLabel';
+import { DunningHoldNotice } from '../dunning/DunningHoldNotice';
 import { createOrder } from '../manufacturing/forms';
 import { invalidateSales, useSalesCommand, useSalesOrder } from './api';
 import type { SalesOrderDetail } from './api';
@@ -134,6 +135,7 @@ function Detail({
             This customer is inactive. Existing documents continue, but the draft cannot be confirmed.
           </div>
         )}
+        {!ended && <DunningHoldNotice customerId={text(o.customer_id)} />}
         {status === 'DRAFT' && data.credit.exceeded && (
           <div className="sales-notice warn">
             Credit limit {money(data.credit.limit)}: open receivables {money(data.credit.receivables)} plus

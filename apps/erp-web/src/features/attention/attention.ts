@@ -8,11 +8,13 @@ import {
   HandCoins,
   KeyRound,
   ListChecks,
+  Mail,
   Network,
   Package,
   ShieldAlert,
   ShoppingCart,
   Timer,
+  Unlock,
   Truck,
   Wrench,
 } from 'lucide-react';
@@ -520,6 +522,81 @@ export function buildAttention({
     })),
     more: ['overdue invoice', 'overdue invoices'],
   });
+  // V46: invoice write-offs the viewer may approve (CUSTOMER_WRITE_OFF policy and independence, applied by the server).
+  const settlement = data.receivables_settlement;
+  const writeOffs = settlement?.awaiting ?? [];
+  add({
+    key: 'write-off-approvals',
+    tone: 'amber',
+    icon: HandCoins,
+    count: num(settlement?.write_offs_awaiting_my_approval),
+    title: plural(
+      num(settlement?.write_offs_awaiting_my_approval),
+      'invoice write-off awaits your approval',
+      'invoice write-offs await your approval',
+    ),
+    body: 'Approve them to post the write-offs, or return them to draft.',
+    action: 'Open write-offs',
+    path:
+      num(settlement?.write_offs_awaiting_my_approval) === 1 && writeOffs.length === 1
+        ? `/receivables?tab=write-offs&writeOff=${encodeURIComponent(writeOffs[0].id)}`
+        : '/receivables?tab=write-offs',
+    rows: writeOffs.map((w) => ({
+      key: `write-off-approval:${w.id}`,
+      title: `${text(w.number)} awaits approval`,
+      body: `${text(w.customer)} · ${text(w.invoice_number)} · Rs. ${fmt(w.amount, 2)} · submitted by ${text(w.submitted_by_name)}`,
+      path: `/receivables?tab=write-offs&writeOff=${encodeURIComponent(w.id)}`,
+    })),
+    more: ['write-off to approve', 'write-offs to approve'],
+  });
+
+  // V47: customers due for a new dunning level today, and credit holds whose customer has nothing overdue left.
+  const dunning = data.dunning;
+  const collections = '/receivables?tab=collections';
+  add({
+    key: 'dunning-due',
+    tone: 'amber',
+    icon: Mail,
+    count: num(dunning?.due_customers),
+    title: plural(
+      num(dunning?.due_customers),
+      'customer is due for a dunning letter',
+      'customers are due for a dunning letter',
+    ),
+    body: `Rs. ${fmt(dunning?.due_amount, 2)} overdue. Preview the letters and issue the collections run.`,
+    action: 'Open collections',
+    path: collections,
+    rows: (dunning?.due ?? []).map((d) => ({
+      key: `dunning-due:${text(d.customer_id)}`,
+      title: `${text(d.customer)}: ${text(d.level_name)}`,
+      body: `${plural(num(d.invoice_count), 'invoice', 'invoices')} · Rs. ${fmt(d.total, 2)} overdue`,
+      path: `${collections}&history=${encodeURIComponent(text(d.customer_id))}`,
+    })),
+    more: ['customer due', 'customers due'],
+  });
+  add({
+    key: 'dunning-holds-clearable',
+    tone: 'blue',
+    icon: Unlock,
+    count: num(dunning?.holds_clearable),
+    title: plural(
+      num(dunning?.holds_clearable),
+      'credit hold can be reviewed',
+      'credit holds can be reviewed',
+    ),
+    body: 'These customers have nothing overdue any more. Lift the dunning hold with a reason.',
+    action: 'Open credit holds',
+    path: `${collections}&view=holds`,
+    rows: (dunning?.holds ?? [])
+      .filter((h) => h.clearable)
+      .map((h) => ({
+        key: `dunning-hold:${h.id}`,
+        title: `${text(h.customer)} has nothing overdue`,
+        body: `On hold since ${day(h.placed_at)} (${text(h.level_name)})`,
+        path: `${collections}&history=${encodeURIComponent(text(h.customer_id))}`,
+      })),
+    more: ['hold to review', 'holds to review'],
+  });
   // V27: supplier payments the viewer may approve (SUPPLIER_PAYMENT policy and independence, applied by the server),
   // and open supplier invoices past their due date.
   const payables = data.payables;
@@ -569,6 +646,56 @@ export function buildAttention({
       },
     ],
     more: ['overdue invoice', 'overdue invoices'],
+  });
+  // V48: supplier write-offs the viewer may approve (SUPPLIER_WRITE_OFF policy and independence, applied by the
+  // server), and supplier advances still open long after their payment (refund, apply or write them off).
+  const payablesSettlement = data.payables_settlement;
+  const supplierWriteOffs = payablesSettlement?.awaiting ?? [];
+  add({
+    key: 'supplier-write-off-approvals',
+    tone: 'amber',
+    icon: HandCoins,
+    count: num(payablesSettlement?.awaiting_my_approval),
+    title: plural(
+      num(payablesSettlement?.awaiting_my_approval),
+      'supplier write-off awaits your approval',
+      'supplier write-offs await your approval',
+    ),
+    body: 'Approve them to post the write-offs, or return them to draft.',
+    action: 'Open write-offs',
+    path:
+      num(payablesSettlement?.awaiting_my_approval) === 1 && supplierWriteOffs.length === 1
+        ? `/payables?tab=write-offs&writeOff=${encodeURIComponent(supplierWriteOffs[0].id)}`
+        : '/payables?tab=write-offs',
+    rows: supplierWriteOffs.map((w) => ({
+      key: `supplier-write-off-approval:${w.id}`,
+      title: `${text(w.number)} awaits approval`,
+      body: `${text(w.supplier)} · Rs. ${fmt(w.amount, 2)} · ${w.kind === 'ADVANCE' ? 'unused advance' : 'invoice remainder'}`,
+      path: `/payables?tab=write-offs&writeOff=${encodeURIComponent(w.id)}`,
+    })),
+    more: ['write-off to approve', 'write-offs to approve'],
+  });
+  const supplierAdvances = payablesSettlement?.advances ?? [];
+  add({
+    key: 'supplier-advances-old',
+    tone: 'blue',
+    icon: HandCoins,
+    count: num(payablesSettlement?.old_advances),
+    title: plural(
+      num(payablesSettlement?.old_advances),
+      `supplier advance is open over ${num(payablesSettlement?.old_advance_days) || 60} days`,
+      `supplier advances are open over ${num(payablesSettlement?.old_advance_days) || 60} days`,
+    ),
+    body: `Rs. ${fmt(payablesSettlement?.old_advances_amount, 2)} paid in advance is not yet applied. Apply it, record a refund or write it off.`,
+    action: 'Open payments',
+    path: '/payables?tab=payments',
+    rows: supplierAdvances.map((p) => ({
+      key: `supplier-advance-old:${p.id}`,
+      title: `${text(p.number)} · Rs. ${fmt(p.open_amount, 2)} advance open`,
+      body: `${text(p.supplier)} · paid ${day(p.payment_date)}`,
+      path: `/payables?tab=payments&payment=${encodeURIComponent(p.id)}`,
+    })),
+    more: ['old advance', 'old advances'],
   });
 
   const late = data.purchases.filter(
@@ -667,6 +794,30 @@ export function buildAttention({
       },
     ],
     more: ['account to review', 'accounts to review'],
+  });
+
+  // V46: customer advances held longer than the refundable period (refund or apply them).
+  const advances = settlement?.refundable ?? [];
+  add({
+    key: 'refundable-advances',
+    tone: 'blue',
+    icon: HandCoins,
+    count: num(settlement?.refundable_advances),
+    title: plural(
+      num(settlement?.refundable_advances),
+      'customer advance is unapplied',
+      'customer advances are unapplied',
+    ),
+    body: `Rs. ${fmt(settlement?.refundable_amount, 2)} held for more than ${fmt(settlement?.refundable_after_days)} days. Apply it to invoices or refund it.`,
+    action: 'Open receipts',
+    path: '/receivables?tab=receipts',
+    rows: advances.map((r) => ({
+      key: `refundable-advance:${r.id}`,
+      title: `${text(r.number)} has Rs. ${fmt(r.unallocated_amount, 2)} unapplied`,
+      body: `${text(r.customer)} · received ${day(r.receipt_date)} · ${plural(num(r.days_held), 'day', 'days')} ago`,
+      path: `/receivables?tab=receipts&receipt=${encodeURIComponent(r.id)}`,
+    })),
+    more: ['advance', 'advances'],
   });
 
   // V26: delivered quantities not yet on any customer invoice.

@@ -124,6 +124,27 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           printable and as CSV.
         </p>
         <p>
+          Refunds and write-offs (finance, administrators): an unapplied customer advance can be paid back
+          from its receipt or the customer&apos;s statement (customer advances against the bank or cash
+          account), never more than is left, and reversed if the transfer comes back. An uncollectable invoice
+          balance is written off from the invoice with a reason; small write-offs post when submitted, larger
+          ones wait for a second person under the customer write-off approval policy (never the person who
+          created, edited or submitted it), and small balances can be cleared in bulk, one write-off per
+          invoice. A write-off settles the invoice like a payment and posts bad-debt expense against
+          receivables; it does not reverse the output tax of the invoice, so claim any bad-debt tax relief
+          separately. Reversing a write-off reopens the invoice. Refunds and write-offs appear on the customer
+          statement and in the ageing.
+        </p>
+        <p>
+          Collections (dunning; finance and administrators act, sales reads): ordered dunning levels by days
+          overdue, each with a minimum overdue amount, a letter text with placeholders and an optional credit
+          hold. A run previews, as of a date, the highest level each customer has reached and not yet been
+          sent; blocked customers and disputed invoices are left out. Issuing records the letters and each
+          invoice&apos;s level for good; letters print one per page, export as CSV and open as an email draft
+          in your own mail program (nothing is sent and no interest or fees are charged). A credit hold shows
+          as a warning on sales orders and is lifted by finance with a reason.
+        </p>
+        <p>
           Payables (finance posts; planners and warehouse users read): supplier invoices are matched to
           quality-released receipts in the purchase unit or the base unit, or recorded without an order for
           services and utilities, with input tax and a due date from the supplier&apos;s payment days. Price
@@ -133,6 +154,15 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           policy, and can be reversed for a returned cheque. A payment run creates one draft payment per
           supplier for everything due by a date. Balances & ageing shows what is owed per supplier by days
           past due; each supplier opens its open items and a statement with a running balance (CSV).
+        </p>
+        <p>
+          Supplier refunds and write-offs (finance and administrators act; planners and warehouse users read):
+          money a supplier pays back is recorded against a payment&apos;s open advance, or against a debit
+          note&apos;s rest while the supplier owes us, never more than is open, and can be reversed. A small
+          invoice remainder the supplier will not claim, or an advance that will not come back, is written
+          off; above the supplier write-off threshold a second person approves it (never its creator), below
+          it posts on submit. Input tax is not changed. Write off small remainders in bulk from the Write-offs
+          tab; advances open over 60 days appear in the attention center.
         </p>
         <h3>What remains on the roadmap</h3>
         <p>
