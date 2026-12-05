@@ -7,6 +7,7 @@ import {
   FileText,
   HandCoins,
   KeyRound,
+  Landmark,
   ListChecks,
   Mail,
   Network,
@@ -696,6 +697,71 @@ export function buildAttention({
       path: `/payables?tab=payments&payment=${encodeURIComponent(p.id)}`,
     })),
     more: ['old advance', 'old advances'],
+  });
+
+  // V50: bank accounts not reconciled for more than 35 days, unmatched statement lines and reconciliations the viewer
+  // may approve (a second person when the finaliser recorded adjustment journals).
+  const banking = data.banking;
+  const bankLabel = (b: Row) => `${text(b.bank_name)} ··${text(b.account_last4)}`;
+  const bankPath = (b: Row) => `/accounting?tab=bank-reconciliation&bankAccount=${encodeURIComponent(b.id)}`;
+  add({
+    key: 'bank-reconciliations-approval',
+    tone: 'amber',
+    icon: Landmark,
+    count: num(banking?.awaiting_my_approval),
+    title: plural(
+      num(banking?.awaiting_my_approval),
+      'bank reconciliation awaits your approval',
+      'bank reconciliations await your approval',
+    ),
+    body: 'The finaliser recorded adjustment journals; a second person approves the reconciliation.',
+    action: 'Open bank reconciliation',
+    path: '/accounting?tab=bank-reconciliation',
+    rows: (banking?.awaiting ?? []).map((r) => ({
+      key: `bank-reconciliation-approval:${r.id}`,
+      title: `${text(r.number)} awaits approval`,
+      body: `${bankLabel(r)} · statement to ${day(r.end_date)}`,
+      path: `/accounting?tab=bank-reconciliation&reconciliation=${encodeURIComponent(r.id)}`,
+    })),
+    more: ['reconciliation to approve', 'reconciliations to approve'],
+  });
+  add({
+    key: 'bank-accounts-stale',
+    tone: 'amber',
+    icon: Landmark,
+    count: num(banking?.stale_count),
+    title: plural(
+      num(banking?.stale_count),
+      `bank account not reconciled for more than ${num(banking?.stale_days) || 35} days`,
+      `bank accounts not reconciled for more than ${num(banking?.stale_days) || 35} days`,
+    ),
+    body: 'Import the latest statement, match it and finalise a reconciliation.',
+    action: 'Open bank reconciliation',
+    path: '/accounting?tab=bank-reconciliation',
+    rows: (banking?.stale ?? []).map((b) => ({
+      key: `bank-account-stale:${b.id}`,
+      title: `Bank account ${bankLabel(b)} not reconciled for ${fmt(b.days)} days`,
+      body: `Last reconciled ${day(b.since)} · ${text(b.account_code)}`,
+      path: bankPath(b),
+    })),
+    more: ['bank account', 'bank accounts'],
+  });
+  add({
+    key: 'bank-lines-unmatched',
+    tone: 'blue',
+    icon: Landmark,
+    count: num(banking?.unmatched_lines),
+    title: plural(num(banking?.unmatched_lines), 'statement line unmatched', 'statement lines unmatched'),
+    body: 'Confirm the suggested matches, match by hand or record bank charges and interest.',
+    action: 'Open bank reconciliation',
+    path: '/accounting?tab=bank-reconciliation',
+    rows: (banking?.unmatched ?? []).map((b) => ({
+      key: `bank-lines-unmatched:${b.id}`,
+      title: `${plural(num(b.unmatched), 'statement line', 'statement lines')} unmatched on ${bankLabel(b)}`,
+      body: text(b.account_code),
+      path: bankPath(b),
+    })),
+    more: ['bank account', 'bank accounts'],
   });
 
   const late = data.purchases.filter(

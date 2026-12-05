@@ -57,6 +57,8 @@ export type State = {
   receivables_settlement?: ReceivablesSettlementSummary;
   /** V48 supplier write-offs awaiting approval and advances open over 60 days (ADMIN and FINANCE only). */
   payables_settlement?: PayablesSettlementSummary;
+  /** V50 bank reconciliation attention (ADMIN and FINANCE only); Accounting → Bank reconciliation reads `GET /banking/**`. */
+  banking?: BankingSummary;
   /** V41 statutory-tax reminders (ADMIN and FINANCE). */
   tax_compliance?: {
     regime: string | null;
@@ -187,6 +189,22 @@ export type PayablesSettlementSummary = {
   old_advance_days: number;
   awaiting: Row[];
   advances: Row[];
+};
+/**
+ * `banking` state key (V50): active bank accounts, those not reconciled for more than `stale_days` (up to five, the
+ * oldest first), unmatched statement lines (total and up to five accounts), reconciliations awaiting approval (all, and
+ * those the viewer may approve).
+ */
+export type BankingSummary = {
+  accounts: number;
+  stale_days: number;
+  stale_count: number;
+  stale: Row[];
+  unmatched_lines: number;
+  unmatched: Row[];
+  awaiting_approval: number;
+  awaiting_my_approval: number;
+  awaiting: Row[];
 };
 /** `accounting` state key (V24): manual journals awaiting approval (all, and those the viewer may approve, with up to
  * five of them), drafts, and active accounts flagged for review. */

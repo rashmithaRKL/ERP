@@ -27,6 +27,9 @@ const PeriodsTab = lazy(() =>
 
 const TaxesTab = lazy(() => import('../features/tax/TaxesTab').then((m) => ({ default: m.TaxesTab })));
 
+// V50: loaded on demand.
+const BankReconciliationTab = lazy(() => import('../features/banking/BankReconciliationTab'));
+
 const TABS = [
   { value: 'chart', label: 'Chart of accounts' },
   { value: 'journals', label: 'Journals' },
@@ -35,6 +38,7 @@ const TABS = [
   { value: 'profit-and-loss', label: 'Profit & loss' },
   { value: 'balance-sheet', label: 'Balance sheet' },
   { value: 'cash-book', label: 'Cash book' },
+  { value: 'bank-reconciliation', label: 'Bank reconciliation' },
   { value: 'period-close', label: 'Period close' },
   { value: 'taxes', label: 'Taxes' },
 ];
@@ -42,7 +46,7 @@ const TABS = [
 /**
  * Route `/accounting` (V24, FINANCE and ADMIN): chart of accounts with balances and the account ledger, manual journals
  * with independent approval and reversal, the trial balance and the accounting periods (`?tab=journals|trial-balance|
- * periods`; `?journal=<id>` opens a journal, `?account=<id>` an account ledger).
+ * periods|bank-reconciliation`; `?journal=<id>` opens a journal, `?account=<id>` an account ledger).
  */
 export default function AccountingPage() {
   const { can } = useWorkspace();
@@ -101,7 +105,9 @@ export default function AccountingPage() {
                 ? awaiting
                 : t.value === 'chart' && review
                   ? review
-                  : undefined,
+                  : t.value === 'bank-reconciliation' && num(data.banking?.unmatched_lines)
+                    ? num(data.banking?.unmatched_lines)
+                    : undefined,
           }))}
           value={tab}
           onChange={setTab}
@@ -114,6 +120,18 @@ export default function AccountingPage() {
         )}
         {tab === 'cash-book' && <CashBookTab onOpenJournal={(id) => update({ journal: id })} />}
         {tab === 'period-close' && <PeriodCloseTab />}
+        {tab === 'bank-reconciliation' && (
+          <Suspense
+            fallback={
+              <div className="inv-state" role="status">
+                <LoaderCircle className="spin" size={20} />
+                <span>Loading…</span>
+              </div>
+            }
+          >
+            <BankReconciliationTab />
+          </Suspense>
+        )}
       </Panel>
       {(tab === 'periods' || tab === 'taxes') && (
         <Suspense
