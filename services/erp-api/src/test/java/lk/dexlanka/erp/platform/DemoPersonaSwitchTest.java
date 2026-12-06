@@ -23,11 +23,13 @@ class DemoPersonaSwitchTest {
                         "quality",
                         "maintenance",
                         "finance",
+                        "hr",
                         "scoped",
                         "platform",
                         "trial")
                 .containsEntry("scoped", SiteAccessDemoSeed.USER_EMAIL)
                 .containsEntry("platform", OperatorBootstrap.DEMO_EMAIL)
+                .containsEntry("hr", "demo.hr@dexlanka.test")
                 .containsEntry("trial", "demo.trial@dexlanka.test")
                 .containsEntry("warehouse", "demo.warehouse@dexlanka.test");
         // The two account stores never share a sign-in name (V42 triggers), so no persona can resolve to the other.
