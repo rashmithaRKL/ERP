@@ -1,6 +1,6 @@
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Empty, Panel, Table } from '../../components';
-import { fmt } from '../../lib/format';
+import { fmt, text } from '../../lib/format';
 import type { Forecast, ForecastMethod, ForecastStatus } from './api';
 
 const METHOD_LABELS: Record<ForecastMethod, string> = {
@@ -43,16 +43,16 @@ export function ForecastEvidence({ result }: { result: Forecast }) {
   const quantities = [
     ...forecast.map((week) => ({
       id: week.weekStart,
-      week: labelDay(week.weekStart),
+      week: week.weekStart,
       type: 'Forecast',
-      quantity: fmt(week.quantity, 6),
+      quantity: week.quantity,
       rows: null,
     })),
     ...[...visibleHistory].reverse().map((week) => ({
       id: week.weekStart,
-      week: labelDay(week.weekStart),
+      week: week.weekStart,
       type: 'Posted shipments',
-      quantity: fmt(week.quantity, 6),
+      quantity: week.quantity,
       rows: week.shipmentRows,
     })),
   ];
@@ -152,14 +152,14 @@ export function ForecastEvidence({ result }: { result: Forecast }) {
             {forecast.length > 0 && <span>Forecast</span>}
           </p>
           <Table
+            key={`${item.id}:${result.asOf}:${result.horizonWeeks}`}
             rows={quantities}
             columns={[
-              { key: 'week', label: 'Week beginning' },
+              { key: 'week', label: 'Week beginning', render: (row) => labelDay(text(row.week)) },
               { key: 'type', label: 'Series' },
-              { key: 'quantity', label: `Quantity (${item.unit})` },
+              { key: 'quantity', label: `Quantity (${item.unit})`, render: (row) => fmt(row.quantity, 6) },
               { key: 'rows', label: 'Posted allocations' },
             ]}
-            compact
             label="Historical and forecast weekly quantities"
           />
         </Panel>

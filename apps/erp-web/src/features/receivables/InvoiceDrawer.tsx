@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
-import { Banknote, Check, Eraser, FileMinus, LoaderCircle, Pencil, X } from 'lucide-react';
+import { Banknote, Check, Eraser, FileMinus, LoaderCircle, Pencil, Printer, X } from 'lucide-react';
 import { useWorkspace } from '../../app/workspace';
 import { Overlay, Table } from '../../components';
 import type { Row } from '../../lib/api';
@@ -19,26 +19,17 @@ import {
 import type { InvoicePreview } from './api';
 import { CreditNoteDialog } from './CreditNoteDialog';
 import { InvoiceEditor } from './InvoiceEditor';
+import { canPrintInvoice, invoiceHtml, lineQuantity } from './invoiceDocument';
 import { ReasonDialog } from './ReasonDialog';
 import { ReceiptDialog } from './ReceiptDialog';
 import { decimal, serverCents } from './money';
 import { useInvoiceWriteOffs } from './settlement';
+import { printHtml } from './statement';
 import { Amount, CreditKindBadge, InvoiceBadge, JournalLines, Stats, TaxTable } from './shared';
 import { WriteOffDialog } from './WriteOffDialog';
 import { WriteOffBadge } from './WriteOffsTab';
 
 const STEP: Record<string, number> = { DRAFT: 0, POSTED: 1, PARTLY_PAID: 2, PAID: 3, CREDITED: 3 };
-
-/** `40 box (2,000 pcs)` for a delivery line sold in another unit, else `2,000 pcs`. */
-export function lineQuantity(l: Row) {
-  const factor = num(l.factor) || 1;
-  const base = `${fmt(l.quantity, 3)} ${text(l.uom) || text(l.unit)}`;
-  return l.kind === 'DELIVERY' && factor !== 1 && text(l.unit) !== text(l.uom)
-    ? `${fmt(num(l.quantity) / factor, 3)} ${text(l.unit)} (${base})`
-    : l.kind === 'DELIVERY'
-      ? base
-      : `${fmt(l.quantity, 3)} ${text(l.unit)}`;
-}
 
 /**
  * One customer invoice (`GET /receivables/invoices/{id}`): lifecycle, figures, lines with their tax, the tax breakdown
@@ -60,7 +51,7 @@ export function InvoiceDrawer({
   /** V46: opens a write-off of the invoice (finance). */
   onOpenWriteOff?: (id: string) => void;
 }) {
-  const { can, notify } = useWorkspace();
+  const { can, data: workspace, notify, user } = useWorkspace();
   const detail = useInvoice(id);
   const { run, busy } = useReceivablesCommand();
   const postKey = useRef(crypto.randomUUID());
@@ -74,6 +65,7 @@ export function InvoiceDrawer({
   const inv = d?.invoice;
   const status = text(inv?.status);
   const draft = status === 'DRAFT';
+  const printable = canPrintInvoice(status) && can(...READERS);
   const open = ['POSTED', 'PARTLY_PAID'].includes(status) && num(inv?.open_amount) > 0;
   const preview = d?.preview && !('error' in d.preview) ? (d.preview as InvoicePreview) : undefined;
   const previewError = d?.preview && 'error' in d.preview ? text(d.preview.error) : '';
@@ -335,8 +327,24 @@ export function InvoiceDrawer({
               <ActivityFeed events={d.activity} />
               <ActionError message={error} />
             </div>
-            {((draft && can(...READERS)) || (open && poster)) && (
-              <div className="dialog-footer detail-footer">
+            {(printable || (draft && can(...READERS)) || (open && poster)) && (
+              <div className="dialog-footer detail-footer rcv-invoice-actions">
+                {printable && (
+                  <button
+                    className="button secondary"
+                    onClick={() =>
+                      printHtml(
+                        invoiceHtml(d, {
+                          name: text(workspace?.company.name || user.tenant.name),
+                          currency: text(workspace?.company.currency || user.tenant.currency) || 'LKR',
+                        }),
+                      )
+                    }
+                  >
+                    <Printer size={15} />
+                    Print / Save PDF
+                  </button>
+                )}
                 {draft && (
                   <button className="button secondary" disabled={busy} onClick={() => setCancelling(true)}>
                     <X size={15} />

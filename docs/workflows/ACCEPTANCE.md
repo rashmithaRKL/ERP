@@ -283,6 +283,19 @@ Personas: *demo.finance* (Sanduni Rajapaksa, Accountant) and *demo.admin* (Nimal
 11. Avatar → *Nimal Perera*: the same page and actions. **Administration → Audit trail** lists *Customer invoice posted*, *Credit note posted*, *Customer receipt posted*, *Customer receipt reversed*. **Administration → Taxes → Tax register** now lists `CUSTOMER_INVOICE` lines and negative `CUSTOMER_CREDIT_NOTE` lines.
 12. Roles: as *demo.planner* the sidebar has no Receivables entry and `/receivables` shows *Receivables require a finance or sales role* (`GET /api/receivables/invoices` answers 403). A SALES user (create one under **Administration → Users**; there is no SALES demo persona) reads every tab, creates, edits and cancels drafts, and sees no **Post invoice**, **Credit note** or **Record receipt** button. At 390 px the summary strip is two-up, the tab strips scroll, page tables scroll sideways with a sticky first column, drawers and dialogs stack their tables into cards and the charge lines into one column; dark mode keeps badges, overdue amounts and the totals bars readable.
 
+## Customer invoice printing (V61)
+
+1. As finance, open the partly paid Island invoice in **Receivables → Invoices**.
+   Choose **Print / Save PDF**. Save the A4 document from the browser's print dialog.
+2. Compare the PDF's original net, tax and total against the invoice drawer. Check
+   the freight description, selling quantities and unit prices, tax breakdown, invoice
+   and due dates, and billing details. The PDF contains the customer copy only.
+3. Open a draft and a cancelled invoice and check that neither offers printing.
+   Open a paid invoice and check that the print action remains available.
+4. Print an issued invoice with enough lines to span several pages. Check that
+   the column headings repeat, the invoice number appears on every page, and all
+   lines appear in order with one set of totals.
+
 ## Payables browser acceptance (V27 demo data)
 
 Personas: *demo.finance* (Sanduni Rajapaksa, Accountant) and *demo.admin* (Nimal Perera); *demo.planner* and
@@ -396,6 +409,19 @@ advance; and a cheque payment for the EcoPack invoice submitted by Sanduni and a
    and **Manage telemetry imports** opening the filtered Administration tab.
 5. As **demo.operator**, open the same work center: the observations are listed without the manage link.
    Check the drawer and the forecast filters at 390 px wide and in the dark theme.
+
+### Forecast and telemetry accessibility (V59)
+
+1. Open a forecast with more than eight displayed weeks. Using the keyboard, move through
+   each page of **Historical and forecast weekly quantities** and check that every chart
+   value has a table entry. Sort by week and by quantity. Dates sort chronologically and
+   quantities numerically.
+2. In **Telemetry imports**, check that **Source key** and **Observations file** have short
+   accessible names and separate descriptions. Choose a JSON file and check that its name
+   and observation count appear in the live description. Use the keyboard to preview and
+   confirm the import. Verify that preview does not record observations.
+3. Tab through the forecast controls at desktop and phone widths in both themes. Check
+   that the focus indicator is visible and secondary instructions remain readable.
 
 ## Licensing browser acceptance (V36)
 

@@ -33,6 +33,8 @@ If you find that the work you intended is already reserved, choose something els
 | V49–V51 | Claude Code (lead session) | V50 and V51 built, merging after V49 | year-end close and annual statements; bank reconciliation; costing variance drivers |
 | V52–V54 | Claude Code (lead session) | V52 and V53 in progress, V54 reserved | workforce and HR basics; industry starter packages; subscription billing on the operator console |
 | V55–V58 | Claude Code (lead session) | planned after V52–V54 | field-level cost visibility by role; background exports and cursor paging at scale; multi-currency; integration pass |
+| V59–V62 | Codex | delivered 6 December 2026 | accessibility fixes; operational health monitoring; customer invoice PDF output; backup and restore-drill monitoring |
+| V63 | Codex | reserved, in progress | Ask ERP read-only assistant, local help and OpenRouter free model pilot |
 
 ## Today's plan — Saturday 6 December 2026 (Claude Code lead session)
 
@@ -52,16 +54,16 @@ packages `accounting`, `banking`, `costing`, `operator`, `platform` (entitlement
 `entitlements/modules.json`, `RoleAccessMatrixTest`, `services/erp-api/README.md` slot table rows V49–V58, and the
 docs sections for V49–V54.
 
-**Codex today:** pick from the open items below, use migration numbers **V59 and up**, reserve the slot on `main`
+**Codex today:** pick from the open items below, use migration numbers **V64 and up** (V59–V63 are Codex's), reserve the slot on `main`
 first (rule above), and keep away from the files listed. If a migration with a higher number than yours reaches `main`
 before yours is merged, renumber your unmerged migration above it (rename the file and the slot row) before merging —
 Flyway refuses out-of-order versions. Claude does the same for V55–V58.
 
 ## Open items no one has claimed yet
 
-Take one of these (reserve it first): accessibility review and fixes (contrast, keyboard, screen readers); security
-testing and operational monitoring/alerting; e-invoicing and PDF invoices; customer portal; inter-factory transfers
-and site-to-site custody; budgets and cost centres; recurring journals. See `docs/ROADMAP.md` for the release blockers.
+Take one of these (reserve it first): security penetration testing and hardening review; statutory e-invoicing
+submission; customer portal; inter-factory transfers and site-to-site custody; budgets and cost centres; recurring
+journals. (Accessibility, health and backup monitoring and invoice PDFs were delivered by Codex as V59–V62.) See `docs/ROADMAP.md` for the release blockers.
 
 ## Things never to commit
 
