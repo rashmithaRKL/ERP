@@ -382,3 +382,19 @@ The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker de
 - Typecheck, Prettier, 179 Vitest tests, the production web build, the packaged
   build and Spotless passed. The API suite ran 625 tests with 624 passes and one
   Windows-only PowerShell test skipped on macOS.
+
+## V62 backup and restore-drill monitoring, 6 December 2026
+
+- The packaged JAR ran the check with a temporary status file in a path containing
+  spaces. It returned exit 0 for a recent backup and passed drill, 1 for missing
+  status or a recorded failure, and 2 for a bad threshold. Custom age limits
+  flagged both overdue records. The packaged `status` command wrote the simulated
+  drill and failed backup records and could still show the status afterward.
+- Five focused CLI tests covered read-only operation, stale and failed attempts,
+  missing, incomplete and future-dated records, unreadable and oversized files,
+  redacted output and invalid options. Fixtures used fictional records.
+- Web typecheck, Prettier, all 179 Vitest tests, the production web build and the
+  packaged build passed. The CLI smoke run used macOS. Windows scheduling and
+  alert routing remain deployment acceptance steps.
+- The API and Spotless gates passed. The API suite passed 629 tests and skipped
+  one Windows-only PowerShell test on macOS. All five HTTP monitor tests passed.
