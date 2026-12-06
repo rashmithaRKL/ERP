@@ -301,7 +301,11 @@ public class WorkforceQuery {
                                 .toList());
         out.put("work_centers", workCenters(a.tenant()));
         // The shifts each calendar offers, for the roster forms.
-        out.put("calendars", s.list("SELECT id,code,name,plant_default FROM shift_calendars WHERE tenant_id=? ORDER BY code", a.tenant()));
+        out.put(
+                "calendars",
+                s.list(
+                        "SELECT id,code,name,plant_default FROM shift_calendars WHERE tenant_id=? ORDER BY code",
+                        a.tenant()));
         out.put("shifts", s.list("""
                 SELECT cp.calendar_id,p.id,p.code,p.name,p.start_time::text AS start_time,p.end_time::text AS end_time,p.weekdays
                 FROM shift_calendar_patterns cp JOIN shift_patterns p ON p.tenant_id=cp.tenant_id AND p.id=cp.pattern_id
