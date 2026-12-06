@@ -8,6 +8,7 @@
 }
 .assistant-dialog[open] {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
 }
 .assistant-dialog .dialog-heading {
@@ -17,6 +18,7 @@
   display: grid;
   grid-template-columns: 234px minmax(0, 1fr);
   min-height: 0;
+  min-width: 0;
 }
 .assistant-sidebar {
   display: flex;
@@ -366,8 +368,13 @@
 }
 @media (max-width: 520px) {
   .dialog.assistant-dialog {
-    width: 100%;
-    height: 100dvh;
+    inset: var(--assistant-viewport-top, 0) auto auto var(--assistant-viewport-left, 0);
+    margin: 0;
+    width: var(--assistant-viewport-width, 100dvw);
+    max-width: 100dvw;
+    height: var(--assistant-viewport-height, 100dvh);
+    max-height: 100dvh;
+    border: 0;
     border-radius: 0;
   }
   .assistant-prompts button {

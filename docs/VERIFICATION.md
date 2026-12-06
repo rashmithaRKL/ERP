@@ -449,3 +449,8 @@ The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker de
   stopped at review. The API integration test verified that asking creates no
   count, an unauthorized user is denied, and repeating an authorized command
   with the same key creates one count.
+- Brave's 393 × 852 phone preset showed the composer, close button and task
+  suggestions inside the visible viewport after the mobile layout adjustment.
+- Typecheck, Prettier, the final production web build, 179 web tests and
+  Spotless passed. The API suite passed 637 tests and skipped one Windows-only
+  PowerShell test on macOS.

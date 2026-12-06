@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence } from 'motion/react';
@@ -47,6 +47,7 @@ export function AssistantChat({ open, page, onClose }: { open: boolean; page: st
   const [pending, setPending] = useState<{ chatId: string; turnId: string }>();
   const active = useRef<AbortController | null>(null);
   const saving = useRef(false);
+  const layout = useRef<HTMLDivElement>(null);
   const transcript = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const chat = chats.find((item) => item.id === chatId);
@@ -55,6 +56,24 @@ export function AssistantChat({ open, page, onClose }: { open: boolean; page: st
   const enabled = settings.data?.enabled === true;
 
   useEffect(() => () => active.current?.abort(), []);
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport;
+    const dialog = layout.current?.closest('dialog');
+    if (!open || !viewport || !dialog) return;
+    const syncViewport = () => {
+      dialog.style.setProperty('--assistant-viewport-left', `${viewport.offsetLeft}px`);
+      dialog.style.setProperty('--assistant-viewport-top', `${viewport.offsetTop}px`);
+      dialog.style.setProperty('--assistant-viewport-width', `${viewport.width}px`);
+      dialog.style.setProperty('--assistant-viewport-height', `${viewport.height}px`);
+    };
+    syncViewport();
+    viewport.addEventListener('resize', syncViewport);
+    viewport.addEventListener('scroll', syncViewport);
+    return () => {
+      viewport.removeEventListener('resize', syncViewport);
+      viewport.removeEventListener('scroll', syncViewport);
+    };
+  }, [open]);
   useEffect(() => {
     const area = transcript.current;
     if (open && area) area.scrollTop = area.scrollHeight;
@@ -175,7 +194,7 @@ export function AssistantChat({ open, page, onClose }: { open: boolean; page: st
     <AnimatePresence>
       {open && (
         <Overlay title="Ask ERP" className="assistant-dialog" onClose={onClose}>
-          <div className="assistant-layout">
+          <div className="assistant-layout" ref={layout}>
             <aside className="assistant-sidebar" aria-label="Chat history">
               <button className="assistant-new" type="button" onClick={() => selectChat()}>
                 <Plus size={17} aria-hidden /> New chat
