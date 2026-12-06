@@ -34,6 +34,9 @@ public record BackupHealth(
         boolean drillOverdue,
         boolean lastFailed) {
 
+    static final int DEFAULT_MAX_AGE_HOURS = 48;
+    static final int DEFAULT_DRILL_MAX_AGE_DAYS = 90;
+
     public static BackupHealth evaluate(
             JsonNode status, boolean configured, Instant now, Duration maxAge, Duration drillMaxAge, ZoneId zone) {
         Instant lastSuccess = instant(status.path("lastSuccess").path("at"));

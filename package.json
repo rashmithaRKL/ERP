@@ -11,6 +11,8 @@
     "typecheck": "npm run typecheck -w apps/erp-web",
     "test:api": "node scripts/maven.mjs -f services/erp-api/pom.xml test",
     "api": "node scripts/dev.mjs --api-only",
+    "health:check": "node scripts/health.mjs",
+    "test:health": "node --test scripts/health.test.mjs",
     "verify": "npm run typecheck && npm run build && npm run test:api",
     "start": "node scripts/dev.mjs",
     "licence:dev": "node scripts/licence-dev.mjs",

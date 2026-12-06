@@ -21,6 +21,42 @@ Prerequisites: Docker Engine/Compose, reachable DNS name and ports 80/443, prote
 7. Run the workflow acceptance cases, reconciliation and recovery drill before loading real operations.
 8. Sign in as the bootstrap administrator and change its password from the profile menu (**Change password**); move the bootstrap credentials into your approved custody process. At that first sign-in the administrator must also set up two-step sign-in (an authenticator app, V17) and store the ten recovery codes safely. Email-based recovery still requires completion before privileged commercial deployment.
 
+## Health checks and alerts (V60)
+
+`GET /api/health` is an anonymous readiness check. It returns HTTP 200 with
+`{"status":"UP"}` after the API runs a query against PostgreSQL. Run the monitor
+from a host on the network used by operators to check the same ingress, TLS and
+database connection. Use the deployed HTTPS URL or the configured loopback URL for
+a local check. The monitor needs Node.js 22.12 or later and has no npm dependencies.
+
+```sh
+node scripts/health.mjs --url https://erp.example.test/api/health
+node scripts/health.mjs --url https://erp.example.test/api/health --watch
+```
+
+The one-shot command emits one JSON record and exits with code 0 for healthy, 1 for
+unhealthy, or 2 for invalid options. Use this mode in a scheduler or existing
+monitoring service. The polling command stays in the foreground. It emits `ready`
+on its first healthy check, `outage` after three consecutive failures, and
+`recovery` on the first healthy check after an outage. It emits each transition
+once. Use `--interval-ms` to change the default 30-second wait between completed
+checks, `--timeout-ms` to change the 5-second request deadline, and `--failures`
+to change the outage threshold.
+
+Each record includes a UTC timestamp, event, status and elapsed time. Down records
+include a reason and, for non-200 replies, the HTTP status. Reported reasons cover
+timeouts, unreachable targets, non-200 responses, invalid health replies and an
+explicit status other than `UP`. The monitor sends no credentials, refuses redirects
+and reports no response bodies or URLs.
+
+For a long-running deployment, configure the service supervisor to restart the
+monitor and the log collector to route `outage` events to the on-call channel and
+`recovery` events to the corresponding incident. Label records with the site name in
+the collector. Exercise both events with a staging endpoint going down and coming
+back up before enabling paging. If the ingress check fails, try the server's
+loopback health URL to distinguish ingress trouble from API or database trouble.
+Use the API and PostgreSQL service logs to narrow down a local failure.
+
 ## Users and passwords
 
 All user administration is in **Administration → Users** (ADMIN only) and is audited.
@@ -162,6 +198,47 @@ The scripts in `deploy/windows` (Windows PowerShell 5.1) prepare and operate the
 `Register-ErpBackupTask.ps1 [-ConfigFile] [-DailyAt HH:mm] [-DryRun]` registers the task **DexLanka ERP daily backup** (daily at `dailyAt`, LocalSystem, highest privileges, starts when available after a missed run, 2 retries 30 minutes apart, 6-hour limit, no overlapping runs) and writes the schedule to the status file. Exit codes: 0 success, 1 failure (recorded in the status file whenever the tool could start; a run that cannot even start shows up as *No successful backup in the last 48 hours*). **Offsite copies** are the customer's: copy `backups\` (encrypted files and manifests) to removable or offsite storage that the server cannot overwrite; the files are safe to store anywhere.
 
 **Threat notes.** The server holds only the public key: a compromised or stolen server cannot read old backups (it can of course read the live database). The manifest checksum detects damage without a key; decryption authenticates everything. Encryption to a public key does **not** prove who made a backup: anyone with the public key can create a well-formed one, so keep `backups\` writable only by SYSTEM/Administrators and offsite copies write-once. The status file is trusted for display only (Administrators and SYSTEM can write it).
+
+### Backup and restore-drill monitoring (V62)
+
+Run the check on the Windows server with read access to the installed backup status
+file. It uses the bundled Java runtime and application jar. For a scheduled script,
+read the installation paths from the existing configuration and propagate the exit
+code to the monitoring agent.
+
+```powershell
+$config = Get-Content -Raw -LiteralPath 'C:\ProgramData\DexLankaERP\config\dexlanka.json' | ConvertFrom-Json
+& $config.dexlanka.javaExe '-Dloader.main=lk.dexlanka.erp.backup.ServerTool' -cp $config.dexlanka.appJar `
+    org.springframework.boot.loader.launch.PropertiesLauncher check-backups `
+    --status-file $config.dexlanka.backup.statusFile `
+    --max-age-hours $config.app.backup.'max-age-hours' `
+    --drill-max-age-days $config.app.backup.'drill-max-age-days'
+exit $LASTEXITCODE
+```
+
+The CLI defaults to 48 hours for a successful backup and 90 days for a passed
+restore drill. Omit a threshold option to use its default. Exit 0 means both
+records are current and the latest attempts succeeded. Exit 1 means attention is
+needed. Exit 2 means the command options need correction.
+
+The JSON record includes `ok`, `checkedAt`, the configured thresholds, and a
+`reasons` array. When the status is valid, it also includes the most recent
+attempt and success timestamps. Route alerts using the stable reason codes.
+
+| Reason | Meaning |
+|---|---|
+| `BACKUP_OVERDUE` | A successful backup has never been recorded or is older than the configured limit. |
+| `BACKUP_FAILED` | The latest backup failed even if an earlier successful backup is still current. |
+| `DRILL_OVERDUE` | A passed restore drill has never been recorded or is older than the configured limit. |
+| `DRILL_FAILED` | The latest drill failed. |
+| `STATUS_MISSING` | The configured status file has yet to be written or is missing. |
+| `STATUS_UNREADABLE` | The status file could not be read or parsed. |
+| `STATUS_INVALID` | A backup or drill record has a missing attempt, an invalid result, or a missing, invalid or future timestamp. |
+
+Compare backup and drill alerts with **Administration → Backups** and the local
+backup or restore logs. The check reads recorded evidence. Use the existing archive
+verification and restore drill for direct evidence that an encrypted backup can be
+restored. Enable the schedule and alert routing with the site's monitoring service.
 
 ### Key custody
 

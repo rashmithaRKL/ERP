@@ -328,3 +328,73 @@ The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker de
   only core, sales and purchasing pages, "Not included in your plan" on finance pages and 14 trial days on
   Administration → Subscription. V37: the scoped persona is redirected from `/accounting` to its one-warehouse
   inventory at both widths.
+
+## V59 accessibility, 6 December 2026
+
+- Chrome reproduced a forecast table that exposed only eight of 16 fixture weeks with no
+  page controls. The updated packaged app exposed all 16 weeks by keyboard. Week and
+  quantity sorting used chronological and numeric order, and the horizon survived reload.
+- Text contrast for the shared muted token was at least 4.57:1 in light mode and 4.94:1
+  in dark mode against the background, surface and soft surface tokens. The keyboard
+  outline was visible on the forecast sort control and its minimum contrast against
+  those surfaces was 4.60:1 and 6.39:1 respectively. Forecast and telemetry pages fit
+  at 390 px. [WCAG text contrast guidance](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)
+- Chrome exposed distinct telemetry names and descriptions, including a live file
+  description. Keyboard preview left the observation list unchanged and confirmation
+  recorded one fictional event. The operator received a 403 from the forecast endpoint.
+  The test reported no page errors or content security policy violations.
+- Chrome retained the Sinhala preference through reload and switched the document language
+  back to English. The work-center drawer returned focus to its opener on Escape. Both
+  personas could read the observation, and the manage action appeared for the administrator.
+- A fresh packaged demo applied 33 migrations through V48. The analytics date range
+  survived reload and daily counts matched reported totals. V59 adds no Flyway migration,
+  state section or demo seed.
+- Spotless, web typecheck and Prettier, all 175 Vitest tests and the packaged production
+  build passed. The complete API suite ran 625 tests with 624 passes and one Windows-only
+  PowerShell test skipped on macOS.
+
+## V60 operational health monitor, 6 December 2026
+
+- Five Node CLI tests passed. Fixtures verified the anonymous health request,
+  redacted errors, refusal to follow redirects, body size and request time limits,
+  configuration validation, and one outage and recovery per sustained failure.
+- Against the packaged demo on loopback, the monitor emitted an outage before
+  startup, a recovery after the API connected to PostgreSQL, and another outage
+  after the API stopped. The one-shot probe exited 0 while the API was up. The
+  fresh demo applied 33 migrations through V48.
+- Web typecheck, Prettier, all 175 Vitest tests and the production web build passed.
+  Prettier also checked the two monitor scripts.
+- Spotless passed and the API suite ran 625 tests with 624 passes and one
+  Windows-only PowerShell test skipped on macOS.
+
+## V61 customer invoice printing, 6 December 2026
+
+- The packaged demo applied 33 migrations through V48. Chrome at 1280 px and
+  390 px opened the print document from an issued invoice by keyboard. Paid
+  invoices offered the same action, while draft and cancelled invoices did not.
+  Printing made no write requests. The planner received HTTP 403 on the invoice.
+- The demo's one-page A4 PDF retained the recorded LKR 216,600.00 net, 38,988.00
+  tax and 255,588.00 invoice total. A four-page, 48-line fixture retained every
+  line in order, including a long description and Sinhala and Tamil text. The
+  item table repeated its headings, the invoice number and pagination appeared
+  on all four pages, and the tax breakdown and totals appeared once. All five
+  rendered pages were visually inspected.
+- Typecheck, Prettier, 179 Vitest tests, the production web build, the packaged
+  build and Spotless passed. The API suite ran 625 tests with 624 passes and one
+  Windows-only PowerShell test skipped on macOS.
+
+## V62 backup and restore-drill monitoring, 6 December 2026
+
+- The packaged JAR ran the check with a temporary status file in a path containing
+  spaces. It returned exit 0 for a recent backup and passed drill, 1 for missing
+  status or a recorded failure, and 2 for a bad threshold. Custom age limits
+  flagged both overdue records. The packaged `status` command wrote the simulated
+  drill and failed backup records and could still show the status afterward.
+- Five focused CLI tests covered read-only operation, stale and failed attempts,
+  missing, incomplete and future-dated records, unreadable and oversized files,
+  redacted output and invalid options. Fixtures used fictional records.
+- Web typecheck, Prettier, all 179 Vitest tests, the production web build and the
+  packaged build passed. The CLI smoke run used macOS. Windows scheduling and
+  alert routing remain deployment acceptance steps.
+- The API and Spotless gates passed. The API suite passed 629 tests and skipped
+  one Windows-only PowerShell test on macOS. All five HTTP monitor tests passed.
