@@ -398,3 +398,19 @@ The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker de
   alert routing remain deployment acceptance steps.
 - The API and Spotless gates passed. The API suite passed 629 tests and skipped
   one Windows-only PowerShell test on macOS. All five HTTP monitor tests passed.
+
+## V63 Ask ERP and OpenRouter, 6 December 2026
+
+- Five assistant tests covered the free-only OpenRouter request against a localhost
+  fixture, rate-limit fallback, tenant isolation, restricted warehouse and analytics
+  access, CSRF, local help and period comparisons. The mock request used a fixture
+  key and zero price caps.
+- Brave verified keyboard entry and focus return, help and evidence links, a
+  real demo lot lookup, navigation to a manufacturing-order drawer, and an
+  operations comparison at 390 px using a plain-English prompt. The packaged
+  demo applied 33 migrations through V48 and ran with the API key empty.
+- All 179 web tests, typecheck, Prettier, the production web build and the
+  packaged build passed. The live OpenRouter call can be checked after a key is
+  installed.
+- Spotless passed. The API suite passed 634 tests and skipped one Windows-only
+  PowerShell test on macOS.

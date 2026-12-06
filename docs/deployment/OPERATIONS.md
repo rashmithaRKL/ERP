@@ -57,6 +57,43 @@ back up before enabling paging. If the ingress check fails, try the server's
 loopback health URL to distinguish ingress trouble from API or database trouble.
 Use the API and PostgreSQL service logs to narrow down a local failure.
 
+## Ask ERP and OpenRouter free models (V63)
+
+**Ask ERP** in the signed-in workspace provides local workflow help, manufacturing
+order lookup, stock lot lookup, and operations activity summaries. Its local answers
+work with an empty API key. The initial release covers company-wide workspaces.
+Operations summaries still require an administrator or planner and the analytics
+module.
+
+| API server setting | Effect |
+|---|---|
+| `OPENROUTER_API_KEY` | Server credential. Supplying it enables free-model explanations for supported help questions. |
+| `APP_ASSISTANT_MODEL` | Defaults to `openrouter/free`. Pin a listed free chat variant by using its exact ID ending in `:free`. |
+| `APP_ASSISTANT_LIVE_TENANTS` | Comma-separated internal workspace IDs approved for sending selected live facts to OpenRouter. An empty value keeps live lookups local. |
+| `APP_ASSISTANT_ENABLED` | Defaults to `true`. Set it to `false` to turn off the assistant endpoint. |
+
+Set the key in the local API process environment for development. With Compose,
+supply it through the deployment secret manager or ignored `.env` and recreate
+the API container. Installed Windows servers can use the existing protected
+`keys\api\app.assistant.openrouter-api-key` file and restart the API service.
+The Windows config properties for the other settings are `app.assistant.model`,
+`app.assistant.live-tenants`, and `app.assistant.enabled`.
+
+The default router follows OpenRouter's changing free chat catalog. The public
+catalog check on 6 December 2026 included `google/gemma-4-31b-it:free`,
+`nvidia/nemotron-3.5-lightning:free`, and `liquid/lfm-3-1.7b:free`. A deployment
+can switch those pins without changing code. Requests have zero price caps and
+require providers with zero data retention. If a free model cannot meet those
+filters, hits a quota, or times out, the local answer remains available. See the
+[free model catalog](https://openrouter.ai/collections/free-models) and
+[provider routing settings](https://openrouter.ai/docs/guides/routing/provider-selection).
+
+Before enabling live explanations for a real workspace, review the approved
+fields and provider data settings for that workspace. On demo data, open
+**Ask ERP**, ask “Where do I check stock?”, and confirm an **AI explanation**
+appears when the provider is available. Ask “Stock for PET resin” to verify the
+local facts and source link. A missing explanation leaves those facts available.
+
 ## Users and passwords
 
 All user administration is in **Administration → Users** (ADMIN only) and is audited.

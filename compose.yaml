@@ -26,6 +26,10 @@ services:
       BOOTSTRAP_PASSWORD: ${BOOTSTRAP_PASSWORD:?Generate an initial administrator password of at least 16 characters}
       MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:?Generate a two-step sign-in key with openssl rand -base64 32}
       COOKIE_SECURE: "true"
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      APP_ASSISTANT_MODEL: ${APP_ASSISTANT_MODEL:-openrouter/free}
+      APP_ASSISTANT_ENABLED: ${APP_ASSISTANT_ENABLED:-true}
+      APP_ASSISTANT_LIVE_TENANTS: ${APP_ASSISTANT_LIVE_TENANTS:-}
       TZ: Asia/Colombo
     depends_on:
       db:
