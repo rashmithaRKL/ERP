@@ -775,6 +775,67 @@ reconciled date).
    full width; dark theme keeps badges and figures readable; every control is reachable with Tab and the checkboxes
    toggle with Space.
 
+## Standard costs and variances browser acceptance (V51 demo data)
+
+Personas: *demo.planner* (Dilini Fernando), *demo.finance* (Sanduni Rajapaksa, Accountant) and *demo.admin* (Nimal
+Perera); a VIEWER account created under **Administration → Users** (the demo has no viewer persona). The V51 seed set
+work-center standard rates (BM-01/BM-02 Rs. 1,200/h + Rs. 150/h overhead, PK-01 Rs. 600/h + 20 %, IM-01/IM-02 their
+hourly cost + Rs. 200/h), approved standard prices for RM-001…RM-003, PK-001 and PK-002 and standards for FG-001,
+FG-003, SF-001 and FG-101 as the accountant, left an FG-002 draft awaiting approval, and ran one SF-001 preform order
+through its routing with logged setup and run time. Amounts depend on the demo orders; check them against the drawers
+rather than fixed figures.
+
+1. Avatar → *Dilini Fernando* → **Standard costs & variances** (`/costing`, under Business after Costs & reports). The
+   summary shows *Completed this month*, *Unfavourable over 5 %*, *Items without a standard* (FG-004 at least) and
+   *Drafts awaiting approval 1*; the **Standard costs** tab carries the draft count.
+2. **Standard costs → Versions**: the approved versions and the FG-002 draft, newest first; the status filter shows
+   counts; search `FG-001`. Click the FG-001 version: the drawer shows the unit cost split into material, labour &
+   machine and overhead, the BOM revision, routing, standard lot 9,000 and 0.5 % scrap, the material lines (each with
+   its quantity per unit, price and *Approved standard SC-…*) and the operation lines (setup per lot and run per unit,
+   rate and overhead per hour). Approved versions have no action buttons.
+3. Open the FG-101 version: the preform line's price comes from *Approved standard* SC-… of SF-001 (multi-level
+   roll-up). **Versions of FG-101** lists the item's versions.
+4. Open the FG-002 draft (from **Versions** or **Item coverage**): **Recompute** keeps it a draft; **Edit** → change the
+   expected scrap → **Recompute draft**; **Approve** → *SC-… approved and in effect.* The version shows *Approved* with
+   the approver; *Items without a standard* drops by one after the next refresh.
+5. **New standard** → item RM-001 → the dialog offers *Enter a price*, *Last approved purchase* and *Average cost of
+   stock* with their amounts (a source without data is disabled) → **Save draft** with an effective date before the approved version's → **Approve** in
+   the drawer answers that the date must be on or after the latest approved version's; **Cancel draft** with a reason.
+6. **Item coverage**: *Only items without a standard in effect* lists FG-004 (and anything else missing) with a
+   **Standard** button that opens the dialog for that item; untick to see every item with its standard in effect.
+7. **Work-center rates**: BM-01 at Rs. 1,200 (*hourly cost Rs. 2,400*) with Rs. 150/h overhead; the pencil opens
+   **Standard rates · BM-01** (leave the rate empty to use the hourly cost; overhead NONE / per hour / percent). Save:
+   *Standard rates of BM-01 saved.*
+8. **Variances** tab (`?tab=variances`): the period defaults to the last six months of completed orders. **By month**
+   shows the totals (orders, standard cost of good output, actual cost, variance with *U*/*F* and % of standard), a bar
+   chart (unfavourable red, favourable green) and a row per month with its top drivers. Click a month: the register
+   below narrows to it (chip with the month; × clears it).
+9. **By product** (FG-001 and SF-001 with standards), **By work center** (BM-01, PK-01, IM-0x) and **By variance type**
+   (diverging bars: material price, usage, labour rate, setup and run efficiency, overhead, lot size, yield): clicking a
+   type narrows the register to the orders with that driver. The group totals add up to the strip above.
+10. **Order variance register**: FG-001 orders show a mix of favourable and unfavourable variances (small orders carry
+    their setup and conversion over fewer units); **Unfavourable only** filters; **CSV** downloads
+    `cost-variances-<date>.csv` (*Cost variance register downloaded.*; the download is in **Administration → Audit** as
+    *Cost variance register exported*). Change **Orders** to *In progress (partial)* to see partly completed orders
+    (labelled *partial*).
+11. Click the timed SF-001 order: the drawer shows *Actual cost*, *Standard cost of N good*, the variance and the
+    standard used (**Open standard SC-…** switches to it), the drivers, the material lines (quantity and price against
+    standard; price, usage and yield) and the operation lines (setup 75 min against 60, run minutes against standard,
+    rate, efficiency, overhead, lot/yield) and every driver line. The lines add up to the variance; *Unexplained /
+    rounding* does not appear (zero). A closed FG-001 order says that no time was logged, so efficiency is zero.
+12. **Manufacturing** → the same SF-001 order → order drawer: **Variances** below *Cost reconciliation* with the totals,
+    drivers and *Open the material and operation lines on the Costing page*. A draft or approved order shows no
+    Variances section; an order whose product has no standard in effect says so.
+13. Attention (bell): *N completed orders this month have an unfavourable cost variance above 5 %* (each order opens its
+    drill-down) and *M items have no approved standard cost* (opens Standard costs).
+14. Roles: as *Sanduni Rajapaksa* the page acts the same (she approved the seeded standards). As the VIEWER account
+    the page and the order drawer section are read only (no New standard, Edit, Approve or rate pencil). *Kasun Silva*
+    (operator), *Amal Jayasinghe* (warehouse), sales, quality and maintenance users do not see the page, and the order
+    drawer has no Variances section; a warehouse-scoped account never reaches it. In read-only licence mode the
+    buttons answer with the licence message; reads and the CSV still work.
+15. Dark mode and a 390 px window: the tabs, filters, tables, drawers and bars fit without horizontal page scroll; the
+    roll-up and register remain usable with the keyboard (Tab to a row or bar, Enter opens it).
+
 ## Manual browser acceptance
 
 Check each module loads without runtime errors; create an order, switch demo role for independent approval, reserve/issue/start, record partial/final output, finalize QC and dispatch. Test empty searches, validation failures, date filters, CSV download, keyboard dialog dismissal/focus, narrow layouts and theme controls. See the verification record for actions actually executed.

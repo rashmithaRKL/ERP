@@ -79,6 +79,23 @@ export type State = {
   /** V36: the evaluated licence (header banner, read-only buttons, attention center); details: `GET /licence` (ADMIN). */
   licence?: LicenceSummary;
   subscription?: SubscriptionSummary;
+  /** V51 costing attention (ADMIN, FINANCE, PLANNER and VIEWER); the Costing page reads `GET /costing/**`. */
+  costing?: CostingSummary;
+};
+/**
+ * `costing` state key (V51): this month's completed orders (by last output), how many have an unfavourable variance
+ * above `threshold_pct` % of standard (up to five, largest first), the finished/semi-finished items with an approved BOM
+ * but no standard cost in effect today, and drafts awaiting approval.
+ */
+export type CostingSummary = {
+  month: string;
+  threshold_pct: Value;
+  completed_orders: number;
+  without_standard: number;
+  unfavourable_orders: number;
+  unfavourable: Row[];
+  items_without_standard: number;
+  drafts: number;
 };
 /**
  * `licence` state key (V36). `readOnly`: business writes are refused (reads and exports always work). `message` is the

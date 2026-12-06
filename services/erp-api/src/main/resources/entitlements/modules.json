@@ -18,6 +18,7 @@
         "/machines",
         "/products",
         "/reports",
+        "/costing",
         "/settings"
       ],
       "api": [],

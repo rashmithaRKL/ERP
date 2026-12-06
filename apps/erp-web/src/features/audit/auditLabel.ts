@@ -232,6 +232,13 @@ const LABELS: Record<string, string> = {
   DUNNING_BLOCK_ENDED: 'Dunning block ended',
   DUNNING_DISPUTE_OPENED: 'Invoice dispute opened',
   DUNNING_DISPUTE_RESOLVED: 'Invoice dispute resolved',
+  // Standard costs and variances (V51).
+  STANDARD_COST_CREATED: 'Standard cost drafted',
+  STANDARD_COST_UPDATED: 'Standard cost draft recomputed',
+  STANDARD_COST_APPROVED: 'Standard cost approved',
+  STANDARD_COST_CANCELLED: 'Standard cost draft cancelled',
+  COSTING_RATES_UPDATED: 'Work-center standard rates updated',
+  COST_VARIANCES_EXPORTED: 'Cost variance register exported',
   // Payables (V27).
   SUPPLIER_INVOICE_POSTED: 'Supplier invoice posted',
   SUPPLIER_DEBIT_NOTE_POSTED: 'Supplier debit note posted',

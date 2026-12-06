@@ -188,6 +188,16 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           it posts on submit. Input tax is not changed. Write off small remainders in bulk from the Write-offs
           tab; advances open over 60 days appear in the attention center.
         </p>
+        <p>
+          Costing (planners and finance act; viewers read): standard cost versions per finished or
+          semi-finished item are computed from an approved BOM and routing (material at standard prices, setup
+          and run minutes at the work-center standard rate, overhead per hour or as a percentage, and expected
+          scrap), approved with an effective date and kept unchanged; purchased materials get standard prices
+          entered or proposed from the last purchase or the average cost. Each manufacturing order with output
+          is compared with the standard in effect when it started: material price and usage, substitutions,
+          labour rate, setup and run efficiency, overhead, lot size and yield, adding up exactly to actual
+          minus standard cost of the good output. Variances are a report only; nothing is posted.
+        </p>
         <h3>What remains on the roadmap</h3>
         <p>
           Financial statements, personnel workflows, machine telemetry, extended onboarding, cloud

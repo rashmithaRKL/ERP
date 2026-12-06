@@ -6,6 +6,7 @@ import { codeLabel, date, fmt, humanizeText, labelState, money, num, text } from
 import { approversText, useApprovalPolicy } from '../approvals/policies';
 import { auditLabel } from '../audit/auditLabel';
 import { ProductMark } from '../products/ProductMark';
+import { OrderVarianceSection } from '../costing/OrderVariance';
 import { OrderProjection } from '../schedule/OrderProjection';
 import { OperationsSection } from './OperationsSection';
 import { OrderStructure } from './OrderStructure';
@@ -133,6 +134,8 @@ export function OrderDetail({
             </div>
           ))}
         </div>
+        {/* V51: variances against the standard cost (finance, planners and viewers; never scoped sessions). */}
+        {can('FINANCE', 'PLANNER', 'VIEWER') && !user.warehouseScoped && <OrderVarianceSection order={o} />}
         <h3>Document activity</h3>
         <div className="activity-feed">
           {data.events.map((e) => (
