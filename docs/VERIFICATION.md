@@ -328,3 +328,27 @@ The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker de
   only core, sales and purchasing pages, "Not included in your plan" on finance pages and 14 trial days on
   Administration → Subscription. V37: the scoped persona is redirected from `/accounting` to its one-warehouse
   inventory at both widths.
+
+## V59 accessibility, 6 December 2026
+
+- Chrome reproduced a forecast table that exposed only eight of 16 fixture weeks with no
+  page controls. The updated packaged app exposed all 16 weeks by keyboard. Week and
+  quantity sorting used chronological and numeric order, and the horizon survived reload.
+- Text contrast for the shared muted token was at least 4.57:1 in light mode and 4.94:1
+  in dark mode against the background, surface and soft surface tokens. The keyboard
+  outline was visible on the forecast sort control and its minimum contrast against
+  those surfaces was 4.60:1 and 6.39:1 respectively. Forecast and telemetry pages fit
+  at 390 px. [WCAG text contrast guidance](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)
+- Chrome exposed distinct telemetry names and descriptions, including a live file
+  description. Keyboard preview left the observation list unchanged and confirmation
+  recorded one fictional event. The operator received a 403 from the forecast endpoint.
+  The test reported no page errors or content security policy violations.
+- Chrome retained the Sinhala preference through reload and switched the document language
+  back to English. The work-center drawer returned focus to its opener on Escape. Both
+  personas could read the observation, and the manage action appeared for the administrator.
+- A fresh packaged demo applied 33 migrations through V48. The analytics date range
+  survived reload and daily counts matched reported totals. V59 adds no Flyway migration,
+  state section or demo seed.
+- Spotless, web typecheck and Prettier, all 175 Vitest tests and the packaged production
+  build passed. The complete API suite ran 625 tests with 624 passes and one Windows-only
+  PowerShell test skipped on macOS.
