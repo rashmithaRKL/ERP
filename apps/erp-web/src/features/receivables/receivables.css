@@ -94,3 +94,5 @@ input.rcv-input { text-align: right; font-variant-numeric: tabular-nums; }
   .rcv-bulk-find > .button { width: 100%; justify-content: center; }
   .rcv-reason { max-width: 180px; }
 }
+
+.rcv-invoice-actions { flex-wrap: wrap; }

@@ -248,3 +248,11 @@ Use **Write queue** to see pending or rejected entries. The API keeps authoritat
 confirms a replay under the account that saved it. Reloading while the server is reachable
 restores that account's queue. The scoped inventory workspace supports count entries in the
 same queue.
+
+## Customer invoice PDF (V61)
+
+Open an issued invoice in **Receivables → Invoices** and choose **Print / Save PDF**.
+Select **Save as PDF** in the browser print dialog for an A4 copy. The copy shows the
+recorded line amounts and tax components, the invoice and due dates, and the current
+company name and customer billing details. Draft and cancelled invoices stay in
+Receivables for internal review.
