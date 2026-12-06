@@ -30,12 +30,13 @@ If you find that the work you intended is already reserved, choose something els
 
 | Slots | Owner | Status | Scope |
 |---|---|---|---|
-| V49–V51 | Claude Code (lead session) | V50 and V51 built, merging after V49 | year-end close and annual statements; bank reconciliation; costing variance drivers |
-| V52–V54 | Claude Code (lead session) | V52 and V53 in progress, V54 reserved | workforce and HR basics; industry starter packages; subscription billing on the operator console |
+| V49–V51 | Claude Code (lead session) | delivered 6 December 2026 | year-end close and annual statements; bank reconciliation; costing variance drivers |
+| V52–V54 | Claude Code (lead session) | V52 and V53 delivered 6 December 2026; V54 in progress | workforce and HR basics; industry starter packages; subscription billing on the operator console |
 | V55–V58 | Claude Code (lead session) | planned after V52–V54 | field-level cost visibility by role; background exports and cursor paging at scale; multi-currency; integration pass |
 | V59–V62 | Codex | delivered 6 December 2026 | accessibility fixes; operational health monitoring; customer invoice PDF output; backup and restore-drill monitoring |
 | V63 | Codex | delivered 6 December 2026 | Ask ERP read-only assistant, local help and OpenRouter free model pilot |
 | V64 | Codex | delivered 6 December 2026 | Ask ERP OpenRouter model switching and local credential loading |
+| V65 | Codex | reserved, in progress | Ask ERP chat and reviewed workflows (cycle counts) |
 
 ## Today's plan — Saturday 6 December 2026 (Claude Code lead session)
 
@@ -55,7 +56,7 @@ packages `accounting`, `banking`, `costing`, `operator`, `platform` (entitlement
 `entitlements/modules.json`, `RoleAccessMatrixTest`, `services/erp-api/README.md` slot table rows V49–V58, and the
 docs sections for V49–V54.
 
-**Codex today:** pick from the open items below, use migration numbers **V65 and up** (V59–V64 are Codex's), reserve the slot on `main`
+**Codex today:** pick from the open items below, use migration numbers **V66 and up** (V59–V65 are Codex's), reserve the slot on `main`
 first (rule above), and keep away from the files listed. If a migration with a higher number than yours reaches `main`
 before yours is merged, renumber your unmerged migration above it (rename the file and the slot row) before merging —
 Flyway refuses out-of-order versions. Claude does the same for V55–V58.
