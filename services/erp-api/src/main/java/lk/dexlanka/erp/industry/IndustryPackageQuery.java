@@ -44,13 +44,10 @@ public class IndustryPackageQuery {
                                     "sha256", v.sha256(),
                                     "contents", PackageViews.contents(v.definition())))
                             .toList());
-            var last = s.list(
-                    """
+            var last = s.list("""
                     SELECT id,number,package_version,created_count,skipped_count,applied_by_name,applied_at
                     FROM industry_package_applications WHERE tenant_id=? AND package_code=?
-                    ORDER BY applied_at DESC,id DESC LIMIT 1""",
-                    a.tenant(),
-                    code);
+                    ORDER BY applied_at DESC,id DESC LIMIT 1""", a.tenant(), code);
             m.put("lastApplied", last.isEmpty() ? null : last.getFirst());
             m.put(
                     "updateAvailable",
@@ -83,13 +80,10 @@ public class IndustryPackageQuery {
         var loaded = catalog.get(code, version);
         var options = PackagePlanner.Options.of(split(sections), mapping(workCenters), split(exclude));
         var plan = planner.plan(a.tenant(), loaded, options);
-        var history = s.list(
-                """
+        var history = s.list("""
                 SELECT id,number,package_version,created_count,skipped_count,applied_by_name,applied_at
                 FROM industry_package_applications WHERE tenant_id=? AND package_code=?
-                ORDER BY applied_at DESC,id DESC LIMIT 5""",
-                a.tenant(),
-                code);
+                ORDER BY applied_at DESC,id DESC LIMIT 5""", a.tenant(), code);
         return plan.toMap(history);
     }
 
@@ -98,8 +92,7 @@ public class IndustryPackageQuery {
         a.allow();
         require(limit >= 1 && limit <= 100, "Choose a page size between 1 and 100");
         String pkg = packageCode == null || packageCode.isBlank() ? null : packageCode;
-        var rows = s.list(
-                """
+        var rows = s.list("""
                 SELECT p.id,p.number,p.package_code,p.package_version,p.package_name,p.sections,p.created_count,p.skipped_count,
                        p.source,p.applied_by_name,p.applied_at,
                        (SELECT COUNT(*) FROM industry_package_objects o
@@ -112,13 +105,7 @@ public class IndustryPackageQuery {
                   AND (?::text IS NULL OR (p.applied_at,p.id) <
                        (SELECT c.applied_at,c.id FROM industry_package_applications c WHERE c.tenant_id=p.tenant_id AND c.id=?))
                 ORDER BY p.applied_at DESC,p.id DESC
-                LIMIT ?""",
-                a.tenant(),
-                pkg,
-                pkg,
-                emptyToNull(before),
-                emptyToNull(before),
-                limit + 1);
+                LIMIT ?""", a.tenant(), pkg, pkg, emptyToNull(before), emptyToNull(before), limit + 1);
         rows.forEach(r -> r.put("sections", sections(r.get("sections"))));
         boolean more = rows.size() > limit;
         var items = more ? rows.subList(0, limit) : rows;
@@ -128,21 +115,15 @@ public class IndustryPackageQuery {
     /** One application with the records it created (and the current state of each) and the skipped entries. */
     public Map<String, Object> application(Actor a, String id) {
         a.allow();
-        var app = new LinkedHashMap<String, Object>(s.one(
-                """
+        var app = new LinkedHashMap<String, Object>(s.one("""
                 SELECT id,number,package_code,package_version,package_name,content_sha256,sections,options::text AS options,
                        counts::text AS counts,skipped::text AS skipped,created_count,skipped_count,source,applied_by_name,applied_at
-                FROM industry_package_applications WHERE tenant_id=? AND id=?""",
-                a.tenant(),
-                id));
+                FROM industry_package_applications WHERE tenant_id=? AND id=?""", a.tenant(), id));
         app.put("sections", sections(app.get("sections")));
         app.put("options", s.decode(str(app, "options")));
         app.put("counts", s.decode(str(app, "counts")));
         app.put("skipped", decodeList(str(app, "skipped")));
-        app.put(
-                "objects",
-                s.list(
-                        """
+        app.put("objects", s.list("""
                         SELECT o.seq,o.section,o.template_code,o.object_kind,o.object_id,o.label,o.created_status,
                                CASE o.object_kind
                                  WHEN 'BOM' THEN (SELECT b.status FROM boms b WHERE b.tenant_id=o.tenant_id AND b.id=o.object_id)
@@ -154,9 +135,7 @@ public class IndustryPackageQuery {
                                  ELSE NULL END AS current_status
                         FROM industry_package_objects o
                         WHERE o.tenant_id=? AND o.application_id=?
-                        ORDER BY o.seq""",
-                        a.tenant(),
-                        id));
+                        ORDER BY o.seq""", a.tenant(), id));
         return app;
     }
 
@@ -170,7 +149,10 @@ public class IndustryPackageQuery {
 
     private static List<String> split(String value) {
         if (value == null || value.isBlank()) return List.of();
-        return Arrays.stream(value.split(",")).map(String::strip).filter(v -> !v.isEmpty()).toList();
+        return Arrays.stream(value.split(","))
+                .map(String::strip)
+                .filter(v -> !v.isEmpty())
+                .toList();
     }
 
     /** {@code TYPE:machineId,TYPE:NEW} → map. */

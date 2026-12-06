@@ -117,9 +117,16 @@ public class IndustryPackageService {
      */
     @Transactional
     public Map<String, Object> applyForProvisioning(
-            String tenantId, String adminUserId, String packageCode, String version, List<String> sections, String key) {
+            String tenantId,
+            String adminUserId,
+            String packageCode,
+            String version,
+            List<String> sections,
+            String key) {
         var user = s.one(
-                "SELECT id,tenant_id,email,name,role,active FROM users WHERE tenant_id=? AND id=?", tenantId, adminUserId);
+                "SELECT id,tenant_id,email,name,role,active FROM users WHERE tenant_id=? AND id=?",
+                tenantId,
+                adminUserId);
         if (!"ADMIN".equals(user.get("role")) || !Boolean.TRUE.equals(user.get("active")))
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN, "Only an active administrator of the workspace can apply a package");
@@ -133,7 +140,8 @@ public class IndustryPackageService {
         var body = new Provision(packageCode, resolved, sections == null ? List.of() : sections);
         return s.once(a, key, "industry-package-provision:" + packageCode + ":" + resolved, body, () -> {
             var first = planner.plan(a.tenant(), loaded, PackagePlanner.Options.of(sections, Map.of(), List.of()));
-            var exclude = first.conflicts().stream().map(PackagePlanner.Entry::key).toList();
+            var exclude =
+                    first.conflicts().stream().map(PackagePlanner.Entry::key).toList();
             var options = PackagePlanner.Options.of(sections, Map.of(), exclude);
             return run(a, loaded, options, key, SOURCE_PROVISIONING);
         });
@@ -166,14 +174,21 @@ public class IndustryPackageService {
                 case UNITS -> {
                     var u = (PackageDefinition.Unit) e.template;
                     id = str(
-                            units.create(a, new ItemCommands.Unit(u.code(), u.name(), u.kind(), u.decimals(), u.ratio()), nested),
+                            units.create(
+                                    a,
+                                    new ItemCommands.Unit(u.code(), u.name(), u.kind(), u.decimals(), u.ratio()),
+                                    nested),
                             "code");
                     plan.refs.put("UNIT:" + u.code().toLowerCase(Locale.ROOT), id);
                 }
                 case CATEGORIES -> {
                     var c = (PackageDefinition.Category) e.template;
-                    String parent = c.parent() == null ? null : ref(plan, "CATEGORY:" + c.parent().toLowerCase(Locale.ROOT));
-                    id = str(categories.create(a, new ItemCommands.Category(c.name(), parent, c.description()), nested), "id");
+                    String parent = c.parent() == null
+                            ? null
+                            : ref(plan, "CATEGORY:" + c.parent().toLowerCase(Locale.ROOT));
+                    id = str(
+                            categories.create(a, new ItemCommands.Category(c.name(), parent, c.description()), nested),
+                            "id");
                     plan.refs.put("CATEGORY:" + c.name().toLowerCase(Locale.ROOT), id);
                     label = c.name();
                 }
@@ -182,8 +197,9 @@ public class IndustryPackageService {
                     String category = it.category() == null
                             ? null
                             : ref(plan, "CATEGORY:" + it.category().toLowerCase(Locale.ROOT));
-                    String description = (it.description() == null ? "" : it.description().strip() + " ")
-                            + "Starter template from " + d.name() + " " + d.version() + ".";
+                    String description =
+                            (it.description() == null ? "" : it.description().strip() + " ") + "Starter template from "
+                                    + d.name() + " " + d.version() + ".";
                     id = str(
                             items.create(
                                     a,
@@ -206,7 +222,9 @@ public class IndustryPackageService {
                     var w = (PackageDefinition.WorkCenterType) e.template;
                     id = str(
                             catalogService.machine(
-                                    a, new CatalogCommands.Machine(w.code(), w.name(), w.kind(), w.hourlyRate()), nested),
+                                    a,
+                                    new CatalogCommands.Machine(w.code(), w.name(), w.kind(), w.hourlyRate()),
+                                    nested),
                             "id");
                     plan.refs.put("WORK_CENTER:" + w.type(), id);
                     label = w.code() + " " + w.name();
@@ -215,7 +233,9 @@ public class IndustryPackageService {
                     var r = (PackageDefinition.ReasonCode) e.template;
                     id = str(
                             inspections.createDefectCode(
-                                    a, new InspectionPlanCommands.DefectCode(r.code(), r.name(), r.description(), true), nested),
+                                    a,
+                                    new InspectionPlanCommands.DefectCode(r.code(), r.name(), r.description(), true),
+                                    nested),
                             "code");
                     plan.refs.put("DEFECT:" + r.code(), id);
                 }
@@ -227,7 +247,11 @@ public class IndustryPackageService {
                     var result = catalogService.bom(
                             a,
                             new CatalogCommands.Bom(
-                                    ref(plan, "ITEM:" + b.product()), b.revision(), b.outputQuantity(), b.yieldFactor(), lines),
+                                    ref(plan, "ITEM:" + b.product()),
+                                    b.revision(),
+                                    b.outputQuantity(),
+                                    b.yieldFactor(),
+                                    lines),
                             nested);
                     require("DRAFT".equals(result.get("status")), "A package BOM must arrive as a draft");
                     id = str(result, "id");
@@ -255,7 +279,9 @@ public class IndustryPackageService {
                                     + (r.notes() == null ? "" : " " + r.notes().strip()),
                             2000);
                     var result = routings.create(
-                            a, new RoutingCommands.Routing(ref(plan, "ITEM:" + r.product()), r.revision(), notes, ops), nested);
+                            a,
+                            new RoutingCommands.Routing(ref(plan, "ITEM:" + r.product()), r.revision(), notes, ops),
+                            nested);
                     require("DRAFT".equals(result.get("status")), "A package routing must arrive as a draft");
                     id = str(result, "id");
                     status = "DRAFT";
@@ -287,7 +313,9 @@ public class IndustryPackageService {
                                     q.item() == null ? null : ref(plan, "ITEM:" + q.item()),
                                     q.category() == null
                                             ? null
-                                            : ref(plan, "CATEGORY:" + q.category().toLowerCase(Locale.ROOT)),
+                                            : ref(
+                                                    plan,
+                                                    "CATEGORY:" + q.category().toLowerCase(Locale.ROOT)),
                                     q.inspectionType(),
                                     notes,
                                     characteristics),
@@ -326,7 +354,13 @@ public class IndustryPackageService {
                             chart.create(
                                     a,
                                     new AccountingCommands.Account(
-                                            acc.code(), acc.name(), acc.type(), false, false, parent, acc.description()),
+                                            acc.code(),
+                                            acc.name(),
+                                            acc.type(),
+                                            false,
+                                            false,
+                                            parent,
+                                            acc.description()),
                                     nested),
                             "id");
                 }
@@ -372,9 +406,7 @@ public class IndustryPackageService {
             if (plan.entries.stream().anyMatch(e -> e.section == section)) counts.put(section.name(), c);
         }
         var sections = (options.sections().isEmpty() ? List.of(Section.values()) : List.copyOf(options.sections()))
-                .stream()
-                .map(Section::name)
-                .toArray(String[]::new);
+                .stream().map(Section::name).toArray(String[]::new);
         var optionsJson = new LinkedHashMap<String, Object>();
         var mapping = new LinkedHashMap<String, Object>();
         plan.workCenters.forEach((type, choice) -> mapping.put(type, choice.mapping()));
@@ -417,7 +449,8 @@ public class IndustryPackageService {
                             o.get("object_id"),
                             o.get("label"),
                             o.get("created_status"));
-        long drafts = objects.stream().filter(o -> o.get("created_status") != null).count();
+        long drafts =
+                objects.stream().filter(o -> o.get("created_status") != null).count();
         s.audit(
                 a,
                 "INDUSTRY_PACKAGE_APPLIED",

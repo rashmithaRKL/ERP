@@ -3,8 +3,8 @@ package lk.dexlanka.erp.industry;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonMappingException;
-import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException;
+import com.fasterxml.jackson.databind.json.JsonMapper;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -207,7 +207,8 @@ final class PackageFormat {
                 if (!text(at + ".name", c.name(), 80, true)) continue;
                 if (c.parent() != null && !categories.contains(c.parent().toLowerCase(Locale.ROOT)))
                     error(at + ".parent", "must name an earlier category of the package");
-                if (!categories.add(c.name().toLowerCase(Locale.ROOT))) error(at + ".name", c.name() + " appears twice");
+                if (!categories.add(c.name().toLowerCase(Locale.ROOT)))
+                    error(at + ".name", c.name() + " appears twice");
                 text(at + ".description", c.description(), 400, false);
             }
         }
@@ -221,8 +222,9 @@ final class PackageFormat {
                 text(at + ".name", it.name(), 160, true);
                 if (!ITEM_TYPES.contains(it.type())) error(at + ".type", "must be one of " + sorted(ITEM_TYPES));
                 if (it.unit() == null || !unitDecimals.containsKey(it.unit()))
-                    error(at + ".unit", "must be a package unit or a standard unit (" + sorted(STANDARD_UNITS.keySet())
-                            + ")");
+                    error(
+                            at + ".unit",
+                            "must be a package unit or a standard unit (" + sorted(STANDARD_UNITS.keySet()) + ")");
                 if (it.category() != null && !categories.contains(it.category().toLowerCase(Locale.ROOT)))
                     error(at + ".category", "must name a package category");
                 money(at + ".standardCost", it.standardCost(), true);
@@ -259,7 +261,9 @@ final class PackageFormat {
                 code(at + ".code", r.code(), CODE);
                 text(at + ".name", r.name(), 120, true);
                 if (!DOWNTIME_CATEGORIES.contains(r.category()))
-                    error(at + ".category", "must be one of the built-in downtime reasons " + sorted(DOWNTIME_CATEGORIES));
+                    error(
+                            at + ".category",
+                            "must be one of the built-in downtime reasons " + sorted(DOWNTIME_CATEGORIES));
             }
         }
 
@@ -279,7 +283,8 @@ final class PackageFormat {
                     error(at + ".outputQuantity", "must be a whole number");
                 if (b.yieldFactor() == null
                         || b.yieldFactor().signum() <= 0
-                        || b.yieldFactor().compareTo(BigDecimal.ONE) > 0) error(at + ".yieldFactor", "must be above 0 and at most 1");
+                        || b.yieldFactor().compareTo(BigDecimal.ONE) > 0)
+                    error(at + ".yieldFactor", "must be above 0 and at most 1");
                 if (b.lines() == null || b.lines().isEmpty() || b.lines().size() > 100) {
                     error(at + ".lines", "must list 1 to 100 components");
                     continue;
@@ -298,8 +303,10 @@ final class PackageFormat {
                         error(lat + ".item", "finished goods and spare parts cannot be BOM components");
                     else if (product != null && l.item().equals(product.code()))
                         error(lat + ".item", "a product cannot be a component of its own BOM");
-                    if (l.item() != null && !components.add(l.item())) error(lat + ".item", l.item() + " appears twice");
-                    if (positive(lat + ".quantity", l.quantity()) && item != null) precision(lat + ".quantity", item.unit(), l.quantity());
+                    if (l.item() != null && !components.add(l.item()))
+                        error(lat + ".item", l.item() + " appears twice");
+                    if (positive(lat + ".quantity", l.quantity()) && item != null)
+                        precision(lat + ".quantity", item.unit(), l.quantity());
                 }
             }
         }
@@ -316,7 +323,9 @@ final class PackageFormat {
                         && !seen.add(r.product() + "@" + r.revision().toLowerCase(Locale.ROOT)))
                     error(at, "routing " + r.product() + " " + r.revision() + " appears twice");
                 text(at + ".notes", r.notes(), 2000, false);
-                if (r.operations() == null || r.operations().isEmpty() || r.operations().size() > 50) {
+                if (r.operations() == null
+                        || r.operations().isEmpty()
+                        || r.operations().size() > 50) {
                     error(at + ".operations", "must list 1 to 50 operations");
                     continue;
                 }
@@ -331,7 +340,8 @@ final class PackageFormat {
                     if (op.seq() == null || op.seq() < 1 || op.seq() > 9999) error(oat + ".seq", "must be 1 to 9999");
                     else if (!seqs.add(op.seq())) error(oat + ".seq", op.seq() + " is used twice");
                     text(oat + ".name", op.name(), 120, true);
-                    if (!types.contains(op.workCenterType())) error(oat + ".workCenterType", "must be a package work-center type");
+                    if (!types.contains(op.workCenterType()))
+                        error(oat + ".workCenterType", "must be a package work-center type");
                     money(oat + ".setupMinutes", op.setupMinutes(), true);
                     money(oat + ".runMinutesPerUnit", op.runMinutesPerUnit(), true);
                     if (op.crewSize() == null || op.crewSize().compareTo(new BigDecimal("0.01")) < 0)
@@ -350,15 +360,19 @@ final class PackageFormat {
                 text(at + ".name", q.name(), 120, true);
                 if ((q.item() == null) == (q.category() == null))
                     error(at, "must name either an item or a category, not both");
-                else if (q.item() != null && !items.containsKey(q.item())) error(at + ".item", "must be a package item");
-                else if (q.category() != null && !categories.contains(q.category().toLowerCase(Locale.ROOT)))
+                else if (q.item() != null && !items.containsKey(q.item()))
+                    error(at + ".item", "must be a package item");
+                else if (q.category() != null
+                        && !categories.contains(q.category().toLowerCase(Locale.ROOT)))
                     error(at + ".category", "must be a package category");
                 if (!INSPECTION_TYPES.contains(q.inspectionType()))
                     error(at + ".inspectionType", "must be one of " + sorted(INSPECTION_TYPES));
                 else if (!subjects.add(q.inspectionType() + ":" + q.item() + ":" + q.category()))
                     error(at, "a second " + q.inspectionType() + " plan for the same subject");
                 text(at + ".notes", q.notes(), 2000, false);
-                if (q.characteristics() == null || q.characteristics().isEmpty() || q.characteristics().size() > 40) {
+                if (q.characteristics() == null
+                        || q.characteristics().isEmpty()
+                        || q.characteristics().size() > 40) {
                     error(at + ".characteristics", "must list 1 to 40 characteristics");
                     continue;
                 }
@@ -370,7 +384,8 @@ final class PackageFormat {
                         error(cat, "is empty");
                         continue;
                     }
-                    if (text(cat + ".name", c.name(), 120, true) && !names.add(c.name().toLowerCase(Locale.ROOT)))
+                    if (text(cat + ".name", c.name(), 120, true)
+                            && !names.add(c.name().toLowerCase(Locale.ROOT)))
                         error(cat + ".name", c.name() + " appears twice");
                     text(cat + ".unit", c.unit(), 20, false);
                     text(cat + ".method", c.method(), 200, false);
@@ -382,11 +397,14 @@ final class PackageFormat {
                     if ("VARIABLE".equals(c.kind())) {
                         if (c.lowerLimit() == null && c.upperLimit() == null)
                             error(cat, "a measured characteristic needs a lower or upper limit");
-                        if (c.lowerLimit() != null && c.upperLimit() != null && c.lowerLimit().compareTo(c.upperLimit()) > 0)
+                        if (c.lowerLimit() != null
+                                && c.upperLimit() != null
+                                && c.lowerLimit().compareTo(c.upperLimit()) > 0)
                             error(cat, "the lower limit is above the upper limit");
                         if (c.nominal() != null
                                 && ((c.lowerLimit() != null && c.nominal().compareTo(c.lowerLimit()) < 0)
-                                        || (c.upperLimit() != null && c.nominal().compareTo(c.upperLimit()) > 0)))
+                                        || (c.upperLimit() != null
+                                                && c.nominal().compareTo(c.upperLimit()) > 0)))
                             error(cat + ".nominal", "lies outside the limits");
                         if (c.sampleSize() != null && c.sampleSize() > 20)
                             error(cat + ".sampleSize", "a measured characteristic takes at most 20 readings");
@@ -403,10 +421,12 @@ final class PackageFormat {
                 var m = d.maintenancePlans().get(i);
                 String at = "maintenancePlans[" + i + "]";
                 code(at + ".code", m.code(), CODE);
-                if (!types.contains(m.workCenterType())) error(at + ".workCenterType", "must be a package work-center type");
+                if (!types.contains(m.workCenterType()))
+                    error(at + ".workCenterType", "must be a package work-center type");
                 text(at + ".title", m.title(), 160, true);
                 text(at + ".description", m.description(), 2000, false);
-                if (m.checklist() == null || m.checklist().size() > 40) error(at + ".checklist", "must list up to 40 steps");
+                if (m.checklist() == null || m.checklist().size() > 40)
+                    error(at + ".checklist", "must list up to 40 steps");
                 else
                     for (int j = 0; j < m.checklist().size(); j++)
                         text(at + ".checklist[" + j + "]", m.checklist().get(j), 200, true);
@@ -415,7 +435,8 @@ final class PackageFormat {
                 if (m.intervalHours() != null && m.intervalHours().signum() <= 0)
                     error(at + ".intervalHours", "must be positive");
                 if (m.estimatedHours() != null
-                        && (m.estimatedHours().signum() <= 0 || m.estimatedHours().compareTo(new BigDecimal("720")) > 0))
+                        && (m.estimatedHours().signum() <= 0
+                                || m.estimatedHours().compareTo(new BigDecimal("720")) > 0))
                     error(at + ".estimatedHours", "must be above 0 and at most 720");
                 if (m.priority() != null && !PRIORITIES.contains(m.priority()))
                     error(at + ".priority", "must be one of " + sorted(PRIORITIES));
@@ -435,7 +456,9 @@ final class PackageFormat {
                 if (!matches(ACCOUNT_CODE, a.parent()))
                     error(at + ".parent", "must be the code of an existing class (header account) of the chart");
                 else if (d.codePrefix() != null && a.parent().startsWith(d.codePrefix()))
-                    error(at + ".parent", "accounts go under existing classes of the chart, not under package accounts");
+                    error(
+                            at + ".parent",
+                            "accounts go under existing classes of the chart, not under package accounts");
                 text(at + ".description", a.description(), 400, false);
             }
         }
@@ -450,9 +473,12 @@ final class PackageFormat {
                 else if (!seen.add(p.documentType())) error(at + ".documentType", p.documentType() + " appears twice");
                 if (p.approvalRequired() == null) error(at + ".approvalRequired", "is required");
                 if (p.amountThreshold() != null
-                        && (p.amountThreshold().signum() < 0 || p.amountThreshold().stripTrailingZeros().scale() > 2))
+                        && (p.amountThreshold().signum() < 0
+                                || p.amountThreshold().stripTrailingZeros().scale() > 2))
                     error(at + ".amountThreshold", "must be zero or more, to the cent");
-                if (p.approverRoles() == null || p.approverRoles().size() > 6 || !POLICY_ROLES.containsAll(p.approverRoles()))
+                if (p.approverRoles() == null
+                        || p.approverRoles().size() > 6
+                        || !POLICY_ROLES.containsAll(p.approverRoles()))
                     error(at + ".approverRoles", "must be up to six of " + sorted(POLICY_ROLES));
             }
         }

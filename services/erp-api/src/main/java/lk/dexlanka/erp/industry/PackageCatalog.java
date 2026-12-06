@@ -62,7 +62,8 @@ class PackageCatalog {
         var out = new LinkedHashMap<String, TreeMap<String, Loaded>>();
         if (index.packages() == null) return out;
         for (var entry : index.packages()) {
-            if (entry.code() == null || !PackageFormat.PACKAGE_CODE.matcher(entry.code()).matches())
+            if (entry.code() == null
+                    || !PackageFormat.PACKAGE_CODE.matcher(entry.code()).matches())
                 throw new IllegalStateException(ROOT + "index.json: invalid package code " + entry.code());
             if (out.containsKey(entry.code()))
                 throw new IllegalStateException(ROOT + "index.json: package " + entry.code() + " is listed twice");
@@ -108,7 +109,9 @@ class PackageCatalog {
 
     Optional<Loaded> latest(String code) {
         var versions = packages.get(code);
-        return versions == null ? Optional.empty() : Optional.of(versions.lastEntry().getValue());
+        return versions == null
+                ? Optional.empty()
+                : Optional.of(versions.lastEntry().getValue());
     }
 
     /** The version, or 404. */

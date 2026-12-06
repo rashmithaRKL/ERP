@@ -29,7 +29,10 @@ final class PackageViews {
         put(m, Section.CATEGORIES, d.categories().size());
         put(m, Section.ITEMS, d.items().size());
         put(m, Section.WORK_CENTERS, d.workCenterTypes().size());
-        put(m, Section.REASON_CODES, d.reasonCodes().size() + d.downtimeReasons().size());
+        put(
+                m,
+                Section.REASON_CODES,
+                d.reasonCodes().size() + d.downtimeReasons().size());
         put(m, Section.BOMS, d.boms().size());
         put(m, Section.ROUTINGS, d.routings().size());
         put(m, Section.QUALITY_PLANS, d.qualityPlans().size());

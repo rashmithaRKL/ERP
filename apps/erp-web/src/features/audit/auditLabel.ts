@@ -186,6 +186,7 @@ const LABELS: Record<string, string> = {
   INVENTORY_SETTINGS_UPDATED: 'Adjustment threshold updated',
   IMPORT_COMMITTED: 'CSV import committed',
   TELEMETRY_OBSERVATIONS_IMPORTED: 'Telemetry observations imported',
+  INDUSTRY_PACKAGE_APPLIED: 'Industry starter package applied',
   AUDIT_EXPORTED: 'Audit trail exported',
   PERIOD_CLOSED: 'Accounting period closed',
   PERIOD_REOPENED: 'Accounting period reopened',

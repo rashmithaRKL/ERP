@@ -211,8 +211,7 @@ class PackagePlanner {
             out.put("readOnly", readOnly());
             var sections = new ArrayList<Map<String, Object>>();
             for (Section section : Section.values()) {
-                long total =
-                        entries.stream().filter(e -> e.section == section).count();
+                long total = entries.stream().filter(e -> e.section == section).count();
                 if (total == 0) continue;
                 var m = new LinkedHashMap<String, Object>();
                 m.put("section", section.name());
@@ -310,10 +309,14 @@ class PackagePlanner {
                 var e = new Entry(Section.UNITS, u.code(), u.name(), u.kind().toLowerCase(Locale.ROOT), u);
                 var row = existing.get(u.code().toLowerCase(Locale.ROOT));
                 if (row == null) raw(e, CREATE, null);
-                else if (str(row, "kind").equals(u.kind())) exists(e, str(row, "code"), str(row, "code") + " " + str(row, "name"));
+                else if (str(row, "kind").equals(u.kind()))
+                    exists(e, str(row, "code"), str(row, "code") + " " + str(row, "name"));
                 else
-                    raw(e, CONFLICT, "Unit " + str(row, "code") + " already exists as a " + kind(str(row, "kind"))
-                            + " unit; the package needs a " + kind(u.kind()) + " unit");
+                    raw(
+                            e,
+                            CONFLICT,
+                            "Unit " + str(row, "code") + " already exists as a " + kind(str(row, "kind"))
+                                    + " unit; the package needs a " + kind(u.kind()) + " unit");
                 finish(e, "UNIT:" + u.code().toLowerCase(Locale.ROOT));
             }
             // Standard units the package does not define: usable when the workspace has them.
@@ -347,7 +350,9 @@ class PackagePlanner {
         }
 
         private void items() {
-            var codes = d.items().stream().map(i -> i.code().toLowerCase(Locale.ROOT)).toList();
+            var codes = d.items().stream()
+                    .map(i -> i.code().toLowerCase(Locale.ROOT))
+                    .toList();
             var existing = index(
                     codes.isEmpty()
                             ? List.of()
@@ -368,12 +373,17 @@ class PackagePlanner {
                     if (str(row, "type").equals(it.type()) && str(row, "uom").equalsIgnoreCase(it.unit()))
                         exists(e, str(row, "id"), str(row, "sku") + " " + str(row, "name"));
                     else
-                        raw(e, CONFLICT, "Item " + str(row, "sku") + " already exists as " + label(str(row, "type"))
-                                + " in " + str(row, "uom") + "; the package expects " + label(it.type()) + " in "
-                                + it.unit());
+                        raw(
+                                e,
+                                CONFLICT,
+                                "Item " + str(row, "sku") + " already exists as " + label(str(row, "type"))
+                                        + " in " + str(row, "uom") + "; the package expects " + label(it.type())
+                                        + " in "
+                                        + it.unit());
                 } else if (!usable("UNIT:" + it.unit().toLowerCase(Locale.ROOT)))
                     raw(e, UNAVAILABLE, needs("unit " + it.unit(), "UNITS:" + it.unit()));
-                else if (it.category() != null && !usable("CATEGORY:" + it.category().toLowerCase(Locale.ROOT)))
+                else if (it.category() != null
+                        && !usable("CATEGORY:" + it.category().toLowerCase(Locale.ROOT)))
                     raw(e, UNAVAILABLE, needs("category " + it.category(), "CATEGORIES:" + it.category()));
                 else raw(e, CREATE, null);
                 finish(e, "ITEM:" + it.code());
@@ -381,7 +391,8 @@ class PackagePlanner {
         }
 
         private void workCenters() {
-            var machines = s.list("SELECT id,code,name,kind,status FROM machines WHERE tenant_id=? ORDER BY code,id", tenant);
+            var machines =
+                    s.list("SELECT id,code,name,kind,status FROM machines WHERE tenant_id=? ORDER BY code,id", tenant);
             for (var m : machines) {
                 var view = new LinkedHashMap<String, Object>();
                 view.put("id", m.get("id"));
@@ -421,8 +432,11 @@ class PackagePlanner {
                     // NEW, but the template's code is taken: reuse it when it is the same kind of work center.
                     if (str(byCode, "kind").equalsIgnoreCase(w.kind())) mapped = byCode;
                     else
-                        raw(e, CONFLICT, "Work center " + str(byCode, "code") + " already exists as "
-                                + str(byCode, "kind") + "; map " + w.type() + " to an existing work center instead");
+                        raw(
+                                e,
+                                CONFLICT,
+                                "Work center " + str(byCode, "code") + " already exists as " + str(byCode, "kind")
+                                        + "; map " + w.type() + " to an existing work center instead");
                 }
                 if (e.status == null) {
                     if (mapped != null) {
@@ -434,13 +448,16 @@ class PackagePlanner {
                 plan.workCenters.put(
                         w.type(),
                         new WorkCenterChoice(
-                                w, mapping, mapped == null ? null : str(mapped, "id"), mapped == null ? null : e.existingLabel));
+                                w,
+                                mapping,
+                                mapped == null ? null : str(mapped, "id"),
+                                mapped == null ? null : e.existingLabel));
             }
         }
 
         private void reasonCodes() {
-            var existing = index(
-                    s.list("SELECT code,name FROM defect_codes WHERE tenant_id=?", tenant), r -> str(r, "code"));
+            var existing =
+                    index(s.list("SELECT code,name FROM defect_codes WHERE tenant_id=?", tenant), r -> str(r, "code"));
             for (var r : d.reasonCodes()) {
                 var e = new Entry(Section.REASON_CODES, r.code(), r.name(), "Scrap / defect reason", r);
                 var row = existing.get(r.code());
@@ -458,21 +475,31 @@ class PackagePlanner {
 
         private void boms() {
             var existing = index(
-                    s.list("SELECT b.id,i.sku,b.revision,b.status FROM boms b JOIN items i ON i.tenant_id=b.tenant_id AND i.id=b.product_id WHERE b.tenant_id=? AND i.sku LIKE ?", tenant, d.codePrefix() + "%"),
-                    r -> str(r, "sku").toLowerCase(Locale.ROOT) + "@" + str(r, "revision").toLowerCase(Locale.ROOT));
+                    s.list(
+                            "SELECT b.id,i.sku,b.revision,b.status FROM boms b JOIN items i ON i.tenant_id=b.tenant_id AND i.id=b.product_id WHERE b.tenant_id=? AND i.sku LIKE ?",
+                            tenant,
+                            d.codePrefix() + "%"),
+                    r -> str(r, "sku").toLowerCase(Locale.ROOT) + "@"
+                            + str(r, "revision").toLowerCase(Locale.ROOT));
             for (var b : d.boms()) {
                 var e = new Entry(
                         Section.BOMS,
                         b.product() + "@" + b.revision(),
                         b.product() + " revision " + b.revision(),
-                        b.lines().size() + " components · output " + b.outputQuantity().stripTrailingZeros().toPlainString(),
+                        b.lines().size() + " components · output "
+                                + b.outputQuantity().stripTrailingZeros().toPlainString(),
                         b);
-                var row = existing.get(b.product().toLowerCase(Locale.ROOT) + "@" + b.revision().toLowerCase(Locale.ROOT));
+                var row = existing.get(b.product().toLowerCase(Locale.ROOT) + "@"
+                        + b.revision().toLowerCase(Locale.ROOT));
                 var missing = new ArrayList<String>();
                 if (!usable("ITEM:" + b.product())) missing.add(b.product());
                 for (var l : b.lines()) if (!usable("ITEM:" + l.item())) missing.add(l.item());
                 if (row != null)
-                    exists(e, str(row, "id"), b.product() + " revision " + str(row, "revision") + " (" + str(row, "status").toLowerCase(Locale.ROOT) + ")");
+                    exists(
+                            e,
+                            str(row, "id"),
+                            b.product() + " revision " + str(row, "revision") + " ("
+                                    + str(row, "status").toLowerCase(Locale.ROOT) + ")");
                 else if (!missing.isEmpty()) raw(e, UNAVAILABLE, needsItems(missing));
                 else raw(e, CREATE, null);
                 finish(e, null);
@@ -481,8 +508,12 @@ class PackagePlanner {
 
         private void routings() {
             var existing = index(
-                    s.list("SELECT r.id,r.number,i.sku,r.revision,r.status FROM routings r JOIN items i ON i.tenant_id=r.tenant_id AND i.id=r.product_id WHERE r.tenant_id=? AND i.sku LIKE ?", tenant, d.codePrefix() + "%"),
-                    r -> str(r, "sku").toLowerCase(Locale.ROOT) + "@" + str(r, "revision").toLowerCase(Locale.ROOT));
+                    s.list(
+                            "SELECT r.id,r.number,i.sku,r.revision,r.status FROM routings r JOIN items i ON i.tenant_id=r.tenant_id AND i.id=r.product_id WHERE r.tenant_id=? AND i.sku LIKE ?",
+                            tenant,
+                            d.codePrefix() + "%"),
+                    r -> str(r, "sku").toLowerCase(Locale.ROOT) + "@"
+                            + str(r, "revision").toLowerCase(Locale.ROOT));
             for (var r : d.routings()) {
                 var e = new Entry(
                         Section.ROUTINGS,
@@ -490,7 +521,8 @@ class PackagePlanner {
                         r.product() + " revision " + r.revision(),
                         r.operations().size() + " operations",
                         r);
-                var row = existing.get(r.product().toLowerCase(Locale.ROOT) + "@" + r.revision().toLowerCase(Locale.ROOT));
+                var row = existing.get(r.product().toLowerCase(Locale.ROOT) + "@"
+                        + r.revision().toLowerCase(Locale.ROOT));
                 var missingItems = usable("ITEM:" + r.product()) ? List.<String>of() : List.of(r.product());
                 var missingTypes = r.operations().stream()
                         .map(PackageDefinition.Operation::workCenterType)
@@ -498,11 +530,17 @@ class PackagePlanner {
                         .distinct()
                         .toList();
                 if (row != null)
-                    exists(e, str(row, "id"), str(row, "number") + " (" + str(row, "status").toLowerCase(Locale.ROOT) + ")");
+                    exists(
+                            e,
+                            str(row, "id"),
+                            str(row, "number") + " (" + str(row, "status").toLowerCase(Locale.ROOT) + ")");
                 else if (!missingItems.isEmpty()) raw(e, UNAVAILABLE, needsItems(missingItems));
                 else if (!missingTypes.isEmpty())
-                    raw(e, UNAVAILABLE, "Needs a work center for " + String.join(", ", missingTypes)
-                            + " (map it to an existing work center or select Work centers)");
+                    raw(
+                            e,
+                            UNAVAILABLE,
+                            "Needs a work center for " + String.join(", ", missingTypes)
+                                    + " (map it to an existing work center or select Work centers)");
                 else raw(e, CREATE, null);
                 finish(e, null);
             }
@@ -518,8 +556,8 @@ class PackagePlanner {
                         Section.QUALITY_PLANS,
                         q.code(),
                         q.name(),
-                        label(q.inspectionType()) + " inspection of " + subject + " · " + q.characteristics().size()
-                                + " characteristics",
+                        label(q.inspectionType()) + " inspection of " + subject + " · "
+                                + q.characteristics().size() + " characteristics",
                         q);
                 String ref = q.item() != null
                         ? "ITEM:" + q.item()
@@ -542,12 +580,18 @@ class PackagePlanner {
                     e.reason = "An active " + label(q.inspectionType()).toLowerCase(Locale.ROOT)
                             + " plan already covers " + subject + "; it is kept";
                 } else if (subjectId == null)
-                    raw(e, UNAVAILABLE, q.item() != null
-                            ? needsItems(List.of(q.item()))
-                            : needs("category " + q.category(), "CATEGORIES:" + q.category()));
+                    raw(
+                            e,
+                            UNAVAILABLE,
+                            q.item() != null
+                                    ? needsItems(List.of(q.item()))
+                                    : needs("category " + q.category(), "CATEGORIES:" + q.category()));
                 else if (!missingDefects.isEmpty())
-                    raw(e, UNAVAILABLE, "Needs reason codes " + String.join(", ", missingDefects)
-                            + " (select Scrap and downtime reasons)");
+                    raw(
+                            e,
+                            UNAVAILABLE,
+                            "Needs reason codes " + String.join(", ", missingDefects)
+                                    + " (select Scrap and downtime reasons)");
                 else raw(e, CREATE, null);
                 finish(e, null);
             }
@@ -561,20 +605,29 @@ class PackagePlanner {
                         m.code(),
                         m.title(),
                         "Every " + m.intervalDays() + " days"
-                                + (m.intervalHours() == null ? "" : " or " + m.intervalHours().stripTrailingZeros().toPlainString() + " run hours")
+                                + (m.intervalHours() == null
+                                        ? ""
+                                        : " or "
+                                                + m.intervalHours()
+                                                        .stripTrailingZeros()
+                                                        .toPlainString() + " run hours")
                                 + " · " + m.workCenterType(),
                         m);
                 String machine = plan.refs.get("WORK_CENTER:" + m.workCenterType());
                 var match = machine == null || machine.equals(PENDING)
                         ? null
                         : existing.stream()
-                                .filter(p -> machine.equals(p.get("machine_id")) && str(p, "title").equalsIgnoreCase(m.title()))
+                                .filter(p -> machine.equals(p.get("machine_id"))
+                                        && str(p, "title").equalsIgnoreCase(m.title()))
                                 .findFirst()
                                 .orElse(null);
                 if (match != null) exists(e, str(match, "id"), str(match, "number") + " " + str(match, "title"));
                 else if (machine == null)
-                    raw(e, UNAVAILABLE, "Needs a work center for " + m.workCenterType()
-                            + " (map it to an existing work center or select Work centers)");
+                    raw(
+                            e,
+                            UNAVAILABLE,
+                            "Needs a work center for " + m.workCenterType()
+                                    + " (map it to an existing work center or select Work centers)");
                 else raw(e, CREATE, null);
                 finish(e, null);
             }
@@ -585,25 +638,27 @@ class PackagePlanner {
                     s.list("SELECT id,code,name,type,postable,active FROM gl_accounts WHERE tenant_id=?", tenant),
                     r -> str(r, "code"));
             for (var a : d.accounts()) {
-                var e = new Entry(
-                        Section.ACCOUNTS,
-                        a.code(),
-                        a.name(),
-                        label(a.type()) + " under " + a.parent(),
-                        a);
+                var e = new Entry(Section.ACCOUNTS, a.code(), a.name(), label(a.type()) + " under " + a.parent(), a);
                 var row = existing.get(a.code());
                 var parent = existing.get(a.parent());
                 if (row != null) {
-                    if (str(row, "type").equals(a.type())) exists(e, str(row, "id"), str(row, "code") + " " + str(row, "name"));
+                    if (str(row, "type").equals(a.type()))
+                        exists(e, str(row, "id"), str(row, "code") + " " + str(row, "name"));
                     else
-                        raw(e, CONFLICT, "Account " + a.code() + " already exists as " + label(str(row, "type"))
-                                + "; the package expects " + label(a.type()));
+                        raw(
+                                e,
+                                CONFLICT,
+                                "Account " + a.code() + " already exists as " + label(str(row, "type"))
+                                        + "; the package expects " + label(a.type()));
                 } else if (parent == null
                         || Boolean.TRUE.equals(parent.get("postable"))
                         || !Boolean.TRUE.equals(parent.get("active"))
                         || !str(parent, "type").equals(a.type()))
-                    raw(e, UNAVAILABLE, "Needs the active " + label(a.type()).toLowerCase(Locale.ROOT)
-                            + " class (header account) " + a.parent() + " in your chart");
+                    raw(
+                            e,
+                            UNAVAILABLE,
+                            "Needs the active " + label(a.type()).toLowerCase(Locale.ROOT) + " class (header account) "
+                                    + a.parent() + " in your chart");
                 else raw(e, CREATE, null);
                 finish(e, null);
             }
@@ -659,7 +714,8 @@ class PackagePlanner {
                     e.status = NOT_SELECTED;
                     e.reason = "Section not selected";
                 }
-            } else if ((CREATE.equals(rawStatus) || CONFLICT.equals(rawStatus)) && plan.options.exclude().contains(key)) {
+            } else if ((CREATE.equals(rawStatus) || CONFLICT.equals(rawStatus))
+                    && plan.options.exclude().contains(key)) {
                 e.status = EXCLUDED;
                 e.reason = CONFLICT.equals(rawStatus) ? "Excluded (" + e.reason + ")" : "Excluded by you";
             }

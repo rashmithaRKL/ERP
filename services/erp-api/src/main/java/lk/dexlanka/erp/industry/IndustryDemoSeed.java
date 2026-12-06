@@ -51,7 +51,9 @@ public class IndustryDemoSeed implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        if (!demo || s.list("SELECT 1 FROM tenants WHERE id=?", DemoPersonas.TENANT).isEmpty()) return;
+        if (!demo
+                || s.list("SELECT 1 FROM tenants WHERE id=?", DemoPersonas.TENANT)
+                        .isEmpty()) return;
         try {
             tx.executeWithoutResult(status -> seed());
         } catch (RuntimeException e) {

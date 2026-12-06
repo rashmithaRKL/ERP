@@ -24,26 +24,20 @@ class IndustryStateSections implements StateContributor {
 
     @Override
     public List<StateSection> sections() {
-        return List.of(
-                StateSection.of("industry_packages", 6300, this::summary).visibleToRoles("ADMIN", "PLANNER"));
+        return List.of(StateSection.of("industry_packages", 6300, this::summary).visibleToRoles("ADMIN", "PLANNER"));
     }
 
     private Map<String, Object> summary(StateRequest r) {
         String tenant = r.actor().tenant();
-        var out = new LinkedHashMap<String, Object>(s.one(
-                """
+        var out = new LinkedHashMap<String, Object>(s.one("""
                 SELECT (SELECT COUNT(*) FROM industry_package_objects o JOIN boms b ON b.tenant_id=o.tenant_id AND b.id=o.object_id
                          WHERE o.tenant_id=t.id AND o.object_kind='BOM' AND b.status='DRAFT') AS boms,
                        (SELECT COUNT(*) FROM industry_package_objects o JOIN routings x ON x.tenant_id=o.tenant_id AND x.id=o.object_id
                          WHERE o.tenant_id=t.id AND o.object_kind='ROUTING' AND x.status='DRAFT') AS routings,
                        (SELECT COUNT(*) FROM industry_package_applications a WHERE a.tenant_id=t.id) AS applications
-                FROM tenants t WHERE t.id=?""",
-                tenant));
+                FROM tenants t WHERE t.id=?""", tenant));
         out.put("waiting_drafts", ((Number) out.get("boms")).longValue() + ((Number) out.get("routings")).longValue());
-        out.put(
-                "drafts",
-                s.list(
-                        """
+        out.put("drafts", s.list("""
                         SELECT o.object_kind AS kind,o.object_id AS id,o.label,a.package_name,a.package_version,a.applied_at
                         FROM industry_package_objects o
                         JOIN industry_package_applications a ON a.tenant_id=o.tenant_id AND a.id=o.application_id
@@ -51,8 +45,7 @@ class IndustryStateSections implements StateContributor {
                         LEFT JOIN routings x ON o.object_kind='ROUTING' AND x.tenant_id=o.tenant_id AND x.id=o.object_id
                         WHERE o.tenant_id=? AND (b.status='DRAFT' OR x.status='DRAFT')
                         ORDER BY a.applied_at,o.seq
-                        LIMIT 5""",
-                        tenant));
+                        LIMIT 5""", tenant));
         return out;
     }
 }
