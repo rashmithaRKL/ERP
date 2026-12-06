@@ -164,11 +164,22 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           it posts on submit. Input tax is not changed. Write off small remainders in bulk from the Write-offs
           tab; advances open over 60 days appear in the attention center.
         </p>
+        <p>
+          Workforce (HR keeps employee records; planners and HR roster and approve; finance keeps labour
+          rates): employees carry only what HR needs (no national ID, bank details, salary or date of birth),
+          and only HR, administrators and the employee see personal fields. Weekly rosters place people on the
+          work center shift calendars and show skills, leave and crew gaps where routings need a crew; they
+          never change scheduling or OEE. Everyone linked to an employee clocks in and out under My time &amp;
+          leave, submits the week and requests leave (half days count). Corrections are new audited entries,
+          never edits. A supervisor who is not the employee approves timesheets and leave. Labour cost
+          compares attended and productive hours × rate per work center and week, and the payroll export
+          prepares hours, overtime, leave and absences without statutory deductions.
+        </p>
         <h3>What remains on the roadmap</h3>
         <p>
-          Financial statements, personnel workflows, machine telemetry, extended onboarding, cloud
-          synchronization, signed Windows installation, SaaS billing and AI services. The repository documents
-          acceptance criteria and readiness gaps.
+          Financial statements, advanced personnel workflows (payroll calculation), machine telemetry,
+          extended onboarding, cloud synchronization, signed Windows installation, SaaS billing and AI
+          services. The repository documents acceptance criteria and readiness gaps.
         </p>
         <div className="help-callout">
           <ShieldCheck size={18} />

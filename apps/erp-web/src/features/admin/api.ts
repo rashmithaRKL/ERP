@@ -20,6 +20,7 @@ export const ROLES = [
   'VIEWER',
   'MAINTENANCE',
   'FINANCE',
+  'HR',
 ] as const;
 /** Roles that can be named approvers in an approval policy (ADMIN always approves). */
 export const APPROVER_ROLES = ['PLANNER', 'WAREHOUSE', 'QUALITY', 'SALES', 'OPERATOR'] as const;
@@ -33,6 +34,7 @@ export const ROLE_LABELS: Record<string, string> = {
   VIEWER: 'Viewer',
   MAINTENANCE: 'Maintenance',
   FINANCE: 'Finance',
+  HR: 'HR',
 };
 export const PASSWORD_MIN = 16;
 export const PASSWORD_MAX = 128;

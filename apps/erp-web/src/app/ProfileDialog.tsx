@@ -96,6 +96,7 @@ export function ProfileDialog({
                 { role: 'quality', name: 'Tharushi Senanayake', title: 'Quality officer' },
                 { role: 'maintenance', name: 'Ruwan Wickramasinghe', title: 'Maintenance technician' },
                 { role: 'finance', name: 'Sanduni Rajapaksa', title: 'Accountant' },
+                { role: 'hr', name: 'Anjali Gunawardena', title: 'HR officer' },
                 { role: 'platform', name: 'Platform operator', title: 'Workspace provisioning' },
                 { role: 'trial', name: 'Trial workspace', title: 'Trial workspace administrator' },
               ].map((r) => (

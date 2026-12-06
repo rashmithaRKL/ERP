@@ -57,6 +57,8 @@ export type State = {
   receivables_settlement?: ReceivablesSettlementSummary;
   /** V48 supplier write-offs awaiting approval and advances open over 60 days (ADMIN and FINANCE only). */
   payables_settlement?: PayablesSettlementSummary;
+  /** V52 workforce attention (ADMIN, HR and PLANNER): timesheets and leave awaiting approval, this week's crew gaps. */
+  workforce?: WorkforceSummary;
   /** V41 statutory-tax reminders (ADMIN and FINANCE). */
   tax_compliance?: {
     regime: string | null;
@@ -143,6 +145,22 @@ export type ReceivablesSettlementSummary = {
   refundable_after_days: number;
   awaiting: Row[];
   refundable: Row[];
+};
+
+/**
+ * `workforce` state key (V52): submitted timesheets and pending leave requests (all, and those the viewer may decide,
+ * up to five each), and the crew gaps of this ISO week's roster (count and up to five).
+ */
+export type WorkforceSummary = {
+  timesheets_awaiting: number;
+  timesheets_awaiting_my_approval: number;
+  timesheets: Row[];
+  leave_awaiting: number;
+  leave_awaiting_my_approval: number;
+  leave: Row[];
+  week_start: string;
+  roster_gaps: number;
+  gaps: Record<string, Value>[];
 };
 
 /**
