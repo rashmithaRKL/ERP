@@ -431,3 +431,5 @@ The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker de
   The privacy tests verified built-in help and live fact request separation.
 - Typecheck, web and script Prettier checks, 179 Vitest tests, the launcher
   fixture, the production web build, and the packaged build passed.
+- Spotless passed. The API suite passed 636 tests with one Windows-only
+  PowerShell test skipped on macOS.
