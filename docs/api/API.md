@@ -1287,3 +1287,61 @@ two-step code, forced password change, two-step set-up), then the warehouse scop
 last the licence read-only check. A scoped session therefore receives `WAREHOUSE_SCOPE_REQUIRED` for a company-wide or
 unentitled route, and `SUBSCRIPTION_EXPIRED` or `LICENCE_READ_ONLY` for a count write in its scope. Its `GET /auth/me`
 carries both `warehouseScoped` and `entitlements`.
+
+### Industry starter packages (`/admin/industry-packages/*`, V53)
+
+ADMIN only (other roles 403). Package contents are read-only files shipped with the server; every read is
+a GET, so preview and history keep working in read-only mode.
+
+- `GET /admin/industry-packages` returns `{items, sections}`. Each item carries `code`, `name`, `version`
+  (latest), `description`, `disclaimer`, `codePrefix`, `sha256`, `contents` (entries per section),
+  `versions` (newest first, each with `version`, `sha256`, `contents`), `lastApplied` (this workspace's
+  latest apply or null) and `updateAvailable`. `sections` lists the section codes and labels in apply order:
+  `UNITS`, `CATEGORIES`, `ITEMS`, `WORK_CENTERS`, `REASON_CODES`, `BOMS`, `ROUTINGS`, `QUALITY_PLANS`,
+  `MAINTENANCE_PLANS`, `ACCOUNTS`, `APPROVAL_POLICIES`.
+- `GET /admin/industry-packages/{code}/versions/{version}` returns the header, `contents` and the full
+  `definition`. An unknown package or version returns 404.
+- `GET /admin/industry-packages/{code}/versions/{version}/preview?sections=ITEMS,BOMS&workCenters=BLOW_MOULDING:<machine id>,PRINTING:NEW&exclude=ITEMS:PKG-PL-RM-HDPE`
+  classifies every template entry for this workspace without changing anything. All three parameters are
+  optional and comma-separated. Leaving out `sections` selects every section. `workCenters` overrides the
+  suggested mapping: the suggestion uses a work center with the template code, then one of the same kind, and
+  otherwise `NEW`. Another workspace's machine returns 404. The response contains:
+  - `package`, `readOnly` and `disclaimer`;
+  - `sections` (`section`, `label`, `module`, `entitled`, `selected`, `total`, `counts`);
+  - `workCenters` (`type`, `kind`, `name`, `code`, `mapping`, `machine_id`, `machine_label`) and `machines`;
+  - `entries` (`section`, `key` = `SECTION:code`, `code`, `name`, `detail`, `status`, `reason`,
+    `existing_id`, `existing_label`);
+  - `totals`, `blockers`, `canApply` and `history` (earlier applies of this package).
+
+  The `status` of an entry is one of:
+  - `CREATE`;
+  - `EXISTS`: matched by code, or by name for categories, product and revision for BOMs and routings, and
+    built-in categories for downtime reasons;
+  - `CONFLICT`: same code but a different item type, unit, unit kind or account type;
+  - `EXCLUDED`;
+  - `UNAVAILABLE`: it depends on a conflict, an exclusion or an unselected section;
+  - `NOT_SELECTED`;
+  - `NOT_ENTITLED`: the section's module is not in the workspace's plan.
+
+  Conflicts, read-only mode and "nothing to add" are reported in `blockers`.
+- `POST /admin/industry-packages/{code}/versions/{version}/apply` requires an `Idempotency-Key` and the
+  body `{"sections": [...], "workCenters": {"TYPE": "<machine id>|NEW"}, "exclude": ["SECTION:code"]}`. All
+  fields are optional and use the same meaning as the preview. The server plans again under the tenant lock
+  and refuses the apply with 409 when a blocker remains (the detail names it). Then it creates every `CREATE`
+  entry in one transaction through the normal commands, and records the application and an
+  `INDUSTRY_PACKAGE_APPLIED` audit event.
+  - BOMs and routings are created as DRAFT and never approved.
+  - An approval policy is set only when the workspace has never stored one for that document.
+  - An error rolls everything back.
+  - The response is `{id, number, package, version, created, skipped, drafts, counts, objects}`.
+  - Read-only workspaces receive 403 `LICENCE_READ_ONLY` or `SUBSCRIPTION_EXPIRED`.
+- `GET /admin/industry-packages/applications?limit=25&before=<id>&package=<code>` returns `{items, next}`,
+  newest first. Each item carries `id`, `number`, `package_code`, `package_version`, `package_name`, `sections`,
+  `created_count`, `skipped_count`, `source`, `applied_by_name`, `applied_at` and `drafts_waiting`.
+- `GET /admin/industry-packages/applications/{id}` returns the application with `options`, `counts`, `skipped`
+  and `objects`. Each object carries `seq`, `section`, `template_code`, `object_kind`, `object_id`, `label`,
+  `created_status` and `current_status`. Another workspace's application returns 404.
+
+`GET /state` key `industry_packages` (order 6300, ADMIN and PLANNER): `{boms, routings, applications,
+waiting_drafts, drafts}`. These count the draft BOMs and routings created by a package that are still drafts.
+`drafts` holds up to five, each with `kind`, `id`, `label`, `package_name`, `package_version` and `applied_at`.

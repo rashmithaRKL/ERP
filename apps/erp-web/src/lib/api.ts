@@ -83,6 +83,9 @@ export type State = {
   subscription?: SubscriptionSummary;
   /** V51 costing attention (ADMIN, FINANCE, PLANNER and VIEWER); the Costing page reads `GET /costing/**`. */
   costing?: CostingSummary;
+  /** V53 BOM and routing drafts created by an industry starter package and still waiting for review (ADMIN and
+   * PLANNER); Administration → Industry packages reads `GET /admin/industry-packages/**`. */
+  industry_packages?: IndustryPackagesSummary;
 };
 /**
  * `costing` state key (V51): this month's completed orders (by last output), how many have an unfavourable variance
@@ -98,6 +101,21 @@ export type CostingSummary = {
   unfavourable: Row[];
   items_without_standard: number;
   drafts: number;
+};
+/** `industry_packages` state key (V53): starter-package drafts not yet approved, with up to five examples. */
+export type IndustryPackagesSummary = {
+  boms: number;
+  routings: number;
+  applications: number;
+  waiting_drafts: number;
+  drafts: {
+    kind: 'BOM' | 'ROUTING';
+    id: string;
+    label: string;
+    package_name: string;
+    package_version: string;
+    applied_at: string;
+  }[];
 };
 /**
  * `licence` state key (V36). `readOnly`: business writes are refused (reads and exports always work). `message` is the

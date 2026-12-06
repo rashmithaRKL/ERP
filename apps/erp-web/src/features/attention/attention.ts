@@ -1112,6 +1112,32 @@ export function buildAttention({
     });
   }
 
+  // V53: BOM and routing drafts an industry starter package created that nobody has approved yet.
+  const starter = data.industry_packages;
+  const starterDrafts = num(starter?.waiting_drafts);
+  const starterBoms = num(starter?.boms) > 0;
+  add({
+    key: 'starter-drafts',
+    tone: 'blue',
+    icon: ListChecks,
+    count: starterDrafts,
+    title: plural(
+      starterDrafts,
+      'draft created by a starter package is still waiting for review',
+      'drafts created by a starter package are still waiting for review',
+    ),
+    body: 'Check quantities, work centers and times against your process, then approve the ones you use.',
+    action: starterBoms ? 'Open BOMs' : 'Open routings',
+    path: starterBoms ? '/boms' : '/routings',
+    rows: (starter?.drafts ?? []).map((d) => ({
+      key: `starter-draft:${d.kind}:${d.id}`,
+      title: `${d.kind === 'BOM' ? 'BOM' : 'Routing'} ${text(d.label)} is a draft`,
+      body: `${text(d.package_name)} ${text(d.package_version)} · applied ${day(d.applied_at)}`,
+      path: d.kind === 'BOM' ? '/boms' : '/routings',
+    })),
+    more: ['draft', 'drafts'],
+  });
+
   const total = groups.reduce((sum, g) => sum + g.count, 0);
   return { groups, total, caughtUp: total === 0 };
 }

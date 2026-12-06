@@ -94,6 +94,14 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           offline key, never from the browser.
         </p>
         <p>
+          Industry starter packages (administrators): Administration → Industry packages offers ready-made
+          templates for plastics and packaging, and for food and beverage. The preview lists what would be
+          created, what already exists and any conflicts; choose the sections, map work-center types to your
+          own work centers and exclude conflicts before applying. Nothing is overwritten, BOMs and routings
+          arrive as drafts for review, and the bell reminds planners of drafts still waiting. The food quality
+          checks are starter checks to be reviewed by your food-safety lead, not a certified HACCP plan.
+        </p>
+        <p>
           Accounting (finance and administrators): every posting lands in a chart of accounts with asset,
           liability, equity, income and expense accounts, header accounts and balances as of any date. Manual
           journals (accruals, reclassifications, corrections) balance to the cent, post on their own posting

@@ -466,3 +466,28 @@ settings for the initial tenant. An operator cannot use a tenant address.
 The operator console displays a new workspace administrator's temporary credential once. Transfer
 it through your approved secure channel. The first administrator must change it. Credential
 reissue is available until the original administrator claims their account.
+
+## Industry starter packages: adding or updating a version (V53)
+
+Package files ship inside the API (`services/erp-api/src/main/resources/industry-packages/`) and are read-only at
+run time. A published version is never edited: workspaces record the SHA-256 of the file they applied, and a
+changed file would make the history misleading.
+
+1. Copy the latest file of the package to a new file named after the new semantic version, for example
+   `plastics-packaging/1.1.0.json` → `1.2.0.json`. Set `"version"` to the same value; the `code` must match the folder.
+2. Add or change entries. Every code starts with the package's `codePrefix` (`PKG-PL-`, `PKG-FB-`); item, BOM,
+   routing, quality-plan and maintenance-plan references must point to entries of the same file; accounts go only
+   under existing classes (`ASSETS`, `LIABILITIES`, `EQUITY`, `INCOME`, `EXPENSES` …), never under system accounts or
+   other package accounts. Keep the content generic and fictional: no brand or supplier names and no regulatory
+   claims. Food quality checks keep the "starter checks to be reviewed by your food-safety lead — not a certified
+   HACCP plan" wording.
+3. Add the version to `industry-packages/index.json` (`{"code": "...", "versions": ["1.0.0", "1.1.0", "1.2.0"]}`).
+   A new package gets its own folder and index entry.
+4. Run `node scripts/maven.mjs -f services/erp-api/pom.xml test -Dtest=PackageFormatTest`. The same strict check runs
+   at API startup: an unknown field, a bad reference, a wrong prefix or a mismatched file name stops the API with a
+   message that names the file and the field, so a broken package can never reach a workspace.
+5. Release the API as usual. Administrators see *Newer version available* on the card; applying the new version adds
+   only what is missing and never changes or deletes records created earlier or edited since.
+
+To withdraw a version, remove it from `index.json` in a release (keep the file in version control); its applied
+history stays in each workspace.

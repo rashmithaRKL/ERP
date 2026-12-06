@@ -1,0 +1,182 @@
+{
+  "formatVersion": 1,
+  "code": "food-beverage",
+  "name": "Food and beverage starter",
+  "version": "1.0.0",
+  "description": "Generic starter set for a beverage and dairy-drink producer: batch mixing, pasteurising, filling and capping, and packing. Template ingredients, packaging, batch intermediates and drinks with draft BOMs and routings, starter quality checks, preventive maintenance per machine type, scrap reasons, a few expense accounts and approval defaults.",
+  "disclaimer": "Generic, fictional starter content. The quality plans are starter checks to be reviewed by your food-safety lead — not a certified HACCP plan. Times, temperatures and limits are placeholders; use your own validated process values. No brand, supplier or regulatory claims are made.",
+  "codePrefix": "PKG-FB-",
+  "units": [
+    { "code": "ctn", "name": "Carton", "kind": "PACKAGE", "decimals": 0 }
+  ],
+  "categories": [
+    { "name": "PKG Food - Ingredients", "description": "Dry and liquid ingredients" },
+    { "name": "PKG Food - Sweeteners and syrups", "parent": "PKG Food - Ingredients", "description": "Sugars and concentrates" },
+    { "name": "PKG Food - Primary packaging", "description": "Bottles, caps and labels in contact with or on the product" },
+    { "name": "PKG Food - Secondary packaging", "description": "Shipper cartons and pallet wrap" },
+    { "name": "PKG Food - Batch intermediates", "description": "Mixed and pasteurised batches before filling" },
+    { "name": "PKG Food - Finished drinks", "description": "Filled and packed drinks" },
+    { "name": "PKG Food - Hygiene and maintenance", "description": "Cleaning chemicals and machine spares" }
+  ],
+  "items": [
+    { "code": "PKG-FB-RM-SUGAR", "name": "Granulated sugar (generic)", "type": "RAW_MATERIAL", "unit": "kg", "category": "PKG Food - Sweeteners and syrups", "standardCost": 280 },
+    { "code": "PKG-FB-RM-CONC", "name": "Fruit juice concentrate (generic)", "type": "RAW_MATERIAL", "unit": "kg", "category": "PKG Food - Sweeteners and syrups", "standardCost": 950 },
+    { "code": "PKG-FB-RM-CITRIC", "name": "Citric acid (generic)", "type": "RAW_MATERIAL", "unit": "kg", "category": "PKG Food - Ingredients", "standardCost": 720 },
+    { "code": "PKG-FB-RM-WATER", "name": "Treated process water", "type": "RAW_MATERIAL", "unit": "l", "category": "PKG Food - Ingredients", "standardCost": 0.5 },
+    { "code": "PKG-FB-RM-MILKP", "name": "Skimmed milk powder (generic)", "type": "RAW_MATERIAL", "unit": "kg", "category": "PKG Food - Ingredients", "standardCost": 1650 },
+    { "code": "PKG-FB-RM-FLAV", "name": "Flavouring (generic)", "type": "RAW_MATERIAL", "unit": "kg", "category": "PKG Food - Ingredients", "standardCost": 5200 },
+    { "code": "PKG-FB-PK-BTL", "name": "PET bottle 330 ml, empty (generic)", "type": "PACKAGING", "unit": "pcs", "category": "PKG Food - Primary packaging", "standardCost": 18 },
+    { "code": "PKG-FB-PK-CAP", "name": "Bottle cap 28 mm (generic)", "type": "PACKAGING", "unit": "pcs", "category": "PKG Food - Primary packaging", "standardCost": 2.5 },
+    { "code": "PKG-FB-PK-LBL", "name": "Wrap-around label 330 ml (blank)", "type": "PACKAGING", "unit": "pcs", "category": "PKG Food - Primary packaging", "standardCost": 1.8 },
+    { "code": "PKG-FB-PK-CTN", "name": "Shipper carton for 24 bottles (generic)", "type": "PACKAGING", "unit": "pcs", "category": "PKG Food - Secondary packaging", "standardCost": 75 },
+    { "code": "PKG-FB-SF-SYRUP", "name": "Fruit drink syrup base, batch (starter)", "type": "SEMI_FINISHED", "unit": "l", "category": "PKG Food - Batch intermediates", "standardCost": 95 },
+    { "code": "PKG-FB-SF-MIX", "name": "Flavoured milk mix, batch (starter)", "type": "SEMI_FINISHED", "unit": "l", "category": "PKG Food - Batch intermediates", "standardCost": 180 },
+    { "code": "PKG-FB-FG-DRINK330", "name": "Fruit drink 330 ml (starter)", "type": "FINISHED_GOOD", "unit": "pcs", "category": "PKG Food - Finished drinks", "standardCost": 62 },
+    { "code": "PKG-FB-FG-MILK330", "name": "Flavoured milk 330 ml (starter)", "type": "FINISHED_GOOD", "unit": "pcs", "category": "PKG Food - Finished drinks", "standardCost": 95 },
+    { "code": "PKG-FB-SP-GASKET", "name": "Filler valve gasket, food grade (generic)", "type": "SPARE_PART", "unit": "pcs", "category": "PKG Food - Hygiene and maintenance", "standardCost": 1200 },
+    { "code": "PKG-FB-SP-CIP", "name": "Cleaning-in-place detergent (generic)", "type": "SPARE_PART", "unit": "kg", "category": "PKG Food - Hygiene and maintenance", "standardCost": 640 }
+  ],
+  "workCenterTypes": [
+    { "type": "MIXING", "kind": "Batch mixing", "name": "Batch mixing tank (starter)", "code": "PKG-FB-WC-MIX", "hourlyRate": 1200 },
+    { "type": "PASTEURISING", "kind": "Pasteurising", "name": "Pasteuriser (starter)", "code": "PKG-FB-WC-PAST", "hourlyRate": 1600 },
+    { "type": "FILLING", "kind": "Filling and capping", "name": "Filler and capper (starter)", "code": "PKG-FB-WC-FILL", "hourlyRate": 2200 },
+    { "type": "PACKING", "kind": "Packaging", "name": "Packing line (starter)", "code": "PKG-FB-WC-PK", "hourlyRate": 800 }
+  ],
+  "boms": [
+    {
+      "product": "PKG-FB-SF-SYRUP", "revision": "R01", "outputQuantity": 1000, "yieldFactor": 0.98,
+      "lines": [
+        { "item": "PKG-FB-RM-SUGAR", "quantity": 110 },
+        { "item": "PKG-FB-RM-CONC", "quantity": 60 },
+        { "item": "PKG-FB-RM-CITRIC", "quantity": 2 },
+        { "item": "PKG-FB-RM-WATER", "quantity": 850 }
+      ]
+    },
+    {
+      "product": "PKG-FB-SF-MIX", "revision": "R01", "outputQuantity": 1000, "yieldFactor": 0.98,
+      "lines": [
+        { "item": "PKG-FB-RM-MILKP", "quantity": 95 },
+        { "item": "PKG-FB-RM-SUGAR", "quantity": 60 },
+        { "item": "PKG-FB-RM-FLAV", "quantity": 0.5 },
+        { "item": "PKG-FB-RM-WATER", "quantity": 880 }
+      ]
+    },
+    {
+      "product": "PKG-FB-FG-DRINK330", "revision": "R01", "outputQuantity": 24, "yieldFactor": 0.99,
+      "lines": [
+        { "item": "PKG-FB-SF-SYRUP", "quantity": 8 },
+        { "item": "PKG-FB-PK-BTL", "quantity": 24 },
+        { "item": "PKG-FB-PK-CAP", "quantity": 24 },
+        { "item": "PKG-FB-PK-LBL", "quantity": 24 },
+        { "item": "PKG-FB-PK-CTN", "quantity": 1 }
+      ]
+    },
+    {
+      "product": "PKG-FB-FG-MILK330", "revision": "R01", "outputQuantity": 24, "yieldFactor": 0.99,
+      "lines": [
+        { "item": "PKG-FB-SF-MIX", "quantity": 8 },
+        { "item": "PKG-FB-PK-BTL", "quantity": 24 },
+        { "item": "PKG-FB-PK-CAP", "quantity": 24 },
+        { "item": "PKG-FB-PK-LBL", "quantity": 24 },
+        { "item": "PKG-FB-PK-CTN", "quantity": 1 }
+      ]
+    }
+  ],
+  "routings": [
+    {
+      "product": "PKG-FB-SF-SYRUP", "revision": "R01", "notes": "Placeholder times; set the hold time and temperature from your own validated process.",
+      "operations": [
+        { "seq": 10, "name": "Batch mixing", "workCenterType": "MIXING", "setupMinutes": 30, "runMinutesPerUnit": 0.02, "crewSize": 1, "instructions": "Dissolve sugar and acid before adding the concentrate." },
+        { "seq": 20, "name": "Pasteurise and cool", "workCenterType": "PASTEURISING", "setupMinutes": 20, "runMinutesPerUnit": 0.015, "crewSize": 1, "inspectionPoint": true, "instructions": "Record time and temperature against your validated process (starter values only)." }
+      ]
+    },
+    {
+      "product": "PKG-FB-SF-MIX", "revision": "R01", "notes": "Placeholder times; set the hold time and temperature from your own validated process.",
+      "operations": [
+        { "seq": 10, "name": "Reconstitute and mix", "workCenterType": "MIXING", "setupMinutes": 30, "runMinutesPerUnit": 0.025, "crewSize": 1 },
+        { "seq": 20, "name": "Pasteurise and cool", "workCenterType": "PASTEURISING", "setupMinutes": 20, "runMinutesPerUnit": 0.015, "crewSize": 1, "inspectionPoint": true, "instructions": "Record time and temperature against your validated process (starter values only)." }
+      ]
+    },
+    {
+      "product": "PKG-FB-FG-DRINK330", "revision": "R01",
+      "operations": [
+        { "seq": 10, "name": "Fill and cap", "workCenterType": "FILLING", "setupMinutes": 25, "runMinutesPerUnit": 0.006, "crewSize": 2 },
+        { "seq": 20, "name": "Label and pack", "workCenterType": "PACKING", "setupMinutes": 10, "runMinutesPerUnit": 0.004, "crewSize": 1, "inspectionPoint": true }
+      ]
+    },
+    {
+      "product": "PKG-FB-FG-MILK330", "revision": "R01",
+      "operations": [
+        { "seq": 10, "name": "Fill and cap", "workCenterType": "FILLING", "setupMinutes": 25, "runMinutesPerUnit": 0.006, "crewSize": 2 },
+        { "seq": 20, "name": "Label and pack", "workCenterType": "PACKING", "setupMinutes": 10, "runMinutesPerUnit": 0.004, "crewSize": 1, "inspectionPoint": true }
+      ]
+    }
+  ],
+  "qualityPlans": [
+    {
+      "code": "PKG-FB-QP-ING-IN", "name": "Starter incoming check - ingredients", "category": "PKG Food - Ingredients", "inspectionType": "INCOMING",
+      "notes": "Starter checks to be reviewed by your food-safety lead — not a certified HACCP plan.",
+      "characteristics": [
+        { "name": "Certificate of analysis on file", "kind": "ATTRIBUTE", "sampleSize": 1, "critical": true },
+        { "name": "Packaging intact, no foreign matter", "kind": "ATTRIBUTE", "sampleSize": 5, "critical": true, "defectCode": "PKG-FB-FOREIGN" }
+      ]
+    },
+    {
+      "code": "PKG-FB-QP-SYRUP-FINAL", "name": "Starter batch check - syrup base", "item": "PKG-FB-SF-SYRUP", "inspectionType": "FINAL",
+      "notes": "Starter checks to be reviewed by your food-safety lead — not a certified HACCP plan. Limits are placeholders for your own recipe.",
+      "characteristics": [
+        { "name": "Soluble solids", "kind": "VARIABLE", "unit": "Brix", "nominal": 11, "lowerLimit": 10.5, "upperLimit": 11.5, "sampleSize": 3, "critical": false, "defectCode": "PKG-FB-OOS", "method": "Refractometer" },
+        { "name": "pH", "kind": "VARIABLE", "unit": "pH", "nominal": 3.4, "lowerLimit": 3.2, "upperLimit": 3.6, "sampleSize": 3, "critical": true, "defectCode": "PKG-FB-OOS", "method": "Calibrated pH meter" },
+        { "name": "Pasteurisation record complete", "kind": "ATTRIBUTE", "sampleSize": 1, "critical": true, "method": "Review the batch time and temperature record" }
+      ]
+    },
+    {
+      "code": "PKG-FB-QP-DRINK-FINAL", "name": "Starter final check - fruit drink 330 ml", "item": "PKG-FB-FG-DRINK330", "inspectionType": "FINAL",
+      "notes": "Starter checks to be reviewed by your food-safety lead — not a certified HACCP plan.",
+      "characteristics": [
+        { "name": "Fill volume", "kind": "VARIABLE", "unit": "ml", "nominal": 330, "lowerLimit": 327, "upperLimit": 336, "sampleSize": 10, "critical": false, "defectCode": "PKG-FB-UNDERFILL", "method": "Weigh and convert at product density" },
+        { "name": "Cap seal intact", "kind": "ATTRIBUTE", "sampleSize": 20, "critical": true, "defectCode": "PKG-FB-CAPFAIL" },
+        { "name": "Label position and batch code legible", "kind": "ATTRIBUTE", "sampleSize": 10, "critical": false, "defectCode": "PKG-FB-LABEL" }
+      ]
+    }
+  ],
+  "maintenancePlans": [
+    {
+      "code": "PKG-FB-PM-MIX-W", "workCenterType": "MIXING", "title": "Weekly mixer seal and spray-ball check (starter)",
+      "checklist": ["Inspect agitator seal for leaks", "Check the CIP spray ball is not blocked", "Verify level and temperature sensors"],
+      "intervalDays": 7, "estimatedHours": 1, "priority": "NORMAL", "firstDueInDays": 7
+    },
+    {
+      "code": "PKG-FB-PM-PAST-M", "workCenterType": "PASTEURISING", "title": "Monthly pasteuriser inspection (starter)",
+      "checklist": ["Inspect heat exchanger plates and gaskets", "Check the temperature recorder against a reference", "Test the flow diversion valve"],
+      "intervalDays": 30, "estimatedHours": 3, "priority": "HIGH", "firstDueInDays": 14
+    },
+    {
+      "code": "PKG-FB-PM-FILL-W", "workCenterType": "FILLING", "title": "Weekly filler valve and gasket inspection (starter)",
+      "checklist": ["Inspect filler valve gaskets", "Check capper torque heads", "Clean and lubricate star wheels with food-grade lubricant"],
+      "intervalDays": 7, "intervalHours": 120, "estimatedHours": 2, "priority": "NORMAL", "firstDueInDays": 7
+    }
+  ],
+  "reasonCodes": [
+    { "code": "PKG-FB-UNDERFILL", "name": "Underfill", "description": "Fill volume below the limit" },
+    { "code": "PKG-FB-CAPFAIL", "name": "Cap seal failure", "description": "Loose, cross-threaded or leaking cap" },
+    { "code": "PKG-FB-LABEL", "name": "Label defect", "description": "Missing, skewed or illegible label or batch code" },
+    { "code": "PKG-FB-FOREIGN", "name": "Foreign matter found", "description": "Foreign matter in an ingredient or product" },
+    { "code": "PKG-FB-OOS", "name": "Out-of-specification batch", "description": "Batch outside its recipe limits" }
+  ],
+  "downtimeReasons": [
+    { "code": "PKG-FB-DT-CIP", "name": "Cleaning in place (CIP)", "category": "CHANGEOVER" },
+    { "code": "PKG-FB-DT-FLAVOUR", "name": "Product or flavour change", "category": "CHANGEOVER" },
+    { "code": "PKG-FB-DT-HOLD", "name": "Batch on quality hold", "category": "QUALITY_HOLD" },
+    { "code": "PKG-FB-DT-STEAM", "name": "Steam or chilled water outage", "category": "UTILITIES" }
+  ],
+  "accounts": [
+    { "code": "PKG-FB-SANITATION", "name": "Cleaning and sanitation materials", "type": "EXPENSE", "parent": "EXPENSES", "description": "Starter account: CIP chemicals and hygiene supplies" },
+    { "code": "PKG-FB-LAB-TESTING", "name": "Laboratory testing", "type": "EXPENSE", "parent": "EXPENSES", "description": "Starter account: external and in-house laboratory tests" },
+    { "code": "PKG-FB-PRODUCT-DISPOSAL", "name": "Product write-off and disposal", "type": "EXPENSE", "parent": "EXPENSES", "description": "Starter account: disposal of rejected or expired product" }
+  ],
+  "approvalPolicies": [
+    { "documentType": "PURCHASE_ORDER", "approvalRequired": true, "amountThreshold": 200000, "approverRoles": ["PLANNER"] },
+    { "documentType": "STOCK_ADJUSTMENT", "approvalRequired": true, "amountThreshold": 10000, "approverRoles": ["PLANNER", "QUALITY"] }
+  ]
+}

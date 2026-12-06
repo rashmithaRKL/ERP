@@ -897,6 +897,48 @@ request for next Thursday and Friday morning pending.
    dialogs stack. Keyboard: Tab reaches every roster cell button and the drawer; dark theme keeps badges readable
    (status always in words). With the licence expired (read-only) every write button is disabled with the reason.
 
+## Industry starter packages browser acceptance (V53)
+
+Personas: *demo.admin* (Nimal Perera) applies; *demo.planner* reviews the drafts. The V53 demo seed applied part
+of **Plastics and packaging 1.0.0** as Nimal: units, categories, template items, scrap reason codes, quality plans
+and four draft BOMs. Work centers, routings, maintenance plans, chart accounts and approval policies were not applied
+and can still be previewed.
+
+1. As *Nimal*: **Administration → Industry packages** shows two cards. *Plastics and packaging* reads *Applied 1.0.0
+   on …* and *Newer version 1.1.0 available*. *Food and beverage* reads *Not applied yet* and shows the amber
+   note *Starter checks to be reviewed by your food-safety lead — not a certified HACCP plan*. Each card offers a
+   **Version** select where there is more than one version.
+2. Plastics → version *1.0.0* → **Preview and apply**. Items, categories, units, reason codes, quality plans and
+   BOMs read *Already exists*. The downtime reasons read *Already exists* with *Downtime reasons are built in*.
+   *Blow moulding* is mapped to the demo blow moulder (same kind), *Printing and labelling* to *Create new:
+   PKG-PL-WC-PR*. Use the result chips (*Will be created (N)*, *Already exists (N)*) and the **Section** select to
+   drill down. The chips and **Exclude/Include** buttons are reachable with Tab and show a visible focus ring. Every
+   status is written in words.
+3. Untick every section: *Choose at least one section* and **Apply** is disabled. Tick *Work centers* and
+   *Routings* only, map *Injection moulding* to an existing press, then exclude one routing (it changes to
+   *Excluded*, and the totals line updates). **Apply N records** → the warning names what happens →
+   **Confirm and apply**. A toast reports the records created and the drafts waiting. The **Applied history** drawer
+   opens on the new `IPK-…` entry: expand it to see the created routings. Each one shows *Draft, waiting for
+   review*, and the links open Routings and Work centers.
+4. Open the preview again with the same choices: the blocker reads *Nothing to add* and **Apply** is disabled.
+   Choose version *1.1.0*: only the four new entries read *Will be created*.
+5. Conflict: create an item with SKU `PKG-FB-RM-SUGAR` as a *Packaging* item in *pcs* (Products). Then open the
+   **Food and beverage** preview: the item reads *Conflict* with *already exists as Packaging in pcs; the package
+   expects Raw material in kg*. BOMs that use it read *Cannot be created*, and the red note says *1 conflict blocks
+   the apply*. **Exclude** it to clear the blocker. Your item is never changed.
+6. Switch to *demo.planner*: the bell lists *N drafts created by a starter package are still waiting for review*
+   with up to five BOM and routing rows. **Open BOMs** opens the BOM list, where the PKG BOMs are drafts. Approve
+   one through the normal BOM approval, and the count drops by one. The planner has no Industry packages tab
+   (Administration shows only Organization), and a direct `GET /api/admin/industry-packages` answers 403.
+7. Read-only: with an expired licence (or ended trial), the cards offer **Preview** only. The preview works and
+   lists the read-only blocker, and **Apply** stays disabled (the server answers 403 `LICENCE_READ_ONLY` or
+   `SUBSCRIPTION_EXPIRED`). A plan without Quality, Maintenance or Finance shows those sections as *not in your
+   plan* and skips them.
+8. Check the tab at 390 px wide. The cards stack in one column, the work-center mapping stacks its label above the
+   select, and entry rows put the status and button below the text. The dialog scrolls with the page, and there is
+   no horizontal overflow. In the dark theme, the cards, chips, notes and badges stay readable. The browser console
+   shows no errors.
+
 ## Manual browser acceptance
 
 Check each module loads without runtime errors; create an order, switch demo role for independent approval, reserve/issue/start, record partial/final output, finalize QC and dispatch. Test empty searches, validation failures, date filters, CSV download, keyboard dialog dismissal/focus, narrow layouts and theme controls. See the verification record for actions actually executed.

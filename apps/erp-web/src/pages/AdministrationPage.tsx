@@ -37,12 +37,16 @@ const LicenceTab = lazy(() =>
 const SubscriptionTab = lazy(() =>
   import('../features/subscription/SubscriptionTab').then((m) => ({ default: m.SubscriptionTab })),
 );
+const IndustryPackagesTab = lazy(() =>
+  import('../features/industry/IndustryPackagesTab').then((m) => ({ default: m.IndustryPackagesTab })),
+);
 const TABS: { value: string; label: string; module?: string }[] = [
   { value: 'organization', label: 'Organization' },
   { value: 'users', label: 'Users' },
   { value: 'site-access', label: 'Site access' },
   { value: 'policies', label: 'Approval policies' },
   { value: 'imports', label: 'Imports' },
+  { value: 'industry', label: 'Industry packages' },
   { value: 'audit', label: 'Audit trail' },
   { value: 'periods', label: 'Accounting periods', module: 'FINANCE' },
   { value: 'taxes', label: 'Taxes' },
@@ -55,7 +59,7 @@ const TABS: { value: string; label: string; module?: string }[] = [
 /**
  * Route `/settings`. Everyone sees the organization, connectivity and motion settings (and changes their own password
  * from the profile menu); administrators also get users, site access (V37), approval policies, CSV imports,
- * the audit trail, accounting periods, taxes, telemetry imports, subscription, licence and backups. `?tab=licence` opens a
+ * industry starter packages (V53), the audit trail, accounting periods, taxes, telemetry imports, subscription, licence and backups. `?tab=licence` opens a
  * section directly (header banner link); the attention center links to `?tab=backups`.
  */
 export default function AdministrationPage() {
@@ -89,6 +93,7 @@ export default function AdministrationPage() {
             {tab === 'site-access' && <SiteAccessTab />}
             {tab === 'policies' && <PoliciesTab />}
             {tab === 'imports' && <ImportsTab />}
+            {tab === 'industry' && <IndustryPackagesTab />}
             {tab === 'audit' && <AuditTab />}
             {tab === 'periods' && <PeriodsTab />}
             {tab === 'taxes' && <TaxesTab />}
