@@ -21,6 +21,42 @@ Prerequisites: Docker Engine/Compose, reachable DNS name and ports 80/443, prote
 7. Run the workflow acceptance cases, reconciliation and recovery drill before loading real operations.
 8. Sign in as the bootstrap administrator and change its password from the profile menu (**Change password**); move the bootstrap credentials into your approved custody process. At that first sign-in the administrator must also set up two-step sign-in (an authenticator app, V17) and store the ten recovery codes safely. Email-based recovery still requires completion before privileged commercial deployment.
 
+## Health checks and alerts (V60)
+
+`GET /api/health` is an anonymous readiness check. It returns HTTP 200 with
+`{"status":"UP"}` after the API runs a query against PostgreSQL. Run the monitor
+from a host on the network used by operators to check the same ingress, TLS and
+database connection. Use the deployed HTTPS URL or the configured loopback URL for
+a local check. The monitor needs Node.js 22.12 or later and has no npm dependencies.
+
+```sh
+node scripts/health.mjs --url https://erp.example.test/api/health
+node scripts/health.mjs --url https://erp.example.test/api/health --watch
+```
+
+The one-shot command emits one JSON record and exits with code 0 for healthy, 1 for
+unhealthy, or 2 for invalid options. Use this mode in a scheduler or existing
+monitoring service. The polling command stays in the foreground. It emits `ready`
+on its first healthy check, `outage` after three consecutive failures, and
+`recovery` on the first healthy check after an outage. It emits each transition
+once. Use `--interval-ms` to change the default 30-second wait between completed
+checks, `--timeout-ms` to change the 5-second request deadline, and `--failures`
+to change the outage threshold.
+
+Each record includes a UTC timestamp, event, status and elapsed time. Down records
+include a reason and, for non-200 replies, the HTTP status. Reported reasons cover
+timeouts, unreachable targets, non-200 responses, invalid health replies and an
+explicit status other than `UP`. The monitor sends no credentials, refuses redirects
+and reports no response bodies or URLs.
+
+For a long-running deployment, configure the service supervisor to restart the
+monitor and the log collector to route `outage` events to the on-call channel and
+`recovery` events to the corresponding incident. Label records with the site name in
+the collector. Exercise both events with a staging endpoint going down and coming
+back up before enabling paging. If the ingress check fails, try the server's
+loopback health URL to distinguish ingress trouble from API or database trouble.
+Use the API and PostgreSQL service logs to narrow down a local failure.
+
 ## Users and passwords
 
 All user administration is in **Administration → Users** (ADMIN only) and is audited.
