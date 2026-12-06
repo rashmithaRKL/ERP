@@ -42,7 +42,8 @@ class OpenRouterAssistantTest {
             var client = client(server, "openrouter/free", "first,second");
             assertThat(client.canExplainLiveData("first")).isTrue();
             assertThat(client.canExplainLiveData("other")).isFalse();
-            assertThat(client.explain("Where is my stock?", HELP))
+            var live = new AssistantEvidence.Result("Verified stock", List.of(), List.of(), true, true);
+            assertThat(client.explain("Where is my stock?", live))
                     .contains(
                             new OpenRouterAssistant.Explanation("Open Inventory and choose Lots.", "openrouter/free"));
             var sent = json.readTree(body.get());
@@ -60,6 +61,20 @@ class OpenRouterAssistantTest {
             assertThat(sent.path("messages").path(1).path("content").asText()).contains("Where is my stock?");
             assertThat(body.get()).doesNotContain("test-fixture-key");
             assertThat(sent.has("tools")).isFalse();
+
+            assertThat(client.explain("private fixture entered in the question", HELP))
+                    .isPresent();
+            var publicRequest = json.readTree(body.get());
+            assertThat(publicRequest
+                            .path("provider")
+                            .path("max_price")
+                            .path("request")
+                            .asInt(-1))
+                    .isZero();
+            assertThat(publicRequest.path("provider").has("zdr")).isFalse();
+            assertThat(publicRequest.path("messages").path(1).path("content").asText())
+                    .contains("Check the lots list.")
+                    .doesNotContain("private fixture", "Verified stock");
         } finally {
             server.stop(0);
         }

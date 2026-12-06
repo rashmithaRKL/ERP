@@ -96,7 +96,7 @@ export function AssistantDrawer({ page, onClose }: { page: string; onClose: () =
                 {settings.data.openRouter
                   ? settings.data.liveExplanations
                     ? 'OpenRouter can receive your question and selected ERP facts for an explanation.'
-                    : 'OpenRouter can explain ERP help. Record lookups stay in your workspace.'
+                    : 'OpenRouter can explain built-in guide text. Your typed question and record lookups stay in the ERP.'
                   : 'Local mode uses built-in help and current ERP records.'}
               </p>
               <div className="assistant-submit">

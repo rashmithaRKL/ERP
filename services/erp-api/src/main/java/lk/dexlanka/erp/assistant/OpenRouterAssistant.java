@@ -94,8 +94,12 @@ class OpenRouterAssistant {
     Optional<Explanation> explain(String question, AssistantEvidence.Result evidence) {
         if (!configured() || !capacity.tryAcquire()) return Optional.empty();
         try {
-            String content = json.writeValueAsString(
-                    Map.of("question", question, "guide", evidence.summary(), "facts", evidence.facts()));
+            // Public help sends only the fixed guide selected by the ERP.
+            String content = evidence.live()
+                    ? json.writeValueAsString(
+                            Map.of("question", question, "guide", evidence.summary(), "facts", evidence.facts()))
+                    : json.writeValueAsString(Map.of(
+                            "question", "Explain this ERP guide in plain English.", "guide", evidence.summary()));
             int start = nextModel.get();
             int attempts = Math.min(MAX_ATTEMPTS, models.size());
             long deadline = System.nanoTime() + TOTAL_TIMEOUT.toNanos();
@@ -105,7 +109,10 @@ class OpenRouterAssistant {
                 if (remaining <= 0) break;
                 int index = (start + tried) % models.size();
                 var response = attempt(
-                        models.get(index), content, Duration.ofNanos(Math.min(remaining, ATTEMPT_TIMEOUT.toNanos())));
+                        models.get(index),
+                        content,
+                        evidence.live(),
+                        Duration.ofNanos(Math.min(remaining, ATTEMPT_TIMEOUT.toNanos())));
                 if (response.stop()) return Optional.empty();
                 if (response.explanation() != null) {
                     nextModel.compareAndSet(start, index);
@@ -124,8 +131,12 @@ class OpenRouterAssistant {
         }
     }
 
-    private Attempt attempt(String model, String content, Duration timeout) throws InterruptedException {
+    private Attempt attempt(String model, String content, boolean live, Duration timeout) throws InterruptedException {
         try {
+            var zeroPrice = Map.of("prompt", 0, "completion", 0, "request", 0);
+            var routing = live
+                    ? Map.of("max_price", zeroPrice, "data_collection", "deny", "zdr", true)
+                    : Map.of("max_price", zeroPrice);
             var body = Map.of(
                     "model",
                     model,
@@ -136,13 +147,7 @@ class OpenRouterAssistant {
                             Map.of("role", "system", "content", INSTRUCTIONS),
                             Map.of("role", "user", "content", content)),
                     "provider",
-                    Map.of(
-                            "data_collection",
-                            "deny",
-                            "zdr",
-                            true,
-                            "max_price",
-                            Map.of("prompt", 0, "completion", 0, "request", 0)));
+                    routing);
             var request = HttpRequest.newBuilder(endpoint)
                     .timeout(timeout)
                     .header("Content-Type", "application/json")

@@ -15,7 +15,8 @@ export function assistantApiEnv(file, inherited = process.env) {
   try {
     settings = parseEnv(readFileSync(file, 'utf8'));
   } catch (error) {
-    if (error.code !== 'ENOENT') console.warn('The API could not read assistant settings from the local .env file.');
+    if (error.code !== 'ENOENT')
+      console.warn('The API could not read assistant settings from the local .env file.');
     return env;
   }
   for (const option of apiOptions) {

@@ -414,3 +414,20 @@ The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker de
   installed.
 - Spotless passed. The API suite passed 634 tests and skipped one Windows-only
   PowerShell test on macOS.
+
+## V64 OpenRouter model switching, 6 December 2026
+
+- Checked the requested IDs against the public OpenRouter catalog and provider
+  documentation. The pool includes 13 named text-chat models and the free router.
+  The specialist IDs are listed by their required API operation.
+- The launcher fixture verified that it loads the assistant settings from an
+  ignored `.env` and preserves explicit process values. The key authenticated
+  against OpenRouter. Brave served a built-in help question from the packaged
+  demo through `nvidia/nemotron-3-ultra-550b-a55b:free` and showed the model ID.
+  The demo sent no live ERP facts or user-entered question text.
+- Local provider fixtures verified switching after HTTP 429 and a truncated
+  answer, selecting the last successful model for the next question, capping
+  retries, retaining zero-price caps, and stopping on invalid credentials.
+  The privacy tests verified built-in help and live fact request separation.
+- Typecheck, web and script Prettier checks, 179 Vitest tests, the launcher
+  fixture, the production web build, and the packaged build passed.

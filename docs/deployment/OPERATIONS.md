@@ -90,8 +90,10 @@ exhausts its attempts, the next turn starts farther along the pool. The local
 ERP answer and record links remain available throughout. Authentication or
 account payment errors end the hosted attempts for that turn.
 
-Every attempt retains zero price caps and the zero data retention and
-data collection filters. The resulting answer shows the model that served it.
+Every attempt retains zero price caps. For help, the provider receives the
+built-in guide selected by the ERP. The typed question stays local. For approved
+live record explanations, every attempt also uses zero data retention and
+data collection filters. The answer shows the model that served it.
 OpenRouter applies shared free-tier account limits. Switching models can recover
 from a model-specific problem. For a shared quota, use the local answer until the
 provider limit resets. [Provider routing](https://openrouter.ai/docs/guides/routing/provider-selection) · [Free tier limits](https://openrouter.ai/collections/free-models)
