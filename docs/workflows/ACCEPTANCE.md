@@ -693,6 +693,51 @@ and awaiting approval.
    *Approve* or bulk button; as *demo.sales* or *demo.operator* there is no Payables entry. At 390 px the tabs
    scroll, the bulk list hides its due and total columns, dialogs stack; dark theme keeps the badges readable.
 
+## Year-end close browser acceptance (V49)
+
+Personas: *demo.finance* (Sanduni Rajapaksa) and *demo.admin* (Nimal Perera); *demo.planner* has no Accounting page.
+The V49 demo seed (fictional figures, April fiscal years, dates relative to the day the demo database was created)
+posted a toll-moulding year in the previous fiscal year (capital, a term loan, tooling, income, salaries, a utilities
+accrual, depreciation, loan repayment and interest: profit Rs. 9,741,389.60), closed its twelve months from the
+period-close checklist, and had Sanduni prepare and Nimal approve closing journal `YE-<year>`: the previous year is
+*Closed*, the current year *Open*. It is skipped when the demo database already has postings or closed periods in or
+before the previous fiscal year, or drafts dated in it.
+
+1. As *Sanduni*: **Accounting → Year-end** lists the fiscal years (current year first) with status, *Year end*
+   (*Current year* / *Ended N days ago*) and postings; the note says years start in April. The previous year is
+   selected with a *Closed* badge, *Closed … by Nimal Perera*; every checklist line reads *Pass*; *Closing journal*
+   shows the stored lines (income accounts, then expenses, then RETAINED_EARNINGS) with debit = credit and *Profit
+   for the year* 9,741,389.60; the history lists `YE-…` *Posted* → **Open entry** shows *year-end closing* lines dated
+   the year's last day, without **Reverse**.
+2. Pick the current year: *Open*, *Draft — year not closed*; *The fiscal year has ended* fails, other checks link to
+   their fix (*Period close*, *Journals*, *Write-offs*, *Refunds*, *Payments*, *Trial balance*); **Prepare closing
+   journal** is disabled with the reason beside it.
+3. **Annual statements**: year picker, both years' columns; profit or loss, financial position (*Total assets* =
+   *Total equity and liabilities*), changes in equity per year and cash flows (indirect: profit, depreciation added
+   back, working-capital lines that expand to their accounts, investing, financing, opening and closing cash); every
+   reconciliation *Agrees*. The current year shows the amber *Draft — year not closed* badge; the previous year does
+   not. **Print** opens the four statements with the draft label; **CSV** downloads `annual-statements-….csv` (lead:
+   only where a download is acceptable) and the audit log records the export.
+4. **Cash-flow categories**: BANK and CASH read *Cash and cash equivalents* (automatic), ACCUMULATED_DEPRECIATION
+   *Non-cash item*, TOOLING_EQUIPMENT *Investing* and TERM_LOAN *Financing* (*Set by finance*). **Change** PREPAID or
+   another current asset to *Cash and cash equivalents*: the annual statements show a *cash book* warning and the
+   reconciliation *Difference*; change it back to *Automatic*.
+5. Try a journal dated in the closed year (**Journals → New journal**, posting date inside it, submit): *The fiscal
+   year … is closed; no posting can be dated …*. **Administration → Accounting periods**: *Fiscal year* reads
+   *April* and is disabled (*fixed while fiscal year … is closed*); reopening the latest closed period inside that
+   year is refused with *reopen the fiscal year first*.
+6. As *Sanduni* there is no **Reopen year** button. Avatar → *Nimal Perera*: **Reopen year** opens a drawer; the
+   button stays disabled until the reason (5+ characters) and the confirmation box are filled; **Reopen fiscal year**:
+   *Reopened*, the closing journal *Reversed*, statements of that year are drafts again. **Prepare closing journal**
+   (Nimal; the months are still closed) → confirm → *Awaiting approval*, number `YE-…-2`.
+7. Avatar → *Sanduni*: the bell lists *1 closing journal awaits your approval* → it opens the year; **Approve and
+   close** → drawer with the lines → confirm → *Closed*. As Nimal, the approve button is disabled with *A different
+   authorized person must approve this document*. **Cancel closing journal** on a prepared one takes a reason.
+8. Roles and layout: *demo.planner*, *demo.sales* and *demo.viewer* have no Accounting entry (and the API answers 403).
+   In a read-only (V36) workspace the action buttons are disabled with the licence message. At 390 px the year list
+   and statements scroll inside their panels, the view buttons wrap, drawers fill the width; dark theme keeps the
+   badges and the warning readable; every control is reachable with Tab and the drawers close with Escape.
+
 ## Manual browser acceptance
 
 Check each module loads without runtime errors; create an order, switch demo role for independent approval, reserve/issue/start, record partial/final output, finalize QC and dispatch. Test empty searches, validation failures, date filters, CSV download, keyboard dialog dismissal/focus, narrow layouts and theme controls. See the verification record for actions actually executed.

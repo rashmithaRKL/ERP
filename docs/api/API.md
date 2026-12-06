@@ -985,6 +985,36 @@ include drafts, uninvoiced deliveries, GRNI, unapplied advances and accounts awa
 `/admin/periods` commands remain available. The `period_close` state section exposes previous-month counts to FINANCE
 and ADMIN when the period has entries.
 
+### Year-end close and annual statements (`/accounting/year-end/*`, V49)
+
+All requests require FINANCE or ADMIN (FINANCE module); `{year}` is the calendar year a fiscal year starts in
+(1900–2999, else 400), so with an April start `2025` is fiscal year `2025/26`.
+
+| Method and path | Inputs and result |
+| --- | --- |
+| `GET /accounting/year-end/years` | `today`, `current` (key), `settings` (`startMonth`, `startMonthName`, `default` 4, `changeable`, `lockedBy`), `items` newest first (`key`, `label`, `start`, `end`, `status` OPEN/CLOSING/CLOSED/REOPENED, `current`, `ended`, `daysSinceEnd`, `entries`, `overdue` (ended over 60 days ago with postings, not closed), `draft`, `latestClosed`, `closedAt`/`closedBy`, `reopenedAt`, `reopenReason`, latest `closing`) and `latestClosed`. |
+| `GET /accounting/year-end/years/{year}` | The year with `status`, `draft`, the close checklist `checks` (`code`, `title`, `detail`, `status` OK/BLOCKING, `count`, `amount`, `link` {`path`, `label`}: YEAR_ENDED, EARLIER_YEARS, MONTHS_CLOSED, JOURNALS_PENDING, WRITE_OFFS_PENDING, REFUNDS_PENDING, PAYMENTS_PENDING, TRIAL_BALANCE, ACCOUNTS_POSTABLE), `summary`, `reasons` ("title: detail"), close and reopen details, the active `closing`, `history` (every closing journal, newest first) and `actions` (`canPrepare`, `canApprove`, `canCancel`, `canReopen`, each with the reason when not). |
+| `GET /accounting/year-end/years/{year}/preview` | Closing journal lines (`line_no`, `account`, `name`, `account_type`, `balance`, `debit`, `credit`; income then expenses by code, retained earnings last, zero balances skipped, exact decimals) and `totals` (`income`, `expense`, `profit`, `debit`, `credit`, `lines`): the stored lines once `prepared` (`number`, `closingStatus`), otherwise computed now. |
+| `GET /accounting/year-end/years/{year}/statements?zero=` | Annual statements with the previous year as comparative: `statements` (`profit_or_loss` without closing journals, `financial_position`, `cash_flows` by the indirect method; lines `kind` section/account/group/subtotal/total/note, `label`, `code`, `depth`, `amount`, `compare`, working-capital lines with their `accounts`), `changesInEquity` (`columns`, `years` with opening/profit/other/closing rows), `reconciliations` (FINANCIAL_POSITION, PROFIT, EQUITY, CASH_LEDGER, CASH_BOOK; OK or WARNING), `warnings`, `balanced`, `draft` and `draftLabel` ("Draft — year not closed" while the year is not CLOSED), `basis` ("Prepared for review — not certified"). |
+| `GET /accounting/year-end/years/{year}/statements/export?zero=` | The same as CSV (`annual-statements-2025-26.csv`, UTF-8 with BOM); records `FINANCIAL_STATEMENT_EXPORTED`. |
+| `GET /accounting/year-end/cash-flow-categories` | Asset, liability and equity accounts with `category` (as set, null = automatic), `effective` and `automatic`; `categories` names CASH, OPERATING, NON_CASH, INVESTING, FINANCING. |
+| `POST /accounting/year-end/settings` | `startMonth` 1–12. 409 while any year is CLOSING or CLOSED. Audit `FISCAL_YEAR_START_CHANGED`. |
+| `POST /accounting/year-end/years/{year}/prepare` | Optional `note` (≤ 400). 409 with `reasons` while a check is blocking, or when the year is closing or closed. Stores the closing journal (`YE-2025-26`, `-2`… after a cancellation or reopening) and its lines; the year becomes CLOSING. Audit `FISCAL_YEAR_CLOSE_PREPARED`. |
+| `POST /accounting/year-end/years/{year}/approve` | No body. Another FINANCE/ADMIN user than the preparer (409 "A different authorized person must approve this document"); re-checks the checklist and that the ledger still gives the stored lines (409 "…changed since closing journal … was prepared; cancel it and prepare a new one"); posts the journal (source CLOSING) on the year's last day; the year becomes CLOSED. Audit `FISCAL_YEAR_CLOSED`. |
+| `POST /accounting/year-end/years/{year}/cancel` | `reason` (5–400). Cancels the prepared journal; the year returns to OPEN (or REOPENED). Audit `FISCAL_YEAR_CLOSE_CANCELLED`. |
+| `POST /accounting/year-end/years/{year}/reopen` | ADMIN only; `reason` (5–400). Only a CLOSED year with no later year closed or being closed. Reverses the closing journal on the same date (source REVERSAL); the year becomes REOPENED. Audit `FISCAL_YEAR_REOPENED`. |
+| `POST /accounting/year-end/accounts/{id}/cash-flow` | `category` AUTO (clears), CASH, OPERATING, NON_CASH, INVESTING or FINANCING; 409 for income and expense accounts, 404 for another workspace's account. Audit `ACCOUNT_CASH_FLOW_CATEGORY_SET`. |
+
+Writes require CSRF and an idempotency key; a retry with the same key returns the first result. Every write records an
+audit entry and an outbox event of the same type. **Year lock:** the shared posting guard (`Store`, and the
+`journal_entries_open_period` trigger) refuses any journal entry dated in a CLOSED year with 409 "The fiscal year
+2025/26 is closed; no posting can be dated 2026-03-28", whichever feature posts it; reopening a period that lies in a
+closed year is refused. A closing entry (and its reversal) must be dated on a fiscal year's last day and is exempt from
+the period lock only. `POST /accounting/entries/{id}/reverse` refuses a closing entry (reopen its year instead), and
+its `can_reverse` is false. The `year_end` state section (order 5900; FINANCE and ADMIN) has `start_month`, `overdue`
+years (`key`, `label`, `start`, `end`, `days`), `awaiting_approval`, `awaiting_my_approval` and `awaiting` (those the
+viewer may approve).
+
 ### Finance integration (V29)
 
 `GET /admin/periods` counts entries and sums their debits by `posting_date` within the period, including backdated entries

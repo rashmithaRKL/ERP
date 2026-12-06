@@ -47,6 +47,13 @@ public class Store {
     public static final String MANUAL = "MANUAL";
     public static final String REVERSAL = "REVERSAL";
 
+    /**
+     * V49: the year-end closing journal of a fiscal year (income and expenses to retained earnings), dated the year's last
+     * day. It and its reversal (when the year is reopened) may post into the year's closed periods; nothing may post into
+     * a closed fiscal year.
+     */
+    public static final String CLOSING = "CLOSING";
+
     private final JdbcTemplate db;
     private final ObjectMapper json;
 
@@ -231,8 +238,12 @@ public class Store {
                 encode(Map.of("actor", a.name(), "detail", detail, "version", 1)));
     }
 
-    /** 409 when a closed financial period covers today. Call before any posting command. */
+    /**
+     * 409 when a closed financial period covers today. Call before any posting command. V49: also 409 when a closed
+     * fiscal year covers today's business date ({@link #openYear}).
+     */
     public void openPeriod(Actor a) {
+        openYear(a, today());
         require(
                 list(
                                 "SELECT 1 FROM financial_periods WHERE tenant_id=? AND closed=true AND end_date>=CURRENT_DATE",
@@ -246,6 +257,7 @@ public class Store {
      * period ending on or after it). The database refuses such an entry too ({@code journal_entries_open_period}).
      */
     public void openPeriod(Actor a, LocalDate postingDate) {
+        openYear(a, postingDate);
         require(
                 list(
                                 "SELECT 1 FROM financial_periods WHERE tenant_id=? AND closed=true AND end_date>=?",
@@ -253,6 +265,23 @@ public class Store {
                                 postingDate)
                         .isEmpty(),
                 "The financial period covering " + postingDate + " is closed");
+    }
+
+    /**
+     * V49, the year lock: 409 when a CLOSED fiscal year covers {@code postingDate}. Every posting path reaches it through
+     * {@link #openPeriod} or {@link #journal}; the database refuses such an entry too ({@code journal_entries_open_period}).
+     */
+    public void openYear(Actor a, LocalDate postingDate) {
+        var years = list(
+                "SELECT label FROM fiscal_years WHERE tenant_id=? AND status='CLOSED' AND start_date<=? AND end_date>=? LIMIT 1",
+                a.tenant(),
+                postingDate,
+                postingDate);
+        if (!years.isEmpty())
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "The fiscal year " + years.getFirst().get("label") + " is closed; no posting can be dated "
+                            + postingDate);
     }
 
     /** V24: today's business date (Asia/Colombo, ADR-006), the posting date of system postings. */
@@ -324,9 +353,11 @@ public class Store {
 
     /**
      * V24: posts a balanced multi-line entry dated {@code postingDate} and returns its id. {@code source} is {@link
-     * #SYSTEM}, {@link #MANUAL} (an approved manual journal) or {@link #REVERSAL} (then {@code reversesEntryId} names the
-     * reversed entry; the database allows one reversal per entry). Needs at least two lines, each with exactly one
-     * positive side, and debits equal to credits; refused when a closed period covers the posting date. Accounts are
+     * #SYSTEM}, {@link #MANUAL} (an approved manual journal), {@link #REVERSAL} (then {@code reversesEntryId} names the
+     * reversed entry; the database allows one reversal per entry) or {@link #CLOSING} (V49, a year-end closing journal).
+     * Needs at least two lines, each with exactly one positive side, and debits equal to credits; refused when a closed
+     * period covers the posting date, except for a CLOSING entry and the reversal of one (dated the last day of their
+     * fiscal year, inside its closed periods), and always refused when a closed fiscal year covers it. Accounts are
      * checked by the database: codes of the tenant's chart only (deferred foreign key), never inactive or header accounts.
      */
     public String journal(
@@ -337,7 +368,7 @@ public class Store {
             String source,
             String reversesEntryId,
             List<JournalLine> lines) {
-        require(List.of(SYSTEM, MANUAL, REVERSAL).contains(source), "Unknown journal source");
+        require(List.of(SYSTEM, MANUAL, REVERSAL, CLOSING).contains(source), "Unknown journal source");
         require(REVERSAL.equals(source) == (reversesEntryId != null), "A reversal names the entry it reverses");
         require(lines.size() >= 2, "A journal entry needs at least two lines");
         BigDecimal debits = BigDecimal.ZERO;
@@ -351,7 +382,8 @@ public class Store {
             credits = credits.add(money(cr));
         }
         require(debits.compareTo(credits) == 0, "Journal entry must balance");
-        openPeriod(a, postingDate);
+        if (yearEnd(a, source, reversesEntryId)) openYear(a, postingDate);
+        else openPeriod(a, postingDate);
         String entry = id();
         db.update(
                 "INSERT INTO journal_entries(id,tenant_id,reference,description,actor,posting_date,source,reverses_entry_id) VALUES(?,?,?,?,?,?,?,?)",
@@ -380,6 +412,18 @@ public class Store {
                         + String.join(",", values),
                 args.toArray());
         return entry;
+    }
+
+    /** V49: a CLOSING entry, or the REVERSAL of one (a reopened fiscal year). */
+    private boolean yearEnd(Actor a, String source, String reversesEntryId) {
+        if (CLOSING.equals(source)) return true;
+        return REVERSAL.equals(source)
+                && !list(
+                                "SELECT 1 FROM journal_entries WHERE tenant_id=? AND id=? AND source=?",
+                                a.tenant(),
+                                reversesEntryId,
+                                CLOSING)
+                        .isEmpty();
     }
 
     // ------------------------------------------------------------------ input guards

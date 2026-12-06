@@ -264,6 +264,13 @@ const LABELS: Record<string, string> = {
   PERIOD_CLOSE_TASK_SIGNED_OFF: 'Close task signed off',
   PERIOD_CLOSE_TASK_WITHDRAWN: 'Close task sign-off withdrawn',
   PERIOD_CLOSED_FROM_CHECKLIST: 'Accounting period closed from the checklist',
+  // Year-end close and annual statements (V49).
+  FISCAL_YEAR_START_CHANGED: 'Fiscal-year start month changed',
+  FISCAL_YEAR_CLOSE_PREPARED: 'Year-end closing journal prepared',
+  FISCAL_YEAR_CLOSED: 'Fiscal year closed',
+  FISCAL_YEAR_CLOSE_CANCELLED: 'Year-end closing journal cancelled',
+  FISCAL_YEAR_REOPENED: 'Fiscal year reopened',
+  ACCOUNT_CASH_FLOW_CATEGORY_SET: 'Cash-flow category of account set',
   // Maintenance and downtime (V11).
   DOWNTIME_REPORTED: 'Downtime reported',
   DOWNTIME_CLOSED: 'Downtime closed',

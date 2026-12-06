@@ -27,6 +27,11 @@ const PeriodsTab = lazy(() =>
 
 const TaxesTab = lazy(() => import('../features/tax/TaxesTab').then((m) => ({ default: m.TaxesTab })));
 
+// V49: year-end close and annual statements, loaded on demand.
+const YearEndTab = lazy(() =>
+  import('../features/accounting/yearend/YearEndTab').then((m) => ({ default: m.YearEndTab })),
+);
+
 const TABS = [
   { value: 'chart', label: 'Chart of accounts' },
   { value: 'journals', label: 'Journals' },
@@ -36,8 +41,15 @@ const TABS = [
   { value: 'balance-sheet', label: 'Balance sheet' },
   { value: 'cash-book', label: 'Cash book' },
   { value: 'period-close', label: 'Period close' },
+  { value: 'year-end', label: 'Year-end' },
   { value: 'taxes', label: 'Taxes' },
 ];
+const loading = (
+  <div className="panel inv-state" role="status">
+    <LoaderCircle className="spin" size={20} />
+    <span>Loading…</span>
+  </div>
+);
 
 /**
  * Route `/accounting` (V24, FINANCE and ADMIN): chart of accounts with balances and the account ledger, manual journals
@@ -114,18 +126,14 @@ export default function AccountingPage() {
         )}
         {tab === 'cash-book' && <CashBookTab onOpenJournal={(id) => update({ journal: id })} />}
         {tab === 'period-close' && <PeriodCloseTab />}
+        {tab === 'year-end' && (
+          <Suspense fallback={loading}>
+            <YearEndTab />
+          </Suspense>
+        )}
       </Panel>
       {(tab === 'periods' || tab === 'taxes') && (
-        <Suspense
-          fallback={
-            <div className="panel inv-state" role="status">
-              <LoaderCircle className="spin" size={20} />
-              <span>Loading…</span>
-            </div>
-          }
-        >
-          {tab === 'periods' ? <PeriodsTab /> : <TaxesTab />}
-        </Suspense>
+        <Suspense fallback={loading}>{tab === 'periods' ? <PeriodsTab /> : <TaxesTab />}</Suspense>
       )}
       <AnimatePresence>
         {account && (

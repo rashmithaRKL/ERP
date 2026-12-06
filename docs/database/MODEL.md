@@ -1,6 +1,6 @@
 # Implemented data model
 
-Migrations: `V1__manufacturing_core.sql`, `V2__approved_bom_integrity.sql`, `V3__sales_documents_partners_returns.sql`, `V4__item_master.sql` (item master; see below), `V5__inventory_operations.sql` (inventory operations, below), `V6__procurement_documents.sql` (procurement documents, below), `V7__multi_level_bom_planning.sql` (multi-level BOMs and parent/child orders, below), `V8__administration.sql` (administration, below), `V9__integration.sql` (integration, below), `V10__routings_shifts_skills_operations.sql` (routings, shift calendars, skills and operations, below), `V11__maintenance_downtime.sql` (maintenance and downtime, below), `V12__quality_management.sql` (quality management, below), `V13__finite_capacity_scheduling.sql` (finite-capacity scheduling, below), `V14__genealogy_recalls.sql` (genealogy and recalls, below), `V15__oee_utilization.sql` (OEE and utilization snapshots, below), `V16__phase2_integration.sql` (Phase 2 integration, below), `V17__mfa_credentials.sql` (two-step sign-in, below), `V24__general_ledger.sql` (general ledger, below), `V25__taxes.sql` (taxes, below), `V26__receivables.sql` (receivables, below), `V27__payables.sql` (payables, below), `V28__financial_statements_period_close.sql` (financial statements and period close, below), `V29__finance_integration.sql` (finance integration, below), `V30__operations_analytics.sql` (operations indexes, below), `V33__telemetry_observations.sql` (local telemetry, below), `V34__telemetry_work_center_history.sql` (work-center telemetry index, below), `V36__licensing.sql` (licensing, below), `V37__site_warehouse_access.sql` (sites and warehouse access, below), `V41__statutory_tax.sql` (statutory tax and withholding, below), `V42__provisioning_subscriptions.sql` (provisioning and subscriptions, below), `V46__receivables_refunds_write_offs.sql` (customer settlements, below), `V47__dunning.sql` (dunning, below), `V48__payables_settlement.sql` (supplier settlements, below). Primary IDs are UUID strings except readable demonstration master IDs. Every tenant-owned table carries `tenant_id`; references use owner/id composites where operational records cross domains. Tenant-scoped document/SKU/lot/BOM revision uniqueness prevents duplicates.
+Migrations: `V1__manufacturing_core.sql`, `V2__approved_bom_integrity.sql`, `V3__sales_documents_partners_returns.sql`, `V4__item_master.sql` (item master; see below), `V5__inventory_operations.sql` (inventory operations, below), `V6__procurement_documents.sql` (procurement documents, below), `V7__multi_level_bom_planning.sql` (multi-level BOMs and parent/child orders, below), `V8__administration.sql` (administration, below), `V9__integration.sql` (integration, below), `V10__routings_shifts_skills_operations.sql` (routings, shift calendars, skills and operations, below), `V11__maintenance_downtime.sql` (maintenance and downtime, below), `V12__quality_management.sql` (quality management, below), `V13__finite_capacity_scheduling.sql` (finite-capacity scheduling, below), `V14__genealogy_recalls.sql` (genealogy and recalls, below), `V15__oee_utilization.sql` (OEE and utilization snapshots, below), `V16__phase2_integration.sql` (Phase 2 integration, below), `V17__mfa_credentials.sql` (two-step sign-in, below), `V24__general_ledger.sql` (general ledger, below), `V25__taxes.sql` (taxes, below), `V26__receivables.sql` (receivables, below), `V27__payables.sql` (payables, below), `V28__financial_statements_period_close.sql` (financial statements and period close, below), `V29__finance_integration.sql` (finance integration, below), `V30__operations_analytics.sql` (operations indexes, below), `V33__telemetry_observations.sql` (local telemetry, below), `V34__telemetry_work_center_history.sql` (work-center telemetry index, below), `V36__licensing.sql` (licensing, below), `V37__site_warehouse_access.sql` (sites and warehouse access, below), `V41__statutory_tax.sql` (statutory tax and withholding, below), `V42__provisioning_subscriptions.sql` (provisioning and subscriptions, below), `V46__receivables_refunds_write_offs.sql` (customer settlements, below), `V47__dunning.sql` (dunning, below), `V48__payables_settlement.sql` (supplier settlements, below), `V49__year_end_close.sql` (year-end close, below). Primary IDs are UUID strings except readable demonstration master IDs. Every tenant-owned table carries `tenant_id`; references use owner/id composites where operational records cross domains. Tenant-scoped document/SKU/lot/BOM revision uniqueness prevents duplicates.
 
 ```mermaid
 erDiagram
@@ -849,3 +849,33 @@ erDiagram
   below zero) run only for rows with an invoice; rows without one must belong to the supplier of their payment or
   debit note; payments and debit notes are still never consumed beyond their amount.
 - The tax register and input tax are not touched by refunds or write-offs.
+
+## Year-end close (`V49__year_end_close.sql`)
+
+- `journal_entries.source` gains `CLOSING` (a year-end closing entry). `journal_entry_open_period()` is replaced: an
+  entry dated in a CLOSED fiscal year is refused ("The fiscal year … is closed; no posting can be dated …"), whatever
+  its source; a CLOSING entry, and a REVERSAL of one, must be dated on the `end_date` of a fiscal year of the tenant
+  and is exempt from the period lock only; every other entry keeps the period check. The same rules run in Java in
+  the shared posting guard (`Store#openYear`, called by `Store#openPeriod`).
+- A system equity account `RETAINED_EARNINGS` (under `EQUITY`) for every tenant (backfilled; new tenants through the
+  `tenant_year_end_accounts` trigger and `seed_year_end_accounts()`).
+- `gl_accounts.cash_flow_category` (nullable: automatic) `CASH`, `OPERATING`, `NON_CASH`, `INVESTING` or `FINANCING`;
+  read by the statement of cash flows.
+- `fiscal_year_settings` (`tenant_id` key, `start_month` 1–12, `updated_by/at`); no row means April. The
+  `protect_fiscal_year_settings` trigger forbids deletes and refuses a new start month while any fiscal year of the
+  tenant is CLOSING or CLOSED.
+- `fiscal_years` (`label`, `start_date` on a month's first day, `end_date` = start + 1 year − 1 day, unique per tenant
+  by start and by end; `status` OPEN, CLOSING, CLOSED or REOPENED; `closed_by/at`; `reopened_by/at` and
+  `reopen_reason` 5–400): rows are created when a year is first prepared. The `protect_fiscal_year` trigger forbids
+  deletes, keeps the identity and dates, allows only OPEN/REOPENED → CLOSING → OPEN/REOPENED/CLOSED and CLOSED →
+  REOPENED, and requires a PENDING closing for CLOSING and a POSTED one for CLOSED.
+- `fiscal_year_closings` (`number` unique per tenant, `closing_date`, `retained_earnings_account`, `income_total`,
+  `expense_total`, `profit`, `line_count`, `total_debit` = `total_credit`, `checks` (the checklist as prepared),
+  `note` ≤ 400, `prepared_by/at`, `approved_by/at` (a `CHECK` keeps the approver apart from the preparer), `entry_id`,
+  cancel and reversal fields with reasons and `reversal_entry_id`): PENDING → POSTED or CANCELLED, POSTED → REVERSED;
+  a partial unique index allows one PENDING or POSTED closing per fiscal year; the `protect_fiscal_year_closing`
+  trigger keeps the prepared fields and forbids every other transition and deletes.
+- `fiscal_year_closing_lines` (`line_no`, `account`, `account_type` INCOME/EXPENSE/EQUITY, `balance`, `debit`,
+  `credit`): the lines as prepared, immutable (`reject_history_mutation()`).
+- `financial_periods_closed_year` (before update of `closed`) refuses reopening a period that overlaps a CLOSED
+  fiscal year ("reopen the fiscal year first").

@@ -181,7 +181,14 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             Read.all("/api/tax/regimes"),
                             Read.all("/api/tax/withholding/partners"),
                             Read.all("/api/tax/withholding/certificates"),
-                            Read.all("/api/tax/schedules/wht?from=" + f.from() + "&to=" + f.to()))),
+                            Read.all("/api/tax/schedules/wht?from=" + f.from() + "&to=" + f.to()),
+                            // V49: Accounting → Year-end (fiscal years, close checklist, closing-journal preview,
+                            // annual statements, cash-flow categories).
+                            Read.all("/api/accounting/year-end/years"),
+                            Read.all("/api/accounting/year-end/years/2025"),
+                            Read.all("/api/accounting/year-end/years/2025/preview"),
+                            Read.all("/api/accounting/year-end/years/2025/statements"),
+                            Read.all("/api/accounting/year-end/cash-flow-categories"))),
             new Page(
                     "/receivables",
                     Set.of("ADMIN", "FINANCE", "SALES"),
@@ -436,6 +443,9 @@ class RoleAccessMatrixTest extends RoutingTestBase {
         query(viewer, "/api/accounting/journals").andExpect(status().isForbidden());
         query(sales, "/api/admin/periods").andExpect(status().isForbidden());
         query(finance, "/api/admin/users").andExpect(status().isForbidden());
+        // V49: year-end close and annual statements are FINANCE and ADMIN only.
+        query(planner, "/api/accounting/year-end/years").andExpect(status().isForbidden());
+        query(viewer, "/api/accounting/year-end/years/2025/statements").andExpect(status().isForbidden());
         // V27: payables are read by FINANCE, ADMIN, PLANNER and WAREHOUSE only.
         query(sales, "/api/payables/invoices").andExpect(status().isForbidden());
         query(viewer, "/api/payables/ageing").andExpect(status().isForbidden());

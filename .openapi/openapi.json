@@ -16266,6 +16266,506 @@
         }
       }
     },
+    "/accounting/year-end/years": {
+      "get": {
+        "summary": "Fiscal years, their status and the start-month setting (V49)",
+        "responses": {
+          "200": {
+            "description": "Settings, years newest first with status, postings, overdue flag and latest closing"
+          },
+          "400": {
+            "description": "Malformed input or year outside 1900–2999"
+          },
+          "403": {
+            "description": "FINANCE or ADMIN required"
+          }
+        }
+      }
+    },
+    "/accounting/year-end/years/{year}": {
+      "get": {
+        "summary": "One fiscal year: close checklist, closing journals and allowed actions (V49)",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1900,
+              "maximum": 2999
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Status, checks with links, summary, reasons, closing history and actions"
+          },
+          "400": {
+            "description": "Malformed input or year outside 1900–2999"
+          },
+          "403": {
+            "description": "FINANCE or ADMIN required"
+          }
+        }
+      }
+    },
+    "/accounting/year-end/years/{year}/preview": {
+      "get": {
+        "summary": "Closing journal lines of a fiscal year, stored or computed now (V49)",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1900,
+              "maximum": 2999
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lines into retained earnings with exact decimals and totals"
+          },
+          "400": {
+            "description": "Malformed input or year outside 1900–2999"
+          },
+          "403": {
+            "description": "FINANCE or ADMIN required"
+          }
+        }
+      }
+    },
+    "/accounting/year-end/years/{year}/statements": {
+      "get": {
+        "summary": "Annual statements with the previous year as comparative (V49)",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1900,
+              "maximum": 2999
+            }
+          },
+          {
+            "name": "zero",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Profit or loss, financial position, changes in equity, cash flows (indirect), reconciliations, warnings and the draft label"
+          },
+          "400": {
+            "description": "Malformed input or year outside 1900–2999"
+          },
+          "403": {
+            "description": "FINANCE or ADMIN required"
+          }
+        }
+      }
+    },
+    "/accounting/year-end/years/{year}/statements/export": {
+      "get": {
+        "summary": "Annual statements as audited CSV (V49)",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1900,
+              "maximum": 2999
+            }
+          },
+          {
+            "name": "zero",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV file annual-statements-<label>.csv",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed input or year outside 1900–2999"
+          },
+          "403": {
+            "description": "FINANCE or ADMIN required"
+          }
+        }
+      }
+    },
+    "/accounting/year-end/cash-flow-categories": {
+      "get": {
+        "summary": "Cash-flow category of each balance-sheet account (V49)",
+        "responses": {
+          "200": {
+            "description": "Accounts with category (null = automatic), effective category and the category names"
+          },
+          "400": {
+            "description": "Malformed input or year outside 1900–2999"
+          },
+          "403": {
+            "description": "FINANCE or ADMIN required"
+          }
+        }
+      }
+    },
+    "/accounting/year-end/settings": {
+      "post": {
+        "summary": "Set the fiscal-year start month (V49)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "startMonth"
+                ],
+                "properties": {
+                  "startMonth": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 12
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Committed result with idempotent replay"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "FINANCE or ADMIN required; CSRF rules apply"
+          },
+          "404": {
+            "description": "Record missing or owned by another tenant"
+          },
+          "409": {
+            "description": "A fiscal year is closed or being closed, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/accounting/year-end/years/{year}/prepare": {
+      "post": {
+        "summary": "Prepare the closing journal of a fiscal year (V49)",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1900,
+              "maximum": 2999
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [],
+                "properties": {
+                  "note": {
+                    "type": "string",
+                    "maxLength": 400
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Committed result with idempotent replay"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "FINANCE or ADMIN required; CSRF rules apply"
+          },
+          "404": {
+            "description": "Record missing or owned by another tenant"
+          },
+          "409": {
+            "description": "A checklist item blocks the close (reasons), the year is closing or closed, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/accounting/year-end/years/{year}/approve": {
+      "post": {
+        "summary": "Approve and post the closing journal; closes the fiscal year (V49)",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1900,
+              "maximum": 2999
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result with idempotent replay"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "FINANCE or ADMIN required; CSRF rules apply"
+          },
+          "404": {
+            "description": "Record missing or owned by another tenant"
+          },
+          "409": {
+            "description": "Self-approval, nothing awaiting approval, a blocking check, the ledger changed since preparation, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/accounting/year-end/years/{year}/cancel": {
+      "post": {
+        "summary": "Cancel a prepared closing journal (V49)",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1900,
+              "maximum": 2999
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 400
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Committed result with idempotent replay"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "FINANCE or ADMIN required; CSRF rules apply"
+          },
+          "404": {
+            "description": "Record missing or owned by another tenant"
+          },
+          "409": {
+            "description": "Nothing awaiting approval, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/accounting/year-end/years/{year}/reopen": {
+      "post": {
+        "summary": "Reopen the most recent closed fiscal year; reverses its closing journal (V49)",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1900,
+              "maximum": 2999
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 400
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Committed result with idempotent replay"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "ADMIN required; CSRF rules apply"
+          },
+          "404": {
+            "description": "Record missing or owned by another tenant"
+          },
+          "409": {
+            "description": "The year is not closed or a later year is closed or being closed, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/accounting/year-end/accounts/{id}/cash-flow": {
+      "post": {
+        "summary": "Set or clear the cash-flow category of an account (V49)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "category"
+                ],
+                "properties": {
+                  "category": {
+                    "type": "string",
+                    "enum": [
+                      "AUTO",
+                      "CASH",
+                      "OPERATING",
+                      "NON_CASH",
+                      "INVESTING",
+                      "FINANCING"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Committed result with idempotent replay"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "FINANCE or ADMIN required; CSRF rules apply"
+          },
+          "404": {
+            "description": "Record missing or owned by another tenant"
+          },
+          "409": {
+            "description": "Income or expense account, or idempotency conflict"
+          }
+        }
+      }
+    },
     "/analytics/operations": {
       "get": {
         "summary": "Tenant operations analytics by business date (V30)",

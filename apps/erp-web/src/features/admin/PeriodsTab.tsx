@@ -16,6 +16,7 @@ import { Overlay, Panel, Table } from '../../components';
 import type { Row } from '../../lib/api';
 import { request } from '../../lib/api';
 import { fmt, money, text } from '../../lib/format';
+import { FiscalYearStart } from '../accounting/yearend/FiscalYearStart';
 import { ADMIN, dateTime, longDate, previousMonthEnd, useInvalidateAdmin } from './api';
 import { QueryState, Tone } from './shared';
 
@@ -194,6 +195,8 @@ export function PeriodsTab() {
                 </div>
               )}
             </Panel>
+            {/* V49: the fiscal-year start month (year-end close is under Accounting → Year-end). */}
+            <FiscalYearStart />
           </>
         )}
       </QueryState>

@@ -400,7 +400,11 @@ public class AccountingQuery {
         boolean finance = a.role().equals("ADMIN") || a.role().equals(FINANCE);
         e.put(
                 "can_reverse",
-                finance && !Store.REVERSAL.equals(e.get("source")) && e.get("reversed_by_entry_id") == null);
+                finance
+                        && !Store.REVERSAL.equals(e.get("source"))
+                        // V49: a closing journal is reversed by reopening its fiscal year.
+                        && !Store.CLOSING.equals(e.get("source"))
+                        && e.get("reversed_by_entry_id") == null);
         return e;
     }
 
