@@ -32,7 +32,7 @@ If you find that the work you intended is already reserved, choose something els
 |---|---|---|---|
 | V49–V51 | Claude Code (lead session) | delivered 6 December 2026 | year-end close and annual statements; bank reconciliation; costing variance drivers |
 | V52–V54 | Claude Code (lead session) | V52 and V53 delivered 6 December 2026; V54 in progress | workforce and HR basics; industry starter packages; subscription billing on the operator console |
-| V55–V58 | Claude Code (lead session) | planned after V52–V54 | field-level cost visibility by role; background exports and cursor paging at scale; multi-currency; integration pass |
+| V55–V58 | Claude Code (lead session) | V55 reserved and in progress; V56–V58 planned | field-level cost visibility by role; background exports and cursor paging at scale; multi-currency; integration pass |
 | V59–V62 | Codex | delivered 6 December 2026 | accessibility fixes; operational health monitoring; customer invoice PDF output; backup and restore-drill monitoring |
 | V63 | Codex | delivered 6 December 2026 | Ask ERP read-only assistant, local help and OpenRouter free model pilot |
 | V64 | Codex | delivered 6 December 2026 | Ask ERP OpenRouter model switching and local credential loading |
