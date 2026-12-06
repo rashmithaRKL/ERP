@@ -106,7 +106,9 @@ class YearEndAndBankReconciliationTest extends YearEndTestSupport {
         assertThat(reopened).containsEntry("status", "REOPENED");
         assertThat(row("SELECT status FROM fiscal_year_closings WHERE id=?", closing.get("id")))
                 .containsEntry("status", "REVERSED");
-        assertThat(row("SELECT source FROM journal_entries WHERE id=(SELECT reversal_entry_id FROM fiscal_year_closings WHERE id=?)", closing.get("id")))
+        assertThat(row(
+                        "SELECT source FROM journal_entries WHERE id=(SELECT reversal_entry_id FROM fiscal_year_closings WHERE id=?)",
+                        closing.get("id")))
                 .containsEntry("source", "REVERSAL");
         // The reconciliation and its locks are unchanged.
         assertThat(row("SELECT status FROM bank_reconciliations WHERE tenant_id=? AND number=?", t, number))
@@ -154,7 +156,9 @@ class YearEndAndBankReconciliationTest extends YearEndTestSupport {
         assertThat(str(json(lineJournal(interest, "INTEREST", null).andExpect(status().isConflict())), "detail"))
                 .isEqualTo(closed + interestDate);
         // A line of the open year cannot be dated back into the closed year either.
-        assertThat(str(json(lineJournal(fresh, "CHARGE", y.end().toString()).andExpect(status().isConflict())), "detail"))
+        assertThat(str(
+                        json(lineJournal(fresh, "CHARGE", y.end().toString()).andExpect(status().isConflict())),
+                        "detail"))
                 .isEqualTo(closed + y.end());
         assertThat(count("SELECT COUNT(*) FROM manual_journals WHERE tenant_id=?", t))
                 .isZero();
@@ -173,7 +177,8 @@ class YearEndAndBankReconciliationTest extends YearEndTestSupport {
         assertThat(recorded).containsEntry("status", "SUBMITTED").containsEntry("matched", false);
         command(finance2, "/api/accounting/journals/" + recorded.get("journalId") + "/approve", null)
                 .andExpect(status().isOk());
-        assertThat(row("SELECT match_id FROM bank_statement_lines WHERE id=?", fresh).get("match_id"))
+        assertThat(row("SELECT match_id FROM bank_statement_lines WHERE id=?", fresh)
+                        .get("match_id"))
                 .isNotNull();
     }
 
@@ -195,7 +200,8 @@ class YearEndAndBankReconciliationTest extends YearEndTestSupport {
 
         command(finance2, "/api/accounting/journals/" + recorded.get("journalId") + "/approve", null)
                 .andExpect(status().isOk());
-        assertThat(row("SELECT match_id FROM bank_statement_lines WHERE id=?", charge).get("match_id"))
+        assertThat(row("SELECT match_id FROM bank_statement_lines WHERE id=?", charge)
+                        .get("match_id"))
                 .isNotNull();
         closeYear(y);
         assertThat(yearStatus(y)).isEqualTo("CLOSED");
@@ -221,7 +227,8 @@ class YearEndAndBankReconciliationTest extends YearEndTestSupport {
                         new Store.JournalLine("BANK", BigDecimal.ZERO, abs, null));
         String entry = s.journal(admin, reference, "Test movement " + reference, date, Store.SYSTEM, null, lines);
         String line = str(
-                row("SELECT id FROM journal_lines WHERE tenant_id=? AND entry_id=? AND account='BANK'", t, entry), "id");
+                row("SELECT id FROM journal_lines WHERE tenant_id=? AND entry_id=? AND account='BANK'", t, entry),
+                "id");
         return new Movement(entry, line);
     }
 
@@ -321,5 +328,4 @@ class YearEndAndBankReconciliationTest extends YearEndTestSupport {
                 t,
                 id);
     }
-
 }
