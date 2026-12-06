@@ -63,13 +63,15 @@ public class WorkforceQuery {
             FROM employees e LEFT JOIN users u ON u.tenant_id=e.tenant_id AND u.id=e.user_id""";
 
     /** The employee directory, by name. {@code status}: ACTIVE, ON_LEAVE, LEFT, current (not LEFT, default) or all. */
-    public Map<String, Object> employees(Actor a, String q, String status, String department, int limit, String before) {
+    public Map<String, Object> employees(
+            Actor a, String q, String status, String department, int limit, String before) {
         limit(limit);
         String filter = status == null || status.isBlank() ? "current" : status;
         require(List.of("current", "all", "ACTIVE", "ON_LEAVE", "LEFT").contains(filter), "Unknown status filter");
         String like = q == null || q.isBlank() ? null : "%" + q.strip().toLowerCase() + "%";
         boolean hr = WorkforceRules.hr(a);
-        var rows = s.list(EMPLOYEE + """
+        var rows = s.list(
+                EMPLOYEE + """
                  WHERE e.tenant_id=?
                   AND (?::text='all' OR (?::text='current' AND e.status<>'LEFT') OR e.status=?)
                   AND (?::text IS NULL OR lower(e.name) LIKE ? OR lower(e.department) LIKE ?
@@ -97,14 +99,19 @@ public class WorkforceQuery {
         var items = (List<Map<String, Object>>) out.get("items");
         decorate(a, items);
         out.put("items", items.stream().map(e -> visible(a, e)).toList());
-        out.put("departments", s.list(
-                        "SELECT DISTINCT department FROM employees WHERE tenant_id=? ORDER BY department", a.tenant())
-                .stream()
-                .map(r -> r.get("department"))
-                .toList());
-        out.put("total", s.one(
-                        "SELECT COUNT(*) AS n FROM employees WHERE tenant_id=? AND status<>'LEFT'", a.tenant())
-                .get("n"));
+        out.put(
+                "departments",
+                s
+                        .list(
+                                "SELECT DISTINCT department FROM employees WHERE tenant_id=? ORDER BY department",
+                                a.tenant())
+                        .stream()
+                        .map(r -> r.get("department"))
+                        .toList());
+        out.put(
+                "total",
+                s.one("SELECT COUNT(*) AS n FROM employees WHERE tenant_id=? AND status<>'LEFT'", a.tenant())
+                        .get("n"));
         out.put("personal", hr);
         return out;
     }
@@ -125,7 +132,8 @@ public class WorkforceQuery {
         if (employees.isEmpty()) return;
         var ids = Timesheets.ids(employees, "id");
         var skills = new HashMap<String, List<Map<String, Object>>>();
-        for (var r : s.list("""
+        for (var r : s.list(
+                """
                 SELECT x.employee_id,k.id AS skill_id,k.code,k.name,MAX(x.level) AS level,bool_or(x.own) AS own
                 FROM (SELECT es.employee_id,es.skill_id,es.level,true AS own FROM employee_skills es
                       WHERE es.tenant_id=? AND es.employee_id = ANY(?::text[])
@@ -148,7 +156,8 @@ public class WorkforceQuery {
             skill.put("name", r.get("name"));
             skill.put("level", r.get("level"));
             skill.put("own", r.get("own"));
-            skills.computeIfAbsent(str(r, "employee_id"), k -> new ArrayList<>()).add(skill);
+            skills.computeIfAbsent(str(r, "employee_id"), k -> new ArrayList<>())
+                    .add(skill);
         }
         var today = Store.today();
         var settings = timesheets.settings(a.tenant());
@@ -207,7 +216,8 @@ public class WorkforceQuery {
         var sunday = monday.plusDays(6);
         var settings = timesheets.settings(a.tenant());
         String machine = blank(machineId);
-        var employees = s.list("""
+        var employees = s.list(
+                """
                 SELECT e.id,e.name,e.department,e.status,e.user_id,r.id AS roster_id,r.machine_id,m.code AS machine_code,
                        r.calendar_id,c.code AS calendar_code,r.pattern_id,p.code AS pattern_code,r.weekdays
                 FROM employees e
@@ -251,12 +261,16 @@ public class WorkforceQuery {
             row.put("pattern_code", e.get("pattern_code"));
             row.put(
                     "weekdays",
-                    e.get("weekdays") == null ? List.of() : WorkforceCalc.weekdays(((Number) e.get("weekdays")).intValue()));
+                    e.get("weekdays") == null
+                            ? List.of()
+                            : WorkforceCalc.weekdays(((Number) e.get("weekdays")).intValue()));
             var days = new ArrayList<Map<String, Object>>();
             for (var d = monday; !d.isAfter(sunday); d = d.plusDays(1)) {
                 var day = Timesheets.plan(plans.get(id).get(d));
                 day.put("date", d.toString());
-                day.put("rostered_minutes", WorkforceCalc.minutes(plans.get(id).get(d).rosteredSeconds()));
+                day.put(
+                        "rostered_minutes",
+                        WorkforceCalc.minutes(plans.get(id).get(d).rosteredSeconds()));
                 day.put(
                         "leave",
                         leaves.getOrDefault(id, Map.of()).getOrDefault(d, List.of()).stream()
@@ -282,7 +296,9 @@ public class WorkforceQuery {
                 "gaps",
                 machine == null
                         ? gaps
-                        : gaps.stream().filter(g -> machine.equals(g.get("machine_id"))).toList());
+                        : gaps.stream()
+                                .filter(g -> machine.equals(g.get("machine_id")))
+                                .toList());
         out.put("work_centers", workCenters(a.tenant()));
         return out;
     }
@@ -350,7 +366,8 @@ public class WorkforceQuery {
             int mask = ((Number) c.get("weekdays")).intValue();
             String calendar = (String) c.get("calendar_id");
             for (var d = monday; !d.isAfter(sunday); d = d.plusDays(1)) {
-                if (!WorkforceCalc.on(mask, d) || closed.getOrDefault(calendar, Set.of()).contains(d)) continue;
+                if (!WorkforceCalc.on(mask, d)
+                        || closed.getOrDefault(calendar, Set.of()).contains(d)) continue;
                 int present = 0;
                 var names = new ArrayList<String>();
                 for (String e : people) {
@@ -397,7 +414,8 @@ public class WorkforceQuery {
             require(employee == null || employee.equals(own.get("id")), "You can only see your own attendance");
             employee = str(own, "id");
         }
-        var rows = s.list("""
+        var rows = s.list(
+                """
                 SELECT a.id,a.employee_id,e.number,e.name,a.work_date::text AS work_date,a.clock_in,a.clock_out,
                        a.break_minutes,a.source,a.corrects_id,a.voided,a.note,a.created_at,u.name AS created_by_name,
                        EXISTS (SELECT 1 FROM attendance_entries c WHERE c.tenant_id=a.tenant_id AND c.corrects_id=a.id) AS superseded,
@@ -429,8 +447,7 @@ public class WorkforceQuery {
 
     public Map<String, Object> leaveTypes(Actor a) {
         return Map.of("items", s.list("""
-                SELECT id,code,name,yearly_days,paid,active FROM leave_types WHERE tenant_id=? ORDER BY active DESC,code""",
-                a.tenant()));
+                SELECT id,code,name,yearly_days,paid,active FROM leave_types WHERE tenant_id=? ORDER BY active DESC,code""", a.tenant()));
     }
 
     /**
@@ -447,7 +464,8 @@ public class WorkforceQuery {
             employee = str(own, "id");
         }
         boolean supervisor = WorkforceRules.supervisor(a);
-        var rows = s.list("""
+        var rows = s.list(
+                """
                 SELECT r.id,r.number,r.employee_id,e.number AS employee_number,e.name,e.department,r.leave_type_id,
                        t.code AS type,t.name AS type_name,r.start_date::text AS start_date,r.end_date::text AS end_date,
                        r.start_half,r.end_half,r.days,r.reason,r.status,r.requested_at,ru.name AS requested_by_name,
@@ -477,9 +495,14 @@ public class WorkforceQuery {
                 blank(before),
                 limit + 1);
         var out = page(rows, limit);
-        out.put("pending", s.one(
-                        "SELECT COUNT(*) AS n FROM leave_requests WHERE tenant_id=? AND status='PENDING'", a.tenant())
-                .get("n"));
+        out.put(
+                "pending",
+                s.one(
+                                "SELECT COUNT(*) AS n FROM leave_requests WHERE tenant_id=? AND status='PENDING' AND (?::text IS NULL OR employee_id=?)",
+                                a.tenant(),
+                                employee,
+                                employee)
+                        .get("n"));
         return out;
     }
 
@@ -493,8 +516,8 @@ public class WorkforceQuery {
 
     List<Map<String, Object>> balances(String tenant, String employee, int year) {
         var out = new ArrayList<Map<String, Object>>();
-        for (var t : s.list(
-                "SELECT id,code,name,paid,active FROM leave_types WHERE tenant_id=? ORDER BY code", tenant)) {
+        for (var t :
+                s.list("SELECT id,code,name,paid,active FROM leave_types WHERE tenant_id=? ORDER BY code", tenant)) {
             String type = str(t, "id");
             var allowance = leave.allowance(tenant, employee, type, year);
             var approved = leave.approvedDays(tenant, employee, type, year);
@@ -520,7 +543,8 @@ public class WorkforceQuery {
     public Map<String, Object> rates(Actor a, String employeeId, int limit, String before) {
         a.allow(WorkforceRules.RATES);
         limit(limit);
-        var rows = s.list("""
+        var rows = s.list(
+                """
                 SELECT r.id,r.employee_id,e.number AS employee_number,e.name AS employee_name,r.grade,r.hourly_rate,
                        r.effective_from::text AS effective_from,r.note,r.created_at,u.name AS created_by_name,
                        r.effective_from = (SELECT MAX(x.effective_from) FROM labour_rates x WHERE x.tenant_id=r.tenant_id
@@ -540,13 +564,16 @@ public class WorkforceQuery {
                 blank(before),
                 limit + 1);
         var out = page(rows, limit);
-        out.put("grades", s.list(
-                        "SELECT DISTINCT grade FROM employees WHERE tenant_id=? AND grade IS NOT NULL UNION SELECT DISTINCT grade FROM labour_rates WHERE tenant_id=? AND grade IS NOT NULL ORDER BY 1",
-                        a.tenant(),
-                        a.tenant())
-                .stream()
-                .map(r -> r.get("grade"))
-                .toList());
+        out.put(
+                "grades",
+                s
+                        .list(
+                                "SELECT DISTINCT grade FROM employees WHERE tenant_id=? AND grade IS NOT NULL UNION SELECT DISTINCT grade FROM labour_rates WHERE tenant_id=? AND grade IS NOT NULL ORDER BY 1",
+                                a.tenant(),
+                                a.tenant())
+                        .stream()
+                        .map(r -> r.get("grade"))
+                        .toList());
         return out;
     }
 
@@ -579,15 +606,11 @@ public class WorkforceQuery {
                 a.tenant(),
                 id);
         out.put("open_entry", open.isEmpty() ? null : open.getFirst());
-        out.put(
-                "requests",
-                s.list("""
+        out.put("requests", s.list("""
                         SELECT r.id,r.number,t.code AS type,t.name AS type_name,r.start_date::text AS start_date,
                                r.end_date::text AS end_date,r.start_half,r.end_half,r.days,r.status,r.decision_note,r.requested_at
                         FROM leave_requests r JOIN leave_types t ON t.tenant_id=r.tenant_id AND t.id=r.leave_type_id
-                        WHERE r.tenant_id=? AND r.employee_id=? ORDER BY r.requested_at DESC,r.id DESC LIMIT 10""",
-                        a.tenant(),
-                        id));
+                        WHERE r.tenant_id=? AND r.employee_id=? ORDER BY r.requested_at DESC,r.id DESC LIMIT 10""", a.tenant(), id));
         return out;
     }
 

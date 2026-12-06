@@ -33,7 +33,10 @@ public final class WorkforceCommands {
             @NotBlank @Size(max = 120) String name,
             @NotBlank @Size(max = 80) String department,
             @Size(max = 80) String position,
-            @NotBlank @Pattern(regexp = "FULL_TIME|PART_TIME|CONTRACT|TEMPORARY") String employmentType,
+
+            @NotBlank @Pattern(regexp = "FULL_TIME|PART_TIME|CONTRACT|TEMPORARY")
+            String employmentType,
+
             @Pattern(regexp = CODE) String grade,
             @NotBlank @Pattern(regexp = DATE) String hireDate,
             @Pattern(regexp = DATE) String endDate,
@@ -42,7 +45,9 @@ public final class WorkforceCommands {
             @Size(max = 64) String userId) {}
 
     /** {@code POST /api/workforce/employees/{id}/skills} (ADMIN, HR, PLANNER): sets a V10 skill level 1–5. */
-    public record EmployeeSkill(@NotBlank @Size(max = 64) String skillId, @NotNull @Min(1) @Max(5) Integer level) {}
+    public record EmployeeSkill(
+            @NotBlank @Size(max = 64) String skillId,
+            @NotNull @Min(1) @Max(5) Integer level) {}
 
     /** {@code POST /api/workforce/employees/{id}/skills/remove}. */
     public record RemoveSkill(@NotBlank @Size(max = 64) String skillId) {}
@@ -63,7 +68,8 @@ public final class WorkforceCommands {
 
     /** {@code POST /api/workforce/rosters/copy}: copies every assignment of one week into another (existing kept). */
     public record CopyWeek(
-            @NotBlank @Pattern(regexp = DATE) String fromWeek, @NotBlank @Pattern(regexp = DATE) String toWeek) {}
+            @NotBlank @Pattern(regexp = DATE) String fromWeek,
+            @NotBlank @Pattern(regexp = DATE) String toWeek) {}
 
     /**
      * {@code POST /api/workforce/roster-exceptions}: OFF (no shift that day) or SHIFT (works {@code patternId}, on
@@ -89,7 +95,8 @@ public final class WorkforceCommands {
 
     /** {@code POST /api/workforce/attendance/{id}/clock-out}: now, or a supervisor's {@code at}. */
     public record ClockOut(
-            @Pattern(regexp = LOCAL_TIME) String at, @NotNull @Min(0) @Max(720) Integer breakMinutes) {}
+            @Pattern(regexp = LOCAL_TIME) String at,
+            @NotNull @Min(0) @Max(720) Integer breakMinutes) {}
 
     /** {@code POST /api/workforce/attendance} (supervisor): a complete entry with clock-in and clock-out. */
     public record Attendance(
@@ -112,7 +119,8 @@ public final class WorkforceCommands {
 
     /** {@code POST /api/workforce/timesheets/submit}: the employee's week (Monday) goes to a supervisor. */
     public record SubmitTimesheet(
-            @NotBlank @Size(max = 64) String employeeId, @NotBlank @Pattern(regexp = DATE) String weekStart) {}
+            @NotBlank @Size(max = 64) String employeeId,
+            @NotBlank @Pattern(regexp = DATE) String weekStart) {}
 
     /** {@code POST /api/workforce/timesheets/{id}/approve} and {@code /return}. */
     public record Decision(@Size(max = 400) String note) {}
@@ -121,7 +129,10 @@ public final class WorkforceCommands {
     public record LeaveType(
             @NotBlank @Pattern(regexp = CODE) String code,
             @NotBlank @Size(max = 80) String name,
-            @NotNull @DecimalMin("0") @DecimalMax("366") @Digits(integer = 3, fraction = 1) BigDecimal yearlyDays,
+
+            @NotNull @DecimalMin("0") @DecimalMax("366") @Digits(integer = 3, fraction = 1)
+            BigDecimal yearlyDays,
+
             @NotNull Boolean paid,
             Boolean active) {}
 
@@ -130,7 +141,10 @@ public final class WorkforceCommands {
             @NotBlank @Size(max = 64) String employeeId,
             @NotBlank @Size(max = 64) String leaveTypeId,
             @NotNull @Min(2000) @Max(2100) Integer year,
-            @NotNull @DecimalMin("0") @DecimalMax("366") @Digits(integer = 3, fraction = 1) BigDecimal days,
+
+            @NotNull @DecimalMin("0") @DecimalMax("366") @Digits(integer = 3, fraction = 1)
+            BigDecimal days,
+
             @Size(max = 200) String note) {}
 
     /**
@@ -153,7 +167,10 @@ public final class WorkforceCommands {
     public record Rate(
             @Size(max = 64) String employeeId,
             @Pattern(regexp = CODE) String grade,
-            @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 12, fraction = 6) BigDecimal hourlyRate,
+
+            @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 12, fraction = 6)
+            BigDecimal hourlyRate,
+
             @NotBlank @Pattern(regexp = DATE) String effectiveFrom,
             @Size(max = 200) String note) {}
 

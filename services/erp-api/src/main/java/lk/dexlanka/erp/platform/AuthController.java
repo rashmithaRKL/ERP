@@ -66,7 +66,8 @@ class AuthController {
 
     private static Map<String, String> demoPersonas() {
         var personas = new LinkedHashMap<String, String>();
-        for (String role : List.of("admin", "planner", "operator", "warehouse", "quality", "maintenance", "finance"))
+        for (String role :
+                List.of("admin", "planner", "operator", "warehouse", "quality", "maintenance", "finance", "hr"))
             personas.put(role, "demo." + role + "@dexlanka.test");
         // V37: the warehouse-scoped persona of the demo workspace (its account is checked again in demo()).
         personas.put("scoped", SiteAccessDemoSeed.USER_EMAIL);

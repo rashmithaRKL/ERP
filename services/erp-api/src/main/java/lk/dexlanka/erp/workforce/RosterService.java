@@ -3,7 +3,6 @@ package lk.dexlanka.erp.workforce;
 import static lk.dexlanka.erp.platform.Store.require;
 import static lk.dexlanka.erp.platform.Store.str;
 
-import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
@@ -27,7 +26,12 @@ public class RosterService {
     }
 
     /** A shift pattern resolved against the calendar it must belong to. */
-    private record Placement(String machineId, String machineCode, String calendarId, String patternId, String patternCode,
+    private record Placement(
+            String machineId,
+            String machineCode,
+            String calendarId,
+            String patternId,
+            String patternCode,
             int patternWeekdays) {}
 
     private Placement place(Actor a, String machineId, String calendarId, String patternId) {
@@ -35,19 +39,16 @@ public class RosterService {
         String calendar = EmployeeService.blank(calendarId);
         String machineCode = null;
         if (machine != null) {
-            machineCode = str(s.one("SELECT code FROM machines WHERE tenant_id=? AND id=?", a.tenant(), machine), "code");
+            machineCode =
+                    str(s.one("SELECT code FROM machines WHERE tenant_id=? AND id=?", a.tenant(), machine), "code");
             var resolved = s.list("""
                     SELECT COALESCE(
                         (SELECT calendar_id FROM work_center_calendars WHERE tenant_id=? AND machine_id=?),
-                        (SELECT id FROM shift_calendars WHERE tenant_id=? AND plant_default)) AS calendar_id""",
-                    a.tenant(),
-                    machine,
-                    a.tenant());
+                        (SELECT id FROM shift_calendars WHERE tenant_id=? AND plant_default)) AS calendar_id""", a.tenant(), machine, a.tenant());
             String own = (String) resolved.getFirst().get("calendar_id");
             require(
                     own != null,
-                    "Work center " + machineCode
-                            + " has no shift calendar; assign one under Routings & shifts first");
+                    "Work center " + machineCode + " has no shift calendar; assign one under Routings & shifts first");
             require(
                     calendar == null || calendar.equals(own),
                     "Choose a shift of work center " + machineCode + "'s own calendar");
@@ -65,12 +66,7 @@ public class RosterService {
                         .isEmpty(),
                 "Shift " + p.get("code") + " is not part of calendar " + c.get("code"));
         return new Placement(
-                machine,
-                machineCode,
-                calendar,
-                patternId,
-                str(p, "code"),
-                ((Number) p.get("weekdays")).intValue());
+                machine, machineCode, calendar, patternId, str(p, "code"), ((Number) p.get("weekdays")).intValue());
     }
 
     /** Sets (or replaces) an employee's shift for a week. */
@@ -86,7 +82,8 @@ public class RosterService {
                     ? p.patternWeekdays()
                     : WorkforceCalc.mask(c.weekdays());
             String id = Store.id();
-            var row = s.one("""
+            var row = s.one(
+                    """
                     INSERT INTO roster_assignments(id,tenant_id,employee_id,week_start,machine_id,calendar_id,pattern_id,weekdays,
                                                    created_by,updated_by)
                     VALUES(?,?,?,?::date,?,?,?,?,?,?)
@@ -148,14 +145,10 @@ public class RosterService {
                     FROM roster_assignments r JOIN employees e ON e.tenant_id=r.tenant_id AND e.id=r.employee_id
                     WHERE r.tenant_id=? AND r.week_start=?::date AND e.status<>'LEFT'
                       AND NOT EXISTS (SELECT 1 FROM roster_assignments x WHERE x.tenant_id=r.tenant_id
-                                      AND x.employee_id=r.employee_id AND x.week_start=?::date)""",
-                    to.toString(),
-                    a.id(),
-                    a.id(),
-                    a.tenant(),
-                    from.toString(),
-                    to.toString());
-            require(copied > 0, "Nothing to copy: the week of " + from + " has no roster for employees not yet rostered");
+                                      AND x.employee_id=r.employee_id AND x.week_start=?::date)""", to.toString(), a.id(), a.id(), a.tenant(), from.toString(), to.toString());
+            require(
+                    copied > 0,
+                    "Nothing to copy: the week of " + from + " has no roster for employees not yet rostered");
             s.audit(a, "ROSTER_WEEK_COPIED", to.toString(), copied + " roster(s) copied from the week of " + from);
             return Map.of("copied", copied, "weekStart", to.toString());
         });
@@ -179,19 +172,20 @@ public class RosterService {
                             c.employeeId(),
                             day.toString());
             String id = Store.id();
-            s.db().update("""
+            s.db().update(
+                            """
                     INSERT INTO roster_exceptions(id,tenant_id,employee_id,day,kind,machine_id,calendar_id,pattern_id,reason,created_by)
                     VALUES(?,?,?,?::date,?,?,?,?,?,?)""",
-                    id,
-                    a.tenant(),
-                    c.employeeId(),
-                    day.toString(),
-                    c.kind(),
-                    p == null ? null : p.machineId(),
-                    p == null ? null : p.calendarId(),
-                    p == null ? null : p.patternId(),
-                    c.reason().strip(),
-                    a.id());
+                            id,
+                            a.tenant(),
+                            c.employeeId(),
+                            day.toString(),
+                            c.kind(),
+                            p == null ? null : p.machineId(),
+                            p == null ? null : p.calendarId(),
+                            p == null ? null : p.patternId(),
+                            c.reason().strip(),
+                            a.id());
             s.audit(
                     a,
                     "ROSTER_EXCEPTION_ADDED",
@@ -218,6 +212,4 @@ public class RosterService {
             return Map.of("id", id, "removed", true);
         });
     }
-
-    static final List<String> KINDS = List.of("OFF", "SHIFT");
 }

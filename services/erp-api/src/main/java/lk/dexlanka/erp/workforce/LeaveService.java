@@ -90,17 +90,18 @@ public class LeaveService {
             require(
                     c.days().compareTo(used) >= 0,
                     days(used) + " days are already approved or requested; the allowance cannot be lower");
-            s.db().update("""
+            s.db().update(
+                            """
                     INSERT INTO leave_allowances(tenant_id,employee_id,leave_type_id,year,days,note,updated_by) VALUES(?,?,?,?,?,?,?)
                     ON CONFLICT (tenant_id,employee_id,leave_type_id,year) DO UPDATE SET days=EXCLUDED.days,note=EXCLUDED.note,
                         updated_by=EXCLUDED.updated_by,updated_at=now()""",
-                    a.tenant(),
-                    c.employeeId(),
-                    c.leaveTypeId(),
-                    c.year(),
-                    c.days(),
-                    c.note() == null ? "" : c.note().strip(),
-                    a.id());
+                            a.tenant(),
+                            c.employeeId(),
+                            c.leaveTypeId(),
+                            c.year(),
+                            c.days(),
+                            c.note() == null ? "" : c.note().strip(),
+                            a.id());
             s.audit(
                     a,
                     "LEAVE_ALLOWANCE_SET",
@@ -128,11 +129,7 @@ public class LeaveService {
             require(
                     s.list("""
                                     SELECT 1 FROM leave_requests WHERE tenant_id=? AND employee_id=? AND status IN ('PENDING','APPROVED')
-                                      AND start_date<=?::date AND end_date>=?::date""",
-                                    a.tenant(),
-                                    str(e, "id"),
-                                    end.toString(),
-                                    start.toString())
+                                      AND start_date<=?::date AND end_date>=?::date""", a.tenant(), str(e, "id"), end.toString(), start.toString())
                             .isEmpty(),
                     "These dates overlap another leave request of " + str(e, "name"));
             var left = remaining(a.tenant(), str(e, "id"), c.leaveTypeId(), start.getYear(), null);
@@ -141,22 +138,23 @@ public class LeaveService {
                     "Only " + days(left) + " days of " + t.get("name") + " are left in " + start.getYear());
             String id = Store.id();
             String number = s.number(a, "LV");
-            s.db().update("""
+            s.db().update(
+                            """
                     INSERT INTO leave_requests(id,tenant_id,number,employee_id,leave_type_id,start_date,end_date,start_half,end_half,
                                                days,reason,requested_by)
                     VALUES(?,?,?,?,?,?::date,?::date,?,?,?,?,?)""",
-                    id,
-                    a.tenant(),
-                    number,
-                    str(e, "id"),
-                    c.leaveTypeId(),
-                    start.toString(),
-                    end.toString(),
-                    c.startHalf(),
-                    c.endHalf(),
-                    days,
-                    c.reason() == null ? "" : c.reason().strip(),
-                    a.id());
+                            id,
+                            a.tenant(),
+                            number,
+                            str(e, "id"),
+                            c.leaveTypeId(),
+                            start.toString(),
+                            end.toString(),
+                            c.startHalf(),
+                            c.endHalf(),
+                            days,
+                            c.reason() == null ? "" : c.reason().strip(),
+                            a.id());
             s.audit(
                     a,
                     "LEAVE_REQUESTED",
@@ -238,7 +236,9 @@ public class LeaveService {
                     "LEAVE_CANCELLED",
                     str(r, "number"),
                     str(e, "name") + ": " + r.get("code") + " " + r.get("start_date") + " – " + r.get("end_date")
-                            + (c.note() == null || c.note().isBlank() ? "" : " (" + c.note().strip() + ")"));
+                            + (c.note() == null || c.note().isBlank()
+                                    ? ""
+                                    : " (" + c.note().strip() + ")"));
             return Map.of("id", id, "status", "CANCELLED");
         });
     }
@@ -260,9 +260,8 @@ public class LeaveService {
                 type,
                 year);
         if (!rows.isEmpty()) return Store.dec(rows.getFirst().get("days"));
-        return Store.dec(
-                s.one("SELECT yearly_days FROM leave_types WHERE tenant_id=? AND id=?", tenant, type)
-                        .get("yearly_days"));
+        return Store.dec(s.one("SELECT yearly_days FROM leave_types WHERE tenant_id=? AND id=?", tenant, type)
+                .get("yearly_days"));
     }
 
     BigDecimal approvedDays(String tenant, String employee, String type, int year) {
@@ -271,7 +270,8 @@ public class LeaveService {
 
     /** Approved and pending days of a year (except request {@code except}). */
     BigDecimal used(String tenant, String employee, String type, int year, String except) {
-        return sum(tenant, employee, type, year, "APPROVED", except).add(sum(tenant, employee, type, year, "PENDING", except));
+        return sum(tenant, employee, type, year, "APPROVED", except)
+                .add(sum(tenant, employee, type, year, "PENDING", except));
     }
 
     BigDecimal remaining(String tenant, String employee, String type, int year, String except) {
@@ -279,11 +279,11 @@ public class LeaveService {
     }
 
     private BigDecimal sum(String tenant, String employee, String type, int year, String status, String except) {
-        return Store.dec(s.one("""
+        return Store.dec(
+                s.one("""
                 SELECT COALESCE(SUM(days),0) AS days FROM leave_requests
                 WHERE tenant_id=? AND employee_id=? AND leave_type_id=? AND extract(year FROM start_date)=? AND status=?
-                  AND id<>COALESCE(?,'')""", tenant, employee, type, year, status, except)
-                .get("days"));
+                  AND id<>COALESCE(?,'')""", tenant, employee, type, year, status, except).get("days"));
     }
 
     private static void halfDays(BigDecimal days) {
@@ -295,5 +295,4 @@ public class LeaveService {
     static String days(BigDecimal value) {
         return value.stripTrailingZeros().toPlainString();
     }
-
 }

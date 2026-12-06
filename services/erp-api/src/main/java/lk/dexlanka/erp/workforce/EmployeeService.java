@@ -30,26 +30,31 @@ public class EmployeeService {
         return s.once(a, key, "workforce-employee-create", c, () -> {
             check(a, c, null);
             String id = Store.id();
-            s.db().update("""
+            s.db().update(
+                            """
                     INSERT INTO employees(id,tenant_id,number,name,department,position,employment_type,grade,hire_date,
                                           end_date,status,phone,user_id,created_by,updated_by)
                     VALUES(?,?,?,?,?,?,?,?,?::date,?::date,?,?,?,?,?)""",
-                    id,
-                    a.tenant(),
+                            id,
+                            a.tenant(),
+                            c.number(),
+                            c.name().strip(),
+                            c.department().strip(),
+                            c.position() == null ? "" : c.position().strip(),
+                            c.employmentType(),
+                            blank(c.grade()),
+                            c.hireDate(),
+                            blank(c.endDate()),
+                            status(c),
+                            blank(c.phone()),
+                            blank(c.userId()),
+                            a.id(),
+                            a.id());
+            s.audit(
+                    a,
+                    "EMPLOYEE_CREATED",
                     c.number(),
-                    c.name().strip(),
-                    c.department().strip(),
-                    c.position() == null ? "" : c.position().strip(),
-                    c.employmentType(),
-                    blank(c.grade()),
-                    c.hireDate(),
-                    blank(c.endDate()),
-                    status(c),
-                    blank(c.phone()),
-                    blank(c.userId()),
-                    a.id(),
-                    a.id());
-            s.audit(a, "EMPLOYEE_CREATED", c.number(), c.name().strip() + " (" + c.department().strip() + ")");
+                    c.name().strip() + " (" + c.department().strip() + ")");
             return Map.of("id", id, "number", c.number());
         });
     }
@@ -61,24 +66,25 @@ public class EmployeeService {
         return s.once(a, key, "workforce-employee-update:" + id, c, () -> {
             var before = rules.employee(a, id);
             check(a, c, id);
-            s.db().update("""
+            s.db().update(
+                            """
                     UPDATE employees SET number=?,name=?,department=?,position=?,employment_type=?,grade=?,hire_date=?::date,
                            end_date=?::date,status=?,phone=?,user_id=?,updated_by=?,updated_at=now()
                     WHERE tenant_id=? AND id=?""",
-                    c.number(),
-                    c.name().strip(),
-                    c.department().strip(),
-                    c.position() == null ? "" : c.position().strip(),
-                    c.employmentType(),
-                    blank(c.grade()),
-                    c.hireDate(),
-                    blank(c.endDate()),
-                    status(c),
-                    blank(c.phone()),
-                    blank(c.userId()),
-                    a.id(),
-                    a.tenant(),
-                    id);
+                            c.number(),
+                            c.name().strip(),
+                            c.department().strip(),
+                            c.position() == null ? "" : c.position().strip(),
+                            c.employmentType(),
+                            blank(c.grade()),
+                            c.hireDate(),
+                            blank(c.endDate()),
+                            status(c),
+                            blank(c.phone()),
+                            blank(c.userId()),
+                            a.id(),
+                            a.tenant(),
+                            id);
             s.audit(
                     a,
                     "EMPLOYEE_UPDATED",
@@ -133,12 +139,7 @@ public class EmployeeService {
             s.db().update("""
                     INSERT INTO employee_skills(tenant_id,employee_id,skill_id,level,updated_by) VALUES(?,?,?,?,?)
                     ON CONFLICT (tenant_id,employee_id,skill_id) DO UPDATE SET level=EXCLUDED.level,
-                        updated_by=EXCLUDED.updated_by,updated_at=now()""",
-                    a.tenant(),
-                    id,
-                    c.skillId(),
-                    c.level(),
-                    a.id());
+                        updated_by=EXCLUDED.updated_by,updated_at=now()""", a.tenant(), id, c.skillId(), c.level(), a.id());
             s.audit(
                     a,
                     "EMPLOYEE_SKILL_SET",
@@ -154,8 +155,7 @@ public class EmployeeService {
         return s.once(a, key, "workforce-employee-skill-remove:" + id, c, () -> {
             var e = rules.employee(a, id);
             var skill = s.one("SELECT code FROM skills WHERE tenant_id=? AND id=?", a.tenant(), c.skillId());
-            int removed = s.db()
-                    .update(
+            int removed = s.db().update(
                             "DELETE FROM employee_skills WHERE tenant_id=? AND employee_id=? AND skill_id=?",
                             a.tenant(),
                             id,
@@ -202,17 +202,18 @@ public class EmployeeService {
                         "Grade " + grade + " already has a rate from " + c.effectiveFrom());
             }
             String id = Store.id();
-            s.db().update("""
+            s.db().update(
+                            """
                     INSERT INTO labour_rates(id,tenant_id,employee_id,grade,hourly_rate,effective_from,note,created_by)
                     VALUES(?,?,?,?,?,?::date,?,?)""",
-                    id,
-                    a.tenant(),
-                    employee,
-                    grade,
-                    c.hourlyRate(),
-                    c.effectiveFrom(),
-                    c.note() == null ? "" : c.note().strip(),
-                    a.id());
+                            id,
+                            a.tenant(),
+                            employee,
+                            grade,
+                            c.hourlyRate(),
+                            c.effectiveFrom(),
+                            c.note() == null ? "" : c.note().strip(),
+                            a.id());
             s.audit(
                     a,
                     "LABOUR_RATE_ADDED",
@@ -220,6 +221,17 @@ public class EmployeeService {
                     "Rs. " + c.hourlyRate().stripTrailingZeros().toPlainString() + "/h from " + c.effectiveFrom());
             return Map.of("id", id);
         });
+    }
+
+    /** Audits a payroll preparation download (ADMIN, HR, FINANCE). */
+    @Transactional
+    public void recordPayrollExport(Actor a, String from, String to, int employees) {
+        a.allow(WorkforceRules.PAYROLL);
+        s.audit(
+                a,
+                "PAYROLL_PREPARATION_EXPORTED",
+                from + " – " + to,
+                "Payroll preparation data (no statutory deductions) for " + employees + " employee(s) exported");
     }
 
     /** Overtime thresholds and the weekdays leave counts (ADMIN, HR). */
@@ -233,12 +245,7 @@ public class EmployeeService {
                     VALUES(?,?,?,?,?)
                     ON CONFLICT (tenant_id) DO UPDATE SET daily_overtime_minutes=EXCLUDED.daily_overtime_minutes,
                         weekly_overtime_minutes=EXCLUDED.weekly_overtime_minutes,leave_weekdays=EXCLUDED.leave_weekdays,
-                        updated_by=EXCLUDED.updated_by,updated_at=now()""",
-                    a.tenant(),
-                    c.dailyOvertimeMinutes(),
-                    c.weeklyOvertimeMinutes(),
-                    mask,
-                    a.id());
+                        updated_by=EXCLUDED.updated_by,updated_at=now()""", a.tenant(), c.dailyOvertimeMinutes(), c.weeklyOvertimeMinutes(), mask, a.id());
             s.audit(
                     a,
                     "WORKFORCE_SETTINGS_UPDATED",

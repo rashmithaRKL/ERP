@@ -63,22 +63,25 @@ public class AttendanceService {
             require(
                     open.isEmpty(),
                     str(e, "name") + " is already clocked in since "
-                            + (open.isEmpty() ? "" : local(Timesheets.instant(open.getFirst().get("clock_in")))));
+                            + (open.isEmpty()
+                                    ? ""
+                                    : local(Timesheets.instant(open.getFirst().get("clock_in")))));
             noOverlap(a, str(e, "id"), in, null, null);
             var day = WorkforceCalc.dateOf(in);
             rules.weekOpen(a, e, day);
             String id = Store.id();
-            s.db().update("""
+            s.db().update(
+                            """
                     INSERT INTO attendance_entries(id,tenant_id,employee_id,work_date,clock_in,source,note,created_by)
                     VALUES(?,?,?,?::date,?,?,?,?)""",
-                    id,
-                    a.tenant(),
-                    str(e, "id"),
-                    day.toString(),
-                    ts(in),
-                    self ? "SELF" : "SUPERVISOR",
-                    c.note() == null ? "" : c.note().strip(),
-                    a.id());
+                            id,
+                            a.tenant(),
+                            str(e, "id"),
+                            day.toString(),
+                            ts(in),
+                            self ? "SELF" : "SUPERVISOR",
+                            c.note() == null ? "" : c.note().strip(),
+                            a.id());
             s.audit(a, "ATTENDANCE_CLOCKED_IN", str(e, "number"), str(e, "name") + " clocked in at " + local(in));
             return Map.of("id", id, "workDate", day.toString(), "clockIn", in.toString());
         });
@@ -129,20 +132,21 @@ public class AttendanceService {
             var day = WorkforceCalc.dateOf(in);
             rules.weekOpen(a, e, day);
             String id = Store.id();
-            s.db().update("""
+            s.db().update(
+                            """
                     INSERT INTO attendance_entries(id,tenant_id,employee_id,work_date,clock_in,clock_out,break_minutes,source,note,
                                                    created_by,closed_by,closed_at)
                     VALUES(?,?,?,?::date,?,?,?,'SUPERVISOR',?,?,?,now())""",
-                    id,
-                    a.tenant(),
-                    c.employeeId(),
-                    day.toString(),
-                    ts(in),
-                    ts(out),
-                    c.breakMinutes(),
-                    c.note() == null ? "" : c.note().strip(),
-                    a.id(),
-                    a.id());
+                            id,
+                            a.tenant(),
+                            c.employeeId(),
+                            day.toString(),
+                            ts(in),
+                            ts(out),
+                            c.breakMinutes(),
+                            c.note() == null ? "" : c.note().strip(),
+                            a.id(),
+                            a.id());
             s.audit(
                     a,
                     "ATTENDANCE_RECORDED",
@@ -172,21 +176,22 @@ public class AttendanceService {
             String newId = Store.id();
             String reason = c.reason().strip();
             if (Boolean.TRUE.equals(c.voidEntry())) {
-                s.db().update("""
+                s.db().update(
+                                """
                         INSERT INTO attendance_entries(id,tenant_id,employee_id,work_date,clock_in,clock_out,break_minutes,source,
                                                        corrects_id,voided,note,created_by,closed_by,closed_at)
                         VALUES(?,?,?,?::date,?,?,?,'CORRECTION',?,true,?,?,?,now())""",
-                        newId,
-                        a.tenant(),
-                        str(e, "id"),
-                        str(old, "work_date"),
-                        ts(oldIn),
-                        ts(oldOut),
-                        oldBreak,
-                        id,
-                        reason,
-                        a.id(),
-                        a.id());
+                                newId,
+                                a.tenant(),
+                                str(e, "id"),
+                                str(old, "work_date"),
+                                ts(oldIn),
+                                ts(oldOut),
+                                oldBreak,
+                                id,
+                                reason,
+                                a.id(),
+                                a.id());
                 s.audit(
                         a,
                         "ATTENDANCE_VOIDED",
@@ -205,21 +210,22 @@ public class AttendanceService {
             noOverlap(a, str(e, "id"), in, out, id);
             var day = WorkforceCalc.dateOf(in);
             rules.weekOpen(a, e, day);
-            s.db().update("""
+            s.db().update(
+                            """
                     INSERT INTO attendance_entries(id,tenant_id,employee_id,work_date,clock_in,clock_out,break_minutes,source,
                                                    corrects_id,note,created_by,closed_by,closed_at)
                     VALUES(?,?,?,?::date,?,?,?,'CORRECTION',?,?,?,?,now())""",
-                    newId,
-                    a.tenant(),
-                    str(e, "id"),
-                    day.toString(),
-                    ts(in),
-                    ts(out),
-                    brk,
-                    id,
-                    reason,
-                    a.id(),
-                    a.id());
+                            newId,
+                            a.tenant(),
+                            str(e, "id"),
+                            day.toString(),
+                            ts(in),
+                            ts(out),
+                            brk,
+                            id,
+                            reason,
+                            a.id(),
+                            a.id());
             s.audit(
                     a,
                     "ATTENDANCE_CORRECTED",
@@ -242,22 +248,19 @@ public class AttendanceService {
      * entry being closed or corrected.
      */
     private void noOverlap(Actor a, String employee, Instant in, Instant out, String ignore) {
-        var clash = s.list("""
+        var clash = s.list(
+                """
                 SELECT e.clock_in FROM attendance_entries e
                 WHERE e.tenant_id=? AND e.employee_id=? AND e.id<>COALESCE(?,'') AND NOT e.voided
                   AND NOT EXISTS (SELECT 1 FROM attendance_entries c WHERE c.tenant_id=e.tenant_id AND c.corrects_id=e.id)
                   AND COALESCE(e.clock_out, 'infinity'::timestamptz) > ? AND (?::timestamptz IS NULL OR e.clock_in < ?)
-                LIMIT 1""",
-                a.tenant(),
-                employee,
-                ignore,
-                ts(in),
-                out == null ? null : ts(out),
-                out == null ? null : ts(out));
+                LIMIT 1""", a.tenant(), employee, ignore, ts(in), out == null ? null : ts(out), out == null ? null : ts(out));
         require(
                 clash.isEmpty(),
                 "This overlaps the attendance entry from "
-                        + (clash.isEmpty() ? "" : local(Timesheets.instant(clash.getFirst().get("clock_in")))));
+                        + (clash.isEmpty()
+                                ? ""
+                                : local(Timesheets.instant(clash.getFirst().get("clock_in")))));
     }
 
     // ------------------------------------------------------------------ timesheets
@@ -285,35 +288,37 @@ public class AttendanceService {
             String id;
             if (existing.isEmpty()) {
                 id = Store.id();
-                s.db().update("""
+                s.db().update(
+                                """
                         INSERT INTO timesheets(id,tenant_id,employee_id,week_start,status,rostered_minutes,attended_minutes,
                                                productive_minutes,overtime_minutes,leave_days,submitted_by)
                         VALUES(?,?,?,?::date,'SUBMITTED',?,?,?,?,?,?)""",
-                        id,
-                        a.tenant(),
-                        str(e, "id"),
-                        week.toString(),
-                        WorkforceCalc.minutes(w.rostered()),
-                        WorkforceCalc.minutes(w.attended()),
-                        WorkforceCalc.minutes(w.productive()),
-                        WorkforceCalc.minutes(w.overtime()),
-                        w.leaveDays(),
-                        a.id());
+                                id,
+                                a.tenant(),
+                                str(e, "id"),
+                                week.toString(),
+                                WorkforceCalc.minutes(w.rostered()),
+                                WorkforceCalc.minutes(w.attended()),
+                                WorkforceCalc.minutes(w.productive()),
+                                WorkforceCalc.minutes(w.overtime()),
+                                w.leaveDays(),
+                                a.id());
             } else {
                 id = str(existing.getFirst(), "id");
-                s.db().update("""
+                s.db().update(
+                                """
                         UPDATE timesheets SET status='SUBMITTED',rostered_minutes=?,attended_minutes=?,productive_minutes=?,
                                overtime_minutes=?,leave_days=?,submitted_by=?,submitted_at=now(),decided_by=NULL,
                                decided_at=NULL,decision_note=''
                         WHERE tenant_id=? AND id=?""",
-                        WorkforceCalc.minutes(w.rostered()),
-                        WorkforceCalc.minutes(w.attended()),
-                        WorkforceCalc.minutes(w.productive()),
-                        WorkforceCalc.minutes(w.overtime()),
-                        w.leaveDays(),
-                        a.id(),
-                        a.tenant(),
-                        id);
+                                WorkforceCalc.minutes(w.rostered()),
+                                WorkforceCalc.minutes(w.attended()),
+                                WorkforceCalc.minutes(w.productive()),
+                                WorkforceCalc.minutes(w.overtime()),
+                                w.leaveDays(),
+                                a.id(),
+                                a.tenant(),
+                                id);
             }
             s.audit(
                     a,
@@ -337,19 +342,20 @@ public class AttendanceService {
             var week = LocalDate.parse(t.get("week_start").toString());
             var w = timesheets.week(a.tenant(), e, week, timesheets.settings(a.tenant()));
             require(!w.open(), "Clock out first: the week has an open attendance entry");
-            s.db().update("""
+            s.db().update(
+                            """
                     UPDATE timesheets SET status='APPROVED',rostered_minutes=?,attended_minutes=?,productive_minutes=?,
                            overtime_minutes=?,leave_days=?,decided_by=?,decided_at=now(),decision_note=?
                     WHERE tenant_id=? AND id=?""",
-                    WorkforceCalc.minutes(w.rostered()),
-                    WorkforceCalc.minutes(w.attended()),
-                    WorkforceCalc.minutes(w.productive()),
-                    WorkforceCalc.minutes(w.overtime()),
-                    w.leaveDays(),
-                    a.id(),
-                    c.note() == null ? "" : c.note().strip(),
-                    a.tenant(),
-                    id);
+                            WorkforceCalc.minutes(w.rostered()),
+                            WorkforceCalc.minutes(w.attended()),
+                            WorkforceCalc.minutes(w.productive()),
+                            WorkforceCalc.minutes(w.overtime()),
+                            w.leaveDays(),
+                            a.id(),
+                            c.note() == null ? "" : c.note().strip(),
+                            a.tenant(),
+                            id);
             s.audit(
                     a,
                     "TIMESHEET_APPROVED",

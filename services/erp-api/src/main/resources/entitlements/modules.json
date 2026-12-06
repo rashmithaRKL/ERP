@@ -179,6 +179,22 @@
       ],
       "except": [],
       "state": []
+    },
+    {
+      "code": "WORKFORCE",
+      "label": "Workforce and HR basics",
+      "description": "Employee records, weekly rosters on the shift calendars, attendance and timesheet approval, leave, labour cost rates and the payroll preparation export.",
+      "core": false,
+      "pages": [
+        "/workforce"
+      ],
+      "api": [
+        "/api/workforce/**"
+      ],
+      "except": [],
+      "state": [
+        "workforce"
+      ]
     }
   ]
 }

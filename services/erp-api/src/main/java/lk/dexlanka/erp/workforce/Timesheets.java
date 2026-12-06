@@ -18,7 +18,7 @@ import java.util.Set;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.workforce.WorkforceCalc.Shift;
 import lk.dexlanka.erp.workforce.WorkforceCalc.Span;
-import org.springframework.jdbc.core.support.SqlArrayValue;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
 
 /**
@@ -70,7 +70,13 @@ class Timesheets {
     }
 
     /** One leave request's share of a date. */
-    record Leave(String requestId, String typeId, String typeCode, String typeName, boolean paid, String status,
+    record Leave(
+            String requestId,
+            String typeId,
+            String typeCode,
+            String typeName,
+            boolean paid,
+            String status,
             BigDecimal fraction) {}
 
     /** Everything known about one employee on one date. */
@@ -127,7 +133,8 @@ class Timesheets {
     // ------------------------------------------------------------------ rosters
 
     /** The plan of every date {@code from}..{@code to} for each employee. */
-    Map<String, Map<LocalDate, DayPlan>> plans(String tenant, Collection<String> employees, LocalDate from, LocalDate to) {
+    Map<String, Map<LocalDate, DayPlan>> plans(
+            String tenant, Collection<String> employees, LocalDate from, LocalDate to) {
         var out = new HashMap<String, Map<LocalDate, DayPlan>>();
         for (String e : employees) {
             var days = new LinkedHashMap<LocalDate, DayPlan>();
@@ -136,7 +143,8 @@ class Timesheets {
         }
         if (employees.isEmpty()) return out;
         var ids = array(employees);
-        var assignments = s.list("""
+        var assignments = s.list(
+                """
                 SELECT a.id,a.employee_id,a.week_start::text AS week_start,a.weekdays,a.calendar_id,a.machine_id,
                        m.code AS machine_code,p.id AS pattern_id,p.code AS pattern_code,p.start_time::text AS start_time,
                        p.end_time::text AS end_time,p.break_minutes
@@ -191,11 +199,7 @@ class Timesheets {
                 FROM roster_exceptions x
                 LEFT JOIN shift_patterns p ON p.tenant_id=x.tenant_id AND p.id=x.pattern_id
                 LEFT JOIN machines m ON m.tenant_id=x.tenant_id AND m.id=x.machine_id
-                WHERE x.tenant_id=? AND x.employee_id = ANY(?::text[]) AND x.day BETWEEN ?::date AND ?::date""",
-                tenant,
-                ids,
-                from.toString(),
-                to.toString())) {
+                WHERE x.tenant_id=? AND x.employee_id = ANY(?::text[]) AND x.day BETWEEN ?::date AND ?::date""", tenant, ids, from.toString(), to.toString())) {
             var d = LocalDate.parse(str(x, "day"));
             var days = out.get(str(x, "employee_id"));
             if ("OFF".equals(x.get("kind")))
@@ -237,11 +241,7 @@ class Timesheets {
                        r.end_half,r.status,t.id AS type_id,t.code,t.name,t.paid
                 FROM leave_requests r JOIN leave_types t ON t.tenant_id=r.tenant_id AND t.id=r.leave_type_id
                 WHERE r.tenant_id=? AND r.employee_id = ANY(?::text[]) AND r.status IN ('PENDING','APPROVED')
-                  AND r.start_date<=?::date AND r.end_date>=?::date""",
-                tenant,
-                array(employees),
-                to.toString(),
-                from.toString())) {
+                  AND r.start_date<=?::date AND r.end_date>=?::date""", tenant, array(employees), to.toString(), from.toString())) {
             var start = LocalDate.parse(str(r, "start_date"));
             var end = LocalDate.parse(str(r, "end_date"));
             for (var d = start.isBefore(from) ? from : start; !d.isAfter(end) && !d.isAfter(to); d = d.plusDays(1)) {
@@ -269,7 +269,8 @@ class Timesheets {
     List<Day> days(String tenant, Map<String, Object> employee, LocalDate from, LocalDate to, Settings settings) {
         String id = str(employee, "id");
         var plans = plans(tenant, List.of(id), from, to).get(id);
-        var leave = leaves(tenant, List.of(id), from, to, settings.leaveWeekdays()).getOrDefault(id, Map.of());
+        var leave =
+                leaves(tenant, List.of(id), from, to, settings.leaveWeekdays()).getOrDefault(id, Map.of());
         var now = Instant.now();
         var entriesByDay = new HashMap<LocalDate, List<Map<String, Object>>>();
         for (var e : effectiveEntries(tenant, id, from, to))
@@ -280,7 +281,8 @@ class Timesheets {
         var logs = new ArrayList<Map<String, Object>>();
         String user = (String) employee.get("user_id");
         if (user != null)
-            logs.addAll(s.list("""
+            logs.addAll(s.list(
+                    """
                     SELECT l.machine_id,l.started_at,COALESCE(l.ended_at, now()) AS ended_at
                     FROM mo_operation_time_logs l
                     WHERE l.tenant_id=? AND l.user_id=? AND l.started_at < ? AND COALESCE(l.ended_at, now()) > ?""",
