@@ -61,20 +61,22 @@ export function YearEndTab() {
     <QueryState pending={years.isPending} error={years.error} retry={() => years.refetch()}>
       <div className="inv-toolbar">
         <div className="inv-filters">
-          <label className="inv-date">
-            Fiscal year
-            <select
-              value={selected?.key ?? ''}
-              onChange={(e) => update({ year: e.target.value })}
-              disabled={!items.length}
-            >
-              {items.map((y) => (
-                <option key={y.key} value={y.key}>
-                  {y.label} · {YEAR_STATUS_LABELS[y.status]}
-                </option>
-              ))}
-            </select>
-          </label>
+          {view === 'close' && (
+            <label className="inv-date">
+              Fiscal year
+              <select
+                value={selected?.key ?? ''}
+                onChange={(e) => update({ year: e.target.value })}
+                disabled={!items.length}
+              >
+                {items.map((y) => (
+                  <option key={y.key} value={y.key}>
+                    {y.label} · {YEAR_STATUS_LABELS[y.status]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <div className="ye-views" role="group" aria-label="Year-end views">
             {VIEWS.map((v) => (
               <button

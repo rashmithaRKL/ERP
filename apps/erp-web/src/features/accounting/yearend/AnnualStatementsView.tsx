@@ -89,7 +89,7 @@ export function AnnualStatementsView({
       <div className="inv-toolbar">
         <div className="inv-filters">
           <label className="inv-date">
-            Year
+            Fiscal year
             <select value={year.key} onChange={(e) => onYear(Number(e.target.value))}>
               {years.map((y) => (
                 <option key={y.key} value={y.key}>
