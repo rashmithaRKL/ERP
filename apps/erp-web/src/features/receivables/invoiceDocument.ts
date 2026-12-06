@@ -27,6 +27,11 @@ type InvoiceIssuer = { name: string; currency: string };
 /** A customer copy from recorded invoice amounts. Contact fields come from the current company and customer records. */
 export function invoiceHtml({ invoice, lines, taxes }: InvoiceDetail, issuer: InvoiceIssuer): string {
   const number = escapeHtml(invoice.number);
+  // Encode any nonstandard characters before putting the reference in a CSS string.
+  const pageReference = text(invoice.number).replace(
+    /[^\w -]/gu,
+    (char) => `\\${char.codePointAt(0)!.toString(16)} `,
+  );
   const currency = escapeHtml(issuer.currency);
   const rows = lines.map((line) => {
     const references = [line.delivery_reference, line.sales_order_number].filter(Boolean).map(escapeHtml);
@@ -56,6 +61,7 @@ export function invoiceHtml({ invoice, lines, taxes }: InvoiceDetail, issuer: In
   @page {
     size: A4;
     margin: 15mm;
+    @bottom-left { content: "Invoice ${pageReference}"; font: 9pt system-ui, sans-serif; color: #444; }
     @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 9pt system-ui, sans-serif; color: #444; }
   }
   * { box-sizing: border-box; }

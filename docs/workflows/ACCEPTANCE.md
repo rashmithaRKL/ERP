@@ -293,7 +293,8 @@ Personas: *demo.finance* (Sanduni Rajapaksa, Accountant) and *demo.admin* (Nimal
 3. Open a draft and a cancelled invoice and check that neither offers printing.
    Open a paid invoice and check that the print action remains available.
 4. Print an issued invoice with enough lines to span several pages. Check that
-   the column headings repeat, all lines appear in order, and the totals appear once.
+   the column headings repeat, the invoice number appears on every page, and all
+   lines appear in order with one set of totals.
 
 ## Payables browser acceptance (V27 demo data)
 

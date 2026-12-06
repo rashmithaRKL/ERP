@@ -90,6 +90,13 @@ describe('customer invoice print document', () => {
     expect(html).toContain('10&quot; cartons');
     expect(html).toContain('&lt;script&gt;customer reference&lt;/script&gt;');
     expect(html).not.toContain('<script>');
+    const unusualNumber = invoiceHtml(
+      { ...detail, invoice: { ...detail.invoice, number: 'IN/<tag>' } },
+      issuer,
+    );
+    expect(unusualNumber).toContain('Invoice IN/&lt;tag&gt;');
+    expect(unusualNumber).toContain(String.raw`content: "Invoice IN\2f \3c tag\3e "`);
+    expect(unusualNumber).not.toContain('<tag>');
   });
 
   it('omits absent optional sections and prints all supplied lines', () => {

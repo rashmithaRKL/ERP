@@ -366,3 +366,19 @@ The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker de
   Prettier also checked the two monitor scripts.
 - Spotless passed and the API suite ran 625 tests with 624 passes and one
   Windows-only PowerShell test skipped on macOS.
+
+## V61 customer invoice printing, 6 December 2026
+
+- The packaged demo applied 33 migrations through V48. Chrome at 1280 px and
+  390 px opened the print document from an issued invoice by keyboard. Paid
+  invoices offered the same action, while draft and cancelled invoices did not.
+  Printing made no write requests. The planner received HTTP 403 on the invoice.
+- The demo's one-page A4 PDF retained the recorded LKR 216,600.00 net, 38,988.00
+  tax and 255,588.00 invoice total. A four-page, 48-line fixture retained every
+  line in order, including a long description and Sinhala and Tamil text. The
+  item table repeated its headings, the invoice number and pagination appeared
+  on all four pages, and the tax breakdown and totals appeared once. All five
+  rendered pages were visually inspected.
+- Typecheck, Prettier, 179 Vitest tests, the production web build, the packaged
+  build and Spotless passed. The API suite ran 625 tests with 624 passes and one
+  Windows-only PowerShell test skipped on macOS.
