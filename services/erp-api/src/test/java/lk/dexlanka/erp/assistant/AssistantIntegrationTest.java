@@ -84,6 +84,25 @@ class AssistantIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.facts[1].value").value("0 (previous period 0)"))
                 .andExpect(jsonPath("$.sources[1].label").value("Previous period"));
 
+        ask(planner, "What changed in production this week?")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.facts[1].value").value("0 (previous period 0)"))
+                .andExpect(jsonPath("$.sources[1].label").value("Previous period"));
+
+        String coreOnly = id();
+        update(
+                "INSERT INTO subscription_plans(id,code,name,modules) VALUES(?,?,'Core only',ARRAY[]::text[])",
+                coreOnly,
+                "CORE_" + coreOnly.substring(0, 8).toUpperCase(java.util.Locale.ROOT));
+        update("""
+                INSERT INTO workspace_subscriptions(id,tenant_id,plan_id,effective_from,reason)
+                VALUES(?,?,?,platform_business_date(),'Test module entitlement')
+                """, id(), tenant.id(), coreOnly);
+        ask(planner, "Operations this week")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.facts.length()").value(0))
+                .andExpect(jsonPath("$.sources[0].path").value("/"));
+
         assertThat(AssistantEvidence.range("operations last week", LocalDate.of(2026, 12, 9)))
                 .isEqualTo(new AssistantEvidence.Range(LocalDate.of(2026, 11, 30), LocalDate.of(2026, 12, 6)));
     }

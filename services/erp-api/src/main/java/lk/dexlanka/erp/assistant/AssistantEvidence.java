@@ -84,16 +84,15 @@ class AssistantEvidence {
                 || lower.startsWith("how can ")
                 || lower.startsWith("where ")
                 || lower.startsWith("what does ");
-        if (!help && (lower.contains("stock") || lower.contains("inventory") || lower.contains("lots"))) {
+        if (!help
+                && (lower.contains("stock")
+                        || lower.contains("inventory")
+                        || lower.contains("lots")
+                        || lower.contains("on hand"))) {
             var item = STOCK_TERM.matcher(question);
             if (item.find()) return lots(actor, item.group(1).strip());
         }
-        if (!help
-                && (lower.contains("operations")
-                        || lower.contains("production postings")
-                        || lower.contains("production activity")
-                        || lower.contains("delivery lines")
-                        || ("/analytics".equals(page) && lower.contains("report")))) {
+        if (!help && (asksAboutActivity(lower) || ("/analytics".equals(page) && lower.contains("report")))) {
             return operations(actor, question);
         }
         if (!help && lower.contains("order status")) {
@@ -105,6 +104,26 @@ class AssistantEvidence {
                     new Source("Demand forecasts", "/forecasts", null));
         }
         return guide(lower, page);
+    }
+
+    private static boolean asksAboutActivity(String question) {
+        if (question.contains("operations")
+                || question.contains("production postings")
+                || question.contains("production activity")
+                || question.contains("delivery lines")) return true;
+        boolean metric = question.contains("production")
+                || question.contains("sales orders")
+                || question.contains("deliveries")
+                || question.contains("inspections");
+        boolean analysis = question.contains("how many")
+                || question.contains("count")
+                || question.contains("week")
+                || question.contains("month")
+                || question.contains("today")
+                || question.contains("yesterday")
+                || comparesPeriods(question)
+                || ISO_DATE.matcher(question).find();
+        return metric && analysis;
     }
 
     private Result order(Actor actor, String number) {
@@ -226,7 +245,8 @@ class AssistantEvidence {
         return lower.contains("compare")
                 || lower.contains("changed")
                 || lower.contains("more")
-                || lower.contains("versus");
+                || lower.contains("versus")
+                || lower.contains(" vs ");
     }
 
     private static Fact metric(String label, long count, Long previous) {
@@ -252,6 +272,10 @@ class AssistantEvidence {
         LocalDate monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
         if (lower.contains("this week")) return new Range(monday, today);
         if (lower.contains("last week")) return new Range(monday.minusWeeks(1), monday.minusDays(1));
+        LocalDate monthStart = today.withDayOfMonth(1);
+        if (lower.contains("this month")) return new Range(monthStart, today);
+        if (lower.contains("last month")) return new Range(monthStart.minusMonths(1), monthStart.minusDays(1));
+        if (lower.contains("yesterday")) return new Range(today.minusDays(1), today.minusDays(1));
         if (lower.contains("today")) return new Range(today, today);
         return new Range(today.minusDays(6), today);
     }
