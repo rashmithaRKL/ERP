@@ -42,7 +42,9 @@ class EntitlementInterceptor implements HandlerInterceptor {
             "/api/tax/calculate",
             "/api/tax/withholding/preview",
             "/api/telemetry/preview",
-            "/api/receivables/invoices/preview");
+            "/api/receivables/invoices/preview",
+            // V50: validates a bank statement without storing anything (the import itself stays a refused mutation).
+            "/api/banking/accounts/{id}/imports/preview");
 
     private final Entitlements entitlements;
     private final ModuleCatalog catalog;

@@ -105,6 +105,39 @@ class BankingAccessTest extends BankingTestSupport {
                 .andExpect(jsonPath("$.code").value("SUBSCRIPTION_EXPIRED"));
     }
 
+    /** The import preview stores nothing, so an ended trial may still validate a statement; the import stays refused. */
+    @Test
+    void anEndedTrialStillPreviewsAStatementImportButCannotImportIt() throws Exception {
+        String account = register("0");
+        plan("ARRAY['FINANCE']", true);
+        var body = statement(signed(false), csv(today + ";Fee;;-5.00"));
+        command(finance, BANKING + "/accounts/" + account + "/imports/preview", body)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rows[0].status").value("IMPORT"));
+        command(finance, BANKING + "/accounts/" + account + "/imports", body)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("SUBSCRIPTION_EXPIRED"));
+        assertThat(count("SELECT COUNT(*) FROM bank_statement_lines WHERE tenant_id=?", t))
+                .isZero();
+        // Another write route of the same page is still refused in the ended trial.
+        command(finance, BANKING + "/accounts/" + account + "/reconciliations", null)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("SUBSCRIPTION_EXPIRED"));
+    }
+
+    /** The preview exemption only skips the read-only check: a plan without FINANCE still refuses it. */
+    @Test
+    void thePreviewStaysRefusedWhenThePlanLacksFinance() throws Exception {
+        String account = register("0");
+        plan("ARRAY['SALES_PROCUREMENT']", true);
+        command(
+                        finance,
+                        BANKING + "/accounts/" + account + "/imports/preview",
+                        statement(signed(false), csv(today + ";Fee;;-5.00")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MODULE_NOT_ENTITLED"));
+    }
+
     @Test
     void warehouseScopedAccountsNeverReachBanking() throws Exception {
         register("0");
