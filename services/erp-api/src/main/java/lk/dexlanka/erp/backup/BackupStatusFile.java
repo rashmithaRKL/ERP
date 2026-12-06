@@ -1,5 +1,6 @@
 package lk.dexlanka.erp.backup;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -10,6 +11,7 @@ import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.function.Consumer;
@@ -33,6 +35,7 @@ import java.util.function.Consumer;
  */
 public final class BackupStatusFile {
     public static final String FORMAT = "dexlanka-backup-status-1";
+    static final int MAX_STATUS_BYTES = 1 << 20;
     static final int HISTORY = 60;
     static final int MESSAGE = 500;
     static final ObjectMapper JSON = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
@@ -42,7 +45,25 @@ public final class BackupStatusFile {
     /** The current status, or an empty record when the file does not exist yet. */
     public static ObjectNode read(Path file) throws IOException {
         if (!Files.exists(file)) return empty();
-        JsonNode node = JSON.readTree(Files.readAllBytes(file));
+        return requireStatus(JSON.readTree(Files.readAllBytes(file)), file);
+    }
+
+    /** A bounded, complete snapshot of an existing regular status file. */
+    static ObjectNode readSnapshot(Path file) throws IOException {
+        var attributes = Files.readAttributes(file, BasicFileAttributes.class);
+        if (!attributes.isRegularFile()) throw new IOException("The backup status path is not a regular file");
+        try (var input = Files.newInputStream(file)) {
+            byte[] bytes = input.readNBytes(MAX_STATUS_BYTES + 1);
+            if (bytes.length > MAX_STATUS_BYTES) throw new IOException("The backup status file is larger than 1 MiB");
+            return requireStatus(
+                    JSON.reader()
+                            .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                            .readTree(bytes),
+                    file);
+        }
+    }
+
+    private static ObjectNode requireStatus(JsonNode node, Path file) throws IOException {
         if (node == null
                 || !node.isObject()
                 || !FORMAT.equals(node.path("format").asText()))
