@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleCheck, LoaderCircle } from 'lucide-react';
 import { useUrlParams } from '../../app/urlState';
@@ -65,6 +65,7 @@ export function TelemetryTab() {
 }
 
 function TelemetryImports({ scope }: { scope: string }) {
+  const formId = useId();
   const qc = useQueryClient();
   const [url, updateUrl] = useUrlParams();
   const historyMachineId = url.get('machineId') || '';
@@ -198,9 +199,11 @@ function TelemetryImports({ scope }: { scope: string }) {
                 </select>
               </label>
               <label className="field">
-                <span>Source key</span>
+                <span id={`${formId}-source-label`}>Source key</span>
                 <input
                   required
+                  aria-labelledby={`${formId}-source-label`}
+                  aria-describedby={`${formId}-source-help`}
                   maxLength={64}
                   value={source}
                   autoComplete="off"
@@ -211,7 +214,7 @@ function TelemetryImports({ scope }: { scope: string }) {
                     resetReview();
                   }}
                 />
-                <em>Reuse the same key for files from the same source.</em>
+                <em id={`${formId}-source-help`}>Reuse the same key for files from the same source.</em>
               </label>
             </div>
             {machines.isError && (
@@ -230,10 +233,12 @@ function TelemetryImports({ scope }: { scope: string }) {
             )}
             {machines.data?.items.length === 0 && <p className="adm-muted">No work centers are available.</p>}
             <label className="field">
-              <span>Observations file</span>
+              <span id={`${formId}-file-label`}>Observations file</span>
               <input
                 className="telemetry-file"
                 type="file"
+                aria-labelledby={`${formId}-file-label`}
+                aria-describedby={`${formId}-file-help`}
                 accept=".json,application/json"
                 onChange={(e) => {
                   const selected = e.target.files?.[0];
@@ -244,7 +249,7 @@ function TelemetryImports({ scope }: { scope: string }) {
                   }
                 }}
               />
-              <em>
+              <em id={`${formId}-file-help`} aria-live="polite">
                 {file
                   ? `${file.name} · ${fmt(file.observations.length)} observations`
                   : `JSON · up to ${MAX_OBSERVATIONS} observations and 128 KB`}

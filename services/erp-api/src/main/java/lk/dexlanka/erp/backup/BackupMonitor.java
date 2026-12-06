@@ -24,7 +24,6 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class BackupMonitor {
-    static final long MAX_STATUS_BYTES = 1 << 20;
     private final boolean demo;
     private final Duration maxAge;
     private final Duration drillMaxAge;
@@ -41,8 +40,9 @@ public class BackupMonitor {
     BackupMonitor(
             @Value("${app.demo:false}") boolean demo,
             @Value("${app.backup.status-file:}") String statusFile,
-            @Value("${app.backup.max-age-hours:48}") int maxAgeHours,
-            @Value("${app.backup.drill-max-age-days:90}") int drillMaxAgeDays) {
+            @Value("${app.backup.max-age-hours:" + BackupHealth.DEFAULT_MAX_AGE_HOURS + "}") int maxAgeHours,
+            @Value("${app.backup.drill-max-age-days:" + BackupHealth.DEFAULT_DRILL_MAX_AGE_DAYS + "}")
+                    int drillMaxAgeDays) {
         if (maxAgeHours < 1 || drillMaxAgeDays < 1)
             throw new IllegalStateException("app.backup.max-age-hours and drill-max-age-days must be positive");
         this.demo = demo;
@@ -113,8 +113,7 @@ public class BackupMonitor {
             Cached c = cache;
             if (c != null && c.file().equals(file) && c.modified().equals(modified) && c.size() == size)
                 return new Snapshot(c.status(), true, null);
-            if (size > MAX_STATUS_BYTES) throw new IOException("the status file is larger than 1 MiB");
-            ObjectNode status = BackupStatusFile.read(file);
+            ObjectNode status = BackupStatusFile.readSnapshot(file);
             cache = new Cached(file, modified, size, status);
             return new Snapshot(status, true, null);
         } catch (IOException | RuntimeException e) {
