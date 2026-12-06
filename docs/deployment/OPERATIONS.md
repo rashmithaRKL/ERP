@@ -65,6 +65,14 @@ work with an empty API key. The initial release covers company-wide workspaces.
 Operations summaries still require an administrator or planner and the analytics
 module.
 
+V65 opens a chat workspace from **Ask ERP**. Recent chats live in the current
+browser session until the workspace is reloaded or the signed-in user changes.
+Try **Operations this week**, then **What about last week?** to reuse the topic
+with a fresh ERP lookup. **Export facts** downloads the rows shown in the answer.
+For **Start a cycle count**, an authorized user chooses an active warehouse,
+reviews the count options, and confirms before the existing inventory API starts
+the count. The resulting count sheet opens from the chat receipt.
+
 | API server setting | Effect |
 |---|---|
 | `OPENROUTER_API_KEY` | Server credential. Supplying it enables free-model explanations for supported help questions. |

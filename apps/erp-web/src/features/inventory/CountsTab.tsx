@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { ClipboardList, EyeOff } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { useStateData, useWorkspace } from '../../app/workspace';
 import { Empty, FormDialog, option, Progress, selectField, Table } from '../../components';
 import type { FormSpec } from '../../components';
@@ -19,6 +20,7 @@ const STATUSES = ['OPEN', 'all', 'COUNTING', 'REVIEW', 'POSTED', 'CANCELLED'];
 /** Cycle counts: start a count, open the count sheet (entry / review / posting). */
 export function CountsTab({ open: openCount }: { open: number }) {
   const data = useStateData();
+  const [params, setParams] = useSearchParams();
   const { can, openForm, notify } = useWorkspace();
   const actions = useInventoryCommand();
   return (
@@ -31,6 +33,17 @@ export function CountsTab({ open: openCount }: { open: number }) {
       openForm={openForm}
       notify={notify}
       actions={actions}
+      linkedSheet={params.get('count') || undefined}
+      onCloseLinkedSheet={() =>
+        setParams(
+          (current) => {
+            const next = new URLSearchParams(current);
+            next.delete('count');
+            return next;
+          },
+          { replace: true },
+        )
+      }
     />
   );
 }
@@ -87,6 +100,8 @@ function CountsView({
   notify,
   actions,
   scoped = false,
+  linkedSheet,
+  onCloseLinkedSheet,
 }: {
   warehouses: Row[];
   items?: Row[];
@@ -99,11 +114,14 @@ function CountsView({
   notify: (message: string) => void;
   actions: ReturnType<typeof useInventoryMutation>;
   scoped?: boolean;
+  linkedSheet?: string;
+  onCloseLinkedSheet?: () => void;
 }) {
   const [status, setStatus] = useState('OPEN');
   const [warehouseId, setWarehouseId] = useState('');
   const [search, setSearch] = useState('');
   const [sheet, setSheet] = useState<string>();
+  const activeSheet = sheet ?? linkedSheet;
   const [adjustment, setAdjustment] = useState<string>();
   const q = useDebounced(search);
   const { query, rows } = usePaged(scoped ? 'scoped-counts' : 'counts', '/inventory/counts', {
@@ -115,6 +133,10 @@ function CountsView({
   const types = [...new Set(items.map((i) => text(i.type)))];
   const activeWarehouses = warehouses.filter((w) => w.active !== false);
   const [loadingCategories, setLoadingCategories] = useState(false);
+  function closeSheet() {
+    setSheet(undefined);
+    if (linkedSheet) onCloseLinkedSheet?.();
+  }
   async function startCount() {
     // Item categories (V4) with their full path; a category count includes every sub-category (V9).
     let categories: Row[] = [];
@@ -315,18 +337,18 @@ function CountsView({
         <LoadMore query={query} count={rows.length} />
       </QueryState>
       <AnimatePresence>
-        {sheet && (
+        {activeSheet && (
           <CountSheet
-            key={sheet}
-            id={sheet}
+            key={activeSheet}
+            id={activeSheet}
             actions={actions}
             canCount={canCount}
             readOnly={readOnly}
             notify={notify}
             scoped={scoped}
-            onClose={() => setSheet(undefined)}
+            onClose={closeSheet}
             onOpenAdjustment={(id) => {
-              setSheet(undefined);
+              closeSheet();
               setAdjustment(id);
             }}
           />

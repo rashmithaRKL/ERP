@@ -58,6 +58,11 @@ class AssistantIntegrationTest extends IntegrationTestBase {
                 .getContentAsString();
         assertThat(answer).contains("9 kg on hand").doesNotContain("197", "37.26", "42.03");
 
+        ask(admin, "What about Fictional Resin?", "Stock for unsupplied SKU")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.contextQuestion").value("Stock for Fictional Resin"))
+                .andExpect(jsonPath("$.facts[0].value").value(org.hamcrest.Matchers.containsString("9 kg on hand")));
+
         var scoped = createUser(tenant.id(), "WAREHOUSE");
         update("UPDATE users SET warehouse_scoped=true WHERE id=?", scoped.id());
         ask(scoped, "Stock for Fictional Resin").andExpect(status().isForbidden());
@@ -89,6 +94,11 @@ class AssistantIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.facts[1].value").value("0 (previous period 0)"))
                 .andExpect(jsonPath("$.sources[1].label").value("Previous period"));
 
+        ask(planner, "What about yesterday?", "Operations today")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sources[0].path")
+                        .value("/analytics?from=" + today.minusDays(1) + "&to=" + today.minusDays(1)));
+
         String coreOnly = id();
         update(
                 "INSERT INTO subscription_plans(id,code,name,modules) VALUES(?,?,'Core only',ARRAY[]::text[])",
@@ -107,12 +117,60 @@ class AssistantIntegrationTest extends IntegrationTestBase {
                 .isEqualTo(new AssistantEvidence.Range(LocalDate.of(2026, 11, 30), LocalDate.of(2026, 12, 6)));
     }
 
+    @Test
+    void proposesACountWithoutStartingItAndReusesTheAuthorizedInventoryCommand() throws Exception {
+        var tenant = createTenant();
+        var admin = createUser(tenant.id(), "ADMIN");
+        var viewer = createUser(tenant.id(), "VIEWER");
+        stock(tenant, admin, "Countable resin", "9", "37.26");
+        ask(viewer, "Start a cycle count")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.action").isEmpty());
+        ask(admin, "Start a cycle count")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.action").value("START_CYCLE_COUNT"))
+                .andExpect(jsonPath("$.explanation").isEmpty());
+        ask(admin, "Can you show me the steps?", "Start a cycle count")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.steps[0]").value("Open Inventory and select Counts."))
+                .andExpect(jsonPath("$.action").isEmpty());
+        assertThat(count("SELECT COUNT(*) FROM stock_counts WHERE tenant_id=?", tenant.id()))
+                .isZero();
+
+        String command = json.writeValueAsString(Map.of("warehouseId", tenant.rawWarehouse(), "blind", true));
+        String key = id();
+        mvc.perform(post("/api/inventory/counts")
+                        .with(as(viewer))
+                        .with(csrf())
+                        .header("Idempotency-Key", key)
+                        .contentType("application/json")
+                        .content(command))
+                .andExpect(status().isForbidden());
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(post("/api/inventory/counts")
+                            .with(as(admin))
+                            .with(csrf())
+                            .header("Idempotency-Key", key)
+                            .contentType("application/json")
+                            .content(command))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("COUNTING"))
+                    .andExpect(jsonPath("$.lines").value(1));
+        }
+        assertThat(count("SELECT COUNT(*) FROM stock_counts WHERE tenant_id=?", tenant.id()))
+                .isOne();
+    }
+
     private ResultActions ask(Actor actor, String question) throws Exception {
+        return ask(actor, question, "");
+    }
+
+    private ResultActions ask(Actor actor, String question, String context) throws Exception {
         return mvc.perform(post(BASE + "/ask")
                 .with(as(actor))
                 .with(csrf())
                 .contentType("application/json")
-                .content(json.writeValueAsString(Map.of("question", question))));
+                .content(json.writeValueAsString(Map.of("question", question, "contextQuestion", context))));
     }
 
     private void stock(TestTenant tenant, Actor admin, String name, String amount, String cost) {

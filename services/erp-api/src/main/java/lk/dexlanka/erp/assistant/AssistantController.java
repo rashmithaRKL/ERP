@@ -37,7 +37,8 @@ class AssistantController {
 
     record Ask(
             @NotBlank @Size(max = 500) String question,
-            @Size(max = 100) String page) {}
+            @Size(max = 100) String page,
+            @Size(max = 500) String contextQuestion) {}
 
     record Answer(
             String summary,
@@ -46,7 +47,10 @@ class AssistantController {
             boolean providerUnavailable,
             Instant checkedAt,
             List<AssistantEvidence.Fact> facts,
-            List<AssistantEvidence.Source> sources) {}
+            List<AssistantEvidence.Source> sources,
+            List<String> steps,
+            AssistantEvidence.Action action,
+            String contextQuestion) {}
 
     @GetMapping("/settings")
     Settings settings(Authentication authentication) {
@@ -59,12 +63,12 @@ class AssistantController {
     Answer ask(Authentication authentication, @Valid @RequestBody Ask ask) {
         Actor actor = Actor.of(authentication);
         if (!enabled) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Ask ERP is disabled");
-        var result = evidence.find(actor, ask.question().strip(), ask.page());
+        String question = AssistantEvidence.resolve(ask.question().strip(), ask.contextQuestion());
+        var result = evidence.find(actor, question, ask.page());
         boolean eligible = result.explainable()
                 && (result.live() ? openRouter.canExplainLiveData(actor.tenant()) : openRouter.configured());
-        var explanation = eligible
-                ? openRouter.explain(ask.question().strip(), result)
-                : Optional.<OpenRouterAssistant.Explanation>empty();
+        var explanation =
+                eligible ? openRouter.explain(question, result) : Optional.<OpenRouterAssistant.Explanation>empty();
         return new Answer(
                 result.summary(),
                 explanation.map(OpenRouterAssistant.Explanation::text).orElse(null),
@@ -72,6 +76,9 @@ class AssistantController {
                 eligible && explanation.isEmpty(),
                 result.live() ? Instant.now() : null,
                 result.facts(),
-                result.sources());
+                result.sources(),
+                result.steps(),
+                result.action(),
+                question);
     }
 }

@@ -12,12 +12,14 @@ Status language: **verified** means executed evidence exists; **implemented** me
 | Phase 4 finance/industry/SaaS | V24–V29 implemented, integration-tested (general ledger, taxes, receivables, payables, financial statements and period close on `main`), plus V41–V42 (statutory tax, provisioning and subscriptions; merged onto `main` with V37, December 2026) and V46–V48 (customer refunds and write-offs, dunning with credit holds, supplier refunds and write-offs; merged onto `main` with V45, 5 December 2026) | Delivered: chart of accounts with system accounts, posting dates, manual journals with independent approval, reversals, trial balance and account ledger, FINANCE role (V24; `accounting.*Test`); tax codes with effective-dated rates, the Sri Lanka VAT template and the tax register (V25; `tax.*Test`); customer invoices from deliveries with tax posting, credit notes, cash receipts with allocation and advances, ageing and customer statements (V26; `receivables.*Test`); payables: supplier invoices in purchase units with input tax and due dates, invoices without an order, debit notes, supplier payments with allocation, advances, independent approval and reversal, payment runs, supplier ageing, open items and statements (V27; `payables.*Test`). Delivered in V28: profit and loss, balance sheet, cash book and a period-close checklist with sign-offs. Delivered in V29: FINANCE tax management, tenant-scoped tax-account constraints, and posting dates in period activity and the Posted journal. V46–V48 add customer advance refunds and invoice write-offs with approval, dunning levels, runs, letters and credit holds, and supplier refunds received and supplier balance write-offs. Remaining: pilot acceptance of those workflows, statutory scope beyond the V41 Sri Lanka templates and review schedules, billing automation and industry packages |
 | Phase 5 enterprise/AI | V30–V34 implemented and integration-tested on `phase5` | Operations analytics (V30), demand forecasting with shipment provenance and four-week holdout results (V31), English–Sinhala app shell localization (V32), administrator-reviewed local telemetry imports (V33) and the V34 integration pass (shareable analytics dates and forecast filters, forecast links from products and planning, per-work-center telemetry history in the work-center drawer) are integrated. Interactive browser acceptance and live adapter scope for an approved telemetry source remain open. |
 
-### In-app ERP assistant (V63)
+### In-app ERP assistant (V63–V65)
 
-Ask ERP provides local help and read-only lookups for manufacturing orders,
-inventory lots, and operations activity. An optional OpenRouter free-model
-adapter explains approved evidence in plain English. Live model explanations
-require workspace opt-in. See the [implementation plan](architecture/AI_ASSISTANT_PLAN.md)
+Ask ERP provides a chat workspace with session history, follow-up questions,
+workflow steps, and source links. It looks up manufacturing orders, inventory
+lots, and operations activity. Users can export answer facts to CSV, and
+authorized users can review and start a cycle count from chat. An optional
+OpenRouter free-model adapter explains approved evidence in plain English.
+Live model explanations require workspace opt-in. See the [implementation plan](architecture/AI_ASSISTANT_PLAN.md)
 and [operator setup](deployment/OPERATIONS.md#ask-erp-and-openrouter-free-models-v63).
 
 ### Company, site and warehouse access (V37)

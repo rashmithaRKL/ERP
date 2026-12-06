@@ -12,6 +12,7 @@ export function Overlay({
   onClose,
   wide = false,
   drawer = false,
+  className = '',
 }: {
   title: string;
   subtitle?: string;
@@ -19,6 +20,7 @@ export function Overlay({
   onClose: () => void;
   wide?: boolean;
   drawer?: boolean;
+  className?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -49,7 +51,7 @@ export function Overlay({
   return (
     <motion.dialog
       ref={ref}
-      className={`dialog ${wide ? 'wide' : ''} ${drawer ? 'drawer' : ''}`}
+      className={`dialog ${wide ? 'wide' : ''} ${drawer ? 'drawer' : ''} ${className}`}
       inert={!present}
       data-motion-state={present ? 'open' : 'exiting'}
       initial={{

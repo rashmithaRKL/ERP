@@ -27,7 +27,7 @@ import {
   X,
 } from 'lucide-react';
 import { FormDialog } from '../components';
-import { AssistantDrawer } from '../features/assistant/AssistantDrawer';
+import { AssistantChat } from '../features/assistant/AssistantChat';
 import { ChangePasswordDialog } from '../features/admin/ChangePasswordDialog';
 import { TwoStepDialog } from '../features/admin/TwoStep';
 import BomDialog from '../features/boms/BomDialog';
@@ -612,8 +612,13 @@ export default function WorkspaceShell({
             <TwoStepDialog key="two-step" user={user} notify={notify} onClose={() => setTwoStep(false)} />
           )}
           {help && <HelpDialog key="help" onClose={() => setHelp(false)} />}
-          {assistant && <AssistantDrawer key="assistant" page={path} onClose={() => setAssistant(false)} />}
         </AnimatePresence>
+        <AssistantChat
+          key={`${user.role}:${user.entitlements?.modules?.join(',') ?? ''}`}
+          open={assistant}
+          page={path}
+          onClose={() => setAssistant(false)}
+        />
       </div>
     </WorkspaceProvider>
   );
