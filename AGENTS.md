@@ -30,8 +30,8 @@ If you find that the work you intended is already reserved, choose something els
 
 | Slots | Owner | Status | Scope |
 |---|---|---|---|
-| V49–V51 | Claude Code (lead session) | in progress | year-end close and annual statements; bank reconciliation; costing variance drivers |
-| V52–V54 | Claude Code (lead session) | reserved, next | workforce and HR basics; industry starter packages; subscription billing on the operator console |
+| V49–V51 | Claude Code (lead session) | V50 and V51 built, merging after V49 | year-end close and annual statements; bank reconciliation; costing variance drivers |
+| V52–V54 | Claude Code (lead session) | V52 and V53 in progress, V54 reserved | workforce and HR basics; industry starter packages; subscription billing on the operator console |
 | V55–V58 | Claude Code (lead session) | planned after V52–V54 | field-level cost visibility by role; background exports and cursor paging at scale; multi-currency; integration pass |
 
 ## Today's plan — Saturday 6 December 2026 (Claude Code lead session)
