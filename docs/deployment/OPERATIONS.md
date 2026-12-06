@@ -199,6 +199,47 @@ The scripts in `deploy/windows` (Windows PowerShell 5.1) prepare and operate the
 
 **Threat notes.** The server holds only the public key: a compromised or stolen server cannot read old backups (it can of course read the live database). The manifest checksum detects damage without a key; decryption authenticates everything. Encryption to a public key does **not** prove who made a backup: anyone with the public key can create a well-formed one, so keep `backups\` writable only by SYSTEM/Administrators and offsite copies write-once. The status file is trusted for display only (Administrators and SYSTEM can write it).
 
+### Backup and restore-drill monitoring (V62)
+
+Run the check on the Windows server with read access to the installed backup status
+file. It uses the bundled Java runtime and application jar. For a scheduled script,
+read the installation paths from the existing configuration and propagate the exit
+code to the monitoring agent.
+
+```powershell
+$config = Get-Content -Raw -LiteralPath 'C:\ProgramData\DexLankaERP\config\dexlanka.json' | ConvertFrom-Json
+& $config.dexlanka.javaExe '-Dloader.main=lk.dexlanka.erp.backup.ServerTool' -cp $config.dexlanka.appJar `
+    org.springframework.boot.loader.launch.PropertiesLauncher check-backups `
+    --status-file $config.dexlanka.backup.statusFile `
+    --max-age-hours $config.app.backup.'max-age-hours' `
+    --drill-max-age-days $config.app.backup.'drill-max-age-days'
+exit $LASTEXITCODE
+```
+
+The CLI defaults to 48 hours for a successful backup and 90 days for a passed
+restore drill. Omit a threshold option to use its default. Exit 0 means both
+records are current and the latest attempts succeeded. Exit 1 means attention is
+needed. Exit 2 means the command options need correction.
+
+The JSON record includes `ok`, `checkedAt`, the configured thresholds, and a
+`reasons` array. When the status is valid, it also includes the most recent
+attempt and success timestamps. Route alerts using the stable reason codes.
+
+| Reason | Meaning |
+|---|---|
+| `BACKUP_OVERDUE` | A successful backup has never been recorded or is older than the configured limit. |
+| `BACKUP_FAILED` | The latest backup failed even if an earlier successful backup is still current. |
+| `DRILL_OVERDUE` | A passed restore drill has never been recorded or is older than the configured limit. |
+| `DRILL_FAILED` | The latest drill failed. |
+| `STATUS_MISSING` | The configured status file has yet to be written or is missing. |
+| `STATUS_UNREADABLE` | The status file could not be read or parsed. |
+| `STATUS_INVALID` | A backup or drill record has a missing attempt, an invalid result, or a missing, invalid or future timestamp. |
+
+Compare backup and drill alerts with **Administration → Backups** and the local
+backup or restore logs. The check reads recorded evidence. Use the existing archive
+verification and restore drill for direct evidence that an encrypted backup can be
+restored. Enable the schedule and alert routing with the site's monitoring service.
+
 ### Key custody
 
 | Secret | Where it lives | Custody |

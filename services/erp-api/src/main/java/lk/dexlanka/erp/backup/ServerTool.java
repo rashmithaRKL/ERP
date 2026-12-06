@@ -12,6 +12,7 @@ import java.io.OutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.security.PrivateKey;
@@ -92,9 +93,9 @@ public final class ServerTool {
         try {
             ObjectNode result = tool.dispatch(command);
             if (result == null) return usage(out, "Unknown command " + command + ". Commands: " + COMMANDS);
-            result.put("ok", true);
+            if (!result.has("ok")) result.put("ok", true);
             out.println(JSON.writeValueAsString(result));
-            return 0;
+            return result.path("ok").asBoolean() ? 0 : 1;
         } catch (UsageException e) {
             return usage(out, e.getMessage());
         } catch (BackupException e) {
@@ -110,7 +111,7 @@ public final class ServerTool {
     }
 
     static final String COMMANDS =
-            "keygen, key-id, backup, verify, restore, retention, migrate, validate, inspect-db, status, version";
+            "keygen, key-id, backup, verify, restore, retention, migrate, validate, inspect-db, status, check-backups, version";
 
     private ObjectNode dispatch(String command) throws Exception {
         return switch (command) {
@@ -124,6 +125,7 @@ public final class ServerTool {
             case "validate" -> validate();
             case "inspect-db" -> inspectDb();
             case "status" -> status();
+            case "check-backups" -> checkBackups();
             case "version" -> {
                 ObjectNode r = JSON.createObjectNode();
                 r.put("appVersion", appVersion());
@@ -587,6 +589,31 @@ public final class ServerTool {
         ObjectNode r = JSON.createObjectNode();
         r.set("status", result);
         return r;
+    }
+
+    private ObjectNode checkBackups() {
+        if (!flags.isEmpty()
+                || !Set.of("status-file", "max-age-hours", "drill-max-age-days").containsAll(options.keySet()))
+            throw new UsageException("check-backups accepts --status-file, --max-age-hours and --drill-max-age-days");
+        Path file;
+        try {
+            file = Path.of(require("status-file"));
+        } catch (InvalidPathException e) {
+            throw new UsageException("--status-file must be a valid path");
+        }
+        int maxAge = positiveOption("max-age-hours", BackupHealth.DEFAULT_MAX_AGE_HOURS);
+        int drillMaxAge = positiveOption("drill-max-age-days", BackupHealth.DEFAULT_DRILL_MAX_AGE_DAYS);
+        return BackupCheck.check(file, Duration.ofHours(maxAge), Duration.ofDays(drillMaxAge));
+    }
+
+    private int positiveOption(String name, int fallback) {
+        try {
+            int value = Integer.parseInt(options.getOrDefault(name, Integer.toString(fallback)));
+            if (value > 0) return value;
+        } catch (NumberFormatException ignored) {
+            // Report a consistent usage error without echoing the option value.
+        }
+        throw new UsageException("--" + name + " must be a positive integer");
     }
 
     // ------------------------------------------------------------------ helpers
