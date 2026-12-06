@@ -27,6 +27,7 @@ import {
   X,
 } from 'lucide-react';
 import { FormDialog } from '../components';
+import { AssistantDrawer } from '../features/assistant/AssistantDrawer';
 import { ChangePasswordDialog } from '../features/admin/ChangePasswordDialog';
 import { TwoStepDialog } from '../features/admin/TwoStep';
 import BomDialog from '../features/boms/BomDialog';
@@ -82,6 +83,7 @@ export default function WorkspaceShell({
   const [password, setPassword] = useState(false);
   const [twoStep, setTwoStep] = useState(false);
   const [help, setHelp] = useState(false);
+  const [assistant, setAssistant] = useState(false);
   const [mobile, setMobile] = useState(false);
   const workspace = useWorkspaceState(user);
   const { data, stateQuery, summary, favorites, notify, refresh } = workspace;
@@ -307,6 +309,14 @@ export default function WorkspaceShell({
             </div>
             <div className="topbar-right">
               <OfflineOutbox />
+              <button
+                className="button secondary small assistant-trigger"
+                aria-label="Ask ERP"
+                onClick={() => setAssistant(true)}
+              >
+                <Sparkles size={16} aria-hidden />
+                <span>Ask ERP</span>
+              </button>
               <button
                 className="global-search"
                 aria-label={t('shell.searchWorkspace')}
@@ -602,6 +612,7 @@ export default function WorkspaceShell({
             <TwoStepDialog key="two-step" user={user} notify={notify} onClose={() => setTwoStep(false)} />
           )}
           {help && <HelpDialog key="help" onClose={() => setHelp(false)} />}
+          {assistant && <AssistantDrawer key="assistant" page={path} onClose={() => setAssistant(false)} />}
         </AnimatePresence>
       </div>
     </WorkspaceProvider>

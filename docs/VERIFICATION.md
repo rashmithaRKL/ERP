@@ -398,3 +398,38 @@ The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker de
   alert routing remain deployment acceptance steps.
 - The API and Spotless gates passed. The API suite passed 629 tests and skipped
   one Windows-only PowerShell test on macOS. All five HTTP monitor tests passed.
+
+## V63 Ask ERP and OpenRouter, 6 December 2026
+
+- Five assistant tests covered the free-only OpenRouter request against a localhost
+  fixture, rate-limit fallback, tenant isolation, restricted warehouse and analytics
+  access, CSRF, local help and period comparisons. The mock request used a fixture
+  key and zero price caps.
+- Brave verified keyboard entry and focus return, help and evidence links, a
+  real demo lot lookup, navigation to a manufacturing-order drawer, and an
+  operations comparison at 390 px using a plain-English prompt. The packaged
+  demo applied 33 migrations through V48 and ran with the API key empty.
+- All 179 web tests, typecheck, Prettier, the production web build and the
+  packaged build passed. The live OpenRouter call can be checked after a key is
+  installed.
+- Spotless passed. The API suite passed 634 tests and skipped one Windows-only
+  PowerShell test on macOS.
+
+## V64 OpenRouter model switching, 6 December 2026
+
+- Checked the requested IDs against the public OpenRouter catalog and provider
+  documentation. The pool includes 13 named text-chat models and the free router.
+  The specialist IDs are listed by their required API operation.
+- The launcher fixture verified that it loads the assistant settings from an
+  ignored `.env` and preserves explicit process values. The key authenticated
+  against OpenRouter. Brave served a built-in help question from the packaged
+  demo through `nvidia/nemotron-3-ultra-550b-a55b:free` and showed the model ID.
+  The demo sent no live ERP facts or user-entered question text.
+- Local provider fixtures verified switching after HTTP 429 and a truncated
+  answer, selecting the last successful model for the next question, capping
+  retries, retaining zero-price caps, and stopping on invalid credentials.
+  The privacy tests verified built-in help and live fact request separation.
+- Typecheck, web and script Prettier checks, 179 Vitest tests, the launcher
+  fixture, the production web build, and the packaged build passed.
+- Spotless passed. The API suite passed 636 tests with one Windows-only
+  PowerShell test skipped on macOS.
