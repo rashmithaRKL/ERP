@@ -1,6 +1,6 @@
 # Implemented data model
 
-Migrations: `V1__manufacturing_core.sql`, `V2__approved_bom_integrity.sql`, `V3__sales_documents_partners_returns.sql`, `V4__item_master.sql` (item master; see below), `V5__inventory_operations.sql` (inventory operations, below), `V6__procurement_documents.sql` (procurement documents, below), `V7__multi_level_bom_planning.sql` (multi-level BOMs and parent/child orders, below), `V8__administration.sql` (administration, below), `V9__integration.sql` (integration, below), `V10__routings_shifts_skills_operations.sql` (routings, shift calendars, skills and operations, below), `V11__maintenance_downtime.sql` (maintenance and downtime, below), `V12__quality_management.sql` (quality management, below), `V13__finite_capacity_scheduling.sql` (finite-capacity scheduling, below), `V14__genealogy_recalls.sql` (genealogy and recalls, below), `V15__oee_utilization.sql` (OEE and utilization snapshots, below), `V16__phase2_integration.sql` (Phase 2 integration, below), `V17__mfa_credentials.sql` (two-step sign-in, below), `V24__general_ledger.sql` (general ledger, below), `V25__taxes.sql` (taxes, below), `V26__receivables.sql` (receivables, below), `V27__payables.sql` (payables, below), `V28__financial_statements_period_close.sql` (financial statements and period close, below), `V29__finance_integration.sql` (finance integration, below), `V30__operations_analytics.sql` (operations indexes, below), `V33__telemetry_observations.sql` (local telemetry, below), `V34__telemetry_work_center_history.sql` (work-center telemetry index, below), `V36__licensing.sql` (licensing, below), `V37__site_warehouse_access.sql` (sites and warehouse access, below), `V41__statutory_tax.sql` (statutory tax and withholding, below), `V42__provisioning_subscriptions.sql` (provisioning and subscriptions, below), `V46__receivables_refunds_write_offs.sql` (customer settlements, below), `V47__dunning.sql` (dunning, below), `V48__payables_settlement.sql` (supplier settlements, below), `V49__year_end_close.sql` (year-end close, below), `V50__bank_reconciliation.sql` (bank reconciliation, below), `V51__costing_variances.sql` (standard costs and variances, below). Primary IDs are UUID strings except readable demonstration master IDs. Every tenant-owned table carries `tenant_id`; references use owner/id composites where operational records cross domains. Tenant-scoped document/SKU/lot/BOM revision uniqueness prevents duplicates.
+Migrations: `V1__manufacturing_core.sql`, `V2__approved_bom_integrity.sql`, `V3__sales_documents_partners_returns.sql`, `V4__item_master.sql` (item master; see below), `V5__inventory_operations.sql` (inventory operations, below), `V6__procurement_documents.sql` (procurement documents, below), `V7__multi_level_bom_planning.sql` (multi-level BOMs and parent/child orders, below), `V8__administration.sql` (administration, below), `V9__integration.sql` (integration, below), `V10__routings_shifts_skills_operations.sql` (routings, shift calendars, skills and operations, below), `V11__maintenance_downtime.sql` (maintenance and downtime, below), `V12__quality_management.sql` (quality management, below), `V13__finite_capacity_scheduling.sql` (finite-capacity scheduling, below), `V14__genealogy_recalls.sql` (genealogy and recalls, below), `V15__oee_utilization.sql` (OEE and utilization snapshots, below), `V16__phase2_integration.sql` (Phase 2 integration, below), `V17__mfa_credentials.sql` (two-step sign-in, below), `V24__general_ledger.sql` (general ledger, below), `V25__taxes.sql` (taxes, below), `V26__receivables.sql` (receivables, below), `V27__payables.sql` (payables, below), `V28__financial_statements_period_close.sql` (financial statements and period close, below), `V29__finance_integration.sql` (finance integration, below), `V30__operations_analytics.sql` (operations indexes, below), `V33__telemetry_observations.sql` (local telemetry, below), `V34__telemetry_work_center_history.sql` (work-center telemetry index, below), `V36__licensing.sql` (licensing, below), `V37__site_warehouse_access.sql` (sites and warehouse access, below), `V41__statutory_tax.sql` (statutory tax and withholding, below), `V42__provisioning_subscriptions.sql` (provisioning and subscriptions, below), `V46__receivables_refunds_write_offs.sql` (customer settlements, below), `V47__dunning.sql` (dunning, below), `V48__payables_settlement.sql` (supplier settlements, below), `V49__year_end_close.sql` (year-end close, below), `V50__bank_reconciliation.sql` (bank reconciliation, below), `V51__costing_variances.sql` (standard costs and variances, below), `V52__workforce_hr.sql` (workforce and HR basics, below). Primary IDs are UUID strings except readable demonstration master IDs. Every tenant-owned table carries `tenant_id`; references use owner/id composites where operational records cross domains. Tenant-scoped document/SKU/lot/BOM revision uniqueness prevents duplicates.
 
 ```mermaid
 erDiagram
@@ -960,3 +960,35 @@ erDiagram
   before the order's start date (`started_at` in Asia/Colombo, else `created_at`), ties by `approved_at`.
 - Indexes for the read model: `stock_ledger_reference_reason` (tenant, reference, reason: an order's material issues)
   and `production_actuals_order_created` (an order's last output, the register order and month).
+
+## Workforce and HR basics (`V52__workforce_hr.sql`)
+
+Minimal personal data by design: no national ID numbers, bank details, salary or date of birth are stored anywhere.
+Rosters only read the V10 calendars, so the V13 scheduler and V15 OEE planned time are unchanged. Nothing posts to the
+ledger.
+
+- `users.role` also allows `HR`; `subscription_plans.modules` also allows `WORKFORCE`, and the system STANDARD plan
+  gains it (other plans only when edited).
+- `workforce_settings` (one row per tenant, created on first write): `daily_overtime_minutes` (default 480),
+  `weekly_overtime_minutes` (default 2,700) and `leave_weekdays` (ISO weekday bit mask; default Monday–Saturday).
+- `employees`: number (unique per tenant), name, department, position, employment type (FULL_TIME, PART_TIME,
+  CONTRACT, TEMPORARY), grade, hire/end date, status (ACTIVE, ON_LEAVE, LEFT), phone, optional `user_id` (one employee
+  per user, partial unique index).
+- `employee_skills`: V10 skills with a level 1–5 per employee (the linked user's `user_skills` count as well).
+- `roster_assignments`: employee × ISO week (`week_start` a Monday) × work center × shift pattern of that work
+  center's calendar, with an optional weekday mask; one assignment per employee and week.
+- `roster_exceptions`: one per employee and day: OFF or a different SHIFT (work center + pattern), with a reason.
+- `attendance_entries`: clock-in/clock-out, unpaid break minutes, `work_date` (business date of the clock-in),
+  source (SELF, SUPERVISOR, CORRECTION), `corrects_id` (a correction or void replaces exactly one entry, unique),
+  `voided`; one open entry per employee (partial unique index). `attendance_entry_guard` forbids deletes and any
+  change of a closed entry; an open entry may only be clocked out.
+- `timesheets`: employee × week, status SUBMITTED, APPROVED or RETURNED, minute totals snapshotted on submit and
+  approval, submitter and decider; `timesheet_guard` forbids deletes and freezes APPROVED weeks.
+- `leave_types` (code, name, `yearly_days` in half days, paid, active; Annual 14, Casual 7, Sick 7 and No pay 0
+  seeded per tenant by `tenant_default_leave_types`), `leave_allowances` (employee × type × year override),
+  `leave_requests` (`LV-…` number, dates within one year, `start_half`/`end_half`, `days`, PENDING → APPROVED,
+  REJECTED or CANCELLED; `decided_by <> requested_by`; `leave_request_guard` keeps the facts and freezes closed
+  requests).
+- `labour_rates`: hourly rate per employee *or* grade from `effective_from` (unique per subject and date),
+  append-only (`labour_rates_immutable`); the latest rate on or before a day applies, an employee rate before the grade
+  rate.

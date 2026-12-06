@@ -1120,6 +1120,56 @@ BOM and no standard in effect today), drafts}`.
 {"itemId":"bottle","kind":"MANUFACTURED","effectiveFrom":"2026-12-01","lotSize":"9000","scrapPct":"0.5","notes":""}
 ```
 
+### Workforce and HR basics (`/workforce/*`, V52)
+
+WORKFORCE plan module (403 `MODULE_NOT_ENTITLED` otherwise). Supervisors = ADMIN, HR, PLANNER; HR = ADMIN, HR; rates =
+ADMIN, FINANCE; payroll = ADMIN, HR, FINANCE. Every user linked to an employee reads and writes their own time and
+leave. Writes take `Idempotency-Key` and CSRF like every command and are audited; they are never queued offline.
+Dates are ISO dates, weeks are the Monday (`week`), times are local Asia/Colombo date-times. Lists are keyset-paged
+(`limit` 1–200, `before` = the previous page's `next`).
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/workforce/me` | `{employee (own record with balances) \| null, open_entry, requests (own leave)}` |
+| GET | `/workforce/settings` | `{dailyOvertimeMinutes, weeklyOvertimeMinutes, leaveWeekdays}` |
+| GET | `/workforce/employees?q=&status=&department=&limit=&before=` | Employees (`status`: `current` default, ACTIVE, ON_LEAVE, LEFT, `all`) with skills and today's availability; personal fields only for ADMIN/HR and the employee (`personal: true`); `departments`, `total` |
+| GET | `/workforce/employees/{id}` | One employee; personal fields and leave `balances` for ADMIN/HR and the employee |
+| GET | `/workforce/linkable-users` | HR: active users without an employee record |
+| GET | `/workforce/rosters?week=&machineId=` | `{week_start, days, rows (employee, skills, days with shift/off/holiday and leave), gaps, work_centers (with calendar and required crew), calendars, shifts}` |
+| GET | `/workforce/attendance?employeeId=&from=&to=&limit=&before=` | Supervisors, or own entries: entries with source, corrections, voids and the week's timesheet status |
+| GET | `/workforce/timesheets?week=&status=&limit=&before=` | Supervisors: totals per employee for the week (`status`: all, SUBMITTED, APPROVED, RETURNED, NONE), `counts` |
+| GET | `/workforce/timesheets/awaiting?limit=` | Submitted timesheets the viewer may approve |
+| GET | `/workforce/timesheets/{employeeId}?week=` | `{employee, week_start, days (rostered, attended, productive, idle, overtime minutes, leave), totals, timesheet, settings, can_approve}` |
+| GET | `/workforce/leave/types` | Leave types |
+| GET | `/workforce/leave/requests?status=&employeeId=&limit=&before=` | Supervisors (or own): requests with `can_decide`, `can_cancel`; `pending` |
+| GET | `/workforce/leave/balances?employeeId=&year=` | Allowance, approved, pending and remaining days per type |
+| GET | `/workforce/rates?employeeId=&limit=&before=` | ADMIN/FINANCE: labour rates, `current` flag, `grades` |
+| GET | `/workforce/labour-cost?from=&to=` | ADMIN/FINANCE: per work center and week attended and productive hours and cost, `unrated_hours`; totals with `idle_cost` (≤ 13 weeks) |
+| GET | `/workforce/payroll?from=&to=` | ADMIN/HR/FINANCE: per employee rostered, attended, normal and overtime hours, `leave_days` by type code, `absence_days`, `approved_weeks` of `weeks` (≤ 62 days) |
+| GET | `/workforce/payroll/export?from=&to=` | The same as CSV; first line `# Payroll preparation data — no statutory deductions calculated …`; cells starting with `= + - @` are prefixed with `'`; audited `PAYROLL_PREPARATION_EXPORTED` |
+| POST | `/workforce/employees`, `/workforce/employees/{id}` | HR: `{number, name, department, position, employmentType, grade?, hireDate, endDate?, status, phone?, userId?}` (no national ID, bank, salary or birth date fields exist) |
+| POST | `/workforce/employees/{id}/skills`, `/skills/remove` | Supervisors: `{skillId, level (1–5)}` / `{skillId}` |
+| POST | `/workforce/rates` | ADMIN/FINANCE: `{employeeId? \| grade? (exactly one), hourlyRate, effectiveFrom, note?}` (append-only) |
+| POST | `/workforce/settings` | HR: `{dailyOvertimeMinutes, weeklyOvertimeMinutes, leaveWeekdays}` |
+| POST | `/workforce/rosters` | Supervisors: `{employeeId, weekStart, machineId, patternId, calendarId?, weekdays?}` (replaces the employee's assignment for that week; the pattern must belong to the work center's calendar) |
+| POST | `/workforce/rosters/copy` | Supervisors: `{fromWeek, toWeek}`; employees already rostered in `toWeek` keep theirs |
+| POST | `/workforce/rosters/{id}/remove`, `/workforce/roster-exceptions/{id}/remove` | Supervisors |
+| POST | `/workforce/roster-exceptions` | Supervisors: `{employeeId, day, kind (OFF \| SHIFT), machineId?, patternId?, reason}` |
+| POST | `/workforce/attendance/clock-in` | `{employeeId? (supervisors; default own), at?, note?}`; 409 when already clocked in or not linked to an employee |
+| POST | `/workforce/attendance/{id}/clock-out` | `{at?, breakMinutes}` |
+| POST | `/workforce/attendance` | Supervisors: `{employeeId, clockIn, clockOut, breakMinutes, note?}`; overlaps refused |
+| POST | `/workforce/attendance/{id}/correct` | Supervisors: `{clockIn, clockOut, breakMinutes, reason}` or `{voidEntry: true, reason}`: a new entry replaces the original (kept); 409 in an approved week |
+| POST | `/workforce/timesheets/submit` | The employee or a supervisor: `{employeeId?, weekStart}` |
+| POST | `/workforce/timesheets/{id}/approve`, `/return` | A supervisor who is not the employee: `{note}` (return needs one) |
+| POST | `/workforce/leave/types`, `/workforce/leave/types/{id}` | HR: `{code, name, yearlyDays (half days), paid, active}` |
+| POST | `/workforce/leave/allowances` | HR: `{employeeId, leaveTypeId, year, days, note?}` (not below the used days) |
+| POST | `/workforce/leave/requests` | Own (`employeeId` null) or supervisors for an employee: `{employeeId?, leaveTypeId, startDate, endDate, startHalf, endHalf, reason?}`; overlapping or over-balance requests refused |
+| POST | `/workforce/leave/requests/{id}/approve`, `/reject` | A supervisor who neither requested it nor is the employee: `{note}` (reject needs one) |
+| POST | `/workforce/leave/requests/{id}/cancel` | The employee, the requester or a supervisor; approved leave only before it starts |
+
+`/api/state` key `workforce` (ADMIN, HR, PLANNER; order 6200): `{timesheets_awaiting, timesheets_awaiting_my_approval,
+timesheets, leave_awaiting, leave_awaiting_my_approval, leave, week_start, roster_gaps, gaps}`.
+
 ### Finance integration (V29)
 
 `GET /admin/periods` counts entries and sums their debits by `posting_date` within the period, including backdated entries

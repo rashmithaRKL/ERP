@@ -862,6 +862,41 @@ rather than fixed figures.
 15. Dark mode and a 390 px window: the tabs, filters, tables, drawers and bars fit without horizontal page scroll; the
     roll-up and register remain usable with the keyboard (Tab to a row or bar, Enter opens it).
 
+## Workforce and HR basics browser acceptance (V52)
+
+Personas: *demo.hr* (Anjali Gunawardena, HR), *demo.operator* (Kasun Silva, linked to employee E-010),
+*demo.planner* (Dilini Fernando), *demo.finance* (Sanduni Rajapaksa) and *demo.admin* (Nimal Perera). The V52 demo seed (dates relative to the day it ran) rostered last week on BM-01 (day and evening),
+IM-01 and PK-01, copied it to this and next week with Sunil Rathnayake off on this Friday, recorded last week's
+attendance, approved every timesheet except Kasun's (submitted, awaiting approval) and left Kasun's annual leave
+request for next Thursday and Friday morning pending.
+
+1. As *Kasun* (avatar → Kasun Silva): **Workforce** opens on **My time & leave**. **Clock in now** → *Clocked in
+   since …*; **Clock out** with a 30-minute break. **‹ Previous** week: the timesheet shows days with rostered,
+   attended, productive and overtime hours and *Submitted*; no approve button. *Leave this year* shows Annual 16 d
+   with 1.5 d pending; **Request leave** → a half day → appears in *My requests*; **Cancel** it with a reason.
+   **Employees** lists names, departments, skills and *Today*; opening Chaminda Ekanayake shows *Personal details are
+   visible to HR and to the employee only*. **Rosters** shows the grid read-only.
+2. As *Anjali* (HR): the bell lists *1 timesheet awaits your approval* and *1 leave request awaits your decision* and
+   *1 shift is short of crew this week* (PK-01 DAY on Friday). **Employees → New employee** (no ID, bank, salary or
+   birth date fields) → E-016; the drawer shows number, hire date, phone; **Set skill**; **Set allowance**.
+   **Attendance & timesheets → Timesheets**, last week → Kasun's row → **Approve**; this week → **Overtime rules**.
+   **Attendance entries** → **Correct** an entry with a reason: the original shows *replaced*, the correction appears;
+   **Void** another. **Leave → Pending** → Kasun's request → **Approve**. **Payroll export** → last month →
+   **Download CSV**: its first line reads *Payroll preparation data — no statutory deductions calculated*;
+   as *Nimal*, Administration → Audit shows *Payroll preparation data exported*.
+3. As *Dilini* (planner): **Rosters → Assign shift** for Sunil on PK-01 (the shift list is the PK-01 calendar's);
+   click a cell → **Day off** with a reason; **Copy a week**; the gap list updates. Submit a timesheet for yourself
+   via My time & leave: in *Timesheets* your own row offers no approval (*another supervisor* decides).
+4. As *Sanduni* (finance): tabs **Employees**, **Rosters**, **Labour cost**, **Payroll export**. **Labour cost** shows
+   attended vs productive cost per work center and week, *Hours without a rate*; **Grade rate** adds OP1 from today;
+   the employee drawer offers **Add labour rate**. No attendance or leave tabs.
+5. As a VIEWER user (Nimal creates one under Administration → Users): Employees (public fields only) and Rosters, no
+   buttons. In the V42 trial workspace (its plan predates the WORKFORCE module) there is no Workforce entry and the
+   API answers 403 `MODULE_NOT_ENTITLED`.
+6. At 390 px the roster grid scrolls sideways inside its own frame with the employee column sticky; tabs scroll;
+   dialogs stack. Keyboard: Tab reaches every roster cell button and the drawer; dark theme keeps badges readable
+   (status always in words). With the licence expired (read-only) every write button is disabled with the reason.
+
 ## Manual browser acceptance
 
 Check each module loads without runtime errors; create an order, switch demo role for independent approval, reserve/issue/start, record partial/final output, finalize QC and dispatch. Test empty searches, validation failures, date filters, CSV download, keyboard dialog dismissal/focus, narrow layouts and theme controls. See the verification record for actions actually executed.

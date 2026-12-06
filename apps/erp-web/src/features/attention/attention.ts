@@ -19,6 +19,7 @@ import {
   Timer,
   Unlock,
   Truck,
+  UsersRound,
   Wrench,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -687,6 +688,71 @@ export function buildAttention({
     path: '/costing?tab=standards',
     rows: [],
     more: ['item without a standard', 'items without a standard'],
+  });
+  // V52: timesheets and leave requests the viewer may decide (never their own), and this week's roster crew gaps.
+  const workforce = data.workforce;
+  add({
+    key: 'workforce-timesheets',
+    tone: 'amber',
+    icon: Timer,
+    count: num(workforce?.timesheets_awaiting_my_approval),
+    title: plural(
+      num(workforce?.timesheets_awaiting_my_approval),
+      'timesheet awaits your approval',
+      'timesheets await your approval',
+    ),
+    body: 'Check the attended, productive and overtime hours of the week, then approve or return it.',
+    action: 'Open timesheets',
+    path: '/workforce?tab=attendance',
+    rows: (workforce?.timesheets ?? []).map((t) => ({
+      key: `timesheet:${t.id}`,
+      title: `${text(t.name)}: week of ${day(t.week_start)}`,
+      body: `${fmt(num(t.attended_minutes) / 60, 1)} h attended · ${fmt(num(t.overtime_minutes) / 60, 1)} h overtime`,
+      path: `/workforce?tab=attendance&week=${text(t.week_start)}&timesheet=${encodeURIComponent(text(t.employee_id))}`,
+    })),
+    more: ['timesheet to approve', 'timesheets to approve'],
+  });
+  add({
+    key: 'workforce-leave',
+    tone: 'amber',
+    icon: CalendarClock,
+    count: num(workforce?.leave_awaiting_my_approval),
+    title: plural(
+      num(workforce?.leave_awaiting_my_approval),
+      'leave request awaits your decision',
+      'leave requests await your decision',
+    ),
+    body: 'Approve or reject the requests; approved leave shows on rosters and timesheets.',
+    action: 'Open leave',
+    path: '/workforce?tab=leave',
+    rows: (workforce?.leave ?? []).map((l) => ({
+      key: `leave:${l.id}`,
+      title: `${text(l.name)}: ${text(l.type_name)}`,
+      body: `${day(l.start_date)} – ${day(l.end_date)} · ${fmt(l.days, 1)} days`,
+      path: '/workforce?tab=leave',
+    })),
+    more: ['request to decide', 'requests to decide'],
+  });
+  add({
+    key: 'workforce-gaps',
+    tone: 'blue',
+    icon: UsersRound,
+    count: num(workforce?.roster_gaps),
+    title: plural(
+      num(workforce?.roster_gaps),
+      'shift is short of crew this week',
+      'shifts are short of crew this week',
+    ),
+    body: 'Fewer people are rostered than the routings need. Assign someone or change a day.',
+    action: 'Open the roster',
+    path: '/workforce?tab=rosters',
+    rows: (workforce?.gaps ?? []).map((g) => ({
+      key: `gap:${text(g.machine_id)}:${text(g.pattern_id)}:${text(g.date)}`,
+      title: `${text(g.machine_code)} ${text(g.pattern_code)} on ${day(g.date)}`,
+      body: `${fmt(g.scheduled)} of ${fmt(g.required)} rostered`,
+      path: `/workforce?tab=rosters&machine=${encodeURIComponent(text(g.machine_id))}`,
+    })),
+    more: ['gap', 'gaps'],
   });
   // V27: supplier payments the viewer may approve (SUPPLIER_PAYMENT policy and independence, applied by the server),
   // and open supplier invoices past their due date.

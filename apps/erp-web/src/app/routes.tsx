@@ -19,6 +19,7 @@ import {
   ShoppingBag,
   ShoppingCart,
   TrendingUp,
+  UsersRound,
   Workflow,
   Wrench,
 } from 'lucide-react';
@@ -63,6 +64,7 @@ const SchedulePage = lazyPage(() => import('../pages/SchedulePage'));
 const ShopFloorPage = lazyPage(() => import('../pages/ShopFloorPage'));
 const TraceabilityPage = lazyPage(() => import('../pages/TraceabilityPage'));
 const WorkCentersPage = lazyPage(() => import('../pages/WorkCentersPage'));
+const WorkforcePage = lazyPage(() => import('../pages/WorkforcePage'));
 
 /** Sidebar sections, in display order. */
 export const navGroups = ['WORKSPACE', 'MANUFACTURING', 'BUSINESS'] as const;
@@ -425,6 +427,17 @@ const tenantRoutes: PageRoute[] = [
         balance: r.balance,
         received_not_invoiced: r.grni,
       })),
+  },
+  {
+    path: '/workforce',
+    label: 'Workforce',
+    icon: UsersRound,
+    // V52: everyone sees their own time and leave; tabs are gated by role (HR, planners, finance).
+    group: 'BUSINESS',
+    page: WorkforcePage,
+    description:
+      'Employees, weekly rosters, attendance and timesheets, leave, labour cost and payroll preparation.',
+    exportRows: null,
   },
   {
     path: '/settings',
