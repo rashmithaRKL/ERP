@@ -19941,6 +19941,1656 @@
           }
         }
       }
+    },
+    "/workforce/me": {
+      "get": {
+        "summary": "Own employee record with balances, open attendance entry and own leave requests (V52)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{employee, open_entry, requests}`"
+          },
+          "403": {
+            "description": "Any role, or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`)"
+          }
+        }
+      }
+    },
+    "/workforce/settings": {
+      "get": {
+        "summary": "Workspace overtime thresholds and leave weekdays (V52)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{dailyOvertimeMinutes, weeklyOvertimeMinutes, leaveWeekdays}`"
+          },
+          "403": {
+            "description": "Any role, or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`)"
+          }
+        }
+      },
+      "post": {
+        "summary": "Change overtime thresholds and leave weekdays (V52)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/HR), or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Out-of-range thresholds or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workforce/employees": {
+      "get": {
+        "summary": "Employees keyset-paged with skills and today’s availability; personal fields only for ADMIN/HR and the employee (V52)",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Name, number or position",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "`current` (default), ACTIVE, ON_LEAVE, LEFT or `all`",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "department",
+            "in": "query",
+            "required": false,
+            "description": "Department",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1–200 (default 50)",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Cursor: `next` of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, next, departments, total, personal}`"
+          },
+          "403": {
+            "description": "Any role, or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`)"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create an employee (no national ID, bank, salary or birth date fields) (V52)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/HR), or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Duplicate number or user already linked or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workforce/employees/{id}": {
+      "get": {
+        "summary": "One employee; personal fields and leave balances for ADMIN/HR and the employee (V52)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Employee"
+          },
+          "403": {
+            "description": "Any role, or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`)"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      },
+      "post": {
+        "summary": "Edit an employee (V52)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/HR), or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Duplicate number or user already linked or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workforce/employees/{id}/skills": {
+      "post": {
+        "summary": "Set an employee skill and level (1–5) (V52)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/HR/PLANNER), or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Inactive skill or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workforce/employees/{id}/skills/remove": {
+      "post": {
+        "summary": "Remove an employee skill (V52)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/HR/PLANNER), or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Skill not held or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workforce/linkable-users": {
+      "get": {
+        "summary": "Active users without an employee record (V52)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{items}`"
+          },
+          "403": {
+            "description": "ADMIN/HR, or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`)"
+          }
+        }
+      }
+    },
+    "/workforce/rosters": {
+      "get": {
+        "summary": "Weekly roster with shifts, holidays, leave and crew gaps (V52)",
+        "parameters": [
+          {
+            "name": "week",
+            "in": "query",
+            "required": true,
+            "description": "Monday of the week",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "machineId",
+            "in": "query",
+            "required": false,
+            "description": "Work center",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{week_start, days, rows, gaps, work_centers, calendars, shifts}`"
+          },
+          "403": {
+            "description": "Any role, or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`)"
+          }
+        }
+      },
+      "post": {
+        "summary": "Assign an employee to a work center shift for a week (V52)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/HR/PLANNER), or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Shift not on the work center calendar or employee not employed or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workforce/rosters/copy": {
+      "post": {
+        "summary": "Copy a week’s roster into another week (V52)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/HR/PLANNER), or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Same week or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workforce/rosters/{id}/remove": {
+      "post": {
+        "summary": "Remove a roster assignment (V52)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/HR/PLANNER), or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Already removed or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/workforce/roster-exceptions": {
+      "post": {
+        "summary": "Day off or a different shift for one day (V52)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/HR/PLANNER), or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Invalid shift for the work center or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workforce/roster-exceptions/{id}/remove": {
+      "post": {
+        "summary": "Remove a day exception (V52)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/HR/PLANNER), or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Already removed or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/workforce/attendance": {
+      "get": {
+        "summary": "Attendance entries newest first, keyset-paged (supervisors, or own entries) (V52)",
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "query",
+            "required": false,
+            "description": "Employee",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "First work date",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Last work date",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1–200 (default 50)",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Cursor: `next` of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, next}`"
+          },
+          "403": {
+            "description": "Supervisors or an employee for their own entries, or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`)"
+          }
+        }
+      },
+      "post": {
+        "summary": "Record a complete attendance entry (V52)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/HR/PLANNER), or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Overlapping entry or approved week or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workforce/attendance/clock-in": {
+      "post": {
+        "summary": "Clock in (own, or an employee by a supervisor) (V52)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (own or ADMIN/HR/PLANNER), or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Already clocked in or not linked to an employee or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workforce/attendance/{id}/clock-out": {
+      "post": {
+        "summary": "Clock out an open entry (V52)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (own or ADMIN/HR/PLANNER), or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Entry already closed or clock-out before clock-in or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workforce/attendance/{id}/correct": {
+      "post": {
+        "summary": "Correct or void an entry (append-only; the original is kept) (V52)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/HR/PLANNER), or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Already corrected, overlapping entry or approved week or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workforce/timesheets": {
+      "get": {
+        "summary": "Timesheet totals per employee for a week, keyset-paged (V52)",
+        "parameters": [
+          {
+            "name": "week",
+            "in": "query",
+            "required": true,
+            "description": "Monday of the week",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "all, SUBMITTED, APPROVED, RETURNED or NONE",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1–200 (default 50)",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Cursor: `next` of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, next, counts}`"
+          },
+          "403": {
+            "description": "ADMIN/HR/PLANNER, or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`)"
+          }
+        }
+      }
+    },
+    "/workforce/timesheets/awaiting": {
+      "get": {
+        "summary": "Submitted timesheets the viewer may approve (V52)",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1–200 (default 50)",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items}`"
+          },
+          "403": {
+            "description": "ADMIN/HR/PLANNER, or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`)"
+          }
+        }
+      }
+    },
+    "/workforce/timesheets/{employeeId}": {
+      "get": {
+        "summary": "One employee’s week: daily rostered, attended, productive, idle and overtime minutes and leave (V52)",
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "description": "Employee id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "week",
+            "in": "query",
+            "required": true,
+            "description": "Monday of the week",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{employee, week_start, days, totals, timesheet, settings, can_approve}`"
+          },
+          "403": {
+            "description": "The employee or ADMIN/HR/PLANNER, or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`)"
+          }
+        }
+      }
+    },
+    "/workforce/timesheets/submit": {
+      "post": {
+        "summary": "Submit a week (own, or for an employee by a supervisor) (V52)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (own or ADMIN/HR/PLANNER), or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Already submitted or approved, or open attendance in the week or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workforce/timesheets/{id}/approve": {
+      "post": {
+        "summary": "Approve a submitted timesheet (never by the employee) (V52)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/HR/PLANNER), or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Not submitted or own timesheet or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workforce/timesheets/{id}/return": {
+      "post": {
+        "summary": "Return a submitted timesheet with a note (V52)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/HR/PLANNER), or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Not submitted or own timesheet or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workforce/leave/types": {
+      "get": {
+        "summary": "Leave types (V52)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{items}`"
+          },
+          "403": {
+            "description": "Any role, or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`)"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a leave type (V52)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/HR), or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Duplicate code or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workforce/leave/types/{id}": {
+      "post": {
+        "summary": "Edit a leave type (V52)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/HR), or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Duplicate code or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workforce/leave/allowances": {
+      "post": {
+        "summary": "Set an employee’s allowance for a year (V52)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/HR), or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Below the days already used or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workforce/leave/requests": {
+      "get": {
+        "summary": "Leave requests newest first, keyset-paged, with can_decide and can_cancel (V52)",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "PENDING, APPROVED, REJECTED, CANCELLED or all",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "employeeId",
+            "in": "query",
+            "required": false,
+            "description": "Employee",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1–200 (default 50)",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Cursor: `next` of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, next, pending}`"
+          },
+          "403": {
+            "description": "Supervisors or an employee for their own requests, or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`)"
+          }
+        }
+      },
+      "post": {
+        "summary": "Request leave (own, or for an employee by a supervisor) (V52)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (own or ADMIN/HR/PLANNER), or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Overlapping request, over the balance, across a year end or no leave days or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workforce/leave/requests/{id}/approve": {
+      "post": {
+        "summary": "Approve a pending request (never by its requester or the employee) (V52)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/HR/PLANNER), or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Not pending, own request or over the balance or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workforce/leave/requests/{id}/reject": {
+      "post": {
+        "summary": "Reject a pending request with a reason (V52)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/HR/PLANNER), or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Not pending or own request or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workforce/leave/requests/{id}/cancel": {
+      "post": {
+        "summary": "Cancel a request (approved leave only before it starts) (V52)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (employee, requester or ADMIN/HR/PLANNER), or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Already closed or already started or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workforce/leave/balances": {
+      "get": {
+        "summary": "Leave balances per type for a year (V52)",
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "query",
+            "required": true,
+            "description": "Employee",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "required": false,
+            "description": "Year (default this year)",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{year, items}`"
+          },
+          "403": {
+            "description": "The employee or ADMIN/HR/PLANNER, or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`)"
+          }
+        }
+      }
+    },
+    "/workforce/rates": {
+      "get": {
+        "summary": "Labour rates newest first, keyset-paged (V52)",
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "query",
+            "required": false,
+            "description": "Employee",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1–200 (default 50)",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Cursor: `next` of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, next, grades}`"
+          },
+          "403": {
+            "description": "ADMIN/FINANCE, or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`)"
+          }
+        }
+      },
+      "post": {
+        "summary": "Add an hourly labour rate for an employee or a grade from a date (append-only) (V52)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/FINANCE), or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "A rate for that subject and date exists or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workforce/labour-cost": {
+      "get": {
+        "summary": "Attended vs productive hours and cost by work center and ISO week (at most 13 weeks) (V52)",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "description": "First week (Monday)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "description": "Last week (Monday)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{from, to, items, totals}`"
+          },
+          "403": {
+            "description": "ADMIN/FINANCE, or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`)"
+          }
+        }
+      }
+    },
+    "/workforce/payroll": {
+      "get": {
+        "summary": "Payroll preparation per employee for a period (at most 62 days); no statutory deductions (V52)",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "description": "First day",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "description": "Last day",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{label, from, to, leave_types, items, totals}`"
+          },
+          "403": {
+            "description": "ADMIN/HR/FINANCE, or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`)"
+          }
+        }
+      }
+    },
+    "/workforce/payroll/export": {
+      "get": {
+        "summary": "Payroll preparation CSV headed \"Payroll preparation data — no statutory deductions calculated\"; audited PAYROLL_PREPARATION_EXPORTED (V52)",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "description": "First day",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "description": "Last day",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "text/csv"
+          },
+          "403": {
+            "description": "ADMIN/HR/FINANCE, or WORKFORCE module not entitled (`MODULE_NOT_ENTITLED`)"
+          }
+        }
+      }
     }
   },
   "components": {
