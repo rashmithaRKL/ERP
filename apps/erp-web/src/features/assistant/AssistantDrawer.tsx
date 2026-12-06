@@ -12,6 +12,7 @@ type Settings = { enabled: boolean; openRouter: boolean; liveExplanations: boole
 type Answer = {
   summary: string;
   explanation: string | null;
+  model: string | null;
   providerUnavailable: boolean;
   checkedAt: string | null;
   facts: { label: string; value: string }[];
@@ -138,11 +139,12 @@ export function AssistantDrawer({ page, onClose }: { page: string; onClose: () =
                   <div className="assistant-explanation">
                     <h3>AI explanation</h3>
                     <p>{answer.explanation}</p>
+                    {answer.model && <p className="muted assistant-mode">Model {answer.model}</p>}
                   </div>
                 )}
                 {answer.providerUnavailable && (
                   <p className="muted assistant-mode">
-                    A free model is unavailable right now. The ERP details are below.
+                    Free AI models are unavailable right now. The local ERP answer is still available.
                   </p>
                 )}
                 {answer.facts.length > 0 && (

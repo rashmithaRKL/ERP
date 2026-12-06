@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import lk.dexlanka.erp.platform.Actor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -41,6 +42,7 @@ class AssistantController {
     record Answer(
             String summary,
             String explanation,
+            String model,
             boolean providerUnavailable,
             Instant checkedAt,
             List<AssistantEvidence.Fact> facts,
@@ -60,11 +62,13 @@ class AssistantController {
         var result = evidence.find(actor, ask.question().strip(), ask.page());
         boolean eligible = result.explainable()
                 && (result.live() ? openRouter.canExplainLiveData(actor.tenant()) : openRouter.configured());
-        var explanation =
-                eligible ? openRouter.explain(ask.question().strip(), result) : java.util.Optional.<String>empty();
+        var explanation = eligible
+                ? openRouter.explain(ask.question().strip(), result)
+                : Optional.<OpenRouterAssistant.Explanation>empty();
         return new Answer(
                 result.summary(),
-                explanation.orElse(null),
+                explanation.map(OpenRouterAssistant.Explanation::text).orElse(null),
+                explanation.map(OpenRouterAssistant.Explanation::model).orElse(null),
                 eligible && explanation.isEmpty(),
                 result.live() ? Instant.now() : null,
                 result.facts(),

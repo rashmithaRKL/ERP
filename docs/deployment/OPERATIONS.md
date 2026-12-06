@@ -68,25 +68,49 @@ module.
 | API server setting | Effect |
 |---|---|
 | `OPENROUTER_API_KEY` | Server credential. Supplying it enables free-model explanations for supported help questions. |
-| `APP_ASSISTANT_MODEL` | Defaults to `openrouter/free`. Pin a listed free chat variant by using its exact ID ending in `:free`. |
+| `APP_ASSISTANT_MODEL` | Starting model for the free chat pool. Defaults to `~recursive/flint-latest:free`. Set `openrouter/free` to start with OpenRouter’s free router. |
 | `APP_ASSISTANT_LIVE_TENANTS` | Comma-separated internal workspace IDs approved for sending selected live facts to OpenRouter. An empty value keeps live lookups local. |
 | `APP_ASSISTANT_ENABLED` | Defaults to `true`. Set it to `false` to turn off the assistant endpoint. |
 
-Set the key in the local API process environment for development. With Compose,
-supply it through the deployment secret manager or ignored `.env` and recreate
-the API container. Installed Windows servers can use the existing protected
-`keys\api\app.assistant.openrouter-api-key` file and restart the API service.
-The Windows config properties for the other settings are `app.assistant.model`,
+For local development, set the key in the ignored repository `.env` and restart
+`npm start` or `npm run api`. The launchers forward the assistant options to the
+API process. An explicitly supplied process value takes precedence over the file.
+With Compose, supply the key through the deployment secret manager or ignored
+`.env` and recreate the API container. Installed Windows servers can use the
+protected `keys\api\app.assistant.openrouter-api-key` file and restart the API
+service. The Windows config properties for the other settings are `app.assistant.model`,
 `app.assistant.live-tenants`, and `app.assistant.enabled`.
 
-The default router follows OpenRouter's changing free chat catalog. The public
-catalog check on 6 December 2026 included `google/gemma-4-31b-it:free`,
-`nvidia/nemotron-3.5-lightning:free`, and `liquid/lfm-3-1.7b:free`. A deployment
-can switch those pins without changing code. Requests have zero price caps and
-require providers with zero data retention. If a free model cannot meet those
-filters, hits a quota, or times out, the local answer remains available. See the
-[free model catalog](https://openrouter.ai/collections/free-models) and
-[provider routing settings](https://openrouter.ai/docs/guides/routing/provider-selection).
+### Automatic model switching (V64)
+
+Ask ERP moves to the next chat model when it receives a rate limit, error,
+timeout, empty answer, or truncated answer. It tries up to four models within
+24 seconds. Once a model succeeds, the next question starts there. When a turn
+exhausts its attempts, the next turn starts farther along the pool. The local
+ERP answer and record links remain available throughout. Authentication or
+account payment errors end the hosted attempts for that turn.
+
+Every attempt retains zero price caps and the zero data retention and
+data collection filters. The resulting answer shows the model that served it.
+OpenRouter applies shared free-tier account limits. Switching models can recover
+from a model-specific problem. For a shared quota, use the local answer until the
+provider limit resets. [Provider routing](https://openrouter.ai/docs/guides/routing/provider-selection) · [Free tier limits](https://openrouter.ai/collections/free-models)
+
+The model IDs supplied for V64 were checked against OpenRouter’s public chat
+catalog and specialist model pages on 6 December 2026. The chat pool uses these
+IDs in order after the configured starting model, followed by `openrouter/free`.
+
+| Use | Model IDs |
+|---|---|
+| Ask ERP text answers | `~recursive/flint-latest:free`, `google/gemma-4-31b-it:free`, `nvidia/nemotron-3.5-lightning:free`, `liquid/lfm-3-1.7b:free`, `baidu/ernie-5.5-flash-preview:free`, `particle-ai/particle-1:free`, `google/gemma-4-26b-a4b-it:free`, `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`, `nvidia/nemotron-3.5-super-vl:free`, `nvidia/nemotron-3-ultra-550b-a55b:free`, `recursive/flint-v1.1:free`, `scaledown/toolcall:free`, `stealth/tinsel-alpha` |
+| Speech transcription | `fish-audio/transcribe-2-pro:free` |
+| Speech synthesis | `fish-audio/s3-pro:free`, `fish-audio/s2.1-pro-free:free`, `heygen/heygen-voice-1-turbo:free` |
+| Search embeddings | `nvidia/nemotron-3.5-embed-1b:free`, `nvidia/nemotron-3.5-embed-8b:free`, `nvidia/nemotron-3-embed-1b:free` |
+| Search reranking | `nvidia/nemotron-3.5-rerank-8b:free` |
+| Structured scoring decisions | `antdigital/lingdt-decision-fast-1.0:free`, `perplexity/pplx-decider-flash-v1.3:free`, `perplexity/pplx-decider-v1.3:free`, `~perplexity/pplx-decider-flash-latest:free`, `~perplexity/pplx-decider-latest:free`, `respan/span-01-lite`, `respan/span-01-lite:free` |
+
+The specialist groups are cataloged for their own API operations. Ask ERP uses
+text chat in this release. [Transcription](https://openrouter.ai/fish-audio/transcribe-2-pro%3Afree/) · [Speech](https://openrouter.ai/fish-audio/s3-pro%3Afree) · [Embeddings and reranking](https://openrouter.ai/docs/guides/evaluate-and-optimize/rag) · [Structured decisions](https://openrouter.ai/respan/span-01-lite-20260925%3Afree)
 
 Before enabling live explanations for a real workspace, review the approved
 fields and provider data settings for that workspace. On demo data, open

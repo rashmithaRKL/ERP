@@ -1,5 +1,6 @@
 package lk.dexlanka.erp.assistant;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.net.URI;
@@ -16,19 +17,21 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-/** Sends one bounded, text-only request. The provider has no ERP credentials or callable tools. */
+/** Tries bounded, text-only requests. The provider has no ERP credentials or callable tools. */
 @Component
 class OpenRouterAssistant {
-    static final String FREE_ROUTER = "openrouter/free";
     private static final URI ENDPOINT = URI.create("https://openrouter.ai/api/v1/chat/completions");
-    private static final Duration TIMEOUT = Duration.ofSeconds(12);
-    private static final Pattern FREE_VARIANT = Pattern.compile("[~a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+:free");
+    private static final Duration TOTAL_TIMEOUT = Duration.ofSeconds(24);
+    private static final Duration ATTEMPT_TIMEOUT = Duration.ofSeconds(8);
+    private static final int MAX_ATTEMPTS = 4;
+    private static final Pattern MODEL_ID = Pattern.compile("[~a-zA-Z0-9_.:/-]{1,140}");
     private static final String INSTRUCTIONS = """
             You explain DexLanka ERP evidence in plain English. Give up to four short sentences.
             Answer the question using only supplied facts and instructions from the ERP help excerpt.
@@ -40,15 +43,23 @@ class OpenRouterAssistant {
     private final HttpClient http;
     private final URI endpoint;
     private final String key;
-    private final String model;
+    private final List<String> models;
     private final Set<String> liveTenants;
     private final Semaphore capacity = new Semaphore(3);
+    private final AtomicInteger nextModel = new AtomicInteger();
+
+    record Explanation(String text, String model) {}
+
+    private record Attempt(Explanation explanation, boolean stop) {
+        static final Attempt TRY_NEXT = new Attempt(null, false);
+        static final Attempt STOP = new Attempt(null, true);
+    }
 
     @Autowired
     OpenRouterAssistant(
             ObjectMapper json,
             @Value("${app.assistant.openrouter-api-key:${OPENROUTER_API_KEY:}}") String key,
-            @Value("${app.assistant.model:openrouter/free}") String model,
+            @Value("${app.assistant.model:" + OpenRouterModels.DEFAULT + "}") String model,
             @Value("${app.assistant.live-tenants:}") String liveTenants) {
         this(
                 json,
@@ -65,7 +76,7 @@ class OpenRouterAssistant {
         this.http = http;
         this.endpoint = endpoint;
         this.key = key.strip();
-        this.model = model.strip();
+        this.models = OpenRouterModels.chatPool(model.strip());
         this.liveTenants = Arrays.stream(liveTenants.split(","))
                 .map(String::strip)
                 .filter(tenant -> !tenant.isEmpty())
@@ -73,21 +84,48 @@ class OpenRouterAssistant {
     }
 
     boolean configured() {
-        return !key.isEmpty()
-                && (FREE_ROUTER.equals(model) || FREE_VARIANT.matcher(model).matches());
+        return !key.isEmpty() && !models.isEmpty();
     }
 
     boolean canExplainLiveData(String tenant) {
         return configured() && liveTenants.contains(tenant);
     }
 
-    Optional<String> explain(String question, AssistantEvidence.Result evidence) {
+    Optional<Explanation> explain(String question, AssistantEvidence.Result evidence) {
         if (!configured() || !capacity.tryAcquire()) return Optional.empty();
         try {
-            String content = json.writeValueAsString(Map.of(
-                    "question", question,
-                    "guide", evidence.summary(),
-                    "facts", evidence.facts()));
+            String content = json.writeValueAsString(
+                    Map.of("question", question, "guide", evidence.summary(), "facts", evidence.facts()));
+            int start = nextModel.get();
+            int attempts = Math.min(MAX_ATTEMPTS, models.size());
+            long deadline = System.nanoTime() + TOTAL_TIMEOUT.toNanos();
+            int tried = 0;
+            for (; tried < attempts; tried++) {
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0) break;
+                int index = (start + tried) % models.size();
+                var response = attempt(
+                        models.get(index), content, Duration.ofNanos(Math.min(remaining, ATTEMPT_TIMEOUT.toNanos())));
+                if (response.stop()) return Optional.empty();
+                if (response.explanation() != null) {
+                    nextModel.compareAndSet(start, index);
+                    return Optional.of(response.explanation());
+                }
+            }
+            nextModel.compareAndSet(start, (start + tried) % models.size());
+            return Optional.empty();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return Optional.empty();
+        } catch (IOException | IllegalArgumentException e) {
+            return Optional.empty();
+        } finally {
+            capacity.release();
+        }
+    }
+
+    private Attempt attempt(String model, String content, Duration timeout) throws InterruptedException {
+        try {
             var body = Map.of(
                     "model",
                     model,
@@ -106,7 +144,7 @@ class OpenRouterAssistant {
                             "max_price",
                             Map.of("prompt", 0, "completion", 0, "request", 0)));
             var request = HttpRequest.newBuilder(endpoint)
-                    .timeout(TIMEOUT)
+                    .timeout(timeout)
                     .header("Content-Type", "application/json")
                     .header("Authorization", "Bearer " + key)
                     .header("X-Title", "DexLanka Manufacturing Pro")
@@ -116,25 +154,31 @@ class OpenRouterAssistant {
             var pending = http.sendAsync(request, HttpResponse.BodyHandlers.ofString());
             HttpResponse<String> response;
             try {
-                response = pending.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+                response = pending.get(timeout.toNanos(), TimeUnit.NANOSECONDS);
             } catch (InterruptedException | TimeoutException e) {
                 pending.cancel(true);
                 throw e;
             }
-            if (response.statusCode() != 200 || response.body().length() > 65_536) return Optional.empty();
-            var payload = json.readTree(response.body());
-            if (payload == null) return Optional.empty();
-            var result = payload.path("choices").path(0).path("message").path("content");
-            if (!result.isTextual()) return Optional.empty();
-            String answer = result.asText().strip();
-            return answer.isEmpty() || answer.length() > 2_000 ? Optional.empty() : Optional.of(answer);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return Optional.empty();
-        } catch (IOException | ExecutionException | TimeoutException | IllegalArgumentException e) {
-            return Optional.empty();
-        } finally {
-            capacity.release();
+            int status = response.statusCode();
+            if (status == 401 || status == 402 || status == 403) return Attempt.STOP;
+            if (status != 200 || response.body().length() > 65_536) return Attempt.TRY_NEXT;
+            return parse(json.readTree(response.body()), model);
+        } catch (IOException | ExecutionException | TimeoutException e) {
+            return Attempt.TRY_NEXT;
         }
+    }
+
+    private static Attempt parse(JsonNode payload, String requestedModel) {
+        if (payload == null || payload.hasNonNull("error")) return Attempt.TRY_NEXT;
+        var choice = payload.path("choices").path(0);
+        String finish = choice.path("finish_reason").asText("stop");
+        if (!"stop".equals(finish)) return Attempt.TRY_NEXT;
+        var content = choice.path("message").path("content");
+        if (!content.isTextual()) return Attempt.TRY_NEXT;
+        String answer = content.asText().strip();
+        if (answer.isEmpty() || answer.length() > 2_000) return Attempt.TRY_NEXT;
+        String servedBy = payload.path("model").asText(requestedModel);
+        return new Attempt(
+                new Explanation(answer, MODEL_ID.matcher(servedBy).matches() ? servedBy : requestedModel), false);
     }
 }
