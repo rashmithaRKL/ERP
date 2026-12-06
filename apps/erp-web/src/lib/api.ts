@@ -74,6 +74,24 @@ export type State = {
   /** V36: the evaluated licence (header banner, read-only buttons, attention center); details: `GET /licence` (ADMIN). */
   licence?: LicenceSummary;
   subscription?: SubscriptionSummary;
+  /** V53 BOM and routing drafts created by an industry starter package and still waiting for review (ADMIN and
+   * PLANNER); Administration → Industry packages reads `GET /admin/industry-packages/**`. */
+  industry_packages?: IndustryPackagesSummary;
+};
+/** `industry_packages` state key (V53): starter-package drafts not yet approved, with up to five examples. */
+export type IndustryPackagesSummary = {
+  boms: number;
+  routings: number;
+  applications: number;
+  waiting_drafts: number;
+  drafts: {
+    kind: 'BOM' | 'ROUTING';
+    id: string;
+    label: string;
+    package_name: string;
+    package_version: string;
+    applied_at: string;
+  }[];
 };
 /**
  * `licence` state key (V36). `readOnly`: business writes are refused (reads and exports always work). `message` is the
