@@ -570,4 +570,50 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.code").value("OPERATOR_ONLY"));
     }
+
+    /**
+     * V52's HR role against the V49 to V53 features. HR runs people, rosters and payroll preparation, not money, costs
+     * or workspace administration, so the year-end, bank reconciliation, ledger, costing and industry package
+     * endpoints refuse it while its own workforce reads answer. Every role's {@code /api/state} carries exactly the
+     * sections of these features its role may see: the Overview, the attention center and the header bell build their
+     * items only from what arrives there, so a role never gets an item for a page it cannot open.
+     */
+    @Test
+    void hrIsRefusedTheMoneyCostingAndPackageEndpointsAndEveryRoleGetsOnlyItsStateSections() throws Exception {
+        var hr = createUser(t, "HR");
+        // V49 year-end close, V24 ledger and V50 bank reconciliation: FINANCE and ADMIN only.
+        query(hr, "/api/accounting/year-end/years").andExpect(status().isForbidden());
+        query(hr, "/api/accounting/year-end/years/2025/statements").andExpect(status().isForbidden());
+        query(hr, "/api/accounting/accounts").andExpect(status().isForbidden());
+        query(hr, "/api/banking/accounts").andExpect(status().isForbidden());
+        query(hr, "/api/banking/eligible-accounts").andExpect(status().isForbidden());
+        // V51 costing: ADMIN, FINANCE, PLANNER and VIEWER read it; HR is none of them.
+        query(hr, "/api/costing/standards").andExpect(status().isForbidden());
+        query(hr, "/api/costing/work-centers").andExpect(status().isForbidden());
+        query(hr, "/api/costing/variances/orders").andExpect(status().isForbidden());
+        query(hr, "/api/costing/variances/rollup").andExpect(status().isForbidden());
+        // V53 industry starter packages: ADMIN only.
+        query(hr, "/api/admin/industry-packages").andExpect(status().isForbidden());
+        query(hr, "/api/admin/industry-packages/applications").andExpect(status().isForbidden());
+        // What HR does own answers.
+        query(hr, "/api/workforce/employees").andExpect(status().isOk());
+        query(hr, "/api/workforce/leave/types").andExpect(status().isOk());
+        query(hr, "/api/workforce/linkable-users").andExpect(status().isOk());
+
+        var sections = new LinkedHashMap<String, Set<String>>();
+        sections.put("year_end", Set.of("ADMIN", "FINANCE"));
+        sections.put("banking", Set.of("ADMIN", "FINANCE"));
+        sections.put("costing", Set.of("ADMIN", "FINANCE", "PLANNER", "VIEWER"));
+        sections.put("workforce", Set.of("ADMIN", "HR", "PLANNER"));
+        sections.put("industry_packages", Set.of("ADMIN", "PLANNER"));
+        var failures = new ArrayList<String>();
+        for (String role : ROLES) {
+            var state = json(query(createUser(t, role), "/api/state?days=7").andExpect(status().isOk()));
+            sections.forEach((key, roles) -> {
+                if (state.containsKey(key) != roles.contains(role))
+                    failures.add(role + (roles.contains(role) ? " lacks " : " must not see ") + key);
+            });
+        }
+        assertThat(failures).as("/api/state sections of V49 to V53 per role").isEmpty();
+    }
 }

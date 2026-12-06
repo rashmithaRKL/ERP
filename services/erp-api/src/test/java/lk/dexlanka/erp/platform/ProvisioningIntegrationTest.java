@@ -199,7 +199,8 @@ class ProvisioningIntegrationTest extends IntegrationTestBase {
         "SCHEDULING_PERFORMANCE,/api/schedule",
         "FINANCE,/api/accounting/accounts",
         "ANALYTICS,/api/analytics/operations",
-        "TELEMETRY,/api/telemetry/observations"
+        "TELEMETRY,/api/telemetry/observations",
+        "WORKFORCE,/api/workforce/employees"
     })
     void moduleEndpointsRejectUnentitledTenantUsers(String code, String path) throws Exception {
         var admin = createUser(createTenant().id(), "ADMIN");

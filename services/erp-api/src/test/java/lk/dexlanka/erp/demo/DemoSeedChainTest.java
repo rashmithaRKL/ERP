@@ -2,6 +2,7 @@ package lk.dexlanka.erp.demo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -10,6 +11,7 @@ import ch.qos.logback.core.AppenderBase;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.platform.Store;
@@ -23,11 +25,12 @@ import org.springframework.test.context.TestPropertySource;
 
 /**
  * Every demo seed in its real startup order, as the application runs them with {@code app.demo=true}: this context
- * starts the runners ({@code DemoSeed} through {@code CostingDemoSeed}) against an empty database, so the V49 seed
- * (order +490) closes the previous fiscal year before the V50 (+500) and V51 (+510) seeds run. No seed may log a warning
- * (a failed seed rolls back and only logs one), the three features' data must all be there, and nothing may be posted
- * into the closed year after its closing journal. The individual {@code *DemoSeedTest}s build their chains by hand and
- * never run these three together.
+ * starts the runners ({@code DemoSeed} through {@code IndustryDemoSeed}) against an empty database, so the V49 seed
+ * (order +490) closes the previous fiscal year before the V50 (+500), V51 (+510), V52 (+520) and V53 (+530) seeds run.
+ * No seed may log a warning (a failed seed rolls back and only logs one), the five features' data must all be there,
+ * and nothing may be posted into the closed year after its closing journal: the V52 workforce seed posts no journal at
+ * all and the V53 package apply posts neither journals nor stock, so the year lock never had anything to refuse. The
+ * individual {@code *DemoSeedTest}s build their chains by hand and never run these five together.
  *
  * <p>Skipped in the first 60 days after a fiscal year ends, when the V49 seed legitimately leaves the year open because
  * other seeds date drafts in it.
@@ -73,7 +76,7 @@ class DemoSeedChainTest extends IntegrationTestBase {
     Problems problems;
 
     @Test
-    void theSeedsOfV49V50AndV51CoexistInStartupOrder() {
+    void theSeedsOfV49ToV53CoexistInStartupOrder() throws Exception {
         LocalDate today = Store.today();
         LocalDate previousEnd = LocalDate.of(today.getMonthValue() >= 4 ? today.getYear() : today.getYear() - 1, 3, 31);
         LocalDate previousStart = previousEnd.minusYears(1).plusDays(1);
@@ -137,5 +140,94 @@ class DemoSeedChainTest extends IntegrationTestBase {
                         "SELECT COUNT(*) FROM (SELECT entry_id FROM journal_lines WHERE tenant_id=? GROUP BY entry_id HAVING SUM(debit)<>SUM(credit)) x",
                         T))
                 .isZero();
+
+        // V52: the HR persona, employees (five fictional, three linked to the personas the seed names), this week's
+        // roster with one crew gap, one timesheet and one leave request awaiting the planner, rates.
+        assertThat(row("SELECT role FROM users WHERE id=?", DemoPersonas.HR.id()))
+                .containsEntry("role", "HR");
+        assertThat(count("SELECT COUNT(*) FROM employees WHERE tenant_id=? AND user_id IS NULL", T))
+                .isEqualTo(5);
+        assertThat(count(
+                        "SELECT COUNT(*) FROM employees WHERE tenant_id=? AND user_id IN ('demo-operator','demo-hr','demo-planner')",
+                        T))
+                .isEqualTo(3);
+        var monday = today.minusDays(today.getDayOfWeek().getValue() - 1);
+        assertThat(count("SELECT COUNT(*) FROM roster_assignments WHERE tenant_id=? AND week_start=?", T, monday))
+                .isEqualTo(6);
+        assertThat(rows("SELECT x.day::text AS day FROM roster_exceptions x WHERE x.tenant_id=? AND x.kind='OFF'", T))
+                .extracting(r -> r.get("day"))
+                .containsExactly(monday.plusDays(4).toString());
+        assertThat(count(
+                        "SELECT COUNT(*) FROM timesheets t JOIN employees e ON e.id=t.employee_id WHERE t.tenant_id=? AND t.status='SUBMITTED' AND e.user_id='demo-operator'",
+                        T))
+                .isOne();
+        assertThat(count("SELECT COUNT(*) FROM leave_requests WHERE tenant_id=? AND status='PENDING'", T))
+                .isOne();
+        assertThat(count("SELECT COUNT(*) FROM labour_rates WHERE tenant_id=?", T))
+                .isEqualTo(6);
+        // The planner (never the employee himself) sees them in /api/state: one timesheet, one leave request and
+        // exactly one crew gap; HR sees the same workforce section and none of the finance, costing or package ones.
+        var plannerState = json(query(DemoPersonas.PLANNER, "/api/state?days=7").andExpect(status().isOk()));
+        var workforce = section(plannerState, "workforce");
+        assertThat(num(workforce.get("timesheets_awaiting_my_approval"))).isOne();
+        assertThat(num(workforce.get("leave_awaiting_my_approval"))).isOne();
+        assertThat(num(workforce.get("roster_gaps"))).isOne();
+        var hrState = json(query(DemoPersonas.HR, "/api/state?days=7").andExpect(status().isOk()));
+        assertThat(hrState).containsKey("workforce");
+        assertThat(hrState).doesNotContainKeys("year_end", "banking", "costing", "industry_packages");
+        // V52 posts nothing: no journal entry was created from the moment its seed first ran (the V53 apply, which
+        // runs after it, is covered by the same cut-off).
+        assertThat(count(
+                        "SELECT COUNT(*) FROM journal_entries WHERE tenant_id=? AND created_at >= (SELECT MIN(created_at) FROM idempotency_keys WHERE tenant_id=? AND request_key LIKE 'demo-v52-%')",
+                        T, T))
+                .as("journal entries created by the V52 and V53 seeds")
+                .isZero();
+
+        // V53: one application of the plastics package 1.0.0 by the demo administrator, four BOM drafts waiting for
+        // review (never approved), the chart of accounts untouched, nothing posted into the closed year.
+        assertThat(count(
+                        "SELECT COUNT(*) FROM idempotency_keys WHERE tenant_id=? AND request_key='demo-v53-plastics-1'",
+                        T))
+                .isOne();
+        assertThat(row(
+                        "SELECT package_code,package_version,applied_by FROM industry_package_applications WHERE tenant_id=?",
+                        T))
+                .containsEntry("package_code", "plastics-packaging")
+                .containsEntry("package_version", "1.0.0")
+                .containsEntry("applied_by", DemoPersonas.ADMIN.id());
+        assertThat(count(
+                        "SELECT COUNT(*) FROM industry_package_objects o JOIN boms b ON b.tenant_id=o.tenant_id AND b.id=o.object_id WHERE o.tenant_id=? AND o.object_kind='BOM' AND b.status='DRAFT'",
+                        T))
+                .isEqualTo(4);
+        assertThat(count("SELECT COUNT(*) FROM gl_accounts WHERE tenant_id=? AND code LIKE 'PKG-%'", T))
+                .isZero();
+        assertThat(count(
+                        "SELECT COUNT(*) FROM stock_ledger WHERE tenant_id=? AND created_at >= (SELECT applied_at FROM industry_package_applications WHERE tenant_id=?)",
+                        T,
+                        T))
+                .as("stock movements created by the V53 apply")
+                .isZero();
+        for (var actor : List.of(DemoPersonas.ADMIN, DemoPersonas.PLANNER)) {
+            var industry =
+                    section(json(query(actor, "/api/state?days=7").andExpect(status().isOk())), "industry_packages");
+            assertThat(num(industry.get("boms")))
+                    .as("draft BOMs waiting for review")
+                    .isEqualTo(4);
+        }
+        // The year lock still holds after every seed: the previous year is closed and has its one closing journal.
+        assertThat(row("SELECT status FROM fiscal_years WHERE tenant_id=? AND start_date=?", T, previousStart))
+                .containsEntry("status", "CLOSED");
+        assertThat(count("SELECT COUNT(*) FROM journal_entries WHERE tenant_id=? AND source='CLOSING'", T))
+                .isOne();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> section(Map<String, Object> state, String key) {
+        assertThat(state).as("/api/state").containsKey(key);
+        return (Map<String, Object>) state.get(key);
+    }
+
+    private static long num(Object value) {
+        return ((Number) value).longValue();
     }
 }
