@@ -433,3 +433,35 @@ The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker de
   fixture, the production web build, and the packaged build passed.
 - Spotless passed. The API suite passed 636 tests with one Windows-only
   PowerShell test skipped on macOS.
+
+## V49–V53 merge and browser acceptance, 6 December 2026 (Windows)
+
+- **Merge:** V49 year-end close, V50 bank reconciliation, V51 costing variances, V52 workforce and HR basics
+  and V53 industry starter packages merged onto `main` in migration order with Codex's V59–V65 (no
+  migrations). Cross-feature tests added: `demo/DemoSeedChainTest` (every demo seed in runner order, no seed
+  WARN, previous fiscal year closed with one closing journal, reconciliations, costing data, workforce and
+  industry seeds, no postings into the closed year, every journal balanced),
+  `accounting/YearEndAndBankReconciliationTest` (year lock and reconciliation locks together, reopen, bank
+  charge/interest journals in closed years and periods), HR denials in `RoleAccessMatrixTest`, and the
+  WORKFORCE module in `ProvisioningIntegrationTest`. The bank-statement import preview is a read-only
+  preview in `EntitlementInterceptor.READ_PREVIEWS` (`BankingAccessTest`).
+- **Gates on the merged commit:** `npm run test:api` 740 tests, 0 failures, 0 errors; `spotless:check`;
+  `npm run typecheck`; `npm run build` without a chunk-size warning; `npm run test -w apps/erp-web` 211
+  tests; `format:check`.
+- **Demo database:** the existing v48 demo database migrated to v53 (five migrations) with no seed WARN.
+  API checks per persona: finance sees fiscal year 2025/26 closed with `YE-2025-26` and 2026/27 open, one
+  bank account with 8 unmatched lines, 10 standard cost versions and 20 order variances; HR sees 13
+  employees, 1 timesheet and 1 leave request awaiting approval and gets 403 on year-end, costing and
+  banking; planner reads costing but not year-end, banking or industry packages; the trial workspace gets
+  `MODULE_NOT_ENTITLED` for workforce and banking.
+- **Brave (1280 px and 390 px, dark theme):** Accounting → Year-end (year list, draft label, annual
+  statements for 2025/26 with comparatives, every reconciliation "Agrees", profit Rs. 9,741,389.60),
+  Bank reconciliation (balances with difference Rs. 0, explained suggestions), Standard costs & variances
+  (planner), Workforce (HR: my time, attention tiles, roster with one crew gap), Administration → Industry
+  packages (cards, applied 1.0.0 and newer 1.1.0, Food and beverage preview with section selection and
+  "Apply 50 records", closed without applying). No horizontal page overflow at 390 px on any new tab and
+  no console errors. One defect found and fixed: the roster grid header used the table-head text colour
+  as its background in dark mode, which made the day headers unreadable.
+- **Not verified in the browser:** the write flows (closing journal approval, finalising a reconciliation,
+  approving a standard, timesheet and leave approvals, applying a package); they are covered by the
+  integration tests listed above.

@@ -74,8 +74,8 @@
   vertical-align: top;
 }
 .wf-grid thead th {
-  background: var(--table-head);
-  color: var(--muted);
+  background: var(--surface);
+  color: var(--table-head);
   font-weight: 600;
   white-space: nowrap;
 }
