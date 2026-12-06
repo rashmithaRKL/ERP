@@ -352,3 +352,17 @@ The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker de
 - Spotless, web typecheck and Prettier, all 175 Vitest tests and the packaged production
   build passed. The complete API suite ran 625 tests with 624 passes and one Windows-only
   PowerShell test skipped on macOS.
+
+## V60 operational health monitor, 6 December 2026
+
+- Five Node CLI tests passed. Fixtures verified the anonymous health request,
+  redacted errors, refusal to follow redirects, body size and request time limits,
+  configuration validation, and one outage and recovery per sustained failure.
+- Against the packaged demo on loopback, the monitor emitted an outage before
+  startup, a recovery after the API connected to PostgreSQL, and another outage
+  after the API stopped. The one-shot probe exited 0 while the API was up. The
+  fresh demo applied 33 migrations through V48.
+- Web typecheck, Prettier, all 175 Vitest tests and the production web build passed.
+  Prettier also checked the two monitor scripts.
+- Spotless passed and the API suite ran 625 tests with 624 passes and one
+  Windows-only PowerShell test skipped on macOS.
