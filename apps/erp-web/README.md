@@ -198,6 +198,9 @@ Optional `units={(line) => UnitChoice[] | undefined}` adds a unit picker to the 
 
 Rows need a unique `id`. Give every column a `label` (it is the header, the `data-label` of each cell and the card label on phones); a column of row buttons may use `''`. Optional `label` names the table for screen readers. Headers have `scope="col"` and sorted columns expose `aria-sort`; rows with `onRow` are focusable and open with Enter or Space.
 
+When a table is the text equivalent of a chart, keep pagination available if the data can
+exceed one page. Keep sort values as numbers or ISO dates and format them in the cell renderer.
+
 Layout is handled by the shared table layer (`Table.tsx` + `styles.css`), the same for every page and drawer:
 
 - Inside dialogs and drawers, cells are tighter and headers, `.cell-stack` secondary lines, `.table-progress` captions and `.notes-cell` wrap, so document lines, receipts and returns fit a drawer at 1280 px.

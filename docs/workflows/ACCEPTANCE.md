@@ -397,6 +397,19 @@ advance; and a cheque payment for the EcoPack invoice submitted by Sanduni and a
 5. As **demo.operator**, open the same work center: the observations are listed without the manage link.
    Check the drawer and the forecast filters at 390 px wide and in the dark theme.
 
+### Forecast and telemetry accessibility (V59)
+
+1. Open a forecast with more than eight displayed weeks. Using the keyboard, move through
+   each page of **Historical and forecast weekly quantities** and check that every chart
+   value has a table entry. Sort by week and by quantity. Dates sort chronologically and
+   quantities numerically.
+2. In **Telemetry imports**, check that **Source key** and **Observations file** have short
+   accessible names and separate descriptions. Choose a JSON file and check that its name
+   and observation count appear in the live description. Use the keyboard to preview and
+   confirm the import. Verify that preview does not record observations.
+3. Tab through the forecast controls at desktop and phone widths in both themes. Check
+   that the focus indicator is visible and secondary instructions remain readable.
+
 ## Licensing browser acceptance (V36)
 
 The demo runs licensing unenforced (*Demonstration*) and trusts development-signed licences. Create files with the development tool (repository root; needs Java 21 like the API): `npm run licence:dev -- keygen` once, then restart the demo API so it trusts the new `dev-local` key.
