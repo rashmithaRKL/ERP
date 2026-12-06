@@ -34,6 +34,29 @@ If you find that the work you intended is already reserved, choose something els
 | V52–V54 | Claude Code (lead session) | reserved, next | workforce and HR basics; industry starter packages; subscription billing on the operator console |
 | V55–V58 | Claude Code (lead session) | planned after V52–V54 | field-level cost visibility by role; background exports and cursor paging at scale; multi-currency; integration pass |
 
+## Today's plan — Saturday 6 December 2026 (Claude Code lead session)
+
+Claude is doing all of the following today. **Codex: do not start, rebuild or refactor any of it.**
+
+1. Finish and merge wave 1 in migration order: **V49** year-end close and annual statements (package `accounting`,
+   Accounting → Year-end), **V50** bank reconciliation (package `banking`, Accounting → Bank reconciliation),
+   **V51** costing variance drivers (package `costing`, `/costing`). Includes adding the bank-statement import
+   preview to `EntitlementInterceptor.READ_PREVIEWS`.
+2. Run all gates on `main`, recreate the demo database if needed, check the new screens in Brave, push.
+3. Start wave 2: **V52** workforce and HR basics, **V53** industry starter packages, **V54** subscription billing on
+   the operator console.
+
+Areas Claude edits heavily today — **Codex, avoid changing these files until Claude marks the waves delivered here**:
+packages `accounting`, `banking`, `costing`, `operator`, `platform` (entitlements, session guard), `reporting`;
+`pages/AccountingPage.tsx`, `pages/OperatorPage.tsx`, `pages/AdministrationPage.tsx`, the manufacturing-order drawer,
+`entitlements/modules.json`, `RoleAccessMatrixTest`, `services/erp-api/README.md` slot table rows V49–V58, and the
+docs sections for V49–V54.
+
+**Codex today:** pick from the open items below, use migration numbers **V59 and up**, reserve the slot on `main`
+first (rule above), and keep away from the files listed. If a migration with a higher number than yours reaches `main`
+before yours is merged, renumber your unmerged migration above it (rename the file and the slot row) before merging —
+Flyway refuses out-of-order versions. Claude does the same for V55–V58.
+
 ## Open items no one has claimed yet
 
 Take one of these (reserve it first): accessibility review and fixes (contrast, keyboard, screen readers); security
