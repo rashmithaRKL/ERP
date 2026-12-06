@@ -16,7 +16,7 @@ import org.springframework.web.server.ResponseStatusException;
 /** Tenant-wide counts of recorded operational events by Asia/Colombo business day. */
 @Service
 @Transactional(readOnly = true)
-class OperationsAnalyticsQuery {
+public class OperationsAnalyticsQuery {
     private static final int DEFAULT_DAYS = 14;
     private static final int MAX_DAYS = 366;
 
@@ -60,7 +60,7 @@ class OperationsAnalyticsQuery {
         this.store = store;
     }
 
-    record Counts(
+    public record Counts(
             long salesOrders,
             long productionPostings,
             long deliveryLines,
@@ -78,9 +78,9 @@ class OperationsAnalyticsQuery {
         }
     }
 
-    record Day(LocalDate date, Counts counts) {}
+    public record Day(LocalDate date, Counts counts) {}
 
-    record Operations(LocalDate from, LocalDate to, String timezone, Counts totals, List<Day> daily) {}
+    public record Operations(LocalDate from, LocalDate to, String timezone, Counts totals, List<Day> daily) {}
 
     public Operations operations(Actor actor, LocalDate from, LocalDate to) {
         actor.allow("PLANNER");

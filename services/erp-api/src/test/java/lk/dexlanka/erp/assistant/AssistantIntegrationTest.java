@@ -1,0 +1,107 @@
+package lk.dexlanka.erp.assistant;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.LocalDate;
+import java.util.Map;
+import lk.dexlanka.erp.IntegrationTestBase;
+import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.Store;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.ResultActions;
+
+@TestPropertySource(properties = "app.assistant.openrouter-api-key=")
+class AssistantIntegrationTest extends IntegrationTestBase {
+    private static final String BASE = "/api/assistant";
+    private final ObjectMapper json = new ObjectMapper();
+
+    @Test
+    void hasLocalHelpWithoutAKeyAndRequiresTheUsualSessionAndCsrf() throws Exception {
+        var viewer = createUser(createTenant().id(), "VIEWER");
+        mvc.perform(get(BASE + "/settings")).andExpect(status().isUnauthorized());
+        mvc.perform(get(BASE + "/settings").with(as(viewer)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.enabled").value(true))
+                .andExpect(jsonPath("$.openRouter").value(false));
+        mvc.perform(post(BASE + "/ask")
+                        .with(as(viewer))
+                        .contentType("application/json")
+                        .content("{\"question\":\"Where do I check stock?\"}"))
+                .andExpect(status().isForbidden());
+        ask(viewer, "Where do I check stock?")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sources[0].path").value("/inventory?tab=lots"))
+                .andExpect(jsonPath("$.explanation").isEmpty());
+        ask(viewer, " ").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void projectsVisibleStockOnlyAndRejectsTheUnreviewedWarehouseWorkspace() throws Exception {
+        var tenant = createTenant();
+        var admin = createUser(tenant.id(), "ADMIN");
+        var foreign = createTenant();
+        stock(tenant, admin, "Fictional Resin", "9", "37.26");
+        stock(foreign, createUser(foreign.id(), "ADMIN"), "Fictional Resin", "197", "42.03");
+
+        var answer = ask(admin, "Stock for Fictional Resin")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.facts.length()").value(1))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertThat(answer).contains("9 kg on hand").doesNotContain("197", "37.26", "42.03");
+
+        var scoped = createUser(tenant.id(), "WAREHOUSE");
+        update("UPDATE users SET warehouse_scoped=true WHERE id=?", scoped.id());
+        ask(scoped, "Stock for Fictional Resin").andExpect(status().isForbidden());
+    }
+
+    @Test
+    void analyticsHonorsTheRoleAndUsesTheCanonicalPeriod() throws Exception {
+        var tenant = createTenant();
+        var operator = createUser(tenant.id(), "OPERATOR");
+        ask(operator, "Operations this week")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.facts.length()").value(0))
+                .andExpect(jsonPath("$.sources[0].path").value("/"));
+
+        var planner = createUser(tenant.id(), "PLANNER");
+        var today = Store.today();
+        ask(planner, "Operations on " + today)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.facts[1].label").value("Production postings"))
+                .andExpect(jsonPath("$.facts[1].value").value("0"))
+                .andExpect(jsonPath("$.sources[0].path").value("/analytics?from=" + today + "&to=" + today));
+        ask(planner, "Compare production postings for " + today)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.facts[1].value").value("0 (previous period 0)"))
+                .andExpect(jsonPath("$.sources[1].label").value("Previous period"));
+
+        assertThat(AssistantEvidence.range("operations last week", LocalDate.of(2026, 12, 9)))
+                .isEqualTo(new AssistantEvidence.Range(LocalDate.of(2026, 11, 30), LocalDate.of(2026, 12, 6)));
+    }
+
+    private ResultActions ask(Actor actor, String question) throws Exception {
+        return mvc.perform(post(BASE + "/ask")
+                .with(as(actor))
+                .with(csrf())
+                .contentType("application/json")
+                .content(json.writeValueAsString(Map.of("question", question))));
+    }
+
+    private void stock(TestTenant tenant, Actor admin, String name, String amount, String cost) {
+        String item = id();
+        update("""
+                INSERT INTO items(id,tenant_id,sku,name,type,uom,standard_cost)
+                VALUES(?,?,?,?,'RAW_MATERIAL','kg',?)
+                """, item, tenant.id(), "RESIN-" + item.substring(0, 8), name, bd(cost));
+        openingStock(admin, item, tenant.rawWarehouse(), amount, cost);
+    }
+}
