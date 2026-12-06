@@ -46,6 +46,9 @@ export type State = {
   accounting?: AccountingSummary;
   /** V28 blockers for the previous month's period-close checklist, when it has postings. */
   period_close?: { period_end: string; closed: boolean; blocking: number; required_open: number };
+  /** V49 year-end attention (ADMIN and FINANCE only): fiscal years ended more than 60 days ago with postings and not
+   * closed, and closing journals awaiting approval; the Year-end tab reads `GET /accounting/year-end/**`. */
+  year_end?: YearEndSummary;
   /** V26 receivables attention counts (ADMIN, FINANCE and SALES only); the Receivables page reads
    * `GET /receivables/**`. */
   receivables?: ReceivablesSummary;
@@ -196,6 +199,14 @@ export type AccountingSummary = {
   drafts: number;
   needs_review: number;
   awaiting: Row[];
+};
+/** `year_end` state key (V49): overdue fiscal years and closing journals awaiting approval. */
+export type YearEndSummary = {
+  start_month: number;
+  overdue: { key: number; label: string; start: string; end: string; days: number }[];
+  awaiting_approval: number;
+  awaiting_my_approval: number;
+  awaiting: { key: number; label: string; number: string; prepared_at: string; prepared_by_name: string }[];
 };
 /** `schedule` state key (V13): published run (null when none), late and unscheduled open orders, five latest late orders. */
 export type ScheduleSummary = {

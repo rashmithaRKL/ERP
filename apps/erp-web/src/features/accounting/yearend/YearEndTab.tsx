@@ -150,9 +150,7 @@ function YearList({
             label: 'Fiscal year',
             render: (r) => (
               <div className="cell-stack">
-                <strong>
-                  {text(r.label)}
-                </strong>
+                <strong>{text(r.label)}</strong>
                 <span>
                   {statementDate(text(r.start))} – {statementDate(text(r.end))}
                 </span>
@@ -265,7 +263,8 @@ function YearClose({ year, blocked }: { year: FiscalYear; blocked?: string }) {
                       <strong>{c.number}</strong>
                       <p className="muted">
                         Prepared by {c.prepared_by_name} · {dateTime(c.prepared_at)}
-                        {c.approved_at && ` · approved by ${text(c.approved_by_name)} · ${dateTime(c.approved_at)}`}
+                        {c.approved_at &&
+                          ` · approved by ${text(c.approved_by_name)} · ${dateTime(c.approved_at)}`}
                       </p>
                       {c.cancelled_at && (
                         <p className="muted">
@@ -346,11 +345,13 @@ function YearStatusNote({ data }: { data: YearDetail }) {
   if (data.status === 'CLOSING' && data.closing)
     return (
       <p className="muted">
-        Closing journal {data.closing.number} was prepared by {data.closing.prepared_by_name} and awaits approval
-        by another finance user.
+        Closing journal {data.closing.number} was prepared by {data.closing.prepared_by_name} and awaits
+        approval by another finance user.
       </p>
     );
-  return <p className="muted">Draft — year not closed. Statements of this year are drafts until it closes.</p>;
+  return (
+    <p className="muted">Draft — year not closed. Statements of this year are drafts until it closes.</p>
+  );
 }
 
 function Actions({
@@ -365,7 +366,13 @@ function Actions({
   onAction: (action: YearAction) => void;
 }) {
   const a = data.actions;
-  const buttons: { action: YearAction; label: string; enabled: boolean; why: string | null; show: boolean }[] = [
+  const buttons: {
+    action: YearAction;
+    label: string;
+    enabled: boolean;
+    why: string | null;
+    show: boolean;
+  }[] = [
     {
       action: 'prepare',
       label: 'Prepare closing journal',
@@ -387,7 +394,13 @@ function Actions({
       why: null,
       show: data.status === 'CLOSING',
     },
-    { action: 'reopen', label: 'Reopen year', enabled: a.canReopen, why: a.reopenBlocked, show: admin && data.status === 'CLOSED' },
+    {
+      action: 'reopen',
+      label: 'Reopen year',
+      enabled: a.canReopen,
+      why: a.reopenBlocked,
+      show: admin && data.status === 'CLOSED',
+    },
   ];
   const shown = buttons.filter((b) => b.show);
   if (!shown.length) return null;

@@ -495,6 +495,54 @@ export function buildAttention({
     });
   }
 
+  // V49: fiscal years that ended more than 60 days ago with postings and are not closed, and closing journals the
+  // viewer may approve (never their own).
+  const yearEnd = data.year_end;
+  const overdueYears = yearEnd?.overdue ?? [];
+  add({
+    key: 'year-end-overdue',
+    tone: 'amber',
+    icon: CalendarClock,
+    count: overdueYears.length,
+    title: plural(overdueYears.length, 'fiscal year is not closed', 'fiscal years are not closed'),
+    body: 'Close the year from its checklist so its statements are final and nothing more posts into it.',
+    action: 'Open year-end',
+    path:
+      overdueYears.length === 1
+        ? `/accounting?tab=year-end&year=${overdueYears[0].key}`
+        : '/accounting?tab=year-end',
+    rows: overdueYears.map((y) => ({
+      key: `year-end-overdue:${y.key}`,
+      title: `Fiscal year ${y.label} ended ${plural(y.days, 'day', 'days')} ago and is not closed`,
+      body: `${day(y.start)} – ${day(y.end)}`,
+      path: `/accounting?tab=year-end&year=${y.key}`,
+    })),
+    more: ['fiscal year to close', 'fiscal years to close'],
+  });
+  const closings = yearEnd?.awaiting ?? [];
+  add({
+    key: 'year-end-approval',
+    tone: 'amber',
+    icon: BookOpenCheck,
+    count: num(yearEnd?.awaiting_my_approval),
+    title: plural(
+      num(yearEnd?.awaiting_my_approval),
+      'closing journal awaits your approval',
+      'closing journals await your approval',
+    ),
+    body: 'Approving posts the closing journal and closes the fiscal year.',
+    action: 'Open year-end',
+    path:
+      closings.length === 1 ? `/accounting?tab=year-end&year=${closings[0].key}` : '/accounting?tab=year-end',
+    rows: closings.map((c) => ({
+      key: `year-end-approval:${c.key}`,
+      title: 'Closing journal awaiting your approval',
+      body: `${text(c.number)} · fiscal year ${text(c.label)} · prepared by ${text(c.prepared_by_name)}`,
+      path: `/accounting?tab=year-end&year=${c.key}`,
+    })),
+    more: ['closing journal to approve', 'closing journals to approve'],
+  });
+
   // V26: customer invoices past their due date with an open amount.
   const receivables = data.receivables;
   const overdueInvoices = receivables?.overdue ?? [];

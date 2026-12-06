@@ -108,9 +108,7 @@ export function YearActionDrawer({
             </div>
             <div>
               <dt>Closing date</dt>
-              <dd>
-                {statementDate(year.end)}
-              </dd>
+              <dd>{statementDate(year.end)}</dd>
             </div>
             {year.closing && (
               <div>
@@ -132,8 +130,8 @@ export function YearActionDrawer({
             <div className="ye-warning" role="note">
               <TriangleAlert size={16} aria-hidden />
               <span>
-                Statements of this year become drafts again. Close it again with a new closing journal once the
-                correction is posted.
+                Statements of this year become drafts again. Close it again with a new closing journal once
+                the correction is posted.
               </span>
             </div>
           )}

@@ -105,6 +105,18 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           required to close.
         </p>
         <p>
+          Year-end: under Accounting → Year-end, a fiscal year (April to March unless changed in
+          Administration → Accounting periods) closes once its twelve months are closed from the period-close
+          checklist, no journal, write-off, refund or payment run dated in it is pending and the trial balance
+          balances. One finance user prepares the closing journal, which moves every income and expense
+          balance into retained earnings on the year&apos;s last day; another approves it, which posts it and
+          locks the year. Only an administrator can reopen the most recent closed year, with a reason; its
+          closing journal is reversed. Annual statements (profit or loss, financial position, changes in
+          equity and cash flows) show the previous year beside the selected one, print and export to CSV; they
+          are prepared for review, not certified, and a year that is not closed is marked as a draft.
+          Cash-flow categories of balance-sheet accounts can be changed there too.
+        </p>
+        <p>
           Taxes: finance users and administrators keep tax codes with stacked (optionally compound) components
           and effective-dated rate history under Accounting → Taxes, apply a country template (Sri Lanka VAT
           first: a starting point to be verified by a qualified accountant; no certification is claimed),

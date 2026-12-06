@@ -269,7 +269,8 @@ export const exact = (value: Value) => exactDecimals.format(Number(value || 0));
 
 /** A statement amount: blank for headings, brackets for negatives as accounts present them. */
 export function statementAmount(value: Value, kind: StatementLine['kind'] = 'account') {
-  if (kind === 'section' || kind === 'note' || value === null || value === undefined || value === '') return '';
+  if (kind === 'section' || kind === 'note' || value === null || value === undefined || value === '')
+    return '';
   const n = Number(value);
   return n < 0 ? `(${twoDecimals.format(-n)})` : twoDecimals.format(n);
 }
