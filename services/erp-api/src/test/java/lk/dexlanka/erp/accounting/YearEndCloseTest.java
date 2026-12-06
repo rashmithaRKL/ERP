@@ -271,6 +271,15 @@ class YearEndCloseTest extends YearEndTestSupport {
                 .andExpect(status().isConflict()));
         assertThat(str(periodLock, "detail")).isEqualTo("The financial period covering " + late + " is closed");
 
+        // The draft is still open, so the year cannot close again until it is cancelled.
+        var pending = json(prepare(finance2, y, id()).andExpect(status().isConflict()));
+        assertThat(strings(pending, "reasons")).anyMatch(r -> r.contains("journal"));
+        command(
+                        finance,
+                        "/api/accounting/journals/" + journal + "/cancel",
+                        new AccountingCommands.Reason("Posted in the next year instead"))
+                .andExpect(status().isOk());
+
         // Closing again prepares a new closing journal.
         var again = json(prepare(finance2, y, id()).andExpect(status().isOk()));
         assertThat(again).containsEntry("number", "YE-" + y.label().replace('/', '-') + "-2");
