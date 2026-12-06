@@ -174,6 +174,7 @@ Each feature owns one Flyway version and one `/api/state` order range, so parall
 | `V54` | Subscription billing automation on the operator console: billing periods, seat and plan charges, invoices to workspaces, payment recording and dunning hooks (no payment gateway) — **reserved 6 December 2026** (Claude lead; demo seed `ORDER + 540`) | 6400–6499 |
 | `V59` | Accessibility review and fixes for keyboard navigation, screen-reader semantics and contrast — **delivered 6 December 2026** (Codex; no database, state or demo changes) | 6900–6999 |
 | `V60` | Operational health checks and outage/recovery alerts — **delivered 6 December 2026** (Codex; no database, state or demo changes) | 7000–7099 |
+| `V61` | Phase 4 customer invoice printing and PDF output — **reserved 6 December 2026** (Codex; demo seed slot `ORDER + 610`, no database, state or demo changes planned) | 7100–7199 |
 
 The unbuilt Phase 3 slots were renumbered from V18–V23 to V35–V40 on 2 December 2026, after Phase 4 (V24–V29) and Phase 5 (V30–V34) reached `main`: Flyway runs with `outOfOrder=false`, so a database that has already applied V24+ would refuse a lower version. Their `/api/state` ranges (2800–3399) are unchanged; their demo seeds use `DemoSeed.ORDER + 350` to `+ 400`. On 3 December 2026 the three still-unbuilt slots moved again, from V38–V40 to V43–V45, because the wider Phase 4 V41–V42 reached `main` first; their `/api/state` ranges (3100–3399) are unchanged and their demo seeds use `+ 430` to `+ 450`.
 
