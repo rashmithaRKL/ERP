@@ -102,6 +102,17 @@ public class YearEndDemoSeed implements ApplicationRunner {
         }
         if (!s.list("SELECT 1 FROM fiscal_years WHERE tenant_id=? AND start_date=?", tenant, year.start())
                 .isEmpty()) return;
+        // Another seed's draft dated in that year (the V28 accrual when the demo starts in the year's first month)
+        // would block the close: leave the year open rather than touch it.
+        if (!s.list("""
+                        SELECT 1 FROM manual_journals WHERE tenant_id=? AND status IN ('DRAFT','SUBMITTED') AND posting_date BETWEEN ? AND ?
+                        UNION ALL
+                        SELECT 1 FROM supplier_payments WHERE tenant_id=? AND status IN ('DRAFT','SUBMITTED') AND payment_date BETWEEN ? AND ?
+                        LIMIT 1""", tenant, year.start(), year.end(), tenant, year.start(), year.end())
+                .isEmpty()) {
+            log.info("Year-end demo data (V49) skipped: drafts are dated in fiscal year {}", year.label());
+            return;
+        }
 
         account("capital", "STATED_CAPITAL", "Stated capital", "EQUITY", false, "EQUITY");
         account("loan", "TERM_LOAN", "Term loan", "LIABILITY", false, "LIABILITIES");
