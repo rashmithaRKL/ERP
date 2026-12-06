@@ -360,15 +360,13 @@ public class ReconciliationService {
                         a.id(),
                         a.tenant(),
                         id);
-        s.audit(
-                a,
-                approver == null ? "BANK_RECONCILIATION_FINALISED" : "BANK_RECONCILIATION_APPROVED",
-                str(rec, "number"),
-                BankingRules.label(account) + " as of " + end + " · statement Rs. " + amount(f.statementBalance())
-                        + ", book Rs. " + amount(f.bookBalance()) + " · outstanding deposits Rs. "
-                        + amount(f.outstandingDeposits()) + ", unpresented payments Rs. "
-                        + amount(f.unpresentedPayments()) + ", unrecorded items Rs. " + amount(f.unrecordedItems())
-                        + " · " + locked + (locked == 1 ? " match locked" : " matches locked"));
+        String detail = BankingRules.label(account) + " as of " + end + " · statement Rs. "
+                + amount(f.statementBalance()) + ", book Rs. " + amount(f.bookBalance())
+                + " · outstanding deposits Rs. " + amount(f.outstandingDeposits()) + ", unpresented payments Rs. "
+                + amount(f.unpresentedPayments()) + ", unrecorded items Rs. " + amount(f.unrecordedItems()) + " · "
+                + locked + (locked == 1 ? " match locked" : " matches locked");
+        if (approver == null) s.audit(a, "BANK_RECONCILIATION_FINALISED", str(rec, "number"), detail);
+        else s.audit(a, "BANK_RECONCILIATION_APPROVED", str(rec, "number"), detail);
     }
 
     private Map<String, Object> locked(Actor a, String id) {
