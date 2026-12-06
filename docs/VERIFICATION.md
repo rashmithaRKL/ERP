@@ -433,3 +433,19 @@ The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker de
   fixture, the production web build, and the packaged build passed.
 - Spotless passed. The API suite passed 636 tests with one Windows-only
   PowerShell test skipped on macOS.
+
+## V65 Ask ERP conversations and reviewed actions, 6 December 2026
+
+- In Brave, a help question showed numbered workflow steps and a source link.
+  The OpenRouter explanation for the stock question came from
+  `liquid/lfm-3-1.7b:free`. When the models were busy on a separate question,
+  the local ERP guidance and source were available. The stock link opened
+  Inventory Lots, and reopening Ask ERP restored the conversation history.
+- An operations chat retained both turns and resolved “What about last week?”
+  to the correct dates. The answer displayed the export control and a source
+  link with those date filters.
+- A cycle-count request opened a review with the active warehouses and kept
+  confirmation disabled until a warehouse was selected. Browser verification
+  stopped at review. The API integration test verified that asking creates no
+  count, an unauthorized user is denied, and repeating an authorized command
+  with the same key creates one count.

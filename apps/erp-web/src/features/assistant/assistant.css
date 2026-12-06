@@ -46,6 +46,7 @@
 }
 .assistant-history {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 3px;
   min-width: 0;
 }
@@ -57,12 +58,14 @@
 }
 .assistant-history button {
   font-size: 13px;
+  min-width: 0;
 }
 .assistant-history button > svg {
   flex: 0 0 auto;
   color: var(--muted);
 }
 .assistant-history button > span {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
