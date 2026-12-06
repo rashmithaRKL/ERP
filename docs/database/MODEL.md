@@ -1,6 +1,6 @@
 # Implemented data model
 
-Migrations: `V1__manufacturing_core.sql`, `V2__approved_bom_integrity.sql`, `V3__sales_documents_partners_returns.sql`, `V4__item_master.sql` (item master; see below), `V5__inventory_operations.sql` (inventory operations, below), `V6__procurement_documents.sql` (procurement documents, below), `V7__multi_level_bom_planning.sql` (multi-level BOMs and parent/child orders, below), `V8__administration.sql` (administration, below), `V9__integration.sql` (integration, below), `V10__routings_shifts_skills_operations.sql` (routings, shift calendars, skills and operations, below), `V11__maintenance_downtime.sql` (maintenance and downtime, below), `V12__quality_management.sql` (quality management, below), `V13__finite_capacity_scheduling.sql` (finite-capacity scheduling, below), `V14__genealogy_recalls.sql` (genealogy and recalls, below), `V15__oee_utilization.sql` (OEE and utilization snapshots, below), `V16__phase2_integration.sql` (Phase 2 integration, below), `V17__mfa_credentials.sql` (two-step sign-in, below), `V24__general_ledger.sql` (general ledger, below), `V25__taxes.sql` (taxes, below), `V26__receivables.sql` (receivables, below), `V27__payables.sql` (payables, below), `V28__financial_statements_period_close.sql` (financial statements and period close, below), `V29__finance_integration.sql` (finance integration, below), `V30__operations_analytics.sql` (operations indexes, below), `V33__telemetry_observations.sql` (local telemetry, below), `V34__telemetry_work_center_history.sql` (work-center telemetry index, below), `V36__licensing.sql` (licensing, below), `V37__site_warehouse_access.sql` (sites and warehouse access, below), `V41__statutory_tax.sql` (statutory tax and withholding, below), `V42__provisioning_subscriptions.sql` (provisioning and subscriptions, below), `V46__receivables_refunds_write_offs.sql` (customer settlements, below), `V47__dunning.sql` (dunning, below), `V48__payables_settlement.sql` (supplier settlements, below), `V49__year_end_close.sql` (year-end close, below). Primary IDs are UUID strings except readable demonstration master IDs. Every tenant-owned table carries `tenant_id`; references use owner/id composites where operational records cross domains. Tenant-scoped document/SKU/lot/BOM revision uniqueness prevents duplicates.
+Migrations: `V1__manufacturing_core.sql`, `V2__approved_bom_integrity.sql`, `V3__sales_documents_partners_returns.sql`, `V4__item_master.sql` (item master; see below), `V5__inventory_operations.sql` (inventory operations, below), `V6__procurement_documents.sql` (procurement documents, below), `V7__multi_level_bom_planning.sql` (multi-level BOMs and parent/child orders, below), `V8__administration.sql` (administration, below), `V9__integration.sql` (integration, below), `V10__routings_shifts_skills_operations.sql` (routings, shift calendars, skills and operations, below), `V11__maintenance_downtime.sql` (maintenance and downtime, below), `V12__quality_management.sql` (quality management, below), `V13__finite_capacity_scheduling.sql` (finite-capacity scheduling, below), `V14__genealogy_recalls.sql` (genealogy and recalls, below), `V15__oee_utilization.sql` (OEE and utilization snapshots, below), `V16__phase2_integration.sql` (Phase 2 integration, below), `V17__mfa_credentials.sql` (two-step sign-in, below), `V24__general_ledger.sql` (general ledger, below), `V25__taxes.sql` (taxes, below), `V26__receivables.sql` (receivables, below), `V27__payables.sql` (payables, below), `V28__financial_statements_period_close.sql` (financial statements and period close, below), `V29__finance_integration.sql` (finance integration, below), `V30__operations_analytics.sql` (operations indexes, below), `V33__telemetry_observations.sql` (local telemetry, below), `V34__telemetry_work_center_history.sql` (work-center telemetry index, below), `V36__licensing.sql` (licensing, below), `V37__site_warehouse_access.sql` (sites and warehouse access, below), `V41__statutory_tax.sql` (statutory tax and withholding, below), `V42__provisioning_subscriptions.sql` (provisioning and subscriptions, below), `V46__receivables_refunds_write_offs.sql` (customer settlements, below), `V47__dunning.sql` (dunning, below), `V48__payables_settlement.sql` (supplier settlements, below), `V49__year_end_close.sql` (year-end close, below), `V50__bank_reconciliation.sql` (bank reconciliation, below). Primary IDs are UUID strings except readable demonstration master IDs. Every tenant-owned table carries `tenant_id`; references use owner/id composites where operational records cross domains. Tenant-scoped document/SKU/lot/BOM revision uniqueness prevents duplicates.
 
 ```mermaid
 erDiagram
@@ -879,3 +879,38 @@ erDiagram
   `credit`): the lines as prepared, immutable (`reject_history_mutation()`).
 - `financial_periods_closed_year` (before update of `closed`) refuses reopening a period that overlaps a CLOSED
   fiscal year ("reopen the fiscal year first").
+
+## Bank reconciliation (`V50__bank_reconciliation.sql`)
+
+- Two system accounts for every tenant (backfilled; new tenants through the `tenant_seed_bank_reconciliation_accounts`
+  trigger): `BANK_CHARGES` (EXPENSE, under `EXPENSES`) and `INTEREST_INCOME` (INCOME, under `INCOME`).
+  `journal_lines` gains `UNIQUE (tenant_id, id)` for composite foreign keys.
+- `bank_accounts`: one per ledger account (`gl_account_id`, unique per tenant), `bank_name`, `account_last4` (four
+  digits; the full number is never stored), `currency` (the workspace currency), `opening_date`, `opening_balance`,
+  `active`, `import_template` (the saved column mapping). The `bank_account_guard` trigger forbids deletes and a
+  change of ledger account, and fixes the opening once a reconciliation was finalised.
+- `bank_statement_imports` (`BSI-…`): `file_name`, `period_from/to`, `line_count`, `skipped_count`,
+  `total_amount`, `opening/closing_balance`, `balance_source` (NONE, RUNNING, DECLARED), `mapping` and `report`
+  (skipped rows and warnings) as JSON; IMPORTED → DELETED with `deleted_by/at` and `delete_reason`.
+- `bank_statement_lines`: `import_id`, `line_no`, `row_no` (row in the file), `txn_date`, `description`,
+  `reference`, `amount` (signed, never zero), `running_balance`, `fingerprint` (SHA-256 of date, amount, reference
+  and description, for duplicates), `match_id`, `journal_id` (the manual journal recorded from it). Content is
+  immutable; a line is deleted or its match changed only while no finalised reconciliation locks it.
+- `bank_matches`: `kind` MANUAL, SUGGESTED or JOURNAL, `rule`, `score` (0–100), `amount`, `cleared_on` (the latest
+  date in the group), `reconciliation_id` (set when a finalised reconciliation locks it), `created_by`; and
+  `bank_match_ledger_lines` (primary key `(tenant_id, journal_line_id)`: a ledger line is matched once; composite
+  foreign key to `journal_lines`). Guards forbid deleting or re-pointing a locked match and keep amount and date.
+- `bank_reconciliations` (`REC-…`): `end_date`, `status` OPEN → PENDING_APPROVAL → FINALISED (reopened to OPEN with
+  `version` + 1), `declared_balance`, the frozen figures (`statement_balance`, `book_balance`,
+  `outstanding_deposits`, `unpresented_payments`, `unrecorded_items`, `difference`), submit/approval/return/reopen
+  fields. CHECKs: the approver is not the submitter; FINALISED needs `difference = 0`. Partial unique indexes allow one
+  reconciliation in progress per account and one per account and end date. The guard trigger deletes only OPEN rows
+  and lets a FINALISED one change only by a reopen.
+- `bank_reconciliation_items`: the immutable snapshot of each finalised version (OUTSTANDING_DEPOSIT,
+  UNPRESENTED_PAYMENT, UNRECORDED_ITEM with date, document, description, amount and the ledger or statement line).
+- Reversal locks: a `BEFORE INSERT` trigger on `journal_entries` refuses a reversal of an entry with a locked bank
+  line, and `BEFORE UPDATE OF reversal_entry_id` triggers refuse reversing a customer receipt, supplier payment or
+  customer/supplier refund whose bank line is locked.
+- `bank_match_posted_journal()` (`AFTER UPDATE OF status` on `manual_journals`): when a journal recorded from a
+  statement line posts, it creates the JOURNAL match (score 100) for its bank lines and writes the audit event
+  `BANK_LINE_MATCHED_BY_JOURNAL`; when it is cancelled, the line is freed.

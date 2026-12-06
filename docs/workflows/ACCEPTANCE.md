@@ -738,6 +738,43 @@ before the previous fiscal year, or drafts dated in it.
    and statements scroll inside their panels, the view buttons wrap, drawers fill the width; dark theme keeps the
    badges and the warning readable; every control is reachable with Tab and the drawers close with Escape.
 
+## Bank reconciliation browser acceptance (V50)
+
+Personas: *demo.finance* (Sanduni Rajapaksa) and *demo.admin* (Nimal Perera); *demo.planner* has no Accounting
+page. The V50 demo seed registered BANK at the fictional *Lanka Commerce Bank (demo)* (··4821), imported and matched
+the statement of the earlier bank postings and finalised a reconciliation ten days ago, then imported the current
+statement (a Rs. 350 SMS-alert service charge, Rs. 1,245.60 interest, the latest supplier payment not yet presented)
+with one suggestion confirmed. Sample file for step 3:
+[`samples/bank-statement-sample.csv`](samples/bank-statement-sample.csv) (edit its dates to fall after the last
+reconciled date).
+
+1. As *Sanduni*: **Accounting → Bank reconciliation** lists *Lanka Commerce Bank (demo) ··4821* with *Last reconciled*,
+   the unmatched line count and today's book balance; the selected account shows book and statement balances,
+   outstanding deposits, unpresented payments, unrecorded items and the difference.
+2. **Matching**: suggestions carry a score and an explanation (*amount and reference …* or *… 1 day apart*). Tick two
+   and **Confirm**: they leave the list and the lines show *Matched … (suggested)*. On a matched line **Unmatch** puts
+   it back. Tick one statement line and two ledger lines whose sum differs: **Match selected** stays disabled with
+   *The selected amounts are not equal*.
+3. **Import statement** → choose the sample CSV: the mapping step guesses *dd/MM/yyyy*, debit/credit columns and the
+   balance; the preview shows the rows. **Check statement**: the summary lists rows to import and skipped rows; a row
+   edited to *31/02/2026* shows *is not a date in the format dd/MM/yyyy* and disables the import. Import it, then import
+   the same file again: *Nothing new to import … already imported*.
+4. On *SERVICE CHARGE SMS ALERTS* → **Journal** → *Bank charge* → **Record journal**: the toast says the journal awaits
+   approval (default policy). As *Nimal*, approve it under **Journals**: back in Bank reconciliation the line shows
+   *Matched … (journal)*. Do the same for the interest line with *Interest received*.
+5. **Reconciliations → New reconciliation** at today's date: the drawer shows the figures and *Unpresented payments*
+   with the latest supplier payment. **Finalise** (enabled at a zero difference): because Sanduni recorded the
+   adjustment journals it becomes *Awaiting approval*; **Approve** is not offered to her. As *Nimal*, the bell lists
+   *1 bank reconciliation awaits your approval* → **Approve**: *Finalised*. **Print** opens the report; **CSV**
+   downloads it (lead: only where a download is acceptable).
+6. Locked lines: as Sanduni, matched lines show *locked by REC-…* without *Unmatch*; reversing the charge journal
+   under **Journals** answers *Entry … has bank lines reconciled in REC-…; an administrator must reopen …*. As
+   *Nimal*, **Reopen** the reconciliation with a reason: it is open again (version 2) and the lines can be unmatched.
+7. Roles and layout: *demo.planner* and *demo.sales* have no Accounting entry and `/api/banking/accounts` answers 403.
+   At 390 px the account table scrolls sideways, the statement and books columns stack, dialogs fit and the drawer is
+   full width; dark theme keeps badges and figures readable; every control is reachable with Tab and the checkboxes
+   toggle with Space.
+
 ## Manual browser acceptance
 
 Check each module loads without runtime errors; create an order, switch demo role for independent approval, reserve/issue/start, record partial/final output, finalize QC and dispatch. Test empty searches, validation failures, date filters, CSV download, keyboard dialog dismissal/focus, narrow layouts and theme controls. See the verification record for actions actually executed.

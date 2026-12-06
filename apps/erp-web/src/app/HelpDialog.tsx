@@ -117,6 +117,18 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           Cash-flow categories of balance-sheet accounts can be changed there too.
         </p>
         <p>
+          Bank reconciliation (finance users and administrators): register a bank ledger account with its bank
+          name, the last four digits of the account number and an opening reconciled balance; import a
+          statement CSV (your browser reads the file, you map the date, description, reference, amount or
+          debit/credit and balance columns once and can save the mapping); duplicates are skipped and running
+          balances checked. Confirm suggested matches (same amount with the reference found, or within a few
+          days), match one line to several by hand when the amounts add up exactly, and record bank charges,
+          interest or other items as manual journals under the journal approval policy; the line matches
+          itself when the journal posts. A reconciliation finalises at a zero difference and locks its matched
+          lines against reversal; a second person approves when the finaliser recorded adjustment journals,
+          and only an administrator reopens it.
+        </p>
+        <p>
           Taxes: finance users and administrators keep tax codes with stacked (optionally compound) components
           and effective-dated rate history under Accounting → Taxes, apply a country template (Sri Lanka VAT
           first: a starting point to be verified by a qualified accountant; no certification is claimed),

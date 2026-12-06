@@ -31,6 +31,8 @@ const TaxesTab = lazy(() => import('../features/tax/TaxesTab').then((m) => ({ de
 const YearEndTab = lazy(() =>
   import('../features/accounting/yearend/YearEndTab').then((m) => ({ default: m.YearEndTab })),
 );
+// V50: loaded on demand.
+const BankReconciliationTab = lazy(() => import('../features/banking/BankReconciliationTab'));
 
 const TABS = [
   { value: 'chart', label: 'Chart of accounts' },
@@ -40,6 +42,7 @@ const TABS = [
   { value: 'profit-and-loss', label: 'Profit & loss' },
   { value: 'balance-sheet', label: 'Balance sheet' },
   { value: 'cash-book', label: 'Cash book' },
+  { value: 'bank-reconciliation', label: 'Bank reconciliation' },
   { value: 'period-close', label: 'Period close' },
   { value: 'year-end', label: 'Year-end' },
   { value: 'taxes', label: 'Taxes' },
@@ -54,7 +57,7 @@ const loading = (
 /**
  * Route `/accounting` (V24, FINANCE and ADMIN): chart of accounts with balances and the account ledger, manual journals
  * with independent approval and reversal, the trial balance and the accounting periods (`?tab=journals|trial-balance|
- * periods`; `?journal=<id>` opens a journal, `?account=<id>` an account ledger).
+ * periods|bank-reconciliation`; `?journal=<id>` opens a journal, `?account=<id>` an account ledger).
  */
 export default function AccountingPage() {
   const { can } = useWorkspace();
@@ -113,7 +116,9 @@ export default function AccountingPage() {
                 ? awaiting
                 : t.value === 'chart' && review
                   ? review
-                  : undefined,
+                  : t.value === 'bank-reconciliation' && num(data.banking?.unmatched_lines)
+                    ? num(data.banking?.unmatched_lines)
+                    : undefined,
           }))}
           value={tab}
           onChange={setTab}
@@ -129,6 +134,11 @@ export default function AccountingPage() {
         {tab === 'year-end' && (
           <Suspense fallback={loading}>
             <YearEndTab />
+          </Suspense>
+        )}
+        {tab === 'bank-reconciliation' && (
+          <Suspense fallback={loading}>
+            <BankReconciliationTab />
           </Suspense>
         )}
       </Panel>

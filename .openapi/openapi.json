@@ -20441,6 +20441,1122 @@
           }
         }
       }
+    },
+    "/banking/accounts": {
+      "get": {
+        "summary": "Registered bank accounts with reconciliation status (V50)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{items, staleDays}`"
+          },
+          "403": {
+            "description": "Not FINANCE/ADMIN, warehouse-scoped, or the FINANCE module is not in the plan"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      },
+      "post": {
+        "summary": "Register a bank ledger account (V50); audited BANK_ACCOUNT_REGISTERED",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), module not entitled, read-only workspace"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (amounts, dates, balances, duplicates, locks, independence, one in progress, period, status) or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankAccountCommand"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/banking/eligible-accounts": {
+      "get": {
+        "summary": "Ledger accounts that may be registered, with balances (V50)",
+        "parameters": [
+          {
+            "name": "asOf",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Balance date"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{asOf, items, currency}`"
+          },
+          "403": {
+            "description": "Not FINANCE/ADMIN, warehouse-scoped, or the FINANCE module is not in the plan"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      }
+    },
+    "/banking/accounts/{id}": {
+      "get": {
+        "summary": "A bank account with its import template and today's figures (V50)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Bank account id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Account detail"
+          },
+          "403": {
+            "description": "Not FINANCE/ADMIN, warehouse-scoped, or the FINANCE module is not in the plan"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      },
+      "post": {
+        "summary": "Edit a bank account (V50); audited BANK_ACCOUNT_UPDATED",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Bank account id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), module not entitled, read-only workspace"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (amounts, dates, balances, duplicates, locks, independence, one in progress, period, status) or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankAccountUpdate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/banking/accounts/{id}/imports/preview": {
+      "post": {
+        "summary": "Validate a statement import without storing it (V50; allowed while the licence is read-only)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Bank account id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankStatementImport"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{ok, total, importable, skipped, skippedByReason, errors, warnings, periodFrom, periodTo, openingBalance, closingBalance, balanceSource, rows}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), module not entitled, read-only workspace"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (amounts, dates, balances, duplicates, locks, independence, one in progress, period, status) or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/banking/accounts/{id}/imports": {
+      "get": {
+        "summary": "Statement imports, newest first, keyset-paged (V50)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Bank account id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Page size 1–200"
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Cursor: the `next` of the previous page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, next}`"
+          },
+          "403": {
+            "description": "Not FINANCE/ADMIN, warehouse-scoped, or the FINANCE module is not in the plan"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      },
+      "post": {
+        "summary": "Import statement rows (V50); duplicates skipped; audited BANK_STATEMENT_IMPORTED",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Bank account id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{id, number, imported, skipped, duplicates, periodFrom, periodTo, warnings}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), module not entitled, read-only workspace"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (amounts, dates, balances, duplicates, locks, independence, one in progress, period, status) or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankStatementImport"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/banking/imports/{id}": {
+      "get": {
+        "summary": "One statement import with mapping and report (V50)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Import id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Import detail"
+          },
+          "403": {
+            "description": "Not FINANCE/ADMIN, warehouse-scoped, or the FINANCE module is not in the plan"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      }
+    },
+    "/banking/imports/{id}/delete": {
+      "post": {
+        "summary": "Delete an import while none of its lines is matched or journalled (V50); audited BANK_STATEMENT_IMPORT_DELETED",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Import id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), module not entitled, read-only workspace"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (amounts, dates, balances, duplicates, locks, independence, one in progress, period, status) or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankReason"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/banking/accounts/{id}/statement-lines": {
+      "get": {
+        "summary": "Statement lines in date order, keyset-paged, with match and journal (V50)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Bank account id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "unmatched (default), matched or all"
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "From date (yyyy-MM-dd)"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "To date (yyyy-MM-dd)"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Text, reference or amount"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Page size 1–200"
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Cursor: the `next` of the previous page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, next, totals}`"
+          },
+          "403": {
+            "description": "Not FINANCE/ADMIN, warehouse-scoped, or the FINANCE module is not in the plan"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      }
+    },
+    "/banking/accounts/{id}/candidates": {
+      "get": {
+        "summary": "The bank account's ledger lines after the opening date with source documents and matches (V50)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Bank account id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "unmatched (default), matched or all"
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "From date (yyyy-MM-dd)"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "To date (yyyy-MM-dd)"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Text, reference or amount"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Page size 1–200"
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Cursor: the `next` of the previous page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, next}`"
+          },
+          "403": {
+            "description": "Not FINANCE/ADMIN, warehouse-scoped, or the FINANCE module is not in the plan"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      }
+    },
+    "/banking/accounts/{id}/suggestions": {
+      "get": {
+        "summary": "Deterministic one-to-one auto-match suggestions with score and explanation; nothing stored (V50)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Bank account id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Date window 0–30 (default 5)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{days, items, unmatchedStatementLines, unmatchedLedgerLines}`"
+          },
+          "403": {
+            "description": "Not FINANCE/ADMIN, warehouse-scoped, or the FINANCE module is not in the plan"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      }
+    },
+    "/banking/accounts/{id}/matches": {
+      "post": {
+        "summary": "Match statement and ledger lines at exactly equal sums (V50); audited BANK_LINES_MATCHED",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Bank account id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{matches}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), module not entitled, read-only workspace"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (amounts, dates, balances, duplicates, locks, independence, one in progress, period, status) or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankMatch"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/banking/matches/{id}/unmatch": {
+      "post": {
+        "summary": "Undo a match unless a finalised reconciliation locks it (V50); audited BANK_LINES_UNMATCHED",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Match id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), module not entitled, read-only workspace"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (amounts, dates, balances, duplicates, locks, independence, one in progress, period, status) or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/banking/statement-lines/{id}/journal": {
+      "post": {
+        "summary": "Record a bank charge, interest or other journal from a statement line under the manual-journal approval policy; matched when posted (V50); audited BANK_JOURNAL_CREATED",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Statement line id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{journalId, number, status, matched}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), module not entitled, read-only workspace"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (amounts, dates, balances, duplicates, locks, independence, one in progress, period, status) or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankLineJournal"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/banking/accounts/{id}/reconciliations": {
+      "get": {
+        "summary": "Reconciliations, newest end date first, keyset-paged (V50)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Bank account id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Page size 1–200"
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Cursor: the `next` of the previous page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, next}`"
+          },
+          "403": {
+            "description": "Not FINANCE/ADMIN, warehouse-scoped, or the FINANCE module is not in the plan"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      },
+      "post": {
+        "summary": "Start a reconciliation (V50); audited BANK_RECONCILIATION_CREATED",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Bank account id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), module not entitled, read-only workspace"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (amounts, dates, balances, duplicates, locks, independence, one in progress, period, status) or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankReconciliation"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/banking/reconciliations/{id}": {
+      "get": {
+        "summary": "A reconciliation with figures, items, adjustments and permitted actions (V50)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Reconciliation id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{reconciliation, account, company, figures, frozen, deposits, payments, unrecorded, adjustments, locked, can}`"
+          },
+          "403": {
+            "description": "Not FINANCE/ADMIN, warehouse-scoped, or the FINANCE module is not in the plan"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      },
+      "post": {
+        "summary": "Edit an open reconciliation (V50); audited BANK_RECONCILIATION_UPDATED",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Reconciliation id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), module not entitled, read-only workspace"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (amounts, dates, balances, duplicates, locks, independence, one in progress, period, status) or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankReconciliation"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/banking/reconciliations/{id}/export": {
+      "get": {
+        "summary": "The reconciliation report as CSV (V50); audited BANK_RECONCILIATION_EXPORTED",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Reconciliation id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "text/csv"
+          },
+          "403": {
+            "description": "Not FINANCE/ADMIN, warehouse-scoped, or the FINANCE module is not in the plan"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      }
+    },
+    "/banking/reconciliations/{id}/finalise": {
+      "post": {
+        "summary": "Finalise at zero difference, or submit for a second person when the finaliser recorded adjustments (V50)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Reconciliation id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), module not entitled, read-only workspace"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (amounts, dates, balances, duplicates, locks, independence, one in progress, period, status) or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/banking/reconciliations/{id}/approve": {
+      "post": {
+        "summary": "Approve and finalise (a different FINANCE/ADMIN) (V50); audited BANK_RECONCILIATION_APPROVED",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Reconciliation id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), module not entitled, read-only workspace"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (amounts, dates, balances, duplicates, locks, independence, one in progress, period, status) or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/banking/reconciliations/{id}/return": {
+      "post": {
+        "summary": "Return a reconciliation awaiting approval to open (V50); audited BANK_RECONCILIATION_RETURNED",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Reconciliation id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), module not entitled, read-only workspace"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (amounts, dates, balances, duplicates, locks, independence, one in progress, period, status) or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankReason"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/banking/reconciliations/{id}/delete": {
+      "post": {
+        "summary": "Delete an open reconciliation never finalised (V50); audited BANK_RECONCILIATION_DELETED",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Reconciliation id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), module not entitled, read-only workspace"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (amounts, dates, balances, duplicates, locks, independence, one in progress, period, status) or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/banking/reconciliations/{id}/reopen": {
+      "post": {
+        "summary": "ADMIN: reopen the latest finalised reconciliation with a reason (V50); audited BANK_RECONCILIATION_REOPENED",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Reconciliation id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only), module not entitled, read-only workspace"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Business rule (amounts, dates, balances, duplicates, locks, independence, one in progress, period, status) or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankReason"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -26215,6 +27331,308 @@
               "type": "string",
               "maxLength": 64
             }
+          }
+        }
+      },
+      "BankAccountCommand": {
+        "type": "object",
+        "required": [
+          "glAccountId",
+          "bankName",
+          "accountNumber",
+          "openingDate",
+          "openingBalance"
+        ],
+        "properties": {
+          "glAccountId": {
+            "type": "string"
+          },
+          "bankName": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "accountNumber": {
+            "type": "string",
+            "pattern": "^[0-9 -]{4,40}$",
+            "description": "Only the last four digits are stored"
+          },
+          "openingDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "openingBalance": {
+            "type": "number"
+          }
+        }
+      },
+      "BankAccountUpdate": {
+        "type": "object",
+        "required": [
+          "bankName",
+          "openingDate",
+          "openingBalance",
+          "active"
+        ],
+        "properties": {
+          "bankName": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "accountNumber": {
+            "type": "string",
+            "pattern": "^[0-9 -]{4,40}$",
+            "nullable": true
+          },
+          "openingDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "openingBalance": {
+            "type": "number"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BankStatementMapping": {
+        "type": "object",
+        "required": [
+          "skipRows",
+          "dateFormat",
+          "dateColumn",
+          "amountMode",
+          "decimalSeparator"
+        ],
+        "properties": {
+          "skipRows": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 50
+          },
+          "dateFormat": {
+            "type": "string",
+            "enum": [
+              "yyyy-MM-dd",
+              "dd/MM/yyyy",
+              "MM/dd/yyyy",
+              "d/M/yyyy",
+              "M/d/yyyy",
+              "dd-MM-yyyy",
+              "dd.MM.yyyy",
+              "yyyy/MM/dd",
+              "dd MMM yyyy",
+              "dd-MMM-yyyy"
+            ]
+          },
+          "dateColumn": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 49
+          },
+          "descriptionColumn": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 49,
+            "nullable": true
+          },
+          "referenceColumn": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 49,
+            "nullable": true
+          },
+          "amountMode": {
+            "type": "string",
+            "enum": [
+              "SIGNED",
+              "DEBIT_CREDIT"
+            ]
+          },
+          "amountColumn": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 49,
+            "nullable": true
+          },
+          "debitColumn": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 49,
+            "nullable": true
+          },
+          "creditColumn": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 49,
+            "nullable": true
+          },
+          "balanceColumn": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 49,
+            "nullable": true
+          },
+          "decimalSeparator": {
+            "type": "string",
+            "enum": [
+              ".",
+              ","
+            ]
+          }
+        }
+      },
+      "BankStatementImport": {
+        "type": "object",
+        "required": [
+          "fileName",
+          "mapping",
+          "rows"
+        ],
+        "properties": {
+          "fileName": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "mapping": {
+            "$ref": "#/components/schemas/BankStatementMapping"
+          },
+          "rows": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5000,
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "nullable": true
+              }
+            }
+          },
+          "openingBalance": {
+            "type": "number",
+            "nullable": true
+          },
+          "closingBalance": {
+            "type": "number",
+            "nullable": true
+          },
+          "saveTemplate": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BankMatch": {
+        "type": "object",
+        "required": [
+          "groups"
+        ],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "required": [
+                "statementLineIds",
+                "ledgerLineIds"
+              ],
+              "properties": {
+                "statementLineIds": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 100,
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "ledgerLineIds": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 100,
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "MANUAL",
+                    "SUGGESTED"
+                  ]
+                },
+                "rule": {
+                  "type": "string",
+                  "maxLength": 400
+                },
+                "score": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100
+                }
+              }
+            }
+          }
+        }
+      },
+      "BankLineJournal": {
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "CHARGE",
+              "INTEREST",
+              "OTHER"
+            ]
+          },
+          "account": {
+            "type": "string",
+            "nullable": true,
+            "description": "Account code (OTHER only)"
+          },
+          "postingDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "narration": {
+            "type": "string",
+            "maxLength": 400,
+            "nullable": true
+          }
+        }
+      },
+      "BankReconciliation": {
+        "type": "object",
+        "required": [
+          "endDate"
+        ],
+        "properties": {
+          "endDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "statementBalance": {
+            "type": "number",
+            "nullable": true
+          }
+        }
+      },
+      "BankReason": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 400
           }
         }
       }

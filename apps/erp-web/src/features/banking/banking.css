@@ -1,0 +1,96 @@
+/* V50 bank reconciliation (Accounting → Bank reconciliation). Colours come from the theme variables (dark mode). */
+.bank-heading { display: inline-flex; align-items: center; gap: 6px; color: var(--heading); }
+.bank-note {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-left: 3px solid #d99a1e;
+  border-radius: 8px;
+  background: var(--soft);
+  color: var(--text);
+  font-size: 13px;
+}
+.bank-hint { color: var(--secondary); font-size: 13px; margin: 6px 0; }
+.bank-meta { color: var(--muted); font-size: 12px; margin-top: 12px; }
+.bank-error { color: var(--red); }
+.bank-list { margin: 4px 0 0; padding-left: 18px; }
+.bank-selected {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--green);
+}
+.bank-account { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 14px; }
+.bank-account-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.bank-account-head h3 { font-size: 16px; }
+.bank-account-head p { color: var(--secondary); font-size: 13px; overflow-wrap: anywhere; }
+.bank-account .acc-tb-totals { flex-wrap: wrap; }
+
+.bank-suggestions { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; margin: 12px 0; }
+.bank-suggestion-list,
+.bank-lines { list-style: none; margin: 0; padding: 0; }
+.bank-suggestion-list { max-height: 320px; overflow-y: auto; }
+.bank-suggestion-list li,
+.bank-lines li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--border);
+}
+.bank-suggestion-list label,
+.bank-lines label { display: flex; gap: 8px; align-items: flex-start; flex: 1; min-width: 0; cursor: pointer; }
+.bank-suggestion-list input,
+.bank-lines input { margin-top: 3px; width: 18px; height: 18px; flex-shrink: 0; }
+.bank-suggestion-body,
+.bank-line-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 13px; }
+.bank-suggestion-body span,
+.bank-line-body span { color: var(--secondary); overflow-wrap: anywhere; }
+.bank-suggestion-body em,
+.bank-line-body em { color: var(--muted); font-style: normal; font-size: 12px; overflow-wrap: anywhere; }
+.bank-lines li.picked { background: var(--soft); }
+.bank-lines .button { flex-shrink: 0; }
+.bank-selection { flex-wrap: wrap; align-items: center; gap: 8px; }
+.bank-selection > span { font-size: 13px; color: var(--secondary); }
+.bank-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.bank-columns > section { min-width: 0; }
+.bank-columns h4 { margin: 8px 0; font-size: 13px; color: var(--heading); }
+
+.bank-mapping { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.bank-file input[type='file'] { padding: 8px 0; }
+
+.bank-rec { display: flex; flex-direction: column; gap: 10px; }
+.bank-rec-status { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.bank-figures { width: 100%; border-collapse: collapse; font-size: 13px; }
+.bank-figures th { text-align: left; font-weight: 500; color: var(--text); padding: 6px 0; }
+.bank-figures td { text-align: right; padding: 6px 0; }
+.bank-figures tr { border-bottom: 1px solid var(--border); }
+.bank-figures tr.total th,
+.bank-figures tr.total td { font-weight: 700; color: var(--heading); }
+.bank-items h4 { margin: 6px 0; font-size: 13px; color: var(--heading); }
+.bank-items ul { list-style: none; margin: 0; padding: 0; }
+.bank-items li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.bank-items li > span:first-child { overflow-wrap: anywhere; min-width: 0; }
+.bank-rec-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+@media (max-width: 760px) {
+  .bank-columns { grid-template-columns: 1fr; }
+  .bank-suggestion-list { max-height: none; }
+}
