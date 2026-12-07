@@ -49,9 +49,11 @@ export function AssistantChat({ open, page, onClose }: { open: boolean; page: st
   const saving = useRef(false);
   const layout = useRef<HTMLDivElement>(null);
   const transcript = useRef<HTMLDivElement>(null);
+  const latestArticle = useRef<HTMLElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const chat = chats.find((item) => item.id === chatId);
   const turns = chat?.turns;
+  const latest = turns?.at(-1);
   const canCount = can('PLANNER', 'WAREHOUSE');
   const enabled = settings.data?.enabled === true;
 
@@ -74,10 +76,12 @@ export function AssistantChat({ open, page, onClose }: { open: boolean; page: st
       viewport.removeEventListener('scroll', syncViewport);
     };
   }, [open]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const area = transcript.current;
-    if (open && area) area.scrollTop = area.scrollHeight;
-  }, [open, turns, pending]);
+    const article = latestArticle.current;
+    if (!open || !area || !article) return;
+    area.scrollTop += article.getBoundingClientRect().top - area.getBoundingClientRect().top - 20;
+  }, [open, latest?.id, latest?.answer, latest?.error]);
 
   function updateTurn(id: string, turnId: string, patch: Partial<Turn>) {
     setChats((items) =>
@@ -218,7 +222,13 @@ export function AssistantChat({ open, page, onClose }: { open: boolean; page: st
               )}
             </aside>
             <div className="assistant-main">
-              <div className="assistant-transcript" ref={transcript} aria-label="Conversation" tabIndex={0}>
+              <div
+                className="assistant-transcript"
+                ref={transcript}
+                role="log"
+                aria-label="Conversation"
+                tabIndex={0}
+              >
                 <div className="assistant-thread">
                   {settings.isPending && <p role="status">Opening Ask ERP…</p>}
                   {settings.isError && (
@@ -257,7 +267,11 @@ export function AssistantChat({ open, page, onClose }: { open: boolean; page: st
                   )}
                   {enabled &&
                     turns?.map((turn) => (
-                      <article className="assistant-turn" key={turn.id}>
+                      <article
+                        className="assistant-turn"
+                        key={turn.id}
+                        ref={turn.id === latest?.id ? latestArticle : undefined}
+                      >
                         <p className="assistant-question">
                           <span className="sr-only">You: </span>
                           {turn.question}

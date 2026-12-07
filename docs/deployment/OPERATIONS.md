@@ -124,9 +124,12 @@ text chat in this release. [Transcription](https://openrouter.ai/fish-audio/tran
 
 Before enabling live explanations for a real workspace, review the approved
 fields and provider data settings for that workspace. On demo data, open
-**Ask ERP**, ask “Where do I check stock?”, and confirm an **AI explanation**
-appears when the provider is available. Ask “Stock for PET resin” to verify the
-local facts and source link. A missing explanation leaves those facts available.
+**Ask ERP** and ask “Where do I check stock?” In V66 the explanation appears at
+the top of the reply when the provider is available, and the AI model appears
+below the steps and source link. Ask “Stock for PET resin” to check the **ERP
+facts** panel and its source link. **Copy answer** is available in browsers that
+allow clipboard access. ERP guidance and facts remain available when the
+provider is busy.
 
 ## Users and passwords
 

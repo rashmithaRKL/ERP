@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { ArrowUpRight, Check, ClipboardList, Download, Sparkles } from 'lucide-react';
+import { ArrowUpRight, Check, ClipboardList, Copy, Download, Sparkles } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useWorkspace } from '../../app/workspace';
 import { csv, fmt, text } from '../../lib/format';
+import { AssistantProse } from './AssistantProse';
 
 export type Answer = {
   summary: string;
@@ -44,86 +45,146 @@ export function AssistantReply({
   onClose: () => void;
 }) {
   const { openOrder } = useWorkspace();
+  const [copyStatus, setCopyStatus] = useState<'ready' | 'copied' | 'failed'>('ready');
   const answer = turn.answer;
   if (!answer) return null;
+  const steps = answer.steps ?? [];
+  const answerText = answer.checkedAt ? answer.summary : (answer.explanation ?? answer.summary);
+  const additionalExplanation =
+    answer.explanation && answer.explanation.trim() !== answerText.trim() ? answer.explanation : null;
+  const canCopy = typeof navigator !== 'undefined' && !!navigator.clipboard?.writeText;
+
+  async function copyAnswer() {
+    if (!answer) return;
+    const sections = [
+      answerText,
+      steps.map((step, index) => `${index + 1}. ${step}`).join('\n'),
+      answer.facts.map(({ label, value }) => `${label} — ${value}`).join('\n'),
+      answer.sources.length ? 'Sources\n' + answer.sources.map(({ label }) => label).join('\n') : '',
+    ];
+    try {
+      await navigator.clipboard.writeText(sections.filter(Boolean).join('\n\n'));
+      setCopyStatus('copied');
+    } catch {
+      setCopyStatus('failed');
+    }
+  }
+
   return (
     <section className="assistant-answer" aria-label="Ask ERP answer">
-      <span className="assistant-avatar">
-        <Sparkles size={16} aria-hidden />
-      </span>
+      <h3 className="assistant-answer-author">
+        <span className="assistant-avatar">
+          <Sparkles size={16} aria-hidden />
+        </span>
+        <span>Ask ERP</span>
+      </h3>
       <div className="assistant-answer-body">
-        <p>{answer.summary}</p>
-        {!!answer.steps?.length && (
-          <ol className="assistant-steps">
-            {answer.steps.map((step) => (
-              <li key={step}>{step}</li>
-            ))}
-          </ol>
+        <AssistantProse text={answerText} />
+        {steps.length > 0 && (
+          <div className="assistant-answer-section">
+            <h4>Steps</h4>
+            <ol className="assistant-steps">
+              {steps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          </div>
         )}
         {answer.facts.length > 0 && (
-          <dl className="assistant-facts">
-            {answer.facts.map((fact) => (
-              <div key={fact.label}>
-                <dt>{fact.label}</dt>
-                <dd>{fact.value}</dd>
-              </div>
-            ))}
-          </dl>
+          <div className="assistant-evidence">
+            <div className="assistant-evidence-heading">
+              <h4>ERP facts</h4>
+              <button
+                className="button secondary small"
+                type="button"
+                onClick={() =>
+                  csv(
+                    'erp-answer',
+                    answer.facts.map(({ label, value }) => ({ id: label, field: label, value })),
+                  )
+                }
+              >
+                <Download size={14} aria-hidden /> Export facts
+              </button>
+            </div>
+            <dl className="assistant-facts">
+              {answer.facts.map((fact) => (
+                <div key={fact.label}>
+                  <dt>{fact.label}</dt>
+                  <dd>{fact.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
         )}
-        {answer.explanation && (
-          <details className="assistant-explanation" open={!answer.steps?.length}>
+        {additionalExplanation && (
+          <details className="assistant-explanation">
             <summary>AI explanation</summary>
-            <p>{answer.explanation}</p>
-            {answer.model && <p className="assistant-mode">Model {answer.model}</p>}
+            <AssistantProse text={additionalExplanation} />
           </details>
-        )}
-        {answer.providerUnavailable && (
-          <p className="assistant-mode">AI models are busy. This answer uses ERP sources.</p>
-        )}
-        {answer.checkedAt && (
-          <p className="assistant-mode">
-            Checked{' '}
-            {new Date(answer.checkedAt).toLocaleString(undefined, {
-              dateStyle: 'medium',
-              timeStyle: 'short',
-              timeZone: 'Asia/Colombo',
-            })}{' '}
-            (Colombo time)
-          </p>
         )}
         {answer.action === 'START_CYCLE_COUNT' && (canCount || turn.count?.receipt) && (
           <CountReview turn={turn} saving={saving} onCount={onCount} onClose={onClose} />
         )}
-        <div className="assistant-sources">
-          {answer.sources.map((source) => (
-            <Link
-              key={source.orderId ?? source.path}
-              to={source.path}
-              className="button secondary small"
-              onClick={() => {
-                onClose();
-                if (source.orderId) openOrder(source.orderId);
-              }}
-            >
-              {source.label}
-              <ArrowUpRight size={14} aria-hidden />
-            </Link>
-          ))}
-          {!!answer.facts.length && (
-            <button
-              className="button secondary small"
-              type="button"
-              onClick={() =>
-                csv(
-                  'erp-answer',
-                  answer.facts.map(({ label, value }) => ({ id: label, field: label, value })),
-                )
-              }
-            >
-              <Download size={14} aria-hidden /> Export facts
-            </button>
-          )}
-        </div>
+        {answer.sources.length > 0 && (
+          <div className="assistant-answer-section">
+            <h4>Sources</h4>
+            <div className="assistant-sources">
+              {answer.sources.map((source) => (
+                <Link
+                  key={source.orderId ?? source.path}
+                  to={source.path}
+                  className="assistant-source"
+                  onClick={() => {
+                    onClose();
+                    if (source.orderId) openOrder(source.orderId);
+                  }}
+                >
+                  {source.label}
+                  <ArrowUpRight size={14} aria-hidden />
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
+        {(answer.checkedAt || answer.model || answer.providerUnavailable || canCopy) && (
+          <div className="assistant-answer-footer">
+            {answer.providerUnavailable && (
+              <p className="assistant-mode">Using ERP guidance while AI is busy.</p>
+            )}
+            {answer.checkedAt && (
+              <p className="assistant-mode">
+                Checked{' '}
+                <time dateTime={answer.checkedAt}>
+                  {new Date(answer.checkedAt).toLocaleString(undefined, {
+                    dateStyle: 'medium',
+                    timeStyle: 'short',
+                    timeZone: 'Asia/Colombo',
+                  })}
+                </time>{' '}
+                (Colombo time)
+              </p>
+            )}
+            {answer.model && <p className="assistant-mode">AI model {answer.model}</p>}
+            {canCopy && (
+              <button
+                className="button secondary small assistant-copy"
+                type="button"
+                onClick={() => void copyAnswer()}
+              >
+                {copyStatus === 'copied' ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
+                {copyStatus === 'copied' ? 'Copied' : 'Copy answer'}
+              </button>
+            )}
+            {copyStatus !== 'ready' && (
+              <span role="status" className={copyStatus === 'copied' ? 'sr-only' : 'assistant-mode'}>
+                {copyStatus === 'copied'
+                  ? 'Answer copied.'
+                  : 'Copy unavailable. You can select the answer text to copy it.'}
+              </span>
+            )}
+          </div>
+        )}
       </div>
     </section>
   );
