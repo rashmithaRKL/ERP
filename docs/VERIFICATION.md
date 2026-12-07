@@ -454,3 +454,16 @@ The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker de
 - Typecheck, Prettier, the final production web build, 179 web tests and
   Spotless passed. The API suite passed 637 tests and skipped one Windows-only
   PowerShell test on macOS.
+
+## V66 Ask ERP reply presentation, 7 December 2026
+
+- Brave showed a live OpenRouter stock explanation at the top of the reply,
+  followed by numbered steps and the Inventory Lots source. **Copy answer**
+  reported success when used by keyboard.
+- The operations comparison opened at the question and main answer. The five
+  ERP facts were visible in separate rows with their exact values, CSV export,
+  date-filtered sources, and the checked timestamp.
+- Two formatter tests covered headings, paragraphs, lists, emphasis, and
+  treating model HTML and links as text. Typecheck, Prettier, the production web
+  build, all 181 web tests, and Spotless passed. The API suite passed 637 tests
+  and skipped one Windows-only PowerShell test on macOS.
