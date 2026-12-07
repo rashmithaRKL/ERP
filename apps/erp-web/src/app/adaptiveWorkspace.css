@@ -244,7 +244,6 @@
 
   .adaptive-workspace .global-search { min-height: var(--erp-touch-target); }
   .adaptive-workspace .header-divider { display: none; }
-  .adaptive-workspace .topbar .theme-button { display: inline-flex; }
   :is(.adaptive-workspace, .scoped-workspace) main { padding-inline: clamp(14px, 3vw, 32px); }
 
   :is(.adaptive-workspace, .scoped-workspace, .platform-shell) .page-heading {
@@ -355,23 +354,7 @@
 
   :root[data-erp-platform='android'] .adaptive-nav-item { min-height: 56px; }
 
-  .adaptive-workspace .topbar {
-    flex-wrap: wrap;
-    align-content: center;
-    row-gap: 4px;
-    padding-block-end: 4px;
-  }
-
-  .adaptive-workspace .breadcrumbs { flex: 1 1 64px; }
-
-  .adaptive-workspace .topbar-right {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    max-width: 100%;
-    margin-inline-start: auto;
-  }
-
-  .adaptive-workspace .topbar-right .assistant-trigger > span { display: none; }
+  .adaptive-workspace .topbar .theme-button, .adaptive-workspace .topbar-right .assistant-trigger > span { display: none; }
   .adaptive-workspace .topbar-right .global-search {
     display: inline-flex;
     justify-content: center;
@@ -592,6 +575,7 @@
   }
 
   .adaptive-workspace > .adaptive-nav { display: none; }
+  .adaptive-workspace .topbar .theme-button { display: inline-flex; }
   .adaptive-workspace main { padding-block-end: var(--erp-safe-bottom); }
 
   .adaptive-workspace .dialog {
