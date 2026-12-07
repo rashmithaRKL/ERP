@@ -13,7 +13,6 @@ import {
   CircleHelp,
   Factory,
   MapPin,
-  Menu,
   Moon,
   Plus,
   RefreshCw,
@@ -44,6 +43,8 @@ import type { User } from '../lib/api';
 import { csv, text } from '../lib/format';
 import { PageTransition, spring, useMotionPreferences } from '../motion/motion';
 import NotFoundPage from '../pages/NotFoundPage';
+import { AdaptiveNavigation, MoreIcon, WorkspaceNavigationMenu } from './AdaptiveNavigation';
+import { quickDestinations } from './adaptiveLayout';
 import { AttentionCenter, NotificationButton } from './AttentionCenter';
 import { CommandPalette } from './CommandPalette';
 import { HelpDialog } from './HelpDialog';
@@ -58,6 +59,15 @@ import { useWorkspaceState, WorkspaceProvider } from './workspace';
 const preloadLink = (event: SyntheticEvent) => {
   const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
   if (link instanceof HTMLAnchorElement) preloadRoute(link.pathname);
+};
+
+const shortLabels: Record<string, string> = {
+  '/manufacturing': 'Production',
+  '/planning': 'Planning',
+  '/sales': 'Sales',
+  '/shopfloor': 'Shop floor',
+  '/traceability': 'Trace',
+  '/machines': 'Machines',
 };
 
 /** The tenant-wide workspace, mounted only after the session gate confirms full access. */
@@ -75,7 +85,6 @@ export default function WorkspaceShell({
   const navigate = useNavigate();
   const location = useLocation();
   const { reduced } = useMotionPreferences();
-  const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width:800px)').matches);
   const [commandOpen, setCommandOpen] = useState(false);
   const [commandSearch, setCommandSearch] = useState('');
   const [notifications, setNotifications] = useState(false);
@@ -84,7 +93,7 @@ export default function WorkspaceShell({
   const [twoStep, setTwoStep] = useState(false);
   const [help, setHelp] = useState(false);
   const [assistant, setAssistant] = useState(false);
-  const [mobile, setMobile] = useState(false);
+  const [navigationOpen, setNavigationOpen] = useState(false);
   const workspace = useWorkspaceState(user);
   const { data, stateQuery, summary, favorites, notify, refresh } = workspace;
   const path = location.pathname;
@@ -93,6 +102,7 @@ export default function WorkspaceShell({
   // V42: pages of modules outside the workspace's plan are hidden from navigation and show a notice instead.
   const included = hasModule(user, current?.module);
   const visibleItems = navItems.filter((route) => canNavigate(user, route));
+  const quick = quickDestinations(visibleItems, user.role);
   const favoriteItems = visibleItems.filter((route) => favorites.includes(route.path));
   const ready = !!data;
   useEffect(() => {
@@ -105,15 +115,6 @@ export default function WorkspaceShell({
     return preloadWhenIdle(routes.filter((route) => canNavigate(user, route)).map((route) => route.page));
   }, [ready, user]);
   useEffect(() => {
-    const media = window.matchMedia('(max-width:800px)');
-    const update = () => {
-      setNarrow(media.matches);
-      if (!media.matches) setMobile(false);
-    };
-    media.addEventListener('change', update);
-    return () => media.removeEventListener('change', update);
-  }, []);
-  useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -124,7 +125,7 @@ export default function WorkspaceShell({
     return () => window.removeEventListener('keydown', handler);
   }, []);
   useEffect(() => {
-    setMobile(false);
+    setNavigationOpen(false);
   }, [path]);
   useEffect(() => {
     // V36: a write was refused as read-only, so the licence state changed: reload it for the banner and buttons.
@@ -154,29 +155,14 @@ export default function WorkspaceShell({
 
   return (
     <WorkspaceProvider value={ws}>
-      <div className="app-shell">
+      <div className="app-shell adaptive-workspace">
         <a className="skip-link" href="#main-content">
           {t('shell.skipToContent')}
         </a>
-        <AnimatePresence>
-          {mobile && (
-            <motion.button
-              key="navigation-scrim"
-              className="mobile-scrim"
-              aria-label={t('shell.closeNavigation')}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: reduced ? 0 : 0.18 }}
-              onClick={() => setMobile(false)}
-            />
-          )}
-        </AnimatePresence>
         <LayoutGroup id="workspace-navigation">
           <aside
             id="primary-navigation"
-            inert={narrow && !mobile}
-            className={`sidebar ${mobile ? 'mobile-open' : ''}`}
+            className="sidebar"
             onPointerOver={preloadLink}
             onFocus={preloadLink}
           >
@@ -293,15 +279,7 @@ export default function WorkspaceShell({
         <div className="main-shell">
           <header className="topbar">
             <div className="breadcrumbs">
-              <button
-                className="icon-button mobile-menu"
-                aria-label={t('shell.openNavigation')}
-                aria-controls="primary-navigation"
-                aria-expanded={mobile}
-                onClick={() => setMobile(true)}
-              >
-                <Menu size={20} />
-              </button>
+              <img className="adaptive-brand" src="/favicon.svg" alt="" />
               <Factory size={16} />
               <span>{t('shell.workspace')}</span>
               <ChevronRight size={13} />
@@ -512,6 +490,39 @@ export default function WorkspaceShell({
             </footer>
           </main>
         </div>
+        <AdaptiveNavigation
+          label={t('shell.quickNavigation')}
+          items={[
+            ...quick.map((item) => ({
+              to: item.path,
+              label: item.path === '/' ? t('shell.home') : (shortLabels[item.path] ?? item.label),
+              icon: item.icon,
+              active: path === item.path,
+            })),
+            {
+              label: t('shell.more'),
+              icon: MoreIcon,
+              active: navigationOpen || !quick.some((item) => item.path === path),
+              expanded: navigationOpen,
+              onPress: () => setNavigationOpen(true),
+            },
+          ]}
+        />
+        <AnimatePresence>
+          {navigationOpen && (
+            <WorkspaceNavigationMenu
+              routes={visibleItems}
+              favorites={favorites}
+              dark={dark}
+              onToggleTheme={onToggleTheme}
+              onClose={() => setNavigationOpen(false)}
+              onHelp={() => {
+                setNavigationOpen(false);
+                setHelp(true);
+              }}
+            />
+          )}
+        </AnimatePresence>
         <AnimatePresence>
           {ws.toast && (
             <motion.div

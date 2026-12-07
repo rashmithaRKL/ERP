@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { LayoutGroup, MotionConfig, motion, useIsPresent, useReducedMotion } from 'motion/react';
 import { Accessibility, Monitor, Play, Sparkles } from 'lucide-react';
@@ -96,10 +96,20 @@ export function Tabs({
   children?: ReactNode;
 }) {
   const id = useId();
+  const tabList = useRef<HTMLDivElement>(null);
   const selected = Math.max(
     0,
     items.findIndex((item) => item.value === value),
   );
+  useEffect(() => {
+    const list = tabList.current;
+    const tab = list?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!list || !tab || list.scrollWidth <= list.clientWidth) return;
+    const viewport = list.getBoundingClientRect();
+    const item = tab.getBoundingClientRect();
+    if (item.left < viewport.left) list.scrollLeft += item.left - viewport.left;
+    if (item.right > viewport.right) list.scrollLeft += item.right - viewport.right;
+  }, [value]);
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     const moves: Record<string, number> = {
       ArrowRight: selected + 1,
@@ -116,7 +126,7 @@ export function Tabs({
   return (
     <LayoutGroup id={id}>
       <div className={`${compact ? 'mini-tabs' : 'list-tabs'} motion-tabs`}>
-        <div className="tab-list" role="tablist" aria-label={label} onKeyDown={onKeyDown}>
+        <div ref={tabList} className="tab-list" role="tablist" aria-label={label} onKeyDown={onKeyDown}>
           {items.map((item, index) => (
             <button
               type="button"

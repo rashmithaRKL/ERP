@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { AnimatePresence } from 'motion/react';
-import { CircleCheck, Moon, Sun, X } from 'lucide-react';
+import { Boxes, CircleCheck, ClipboardList, List, Moon, Sun, Warehouse, X } from 'lucide-react';
 import { Empty, Panel, Table } from '../components';
 import { ChangePasswordDialog } from '../features/admin/ChangePasswordDialog';
 import { TwoStepDialog } from '../features/admin/TwoStep';
@@ -19,15 +19,16 @@ import { OfflineOutbox } from '../features/offline/OfflineOutbox';
 import type { Row, User } from '../lib/api';
 import { fmt, labelState, text } from '../lib/format';
 import { Tabs } from '../motion/motion';
+import { AdaptiveNavigation } from './AdaptiveNavigation';
 import { ProfileDialog } from './ProfileDialog';
 import { useTabParam } from './urlState';
 import './scopedWorkspace.css';
 
 const SECTIONS = [
-  { value: 'warehouses', label: 'Warehouses' },
-  { value: 'lots', label: 'Lots' },
-  { value: 'ledger', label: 'Stock ledger' },
-  { value: 'counts', label: 'Cycle counts' },
+  { value: 'warehouses', label: 'Warehouses', shortLabel: 'Sites', icon: Warehouse },
+  { value: 'lots', label: 'Lots', shortLabel: 'Lots', icon: Boxes },
+  { value: 'ledger', label: 'Stock ledger', shortLabel: 'Ledger', icon: List },
+  { value: 'counts', label: 'Cycle counts', shortLabel: 'Counts', icon: ClipboardList },
 ];
 const TAB_VALUES = SECTIONS.map((s) => s.value);
 
@@ -65,7 +66,7 @@ export default function ScopedWorkspace({
 
   if (pathname !== '/inventory') return <Navigate to="/inventory" replace />;
   return (
-    <div className="scoped-workspace">
+    <div className={`scoped-workspace ${warehouses.length > 0 ? 'adaptive-scoped-workspace' : ''}`}>
       <a className="skip-link" href="#scoped-inventory">
         {t('shell.skipToContent')}
       </a>
@@ -127,7 +128,9 @@ export default function ScopedWorkspace({
               />
             ) : (
               <>
-                <Tabs label="Inventory sections" items={SECTIONS} value={tab} onChange={setTab} />
+                <div className="scoped-section-tabs">
+                  <Tabs label="Inventory sections" items={SECTIONS} value={tab} onChange={setTab} />
+                </div>
                 {tab === 'warehouses' && <AssignedWarehouses rows={warehouses} />}
                 {tab === 'lots' && <LotsView warehouses={warehouses} scoped />}
                 {tab === 'ledger' && <LedgerView warehouses={warehouses} scoped />}
@@ -139,6 +142,17 @@ export default function ScopedWorkspace({
           </QueryState>
         </Panel>
       </main>
+      {warehouses.length > 0 && (
+        <AdaptiveNavigation
+          label="Inventory sections"
+          items={SECTIONS.map(({ value, shortLabel, icon }) => ({
+            label: shortLabel,
+            icon,
+            active: value === tab,
+            onPress: () => setTab(value),
+          }))}
+        />
+      )}
       {toast && (
         <div className="toast success" role="status">
           <span>
