@@ -180,7 +180,7 @@ Each feature owns one Flyway version and one `/api/state` order range, so parall
 | `V64` | Ask ERP OpenRouter model switching and local credential loading — **delivered 6 December 2026** (Codex; no database, state or demo changes) | 7400–7499 |
 | `V65` | Ask ERP chat workspace, contextual guidance and reviewed workflow actions — **delivered 6 December 2026** (Codex; no database, state or demo changes) | 7500–7599 |
 | `V66` | Ask ERP reply layout and readable answer formatting — **delivered 7 December 2026** (Codex; no database, state or demo changes) | 7600–7699 |
-| `V67` | Adaptive mobile and tablet ERP navigation, workspace layout and shared controls — **reserved 7 December 2026** (Codex; no database, state or demo changes) | 7700–7799 |
+| `V67` | Adaptive mobile and tablet ERP navigation, workspace layout and shared controls — **delivered 7 December 2026** (Codex; no database, state or demo changes) | 7700–7799 |
 
 The unbuilt Phase 3 slots were renumbered from V18–V23 to V35–V40 on 2 December 2026, after Phase 4 (V24–V29) and Phase 5 (V30–V34) reached `main`: Flyway runs with `outOfOrder=false`, so a database that has already applied V24+ would refuse a lower version. Their `/api/state` ranges (2800–3399) are unchanged; their demo seeds use `DemoSeed.ORDER + 350` to `+ 400`. On 3 December 2026 the three still-unbuilt slots moved again, from V38–V40 to V43–V45, because the wider Phase 4 V41–V42 reached `main` first; their `/api/state` ranges (3100–3399) are unchanged and their demo seeds use `+ 430` to `+ 450`.
 

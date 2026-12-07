@@ -25,7 +25,7 @@ import { useTabParam } from './urlState';
 import './scopedWorkspace.css';
 
 const SECTIONS = [
-  { value: 'warehouses', label: 'Warehouses', shortLabel: 'Sites', icon: Warehouse },
+  { value: 'warehouses', label: 'Warehouses', shortLabel: 'Warehouses', icon: Warehouse },
   { value: 'lots', label: 'Lots', shortLabel: 'Lots', icon: Boxes },
   { value: 'ledger', label: 'Stock ledger', shortLabel: 'Ledger', icon: List },
   { value: 'counts', label: 'Cycle counts', shortLabel: 'Counts', icon: ClipboardList },

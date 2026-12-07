@@ -467,3 +467,19 @@ The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker de
   treating model HTML and links as text. Typecheck, Prettier, the production web
   build, all 181 web tests, and Spotless passed. The API suite passed 637 tests
   and skipped one Windows-only PowerShell test on macOS.
+
+## V67 adaptive ERP workspace, 7 December 2026
+
+- Brave's 393 × 852 iPhone 16 preset showed the translucent bottom dock. The
+  All pages sheet filtered to Traceability and opened it by keyboard.
+- The 412 × 924 Pixel 9 preset showed the Android navigation bar and inventory
+  record cards. The warehouse sort remained available and could be selected.
+- The Galaxy Z Fold 6 preview switched from the 412 px cover layout to the
+  744 px folded layout. The two segments held navigation and inventory on
+  separate sides. The full inventory total and Ask ERP controls were visible.
+- The iPad mini used the rail at 768 × 1024 and 1024 × 768. Inventory remained
+  selected after rotation. Production opened from the rail and the new order
+  form opened for review. Closing emulation restored the desktop sidebar.
+- Typecheck, Prettier, 183 web tests, the final production build, and Spotless
+  passed. The API suite passed 637 tests and skipped one Windows-only
+  PowerShell test on macOS.

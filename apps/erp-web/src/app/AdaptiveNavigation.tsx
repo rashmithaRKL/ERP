@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronRight, CircleHelp, LayoutGrid, Moon, Search, Settings2, Sun } from 'lucide-react';
+import { ChevronRight, CircleHelp, Ellipsis, Moon, Search, Settings2, Sun } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 import { Overlay } from '../components';
@@ -53,7 +53,7 @@ export function AdaptiveNavigation({ items, label }: { items: Destination[]; lab
   );
 }
 
-export const MoreIcon = LayoutGrid;
+export const MoreIcon = Ellipsis;
 
 export function WorkspaceNavigationMenu({
   routes,

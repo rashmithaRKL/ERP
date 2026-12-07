@@ -404,7 +404,7 @@
 .assistant-compose .assistant-mode {
   text-align: center;
 }
-@media (max-width: 800px) {
+@media (max-width: 800px), (horizontal-viewport-segments: 2) {
   .assistant-trigger span {
     display: none;
   }

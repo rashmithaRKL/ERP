@@ -214,6 +214,9 @@ export function Table({
                 {columns.map((c, j) => (
                   <td className={c.className} key={j} role="cell" data-label={c.label || undefined}>
                     {c.render ? c.render(r) : text(r[c.key || ''])}
+                    {j === 0 && onRow && (
+                      <ChevronRight className="adaptive-row-chevron" size={17} aria-hidden />
+                    )}
                   </td>
                 ))}
               </motion.tr>
