@@ -12,6 +12,7 @@ import { QueryState } from '../inventory/shared';
 import { Facts } from '../quality/shared';
 import { POSTERS, RECEIVABLES, STATEMENT_TYPES, qs } from './api';
 import type { Statement } from './api';
+import { CreditPanel } from '../sales/CreditPanel';
 import { ReceiptDialog } from './ReceiptDialog';
 import { RefundDialog } from './RefundDialog';
 import { Amount, Stats } from './shared';
@@ -93,6 +94,7 @@ export function StatementDrawer({
             </div>
           </div>
         )}
+        {c && <CreditPanel customerId={customerId} />}
         <div className="inv-filters rcv-period">
           <label className="inv-date">
             From

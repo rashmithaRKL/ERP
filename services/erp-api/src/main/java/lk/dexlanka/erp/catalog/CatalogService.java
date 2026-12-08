@@ -150,6 +150,8 @@ public class CatalogService {
         if (a.role().equals("SALES")) require(c.type().equals("CUSTOMER"), "Sales role can create customers only");
         if (a.role().equals("WAREHOUSE"))
             require(c.type().equals("SUPPLIER"), "Warehouse role can create suppliers only");
+        // EP-1c: only FINANCE and ADMIN set a credit limit; other roles create customers without one.
+        if (c.creditLimit() != null && "CUSTOMER".equals(c.type())) PartnerService.requireCreditLimitRole(a);
         return s.once(a, key, "partner", c, () -> {
             require(c.creditLimit() == null || c.type().equals("CUSTOMER"), "Credit limits apply to customers only");
             String id = id();
@@ -166,7 +168,14 @@ public class CatalogService {
                             blankToNull(c.shippingAddress()),
                             blankToNull(c.taxId()),
                             c.creditLimit());
-            s.audit(a, "PARTNER_CREATED", c.name().strip(), c.type());
+            s.audit(
+                    a,
+                    "PARTNER_CREATED",
+                    c.name().strip(),
+                    c.type()
+                            + (c.creditLimit() == null
+                                    ? ""
+                                    : " · credit limit " + PartnerService.limit(c.creditLimit())));
             return Map.of("id", id);
         });
     }

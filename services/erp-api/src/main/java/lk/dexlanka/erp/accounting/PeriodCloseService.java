@@ -29,6 +29,9 @@ import org.springframework.web.ErrorResponseException;
  * this transaction with an idempotency key derived from this command's key) and keeps what the checklist showed in
  * {@code period_closings}. Once a closed period covers its end date, the checklist's sign-offs are frozen (a database
  * trigger repeats the rule); reopening the period through the existing path makes them editable again.
+ *
+ * <p>EP-1c: BLOCKING checks covered by an APPROVED {@link PeriodCloseOverrides close override} no longer refuse the
+ * close (required tasks still do); the closing record names the override used ({@code override_id}).
  */
 @Service
 public class PeriodCloseService {
@@ -197,11 +200,14 @@ public class PeriodCloseService {
         LocalDate e = AccountingRules.date(end, "period end date");
         return s.once(a, key, "close-checklist:" + e, c, () -> {
             var checklist = query.compute(a, e);
-            if (!checklist.reasons().isEmpty()) {
+            // EP-1c: blocking checks covered by an approved override no longer refuse the close (the gate in
+            // PeriodService.close checks the override again and marks it used).
+            var reasons = checklist.reasonsWaiving(PeriodCloseOverrides.approvedCodes(s, a.tenant(), e));
+            if (!reasons.isEmpty()) {
                 var problem = ProblemDetail.forStatusAndDetail(
                         HttpStatus.CONFLICT,
-                        "The period ending " + e + " cannot be closed yet: " + String.join("; ", checklist.reasons()));
-                problem.setProperty("reasons", checklist.reasons());
+                        "The period ending " + e + " cannot be closed yet: " + String.join("; ", reasons));
+                problem.setProperty("reasons", reasons);
                 throw new ErrorResponseException(HttpStatus.CONFLICT, problem, null);
             }
             // Tasks nobody signed off are recorded as such, before the period freezes the checklist.
@@ -212,15 +218,16 @@ public class PeriodCloseService {
                             WHERE t.tenant_id=? AND t.active
                               AND NOT EXISTS (SELECT 1 FROM period_close_signoffs o
                                               WHERE o.tenant_id=t.tenant_id AND o.period_end=? AND o.task_id=t.id)""", e, a.id(), a.tenant(), e);
-            periods.close(a, new AdminCommands.ClosePeriod(e.toString()), nested(key));
+            var closed = periods.close(a, new AdminCommands.ClosePeriod(e.toString()), nested(key));
+            String overrideId = closed.get("overrideId") == null ? null : str(closed, "overrideId");
             long warnings = checklist.count(PeriodCloseQuery.WARNING);
             long done = checklist.tasksDone();
             int total = checklist.tasks().size();
             String id = Store.id();
             s.db().update(
                             """
-                            INSERT INTO period_closings(id,tenant_id,period_start,period_end,checks,warnings,tasks_done,tasks_total,note,closed_by)
-                            VALUES(?,?,?,?,?::jsonb,?,?,?,?,?)""",
+                            INSERT INTO period_closings(id,tenant_id,period_start,period_end,checks,warnings,tasks_done,tasks_total,note,closed_by,override_id)
+                            VALUES(?,?,?,?,?::jsonb,?,?,?,?,?,?)""",
                             id,
                             a.tenant(),
                             checklist.period().start(),
@@ -230,7 +237,8 @@ public class PeriodCloseService {
                             done,
                             total,
                             text(c.note()),
-                            a.id());
+                            a.id(),
+                            overrideId);
             var warned = checklist.checks().stream()
                     .filter(x -> PeriodCloseQuery.WARNING.equals(x.get("status")))
                     .map(x -> str(x, "title").toLowerCase(java.util.Locale.ROOT))
@@ -243,12 +251,14 @@ public class PeriodCloseService {
                             + (warnings == 1 ? " warning" : " warnings")
                             + (warned.isEmpty() ? "" : " accepted (" + String.join(", ", warned) + ")") + "; " + done
                             + " of " + total + " tasks signed off"
+                            + (overrideId == null ? "" : "; blocking checks overridden with an approved override")
                             + (text(c.note()).isEmpty() ? "" : " · " + text(c.note())));
             var out = new LinkedHashMap<String, Object>();
             out.put("endDate", e.toString());
             out.put("closed", true);
             out.put("closingId", id);
             out.put("warnings", warnings);
+            if (overrideId != null) out.put("overrideId", overrideId);
             return out;
         });
     }

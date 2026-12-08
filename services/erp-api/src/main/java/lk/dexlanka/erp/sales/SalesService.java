@@ -26,6 +26,9 @@ import org.springframework.transaction.annotation.Transactional;
  * Sales documents: draft multi-line orders, confirmation (with a credit-limit warning), cancellation, close-short and
  * per-line dispatch from released lots, which recognizes revenue/receivables and cost of goods sold per delivery.
  *
+ * <p>EP-1c: confirmation, the legacy single-item sale and dispatch apply the tenant credit policy ({@link
+ * CreditControl}); under the default WARN policy nothing changes.
+ *
  * <p>Lifecycle: {@code DRAFT} (editable) → {@code CONFIRMED} → {@code PARTIAL} → {@code DELIVERED}; {@code CANCELLED}
  * before any delivery and while no linked manufacturing order is in progress; {@code CLOSED} (short, with a reason)
  * from {@code PARTIAL}.
@@ -53,10 +56,12 @@ public class SalesService {
 
     private final Store s;
     private final UnitService units;
+    private final CreditControl credit;
 
-    SalesService(Store s, UnitService units) {
+    SalesService(Store s, UnitService units, CreditControl credit) {
         this.s = s;
         this.units = units;
+        this.credit = credit;
     }
 
     // ------------------------------------------------------------------ documents
@@ -67,7 +72,7 @@ public class SalesService {
         a.allow("SALES", "PLANNER");
         s.validDate(c.dueDate());
         return s.once(a, key, "sale", c, () -> {
-            activeCustomer(a, c.customerId());
+            var customer = activeCustomer(a, c.customerId());
             String id = id();
             String num = s.number(a, "SO");
             s.db().update(
@@ -86,6 +91,14 @@ public class SalesService {
                             null)
                     .getFirst();
             totals(a, id);
+            // EP-1c: under a blocking credit policy the confirmed single-item sale is refused (no override exists).
+            credit.enforce(
+                    a,
+                    customer,
+                    null,
+                    CreditControl.CONFIRM,
+                    id,
+                    dec(header(a, id).get("total")));
             s.audit(a, "SALE_CONFIRMED", num, c.quantity() + " " + item.get("uom") + " confirmed");
             return header(a, id);
         });
@@ -163,6 +176,7 @@ public class SalesService {
                         Boolean.TRUE.equals(l.get("active")),
                         "Product " + l.get("sku") + " on line " + l.get("line_no") + " is inactive");
             var warnings = creditWarnings(a, customer, dec(so.get("total")));
+            String override = credit.enforce(a, customer, so, CreditControl.CONFIRM, id, dec(so.get("total")));
             s.db().update(
                             "UPDATE sales_orders SET status='CONFIRMED',confirmed_by=?,confirmed_at=now(),updated_at=now() WHERE tenant_id=? AND id=?",
                             a.id(),
@@ -173,7 +187,8 @@ public class SalesService {
                     "SALE_CONFIRMED",
                     str(so, "number"),
                     lines(lines.size()) + " · total " + amount(dec(so.get("total")))
-                            + (warnings.isEmpty() ? "" : " · " + warnings.getFirst()));
+                            + (warnings.isEmpty() ? "" : " · " + warnings.getFirst())
+                            + override);
             return result(so, "CONFIRMED", warnings);
         });
     }
@@ -279,6 +294,13 @@ public class SalesService {
         require(
                 Set.of("CONFIRMED", "PARTIAL").contains(str(so, "status")),
                 "Only confirmed sales orders with an open quantity can be dispatched");
+        String override = credit.enforce(
+                a,
+                s.one("SELECT * FROM partners WHERE tenant_id=? AND id=?", a.tenant(), so.get("customer_id")),
+                so,
+                CreditControl.DISPATCH,
+                null,
+                BigDecimal.ZERO);
         var seen = new HashSet<String>();
         for (var lot : lots) require(seen.add(lot.lotId()), "Each lot can appear only once per dispatch");
         BigDecimal ordered = dec(line.get("base_quantity"));
@@ -360,7 +382,7 @@ public class SalesService {
                 "DISPATCH_POSTED",
                 str(so, "number"),
                 reference + ": " + plain(total) + " " + line.get("uom") + " of " + line.get("sku") + " (line "
-                        + line.get("line_no") + ") · " + String.join(", ", shipped));
+                        + line.get("line_no") + ") · " + String.join(", ", shipped) + override);
         var out = new LinkedHashMap<String, Object>();
         out.put("id", id);
         out.put("status", "DISPATCHED");
