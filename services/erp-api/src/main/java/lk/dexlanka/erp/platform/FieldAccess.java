@@ -1,0 +1,202 @@
+package lk.dexlanka.erp.platform;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.http.server.PathContainer;
+import org.springframework.web.util.pattern.PathPattern;
+import org.springframework.web.util.pattern.PathPatternParser;
+
+/**
+ * EP-1a: the one table of who may see cost, value and price fields (SEC-004, SEC-050). <b>Proposed, awaiting the
+ * owner's sign-off</b>; documented in {@code docs/FEATURES.md} (Role access matrix → Cost and price fields).
+ *
+ * <p>{@link FieldAccessAdvice} removes the fields of every group a role may not see from every JSON response under
+ * {@code /api} (lists, details, JSON exports and every {@code /api/state} section); the assistant applies
+ * {@link #redact} to the rows it reads. A field is recognised by its name wherever it appears ({@link #FIELDS}), or by
+ * its name inside a named parent on one endpoint ({@link #SCOPED}) when the name alone is too generic. Read services
+ * that mix money and non-money values under one generic name decide with {@link #sees}.
+ *
+ * <p>To change who sees a group, change {@link #ROLES}; to classify a new field, add it to {@link #FIELDS}.
+ */
+public final class FieldAccess {
+    /** A family of money fields with one audience. */
+    public enum Group {
+        /** Production, maintenance and quality cost: order costs, BOM roll-ups, machine and labour rates, COGS. */
+        COST,
+        /**
+         * Inventory value: lot unit cost, stock and movement values, adjustment, transfer and count values, and the
+         * item standard cost that values found stock and pre-fills purchase prices.
+         */
+        STOCK_VALUE,
+        /** Supplier prices: purchase order line prices and supplier invoice price variances. */
+        PURCHASE_PRICE,
+        /** Customer prices: sales order line prices, totals and delivered revenue. */
+        SALES_PRICE
+    }
+
+    /**
+     * Who sees each group. ADMIN, FINANCE and PLANNER see all of them. WAREHOUSE sees stock values (its Inventory
+     * page shows the valuation tab, value-thresholded adjustments and transfer values, and purchase orders it raises
+     * default to the standard cost), purchase prices (it opens Purchasing and Payables) and sales prices (its Sales
+     * page dispatch dialog shows the net unit price). SALES sees sales prices. OPERATOR, QUALITY, MAINTENANCE and VIEWER
+     * see none.
+     */
+    static final Map<Group, Set<String>> ROLES = Map.of(
+            Group.COST, Set.of("ADMIN", "FINANCE", "PLANNER"),
+            Group.STOCK_VALUE, Set.of("ADMIN", "FINANCE", "PLANNER", "WAREHOUSE"),
+            Group.PURCHASE_PRICE, Set.of("ADMIN", "FINANCE", "PLANNER", "WAREHOUSE"),
+            Group.SALES_PRICE, Set.of("ADMIN", "FINANCE", "PLANNER", "SALES", "WAREHOUSE"));
+
+    /** Field names that carry a group wherever they appear. */
+    static final Map<String, Group> FIELDS = Map.ofEntries(
+            // manufacturing orders and production actuals
+            Map.entry("estimated_cost", Group.COST),
+            Map.entry("material_cost", Group.COST),
+            Map.entry("conversion_cost", Group.COST),
+            Map.entry("wip_cost", Group.COST),
+            Map.entry("finished_cost", Group.COST),
+            Map.entry("scrap_cost", Group.COST),
+            Map.entry("labour_cost", Group.COST),
+            Map.entry("machine_cost", Group.COST),
+            // work-center and maintenance rates and costs
+            Map.entry("hourly_rate", Group.COST),
+            Map.entry("parts_cost", Group.COST),
+            Map.entry("total_cost", Group.COST),
+            Map.entry("labour_rate", Group.COST),
+            Map.entry("labourRate", Group.COST),
+            // rework, quality cost summary, post-production scrap, cost of goods sold, BOM roll-ups
+            Map.entry("input_value", Group.COST),
+            Map.entry("output_value", Group.COST),
+            Map.entry("scrapValue", Group.COST),
+            Map.entry("reworkCost", Group.COST),
+            Map.entry("reworkInputValue", Group.COST),
+            Map.entry("postProductionScrapValue", Group.COST),
+            Map.entry("cost_amount", Group.COST),
+            Map.entry("singleLevelCost", Group.COST),
+            // inventory value
+            Map.entry("standard_cost", Group.STOCK_VALUE),
+            Map.entry("unit_cost", Group.STOCK_VALUE),
+            Map.entry("unitCost", Group.STOCK_VALUE),
+            Map.entry("lot_unit_cost", Group.STOCK_VALUE),
+            Map.entry("value_amount", Group.STOCK_VALUE),
+            Map.entry("value_delta", Group.STOCK_VALUE),
+            Map.entry("stock_value", Group.STOCK_VALUE),
+            Map.entry("total_value", Group.STOCK_VALUE),
+            Map.entry("variance_value", Group.STOCK_VALUE),
+            Map.entry("value_increase", Group.STOCK_VALUE),
+            Map.entry("value_decrease", Group.STOCK_VALUE),
+            Map.entry("gross_value", Group.STOCK_VALUE),
+            Map.entry("net_value", Group.STOCK_VALUE),
+            Map.entry("reserved_value", Group.STOCK_VALUE),
+            Map.entry("released_value", Group.STOCK_VALUE),
+            Map.entry("quarantine_value", Group.STOCK_VALUE),
+            Map.entry("rejected_value", Group.STOCK_VALUE),
+            // supplier prices
+            Map.entry("base_unit_cost", Group.PURCHASE_PRICE),
+            Map.entry("po_unit_cost", Group.PURCHASE_PRICE),
+            Map.entry("price_variance", Group.PURCHASE_PRICE),
+            // customer prices
+            Map.entry("unit_price", Group.SALES_PRICE),
+            Map.entry("base_unit_price", Group.SALES_PRICE),
+            Map.entry("entered_unit_price", Group.SALES_PRICE),
+            Map.entry("line_total", Group.SALES_PRICE),
+            Map.entry("subtotal", Group.SALES_PRICE),
+            Map.entry("discount_total", Group.SALES_PRICE),
+            Map.entry("revenue_amount", Group.SALES_PRICE),
+            Map.entry("credit_amount", Group.SALES_PRICE));
+
+    /** A generic field name that is money only inside {@code parent} on the endpoints matching {@code pattern}. */
+    record Scoped(String pattern, String parent, String field, Group group) {}
+
+    static final List<Scoped> SCOPED = List.of(
+            // a work order's labour lines: the technician's rate and the costed hours
+            new Scoped("/api/maintenance/work-orders/*", "labour", "rate", Group.COST),
+            new Scoped("/api/maintenance/work-orders/*", "labour", "cost", Group.COST),
+            // the value of posted scrap dispositions, reported apart from OEE
+            new Scoped("/api/performance/**", "postProduction", "value", Group.COST));
+
+    private static final PathPatternParser PARSER = new PathPatternParser();
+    private static final List<PathPattern> SCOPED_PATTERNS =
+            SCOPED.stream().map(s -> PARSER.parse(s.pattern())).toList();
+
+    private FieldAccess() {}
+
+    /** Whether the actor's role sees fields of {@code group}. */
+    public static boolean sees(Actor a, Group group) {
+        return sees(a.role(), group);
+    }
+
+    public static boolean sees(String role, Group group) {
+        return ROLES.get(group).contains(role);
+    }
+
+    /** The groups {@code role} may not see (empty for ADMIN, FINANCE and PLANNER). */
+    public static Set<Group> hidden(String role) {
+        var hidden = EnumSet.noneOf(Group.class);
+        for (var g : Group.values()) if (!sees(role, g)) hidden.add(g);
+        return hidden;
+    }
+
+    /** The field names {@code role} may not see anywhere (for tests and documentation). */
+    public static Set<String> hiddenFields(String role) {
+        var hidden = hidden(role);
+        var names = new java.util.TreeSet<String>();
+        FIELDS.forEach((name, group) -> {
+            if (hidden.contains(group)) names.add(name);
+        });
+        return names;
+    }
+
+    /**
+     * {@code body} without the fields the actor may not see, for the endpoint with mapping pattern {@code pattern}.
+     * Maps and collections are copied where needed; other values are returned as they are. Returns {@code body} itself
+     * when the actor sees every group.
+     */
+    public static Object redact(Actor a, String pattern, Object body) {
+        return redact(a.role(), pattern, body);
+    }
+
+    public static Object redact(String role, String pattern, Object body) {
+        var hidden = hidden(role);
+        if (hidden.isEmpty() || body == null) return body;
+        var scoped = new ArrayList<Scoped>();
+        if (pattern != null) {
+            var path = PathContainer.parsePath(pattern);
+            for (int i = 0; i < SCOPED.size(); i++) {
+                if (hidden.contains(SCOPED.get(i).group())
+                        && SCOPED_PATTERNS.get(i).matches(path)) scoped.add(SCOPED.get(i));
+            }
+        }
+        return walk(body, null, hidden, scoped);
+    }
+
+    private static Object walk(Object value, String parent, Set<Group> hidden, List<Scoped> scoped) {
+        if (value instanceof Map<?, ?> map) {
+            var out = new LinkedHashMap<Object, Object>(map.size() * 2);
+            for (var e : map.entrySet()) {
+                if (e.getKey() instanceof String key && removed(key, parent, hidden, scoped)) continue;
+                String name = e.getKey() instanceof String key ? key : null;
+                out.put(e.getKey(), walk(e.getValue(), name, hidden, scoped));
+            }
+            return out;
+        }
+        if (value instanceof Collection<?> items) {
+            var out = new ArrayList<Object>(items.size());
+            for (var item : items) out.add(walk(item, parent, hidden, scoped));
+            return out;
+        }
+        return value;
+    }
+
+    private static boolean removed(String key, String parent, Set<Group> hidden, List<Scoped> scoped) {
+        var group = FIELDS.get(key);
+        if (group != null && hidden.contains(group)) return true;
+        for (var s : scoped) if (s.field().equals(key) && s.parent().equals(parent)) return true;
+        return false;
+    }
+}
