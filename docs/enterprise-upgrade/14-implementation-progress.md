@@ -1,0 +1,164 @@
+# 14 — Implementation progress
+
+**Summary.** EP-0, the Phase 0 audit, is done and waits for the owner's approval. EP-1 to EP-13 have not started. No
+enterprise code, migration or test has been written. At the audit baseline, 211 of the 766 requirement rows are
+VERIFIED COMPLETE (28%). Another 34 are implemented but unverified. 252 are partial, 259 are missing, 5 are blocked on
+outside parties and 1 is broken. Of the 17 P0 rows, 15 are open. EP-1 targets 12 of them. These counts include the
+lead's reconciliation of six contradictory rows (MAP-003, MAP-018, MAP-022, TST-005, TST-018, TST-020 set to PARTIALLY
+IMPLEMENTED; MAP-018 and TST-005 raised to P0). Every figure below is a
+count of audit rows, or a number from the baseline run. None is an estimate. Sources: the six `audit/*.csv` files
+(statuses and priorities), `audit/coverage.csv`, the baseline in `audit/foundation.md` and the phase assignment in
+`09-development-roadmap.md`.
+
+## Phase status
+
+| Phase | Status | Evidence | Next action |
+|---|---|---|---|
+| EP-0 Phase 0 audit | **Done, awaiting owner approval** | six audit reports and CSVs (766 rows); `coverage.csv` (199 paths); baseline run at `ce51523`; documents 00–17 | owner reviews and approves EP-1 or changes its scope |
+| EP-1 Integrity and access hardening | Not started | — | reserve slots on main; agree merge order with the lead session |
+| EP-2 Organization model | Not started | — | — |
+| EP-3 Configurable roles and SoD | Not started | — | — |
+| EP-4 Workflow engine and notifications | Not started | — | — |
+| EP-5 Finance completion | Not started; V49–V51 reserved by the lead session, not on main | `AGENTS.md`; README slot table | wait for or coordinate with the lead session |
+| EP-6 Warehouse management | Not started | — | — |
+| EP-7 Procurement | Not started | — | — |
+| EP-8 Manufacturing, planning, MES, quality | Not started | — | — |
+| EP-9 CRM and pricing | Not started | — | — |
+| EP-10 HR and payroll | Not started; V52 reserved by the lead session, not on main | `AGENTS.md` | coordinate |
+| EP-11 Documents and portals | Not started | — | — |
+| EP-12 Reporting, BI, localization | Not started | — | — |
+| EP-13 Integration and operations | Not started | — | CI part may be pulled forward with approval |
+
+### EP-1 subphase tracker
+
+| Subphase | Slot | Branch | Status | Tests added (count, run) | Commit |
+|---|---|---|---|---|---|
+| EP-1a Read gating and cost fields | none needed | — | not started | — | — |
+| EP-1b Audit, sign-in, error logging | to reserve | — | not started | — | — |
+| EP-1c Ledger, close and credit controls | to reserve | — | not started | — | — |
+| EP-1d Recall hold, BOM maker-checker, count variance | to reserve | — | not started | — | — |
+| EP-1e Bounded reads and pickers | none needed | — | not started | — | — |
+
+## Requirement status at the baseline
+
+| Domain (audit file) | Rows | Verified complete | Implemented, unverified | Partial | Missing | Blocked | Broken | N/A |
+|---|---|---|---|---|---|---|---|---|
+| platform (ORG, SEC, WF, INT, AI) | 167 | 34 | 5 | 69 | 57 | 0 | 0 | 2 |
+| finance (FIN, MFA) | 65 | 28 | 0 | 18 | 19 | 0 | 0 | 0 |
+| supply (WMS, SCM, LOG) | 87 | 26 | 1 | 24 | 36 | 0 | 0 | 0 |
+| manufacturing (MFG, APS, MES, QMS, EAM, PLM) | 165 | 72 | 5 | 48 | 39 | 0 | 0 | 1 |
+| commercial (CRM, HRM, PRJ, PRT, DMS, BI, L10N) | 142 | 8 | 2 | 37 | 88 | 5 | 1 | 1 |
+| foundation (ARC, DB, UX, TST, DEP, MAP) | 140 | 43 | 21 | 56 | 20 | 0 | 0 | 0 |
+| **Total** | **766** | **211** | **34** | **252** | **259** | **5** | **1** | **4** |
+
+**Priorities.** All 766 rows: P0 17, P1 141, P2 267, P3 341. The 551 open rows: P0 15, P1 112, P2 232, P3 192 (by
+phase in `09-development-roadmap.md`).
+
+## Metrics (master prompt §43)
+
+Each metric is a count of audit rows or a measured number. A percentage is given only where it is a plain ratio of
+counted rows.
+
+### 1. Verified functionality
+
+- 211 of 766 rows are VERIFIED COMPLETE (28%). A named test exercises each one, and the full suite passed at
+  `ce51523`. Only the foundation auditor ran the suite. The other auditors read the test names and assertions
+  (`10-testing-strategy.md`, verification limits).
+- Strongest areas by VERIFIED COMPLETE share:
+  - integration map (MAP): 20 of 34;
+  - DB integrity (DB): 8 of 13;
+  - EAM: 13 of 25;
+  - MFG: 21 of 47;
+  - finance GL (FIN): 21 of 50.
+- Weakest areas: portals (PRT 0 of 14), projects (PRJ 0 of 14), HRM (0 of 31), DMS (0 of 15), deployment (DEP 0 of
+  16).
+
+### 2. Workflow coverage
+
+| Measure | Count | Source rows |
+|---|---|---|
+| Workflow requirements (WF) | 31 rows: 11 verified, 9 partial, 11 missing | WF-001..031 |
+| Approval flows coded today | 7 policy-driven document types, plus 4 coded maker-checker flows | `audit/platform.md` "Approvals" |
+| Cross-module integration edges (MAP) | 34 edges: 20 verified, 10 partial, 4 missing | MAP-001..034 |
+| End-to-end scenarios A–I | 1 verified (D), 6 partial (A, B, C, E, G, I), 2 missing (F, H) | TST-016..024 |
+| Multi-level approvals, delegation, escalation, email | all missing | WF-001, 004, 005, 006 |
+
+### 3. Security readiness
+
+| Measure | Count | Source |
+|---|---|---|
+| Security requirements (SEC) | 68 rows: 11 verified, 5 unverified, 33 partial, 18 missing, 1 N/A | SEC-001..068 |
+| Open P0 security rows | 6: SEC-001, 002, 008, 017, 047, 057 | `audit/platform.csv` |
+| Open P0 security rows targeted by EP-1 | 3: SEC-017, 047, 057. The other 3 need EP-3. EP-1a also targets TST-005 (P0 permission tests). | `09-development-roadmap.md` |
+| Tenant isolation | verified: SEC-006, SEC-055, ORG-020; more than 38 test classes probe another tenant; no unscoped business query found | `audit/platform.md` F18 |
+| Read endpoints with no role check | query classes with 0 `allow()` calls include ItemQuery, InventoryQuery, ProcurementQuery, SalesQuery, MaintenanceQuery, NcrQuery, RecallQuery, ManufacturingQuery, RoutingQuery | platform F1 |
+| Dependency scanning, secret scanning, SAST, pen test | none | SEC-021, SEC-022 |
+| MFA | verified (SEC-009) | V17 |
+
+Nothing here claims certification or compliance. No penetration test has been done.
+
+### 4. Data integrity
+
+| Measure | Count | Source |
+|---|---|---|
+| DB integrity requirements (DB) | 13 rows: 8 verified, 4 partial, 1 missing | DB-001..013 |
+| Posting integrity rows FIN-036..044 | 9 rows: 5 verified (balanced, closed periods, immutable, money precision, reversal not edit), 4 partial (organisation, currency, source refs, duplicate posting) | `audit/finance.csv` |
+| Open P0 integrity rows | 7: FIN-006, FIN-030, FIN-041, QMS-015, MAP-018, CRM-022, CRM-024 | all targeted by EP-1 |
+| Float money columns | 0 | `audit/foundation.md` positive findings |
+| Tenant tables with `tenant_id NOT NULL` | 138 of 138 | same |
+| Triggers / tables with update or delete guards | 120 / 95 | same |
+| Composite tenant FKs | 278 | `audit/platform.md` "Database protection" |
+| Business FK column sets without a leading index | 170 | foundation F9 (approximate static scan) |
+| Single-column FKs to `users(id)` | about 80 | foundation F8 |
+
+### 5. Test coverage
+
+| Measure | Count | Source |
+|---|---|---|
+| API tests at baseline | 638 run, 0 failures, 0 errors, 1 skipped | `16-regression-test-results.md` |
+| Web unit tests | 34 files, 183 passed | same |
+| Installer tests | 22 run, 21 passed, 1 skipped | same |
+| Testing requirements (TST) | 24 rows: 8 verified, 12 partial, 4 missing | TST-001..024 |
+| Multi-threaded tests | 1 | TST-010 |
+| Browser E2E, load and fault-injection tests | 0 | TST-003, TST-009, TST-022 |
+| Gates CI runs, of the 6 local gates | 4 (typecheck, build, spotless, API tests); missing vitest, web format, installer | DEP-001 |
+
+No code-coverage percentage is reported. No coverage tool runs in the build.
+
+### 6. Integration readiness
+
+| Measure | Count | Source |
+|---|---|---|
+| Integration requirements (INT) | 28 rows: 4 verified, 10 partial, 14 missing | INT-001..028 |
+| Machine credentials (API keys or OAuth clients) | none; session cookie only | INT-004, INT-018 |
+| Webhooks, integration log, versioned API | none | INT-001, 003, 016 |
+| Outbox | written on every audit event, never dispatched | INT-028, MAP-033 |
+| Outbound HTTP | 2: OpenRouter assistant and licence check | `audit/platform.md` "Integrations" |
+| AI requirements (AI) | 15 rows: 5 verified, 7 partial, 3 missing | AI-001..015 |
+
+### 7. Deployment readiness
+
+| Measure | Count | Source |
+|---|---|---|
+| Deployment requirements (DEP) | 16 rows: 0 verified, 4 unverified, 6 partial, 6 missing | DEP-001..016 |
+| Operations rows ARC-013, ARC-015..025 | 12 rows: 0 verified, 3 unverified, 5 partial, 4 missing (PITR, error logging, HA, load tests) | `audit/foundation.csv` |
+| Recorded restore drills | 1 on Windows: 3 December 2026, 24 MB demo data, RPO 28 s, RTO 15.2 s. 0 on Docker. | `docs/deployment/OPERATIONS.md` |
+| Deployment shapes ever executed | 2 of 3 (local demo; Windows scripts without elevation). Docker never. | `12-deployment-strategy.md` |
+| Signed installer, staging, CD | none | DEP-002, DEP-003 |
+
+### 8. Onboarding readiness
+
+| Measure | Count | Source |
+|---|---|---|
+| Onboarding rows DEP-006..012 | 7 rows: 2 unverified (imports, setup wizard), 2 partial (onboarding, user manuals), 3 missing (knowledge base, support process, SLAs) | `audit/foundation.csv` |
+| CSV import kinds | 3 (items, partners, opening stock) | `audit/platform.md` "Integrations" |
+| Interface languages | `en-LK` and `si-LK` for about 45 shell keys; business screens in English; no Tamil | `audit/commercial.md` finding 10 |
+| Contextual help | partial (UX-024) | `audit/foundation.csv` |
+| End-user manual per role | none | DEP-009 |
+
+## How to update this document
+
+- Update the phase and subphase rows when work starts, when it merges and when it is verified. Each update cites the
+  commit, the slot and the test run (command, counts, log path).
+- Re-count a domain's rows only from a re-audit of its CSV rows. Do not edit statuses by hand without evidence.
+- When a P0 or P1 row reaches VERIFIED COMPLETE, name the test that proves it.
