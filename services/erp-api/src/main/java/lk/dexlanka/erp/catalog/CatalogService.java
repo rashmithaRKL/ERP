@@ -80,13 +80,15 @@ public class CatalogService {
             s.quantity("pcs", c.outputQty());
             String id = id();
             s.db().update(
-                            "INSERT INTO boms(id,tenant_id,product_id,revision,status,output_qty,yield_factor) VALUES(?,?,?,?,'DRAFT',?,?)",
+                            "INSERT INTO boms(id,tenant_id,product_id,revision,status,output_qty,yield_factor,created_by,updated_by) VALUES(?,?,?,?,'DRAFT',?,?,?,?)",
                             id,
                             a.tenant(),
                             c.productId(),
                             c.revision(),
                             c.outputQty(),
-                            c.yieldFactor());
+                            c.yieldFactor(),
+                            a.id(),
+                            a.id());
             var seen = new HashSet<String>();
             for (var l : c.lines()) {
                 require(seen.add(l.itemId()), "A material can appear only once per BOM");
@@ -121,6 +123,10 @@ public class CatalogService {
         return s.once(a, key, "approve-bom:" + id, Map.of(), () -> {
             var b = s.one("SELECT * FROM boms WHERE tenant_id=? AND id=?", a.tenant(), id);
             require(b.get("status").equals("DRAFT"), "Only draft BOM revisions can be approved");
+            // V70 maker-checker (ADMIN included; the boms_independent_approver CHECK repeats it).
+            require(
+                    !a.id().equals(b.get("created_by")) && !a.id().equals(b.get("updated_by")),
+                    "A different authorized person must approve this BOM revision (not its author or last editor)");
             require(
                     !s.list("SELECT id FROM bom_lines WHERE tenant_id=? AND bom_id=?", a.tenant(), id)
                             .isEmpty(),
@@ -138,7 +144,11 @@ public class CatalogService {
                                     ", ",
                                     inactive.stream().map(r -> str(r, "sku")).toList()));
             bomRules.checkApprovable(a, b); // V7: sub-BOMs approved first, no cycles across levels
-            s.db().update("UPDATE boms SET status='APPROVED' WHERE tenant_id=? AND id=?", a.tenant(), id);
+            s.db().update(
+                            "UPDATE boms SET status='APPROVED',approved_by=?,approved_at=now() WHERE tenant_id=? AND id=?",
+                            a.id(),
+                            a.tenant(),
+                            id);
             s.audit(a, "BOM_APPROVED", str(b, "revision"), "Material formula frozen for manufacturing");
             return Map.of("id", id, "status", "APPROVED");
         });

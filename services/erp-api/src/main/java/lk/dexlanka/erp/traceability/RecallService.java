@@ -36,11 +36,16 @@ import org.springframework.web.server.ResponseStatusException;
  *       on hold by raising a {@code source='RECALL'} nonconformance report through the public {@code
  *       quality.NcrService#raise} (a deliberate cross-package call that joins this transaction; the NCR quarantines the
  *       lot — this package never sets a lot status). Lots already quarantined/rejected, under an open NCR or awaiting
- *       an inspection are skipped and listed. From then on the snapshot is immutable (database triggers).
+ *       an inspection get no RECALL NCR. V70: every affected lot, those included, gets a recall hold ({@code
+ *       recall_holds}, {@link RecallHolds}) that does not depend on its quality status: it is not released, reserved,
+ *       issued, transferred, reworked or dispatched while the hold stands. From then on the snapshot is immutable.
+ *   <li><b>Release</b> (V70) is the recall's disposition of one lot the investigation cleared: its hold ends (with a
+ *       note) and a quality decision deferred by the hold takes effect. A lot the recall held through its RECALL NCR is
+ *       also dispositioned when that NCR is DISPOSITIONED or CLOSED.
  *   <li><b>Notify</b> records, per affected customer, the day, contact and notes (PENDING → NOTIFIED, once).
- *   <li><b>Close</b> needs every customer notified and every lot the recall held dispositioned through V12 (its NCR
- *       DISPOSITIONED or CLOSED) — or an override reason from a QUALITY/ADMIN user other than the one who opened the
- *       recall (also a database {@code CHECK}).
+ *   <li><b>Close</b> needs every customer notified and every affected lot with stock dispositioned (released from the
+ *       recall, or its RECALL NCR DISPOSITIONED or CLOSED) — or an override reason from a QUALITY/ADMIN user other than
+ *       the one who opened the recall (also a database {@code CHECK}). Holds still standing end with the recall.
  * </ul>
  */
 @Service
@@ -223,6 +228,11 @@ public class RecallService {
                                 a.tenant(),
                                 lot.get("id"));
             }
+            // V70: every affected lot carries the recall hold, whatever its quality status (inserted while still OPEN).
+            int holds = s.db().update(
+                            "INSERT INTO recall_holds(tenant_id,recall_id,lot_id) SELECT tenant_id,recall_id,lot_id FROM recall_lots WHERE tenant_id=? AND recall_id=?",
+                            a.tenant(),
+                            id);
             s.db().update(
                             "UPDATE recalls SET status='CONTAINED',held_lots=?,contained_by=?,contained_at=now(),updated_at=now() WHERE tenant_id=? AND id=?",
                             held,
@@ -233,13 +243,20 @@ public class RecallService {
                     a,
                     "RECALL_CONTAINED",
                     number,
-                    held + " lot(s) put on hold" + (skipped.isEmpty() ? "" : "; skipped " + String.join(", ", skipped))
-                            + "; " + snapshot.get("customers") + " customer(s) to notify");
+                    held + " lot(s) put on hold by a recall NCR"
+                            + (skipped.isEmpty()
+                                    ? ""
+                                    : "; on recall hold without a new NCR: " + String.join(", ", skipped))
+                            + "; recall hold on all " + holds + " affected lot(s); " + snapshot.get("customers")
+                            + " customer(s) to notify");
             var out = new LinkedHashMap<String, Object>();
             out.put("id", id);
             out.put("status", "CONTAINED");
             out.put("heldLots", held);
+            // Lots in stock that got no RECALL NCR (already on hold, under an NCR, awaiting inspection): since V70 they
+            // carry the recall hold like every other affected lot.
             out.put("skippedLots", skipped.size());
+            out.put("recallHolds", holds);
             out.putAll(snapshot);
             return out;
         });
@@ -307,6 +324,55 @@ public class RecallService {
         });
     }
 
+    /**
+     * V70: the recall's disposition of one affected lot: the investigation cleared it, so the recall hold ends (a note is
+     * required). The lot's own quality status still applies: a decision taken while the recall held it (a passed
+     * inspection, a settled NCR) takes effect now; an open NCR or a pending inspection keeps holding it.
+     */
+    @Transactional
+    public Map<String, Object> release(Actor a, String id, String lotId, RecallCommands.Release c, String key) {
+        a.allow("QUALITY");
+        return s.once(a, key, "recall-release:" + id + ":" + lotId, c, () -> {
+            var r = locked(a, id);
+            String number = str(r, "number");
+            require(
+                    !r.get("status").equals("OPEN"),
+                    "Contain recall " + number + " before releasing lots from it; nothing is on hold yet");
+            require(r.get("status").equals("CONTAINED"), "Recall " + number + " is " + lower(r));
+            var hold = s.one("""
+                    SELECT h.status,l.number FROM recall_holds h JOIN lots l ON l.tenant_id=h.tenant_id AND l.id=h.lot_id
+                    WHERE h.tenant_id=? AND h.recall_id=? AND h.lot_id=? FOR UPDATE OF h""", a.tenant(), id, lotId);
+            require(
+                    hold.get("status").equals("HELD"),
+                    "Lot " + hold.get("number") + " was already released from recall " + number);
+            String note = c.note().strip();
+            s.db().update(
+                            "UPDATE recall_holds SET status='RELEASED',released_by=?,released_at=now(),release_note=? WHERE tenant_id=? AND recall_id=? AND lot_id=?",
+                            a.id(),
+                            note,
+                            a.tenant(),
+                            id,
+                            lotId);
+            ncrs.settleAfterRecall(a, lotId, id);
+            s.db().update("UPDATE recalls SET updated_at=now() WHERE tenant_id=? AND id=?", a.tenant(), id);
+            s.audit(
+                    a,
+                    "RECALL_LOT_RELEASED",
+                    number,
+                    "Lot " + hold.get("number") + " released from the recall · " + note);
+            var out = new LinkedHashMap<String, Object>();
+            out.put("id", id);
+            out.put("lotId", lotId);
+            out.put("status", "RELEASED");
+            out.put(
+                    "lotStatus",
+                    str(s.one("SELECT status FROM lots WHERE tenant_id=? AND id=?", a.tenant(), lotId), "status"));
+            out.put("stillHeldBy", RecallHolds.holdingRecall(s, a.tenant(), lotId));
+            out.put("unsettledLots", outstanding(a.tenant(), id).get("unsettledLots"));
+            return out;
+        });
+    }
+
     @Transactional
     public Map<String, Object> close(Actor a, String id, RecallCommands.Close c, String key) {
         a.allow("QUALITY");
@@ -333,6 +399,18 @@ public class RecallService {
                         "A different quality user than the one who opened recall " + number
                                 + " must approve closing it with an override");
             } else override = null;
+            // V70: the holds still standing end with the recall; deferred quality decisions on those lots take effect.
+            var ending = s.list(
+                    "SELECT lot_id FROM recall_holds WHERE tenant_id=? AND recall_id=? AND status='HELD' ORDER BY lot_id",
+                    a.tenant(),
+                    id);
+            s.db().update(
+                            "UPDATE recall_holds SET status='ENDED',released_by=?,released_at=now(),release_note=? WHERE tenant_id=? AND recall_id=? AND status='HELD'",
+                            a.id(),
+                            override == null ? "Recall closed" : "Recall closed by override",
+                            a.tenant(),
+                            id);
+            for (var hold : ending) ncrs.settleAfterRecall(a, str(hold, "lot_id"), id);
             s.db().update(
                             "UPDATE recalls SET status='CLOSED',closed_by=?,closed_at=now(),close_note=?,override_reason=?,updated_at=now() WHERE tenant_id=? AND id=?",
                             a.id(),
@@ -387,14 +465,22 @@ public class RecallService {
                 "Notification list of " + r.get("customers") + " customer(s) exported");
     }
 
-    /** Customers still PENDING and lots this recall held whose RECALL NCR is not yet DISPOSITIONED or CLOSED. */
+    /**
+     * Customers still PENDING, and (V70) affected lots with stock whose recall hold still stands: not released from the
+     * recall and, for a lot the recall held through its own RECALL NCR, that NCR not yet DISPOSITIONED or CLOSED. A lot
+     * whose stock is gone (scrapped, returned, consumed before containment) needs no disposition.
+     */
     Map<String, Object> outstanding(String tenant, String id) {
         return s.one("""
                 SELECT (SELECT COUNT(*) FROM recall_customers c WHERE c.tenant_id=r.tenant_id AND c.recall_id=r.id
                           AND c.status='PENDING') AS "pendingCustomers",
-                       (SELECT COUNT(*) FROM recall_lots x JOIN ncrs n ON n.tenant_id=x.tenant_id AND n.id=x.ncr_id
-                        WHERE x.tenant_id=r.tenant_id AND x.recall_id=r.id AND x.containment='HELD'
-                          AND n.status NOT IN ('DISPOSITIONED','CLOSED')) AS "unsettledLots"
+                       (SELECT COUNT(*) FROM recall_holds h
+                        JOIN recall_lots x ON x.tenant_id=h.tenant_id AND x.recall_id=h.recall_id AND x.lot_id=h.lot_id
+                        LEFT JOIN ncrs n ON n.tenant_id=x.tenant_id AND n.id=x.ncr_id
+                        JOIN stock_balances b ON b.tenant_id=h.tenant_id AND b.lot_id=h.lot_id
+                        WHERE h.tenant_id=r.tenant_id AND h.recall_id=r.id AND h.status='HELD' AND b.quantity>0
+                          AND NOT (COALESCE(x.containment,'')='HELD'
+                                   AND COALESCE(n.status,'') IN ('DISPOSITIONED','CLOSED'))) AS "unsettledLots"
                 FROM recalls r WHERE r.tenant_id=? AND r.id=?""", tenant, id);
     }
 

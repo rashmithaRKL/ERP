@@ -115,13 +115,23 @@ public class RecallQuery {
                                x.lot_status,x.containment,x.ncr_id,n.number AS ncr,n.status AS ncr_status,
                                i.id AS item_id,i.sku,i.name AS item,i.type AS item_type,w.id AS warehouse_id,
                                w.name AS warehouse,w.code AS warehouse_code,l.status AS current_status,
-                               COALESCE(b.quantity,0) AS current_quantity,l.source_type,l.created_at
+                               COALESCE(b.quantity,0) AS current_quantity,l.source_type,l.created_at,
+                               h.status AS hold_status,h.held_at,h.released_at,h.release_note,
+                               (SELECT name FROM users u WHERE u.tenant_id=h.tenant_id AND u.id=h.released_by)
+                                 AS released_by_name,
+                               COALESCE(h.status='HELD' AND rc.status='CONTAINED'
+                                        AND NOT (COALESCE(x.containment,'')='HELD'
+                                                 AND COALESCE(n.status,'') IN ('DISPOSITIONED','CLOSED')),false)
+                                 AS hold_active
                         FROM recall_lots x
+                        JOIN recalls rc ON rc.tenant_id=x.tenant_id AND rc.id=x.recall_id
                         JOIN lots l ON l.tenant_id=x.tenant_id AND l.id=x.lot_id
                         JOIN items i ON i.tenant_id=x.tenant_id AND i.id=x.item_id
                         JOIN warehouses w ON w.tenant_id=x.tenant_id AND w.id=x.warehouse_id
                         LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
                         LEFT JOIN ncrs n ON n.tenant_id=x.tenant_id AND n.id=x.ncr_id
+                        LEFT JOIN recall_holds h ON h.tenant_id=x.tenant_id AND h.recall_id=x.recall_id
+                                                AND h.lot_id=x.lot_id
                         WHERE x.tenant_id=? AND x.recall_id=?
                         ORDER BY (x.quantity > 0) DESC,x.depth,l.number""", t, id));
         out.put("shipments", s.list("""
@@ -153,7 +163,9 @@ public class RecallQuery {
         check.put("releasedSinceContainment", s.db().queryForObject("""
                                 SELECT COUNT(*) FROM recall_lots x JOIN lots l ON l.tenant_id=x.tenant_id AND l.id=x.lot_id
                                 WHERE x.tenant_id=? AND x.recall_id=? AND x.containment IN ('ALREADY_HELD','AWAITING_INSPECTION')
-                                  AND l.status='RELEASED'""", Long.class, t, id));
+                                  AND l.status='RELEASED'
+                                  AND NOT EXISTS (SELECT 1 FROM recall_holds h WHERE h.tenant_id=x.tenant_id
+                                                  AND h.recall_id=x.recall_id AND h.lot_id=x.lot_id AND h.status<>'HELD')""", Long.class, t, id));
         out.put("closeCheck", check);
         return out;
     }

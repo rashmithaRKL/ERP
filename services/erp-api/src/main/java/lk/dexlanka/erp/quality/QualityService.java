@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.traceability.RecallHolds;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -67,11 +68,14 @@ public class QualityService {
                             a.name(),
                             a.tenant(),
                             id);
-            s.db().update(
-                            "UPDATE lots SET status=? WHERE tenant_id=? AND id=?",
-                            result.equals("PASSED") ? "RELEASED" : "REJECTED",
-                            a.tenant(),
-                            q.get("lot_id"));
+            // V70: a passed lot on recall hold keeps its status until the recall releases it; a failure rejects it.
+            String recall = result.equals("PASSED") ? RecallHolds.holdingRecall(s, a.tenant(), str(q, "lot_id")) : null;
+            if (recall == null)
+                s.db().update(
+                                "UPDATE lots SET status=? WHERE tenant_id=? AND id=?",
+                                result.equals("PASSED") ? "RELEASED" : "REJECTED",
+                                a.tenant(),
+                                q.get("lot_id"));
             if (evaluation != null) plans.record(a, id, evaluation);
             BigDecimal returnedQuantity = null;
             BigDecimal returnedValue = null;
@@ -115,10 +119,12 @@ public class QualityService {
             if (evaluation != null && evaluation.criticalFailure() && c.result().equals("PASSED"))
                 detail += " · failed: critical characteristic out of specification ("
                         + String.join(", ", evaluation.criticalFailures()) + ")";
+            if (recall != null) detail += " · lot stays on hold for recall " + recall;
             s.audit(a, "QC_" + result, str(q, "lot_id"), detail);
             var out = new LinkedHashMap<String, Object>();
             out.put("id", id);
             out.put("status", result);
+            if (recall != null) out.put("recallHold", recall);
             if (ncr != null) {
                 out.put("ncrId", ncr.get("id"));
                 out.put("ncrNumber", ncr.get("number"));
