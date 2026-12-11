@@ -266,13 +266,12 @@ class ReportBuilder {
                 parts.finding("Input VAT exceeds output VAT by " + money(cur, net.abs())
                         + ", a refund or carry-forward position for the period.");
             else parts.finding("Output and input VAT are equal, so no VAT is payable for the period.");
-            if (hadBefore)
-                parts.finding("Net VAT is " + change(cur, net, dec(before.get("net_payable"))) + " in "
-                        + prior.describe() + ".");
+            if (hadBefore) compared(parts, "Net VAT", change(cur, net, dec(before.get("net_payable"))), prior);
             BigDecimal rate = share(out, standard);
             if (rate != null) parts.finding("Output VAT is " + percent(rate) + " of standard-rated sales.");
             BigDecimal recovery = share(in, out);
-            if (recovery != null) parts.finding("Input VAT recovers " + percent(recovery) + " of output VAT.");
+            if (recovery != null && in.signum() > 0)
+                parts.finding("Input VAT recovers " + percent(recovery) + " of output VAT.");
             BigDecimal sales = standard.add(zero).add(exempt);
             BigDecimal relieved = share(zero.add(exempt), sales);
             if (relieved != null && relieved.signum() > 0)
@@ -439,8 +438,7 @@ class ReportBuilder {
         if (revenue.signum() == 0 && cost.signum() == 0 && opex.signum() == 0) {
             parts.finding("No revenue or expenses were posted in this period.");
         } else {
-            String revenueChange = change(cur, revenue, revenueBefore);
-            if (revenueChange != null) parts.finding("Revenue is " + revenueChange + " in " + prior.describe() + ".");
+            compared(parts, "Revenue", change(cur, revenue, revenueBefore), prior);
             if (margin != null && marginBefore != null) {
                 BigDecimal points = margin.subtract(marginBefore);
                 parts.finding("Gross margin is " + percent(margin) + ", "
@@ -453,9 +451,7 @@ class ReportBuilder {
             if (net.signum() < 0)
                 parts.finding("The period ran at a net loss of " + money(cur, net.abs())
                         + ": expenses exceeded gross profit.");
-            else if (netBefore.signum() != 0 || net.signum() != 0)
-                parts.finding(
-                        "Net profit is " + Objects.requireNonNullElse(change(cur, net, netBefore), "recorded") + ".");
+            else compared(parts, "Net profit", change(cur, net, netBefore), prior);
             var sections = (List<Map<String, Object>>) pl.get("sections");
             postable(sections, "operating_expenses").stream()
                     .max(Comparator.comparing(r -> dec(r.get("amount"))))
@@ -519,7 +515,7 @@ class ReportBuilder {
             parts.finding("Equity is negative: liabilities exceed assets by " + money(cur, equity.abs()) + ".");
         String assetChange = change(cur, assets, dec(t.get("assets").get("compare")));
         if (assetChange != null)
-            parts.finding("Total assets are " + assetChange + " on " + ReportPeriod.day(compare) + ".");
+            parts.finding("Total assets are " + assetChange + " (as of " + ReportPeriod.day(compare) + ").");
         if (gearing != null)
             parts.finding("Liabilities are " + percent(gearing) + " of equity"
                     + (gearing.compareTo(BigDecimal.valueOf(200)) > 0 ? ", a highly geared position." : "."));
@@ -589,7 +585,7 @@ class ReportBuilder {
                 overdue = dec(t.get("overdue")),
                 over90 = dec(t.get("days_over_90"));
         parts.fact("Total owed by customers", money(cur, balance));
-        parts.fact("Overdue", money(cur, overdue) + " (" + percent(share(overdue, balance)) + ")");
+        parts.fact("Overdue", withShare(cur, overdue, balance));
         parts.fact("Over 90 days", money(cur, over90));
         parts.fact("Customers with balances", count(t.get("customers")));
         parts.fact("Overdue invoices", count(t.get("overdue_invoices")));
@@ -656,7 +652,7 @@ class ReportBuilder {
                 credits = sum(items, "debit_notes").add(sum(items, "advances"));
         BigDecimal overdue = d30.add(d60).add(d90).add(over90);
         parts.fact("Total owed to suppliers", money(cur, balance));
-        parts.fact("Overdue", money(cur, overdue) + " (" + percent(share(overdue, balance)) + ")");
+        parts.fact("Overdue", withShare(cur, overdue, balance));
         parts.fact("Over 90 days", money(cur, over90));
         parts.fact("Suppliers with balances", count(items.size()));
         parts.fact("Open invoices", count(sum(items, "open_count")));
@@ -703,7 +699,8 @@ class ReportBuilder {
             return;
         }
         BigDecimal late = share(overdue, balance);
-        if (late != null) parts.finding(percent(late) + " of the balance is past its due date.");
+        if (overdue.signum() == 0) parts.finding("Nothing is past its due date.");
+        else if (late != null) parts.finding(percent(late) + " of the balance is past its due date.");
         if (over90.signum() > 0) {
             var old = items.stream()
                     .filter(r -> dec(r.get("days_over_90")).signum() > 0)
@@ -864,9 +861,7 @@ class ReportBuilder {
             parts.fact("Still unpaid from these invoices", money(cur, open));
             if (customers.isEmpty()) parts.finding("No invoices were issued in this period.");
             else {
-                String revenueChange = change(cur, net, before);
-                if (revenueChange != null)
-                    parts.finding("Invoiced sales are " + revenueChange + " in " + prior.describe() + ".");
+                compared(parts, "Invoiced sales", change(cur, net, before), prior);
                 var top = customers.getFirst();
                 parts.finding(top.get("customer") + " is the largest customer with "
                         + percent(share(dec(top.get("net")), net)) + " of invoiced sales.");
@@ -1281,6 +1276,22 @@ class ReportBuilder {
 
     private static String money(String cur, BigDecimal value) {
         return Report.money(cur, value);
+    }
+
+    private static void compared(Parts parts, String what, String change, ReportPeriod prior) {
+        if (change != null)
+            parts.finding(what + " is " + change + " (compared with " + lowerFirst(prior.describe()) + ").");
+    }
+
+    private static String lowerFirst(String text) {
+        return text.isEmpty() || Character.isDigit(text.charAt(0))
+                ? text
+                : Character.toLowerCase(text.charAt(0)) + text.substring(1);
+    }
+
+    private static String withShare(String cur, BigDecimal part, BigDecimal whole) {
+        BigDecimal pct = share(part, whole);
+        return money(cur, part) + (pct == null || part.signum() == 0 ? "" : " (" + percent(pct) + ")");
     }
 
     private static String suffix(String change) {

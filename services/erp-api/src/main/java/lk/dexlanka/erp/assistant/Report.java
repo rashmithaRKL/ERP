@@ -103,10 +103,11 @@ record Report(
         return value == null ? "n/a" : value.stripTrailingZeros().toPlainString() + "%";
     }
 
-    /** "up 12.5% from LKR 1,000.00" style change text, or null when there is nothing to compare. */
+    /** "up 12.5% from LKR 1,000.00" style change text, or null when the earlier figure is nil. */
     static String change(String currency, BigDecimal now, BigDecimal before) {
         if (before == null) return null;
-        if (before.signum() == 0) return now.signum() == 0 ? "unchanged" : "from nil in the previous period";
+        // Nothing to compare with: a first period, or none in either.
+        if (before.signum() == 0) return null;
         BigDecimal pct = share(now.subtract(before), before);
         String direction = now.compareTo(before) > 0 ? "up " : now.compareTo(before) < 0 ? "down " : "";
         return direction.isEmpty()
