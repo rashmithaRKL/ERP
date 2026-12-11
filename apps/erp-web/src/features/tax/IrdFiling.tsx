@@ -277,6 +277,7 @@ function FilingPanels({ profile }: { profile: Profile }) {
               <Table
                 compact
                 label="VAT return cages"
+                pageSize={30}
                 rows={v.cages.map((c, i) => ({ ...c, id: String(i) }))}
                 columns={[
                   { label: 'Part', render: (r) => text(r.part) },
@@ -318,6 +319,7 @@ function FilingPanels({ profile }: { profile: Profile }) {
               <Table
                 compact
                 label="IRD due dates"
+                pageSize={30}
                 rows={v.due.map((d, i) => ({ ...d, id: String(i) }))}
                 columns={[
                   { label: 'Tax', render: (r) => text(r.tax) },

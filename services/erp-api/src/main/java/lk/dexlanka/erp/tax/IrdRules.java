@@ -60,12 +60,17 @@ public final class IrdRules {
             "WHOLESALE_RETAIL", new BigDecimal("50"),
             "DISTRIBUTOR", new BigDecimal("25"));
 
-    public static final Map<String, String> SSCL_ACTIVITY_LABELS = Map.of(
-            "MANUFACTURE", "Manufacture of articles (85% of turnover)",
-            "IMPORT", "Import of articles (100% of turnover)",
-            "SERVICE", "Services (100% of turnover)",
-            "WHOLESALE_RETAIL", "Wholesale and retail sale (50% of turnover)",
-            "DISTRIBUTOR", "Registered distributor of a manufacturer (25% of turnover)");
+    public static final Map<String, String> SSCL_ACTIVITY_LABELS = labels();
+
+    private static Map<String, String> labels() {
+        var m = new java.util.LinkedHashMap<String, String>();
+        m.put("MANUFACTURE", "Manufacture of articles (85% of turnover)");
+        m.put("IMPORT", "Import of articles (100% of turnover)");
+        m.put("SERVICE", "Services (100% of turnover)");
+        m.put("WHOLESALE_RETAIL", "Wholesale and retail sale (50% of turnover)");
+        m.put("DISTRIBUTOR", "Registered distributor of a manufacturer (25% of turnover)");
+        return java.util.Collections.unmodifiableMap(m);
+    }
 
     private static final Pattern CODE = Pattern.compile("^([0-9]{2})([1-4])([0-3])$");
     private static final Pattern TIN = Pattern.compile("^[0-9]{9}$");

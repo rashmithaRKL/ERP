@@ -505,3 +505,23 @@ The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker de
 - Not yet checked: a browser walkthrough on the demo, and a live AI analysis
   with an opted-in workspace.
 
+### V71 IRD filing, 11 December 2026
+
+- `IrdRulesTest` checks IRD period codes (2633 is September 2026, 2630 the third quarter),
+  due dates against the IRD Tax Calendar 2026, the SSCL threshold change of 1 July 2026,
+  the file-name example of the IRD schedule guide and CSV formula neutralising.
+- `IrdFilingTest` posts sales of 1,000 and 500 plus 18% (one buyer with a TIN, one
+  without), a 100 credit note and a 200 plus 18% supplier invoice. Cages A 1,400, 0 252,
+  I 200, 6 36, 16 216; with 300 brought forward, cage 12 is 252 and 14 is 84. The schedule
+  CSVs fail with 409 before a TIN is set and a five-digit TIN is refused. After that, the
+  files have the IRD headings, MM/DD/YYYY dates, an INCL01 record under TIN 100902885 and
+  the IRD file name; each download is recorded and audited. A planner gets 403. SSCL on
+  1,400 of manufacturing turnover is 29.75. An Ask ERP tax report for the month carries
+  the IRD tables, and the schedule files once the TIN is set.
+- Brave, on the demo data with migration V71 applied: IRD filing page, profile save,
+  November 2026 return (cage 16 Rs. 113,877), file names, SSCL and due dates; the Ask ERP
+  report card's schedule buttons; the Schedule 01 CSV matches the IRD layout.
+- Spotless, typecheck, Prettier, 187 web tests and the build passed (largest chunk
+  415 kB, no warning). The full API run passed 654 tests with 0 failures and 1 skipped
+  (the Windows-only test), in 8 min 36 s.
+

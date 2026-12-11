@@ -644,13 +644,17 @@ public class IrdFiling {
         for (YearMonth m : p.months()) {
             BigDecimal vat = quarterly(profile) ? monthlyVat(a, m) : vatPayable;
             due(out, "VAT", "70", "VAT payment for " + m.atDay(1).format(MONTH), IrdRules.vatPaymentDue(m), vat, today);
+            BigDecimal liable = money(turnover(a, m.atDay(1), m.atEndOfMonth())
+                    .multiply(IrdRules.SSCL_LIABLE_PERCENT.get(profile.ssclActivity()))
+                    .divide(HUNDRED, 10, RoundingMode.HALF_UP));
+            BigDecimal sscl = money(liable.multiply(IrdRules.SSCL_RATE).divide(HUNDRED, 10, RoundingMode.HALF_UP));
             due(
                     out,
                     "SSCL",
                     "32",
                     "SSCL payment for " + m.atDay(1).format(MONTH),
                     IrdRules.ssclPaymentDue(m),
-                    null,
+                    sscl,
                     today);
             BigDecimal wht =
                     money(dec(s.db().queryForObject("""

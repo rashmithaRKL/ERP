@@ -168,6 +168,37 @@ again. The PDF embeds Arial (Windows, macOS) or DejaVu Sans (Linux) when it is
 installed, and Nirmala UI on Windows for Sinhala and Tamil names. Without these
 fonts it falls back to Helvetica, which cannot show Sinhala or Tamil text.
 
+### IRD filing, Sri Lanka (V71)
+
+Accounting → Taxes → **IRD filing** (FINANCE and ADMIN, Finance plan). First save the
+company's nine-digit TIN, whether VAT is returned monthly or quarterly, and the SSCL
+activity (manufacture 85%, import or services 100%, wholesale and retail 50%, registered
+distributor 25% of turnover is liable).
+
+- **VAT return**: pick a month or a quarter. The page fills the cages of form
+  Asmt_VAT_001_E from the tax register: A and 0 from Schedule 01 less credit notes, E exempt,
+  I and 6 from Schedule 02 less supplier debit notes, 8 disallowed VAT, then 9–16. Enter the
+  input tax brought forward from the last return in cage 10. Cages H/4 (imports), D1 and the
+  deemed supplies stay at zero: the ERP does not record them.
+- **Schedules 01, 02, 04**: download CSV files with the IRD column headings and file name,
+  ready to upload on the IRD e-Services portal. Sales to buyers without a valid TIN are
+  grouped into one record per rate under TIN 100902885, as the IRD guide prescribes. Each
+  download is audited and listed with the statutory schedule exports.
+- **SSCL return**: 2.5% of the liable share of each month's turnover (posted sales less
+  credit notes), payable by the 20th of the next month, returned by the 20th after the quarter.
+- **Due dates**: AIT/WHT payment on the 15th, VAT and SSCL payments on the 20th, VAT return by
+  the last day of the month after the period. A date on a non-working day must be met on the
+  working day before.
+
+Ask Ask ERP for a "tax report for November 2026" (or "for Q3 2026") to get the same view in
+the report, its PDF, and the schedule CSV buttons on the report card.
+
+The outputs are prepared for review by a qualified accountant; no certification is claimed.
+Sources, read on 11 December 2026: IRD VAT return form Asmt_VAT_001_E and its guide, the
+quick guide to filing VAT schedules, notice SEC/PN/VAT/2026-03, the SSCL (Amendment) Act No. 10
+of 2026 notice, and the IRD Tax Calendar 2026 (links in `tax/IrdRules.java` and on the page).
+Not verified: the tax invoice format in Gazette 2481/22.
+
 ## Users and passwords
 
 All user administration is in **Administration → Users** (ADMIN only) and is audited.

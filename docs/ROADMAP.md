@@ -27,7 +27,11 @@ inventory, sales, purchasing, production, quality, operations and a business
 overview. Each report has role-checked figures, rule-based findings, an optional AI analysis for
 opted-in workspaces, and a server-rendered PDF download. See
 [reports with analysis and PDF](deployment/OPERATIONS.md#reports-with-analysis-and-pdf-v71).
-Open: scheduled or emailed reports, saved report history, charts in the PDF,
+Tax reports for an exact month or quarter add the Sri Lanka IRD view: the VAT return
+cages of form Asmt_VAT_001_E, Schedules 01, 02 and 04 as IRD upload CSV files, the SSCL
+return and the 2026 due dates. The same figures are on Accounting → Taxes → IRD filing. See
+[IRD filing](deployment/OPERATIONS.md#ird-filing-sri-lanka-v71).
+Open: direct e-filing to the IRD portal, Schedules 03 and 05–07, scheduled or emailed reports, saved report history, charts in the PDF,
 and a fiscal year that does not start in January.
 
 ### Company, site and warehouse access (V37)
