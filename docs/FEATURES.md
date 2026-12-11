@@ -87,7 +87,7 @@ See the [build and deployment runbook](deployment/OPERATIONS.md#windows-packagin
 
 ## Audit trail, sign-in protection and error logging (EP-1b, V68)
 
-Built on branch, not yet delivered on main.
+Integrated on the EP-1 branch. Browser acceptance and validation behind nginx are pending.
 
 - **Who did what.** Every new audit entry records the user's ID and email, the client address,
   the browser and the request ID, besides the display name. Renaming a user does not change
@@ -119,7 +119,7 @@ screen. There is no alerting on repeated lockouts yet.
 
 ## Ledger, period-close and credit controls (EP-1c, V69)
 
-Built on the EP-1 branch; not yet merged or verified in a browser.
+Integrated on the EP-1 branch. Policy sign-off and browser acceptance are pending.
 
 - **Document-owned entries.** A manual reversal on the Accounting page is refused (409) for an entry a document owns:
   every system posting (dispatch, goods receipt, production, invoices, receipts, payments, refunds, write-offs,
@@ -145,6 +145,18 @@ Built on the EP-1 branch; not yet merged or verified in a browser.
   `receivables.DocumentEntryReversalTest`, `payables.DocumentEntryReversalPayablesTest`,
   `sales.OperationalEntryReversalTest`, `sales.CreditControlTest`, `catalog.PartnerManagementTest`, plus
   `features/partners/forms.test.ts`.
+
+## Bounded reads and searchable pickers (EP-1e)
+
+`GET /api/state` adds a `truncated` map for capped sections visible to the caller. A flag is `true` when the section
+has additional rows. The existing arrays still hold up to 250 rows, or 1,000 for BOM lines. The web integration
+shows when a list or count covers a capped section. Inventory → Lots can sort by Warehouse across server pages.
+
+Partner and item pickers in the migrated forms search the workspace through `/api/lookups/partners` and
+`/api/lookups/items`. Results page by name for partners and by SKU for items. Pickers can find records beyond the
+workspace snapshot and resolve a saved selection by ID. Lookups use the existing role and field-access rules.
+Browser acceptance and performance measurements are pending.
+[EP-1e acceptance](workflows/ACCEPTANCE.md#bounded-reads-and-picker-browser-acceptance-ep-1e)
 
 ## Role access matrix
 
@@ -181,7 +193,7 @@ server alike.
 | Receivables → Collections (V47) | ✓ |  |  |  |  | ✓ |  |  | ✓ | FINANCE and ADMIN preview and issue dunning runs, keep the levels, blocks and disputes and lift credit holds; SALES reads runs, letters, customer histories, holds, blocks and disputes (not the preview); the sales order drawer shows the hold warning to FINANCE, SALES and ADMIN |
 | Administration | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | everyone sees the organization and connection tabs; organization edits, users, policies, imports, audit and periods ADMIN (FINANCE closes and reopens periods on the Accounting page) |
 
-### Server-side read gating (EP-1a, built on branch)
+### Server-side read gating (EP-1a, integrated on the EP-1 branch)
 
 The matrix above is now enforced for reads as well as writes. `platform.ReadAccess` is the one table of who may read
 what: every `GET` under `/api` and every `/state` section has an explicit role list, taken from the pages in each role's

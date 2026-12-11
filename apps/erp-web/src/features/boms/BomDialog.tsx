@@ -3,38 +3,64 @@ import type { FormEvent } from 'react';
 import { AnimatePresence, motion, useIsPresent } from 'motion/react';
 import { easeOut, useMotionPreferences } from '../../motion/motion';
 import { Plus, Trash2, LoaderCircle, GitBranch } from 'lucide-react';
-import { Overlay } from '../../components';
+import { LookupPicker, Overlay } from '../../components';
 import { request } from '../../lib/api';
 import type { Row, State } from '../../lib/api';
 import { text } from '../../lib/format';
+import { QueryState } from '../inventory/shared';
+import { useExplosion } from './api';
 
-/**
- * BOM revision editor: creates a new draft revision, or (with `draft`) replaces a draft's output, yield and
- * components through `POST /api/boms/{id}` (V7). Approved revisions are immutable; copy them into a draft first.
- */
-export default function BomDialog({
-  data,
-  draft,
-  onClose,
-  onSuccess,
-}: {
+type MaterialLine = { key: string; itemId: string; quantity: string };
+type BomDialogProps = {
   data: State;
   /** Edit this draft revision instead of creating a new one. */
   draft?: Row;
   onClose: () => void;
   onSuccess: () => void;
+};
+
+/**
+ * BOM revision editor: creates a new draft revision, or (with `draft`) replaces a draft's output, yield and
+ * components through `POST /api/boms/{id}` (V7). Approved revisions are immutable; copy them into a draft first.
+ */
+export default function BomDialog(props: BomDialogProps) {
+  const { data, draft, onClose } = props;
+  // A draft edit replaces its components, so it must load all of them when the snapshot was capped.
+  const needsDetail = !!draft && !!data.truncated?.bomLines;
+  const detail = useExplosion(draft?.id ?? '', needsDetail ? text(draft?.output_qty) : '');
+  if (needsDetail && !detail.data) {
+    return (
+      <Overlay title={`Edit draft revision ${text(draft?.revision)}`} onClose={onClose} wide>
+        <QueryState pending={detail.isPending} error={detail.error} retry={() => detail.refetch()}>
+          {null}
+        </QueryState>
+      </Overlay>
+    );
+  }
+  const components = needsDetail
+    ? detail.data!.root.children.map((line) => ({ itemId: line.itemId, quantity: text(line.lineQty) }))
+    : data.bomLines
+        .filter((line) => line.bom_id === draft?.id)
+        .map((line) => ({ itemId: text(line.item_id), quantity: text(line.quantity) }));
+  return <BomForm {...props} components={components} />;
+}
+
+function BomForm({
+  data,
+  draft,
+  onClose,
+  onSuccess,
+  components,
+}: BomDialogProps & {
+  components: Omit<MaterialLine, 'key'>[];
 }) {
   const { reduced } = useMotionPreferences();
-  const [lines, setLines] = useState(() => {
-    const existing = draft ? data.bomLines.filter((l) => l.bom_id === draft.id) : [];
-    return existing.length
-      ? existing.map((l) => ({
-          key: crypto.randomUUID(),
-          itemId: text(l.item_id),
-          quantity: text(l.quantity),
-        }))
-      : [{ key: crypto.randomUUID(), itemId: '', quantity: '' }];
-  });
+  const [productId, setProductId] = useState(text(draft?.product_id));
+  const [lines, setLines] = useState<MaterialLine[]>(() =>
+    components.length
+      ? components.map((line) => ({ ...line, key: crypto.randomUUID() }))
+      : [{ key: crypto.randomUUID(), itemId: '', quantity: '' }],
+  );
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const key = useRef(crypto.randomUUID());
@@ -80,28 +106,21 @@ export default function BomDialog({
         <div className="form-fields">
           <label className="field">
             <span>Finished or semi-finished product</span>
-            <select
+            <LookupPicker
+              kind="items"
+              label="Finished or semi-finished product"
+              noun="products"
+              filter={{ type: ['FINISHED_GOOD', 'SEMI_FINISHED'], active: true }}
+              known={data.items}
               required
               name="productId"
-              defaultValue={draft ? text(draft.product_id) : ''}
+              value={productId}
+              onChange={setProductId}
               disabled={!!draft}
-            >
-              <option value="" disabled>
-                Select a product
-              </option>
-              {data.items
-                .filter(
-                  (i) =>
-                    ((i.type === 'FINISHED_GOOD' || i.type === 'SEMI_FINISHED') && i.active) ||
-                    i.id === draft?.product_id,
-                )
-                .map((i) => (
-                  <option key={i.id} value={i.id}>
-                    {text(i.name)}
-                    {i.type === 'SEMI_FINISHED' ? ' · semi-finished' : ''}
-                  </option>
-                ))}
-            </select>
+              format={(item) =>
+                `${text(item.name)} · ${text(item.sku)}${item.type === 'SEMI_FINISHED' ? ' · semi-finished' : ''}${item.active === false ? ' (inactive)' : ''}`
+              }
+            />
           </label>
           <label className="field">
             <span>Revision reference</span>
@@ -150,14 +169,8 @@ export default function BomDialog({
                 key={line.key}
                 line={line}
                 index={index}
-                materials={data.items.filter(
-                  // Spare parts (V11) are maintenance stock, never BOM components.
-                  (i) =>
-                    i.type !== 'FINISHED_GOOD' &&
-                    i.type !== 'SPARE_PART' &&
-                    i.active &&
-                    i.id !== draft?.product_id,
-                )}
+                items={data.items}
+                productId={productId}
                 reduced={reduced}
                 removable={lines.length > 1}
                 onUpdate={(field, value) => update(index, field, value)}
@@ -198,11 +211,11 @@ export default function BomDialog({
   );
 }
 
-type MaterialLine = { key: string; itemId: string; quantity: string };
 function MaterialRow({
   line,
   index,
-  materials,
+  items,
+  productId,
   reduced,
   removable,
   onUpdate,
@@ -210,7 +223,8 @@ function MaterialRow({
 }: {
   line: MaterialLine;
   index: number;
-  materials: State['items'];
+  items: State['items'];
+  productId: string;
   reduced: boolean;
   removable: boolean;
   onUpdate: (field: 'itemId' | 'quantity', value: string) => void;
@@ -230,22 +244,21 @@ function MaterialRow({
     >
       <label className="field">
         <span>Material {index + 1}</span>
-        <select
+        <LookupPicker
+          kind="items"
+          label={`Material ${index + 1}`}
+          noun="materials"
+          filter={{ type: ['RAW_MATERIAL', 'PACKAGING', 'SEMI_FINISHED'], active: true }}
+          known={items}
+          exclude={(item) => item.id === productId}
           required
           disabled={!present}
-          aria-label={`Material ${index + 1}`}
           value={line.itemId}
-          onChange={(e) => onUpdate('itemId', e.target.value)}
-        >
-          <option value="" disabled>
-            Select raw material / packaging / semi-finished
-          </option>
-          {materials.map((item) => (
-            <option key={item.id} value={item.id}>
-              {text(item.name)} ({text(item.uom)}){item.type === 'SEMI_FINISHED' ? ' · semi-finished' : ''}
-            </option>
-          ))}
-        </select>
+          onChange={(id) => onUpdate('itemId', id)}
+          format={(item) =>
+            `${text(item.name)} · ${text(item.sku)} (${text(item.uom)})${item.type === 'SEMI_FINISHED' ? ' · semi-finished' : ''}${item.active === false ? ' (inactive)' : ''}`
+          }
+        />
       </label>
       <label className="field">
         <span>Quantity in base unit</span>

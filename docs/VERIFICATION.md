@@ -483,3 +483,25 @@ The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker de
 - Typecheck, Prettier, 183 web tests, the final production build, and Spotless
   passed. The API suite passed 637 tests and skipped one Windows-only
   PowerShell test on macOS.
+
+## EP-1a–d integration checkpoint, 11 December 2026
+
+The EP-1 implementation log records the combined run on `93fbb2f`, the same tree as the `phase1-ep1` merge
+`dd60eb9`. It covers read gating and cost fields, the audit and sign-in changes (V68), ledger, close and credit
+controls (V69), and recall holds, BOM approval and cycle counts (V70).
+
+| Gate | Recorded result |
+|---|---|
+| `npm run test:api` | 701 tests run, 0 failures, 0 errors, 1 Windows-only PowerShell test skipped |
+| `npm run test -w apps/erp-web` | 198 passed across 37 files |
+| `npm run typecheck`, `npm run format:check -w apps/erp-web`, Spotless | Passed |
+| `npm run build` | Passed without a chunk-size warning |
+
+EP-1e entered integration after this run. In the isolated demo in Brave, the sales customer picker displayed matching
+customers, showed an empty result after typing, and accepted a keyboard selection. The Inventory Lots Warehouse
+header returned ascending and descending warehouse order. The focused API suite also checked partner 300 among 1,000
+partners and exact ordering across all pages of 1,005 lots.
+
+The full release-candidate gate set, the large-data browser walkthrough and `/api/state` timings, the restored-database
+upgrade and nginx staging acceptance are pending.
+[Implementation progress](enterprise-upgrade/14-implementation-progress.md) · [Workflow acceptance](workflows/ACCEPTANCE.md)

@@ -2,6 +2,8 @@ import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { newRequestKey } from '../lib/idempotency';
+import { LookupPicker } from './LookupPicker';
+import type { LookupFilter, LookupKind } from './lookup';
 import { Overlay } from './Overlay';
 
 export type Field = {
@@ -14,6 +16,8 @@ export type Field = {
   step?: string;
   hint?: string;
   optional?: boolean;
+  /** EP-1e: pick a partner or item through the server-side search instead of `options`. */
+  lookup?: { kind: LookupKind; filter?: LookupFilter; noun?: string };
 };
 export type FormSpec = {
   title: string;
@@ -73,7 +77,18 @@ export function FormDialog({
                 {f.label}
                 {f.optional && <small>Optional</small>}
               </span>
-              {f.options ? (
+              {f.lookup ? (
+                <LookupPicker
+                  kind={f.lookup.kind}
+                  filter={f.lookup.filter}
+                  noun={f.lookup.noun}
+                  name={f.name}
+                  label={f.label}
+                  required={!f.optional}
+                  defaultValue={f.defaultValue}
+                  emptyLabel={f.optional ? 'No selection' : undefined}
+                />
+              ) : f.options ? (
                 <select name={f.name} required={!f.optional} defaultValue={f.defaultValue || ''}>
                   <option value="" disabled={!f.optional}>
                     Select {f.label.toLowerCase()}

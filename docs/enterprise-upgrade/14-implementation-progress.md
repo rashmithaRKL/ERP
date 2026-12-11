@@ -1,21 +1,20 @@
 # 14 — Implementation progress
 
-**Summary.** EP-0, the Phase 0 audit, is done and waits for the owner's approval. EP-1 to EP-13 have not started. No
-enterprise code, migration or test has been written. At the audit baseline, 211 of the 766 requirement rows are
-VERIFIED COMPLETE (28%). Another 34 are implemented but unverified. 252 are partial, 259 are missing, 5 are blocked on
-outside parties and 1 is broken. Of the 17 P0 rows, 15 are open. EP-1 targets 12 of them. These counts include the
-lead's reconciliation of six contradictory rows (MAP-003, MAP-018, MAP-022, TST-005, TST-018, TST-020 set to PARTIALLY
-IMPLEMENTED; MAP-018 and TST-005 raised to P0). Every figure below is a
-count of audit rows, or a number from the baseline run. None is an estimate. Sources: the six `audit/*.csv` files
-(statuses and priorities), `audit/coverage.csv`, the baseline in `audit/foundation.md` and the phase assignment in
-`09-development-roadmap.md`.
+EP-0, the Phase 0 audit, is complete. EP-1a through EP-1d are integrated at `dd60eb9`, and EP-1e is in release
+integration on `phase1-v70`. The phase still needs final acceptance and migration coordination.
+
+At the audit baseline, 211 of the 766 requirement rows were verified complete (28%), 34 implemented but unverified,
+252 partial, 259 missing, 5 blocked on outside parties and 1 broken. Of the 17 P0 rows, 15 were open. EP-1 targets
+12 of them. These counts include the lead's reconciliation of six rows that were set to partially implemented
+(MAP-003, MAP-018, MAP-022, TST-005, TST-018 and TST-020), with MAP-018 and TST-005 raised to P0. Evidence is in
+the domain audits, `audit/coverage.csv`, `audit/foundation.md` and `09-development-roadmap.md`.
 
 ## Phase status
 
 | Phase | Status | Evidence | Next action |
 |---|---|---|---|
-| EP-0 Phase 0 audit | **Done, awaiting owner approval** | six audit reports and CSVs (766 rows); `coverage.csv` (199 paths); baseline run at `ce51523`; documents 00–17 | owner reviews and approves EP-1 or changes its scope |
-| EP-1 Integrity and access hardening | Not started | — | reserve slots on main; agree merge order with the lead session |
+| EP-0 Phase 0 audit | Complete | six audit reports and CSVs (766 rows), `coverage.csv` (199 paths), baseline run at `ce51523`, documents 00–17 at `853ea85` | — |
+| EP-1 Integrity and access hardening | In integration | EP-1a–d combined at `dd60eb9`, EP-1e API at `3d5ea4e`, V68–V70 reserved on main at `eecbd46` | finish EP-1e verification and confirm policy decisions and migration order |
 | EP-2 Organization model | Not started | — | — |
 | EP-3 Configurable roles and SoD | Not started | — | — |
 | EP-4 Workflow engine and notifications | Not started | — | — |
@@ -31,13 +30,13 @@ count of audit rows, or a number from the baseline run. None is an estimate. Sou
 
 ### EP-1 subphase tracker
 
-| Subphase | Slot | Branch | Status | Tests added (count, run) | Commit |
-|---|---|---|---|---|---|
-| EP-1a Read gating and cost fields | none needed | `worktree-agent-a44784ae4577e5b96` (from `phase1-ep1`) | built on branch, awaiting merge and owner sign-off of the cost table | 12 API + 4 web (see EP-1a below) | see EP-1a below |
-| EP-1b Audit, sign-in, error logging | to reserve | — | not started | — | — |
-| EP-1c Ledger, close and credit controls | V69 (state 7900–7999 and seed `ORDER + 690` unused) | `worktree-agent-a0d4ecb2fe58c5bbc` | built on branch, not merged | 13 new API tests (5 new classes, 2 in existing classes), 5 changed; 5 new web tests; full suite 651 tests, 0 failures, 1 Windows-only skip | `5643fea…ec7f0ff` |
-| EP-1d Recall hold, BOM maker-checker, count variance | to reserve | — | not started | — | — |
-| EP-1e Bounded reads and pickers | none needed | — | not started | — | — |
+| Subphase | Slot | Integration commit | Status and remaining acceptance |
+|---|---|---|---|
+| EP-1a Read gating and cost fields | — | `dd60eb9` | Integrated. Owner sign-off on the cost table and browser acceptance pending. |
+| EP-1b Audit, sign-in, error logging | V68 | `f7dc2d8` | Integrated. Browser and nginx staging acceptance pending. |
+| EP-1c Ledger, close and credit controls | V69 | `dea5ff1` | Integrated. Owner decisions on credit overrides, close approval and SALES credit visibility, plus browser acceptance, are pending. |
+| EP-1d Recall hold, BOM maker-checker, count variance | V70 | `f55ca00` | Integrated. Browser acceptance and migration rehearsal pending. |
+| EP-1e Bounded reads and pickers | — | `3d5ea4e` (API) | API and web handoff are in `phase1-v70`. Full integration, large-data measurements and browser acceptance are pending. |
 
 ## Requirement status at the baseline
 
@@ -165,8 +164,8 @@ No code-coverage percentage is reported. No coverage tool runs in the build.
 
 ## EP-1a
 
-Server-side read gating and cost-field visibility, built on branch `worktree-agent-a44784ae4577e5b96` (from
-`phase1-ep1`). No migration, no `/api/state` range, no demo seed.
+Server-side read gating and cost-field visibility, integrated into `phase1-ep1` at `dd60eb9`. This subphase uses no
+migration, `/api/state` range or demo seed.
 
 **Built**
 
@@ -209,22 +208,22 @@ asserts the new 403 or the omitted cost fields): `ItemMasterTest`, `PartnerManag
 - The cost and value table awaits the owner's sign-off, including the WAREHOUSE exceptions and the decision point for
   QUALITY, OPERATOR and MAINTENANCE (they enter labour but no longer see its cost).
 - A record (non-Map) response body is not walked by the redaction; every current endpoint returns Maps.
-- EP-1b to EP-1d add `GET` endpoints: each needs a rule in `ReadAccess.RULES` at merge, or the generated test fails.
+- Every new `GET` endpoint needs a rule in `ReadAccess.RULES`. The generated test checks that all routes have one.
 
 **Integration with EP-1b, EP-1c and EP-1d** (merge of `phase1-ep1` at `f55ca00`): new read rules
 `/api/sales/credit/customers/*` (Receivables roles: the statement's credit panel) and `/api/sales/credit-policy`
 (ADMIN: Administration → Approval policies); `/api/admin/security-events` falls under `/api/admin/**` (ADMIN). No new
 `/api/state` keys. Customer credit (`credit_limit`, a sales order's credit exposure, receivables, open orders and
 limit) joins the sales price group. `CreditControlTest` now reads the policy as ADMIN and asserts 403 for SALES;
-`RoleAccessMatrixTest` lists the two Administration reads. Integrated run: `npm run test:api` 701 tests, 0 failures,
+`RoleAccessMatrixTest` lists the two Administration reads. Recorded run for EP-1a–d at `93fbb2f`, the same tree as
+`dd60eb9`: `npm run test:api` 701 tests, 0 failures,
 0 errors, 1 skipped (Windows-only); web 198 passed (37 files); `spotless:check`, `typecheck`, `format:check` and
 `build` (no chunk-size warning) pass.
 
 ## EP-1b progress — audit trail, sign-in protection and error logging
 
-**Status: built on branch `worktree-agent-acb9a30f6d1e1f3e5` (from `phase1-ep1` at `2f78111`), not merged.** Slot
-V68 (`V68__enterprise_audit_signin.sql`). The `/api/state` range 7800–7899 and the demo seed `ORDER + 680` were not
-needed. The lead updates the tracker row above when merging.
+Integrated into `phase1-ep1` at `f7dc2d8`. Slot V68 (`V68__enterprise_audit_signin.sql`). The `/api/state` range
+7800–7899 and demo seed offset `ORDER + 680` are unused.
 
 | Acceptance criterion | Built | Proving tests |
 |---|---|---|
@@ -258,8 +257,8 @@ administrator cannot unlock an account from the screen; it unlocks by time, or t
 
 ## EP-1c
 
-Ledger, period-close and credit controls (spec `09-development-roadmap.md` "EP-1c"), migration V69, built on branch
-`worktree-agent-a0d4ecb2fe58c5bbc` from `phase1-ep1`; not merged, not browser-verified. The smallest change that meets
+Ledger, period-close and credit controls (spec `09-development-roadmap.md` "EP-1c"), migration V69, integrated into
+`phase1-ep1` at `dea5ff1`. Browser acceptance is pending. The smallest change that meets
 the acceptance criteria: no new state key, demo seed or approval-policy document type.
 
 | Criterion | Built | Tests |
@@ -277,9 +276,9 @@ admin close path does not require the sign-off tasks (it never did); the legacy 
 
 ## EP-1d
 
-Recall containment, BOM maker-checker and count variance. Slot V70 (`V70__recall_holds_bom_maker_checker.sql`); no
-`/api/state` key and no demo-seed offset used. Branch `worktree-agent-a4ffa3d0c02544c6f` (from `phase1-ep1` at
-`2f78111`). Status: **built on branch, awaiting the lead's merge and browser QA**.
+Recall containment, BOM maker-checker and count variance. Slot V70 (`V70__recall_holds_bom_maker_checker.sql`),
+integrated into `phase1-ep1` at `f55ca00`. The migration adds no `/api/state` key or demo seed. Browser acceptance is
+pending.
 
 | Acceptance criterion (roadmap 09, EP-1d) | Built | Proof |
 |---|---|---|
@@ -297,3 +296,17 @@ Open limitations: lots created after containment (output of orders that consumed
 returns of earlier deliveries) are not added to the recall; spare-part issues, MRP availability and the dispatch lot
 picker still read lot status only (dispatch itself refuses); BOMs approved before V70 keep no names, and pre-V70
 drafts without a unique audit author can be approved by anyone; `updated_by` is not backfilled.
+
+## EP-1e
+
+API commit `3d5ea4e` adds `truncated` flags to `/api/state` and tenant-scoped, cursor-paged partner and item searches.
+`PagedListsTest` checks cap flags and role visibility. `LookupSearchTest` covers lookup past the cap, pagination, ID
+resolution, filters, tenant isolation and role and cost-field gates.
+
+The continuation adds shared server-side pickers to the sales, purchasing, finance, inventory, BOM, quality and routing
+forms. Draft BOM editing loads the direct components before saving when the snapshot is incomplete. The web labels
+partial CSV exports and marks capped inventory and pending-QC figures. Inventory Lots sorts by warehouse on the server.
+The API tests exercise 1,000 partners and 1,005 lots. The Brave demo smoke test exercised sales customer lookup,
+keyboard selection, and both Warehouse sort directions. The full gate run, large-data browser walkthrough and
+before/after `/api/state` timings are pending.
+[Bounded reads and picker acceptance](../workflows/ACCEPTANCE.md#bounded-reads-and-picker-browser-acceptance-ep-1e)

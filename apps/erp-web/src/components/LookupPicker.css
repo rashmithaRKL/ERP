@@ -1,0 +1,135 @@
+/* EP-1e LookupPicker: a search input with a popup listbox. Inherits `.field input` and `.inv-filters` input styling. */
+
+.lookup-picker {
+  position: relative;
+  min-width: 0;
+  width: 100%;
+}
+.lookup-picker > input[role='combobox'] {
+  width: 100%;
+  padding-inline-end: 28px;
+  text-overflow: ellipsis;
+}
+.lookup-icon {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 9px;
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  pointer-events: none;
+}
+.lookup-popup {
+  position: absolute;
+  z-index: 60;
+  inset-inline: 0;
+  top: calc(100% + 4px);
+  min-width: 220px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 10px 28px #17223524;
+  overflow: hidden;
+}
+.lookup-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  max-height: 260px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.lookup-list > li {
+  padding: 8px 9px;
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 1.35;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+.lookup-list > li:hover {
+  background: var(--soft);
+}
+.lookup-list > li.active {
+  background: color-mix(in srgb, var(--focus) 12%, var(--surface));
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.lookup-list > li[aria-selected='true'] {
+  font-weight: 600;
+}
+.lookup-list > li.inactive {
+  color: var(--muted);
+}
+.lookup-status {
+  margin: 0;
+  padding: 6px 12px 8px;
+  font-size: 11px;
+  color: var(--muted);
+  border-top: 1px solid var(--border);
+}
+.lookup-more {
+  display: block;
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--secondary);
+  border-top: 1px solid var(--border);
+  text-align: start;
+}
+.lookup-more:hover {
+  background: var(--soft);
+}
+
+/* List toolbars (`.inv-filters`): same height as the selects beside it. */
+.inv-filters .lookup-picker {
+  width: 200px;
+}
+.inv-filters .lookup-picker > input[role='combobox'] {
+  height: 33px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 5px;
+  padding: 0 28px 0 9px;
+  font-size: 12px;
+}
+/* LineItemsEditor item cell */
+.line-editor-cell .lookup-picker > input[role='combobox'] {
+  width: 100%;
+}
+
+@media (max-width: 1199px), (max-width: 1500px) and (any-pointer: coarse) {
+  .lookup-picker > input[role='combobox'] {
+    min-height: var(--erp-touch-target, 44px);
+  }
+  .inv-filters .lookup-picker > input[role='combobox'] {
+    height: auto;
+  }
+  .lookup-list > li {
+    min-height: var(--erp-touch-target, 44px);
+    display: flex;
+    align-items: center;
+  }
+  .lookup-more {
+    min-height: var(--erp-touch-target, 44px);
+  }
+}
+@media (max-width: 599px) {
+  .inv-filters .lookup-picker {
+    width: 100%;
+  }
+  .lookup-list {
+    max-height: 45vh;
+  }
+}
+@media (forced-colors: active) {
+  .lookup-list > li.active {
+    outline: 2px solid Highlight;
+  }
+  .lookup-list > li[aria-selected='true'] {
+    text-decoration: underline;
+  }
+}

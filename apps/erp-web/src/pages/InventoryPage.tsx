@@ -1,6 +1,6 @@
 import { useTabParam } from '../app/urlState';
 import { useStateData } from '../app/workspace';
-import { Panel } from '../components';
+import { Panel, TruncatedNotice } from '../components';
 import { AdjustmentsTab } from '../features/inventory/AdjustmentsTab';
 import { usePaged } from '../features/inventory/api';
 import { CountsTab } from '../features/inventory/CountsTab';
@@ -45,7 +45,10 @@ export default function InventoryPage() {
         </div>
         <div>
           <span>Lots in stock</span>
-          <strong>{data.lots.filter((l) => num(l.quantity) > 0).length}</strong>
+          <strong>
+            {data.lots.filter((l) => num(l.quantity) > 0).length}
+            {data.truncated?.lots ? '+' : ''}
+          </strong>
         </div>
         <div>
           <span>Awaiting approval</span>
@@ -56,11 +59,15 @@ export default function InventoryPage() {
         </div>
         {shows(data.items, 'stock_value') && (
           <div>
-            <span>Inventory value</span>
+            <span>{data.truncated?.items ? 'Inventory value (partial)' : 'Inventory value'}</span>
             <strong>{money(data.items.reduce((v, i) => v + num(i.stock_value), 0))}</strong>
           </div>
         )}
       </div>
+      <TruncatedNotice sections={['lots', 'items']}>
+        The inventory summary uses a limited set of records. Search or page through Lots for the full stock
+        list.
+      </TruncatedNotice>
       <Panel className="inventory-panel">
         <Tabs
           label="Inventory views"

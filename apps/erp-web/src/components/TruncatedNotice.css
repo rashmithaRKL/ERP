@@ -1,0 +1,13 @@
+.truncated-notice {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.truncated-notice svg {
+  flex: 0 0 auto;
+  align-self: center;
+}

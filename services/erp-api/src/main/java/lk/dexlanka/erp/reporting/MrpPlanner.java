@@ -67,17 +67,18 @@ class MrpPlanner {
             LocalDate today) {
 
         /** {@code /api/state} {@code mrp}: the original columns plus the multi-level ones, without pegging lists. */
-        List<Map<String, Object>> stateRows() {
-            var out = new ArrayList<Map<String, Object>>();
-            for (var r : rows) {
-                var copy = new LinkedHashMap<String, Object>(r);
-                copy.remove("pegging");
-                out.add(copy);
-            }
-            out.sort(Comparator.comparing((Map<String, Object> r) -> dec(r.get("shortage")))
-                    .reversed()
-                    .thenComparing(r -> str(r, "name")));
-            return out.size() > 250 ? out.subList(0, 250) : out;
+        List<Map<String, Object>> stateRows(int limit) {
+            return rows.stream()
+                    .sorted(Comparator.comparing((Map<String, Object> r) -> dec(r.get("shortage")))
+                            .reversed()
+                            .thenComparing(r -> str(r, "name")))
+                    .limit(limit)
+                    .map(r -> {
+                        Map<String, Object> copy = new LinkedHashMap<>(r);
+                        copy.remove("pegging");
+                        return copy;
+                    })
+                    .toList();
         }
 
         Map<String, Object> response() {

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { useStateData, useWorkspace } from '../../app/workspace';
-import { Empty, Table } from '../../components';
+import { Empty, LookupPicker, Table } from '../../components';
 import { date, money, num, text } from '../../lib/format';
 import { Tabs } from '../../motion/motion';
 import { PageFooter, PageState, useCursorPage } from '../lists/cursorPage';
@@ -19,25 +19,20 @@ export const INVOICE_TABS = [
   { value: 'all', label: 'All' },
 ];
 
-/** Customer filter over the customers of the shared state (active ones first). */
+/** Customer filter of a list toolbar (EP-1e: searched on the server, inactive customers included and marked). */
 export function CustomerFilter({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const data = useStateData();
-  const customers = data.partners
-    .filter((p) => p.type === 'CUSTOMER')
-    .sort(
-      (a, b) =>
-        Number(b.active !== false) - Number(a.active !== false) || text(a.name).localeCompare(text(b.name)),
-    );
   return (
-    <select aria-label="Customer" value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="">All customers</option>
-      {customers.map((c) => (
-        <option key={c.id} value={c.id}>
-          {text(c.name)}
-          {c.active === false ? ' (inactive)' : ''}
-        </option>
-      ))}
-    </select>
+    <LookupPicker
+      kind="partners"
+      label="Customer"
+      noun="customers"
+      filter={{ type: 'CUSTOMER' }}
+      known={data.partners}
+      emptyLabel="All customers"
+      value={value}
+      onChange={(id) => onChange(id)}
+    />
   );
 }
 

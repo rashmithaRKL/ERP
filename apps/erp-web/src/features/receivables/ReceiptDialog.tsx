@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { LoaderCircle, RotateCcw } from 'lucide-react';
 import { useStateData, useWorkspace } from '../../app/workspace';
-import { Overlay, Table } from '../../components';
+import { LookupPicker, Overlay, Table } from '../../components';
 import type { Row } from '../../lib/api';
 import { date, money, text, today } from '../../lib/format';
 import { formatCents } from '../accounting/cents';
@@ -113,9 +113,6 @@ export function ReceiptDialog({
     (a) => a.code !== 'ACCOUNTS_RECEIVABLE',
   );
   const invoices = (openItems.data?.invoices ?? []).filter((i) => text(i.invoice_date) <= receiptDate);
-  const customers = data.partners
-    .filter((p) => p.type === 'CUSTOMER')
-    .sort((a, b) => text(a.name).localeCompare(text(b.name)));
   const cents = entered(amount) ?? 0n;
   const check = checkAllocations(cents, asOpen(invoices), entries);
 
@@ -174,22 +171,20 @@ export function ReceiptDialog({
           <div className="rcv-form-grid">
             <label className="field">
               <span>Customer</span>
-              <select
+              <LookupPicker
+                kind="partners"
+                label="Customer"
+                noun="customers"
+                filter={{ type: 'CUSTOMER' }}
+                known={data.partners}
                 required
+                placeholder="Choose a customer…"
                 value={customerId}
-                onChange={(e) => {
-                  setCustomerId(e.target.value);
+                onChange={(id) => {
+                  setCustomerId(id);
                   setEntries({});
                 }}
-              >
-                <option value="">Choose a customer…</option>
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {text(c.name)}
-                    {c.active === false ? ' (inactive)' : ''}
-                  </option>
-                ))}
-              </select>
+              />
               {openItems.data && <em>Open balance {money(openItems.data.customer.open_balance)}</em>}
             </label>
             <label className="field">

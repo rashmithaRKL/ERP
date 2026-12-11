@@ -3,13 +3,14 @@ import { AnimatePresence } from 'motion/react';
 import { ClipboardList, EyeOff } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { useStateData, useWorkspace } from '../../app/workspace';
-import { Empty, FormDialog, option, Progress, selectField, Table } from '../../components';
+import { Empty, FormDialog, lookupField, option, Progress, selectField, Table } from '../../components';
 import type { FormSpec } from '../../components';
 import { request } from '../../lib/api';
 import type { Row, User } from '../../lib/api';
 import { fmt, labelState, num, text } from '../../lib/format';
 import { Tabs } from '../../motion/motion';
 import { READ_ONLY_HINT } from '../licensing/licence';
+import { itemTypeLabels, itemTypes } from '../products/itemMaster';
 import { OPERATORS, useDebounced, useInventoryCommand, useInventoryMutation, usePaged } from './api';
 import { AdjustmentDrawer } from './AdjustmentDrawer';
 import { CountSheet } from './CountSheet';
@@ -26,7 +27,6 @@ export function CountsTab({ open: openCount }: { open: number }) {
   return (
     <CountsView
       warehouses={data.warehouses}
-      items={data.items}
       openCount={openCount}
       canCount={can(...OPERATORS)}
       readOnly={!!data.licence?.readOnly}
@@ -91,7 +91,6 @@ export function ScopedCountsTab({
 
 function CountsView({
   warehouses,
-  items = [],
   openCount,
   canCount,
   readOnly,
@@ -104,7 +103,6 @@ function CountsView({
   onCloseLinkedSheet,
 }: {
   warehouses: Row[];
-  items?: Row[];
   openCount?: number;
   canCount: boolean;
   readOnly: boolean;
@@ -130,7 +128,6 @@ function CountsView({
     q,
     limit: 50,
   });
-  const types = [...new Set(items.map((i) => text(i.type)))];
   const activeWarehouses = warehouses.filter((w) => w.active !== false);
   const [loadingCategories, setLoadingCategories] = useState(false);
   function closeSheet() {
@@ -165,21 +162,14 @@ function CountsView({
         ...(!scoped
           ? [
               {
-                ...selectField(
-                  'itemId',
-                  'Only this item',
-                  option(
-                    items.filter((i) => i.active !== false),
-                    'name',
-                  ),
-                ),
+                ...lookupField('itemId', 'Only this item', 'items', { active: true }),
                 optional: true,
               },
               {
                 ...selectField(
                   'itemType',
                   'Only this item type',
-                  types.map((t) => ({ value: t, label: labelState(t) })),
+                  itemTypes.map((type) => ({ value: type, label: itemTypeLabels[type] })),
                 ),
                 optional: true,
               },

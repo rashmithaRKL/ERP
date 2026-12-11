@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { CheckCheck, LoaderCircle, ShoppingBag } from 'lucide-react';
 import { useStateData, useWorkspace } from '../../app/workspace';
-import { Overlay } from '../../components';
+import { LookupPicker, Overlay, useLookupRow } from '../../components';
 import { LineItemsEditor } from '../../components/LineItemsEditor';
 import { lineNet, newLine } from '../../components/lineItems';
 import type { LineItem } from '../../components/lineItems';
@@ -64,18 +64,19 @@ export function SalesOrderEditor({
     keys.current = {};
   };
 
-  const customers = data.partners.filter(
-    (p) => p.type === 'CUSTOMER' && (p.active !== false || p.id === order?.customer_id),
-  );
-  const customer = data.partners.find((p) => p.id === customerId);
-  // Inactive products are hidden; one already on a draft line stays visible (marked) so the line can be changed.
-  const products = data.items
-    .filter((i) => i.type === 'FINISHED_GOOD' && (i.active !== false || lines.some((l) => l.itemId === i.id)))
-    .map((i) => ({
+  // EP-1e: customers and products are searched on the server; inactive ones are not offered, and one already on the
+  // draft still shows (marked) so it can be changed.
+  const customer = useLookupRow('partners', customerId, data.partners);
+  const products = {
+    filter: { type: 'FINISHED_GOOD', active: true },
+    known: data.items,
+    noun: 'products',
+    toOption: (i: Row) => ({
       value: i.id,
       label: `${text(i.name)} · ${text(i.sku)}${i.active === false ? ' (inactive)' : ''}`,
       unit: text(i.uom),
-    }));
+    }),
+  };
   const units = useItemUnits(lines.map((l) => l.itemId));
   const total = lines.reduce((sum, l) => sum + lineNet(l), 0);
 
@@ -162,24 +163,20 @@ export function SalesOrderEditor({
         <div className="form-fields">
           <label className="field">
             <span>Customer</span>
-            <select
+            <LookupPicker
+              kind="partners"
+              label="Customer"
+              noun="customers"
+              filter={{ type: 'CUSTOMER', active: true }}
+              known={data.partners}
               required
+              placeholder="Search customers…"
               value={customerId}
-              onChange={(e) => {
-                setCustomerId(e.target.value);
+              onChange={(id) => {
+                setCustomerId(id);
                 touched();
               }}
-            >
-              <option value="" disabled>
-                Select customer
-              </option>
-              {customers.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {text(p.name)}
-                  {p.active === false ? ' (inactive)' : ''}
-                </option>
-              ))}
-            </select>
+            />
             {customer && (
               <em>
                 Net {text(customer.payment_days)} days
@@ -238,7 +235,8 @@ export function SalesOrderEditor({
           <LineItemsEditor
             lines={lines}
             onChange={change}
-            options={products}
+            options={[]}
+            lookup={products}
             itemLabel="Product"
             emptyOption="Select a finished product"
             disabled={!!pending}

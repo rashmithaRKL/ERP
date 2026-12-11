@@ -21,6 +21,7 @@ export function LotsView({ warehouses, scoped = false }: { warehouses: Row[]; sc
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
   const [includeEmpty, setIncludeEmpty] = useState(false);
+  const [sort, setSort] = useState<{ key: string; desc: boolean }>();
   const [lot, setLot] = useState<string>();
   const q = useDebounced(search);
   const { query, rows } = usePaged(scoped ? 'scoped-lots' : 'lots', '/inventory/lots', {
@@ -28,6 +29,8 @@ export function LotsView({ warehouses, scoped = false }: { warehouses: Row[]; sc
     status,
     q,
     includeEmpty,
+    sort: sort?.key,
+    direction: sort ? (sort.desc ? 'desc' : 'asc') : undefined,
     limit: 50,
   });
   return (
@@ -67,6 +70,7 @@ export function LotsView({ warehouses, scoped = false }: { warehouses: Row[]; sc
           <Table
             rows={rows}
             compact
+            serverSort={{ value: sort, onChange: setSort }}
             pageSize={Math.max(rows.length, 1)}
             onRow={(r) => setLot(r.id)}
             columns={[

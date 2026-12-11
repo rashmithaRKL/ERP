@@ -839,6 +839,44 @@ the contained demo recall; on a fresh one the V14 seed contains it through the s
    review shows the lot as *moved*, with system quantity = the quantity when it was counted and no variance. **Post**:
    no adjustment is created and the lot keeps the adjusted balance.
 
+## Bounded reads and picker browser acceptance (EP-1e)
+
+Use an isolated demo workspace with at least 1,000 partners and 1,000 lots. Place an active customer, an active
+supplier and sellable and purchasable items past the first 250 rows of their respective `/api/state` sections, with
+distinctive names or SKUs. Use a second, small workspace to check that flags and lookup results are tenant-scoped.
+
+1. Open `GET /api/state?days=14` as a planner and check that the capped arrays retain their shapes and
+   `truncated.partners`, `truncated.items` and `truncated.lots` are `true`. Check an under-cap section for `false`.
+   Switch to an operator and check that the response omits flags for sections that role cannot read, including
+   `sales`, `purchases` and `boms`. In the small workspace, verify that the same lists show their own data and flags.
+2. In Sales → **New sales order**, find the customer beyond the cap and add the sellable item. In Purchasing →
+   **New purchase order**, find the supplier beyond the cap and add the purchasable item. As Finance, check the
+   same customer in Receivables invoice and receipt forms, and the supplier in Payables document filters. Save and
+   reopen a draft to check the selected labels. Repeat for the other migrated customer, supplier and item forms.
+3. In a picker, type several characters quickly and check in the network panel that the search waits until typing
+   pauses. With more than one page of matches, scroll to the end or use the arrow keys to fetch the next page. Select
+   with Enter, dismiss with Escape and leave the field with Tab. Try an unmatched search, clear it, and verify a
+   required picker refuses free text. At 390 px, check that the list and its empty state are readable inside a dialog.
+4. In **Inventory → Lots**, sort by **Warehouse** in both directions and page through the full list. Compare the
+   first, middle and last pages against the fixture order for the selected direction. Verify that a warehouse or
+   search filter still applies and that the default sort is newest first. Check that lists still drawn from bounded
+   state show their limit and that capped pending-QC counts in Sales and Purchasing carry a `+`.
+5. On the same test data and reporting period, warm both builds and record before-and-after timings for repeated
+   `GET /api/state?days=14` requests as the same role. Record the fixture size and candidate commit with the result.
+
+## EP-1 release sequence
+
+1. Confirm the V49–V58 reservations and merge order with the lead session before V68–V70 reach main. If EP-1 ships
+   first, agree the new numbers for the still-unmerged lower migrations and update their reservations. Keep
+   Flyway `outOfOrder=false` and existing applied migration files intact.
+2. Rehearse on a restored copy of the previous-release database. Apply the candidate migrations in ascending order,
+   run Flyway validation, and verify the API starts and existing audit, ledger, inventory and recall records remain
+   readable. Record the schema history and the recovery path before release.
+   [Migration strategy](../enterprise-upgrade/11-migration-strategy.md) · [Operations](../deployment/OPERATIONS.md)
+3. Run the full gate set and the EP-1 browser scenarios on the exact release candidate. Verify client attribution
+   and sign-in limits through nginx on staging. Record the evidence along with the owner's policy decisions.
+   [Verification record](../VERIFICATION.md) · [EP-1 acceptance criteria](../enterprise-upgrade/09-development-roadmap.md#ep-1-acceptance-criteria-phase-level)
+
 ## Manual browser acceptance
 
 Check each module loads without runtime errors; create an order, switch demo role for independent approval, reserve/issue/start, record partial/final output, finalize QC and dispatch. Test empty searches, validation failures, date filters, CSV download, keyboard dialog dismissal/focus, narrow layouts and theme controls. See the verification record for actions actually executed.

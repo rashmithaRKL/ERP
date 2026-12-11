@@ -4,7 +4,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
 import { CircleAlert, LoaderCircle, Plus, Trash2 } from 'lucide-react';
 import { useStateData, useWorkspace } from '../../app/workspace';
-import { Overlay, Table } from '../../components';
+import { LookupPicker, Overlay, Table, useLookupRow } from '../../components';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
 import { date, fmt, money, num, text, today } from '../../lib/format';
@@ -110,10 +110,13 @@ export function InvoiceEditor({
 
   const ready = uninvoiced.data?.customers ?? [];
   const items = customerId ? (uninvoiced.data?.items ?? []) : [];
-  const customers = data.partners
-    .filter((p) => p.type === 'CUSTOMER' && (p.active !== false || p.id === customerId))
-    .sort((a, b) => text(a.name).localeCompare(text(b.name)));
-  const customer = customers.find((c) => c.id === customerId);
+  const customer = useLookupRow('partners', customerId || undefined, data.partners);
+  const readyNote = (c: Row) => {
+    const r = ready.find((x) => x.customer_id === c.id);
+    return r
+      ? ` · ${fmt(r.deliveries)} ${num(r.deliveries) === 1 ? 'delivery' : 'deliveries'} to invoice`
+      : '';
+  };
 
   function chooseCustomer(id: string) {
     setCustomerId(id);
@@ -233,20 +236,18 @@ export function InvoiceEditor({
         <div className="rcv-editor-head">
           <label className="field">
             <span>Customer</span>
-            <select required value={customerId} onChange={(e) => chooseCustomer(e.target.value)}>
-              <option value="">Choose a customer…</option>
-              {customers.map((c) => {
-                const r = ready.find((x) => x.customer_id === c.id);
-                return (
-                  <option key={c.id} value={c.id}>
-                    {text(c.name)}
-                    {r
-                      ? ` · ${fmt(r.deliveries)} ${num(r.deliveries) === 1 ? 'delivery' : 'deliveries'} to invoice`
-                      : ''}
-                  </option>
-                );
-              })}
-            </select>
+            <LookupPicker
+              kind="partners"
+              label="Customer"
+              noun="customers"
+              filter={{ type: 'CUSTOMER', active: true }}
+              known={data.partners}
+              required
+              placeholder="Choose a customer…"
+              format={(c) => `${text(c.name)}${c.active === false ? ' (inactive)' : ''}${readyNote(c)}`}
+              value={customerId}
+              onChange={(id) => chooseCustomer(id)}
+            />
             {customer && <em>Net {text(customer.payment_days)} days</em>}
           </label>
           <label className="field">

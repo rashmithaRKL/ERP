@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { LoaderCircle, Plus, Trash2 } from 'lucide-react';
 import { useStateData, useWorkspace } from '../../app/workspace';
-import { Overlay } from '../../components';
+import { LookupPicker, Overlay } from '../../components';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
 import { labelState, money, num, text } from '../../lib/format';
@@ -15,6 +15,7 @@ type Line = {
   kind: LineKind;
   lot: Row | null;
   itemId: string;
+  itemUnit: string;
   warehouseId: string;
   quantity: string;
   unitCost: string;
@@ -40,6 +41,7 @@ const blank = (kind: LineKind): Line => ({
   kind,
   lot: null,
   itemId: '',
+  itemUnit: '',
   warehouseId: '',
   quantity: '',
   unitCost: '',
@@ -61,7 +63,6 @@ export function AdjustmentDialog({ onClose, onDone }: { onClose: () => void; onD
   const postKey = useRef(crypto.randomUUID());
   const formRef = useRef<HTMLFormElement>(null);
   const allowed = KINDS_BY_REASON[reason];
-  const items = data.items.filter((i) => i.active !== false);
   const warehouses = data.warehouses.filter((w) => w.active !== false);
   const threshold = num(settings.data?.approvalThreshold ?? 50000);
   // No approval at all while the STOCK_ADJUSTMENT policy is switched off.
@@ -196,23 +197,21 @@ export function AdjustmentDialog({ onClose, onDone }: { onClose: () => void; onD
                 <div className="inv-line-grid">
                   <label className="field">
                     <span>Item</span>
-                    <select
+                    <LookupPicker
+                      kind="items"
+                      label={`Item on line ${index + 1}`}
+                      filter={{ active: true }}
+                      known={data.items}
                       required
                       value={line.itemId}
-                      onChange={(e) => {
-                        const item = items.find((i) => i.id === e.target.value);
-                        update(index, { itemId: e.target.value, unitCost: text(item?.standard_cost ?? '') });
-                      }}
-                    >
-                      <option value="" disabled>
-                        Select item
-                      </option>
-                      {items.map((i) => (
-                        <option key={i.id} value={i.id}>
-                          {text(i.name)} ({text(i.uom)})
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(id, item) =>
+                        update(index, {
+                          itemId: id,
+                          itemUnit: text(item?.uom),
+                          unitCost: text(item?.standard_cost),
+                        })
+                      }
+                    />
                   </label>
                   <label className="field">
                     <span>Found in warehouse</span>
@@ -267,14 +266,14 @@ export function AdjustmentDialog({ onClose, onDone }: { onClose: () => void; onD
                 <label className="field">
                   <span>
                     Quantity
-                    <small>{text(unitOf(line, items)) || 'base unit'}</small>
+                    <small>{unitOf(line) || 'base unit'}</small>
                   </span>
                   <input
                     required
                     type="number"
                     min="0.000001"
                     max={line.kind === 'DECREASE' && line.lot ? text(line.lot.available) : undefined}
-                    step={unitOf(line, items) === 'pcs' ? '1' : '0.000001'}
+                    step={unitOf(line) === 'pcs' ? '1' : '0.000001'}
                     value={line.quantity}
                     onChange={(e) => update(index, { quantity: e.target.value })}
                   />
@@ -336,7 +335,6 @@ export function AdjustmentDialog({ onClose, onDone }: { onClose: () => void; onD
   );
 }
 
-function unitOf(line: Line, items: Row[]) {
-  if (line.kind === 'FOUND') return items.find((i) => i.id === line.itemId)?.uom;
-  return line.lot?.uom;
+function unitOf(line: Line) {
+  return line.kind === 'FOUND' ? line.itemUnit : text(line.lot?.uom);
 }

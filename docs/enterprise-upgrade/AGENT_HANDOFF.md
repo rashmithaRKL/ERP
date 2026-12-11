@@ -1,12 +1,9 @@
 # Agent handoff — enterprise upgrade
 
-**Summary.** This file is for the next coding agent (Claude or Codex) that picks up the enterprise upgrade. The
-Phase 0 audit (EP-0) is complete and is waiting for the owner's approval. No enterprise code, migration or test has
-been written. The next step is **not** to build. It is to wait for the owner to approve EP-1, the integrity and
-access hardening phase in `09-development-roadmap.md`, or to change its scope. While waiting, follow the repository
-rules below, and do not touch the migration slots that another Claude session holds (V49–V54 reserved, V55–V58
-planned). Sources: `AGENTS.md`, `.claude/AGENT_PLAYBOOK.md` sections 1–3 (local, not committed; a copy is in
-`docs/AGENT_PLAYBOOK.md`), `services/erp-api/README.md` and the documents in this folder.
+The Phase 0 audit is complete. EP-1a through EP-1d are integrated on `phase1-ep1` at `dd60eb9`. The `phase1-v70`
+integration worktree also contains the EP-1e API commit `3d5ea4e` and the web picker handoff. EP-1e and the release
+candidate still need verification. V68–V70 remain reserved on main. Keep those migrations on the integration branch
+until the owner decisions, acceptance evidence and migration order below are resolved.
 
 ## Where everything is
 
@@ -15,7 +12,8 @@ planned). Sources: `AGENTS.md`, `.claude/AGENT_PLAYBOOK.md` sections 1–3 (loca
 | Repository (Mac) | `/Users/lilyesperance/Desktop/Codex Projects/Erp_java/ERP-main/ERP` |
 | Phase 0 worktree | `.claude/worktrees/phase0-enterprise-audit` on branch `phase0-enterprise-audit` |
 | Audit baseline commit | `ce51523` (main at V67) |
-| Phase 0 WIP commits | `78d0bef`, `2087720` (audit outputs). Documents 00–17, `REQUIREMENTS.csv` and this file are not committed yet. The lead commits them. |
+| Phase 0 audit commit | `853ea85` (documents 00–17, `REQUIREMENTS.csv` and the domain audits) |
+| EP-1 integration | `.claude/worktrees/phase1-v70` on `phase1-v70` |
 | Domain audits | `docs/enterprise-upgrade/audit/{platform,finance,supply,manufacturing,commercial,foundation}.md` and `.csv`; `audit/coverage.csv` (199 paths) |
 | Merged requirement register | `docs/enterprise-upgrade/REQUIREMENTS.csv` (766 rows; master-prompt phase P1–P26) |
 | Overview, codebase, architecture, gaps, requirements, target architecture, database, security, workflows | `00-project-overview.md` … `08-business-workflows.md` |
@@ -37,7 +35,7 @@ From `AGENTS.md`:
 2. Read the slot table on `origin/main` and on any branch with new commits. A row marked reserved or in progress
    belongs to someone else.
 3. To claim work:
-   - take the next free migration number above the highest row (today **V68**);
+   - take the next free migration number above the highest row;
    - add the row;
    - commit that row alone;
    - have it pushed to `main` before writing feature code.
@@ -76,12 +74,16 @@ From the owner's master prompt:
 - `entitlements/modules.json` and `RoleAccessMatrixTest`;
 - the README slot rows V49–V58.
 
-EP-1a, EP-1b and EP-1c touch several of these. Do not start them until the owner and the lead session agree the order.
+EP-1a, EP-1b and EP-1c touch several of these. Review overlapping code and state keys when the lead branch is available.
 
 ## Current state
 
-- EP-0: done, waiting for owner approval (`14-implementation-progress.md`).
-- EP-1 to EP-13: not started.
+- EP-0 is complete. The audit totals below describe its baseline.
+- EP-1a–d are integrated at `dd60eb9`. `14-implementation-progress.md` records the individual and combined runs.
+- EP-1e's `3d5ea4e` adds state truncation flags and tenant-scoped lookup APIs. The web handoff includes the shared
+  lookup picker and migrated sales, purchasing and finance forms. Verify picker coverage, browser behavior and
+  large-data performance against the acceptance steps before marking EP-1e complete.
+- EP-2 through EP-13 remain planned.
 - Baseline at `ce51523`, run once by the foundation auditor:
   - typecheck exit 0;
   - vitest 34 files, 183 passed;
@@ -92,47 +94,28 @@ EP-1a, EP-1b and EP-1c touch several of these. Do not start them until the owner
   unverified, 252 partial, 259 missing, 5 blocked, 4 not applicable, 1 broken. Priorities: P0 17, P1 141, P2 267,
   P3 341.
 - Open P0 rows: 15. EP-1 targets 12. EP-3 holds the other 3 (SEC-001, SEC-002, SEC-008).
-- Migrations on main end at V48. V49–V54 are reserved by the lead session, V55–V58 are planned by it, and V59–V67
-  (Codex) are delivered with no migration.
-- Facts the lead verified directly in code (cited across 09–17):
-  - `ReversalService.java:37-56` reverses any non-reversal entry;
-  - `PeriodService.close` skips the checklist;
-  - `SalesService.creditWarnings` only warns;
-  - `ManufacturingService.java:424-428` sends output to the first warehouse;
-  - `ProcurementQuery`, `InventoryQuery` and `SalesQuery` have no `allow()`;
-  - `Store.audit` stores the display name;
-  - `LoginRateLimit` keys on `getRemoteAddr()`;
-  - `RecallService.java:188-195` does not hold skipped lots.
+- Migration files on main end at V48 as of the V68–V70 reservation (`eecbd46`). V49–V54 are reserved by the lead
+  session, V55–V58 are planned by it, and V59–V67 (Codex) are delivered with no migration.
 
 ## Next step
 
-**Await the owner's approval of EP-1.** When it arrives:
-
-1. **Collect the owner's decisions** (`09-development-roadmap.md`, EP-1 external blockers):
+1. **Confirm the owner's policy decisions** (`09-development-roadmap.md`, EP-1 external blockers).
    - the role-by-field cost table;
    - who may override credit;
    - the close-override approver role;
    - whether SALES keeps read access to credit limits;
    - confirmation of the intended test changes listed in `16-regression-test-results.md`.
-2. **Coordinate with the lead session:**
-   - who builds the V55–V58 scope that overlaps enterprise phases: V55 cost visibility (EP-1a, EP-3), V56 exports and
-     paging (EP-1e, EP-12), V57 multi-currency (EP-5), V58 integration pass (EP-13);
-   - the merge order of V49–V54 against the EP-1 migrations.
-3. **Re-run the full gate set** on the current `main` and record it in `16-regression-test-results.md`. Re-run the
-   named tests behind EP-1's P0 rows.
-4. **Reserve three slots on main** (EP-1b, EP-1c, EP-1d; next free numbers at that time).
-5. **Launch the subphases** with the `erp-agent-brief` skill, at most three agents at once, each in its own worktree:
-
-| Order | Subphase | Suggested tier |
-|---|---|---|
-| 1 | EP-1b audit, sign-in, error logging | `erp-architect` (security) |
-| 2 (in parallel) | EP-1a read gating and cost fields | `erp-architect` (security) |
-| 2 (in parallel) | EP-1c ledger, close, credit controls | `erp-architect` (posting logic) |
-| 2 (in parallel) | EP-1d recall hold, BOM maker-checker, count variance | `erp-builder` |
-| 3 | EP-1e bounded reads and pickers | `erp-builder` |
-
-6. **Merge with the `erp-merge` skill** in migration order. Run the gates, update `14-implementation-progress.md`,
-   and close risks R-01 to R-12 in `13-risk-register.md` with evidence.
+2. **Agree the merge order with the lead session.** Prefer V49–V54 first. If EP-1 goes first, coordinate renumbering
+   lower-numbered migrations that have yet to ship above V70 before deploying the new sequence. Confirm who owns
+   the overlapping scope of V55 (cost visibility), V56 (exports and cursor paging), V57 (multi-currency) and V58
+   (integration). See [the migration strategy](11-migration-strategy.md).
+3. **Verify the exact release candidate.** Run the full gate set below and the named tests for EP-1's P0 rows. Run
+   browser acceptance and rehearse the Flyway upgrade on a restored copy of the supported previous-release database.
+   Confirm proxy-aware sign-in limits through nginx on the Docker staging host.
+   [Workflow acceptance](../workflows/ACCEPTANCE.md) · [Operations](../deployment/OPERATIONS.md)
+4. **Record evidence before delivery.** Update `14-implementation-progress.md`, `16-regression-test-results.md`,
+   `docs/VERIFICATION.md` and the migration slot table for the final commit. Update requirements and risks only when
+   their acceptance evidence supports closure.
 
 ## How to run the gates (Mac)
 
@@ -159,7 +142,6 @@ actually ran, with the command and the log path.
 ## Do not
 
 - Do not build V49–V54, or reuse their numbers, state ranges or seed offsets.
-- Do not start EP-1 before the owner approves it.
 - Do not change a test that asserts old behaviour unless it is on the approved list.
 - Do not start the demo API, bind 8080 or 5173, or touch `.local/`.
 - Do not push.

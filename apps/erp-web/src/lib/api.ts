@@ -74,6 +74,12 @@ export type State = {
   /** V36: the evaluated licence (header banner, read-only buttons, attention center); details: `GET /licence` (ADMIN). */
   licence?: LicenceSummary;
   subscription?: SubscriptionSummary;
+  /**
+   * EP-1e: for every capped list section received (partners, items, boms, bomLines, orders, sales, salesLines,
+   * purchases, lots, inspections), whether the server cut it at its cap (250 rows; bomLines 1,000). Pickers search
+   * `GET /lookups/**` instead; tables over a cut section say they show the first rows only.
+   */
+  truncated?: Record<string, boolean>;
 };
 /**
  * `licence` state key (V36). `readOnly`: business writes are refused (reads and exports always work). `message` is the

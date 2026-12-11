@@ -4,7 +4,7 @@ import { AnimatePresence } from 'motion/react';
 import { Check, Copy, GitCompare, Layers, Network, Pencil, Search, ShieldCheck } from 'lucide-react';
 import { useStateData, useWorkspace } from '../app/workspace';
 import type { Workspace } from '../app/workspace';
-import { Badge, Empty, Panel } from '../components';
+import { Badge, Empty, Panel, TruncatedNotice } from '../components';
 import { nextRevision } from '../features/boms/api';
 import BomDialog from '../features/boms/BomDialog';
 import { BomDrawer } from '../features/boms/BomDrawer';
@@ -81,6 +81,9 @@ export default function BomsPage() {
 
   return (
     <>
+      <TruncatedNotice sections={['boms', 'bomLines', 'bomCosts', 'items']}>
+        This view shows a limited set of revisions and components. Open a revision to see its full structure.
+      </TruncatedNotice>
       <div className="bom-toolbar">
         <div className="search-input">
           <Search size={16} />

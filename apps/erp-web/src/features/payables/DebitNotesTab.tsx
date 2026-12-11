@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { AnimatePresence } from 'motion/react';
-import { useStateData, useWorkspace } from '../../app/workspace';
+import { useWorkspace } from '../../app/workspace';
 import { Empty, Table } from '../../components';
 import type { Row } from '../../lib/api';
 import { date, money, num, text } from '../../lib/format';
 import { PageFooter, PageState, useCursorPage } from '../lists/cursorPage';
 import { SearchBox } from '../inventory/shared';
 import { useDebounced } from '../quality/shared';
-import { DEBIT_NOTE_KIND_LABELS, PAYABLES, POST_ROLES, suppliersOf } from './api';
+import { DEBIT_NOTE_KIND_LABELS, PAYABLES, POST_ROLES } from './api';
 import { ApplyCreditDialog } from './ApplyCreditDialog';
 import { SupplierFilter } from './shared';
 
@@ -18,7 +18,6 @@ import { SupplierFilter } from './shared';
  */
 export function DebitNotesTab({ onOpenInvoice }: { onOpenInvoice: (id: string) => void }) {
   const { can } = useWorkspace();
-  const data = useStateData();
   const [search, setSearch] = useState('');
   const [supplierId, setSupplierId] = useState('');
   const [applying, setApplying] = useState<Row>();
@@ -30,11 +29,7 @@ export function DebitNotesTab({ onOpenInvoice }: { onOpenInvoice: (id: string) =
       <div className="inv-toolbar">
         <div className="inv-filters">
           <SearchBox value={search} onChange={setSearch} placeholder="Search note, invoice or reason…" />
-          <SupplierFilter
-            suppliers={suppliersOf(data.partners, true)}
-            value={supplierId}
-            onChange={setSupplierId}
-          />
+          <SupplierFilter value={supplierId} onChange={setSupplierId} />
         </div>
       </div>
       <PageState paged={paged}>

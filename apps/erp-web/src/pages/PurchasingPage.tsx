@@ -74,7 +74,10 @@ export default function PurchasingPage() {
         </div>
         <div>
           <span>Receipts awaiting QC</span>
-          <strong className={incomingQc ? 'overdue' : ''}>{fmt(incomingQc)}</strong>
+          <strong className={incomingQc ? 'overdue' : ''}>
+            {fmt(incomingQc)}
+            {data.truncated?.inspections ? '+' : ''}
+          </strong>
         </div>
       </div>
       <Panel className="server-table">
