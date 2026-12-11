@@ -108,7 +108,9 @@ public final class FieldAccess {
             Map.entry("subtotal", Group.SALES_PRICE),
             Map.entry("discount_total", Group.SALES_PRICE),
             Map.entry("revenue_amount", Group.SALES_PRICE),
-            Map.entry("credit_amount", Group.SALES_PRICE));
+            Map.entry("credit_amount", Group.SALES_PRICE),
+            // EP-1c customer credit limits (partner rows, the state's partners) go with the customer prices
+            Map.entry("credit_limit", Group.SALES_PRICE));
 
     /** A generic field name that is money only inside {@code parent} on the endpoints matching {@code pattern}. */
     record Scoped(String pattern, String parent, String field, Group group) {}
@@ -118,7 +120,13 @@ public final class FieldAccess {
             new Scoped("/api/maintenance/work-orders/*", "labour", "rate", Group.COST),
             new Scoped("/api/maintenance/work-orders/*", "labour", "cost", Group.COST),
             // the value of posted scrap dispositions, reported apart from OEE
-            new Scoped("/api/performance/**", "postProduction", "value", Group.COST));
+            new Scoped("/api/performance/**", "postProduction", "value", Group.COST),
+            // EP-1c: a sales order's credit exposure, its parts and limit, and the exposure on its overrides
+            new Scoped("/api/sales/orders/*", "credit", "exposure", Group.SALES_PRICE),
+            new Scoped("/api/sales/orders/*", "credit", "receivables", Group.SALES_PRICE),
+            new Scoped("/api/sales/orders/*", "credit", "open_orders", Group.SALES_PRICE),
+            new Scoped("/api/sales/orders/*", "credit", "limit", Group.SALES_PRICE),
+            new Scoped("/api/sales/orders/*", "overrides", "exposure", Group.SALES_PRICE));
 
     private static final PathPatternParser PARSER = new PathPatternParser();
     private static final List<PathPattern> SCOPED_PATTERNS =

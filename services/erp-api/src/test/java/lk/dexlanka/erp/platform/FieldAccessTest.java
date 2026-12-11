@@ -51,6 +51,39 @@ class FieldAccessTest {
     }
 
     @Test
+    void creditLimitsAndExposureFollowTheSalesPrices() {
+        Map<String, Object> order = Map.of(
+                "order",
+                Map.of("id", "SO1", "total", 10),
+                "credit",
+                Map.of(
+                        "policy",
+                        "BLOCK",
+                        "blocked",
+                        true,
+                        "exposure",
+                        900,
+                        "receivables",
+                        600,
+                        "open_orders",
+                        300,
+                        "limit",
+                        500),
+                "partner",
+                Map.of("name", "Customer", "credit_limit", 500));
+        assertThat(FieldAccess.redact("SALES", "/api/sales/orders/{id}", order)).isEqualTo(order);
+        assertThat(FieldAccess.redact("WAREHOUSE", "/api/sales/orders/{id}", order))
+                .isEqualTo(order);
+        assertThat(FieldAccess.redact("VIEWER", "/api/sales/orders/{id}", order))
+                .isEqualTo(Map.of(
+                        "order", Map.of("id", "SO1", "total", 10),
+                        "credit", Map.of("policy", "BLOCK", "blocked", true),
+                        "partner", Map.of("name", "Customer")));
+        assertThat(FieldAccess.redact("OPERATOR", "/api/state", Map.of("partners", List.of(Map.of("credit_limit", 1)))))
+                .isEqualTo(Map.of("partners", List.of(Map.of())));
+    }
+
+    @Test
     void scopedFieldsAreRemovedOnlyUnderTheirParentAndEndpoint() {
         Map<String, Object> workOrder = Map.of(
                 "rate",

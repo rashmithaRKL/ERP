@@ -211,6 +211,15 @@ asserts the new 403 or the omitted cost fields): `ItemMasterTest`, `PartnerManag
 - A record (non-Map) response body is not walked by the redaction; every current endpoint returns Maps.
 - EP-1b to EP-1d add `GET` endpoints: each needs a rule in `ReadAccess.RULES` at merge, or the generated test fails.
 
+**Integration with EP-1b, EP-1c and EP-1d** (merge of `phase1-ep1` at `f55ca00`): new read rules
+`/api/sales/credit/customers/*` (Receivables roles: the statement's credit panel) and `/api/sales/credit-policy`
+(ADMIN: Administration → Approval policies); `/api/admin/security-events` falls under `/api/admin/**` (ADMIN). No new
+`/api/state` keys. Customer credit (`credit_limit`, a sales order's credit exposure, receivables, open orders and
+limit) joins the sales price group. `CreditControlTest` now reads the policy as ADMIN and asserts 403 for SALES;
+`RoleAccessMatrixTest` lists the two Administration reads. Integrated run: `npm run test:api` 701 tests, 0 failures,
+0 errors, 1 skipped (Windows-only); web 198 passed (37 files); `spotless:check`, `typecheck`, `format:check` and
+`build` (no chunk-size warning) pass.
+
 ## EP-1b progress — audit trail, sign-in protection and error logging
 
 **Status: built on branch `worktree-agent-acb9a30f6d1e1f3e5` (from `phase1-ep1` at `2f78111`), not merged.** Slot

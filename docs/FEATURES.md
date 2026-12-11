@@ -195,6 +195,9 @@ refused: for example OPERATOR and VIEWER get 403 on `/purchases/orders` and `/pu
 Products, Purchasing, Sales or Forecasts on `/items`, WAREHOUSE on `/boms/**` (it has no BOM page). `/state` leaves out
 the sections of pages the role cannot open; `sales`, `purchases`, `mrp`, `boms` and `bomLines` stay as empty lists.
 The assistant uses the same tables for its guides, its stock and order facts and its analytics access.
+With EP-1b to EP-1d: the sign-in activity (`/admin/security-events`) and the credit policy (`/sales/credit-policy`)
+are read on Administration (ADMIN); a customer's credit panel (`/sales/credit/customers/{id}`) on the Receivables
+statement (ADMIN, FINANCE, SALES); sales orders keep their own credit block for the Sales orders roles.
 
 ### Cost and value fields (EP-1a) — proposed, awaiting owner sign-off
 
@@ -208,7 +211,7 @@ Change a role here and nowhere else.
 | Cost | order costs (`estimated_cost`, `material_cost`, `conversion_cost`, `wip_cost`, `finished_cost`, `scrap_cost`), production `labour_cost`/`machine_cost`, work-center `hourly_rate`, maintenance `parts_cost`/`total_cost`, labour rates and costed hours, rework `input_value`/`output_value`, quality cost summary, post-production scrap value, BOM roll-ups (`bomCosts`, `singleLevelCost`), `cost_amount` | ✓ | ✓ | ✓ |  |  |  |  |  |  |
 | Stock value | `standard_cost`, lot and ledger `unit_cost`, `value_amount`, `value_delta`, `stock_value`, transfer, adjustment and count values, valuation buckets | ✓ | ✓ | ✓ | ✓ ¹ |  |  |  |  |  |
 | Purchase price | PO line prices (`base_unit_cost`, `po_unit_cost`), invoice `price_variance`; PO totals through the Purchasing and Payables pages | ✓ | ✓ | ✓ | ✓ ² |  |  |  |  |  |
-| Sales price | `unit_price`, `base_unit_price`, `entered_unit_price`, `line_total`, `subtotal`, `discount_total`, `revenue_amount`, `credit_amount` | ✓ | ✓ | ✓ | ✓ ³ | ✓ |  |  |  |  |
+| Sales price | `unit_price`, `base_unit_price`, `entered_unit_price`, `line_total`, `subtotal`, `discount_total`, `revenue_amount`, `credit_amount`; EP-1c customer credit: `credit_limit` and a sales order's credit exposure, receivables, open orders and limit | ✓ | ✓ | ✓ | ✓ ³ | ✓ |  |  |  |  |
 
 Exceptions where a page a role opens today needs the figure (for the owner to confirm or remove):
 
@@ -217,6 +220,10 @@ Exceptions where a page a role opens today needs the figure (for the owner to co
    default to the item's standard cost.
 2. WAREHOUSE sees purchase prices: it opens Purchasing (raises and receives orders) and Payables (reads invoices).
 3. WAREHOUSE sees sales prices: the Sales page dispatch dialog shows the net unit price of the line it ships.
+
+Customer credit (EP-1c) goes with the sales prices: sales staff see their customer's limit and exposure (they
+explain why an order is blocked), and so do the other roles that open Sales orders, Receivables or the partner
+directory; every role without sales prices loses them, including the partner rows of `/state`.
 
 Decision point: QUALITY, OPERATOR and MAINTENANCE enter labour hours and costs (rework completion, maintenance
 labour) but no longer see the money totals of those records; the hours stay visible. If the owner wants them to see

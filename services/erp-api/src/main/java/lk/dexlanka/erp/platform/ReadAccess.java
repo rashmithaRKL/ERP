@@ -104,6 +104,10 @@ public final class ReadAccess {
             // Purchasing; Payables opens one purchase order to match a supplier invoice.
             rule(union(PURCHASING_PAGE, PAYABLES_PAGE), "Payables → match invoice", "/api/purchases/orders/*"),
             rule(PURCHASING_PAGE, "Purchasing", "/api/purchases/**"),
+            // EP-1c credit control: the customer's credit panel is in the Receivables statement drawer; the policy
+            // card is in Administration → Approval policies.
+            rule(RECEIVABLES_PAGE, "Receivables → statement credit panel", "/api/sales/credit/customers/*"),
+            rule(ADMINISTRATION, "Administration → Approval policies (credit)", "/api/sales/credit-policy"),
             rule(SALES_PAGE, "Sales orders", "/api/sales/**"),
             rule(union(SALES_PAGE, PURCHASING_PAGE), "partner directory", "/api/partners", "/api/partners/*"),
             // Products; order editors convert units, Inventory and Quality filter by category.

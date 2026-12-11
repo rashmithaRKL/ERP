@@ -231,7 +231,10 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             Read.only("/api/admin/backups", "ADMIN"),
                             Read.only("/api/admin/periods", "ADMIN"),
                             // V37: Administration → Site access.
-                            Read.only("/api/admin/site-access", "ADMIN"))));
+                            Read.only("/api/admin/site-access", "ADMIN"),
+                            // EP-1b sign-in activity and EP-1c credit policy (Administration, ADMIN).
+                            Read.only("/api/admin/security-events", "ADMIN"),
+                            Read.only("/api/sales/credit-policy", "ADMIN"))));
 
     /** The pages in each role's navigation, as documented (the expected matrix). */
     static final Map<String, List<String>> NAVIGATION = Map.of(

@@ -110,9 +110,11 @@ class CreditControlTest extends SalesFixture {
 
     @Test
     void theDefaultPolicyOnlyWarnsAsBefore() throws Exception {
-        assertThat(json(query(salesRep, "/api/sales/credit-policy").andExpect(status().isOk())))
+        assertThat(json(query(admin, "/api/sales/credit-policy").andExpect(status().isOk())))
                 .containsEntry("policy", "WARN")
                 .containsEntry("customized", false);
+        // EP-1a: the policy is read on Administration → Approval policies (ADMIN); sales orders carry their own.
+        query(salesRep, "/api/sales/credit-policy").andExpect(status().isForbidden());
         String so = draft(line(bottle, "15", "100", null));
         var confirmed = json(confirm(so).andExpect(status().isOk()));
         assertThat(confirmed).containsEntry("status", "CONFIRMED");
@@ -153,7 +155,7 @@ class CreditControlTest extends SalesFixture {
                 .containsExactly(
                         "Credit policy warn only → block confirmation",
                         "Credit policy block confirmation → block confirmation and dispatch");
-        assertThat(json(query(warehouse, "/api/sales/credit-policy").andExpect(status().isOk())))
+        assertThat(json(query(admin, "/api/sales/credit-policy").andExpect(status().isOk())))
                 .containsEntry("policy", "BLOCK_DISPATCH");
         query(viewer, "/api/sales/credit-policy").andExpect(status().isForbidden());
         var stranger = createUser(createTenant("Other credit").id(), "ADMIN");
