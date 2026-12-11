@@ -335,9 +335,12 @@ class PeriodCloseChecklistTest extends PeriodCloseTestSupport {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.failingChecks[0].code").value("JOURNALS_AWAITING_APPROVAL"))
                 .andExpect(jsonPath("$.reasons.length()").value(1))
-                .andExpect(jsonPath("$.detail")
-                        .value(org.hamcrest.Matchers.startsWith("The period ending " + today
-                                + " cannot be closed while a blocking check fails: Manual journals awaiting approval")));
+                .andExpect(
+                        jsonPath("$.detail")
+                                .value(
+                                        org.hamcrest.Matchers.startsWith(
+                                                "The period ending " + today
+                                                        + " cannot be closed while a blocking check fails: Manual journals awaiting approval")));
         assertThat(count("SELECT COUNT(*) FROM financial_periods WHERE tenant_id=?", t))
                 .isZero();
 
@@ -354,7 +357,8 @@ class PeriodCloseChecklistTest extends PeriodCloseTestSupport {
                 .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("is waiting for approval")));
         command(finance, "/api/accounting/close/overrides/" + override + "/approve", null)
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.detail").value("A different finance user or administrator must approve this override"));
+                .andExpect(jsonPath("$.detail")
+                        .value("A different finance user or administrator must approve this override"));
         command(finance2, "/api/accounting/close/overrides/" + override + "/approve", null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("APPROVED"));
@@ -365,7 +369,9 @@ class PeriodCloseChecklistTest extends PeriodCloseTestSupport {
         assertThat(row("SELECT status,used_by FROM period_close_overrides WHERE id=?", override))
                 .containsEntry("status", "USED")
                 .containsEntry("used_by", finance.id());
-        assertThat(str(row("SELECT detail FROM audit_events WHERE tenant_id=? AND action='PERIOD_CLOSED'", t), "detail"))
+        assertThat(str(
+                        row("SELECT detail FROM audit_events WHERE tenant_id=? AND action='PERIOD_CLOSED'", t),
+                        "detail"))
                 .endsWith(" · closed with an override approved by " + finance2.name()
                         + " (Manual journals awaiting approval)");
         // The administration path keeps no checklist record of its own.

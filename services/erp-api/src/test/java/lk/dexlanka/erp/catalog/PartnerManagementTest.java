@@ -98,7 +98,8 @@ class PartnerManagementTest extends IntegrationTestBase {
         // EP-1c: a credit limit is set by finance or an administrator only; the sales role is refused outright.
         command(salesRep, "/api/partners/" + customer, edit("Acme Foods (Pvt) Ltd", bd("250000"), true))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value("Only finance or an administrator can set or change a credit limit"));
+                .andExpect(jsonPath("$.message")
+                        .value("Only finance or an administrator can set or change a credit limit"));
         assertThat(partner(customer).get("name")).isEqualTo("Acme Foods");
         command(admin, "/api/partners/" + customer, edit("Acme Foods (Pvt) Ltd", bd("250000"), true))
                 .andExpect(status().isOk())
@@ -303,7 +304,10 @@ class PartnerManagementTest extends IntegrationTestBase {
                 .andExpect(status().isBadRequest());
         command(finance, path, new PartnerCommands.CreditLimit(bd("-1"), "Raised after review"))
                 .andExpect(status().isBadRequest());
-        command(finance, "/api/partners/" + supplier + "/credit-limit", new PartnerCommands.CreditLimit(bd("1"), "Supplier limit"))
+        command(
+                        finance,
+                        "/api/partners/" + supplier + "/credit-limit",
+                        new PartnerCommands.CreditLimit(bd("1"), "Supplier limit"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("Credit limits apply to customers only"));
 
@@ -312,26 +316,33 @@ class PartnerManagementTest extends IntegrationTestBase {
         command(finance, path, body, key).andExpect(status().isOk());
         command(finance, path, body, key).andExpect(status().isOk());
         assertThat(dec(partner(customer).get("credit_limit"))).isEqualByComparingTo("50000");
-        assertThat(rows("SELECT reference,detail FROM audit_events WHERE tenant_id=? AND action='CREDIT_LIMIT_CHANGED'", t))
+        assertThat(rows(
+                        "SELECT reference,detail FROM audit_events WHERE tenant_id=? AND action='CREDIT_LIMIT_CHANGED'",
+                        t))
                 .singleElement()
                 .satisfies(e -> assertThat(e)
                         .containsEntry("reference", "Acme Foods")
-                        .containsEntry("detail", "Credit limit none → Rs. 50,000.00: Approved at the credit committee"));
+                        .containsEntry(
+                                "detail", "Credit limit none → Rs. 50,000.00: Approved at the credit committee"));
         command(finance, path, new PartnerCommands.CreditLimit(bd("50000.00"), "Same again"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("The credit limit is already Rs. 50,000.00"));
 
-        command(admin, path, new PartnerCommands.CreditLimit(bd("75000"), "Seasonal increase")).andExpect(status().isOk());
+        command(admin, path, new PartnerCommands.CreditLimit(bd("75000"), "Seasonal increase"))
+                .andExpect(status().isOk());
         command(finance, path, new PartnerCommands.CreditLimit(null, "Account moved to cash terms"))
                 .andExpect(status().isOk());
         assertThat(partner(customer).get("credit_limit")).isNull();
-        assertThat(rows("SELECT detail FROM audit_events WHERE tenant_id=? AND action='CREDIT_LIMIT_CHANGED' ORDER BY created_at", t))
+        assertThat(rows(
+                        "SELECT detail FROM audit_events WHERE tenant_id=? AND action='CREDIT_LIMIT_CHANGED' ORDER BY created_at",
+                        t))
                 .extracting(e -> e.get("detail"))
                 .containsExactly(
                         "Credit limit none → Rs. 50,000.00: Approved at the credit committee",
                         "Credit limit Rs. 50,000.00 → Rs. 75,000.00: Seasonal increase",
                         "Credit limit Rs. 75,000.00 → none: Account moved to cash terms");
         var stranger = createUser(createTenant("Other").id(), "FINANCE");
-        command(stranger, path, new PartnerCommands.CreditLimit(bd("1"), "Cross tenant")).andExpect(status().isNotFound());
+        command(stranger, path, new PartnerCommands.CreditLimit(bd("1"), "Cross tenant"))
+                .andExpect(status().isNotFound());
     }
 }

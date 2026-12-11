@@ -65,12 +65,9 @@ class ReversalTest extends AccountingTestSupport {
                 .andExpect(jsonPath("$.detail")
                         .value("A reversal cannot be dated before the entry it reverses (" + today + ")"));
         String key = id();
-        var reversed = json(command(
-                        finance,
-                        reversePath(original),
-                        new AccountingCommands.Reverse(null, "Wrong cash account"),
-                        key)
-                .andExpect(status().isOk()));
+        var reversed = json(
+                command(finance, reversePath(original), new AccountingCommands.Reverse(null, "Wrong cash account"), key)
+                        .andExpect(status().isOk()));
         String reversal = str(reversed, "id");
         assertThat(reversed).containsEntry("postingDate", today.toString()).containsEntry("reference", number);
         // The retry returns the same reversal.
@@ -98,8 +95,8 @@ class ReversalTest extends AccountingTestSupport {
         assertThat(balance("BANK")).isZero();
         assertThat(row("SELECT detail FROM audit_events WHERE tenant_id=? AND action='JOURNAL_REVERSED'", t)
                         .get("detail"))
-                .isEqualTo("Manual journal of " + today + " (Rs. 300.00) reversed on " + today
-                        + ": Wrong cash account");
+                .isEqualTo(
+                        "Manual journal of " + today + " (Rs. 300.00) reversed on " + today + ": Wrong cash account");
 
         // At most once, and a reversal is never reversed.
         command(finance, reversePath(original), new AccountingCommands.Reverse(null, "Second attempt"))
