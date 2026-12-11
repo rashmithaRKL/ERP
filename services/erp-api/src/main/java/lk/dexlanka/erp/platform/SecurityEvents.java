@@ -1,0 +1,130 @@
+package lk.dexlanka.erp.platform;
+
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.Locale;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
+import org.springframework.stereotype.Component;
+
+/**
+ * EP-1b: the sign-in history ({@code security_events}): successful sign-ins, wrong passwords, wrong two-step codes,
+ * account lockouts and attempts refused while locked. A row names the account as it was entered, the client address
+ * behind a trusted proxy, the user agent and the request's correlation id; never a password or code. Rows of a
+ * workspace user's account carry its tenant, so that workspace's administrators can list them
+ * ({@code admin.SecurityEventQuery}).
+ *
+ * <p>Written outside any business transaction (sign-in handlers run in the security filter chain, and a failed code
+ * rolls the two-step transaction back), so an event is kept even when the attempt fails. A failure to record is logged
+ * and never changes the answer to the sign-in.
+ */
+@Component
+public class SecurityEvents {
+    public static final String SIGN_IN_SUCCEEDED = "SIGN_IN_SUCCEEDED";
+    public static final String SIGN_IN_FAILED = "SIGN_IN_FAILED";
+    public static final String MFA_FAILED = "MFA_FAILED";
+    public static final String ACCOUNT_LOCKED = "ACCOUNT_LOCKED";
+    public static final String SIGN_IN_BLOCKED = "SIGN_IN_BLOCKED";
+
+    static final int ACCOUNT_MAX = 320;
+    private static final Logger log = LoggerFactory.getLogger(SecurityEvents.class);
+
+    private final Store s;
+
+    SecurityEvents(Store s) {
+        this.s = s;
+    }
+
+    /** Whose sign-in name {@code account} is: a workspace user, a platform operator or nobody. */
+    record Owner(String kind, String tenant, String id, boolean active) {
+        static final Owner UNKNOWN = new Owner("UNKNOWN", null, null, false);
+    }
+
+    /** The sign-in name as stored: trimmed, lower case, at most {@value #ACCOUNT_MAX} characters (null when blank). */
+    public static String account(String entered) {
+        if (entered == null || entered.isBlank()) return null;
+        String a = entered.strip().toLowerCase(Locale.ROOT);
+        return a.length() > ACCOUNT_MAX ? a.substring(0, ACCOUNT_MAX) : a;
+    }
+
+    Owner owner(String account) {
+        var users = s.list("SELECT id,tenant_id,active FROM users WHERE lower(email)=? LIMIT 1", account);
+        if (!users.isEmpty()) {
+            var u = users.getFirst();
+            return new Owner(
+                    "USER",
+                    u.get("tenant_id").toString(),
+                    u.get("id").toString(),
+                    Boolean.TRUE.equals(u.get("active")));
+        }
+        var operators = s.list("SELECT id,active FROM platform_operators WHERE lower(email)=? LIMIT 1", account);
+        if (!operators.isEmpty())
+            return new Owner(
+                    "OPERATOR",
+                    null,
+                    operators.getFirst().get("id").toString(),
+                    Boolean.TRUE.equals(operators.getFirst().get("active")));
+        return Owner.UNKNOWN;
+    }
+
+    /** Records {@code event} for the sign-in name {@code entered} (looked up to find its workspace). */
+    public void record(String event, String entered, String detail, HttpServletRequest req) {
+        String account = account(entered);
+        if (account == null) return;
+        try {
+            insert(event, owner(account), account, detail, req);
+        } catch (DataAccessException e) {
+            log.warn("Could not record security event {} (request id {})", event, requestId(req), e);
+        }
+    }
+
+    /** Records {@code event} for a signed-in workspace user. */
+    public void record(String event, Actor a, String detail, HttpServletRequest req) {
+        record(event, new Owner("USER", a.tenant(), a.id(), true), a.email(), detail, req);
+    }
+
+    /** Records {@code event} for a platform operator (no workspace can list it). */
+    public void record(String event, Operator op, String detail, HttpServletRequest req) {
+        record(event, new Owner("OPERATOR", null, op.id(), true), op.email(), detail, req);
+    }
+
+    void record(String event, Owner owner, String entered, String detail, HttpServletRequest req) {
+        String account = account(entered);
+        if (account == null) return;
+        try {
+            insert(event, owner, account, detail, req);
+        } catch (DataAccessException e) {
+            log.warn("Could not record security event {} (request id {})", event, requestId(req), e);
+        }
+    }
+
+    private void insert(String event, Owner owner, String account, String detail, HttpServletRequest req) {
+        String ip = req == null ? null : RequestCorrelation.clientAddress(req);
+        if (ip != null && ip.length() > 64) ip = ip.substring(0, 64);
+        String text = detail == null ? "" : detail.length() > 400 ? detail.substring(0, 400) : detail;
+        s.db().update(
+                        "INSERT INTO security_events(id,tenant_id,user_id,kind,account,event,detail,request_id,ip,user_agent) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                        Store.id(),
+                        owner.tenant(),
+                        owner.id(),
+                        owner.kind(),
+                        account,
+                        event,
+                        text,
+                        requestId(req),
+                        ip,
+                        req == null ? null : RequestCorrelation.userAgent(req));
+        if (!SIGN_IN_SUCCEEDED.equals(event))
+            log.info(
+                    "Security event {} for {} account from {} (request id {})",
+                    event,
+                    owner.kind(),
+                    ip,
+                    requestId(req));
+    }
+
+    private static String requestId(HttpServletRequest req) {
+        String id = req == null ? null : RequestCorrelation.requestId(req);
+        return id != null ? id : RequestCorrelation.currentRequestId();
+    }
+}

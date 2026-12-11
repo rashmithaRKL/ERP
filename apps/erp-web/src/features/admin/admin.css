@@ -160,3 +160,7 @@
 .site-grant-group legend { padding-inline: 5px; color: var(--heading); font-weight: 600; }
 .site-grant-group label { display: flex; align-items: center; gap: 8px; font-size: 13px; min-height: 36px; }
 .site-grant-group .site-individual-grant { padding-inline-start: 18px; }
+
+/* Audit trail: before/after lines and the request origin under a row's detail */
+.audit-detail { max-width: 420px; }
+.audit-change { font-size: 12px; color: var(--secondary); overflow-wrap: anywhere; }

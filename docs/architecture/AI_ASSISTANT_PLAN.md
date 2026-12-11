@@ -65,6 +65,14 @@ and the current page per request, with an optional OpenRouter explanation.
 Follow-up context and additional live modules belong to later stages.
 [OpenRouter setup](../deployment/OPERATIONS.md#ask-erp-and-openrouter-free-models-v63)
 
+V71 extends stage 3 with reports from chat, finance included, ahead of the planned
+V55 field-level policy. It shows finance figures only to roles that already open
+the matching screens (tax, statements and receivables to finance, payables also to
+planners and warehouse). It sends report figures to a model only for workspaces in
+the live-data list. **Owner sign-off needed:** whether finance report figures may go
+to the hosted model for opted-in workspaces, or should stay local until V55.
+[Reports with analysis and PDF](../deployment/OPERATIONS.md#reports-with-analysis-and-pdf-v71)
+
 ## Verification and provider inputs
 
 Use tests for two tenants, different roles, a warehouse-scoped user, and a disabled module. Exercise follow-ups after a permission change, untrusted instructions in record text, invalid lookup parameters, and malformed model responses. Match dates, quantities, currencies, sums, and source links against ERP views. Run the demo on a phone-sized viewport and by keyboard, then run the normal API, web, build, and formatting gates.

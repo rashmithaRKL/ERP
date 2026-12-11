@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { LoaderCircle, Plus, Trash2 } from 'lucide-react';
 import { useStateData, useWorkspace } from '../../app/workspace';
-import { Overlay } from '../../components';
+import { LookupPicker, Overlay } from '../../components';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
 import { labelState, text } from '../../lib/format';
@@ -187,16 +187,7 @@ function PlanForm({ detail, onClose }: { detail?: PlanDetail; onClose: () => voi
             {scope === 'item' ? (
               <label className="field">
                 <span>Item</span>
-                <select name="itemId" required defaultValue="">
-                  <option value="" disabled>
-                    Select item
-                  </option>
-                  {data.items.map((i) => (
-                    <option key={i.id} value={i.id}>
-                      {text(i.sku)} · {text(i.name)}
-                    </option>
-                  ))}
-                </select>
+                <LookupPicker kind="items" label="Item" name="itemId" known={data.items} required />
               </label>
             ) : (
               <label className="field">

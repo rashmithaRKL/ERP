@@ -122,7 +122,7 @@ public class RoutingQuery {
         out.put(
                 "events",
                 s.list(
-                        "SELECT * FROM audit_events WHERE tenant_id=? AND reference=? ORDER BY created_at,id LIMIT 200",
+                        "SELECT id,tenant_id,actor,action,reference,detail,created_at FROM audit_events WHERE tenant_id=? AND reference=? ORDER BY created_at,id LIMIT 200",
                         a.tenant(),
                         routing.get("number")));
         return out;

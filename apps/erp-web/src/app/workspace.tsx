@@ -135,6 +135,7 @@ export function useWorkspaceState(user: User): Omit<Workspace, 'user'> {
   async function refresh() {
     await Promise.all([
       qc.invalidateQueries({ queryKey: ['state'] }),
+      qc.invalidateQueries({ queryKey: ['lookup'] }),
       qc.invalidateQueries({ queryKey: ['order'] }),
       // Server-paged lists (V9) that every transaction can change.
       qc.invalidateQueries({ queryKey: ['manufacturing'] }),

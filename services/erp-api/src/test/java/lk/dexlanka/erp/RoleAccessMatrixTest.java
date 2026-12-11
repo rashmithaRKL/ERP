@@ -285,6 +285,9 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             Read.only("/api/admin/periods", "ADMIN"),
                             // V37: Administration → Site access.
                             Read.only("/api/admin/site-access", "ADMIN"),
+                            // EP-1b sign-in activity and EP-1c credit policy (Administration, ADMIN).
+                            Read.only("/api/admin/security-events", "ADMIN"),
+                            Read.only("/api/sales/credit-policy", "ADMIN"),
                             // V83: Administration → Industry packages.
                             Read.only("/api/admin/industry-packages", "ADMIN"),
                             Read.only("/api/admin/industry-packages/applications", "ADMIN"),
@@ -564,6 +567,13 @@ class RoleAccessMatrixTest extends RoutingTestBase {
         query(operator, "/api/costing/standards").andExpect(status().isForbidden());
         query(maintenance, "/api/costing/variances/rollup").andExpect(status().isForbidden());
         query(warehouse, "/api/costing/work-centers").andExpect(status().isForbidden());
+        // EP-1a: reads follow the pages (ReadAccess); purchasing is for ADMIN, PLANNER and WAREHOUSE.
+        for (var actor : List.of(operator, viewer)) {
+            query(actor, "/api/purchases/invoices").andExpect(status().isForbidden());
+            query(actor, "/api/purchases/orders").andExpect(status().isForbidden());
+        }
+        query(quality, "/api/items").andExpect(status().isForbidden());
+        query(warehouse, "/api/boms/" + bom + "/cost").andExpect(status().isForbidden());
         // V42: no workspace role, ADMIN included, reaches the operator console.
         for (var actor : List.of(admin, finance, sales))
             query(actor, "/api/operator/workspaces")

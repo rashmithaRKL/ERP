@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.traceability.RecallHolds;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -118,6 +119,7 @@ public class ReworkService {
                         lot.get("status").equals("RELEASED") && !Boolean.TRUE.equals(lot.get("inspection_pending")),
                         "Rework material must come from quality-released stock; lot " + lot.get("number") + " is "
                                 + str(lot, "status").toLowerCase());
+                RecallHolds.requireFree(s, a, m.lotId(), lot.get("number"), "used as rework material");
                 s.quantity(str(lot, "uom"), m.quantity());
                 BigDecimal available = dec(lot.get("quantity")).subtract(dec(lot.get("reserved")));
                 require(

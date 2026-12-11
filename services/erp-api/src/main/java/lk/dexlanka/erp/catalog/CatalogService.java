@@ -62,7 +62,15 @@ public class CatalogService {
                             c.name().strip(),
                             passwords.encode(c.password()),
                             c.role());
-            s.audit(a, "USER_CREATED", email, "Role " + c.role());
+            s.audit(
+                    a,
+                    "USER_CREATED",
+                    email,
+                    "Role " + c.role(),
+                    "USER",
+                    id,
+                    null,
+                    Map.of("email", email, "name", c.name().strip(), "role", c.role(), "active", true));
             return Map.of("id", id);
         });
     }
@@ -80,13 +88,15 @@ public class CatalogService {
             s.quantity("pcs", c.outputQty());
             String id = id();
             s.db().update(
-                            "INSERT INTO boms(id,tenant_id,product_id,revision,status,output_qty,yield_factor) VALUES(?,?,?,?,'DRAFT',?,?)",
+                            "INSERT INTO boms(id,tenant_id,product_id,revision,status,output_qty,yield_factor,created_by,updated_by) VALUES(?,?,?,?,'DRAFT',?,?,?,?)",
                             id,
                             a.tenant(),
                             c.productId(),
                             c.revision(),
                             c.outputQty(),
-                            c.yieldFactor());
+                            c.yieldFactor(),
+                            a.id(),
+                            a.id());
             var seen = new HashSet<String>();
             for (var l : c.lines()) {
                 require(seen.add(l.itemId()), "A material can appear only once per BOM");
@@ -121,6 +131,10 @@ public class CatalogService {
         return s.once(a, key, "approve-bom:" + id, Map.of(), () -> {
             var b = s.one("SELECT * FROM boms WHERE tenant_id=? AND id=?", a.tenant(), id);
             require(b.get("status").equals("DRAFT"), "Only draft BOM revisions can be approved");
+            // V70 maker-checker (ADMIN included; the boms_independent_approver CHECK repeats it).
+            require(
+                    !a.id().equals(b.get("created_by")) && !a.id().equals(b.get("updated_by")),
+                    "A different authorized person must approve this BOM revision (not its author or last editor)");
             require(
                     !s.list("SELECT id FROM bom_lines WHERE tenant_id=? AND bom_id=?", a.tenant(), id)
                             .isEmpty(),
@@ -138,7 +152,11 @@ public class CatalogService {
                                     ", ",
                                     inactive.stream().map(r -> str(r, "sku")).toList()));
             bomRules.checkApprovable(a, b); // V7: sub-BOMs approved first, no cycles across levels
-            s.db().update("UPDATE boms SET status='APPROVED' WHERE tenant_id=? AND id=?", a.tenant(), id);
+            s.db().update(
+                            "UPDATE boms SET status='APPROVED',approved_by=?,approved_at=now() WHERE tenant_id=? AND id=?",
+                            a.id(),
+                            a.tenant(),
+                            id);
             s.audit(a, "BOM_APPROVED", str(b, "revision"), "Material formula frozen for manufacturing");
             return Map.of("id", id, "status", "APPROVED");
         });
@@ -150,6 +168,8 @@ public class CatalogService {
         if (a.role().equals("SALES")) require(c.type().equals("CUSTOMER"), "Sales role can create customers only");
         if (a.role().equals("WAREHOUSE"))
             require(c.type().equals("SUPPLIER"), "Warehouse role can create suppliers only");
+        // EP-1c: only FINANCE and ADMIN set a credit limit; other roles create customers without one.
+        if (c.creditLimit() != null && "CUSTOMER".equals(c.type())) PartnerService.requireCreditLimitRole(a);
         return s.once(a, key, "partner", c, () -> {
             require(c.creditLimit() == null || c.type().equals("CUSTOMER"), "Credit limits apply to customers only");
             String id = id();
@@ -166,7 +186,26 @@ public class CatalogService {
                             blankToNull(c.shippingAddress()),
                             blankToNull(c.taxId()),
                             c.creditLimit());
-            s.audit(a, "PARTNER_CREATED", c.name().strip(), c.type());
+            s.audit(
+                    a,
+                    "PARTNER_CREATED",
+                    c.name().strip(),
+                    c.type()
+                            + (c.creditLimit() == null
+                                    ? ""
+                                    : " · credit limit " + PartnerService.limit(c.creditLimit())),
+                    "PARTNER",
+                    id,
+                    null,
+                    Store.values(
+                            "name",
+                            c.name().strip(),
+                            "type",
+                            c.type(),
+                            "payment_days",
+                            c.paymentDays(),
+                            "credit_limit",
+                            c.creditLimit()));
             return Map.of("id", id);
         });
     }

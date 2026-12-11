@@ -30,6 +30,9 @@ services:
       APP_ASSISTANT_MODEL: ${APP_ASSISTANT_MODEL:-~recursive/flint-latest:free}
       APP_ASSISTANT_ENABLED: ${APP_ASSISTANT_ENABLED:-true}
       APP_ASSISTANT_LIVE_TENANTS: ${APP_ASSISTANT_LIVE_TENANTS:-}
+      # EP-1b: the API publishes no port, so only containers of this project's networks (the nginx web container behind
+      # the Caddy gateway) reach it; their X-Forwarded-For names the real client for the sign-in limits and audit trail.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.0/8,::1,172.16.0.0/12,192.168.0.0/16,10.0.0.0/8,fc00::/7}
       TZ: Asia/Colombo
     depends_on:
       db:

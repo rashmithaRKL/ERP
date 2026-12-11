@@ -5,6 +5,7 @@ import type { Field } from '../../components';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
 import { date, fmt, labelState, money, num, text } from '../../lib/format';
+import { shows } from '../../lib/rows';
 import { ActivityFeed, dateTime, Lifecycle, QueryState } from '../inventory/shared';
 import { DECIDERS, DISPOSITIONS, SEVERITIES, useDefectCodes, useQualityQuery } from './api';
 import type { NcrDetail } from './api';
@@ -279,7 +280,14 @@ export function NcrDrawer({
                       ),
                     },
                     { label: 'Quantity', render: (d) => `${fmt(d.quantity, 3)} ${uom}` },
-                    { label: 'Value', render: (d) => (num(d.value_amount) ? money(d.value_amount) : '—') },
+                    ...(shows(dispositions, 'value_amount')
+                      ? [
+                          {
+                            label: 'Value',
+                            render: (d: Row) => (num(d.value_amount) ? money(d.value_amount) : '—'),
+                          },
+                        ]
+                      : []),
                     {
                       label: 'Reference',
                       render: (d) =>

@@ -2,6 +2,7 @@ import { AlertTriangle, ArrowRight, Info } from 'lucide-react';
 import { Table } from '../../components';
 import type { Row } from '../../lib/api';
 import { date, fmt, money } from '../../lib/format';
+import { shows } from '../../lib/rows';
 import { reasonLabel } from '../maintenance/api';
 import type { LossesResponse, OeeResponse, Warning } from './api';
 import { hours, pct, warningLabel } from './format';
@@ -101,7 +102,8 @@ export function QualityLosses({ quality }: { quality: LossesResponse['quality'] 
           <dd>
             {fmt(postProduction.quantity)}
             <small>
-              {money(postProduction.value)} · {fmt(postProduction.dispositions)} dispositions
+              {shows(postProduction, 'value') ? `${money(postProduction.value)} · ` : ''}
+              {fmt(postProduction.dispositions)} dispositions
             </small>
           </dd>
         </div>

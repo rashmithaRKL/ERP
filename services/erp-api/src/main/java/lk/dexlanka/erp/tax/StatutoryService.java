@@ -244,6 +244,25 @@ public class StatutoryService {
                         + (rows == 1 ? " row" : " rows") + " · prepared for review, not an official filing format");
     }
 
+    /** Records a download of an IRD VAT schedule upload file (V71; also audited). */
+    @Transactional
+    public void recordIrdExport(Actor a, IrdFiling.Csv csv) {
+        a.allow(TaxAdminService.MANAGERS);
+        insertExport(
+                a,
+                "IRD_VAT_SCHEDULE" + csv.schedule(),
+                csv.period().from(),
+                csv.period().to(),
+                csv.fileName(),
+                csv.rows());
+        s.audit(
+                a,
+                "IRD_SCHEDULE_EXPORTED",
+                csv.fileName(),
+                "VAT Schedule " + csv.schedule() + " for " + csv.period().label() + " · " + csv.rows()
+                        + (csv.rows() == 1 ? " row" : " rows") + " · prepared for review before upload");
+    }
+
     /** Records a download of a WHT certificate (also audited). */
     @Transactional
     public void recordCertificateExport(Actor a, Map<String, Object> certificate) {

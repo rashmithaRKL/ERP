@@ -9,7 +9,7 @@ import { download } from '../admin/api';
 import { PageFooter, PageState, useCursorPage } from '../lists/cursorPage';
 import { SearchBox } from '../inventory/shared';
 import { ActionError, useDebounced } from '../quality/shared';
-import { PAYABLES, POST_ROLES, qs, suppliersOf, useWriteOffPolicy, WRITE_OFF_KIND_LABELS } from './api';
+import { PAYABLES, POST_ROLES, qs, useWriteOffPolicy, WRITE_OFF_KIND_LABELS } from './api';
 import { BulkWriteOffDialog } from './BulkWriteOffDialog';
 import { PaymentPolicyDialog } from './PaymentPolicyDialog';
 import { PaymentBadge, SupplierFilter } from './shared';
@@ -93,11 +93,7 @@ export function WriteOffsTab({ onOpen }: { onOpen: (id: string) => void }) {
             <option value="INVOICE">Invoice remainders</option>
             <option value="ADVANCE">Unused advances</option>
           </select>
-          <SupplierFilter
-            suppliers={suppliersOf(data.partners, true)}
-            value={supplierId}
-            onChange={setSupplierId}
-          />
+          <SupplierFilter value={supplierId} onChange={setSupplierId} />
         </div>
         <div className="inv-actions">
           <button className="button secondary small" disabled={exporting} onClick={exportCsv}>

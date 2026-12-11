@@ -84,7 +84,8 @@ export type JournalDetail = Row & {
 };
 
 /** `GET /accounting/entries/{id}`. */
-export type EntryDetail = Row & { lines: Row[]; can_reverse: boolean };
+/** EP-1c: `owner` names the document that owns the entry; such an entry is reversed through that document only. */
+export type EntryDetail = Row & { lines: Row[]; can_reverse: boolean; owner?: string | null };
 
 /** `GET /accounting/policy`: the MANUAL_JOURNAL approval policy. */
 export type JournalPolicy = {

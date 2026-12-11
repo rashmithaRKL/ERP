@@ -262,13 +262,6 @@ export function usePayablesCommand() {
   return { run, busy };
 }
 
-/** Suppliers of the shared state, active first, by name. */
-export function suppliersOf(partners: Row[], includeInactive = false) {
-  return partners
-    .filter((p) => p.type === 'SUPPLIER' && (includeInactive || p.active !== false))
-    .sort((a, b) => text(a.name).localeCompare(text(b.name)));
-}
-
 /**
  * Oldest-due-first allocation of `amount` (a decimal string) over `invoices` (their `available` amounts), in whole
  * cents. Returns invoice id → decimal string for every invoice that receives something.

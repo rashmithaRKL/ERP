@@ -2,7 +2,8 @@ import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Info, LoaderCircle, TriangleAlert } from 'lucide-react';
-import { Overlay } from '../../components';
+import { useOptionalWorkspace } from '../../app/workspace';
+import { LookupPicker, Overlay } from '../../components';
 import { request } from '../../lib/api';
 import { date, money, num, text, today } from '../../lib/format';
 import { KIND_LABELS, pct } from '../tax/api';
@@ -287,25 +288,19 @@ function daysUntil(iso: string) {
   return Math.round((due - now) / 86_400_000);
 }
 
-/** Supplier picker of a list toolbar ("All suppliers" first). */
-export function SupplierFilter({
-  suppliers,
-  value,
-  onChange,
-}: {
-  suppliers: Row[];
-  value: string;
-  onChange: (id: string) => void;
-}) {
+/** Supplier picker of a list toolbar ("All suppliers" first; EP-1e: searched on the server, inactive ones marked). */
+export function SupplierFilter({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const workspace = useOptionalWorkspace();
   return (
-    <select aria-label="Supplier" value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="">All suppliers</option>
-      {suppliers.map((s) => (
-        <option key={s.id} value={s.id}>
-          {text(s.name)}
-          {s.active === false ? ' (inactive)' : ''}
-        </option>
-      ))}
-    </select>
+    <LookupPicker
+      kind="partners"
+      label="Supplier"
+      noun="suppliers"
+      filter={{ type: 'SUPPLIER' }}
+      known={workspace?.data?.partners}
+      emptyLabel="All suppliers"
+      value={value}
+      onChange={(id) => onChange(id)}
+    />
   );
 }

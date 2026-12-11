@@ -465,3 +465,155 @@ The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker de
 - **Not verified in the browser:** the write flows (closing journal approval, finalising a reconciliation,
   approving a standard, timesheet and leave approvals, applying a package); they are covered by the
   integration tests listed above.
+
+## V65 Ask ERP conversations and reviewed actions, 6 December 2026
+
+- In Brave, a help question showed numbered workflow steps and a source link.
+  The OpenRouter explanation for the stock question came from
+  `liquid/lfm-3-1.7b:free`. When the models were busy on a separate question,
+  the local ERP guidance and source were available. The stock link opened
+  Inventory Lots, and reopening Ask ERP restored the conversation history.
+- An operations chat retained both turns and resolved “What about last week?”
+  to the correct dates. The answer displayed the export control and a source
+  link with those date filters.
+- A cycle-count request opened a review with the active warehouses and kept
+  confirmation disabled until a warehouse was selected. Browser verification
+  stopped at review. The API integration test verified that asking creates no
+  count, an unauthorized user is denied, and repeating an authorized command
+  with the same key creates one count.
+- Brave's 393 × 852 phone preset showed the composer, close button and task
+  suggestions inside the visible viewport after the mobile layout adjustment.
+- Typecheck, Prettier, the final production web build, 179 web tests and
+  Spotless passed. The API suite passed 637 tests and skipped one Windows-only
+  PowerShell test on macOS.
+
+## V66 Ask ERP reply presentation, 7 December 2026
+
+- Brave showed a live OpenRouter stock explanation at the top of the reply,
+  followed by numbered steps and the Inventory Lots source. **Copy answer**
+  reported success when used by keyboard.
+- The operations comparison opened at the question and main answer. The five
+  ERP facts were visible in separate rows with their exact values, CSV export,
+  date-filtered sources, and the checked timestamp.
+- Two formatter tests covered headings, paragraphs, lists, emphasis, and
+  treating model HTML and links as text. Typecheck, Prettier, the production web
+  build, all 181 web tests, and Spotless passed. The API suite passed 637 tests
+  and skipped one Windows-only PowerShell test on macOS.
+
+## V67 adaptive ERP workspace, 7 December 2026
+
+- Brave's 393 × 852 iPhone 16 preset showed the translucent bottom dock. The
+  All pages sheet filtered to Traceability and opened it by keyboard.
+- The 412 × 924 Pixel 9 preset showed the Android navigation bar and inventory
+  record cards. The warehouse sort remained available and could be selected.
+- The Galaxy Z Fold 6 preview switched from the 412 px cover layout to the
+  744 px folded layout. The two segments held navigation and inventory on
+  separate sides. The full inventory total and Ask ERP controls were visible.
+- The iPad mini used the rail at 768 × 1024 and 1024 × 768. Inventory remained
+  selected after rotation. Production opened from the rail and the new order
+  form opened for review. Closing emulation restored the desktop sidebar.
+- Typecheck, Prettier, 183 web tests, the final production build, and Spotless
+  passed. The API suite passed 637 tests and skipped one Windows-only
+  PowerShell test on macOS.
+
+## EP-1a–d integration checkpoint, 11 December 2026
+
+The EP-1 implementation log records the combined run on `93fbb2f`, the same tree as the `phase1-ep1` merge
+`dd60eb9`. It covers read gating and cost fields, the audit and sign-in changes (V68), ledger, close and credit
+controls (V69), and recall holds, BOM approval and cycle counts (V70).
+
+| Gate | Recorded result |
+|---|---|
+| `npm run test:api` | 701 tests run, 0 failures, 0 errors, 1 Windows-only PowerShell test skipped |
+| `npm run test -w apps/erp-web` | 198 passed across 37 files |
+| `npm run typecheck`, `npm run format:check -w apps/erp-web`, Spotless | Passed |
+| `npm run build` | Passed without a chunk-size warning |
+
+EP-1e entered integration after this run. In the isolated demo in Brave, the sales customer picker displayed matching
+customers, showed an empty result after typing, and accepted a keyboard selection. The Inventory Lots Warehouse
+header returned ascending and descending warehouse order. The focused API suite also checked partner 300 among 1,000
+partners and exact ordering across all pages of 1,005 lots. A separate request through the compiled demo's API proxy
+found both customer 300 and supplier 300 after loading a fixture with 1,000 customers and 1,000 suppliers. Both were
+outside the 250 partner rows in the planner's snapshot.
+
+The local `/api/state?days=14` comparison used a planner session with 1,000 synthetic partners and 1,000 items, 30
+warmup requests and 60 timed MockMvc requests per commit on macOS with Java 21 and embedded PostgreSQL 14.15.
+
+| Snapshot version | Median | 90th percentile |
+|---|---:|---:|
+| `dd60eb9` | 157.0 ms | 181.3 ms |
+| `3e3d0a4` | 100.0 ms | 106.2 ms |
+
+Each response included 250 partners and 250 items. The candidate returned both truncation flags. Measurements cover
+in-process requests on this fixture. Deployment network and concurrent production load are outside this measurement.
+
+### EP-1 release candidate `3e3d0a4`
+
+| Gate | Result |
+|---|---|
+| `npm run test:api -- -o` | 709 run, 0 failures, 0 errors, 1 Windows-only PowerShell test skipped |
+| `npm run test -w apps/erp-web` | 204 passed across 39 files |
+| `npm run typecheck`, `npm run format:check -w apps/erp-web`, Spotless | Passed |
+| `npm run build` | Passed without a chunk-size warning |
+| `npm run test:health` | 5 passed |
+| `npm run test:installer` | 22 run, 21 passed, 1 skipped |
+
+The isolated fresh demo applied 36 migrations and started at V70. A browse-through of every large-data form, the
+restored-database upgrade rehearsal, and nginx staging acceptance are pending.
+[Implementation progress](enterprise-upgrade/14-implementation-progress.md) · [Workflow acceptance](workflows/ACCEPTANCE.md)
+
+## V71 Ask ERP reports with analysis and PDF, 11 December 2026
+
+- `AssistantReportTest` posts an 18% VAT invoice and asks for a tax report in plain
+  words. The reply carries net VAT of 180.00, findings and table names. The owner's
+  PDF download starts with `%PDF-` and is audited once. A colleague, another
+  workspace and an anonymous request get 404 or 401. A viewer is refused the tax
+  report and gets an overview without tax or receivables figures. A sales user
+  gets receivables but not profit and loss. Period follow-ups, the report list,
+  help questions and impossible periods are covered. Every report kind builds and
+  renders a PDF for an administrator.
+- `ReportPeriodTest` covers period wording, comparison periods, area matching and
+  PDF escaping of record text. The tax and business overview PDFs were inspected:
+  A4, landscape for wide tables, repeated headers, page numbers.
+- Spotless, typecheck, Prettier, 185 web tests and the production build passed (largest
+  chunk 408 kB, no warning). The full API run passed 644 of 646 tests, skipped the
+  Windows-only test, and failed `AuditLabelCoverageTest`, which needed a label for the
+  new audit action. With the label added, that test passed alone. The full suite was
+  not rerun.
+- Not yet checked: a browser walkthrough on the demo, and a live AI analysis
+  with an opted-in workspace.
+
+### V71 IRD filing, 11 December 2026
+
+- `IrdRulesTest` checks IRD period codes (2633 is September 2026, 2630 the third quarter),
+  due dates against the IRD Tax Calendar 2026, the SSCL threshold change of 1 July 2026,
+  the file-name example of the IRD schedule guide and CSV formula neutralising.
+- `IrdFilingTest` posts sales of 1,000 and 500 plus 18% (one buyer with a TIN, one
+  without), a 100 credit note and a 200 plus 18% supplier invoice. Cages A 1,400, 0 252,
+  I 200, 6 36, 16 216; with 300 brought forward, cage 12 is 252 and 14 is 84. The schedule
+  CSVs fail with 409 before a TIN is set and a five-digit TIN is refused. After that, the
+  files have the IRD headings, MM/DD/YYYY dates, an INCL01 record under TIN 100902885 and
+  the IRD file name; each download is recorded and audited. A planner gets 403. SSCL on
+  1,400 of manufacturing turnover is 29.75. An Ask ERP tax report for the month carries
+  the IRD tables, and the schedule files once the TIN is set.
+- Brave, on the demo data with migration V71 applied: IRD filing page, profile save,
+  November 2026 return (cage 16 Rs. 113,877), file names, SSCL and due dates; the Ask ERP
+  report card's schedule buttons; the Schedule 01 CSV matches the IRD layout.
+- Spotless, typecheck, Prettier, 187 web tests and the build passed (largest chunk
+  415 kB, no warning). The full API run passed 654 tests with 0 failures and 1 skipped
+  (the Windows-only test), in 8 min 36 s.
+
+### V71 report download walkthrough on main, 11 December 2026
+
+- On `5750b8e`, the compiled app opened in Brave with isolated demo data. Asking for a November 2026 tax
+  report returned the date range, key figures, findings and report sections. Download PDF opened the native
+  save dialog with `tax-report-2026-11-01-to-2026-11-30.pdf` as the proposed filename.
+- A Finance session downloaded the same report through the running app. The four-page PDF opened and rendered
+  with readable figures, repeated table headers and page numbers. The download was served as a PDF attachment
+  with private caching disabled. A demo operator could neither generate the tax report nor open the Finance
+  download. An anonymous request received 401.
+- `AssistantReportTest`, `ReportPeriodTest` and `IrdFilingTest` ran 12 tests with zero failures or skips. Web
+  typechecking, 208 web tests and the production build passed. The earlier merged-tree run at `57064f0`
+  recorded 725 API tests with one Windows-only skip and zero failures.
+- The walkthrough used the built-in ERP findings. Live finance explanations through OpenRouter remain subject to
+  workspace approval and were outside this walkthrough.

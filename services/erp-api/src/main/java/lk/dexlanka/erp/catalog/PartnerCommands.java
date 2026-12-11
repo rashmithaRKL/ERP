@@ -33,4 +33,11 @@ public final class PartnerCommands {
             BigDecimal creditLimit,
 
             @NotNull Boolean active) {}
+
+    /** EP-1c: a customer's new credit limit (null removes it) and why (FINANCE and ADMIN). */
+    public record CreditLimit(
+            @DecimalMin("0") @Digits(integer = 12, fraction = 6)
+            BigDecimal creditLimit,
+
+            @NotBlank @Size(min = 5, max = 400) String reason) {}
 }

@@ -49,4 +49,13 @@ class PartnerController {
             @RequestHeader("Idempotency-Key") String k) {
         return partners.update(Actor.of(a), id, c, k);
     }
+
+    @PostMapping("/partners/{id}/credit-limit")
+    Map<String, Object> creditLimit(
+            Authentication a,
+            @PathVariable String id,
+            @Valid @RequestBody PartnerCommands.CreditLimit c,
+            @RequestHeader("Idempotency-Key") String k) {
+        return partners.creditLimit(Actor.of(a), id, c, k);
+    }
 }

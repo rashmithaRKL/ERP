@@ -113,4 +113,23 @@ class PasswordAttemptLimitTest extends IntegrationTestBase {
             change(session, "wrong-password-" + i + "-yyyyyyy", PASSWORD).andExpect(status().isConflict());
         change(session, NEXT, PASSWORD).andExpect(status().isTooManyRequests());
     }
+
+    /** EP-1b: wrong current passwords are not sign-in failures, so they never lock the account out of signing in. */
+    @Test
+    void wrongCurrentPasswordsDoNotCountTowardsTheSignInLockout() throws Exception {
+        var dave = createUser(t, "PLANNER", PASSWORD);
+        var session = signIn(dave);
+        for (int i = 0; i < PasswordAttemptLimit.MAX_FAILURES; i++)
+            change(session, "wrong-password-" + i + "-zzzzzzz", NEXT).andExpect(status().isConflict());
+        change(session, PASSWORD, NEXT).andExpect(status().isTooManyRequests());
+
+        String account = SecurityEvents.account(dave.email());
+        org.assertj.core.api.Assertions.assertThat(
+                        count("SELECT count(*) FROM sign_in_attempts WHERE account=?", account))
+                .isZero();
+        org.assertj.core.api.Assertions.assertThat(count(
+                        "SELECT count(*) FROM security_events WHERE account=? AND event<>'SIGN_IN_SUCCEEDED'", account))
+                .isZero();
+        signIn(dave);
+    }
 }

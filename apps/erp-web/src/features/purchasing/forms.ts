@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { Workspace } from '../../app/workspace';
-import { dateField, option, qtyField, selectField } from '../../components';
+import { dateField, lookupField, qtyField } from '../../components';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
 import { fmt, num, text } from '../../lib/format';
@@ -22,21 +22,13 @@ export function createPurchase(workspace: Workspace, material?: Row) {
     'New purchase order',
     '/purchases',
     [
-      selectField(
-        'supplierId',
-        'Supplier',
-        option(
-          data.partners.filter((p) => p.type === 'SUPPLIER' && p.active !== false),
-          'name',
-        ),
-      ),
-      selectField(
+      lookupField('supplierId', 'Supplier', 'partners', { type: 'SUPPLIER', active: true }, 'suppliers'),
+      lookupField(
         'itemId',
         'Material',
-        option(
-          data.items.filter((i) => i.type !== 'FINISHED_GOOD' && i.active !== false),
-          'name',
-        ),
+        'items',
+        { type: ['RAW_MATERIAL', 'SEMI_FINISHED', 'PACKAGING', 'SPARE_PART'], active: true },
+        'materials',
         material?.id,
       ),
       {

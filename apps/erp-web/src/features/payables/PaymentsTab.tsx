@@ -8,7 +8,7 @@ import { Tabs } from '../../motion/motion';
 import { PageFooter, PageState, useCursorPage } from '../lists/cursorPage';
 import { SearchBox } from '../inventory/shared';
 import { useDebounced } from '../quality/shared';
-import { METHOD_LABELS, PAYABLES, POST_ROLES, suppliersOf, usePaymentPolicy } from './api';
+import { METHOD_LABELS, PAYABLES, POST_ROLES, usePaymentPolicy } from './api';
 import { PaymentDialog } from './PaymentDialog';
 import { PaymentPolicyDialog } from './PaymentPolicyDialog';
 import { PaymentBadge, SupplierFilter } from './shared';
@@ -65,11 +65,7 @@ export function PaymentsTab({ onOpen }: { onOpen: (id: string) => void }) {
       <div className="inv-toolbar">
         <div className="inv-filters">
           <SearchBox value={search} onChange={setSearch} placeholder="Search payment, reference or run…" />
-          <SupplierFilter
-            suppliers={suppliersOf(data.partners, true)}
-            value={supplierId}
-            onChange={setSupplierId}
-          />
+          <SupplierFilter value={supplierId} onChange={setSupplierId} />
         </div>
         {finance && (
           <div className="inv-actions">

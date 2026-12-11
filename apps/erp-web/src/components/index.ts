@@ -1,8 +1,11 @@
 export { Badge } from './Badge';
 export { Empty } from './Empty';
 export { FormDialog } from './FormDialog';
+export { LookupPicker, useLookupRow } from './LookupPicker';
+export type { LookupPickerProps } from './LookupPicker';
+export { TruncatedNotice } from './TruncatedNotice';
 export type { Field, FormSpec } from './FormDialog';
-export { dateField, option, qtyField, selectField } from './formFields';
+export { dateField, lookupField, option, qtyField, selectField } from './formFields';
 export { Overlay } from './Overlay';
 export { Panel } from './Panel';
 export { Progress } from './Progress';

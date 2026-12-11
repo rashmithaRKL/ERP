@@ -63,4 +63,10 @@ public final class RecallCommands {
 
     /** Cancels an open recall (opened by mistake); nothing was held yet. */
     public record Cancel(@NotBlank @Size(max = 2000) String reason) {}
+
+    /**
+     * V70: releases one affected lot of a contained recall from the recall hold — the recall's disposition of a lot the
+     * investigation cleared. {@code note} records why.
+     */
+    public record Release(@NotBlank @Size(max = 2000) String note) {}
 }

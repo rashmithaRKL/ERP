@@ -175,7 +175,7 @@ public class ReceivablesQuery {
                                 ORDER BY r.created_at,r.id""", id, t));
         out.put("journal", entryLines(a, (String) inv.get("entry_id")));
         out.put("activity", s.list("""
-                        SELECT e.* FROM audit_events e
+                        SELECT e.id,e.tenant_id,e.actor,e.action,e.reference,e.detail,e.created_at FROM audit_events e
                         WHERE e.tenant_id=? AND (e.reference=? OR e.reference IN
                               (SELECT c.number FROM customer_credit_notes c WHERE c.tenant_id=? AND c.invoice_id=?))
                         ORDER BY e.created_at,e.id
@@ -390,7 +390,7 @@ public class ReceivablesQuery {
         out.put(
                 "activity",
                 s.list(
-                        "SELECT e.* FROM audit_events e WHERE e.tenant_id=? AND e.reference=? ORDER BY e.created_at,e.id LIMIT 200",
+                        "SELECT e.id,e.tenant_id,e.actor,e.action,e.reference,e.detail,e.created_at FROM audit_events e WHERE e.tenant_id=? AND e.reference=? ORDER BY e.created_at,e.id LIMIT 200",
                         t,
                         r.get("number")));
         return out;

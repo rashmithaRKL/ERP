@@ -3,6 +3,7 @@ import { dateField, option, qtyField, selectField } from '../../components';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
 import { fmt, labelState, num, text } from '../../lib/format';
+import type { Explosion } from '../boms/api';
 import type { PlannedProduction } from '../planning/api';
 
 /** Item ids marked inactive in the workspace item list (unknown items count as active; the server decides). */
@@ -42,7 +43,9 @@ export function createOrder({ data, openForm }: Workspace, line?: Row, onDone?: 
           line?.id,
         ),
         optional: true,
-        hint: 'Make to order: the product and the unplanned quantity come from the line. Leave empty to make to stock.',
+        hint: data.truncated?.salesLines
+          ? 'Open a sales order to plan a line beyond this list. Leave empty to make to stock.'
+          : 'Make to order: the product and the unplanned quantity come from the line. Leave empty to make to stock.',
       },
       {
         ...selectField(
@@ -52,7 +55,9 @@ export function createOrder({ data, openForm }: Workspace, line?: Row, onDone?: 
           line ? bomFor(line.product_id)?.id : undefined,
         ),
         optional: true,
-        hint: 'Optional with a customer order line: its product’s latest approved revision is used.',
+        hint: data.truncated?.boms
+          ? 'This list shows some revisions. Leave empty with a customer order line to use its latest approved revision.'
+          : 'Optional with a customer order line: its product’s latest approved revision is used.',
       },
       {
         ...qtyField('quantity', 'Planned quantity (pieces)', line ? text(unplanned(line)) : undefined),
@@ -81,7 +86,10 @@ export function createOrder({ data, openForm }: Workspace, line?: Row, onDone?: 
       let bomId = values.bomId;
       if (picked) {
         const chosen = boms.find((b) => b.id === bomId);
-        if (!bomId) bomId = text(bomFor(picked.product_id)?.id);
+        if (!bomId && data.truncated?.boms) {
+          const params = new URLSearchParams({ productId: text(picked.product_id) });
+          bomId = (await request<Explosion>(`/boms/explosion?${params}`)).bom.bomId;
+        } else if (!bomId) bomId = text(bomFor(picked.product_id)?.id);
         else if (chosen && chosen.product_id !== picked.product_id)
           throw new Error('The selected BOM is for a different product than the customer order line.');
         if (!bomId) throw new Error(`No approved BOM exists for ${text(picked.product)}.`);
@@ -164,17 +172,24 @@ export function createPlannedOrder(
   const boms = data.boms.filter(
     (b) => b.status === 'APPROVED' && b.product_id === planned.item_id && !inactive.has(text(b.product_id)),
   );
+  const revisions = boms.map((bom) => ({
+    value: bom.id,
+    label: `${text(bom.product)} · ${text(bom.revision)}`,
+  }));
+  if (
+    data.truncated?.boms &&
+    planned.bom_id &&
+    !inactive.has(planned.item_id) &&
+    !revisions.some(({ value }) => value === planned.bom_id)
+  ) {
+    revisions.unshift({ value: planned.bom_id, label: `${planned.name} · ${planned.bom_revision}` });
+  }
   const parents = planned.parent_orders || [];
   openForm({
     title: `Create MO · ${text(planned.name)}`,
     description: `Planned production of ${fmt(planned.quantity, 6)} ${text(planned.uom)} needed by ${text(planned.need_date)}. Material requirements are snapshotted from the BOM; an independent approval is required.`,
     fields: [
-      selectField(
-        'bomId',
-        'Approved BOM revision',
-        boms.map((b) => ({ value: b.id, label: `${text(b.product)} · ${text(b.revision)}` })),
-        text(planned.bom_id),
-      ),
+      selectField('bomId', 'Approved BOM revision', revisions, text(planned.bom_id)),
       qtyField('quantity', `Planned quantity (${text(planned.uom)})`, text(planned.quantity)),
       selectField(
         'machineId',

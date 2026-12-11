@@ -10,6 +10,8 @@ import { Empty } from './Empty';
 /** A column renders `render(row)` when given, otherwise `row[key]` as text. A `key` makes the header sortable. */
 export type Column = { label: string; key?: string; render?: (r: Row) => ReactNode; className?: string };
 
+type TableSort = { key: string; desc: boolean };
+
 type ScrollState = { overflow: boolean; scrolled: boolean; more: boolean };
 
 /**
@@ -62,6 +64,7 @@ export function Table({
   compact = false,
   pageSize = 8,
   label,
+  serverSort,
 }: {
   rows: Row[];
   columns: Column[];
@@ -73,16 +76,21 @@ export function Table({
   pageSize?: number;
   /** Accessible name of the table (also names its scroll region). */
   label?: string;
+  /** Delegates the sortable headers to a server-paged list that supplies rows in the selected order. */
+  serverSort?: { value?: TableSort; onChange: (value?: TableSort) => void };
 }) {
   const { reduced } = useMotionPreferences();
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
-  const [sort, setSort] = useState<{ key: string; desc: boolean }>();
+  const [localSort, setLocalSort] = useState<TableSort>();
+  const sort = serverSort ? serverSort.value : localSort;
+  const setSort = serverSort?.onChange ?? setLocalSort;
   const scroll = useHorizontalScroll();
+  const sortColumn = columns.findIndex((column) => sort?.key && column.key === sort.key);
   let filtered = rows.filter((r) =>
     Object.values(r).some((v) => text(v).toLowerCase().includes(query.toLowerCase())),
   );
-  if (sort)
+  if (sort && !serverSort)
     filtered = [...filtered].sort(
       (a, b) =>
         (typeof a[sort.key] === 'number'
@@ -117,9 +125,36 @@ export function Table({
           </span>
         </div>
       )}
+      {columns.some((column) => column.key) && (
+        <label className="adaptive-table-sort">
+          <span>Sort records</span>
+          <select
+            value={sortColumn < 0 ? '' : `${sortColumn}:${sort?.desc ? 'desc' : 'asc'}`}
+            onChange={(event) => {
+              const [index, direction] = event.target.value.split(':');
+              const key = direction ? columns[Number(index)]?.key : undefined;
+              setSort(key ? { key, desc: direction === 'desc' } : undefined);
+            }}
+          >
+            <option value="">Default order</option>
+            {columns.flatMap((column, index) =>
+              column.key
+                ? [
+                    <option key={`${index}:asc`} value={`${index}:asc`}>
+                      {column.label} ↑
+                    </option>,
+                    <option key={`${index}:desc`} value={`${index}:desc`}>
+                      {column.label} ↓
+                    </option>,
+                  ]
+                : [],
+            )}
+          </select>
+        </label>
+      )}
       <div
         ref={scroll.ref}
-        className={`table-scroll ${compact ? 'compact' : ''}`}
+        className={`table-scroll adaptive-table ${compact ? 'compact' : ''}`}
         data-overflow={scroll.overflow || undefined}
         data-scrolled={scroll.scrolled || undefined}
         data-more={scroll.more || undefined}
@@ -127,37 +162,41 @@ export function Table({
           ? { role: 'region', tabIndex: 0, 'aria-label': `${label || 'Table'}, scrolls sideways` }
           : {})}
       >
-        <table aria-label={label}>
-          <thead>
-            <tr>
+        <table aria-label={label} role="table">
+          <thead role="rowgroup">
+            <tr role="row">
               {columns.map((c, i) => (
                 <th
                   key={i}
                   scope="col"
+                  role="columnheader"
                   className={c.className}
                   aria-sort={
                     c.key && sort?.key === c.key ? (sort.desc ? 'descending' : 'ascending') : undefined
                   }
                 >
                   {c.key ? (
-                    <button
-                      type="button"
-                      className="sort-button"
-                      onClick={() => {
-                        setSort({ key: c.key!, desc: sort && sort.key === c.key ? !sort.desc : false });
-                      }}
-                    >
-                      {c.label}
-                      {sort?.key === c.key ? (
-                        sort.desc ? (
-                          <ArrowDown size={12} aria-hidden />
+                    <>
+                      <span className="adaptive-table-column-label">{c.label}</span>
+                      <button
+                        type="button"
+                        className="sort-button"
+                        onClick={() => {
+                          setSort({ key: c.key!, desc: sort && sort.key === c.key ? !sort.desc : false });
+                        }}
+                      >
+                        {c.label}
+                        {sort?.key === c.key ? (
+                          sort.desc ? (
+                            <ArrowDown size={12} aria-hidden />
+                          ) : (
+                            <ArrowUp size={12} aria-hidden />
+                          )
                         ) : (
-                          <ArrowUp size={12} aria-hidden />
-                        )
-                      ) : (
-                        <ArrowUpDown size={12} aria-hidden />
-                      )}
-                    </button>
+                          <ArrowUpDown size={12} aria-hidden />
+                        )}
+                      </button>
+                    </>
                   ) : (
                     c.label
                   )}
@@ -165,10 +204,11 @@ export function Table({
               ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {visible.map((r, i) => (
               <motion.tr
                 key={r.id || i}
+                role="row"
                 layout={reduced ? false : 'position'}
                 initial={false}
                 animate={{ opacity: 1 }}
@@ -179,8 +219,11 @@ export function Table({
                 onKeyDown={onRow ? rowKey(r) : undefined}
               >
                 {columns.map((c, j) => (
-                  <td className={c.className} key={j} data-label={c.label || undefined}>
+                  <td className={c.className} key={j} role="cell" data-label={c.label || undefined}>
                     {c.render ? c.render(r) : text(r[c.key || ''])}
+                    {j === 0 && onRow && (
+                      <ChevronRight className="adaptive-row-chevron" size={17} aria-hidden />
+                    )}
                   </td>
                 ))}
               </motion.tr>

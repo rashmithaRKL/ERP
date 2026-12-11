@@ -31,7 +31,8 @@ class PlanningStateSections implements StateContributor {
 
     @Override
     public List<StateSection> sections() {
-        return List.of(StateSection.of("mrp", 260, r -> plan(r.tenant()).stateRows()));
+        return List.of(StateSection.capped(
+                "mrp", 260, StateSection.CAP, (r, limit) -> plan(r.tenant()).stateRows(limit)));
     }
 
     /** The tenant's multi-level plan; runs inside the caller's read-only snapshot. */

@@ -37,7 +37,7 @@ public class OrderDetailsQuery {
                         id),
                 "events",
                 s.list(
-                        "SELECT * FROM audit_events WHERE tenant_id=? AND reference=? ORDER BY created_at",
+                        "SELECT id,tenant_id,actor,action,reference,detail,created_at FROM audit_events WHERE tenant_id=? AND reference=? ORDER BY created_at",
                         a.tenant(),
                         order.get("number")));
     }

@@ -12,6 +12,8 @@ export function Overlay({
   onClose,
   wide = false,
   drawer = false,
+  className = '',
+  focusFirstField = true,
 }: {
   title: string;
   subtitle?: string;
@@ -19,6 +21,8 @@ export function Overlay({
   onClose: () => void;
   wide?: boolean;
   drawer?: boolean;
+  className?: string;
+  focusFirstField?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -28,7 +32,8 @@ export function Overlay({
     const dialog = ref.current;
     const trigger = document.activeElement;
     dialog?.showModal();
-    dialog?.querySelector<HTMLElement>('input:not([type="hidden"]), select, textarea')?.focus();
+    if (focusFirstField)
+      dialog?.querySelector<HTMLElement>('input:not([type="hidden"]), select, textarea')?.focus();
     return () => {
       // Close before React removes the node, then restore keyboard focus after exit.
       dialog?.close();
@@ -45,11 +50,11 @@ export function Overlay({
           trigger.focus({ preventScroll: true });
       });
     };
-  }, []);
+  }, [focusFirstField]);
   return (
     <motion.dialog
       ref={ref}
-      className={`dialog ${wide ? 'wide' : ''} ${drawer ? 'drawer' : ''}`}
+      className={`dialog ${wide ? 'wide' : ''} ${drawer ? 'drawer' : ''} ${className}`}
       inert={!present}
       data-motion-state={present ? 'open' : 'exiting'}
       initial={{

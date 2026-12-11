@@ -373,7 +373,11 @@ public class AccountingQuery {
         return j;
     }
 
-    /** A posted journal entry with its lines, what it reverses or was reversed by, and its manual journal if any. */
+    /**
+     * A posted journal entry with its lines, what it reverses or was reversed by, and its manual journal if any. EP-1c:
+     * {@code owner} names the document that owns the entry (null for a manual journal's entry or a reversal), and {@code
+     * can_reverse} is false for such entries.
+     */
     public Map<String, Object> entry(Actor a, String id) {
         a.allow(FINANCE);
         var e = new LinkedHashMap<String, Object>(s.one("""
@@ -398,9 +402,13 @@ public class AccountingQuery {
                         a.tenant(),
                         id));
         boolean finance = a.role().equals("ADMIN") || a.role().equals(FINANCE);
+        // EP-1c: an entry owned by a document is reversed through that document, never here.
+        String owner = Store.REVERSAL.equals(e.get("source")) ? null : EntryOwner.of(s, a.tenant(), e);
+        e.put("owner", owner);
         e.put(
                 "can_reverse",
                 finance
+                        && owner == null
                         && !Store.REVERSAL.equals(e.get("source"))
                         // V79: a closing journal is reversed by reopening its fiscal year.
                         && !Store.CLOSING.equals(e.get("source"))

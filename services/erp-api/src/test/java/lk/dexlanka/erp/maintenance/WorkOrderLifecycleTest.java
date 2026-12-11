@@ -117,10 +117,12 @@ class WorkOrderLifecycleTest extends MaintenanceTestSupport {
                 .containsSubsequence(
                         "MWO_REQUESTED", "MWO_APPROVED", "MWO_STARTED", "MWO_LABOUR_LOGGED", "MWO_COMPLETED");
 
-        var detail = query.workOrder(viewer, id);
+        var detail = query.workOrder(planner, id);
         assertThat((List<?>) detail.get("labour")).hasSize(2);
         assertThat((List<?>) detail.get("downtime")).hasSize(1);
         assertThat((List<?>) detail.get("journal")).hasSize(4);
+        // EP-1a: roles without cost visibility read the order without its journal.
+        assertThat((List<?>) query.workOrder(viewer, id).get("journal")).isEmpty();
     }
 
     @Test

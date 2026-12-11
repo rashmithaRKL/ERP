@@ -65,6 +65,14 @@ work with an empty API key. The initial release covers company-wide workspaces.
 Operations summaries still require an administrator or planner and the analytics
 module.
 
+V65 opens a chat workspace from **Ask ERP**. Recent chats live in the current
+browser session until the workspace is reloaded or the signed-in user changes.
+Try **Operations this week**, then **What about last week?** to reuse the topic
+with a fresh ERP lookup. **Export facts** downloads the rows shown in the answer.
+For **Start a cycle count**, an authorized user chooses an active warehouse,
+reviews the count options, and confirms before the existing inventory API starts
+the count. The resulting count sheet opens from the chat receipt.
+
 | API server setting | Effect |
 |---|---|
 | `OPENROUTER_API_KEY` | Server credential. Supplying it enables free-model explanations for supported help questions. |
@@ -116,9 +124,80 @@ text chat in this release. [Transcription](https://openrouter.ai/fish-audio/tran
 
 Before enabling live explanations for a real workspace, review the approved
 fields and provider data settings for that workspace. On demo data, open
-**Ask ERP**, ask “Where do I check stock?”, and confirm an **AI explanation**
-appears when the provider is available. Ask “Stock for PET resin” to verify the
-local facts and source link. A missing explanation leaves those facts available.
+**Ask ERP** and ask “Where do I check stock?” In V66 the explanation appears at
+the top of the reply when the provider is available, and the AI model appears
+below the steps and source link. Ask “Stock for PET resin” to check the **ERP
+facts** panel and its source link. **Copy answer** is available in browsers that
+allow clipboard access. ERP guidance and facts remain available when the
+provider is busy.
+
+
+### Reports with analysis and PDF (V71)
+
+Ask ERP builds a report when a question asks for one, for example **Can you
+generate a tax report for last quarter and analyse it as a PDF?**,
+**Receivables ageing report**, **P&L for Q3 2026** or **Give me a full business
+report for this month**. It covers tax, profit and loss, balance sheet,
+receivables, payables, inventory, sales, purchasing, production, quality and
+operations activity. A request that names no area gets a business overview of
+every area the user can open. **What reports can you generate?** lists the
+reports available to the signed-in role. **And last month?** repeats the last
+report for another period.
+
+Periods: today, yesterday, this or last week, month, quarter or year, month
+names (**November 2026**), quarters (**Q1 2026**), years (**2025**), **last 30
+days**, or two ISO dates. Without one, a report covers the calendar year to
+date. Balances (receivables, payables, balance sheet) are as of the end of the
+period, and inventory always shows the current stock.
+
+Each report reads the same queries as its ERP screen and applies the same role
+check. It also checks the workspace plan, because the assistant endpoint is not
+module-gated like the screens. Production and quality cost figures follow the
+EP-1 cost audience (administrator, finance, planner). The overview leaves out
+areas the role cannot open. The rule-based findings work without a model. For
+workspaces listed in `APP_ASSISTANT_LIVE_TENANTS`, an **AI analysis** is added.
+The model receives only the report's key figures, findings and the first 12
+rows of each table, never the typed question, under the zero-retention routing
+above. The analysis waits up to 26 seconds.
+
+**Download PDF** renders an A4 PDF on the server with OpenHTMLtoPDF (LGPL 2.1+,
+on Apache PDFBox 3). The library loads no external resources. Each download is
+audited as `ASSISTANT_REPORT_EXPORTED`. Reports are kept in API memory for one
+hour, for the user who asked only; after that, or after an API restart, ask
+again. The PDF embeds Arial (Windows, macOS) or DejaVu Sans (Linux) when it is
+installed, and Nirmala UI on Windows for Sinhala and Tamil names. Without these
+fonts it falls back to Helvetica, which cannot show Sinhala or Tamil text.
+
+### IRD filing, Sri Lanka (V71)
+
+Accounting → Taxes → **IRD filing** (FINANCE and ADMIN, Finance plan). First save the
+company's nine-digit TIN, whether VAT is returned monthly or quarterly, and the SSCL
+activity (manufacture 85%, import or services 100%, wholesale and retail 50%, registered
+distributor 25% of turnover is liable).
+
+- **VAT return**: pick a month or a quarter. The page fills the cages of form
+  Asmt_VAT_001_E from the tax register: A and 0 from Schedule 01 less credit notes, E exempt,
+  I and 6 from Schedule 02 less supplier debit notes, 8 disallowed VAT, then 9–16. Enter the
+  input tax brought forward from the last return in cage 10. Cages H/4 (imports), D1 and the
+  deemed supplies stay at zero: the ERP does not record them.
+- **Schedules 01, 02, 04**: download CSV files with the IRD column headings and file name,
+  ready to upload on the IRD e-Services portal. Sales to buyers without a valid TIN are
+  grouped into one record per rate under TIN 100902885, as the IRD guide prescribes. Each
+  download is audited and listed with the statutory schedule exports.
+- **SSCL return**: 2.5% of the liable share of each month's turnover (posted sales less
+  credit notes), payable by the 20th of the next month, returned by the 20th after the quarter.
+- **Due dates**: AIT/WHT payment on the 15th, VAT and SSCL payments on the 20th, VAT return by
+  the last day of the month after the period. A date on a non-working day must be met on the
+  working day before.
+
+Ask Ask ERP for a "tax report for November 2026" (or "for Q3 2026") to get the same view in
+the report, its PDF, and the schedule CSV buttons on the report card.
+
+The outputs are prepared for review by a qualified accountant; no certification is claimed.
+Sources, read on 11 December 2026: IRD VAT return form Asmt_VAT_001_E and its guide, the
+quick guide to filing VAT schedules, notice SEC/PN/VAT/2026-03, the SSCL (Amendment) Act No. 10
+of 2026 notice, and the IRD Tax Calendar 2026 (links in `tax/IrdRules.java` and on the page).
+Not verified: the tax invoice format in Gazette 2481/22.
 
 ## Users and passwords
 
@@ -152,6 +231,14 @@ Each file's content can be imported once per organization: re-uploading the same
 ## Audit trail and accounting periods
 
 **Administration → Audit trail** pages through the whole audit history with filters for person, action, text (document number, email, detail) and date range (Asia/Colombo days). *Export CSV* streams the filtered events (up to 50,000 per file; narrow the filters for more); each export is itself audited.
+
+EP-1b (V68, built on branch): new entries also show the person's email, the client address, a short request reference and, for sensitive changes (credit limits and partner details, user roles and activation, approval policies, period close and reopen), the values before and after. Entries made before the upgrade show as before.
+
+**Administration → Sign-in activity** (ADMIN) lists successful sign-ins, wrong passwords, wrong two-step codes, account lockouts and attempts refused while locked, with time, account, client address and result. After 5 failed sign-ins to one account within 15 minutes, from any computer, the account is locked for 15 minutes; it unlocks by itself (an API restart does not unlock it). To lift a lock early, with database access: `DELETE FROM sign_in_lockouts WHERE account=lower('user@example.com');`, then audit the action manually. Settings: `SIGN_IN_MAX_FAILURES`, `SIGN_IN_WINDOW_MINUTES`, `SIGN_IN_LOCK_MINUTES` (defaults 5, 15, 15).
+
+**Client addresses behind a proxy.** The API reads the client address from `X-Forwarded-For` only when the connection comes from an address in `TRUSTED_PROXIES` (comma-separated addresses or CIDR ranges). The default is loopback only (`127.0.0.0/8,::1`), so on a Windows server reached directly over the LAN a forged header is ignored. The Docker candidate sets the private container ranges, because the API publishes no port and only the web container reaches it. Add a reverse proxy's address here if one is placed in front of a Windows server. A wrong value causes no failure, but limits and the audit trail then show the proxy's address instead of the client's.
+
+**Request references.** Every API response carries an `X-Request-Id`. Error messages for a server fault end with *(reference 1a2b3c4d)*. Search the API log for that text: the failing request's lines, with its stack trace, carry the full id in brackets.
 
 **Administration → Accounting periods** closes periods in date order once their end date has been reached. Postings are always dated today, so closing a past period protects it, and closing a period that ends today stops every posting for the rest of the day. Only the most recently closed period can be reopened, with a reason that is kept in the audit trail.
 

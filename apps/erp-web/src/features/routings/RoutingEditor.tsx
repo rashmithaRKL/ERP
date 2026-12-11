@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { AnimatePresence, motion, useIsPresent } from 'motion/react';
 import { LoaderCircle, Plus, Route, Trash2 } from 'lucide-react';
 import { useStateData } from '../../app/workspace';
-import { Overlay } from '../../components';
+import { LookupPicker, Overlay, useLookupRow } from '../../components';
 import type { Row } from '../../lib/api';
 import { text } from '../../lib/format';
 import { easeOut, useMotionPreferences } from '../../motion/motion';
@@ -80,10 +80,8 @@ export function RoutingEditor({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const key = useRef(crypto.randomUUID());
-  const uom = text(data.items.find((i) => i.id === productId)?.uom) || 'pcs';
-  const products = data.items.filter(
-    (i) => ((i.type === 'FINISHED_GOOD' || i.type === 'SEMI_FINISHED') && i.active) || i.id === productId,
-  );
+  const product = useLookupRow('items', productId, data.items);
+  const uom = text(product?.uom) || 'pcs';
 
   function update(index: number, patch: Partial<OperationLine>) {
     setLines((prev) => prev.map((l, i) => (i === index ? { ...l, ...patch } : l)));
@@ -145,22 +143,20 @@ export function RoutingEditor({
         <div className="form-fields">
           <label className="field">
             <span>Finished or semi-finished product</span>
-            <select
+            <LookupPicker
+              kind="items"
+              label="Finished or semi-finished product"
+              noun="products"
+              filter={{ type: ['FINISHED_GOOD', 'SEMI_FINISHED'], active: true }}
+              known={data.items}
               required
               value={productId}
               disabled={!!draft}
-              onChange={(e) => setProductId(e.target.value)}
-            >
-              <option value="" disabled>
-                Select a product
-              </option>
-              {products.map((i) => (
-                <option key={i.id} value={i.id}>
-                  {text(i.sku)} · {text(i.name)}
-                  {i.type === 'SEMI_FINISHED' ? ' · semi-finished' : ''}
-                </option>
-              ))}
-            </select>
+              onChange={setProductId}
+              format={(item) =>
+                `${text(item.sku)} · ${text(item.name)}${item.type === 'SEMI_FINISHED' ? ' · semi-finished' : ''}${item.active === false ? ' (inactive)' : ''}`
+              }
+            />
           </label>
           <label className="field">
             <span>Revision reference</span>

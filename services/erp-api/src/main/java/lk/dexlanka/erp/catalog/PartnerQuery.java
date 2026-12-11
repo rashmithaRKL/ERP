@@ -121,7 +121,7 @@ public class PartnerQuery {
                         a.tenant(),
                         id);
         var activity = s.list(
-                "SELECT * FROM audit_events WHERE tenant_id=? AND action LIKE 'PARTNER_%' AND reference=? ORDER BY created_at DESC,id LIMIT 50",
+                "SELECT id,tenant_id,actor,action,reference,detail,created_at FROM audit_events WHERE tenant_id=? AND action LIKE 'PARTNER_%' AND reference=? ORDER BY created_at DESC,id LIMIT 50",
                 a.tenant(), partner.get("name"));
         var out = new LinkedHashMap<String, Object>();
         out.put("partner", partner);

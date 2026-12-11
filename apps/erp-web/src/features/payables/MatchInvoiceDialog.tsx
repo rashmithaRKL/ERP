@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FileCheck2, LoaderCircle } from 'lucide-react';
 import { useStateData } from '../../app/workspace';
-import { Empty, Overlay } from '../../components';
+import { Empty, Overlay, useLookupRow } from '../../components';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
 import { date, fmt, money, num, text, today } from '../../lib/format';
@@ -43,6 +43,7 @@ export function MatchInvoiceDialog({
     queryFn: () => request<PurchaseOrderDetail>(`/purchases/orders/${orderId}`),
     enabled: !!orderId,
   });
+  const supplier = useLookupRow('partners', text(detail.data?.order.supplier_id), data.partners);
   const list = orders.data?.items ?? [];
   const chosen = list.find((o) => o.id === orderId);
   return (
@@ -80,10 +81,7 @@ export function MatchInvoiceDialog({
             <MatchForm
               key={orderId}
               detail={detail.data}
-              registered={
-                data.partners.find((p) => p.id === detail.data.order.supplier_id)?.tax_registered as
-                  boolean | undefined
-              }
+              registered={supplier ? supplier.tax_registered === true : undefined}
               onClose={onClose}
               onSaved={onSaved}
             />

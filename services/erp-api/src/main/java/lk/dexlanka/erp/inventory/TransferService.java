@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Set;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.traceability.RecallHolds;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -164,6 +165,9 @@ public class TransferService {
                 lot.get("warehouse_id").equals(from.get("id")),
                 prefix + "lot " + lot.get("number") + " is not in " + from.get("name"));
         requireMovable(lot, prefix);
+        // V70: a lot on recall hold stays where it is (its destination lot would be outside the recall).
+        String recall = RecallHolds.holdingRecall(s, str(lot, "tenant_id"), str(lot, "id"));
+        require(recall == null, prefix + RecallHolds.message(lot.get("number"), recall, "transferred"));
         s.quantity(str(lot, "uom"), qty);
         require(
                 qty.compareTo(available(lot)) <= 0,

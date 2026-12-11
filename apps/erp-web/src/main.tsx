@@ -17,6 +17,7 @@ import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import App from './app/App';
+import { mobileAppearance } from './app/adaptiveLayout';
 import { LocaleProvider } from './features/i18n/LocaleProvider';
 import { MotionProvider } from './motion/motion';
 import '@fontsource-variable/dm-sans';
@@ -24,6 +25,11 @@ import '@fontsource-variable/manrope';
 import './styles.css';
 import './motion/motion.css';
 import './features/audit/audit.css';
+import './app/adaptiveWorkspace.css';
+document.documentElement.dataset.erpPlatform = mobileAppearance(
+  navigator.userAgent,
+  navigator.maxTouchPoints,
+);
 const client = new QueryClient({
   defaultOptions: { queries: { staleTime: 15000, retry: 1, refetchOnWindowFocus: false } },
 });

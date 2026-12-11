@@ -101,6 +101,8 @@ export type PageRoute = {
    * (async). Defaults to manufacturing orders; `null` hides the button on pages where no single export fits.
    */
   exportRows?: ((data: State) => Row[] | Promise<Row[]>) | null;
+  /** Workspace list that supplies the export, when `/api/state` can limit it. */
+  exportSection?: keyof State;
   action?: PageAction;
 };
 
@@ -144,6 +146,7 @@ const tenantRoutes: PageRoute[] = [
     page: SalesPage,
     description: 'Connect customer demand to production and delivery.',
     exportRows: (data) => data.sales,
+    exportSection: 'sales',
     action: {
       label: 'New sales order',
       roles: ['PLANNER', 'SALES'],
@@ -160,6 +163,7 @@ const tenantRoutes: PageRoute[] = [
     page: InventoryPage,
     description: 'Every material, every lot, every movement accounted for.',
     exportRows: (data) => data.lots,
+    exportSection: 'lots',
   },
   {
     path: '/purchasing',
@@ -170,6 +174,7 @@ const tenantRoutes: PageRoute[] = [
     page: PurchasingPage,
     description: 'Keep materials moving, from supplier to factory floor.',
     exportRows: (data) => data.purchases,
+    exportSection: 'purchases',
     action: newPurchase,
   },
   {
@@ -190,6 +195,7 @@ const tenantRoutes: PageRoute[] = [
     page: PlanningPage,
     description: 'See what you need. Know what to order.',
     exportRows: (data) => data.mrp,
+    exportSection: 'mrp',
     action: newPurchase,
   },
   {
@@ -201,6 +207,7 @@ const tenantRoutes: PageRoute[] = [
     page: BomsPage,
     description: 'Approved formulas and the materials behind every product.',
     exportRows: (data) => data.boms,
+    exportSection: 'boms',
     action: { label: 'New BOM revision', roles: ['PLANNER'], run: (workspace) => workspace.openBomEditor() },
   },
   {
@@ -245,6 +252,7 @@ const tenantRoutes: PageRoute[] = [
     page: ShopFloorPage,
     description: 'Keep your next operation front and center.',
     exportRows: (data) => data.orders.filter(isActive),
+    exportSection: 'orders',
     action: newOrder,
   },
   {
@@ -255,6 +263,7 @@ const tenantRoutes: PageRoute[] = [
     page: QualityPage,
     description: 'The right quality decision, before stock moves forward.',
     exportRows: (data) => data.inspections,
+    exportSection: 'inspections',
   },
   {
     path: '/traceability',
@@ -315,6 +324,7 @@ const tenantRoutes: PageRoute[] = [
     page: ProductsPage,
     description: 'The building blocks of your manufacturing operation.',
     exportRows: (data) => data.items,
+    exportSection: 'items',
     action: { label: 'New item', roles: ['PLANNER'], run: (workspace) => createItem(workspace) },
   },
   {

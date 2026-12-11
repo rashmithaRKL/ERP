@@ -229,18 +229,18 @@ class RoutingTest extends RoutingTestBase {
                 approvedRouting(bottle, "R1", op(10, "Blow", bm1, List.of(bm2), "30", "0.05", "1", null, null, false));
         draftRouting(bottle, "R2", op(10, "Blow", bm1));
 
-        var page = json(query(operator, "/api/routings?limit=1").andExpect(status().isOk()));
+        var page = json(query(planner, "/api/routings?limit=1").andExpect(status().isOk()));
         assertThat(page.get("items")).asList().hasSize(1);
         assertThat(str(page, "next")).isNotEmpty();
         assertThat(((Number) page.get("total")).intValue()).isEqualTo(2);
-        var next = json(query(operator, "/api/routings?limit=1&before=" + page.get("next")));
+        var next = json(query(planner, "/api/routings?limit=1&before=" + page.get("next")));
         assertThat(next.get("items")).asList().hasSize(1);
         assertThat(str(next, "next")).isEmpty();
 
-        var current = json(query(operator, "/api/routings?status=current"));
+        var current = json(query(planner, "/api/routings?status=current"));
         assertThat(current.get("items")).asList().hasSize(1);
 
-        var detail = json(query(operator, "/api/routings/" + r1).andExpect(status().isOk()));
+        var detail = json(query(planner, "/api/routings/" + r1).andExpect(status().isOk()));
         @SuppressWarnings("unchecked")
         var routing = (Map<String, Object>) detail.get("routing");
         assertThat(routing).containsEntry("current", true).containsEntry("revision", "R1");

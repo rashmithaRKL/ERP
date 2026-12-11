@@ -294,9 +294,18 @@ public class ApprovalPolicyService {
                 require(
                         !roles.contains("FINANCE"),
                         "Finance approves manual journals, supplier payments and customer or supplier write-offs only");
+            var previous = policy(a.tenant(), documentType);
             store(a, documentType, c.approvalRequired(), c.amountThreshold(), roles);
             var p = policy(a.tenant(), documentType);
-            s.audit(a, "APPROVAL_POLICY_UPDATED", documentType, describe(p));
+            s.audit(
+                    a,
+                    "APPROVAL_POLICY_UPDATED",
+                    documentType,
+                    describe(p),
+                    "APPROVAL_POLICY",
+                    documentType,
+                    auditValues(previous),
+                    auditValues(p));
             return p.toMap();
         });
     }
@@ -322,6 +331,17 @@ public class ApprovalPolicyService {
     static List<String> roles(Object stored) {
         String text = stored == null ? "" : stored.toString();
         return text.isBlank() ? List.of() : Arrays.stream(text.split(",")).toList();
+    }
+
+    /** EP-1b: the audited fields of a policy (its before/after values on the audit trail). */
+    private static Map<String, Object> auditValues(Policy p) {
+        return Store.values(
+                "approval_required",
+                p.approvalRequired(),
+                "amount_threshold",
+                p.amountThreshold(),
+                "approver_roles",
+                p.approverRoles());
     }
 
     static String describe(Policy p) {

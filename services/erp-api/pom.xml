@@ -50,6 +50,12 @@
       <scope>runtime</scope>
     </dependency>
     <dependency>
+      <!-- V71: Ask ERP report PDFs (LGPL 2.1+, on Apache PDFBox 3). -->
+      <groupId>io.github.openhtmltopdf</groupId>
+      <artifactId>openhtmltopdf-pdfbox</artifactId>
+      <version>1.2.4</version>
+    </dependency>
+    <dependency>
       <groupId>io.zonky.test</groupId>
       <artifactId>embedded-postgres</artifactId>
       <version>2.1.0</version>

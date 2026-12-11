@@ -3,7 +3,7 @@
   "info": {
     "title": "DexLanka Manufacturing Pro",
     "version": "0.1.0",
-    "description": "Foundation release. Cookie sessions, CSRF and idempotent transactional commands. See docs/api/API.md for role and workflow boundaries. Licensing (V36): while the licence makes the workspace read-only, business write commands answer 403 `{message, code: LICENCE_READ_ONLY, state}`; reads, exports, sign-in/out, password/MFA, licence and user-deactivation routes are never blocked. Platform operators complete MFA and can access only their account and the operator console. Subscription denials use MODULE_NOT_ENTITLED or SUBSCRIPTION_EXPIRED (V42)."
+    "description": "Foundation release. Cookie sessions, CSRF and idempotent transactional commands. See docs/api/API.md for role and workflow boundaries. Licensing (V36): while the licence makes the workspace read-only, business write commands answer 403 `{message, code: LICENCE_READ_ONLY, state}`; reads, exports, sign-in/out, password/MFA, licence and user-deactivation routes are never blocked. Platform operators complete MFA and can access only their account and the operator console. Subscription denials use MODULE_NOT_ENTITLED or SUBSCRIPTION_EXPIRED (V42). Read access (EP-1a): every GET has a role allow-list that matches the pages each role can open; a read outside it, or a GET without a rule, answers 403 `{message: \"Your role cannot view this information\"}`. Cost and value fields (proposed table in docs/FEATURES.md) are left out of every JSON response, `/state` included, for roles that may not see them."
   },
   "servers": [
     {
@@ -242,7 +242,7 @@
     },
     "/quality/{id}/inspect": {
       "post": {
-        "summary": "Record quality decision; with an inspection plan, one measurement per characteristic (a critical one out of specification fails the inspection; a non-critical one passes only with a note). A FAILED decision raises an NCR (V12)",
+        "summary": "Record quality decision; with an inspection plan, one measurement per characteristic (a critical one out of specification fails the inspection; a non-critical one passes only with a note). A FAILED decision raises an NCR (V12). V70: a PASSED decision on a lot under a recall hold leaves the lot on hold and adds recallHold to the response",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -323,7 +323,7 @@
             "description": "Record not found or unowned"
           },
           "409": {
-            "description": "State/stock/period/idempotency conflict"
+            "description": "State/stock/period/idempotency conflict; EP-1c: CREDIT_BLOCKED under a blocking credit policy"
           }
         }
       }
@@ -371,7 +371,7 @@
             "description": "Record not found or unowned"
           },
           "409": {
-            "description": "State/stock/period/idempotency conflict"
+            "description": "State/stock/period/idempotency conflict; EP-1c: CREDIT_BLOCKED under a blocking credit policy"
           }
         }
       }
@@ -844,7 +844,7 @@
     },
     "/boms/{id}/approve": {
       "post": {
-        "summary": "Validated document transition",
+        "summary": "Validated document transition. V70 maker-checker: the approver is never the draft's author or last editor (ADMIN included); records approved_by/approved_at",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -895,7 +895,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Snapshot with bounded lists; financial aggregates for ADMIN/PLANNER"
+            "description": "Snapshot with bounded lists; financial aggregates for ADMIN/PLANNER/FINANCE. EP-1a: sections outside the role's pages are left out (`sales`, `purchases`, `mrp`, `boms` and `bomLines` stay as empty lists) and cost and value fields are omitted for roles without them. EP-1e: `truncated` maps each visible capped list to whether records beyond the cap exist."
           },
           "401": {
             "description": "Sign-in required"
@@ -1011,7 +1011,15 @@
             "description": "Invalid credentials"
           },
           "429": {
-            "description": "Rate limit"
+            "description": "Rate limit: 10 attempts a minute per client address (EP-1b: `X-Forwarded-For` is read only from a trusted proxy, `app.security.trusted-proxies`), or EP-1b account lockout after 5 failed sign-ins to one account within 15 minutes from any address: `{message, code: \"ACCOUNT_LOCKED\"}` with `Retry-After` seconds; stored in the database",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the account unlocks (account lockout only)",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           }
         }
       }
@@ -1265,7 +1273,7 @@
             "description": "Record not found or unowned"
           },
           "409": {
-            "description": "State/stock/period/idempotency conflict"
+            "description": "State/stock/period/idempotency conflict; EP-1c: CREDIT_BLOCKED under a blocking credit policy"
           }
         }
       }
@@ -1417,7 +1425,7 @@
             "description": "Record not found or unowned"
           },
           "409": {
-            "description": "State/stock/period/idempotency conflict"
+            "description": "State/stock/period/idempotency conflict; EP-1c: CREDIT_BLOCKED under a blocking credit policy"
           }
         }
       }
@@ -2626,6 +2634,30 @@
             }
           },
           {
+            "name": "sort",
+            "in": "query",
+            "description": "Sort the whole filtered list by warehouse. Omitting this parameter uses newest-first order.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "warehouse"
+              ]
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "description": "Direction of warehouse sort",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "asc"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -3475,7 +3507,7 @@
     },
     "/inventory/counts/{id}/post": {
       "post": {
-        "summary": "Post variances as a COUNT_VARIANCE adjustment through the adjustment approval rule (WAREHOUSE/PLANNER)",
+        "summary": "Post variances as a COUNT_VARIANCE adjustment through the adjustment approval rule (WAREHOUSE/PLANNER). V70: variance = counted - ledger quantity at the line's counted_at, applied to the current balance; movements after counting are not variances",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -5399,6 +5431,33 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "actorId",
+            "in": "query",
+            "required": false,
+            "description": "EP-1b: exact user id of the actor (see `people` in /admin/audit/facets); rows before V68 have none",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entityType",
+            "in": "query",
+            "required": false,
+            "description": "EP-1b: exact record type, e.g. PARTNER, USER, APPROVAL_POLICY, FINANCIAL_PERIOD",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entityId",
+            "in": "query",
+            "required": false,
+            "description": "EP-1b: exact record id (with entityType)",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -5414,7 +5473,8 @@
           "409": {
             "description": "to before from"
           }
-        }
+        },
+        "description": "EP-1b (V68): rows add `actor_id, actor_email, actor_name` (current name), `entity_type, entity_id`, `changes` (`{before, after}`, only the changed fields; `before` null for a created record), `request_id, ip, user_agent`. All are null on rows written before V68."
       }
     },
     "/admin/audit/facets": {
@@ -5422,7 +5482,7 @@
         "summary": "Distinct actors and action codes of the audit trail (ADMIN)",
         "responses": {
           "200": {
-            "description": "`{actors, actions}`"
+            "description": "`{actors, actions, people}`; `people` (EP-1b) = `[{id, name, email}]` of users with audit entries"
           },
           "403": {
             "description": "ADMIN only"
@@ -5480,6 +5540,33 @@
               "type": "string",
               "format": "date"
             }
+          },
+          {
+            "name": "actorId",
+            "in": "query",
+            "required": false,
+            "description": "EP-1b: exact user id of the actor (see `people` in /admin/audit/facets); rows before V68 have none",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entityType",
+            "in": "query",
+            "required": false,
+            "description": "EP-1b: exact record type, e.g. PARTNER, USER, APPROVAL_POLICY, FINANCIAL_PERIOD",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entityId",
+            "in": "query",
+            "required": false,
+            "description": "EP-1b: exact record id (with entityType)",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -5492,7 +5579,8 @@
           "403": {
             "description": "ADMIN only"
           }
-        }
+        },
+        "description": "EP-1b appends the columns Actor email, Actor id, Record type, Record id, Changes, Client address, User agent, Request id (empty for rows written before V68)."
       }
     },
     "/admin/site-access": {
@@ -5778,7 +5866,7 @@
             "description": "Record not found or unowned"
           },
           "409": {
-            "description": "Business rule, last-administrator or idempotency conflict"
+            "description": "Business rule, last-administrator or idempotency conflict; EP-1c: a blocking period-close check fails without an approved close override"
           }
         }
       }
@@ -11584,7 +11672,7 @@
     },
     "/recalls/{id}/contain": {
       "post": {
-        "summary": "OPEN -> CONTAINED: recomputes the affected set, raises a RECALL NCR (quality.NcrService) on every released lot in stock (lots already on hold, under an open NCR or awaiting inspection are skipped and listed) and freezes the snapshot; QUALITY",
+        "summary": "OPEN -> CONTAINED: recomputes the affected set, raises a RECALL NCR (quality.NcrService) on every released lot in stock (lots already on hold, under an open NCR or awaiting inspection get none and are listed), puts every affected lot on a recall hold (V70: no QC release, NCR settlement, rework, reservation, issue, transfer or dispatch while it stands; response adds recallHolds) and freezes the snapshot; QUALITY",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -11678,7 +11766,7 @@
     },
     "/recalls/{id}/close": {
       "post": {
-        "summary": "CONTAINED -> CLOSED. Needs every customer notified and every lot the recall held dispositioned (its NCR DISPOSITIONED/CLOSED), or an overrideReason from a QUALITY/ADMIN user other than the one who opened the recall; QUALITY",
+        "summary": "CONTAINED -> CLOSED. Needs every customer notified and every affected lot in stock dispositioned (its RECALL NCR DISPOSITIONED/CLOSED or, V70, released from the recall), or an overrideReason from a QUALITY/ADMIN user other than the one who opened the recall; V70: holds still standing end; QUALITY",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -12494,7 +12582,7 @@
             "description": "Record not found or unowned"
           },
           "409": {
-            "description": "Business rule (chart, balance, approval, period, reversal) or idempotency conflict"
+            "description": "Business rule (chart, balance, approval, period, reversal) or idempotency conflict; EP-1c: the entry belongs to a document (property owner names it)"
           }
         },
         "requestBody": {
@@ -24212,6 +24300,538 @@
           }
         }
       }
+    },
+    "/lookups/{kind}": {
+      "get": {
+        "summary": "Search for partners or items across the workspace",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "partners",
+                "items"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Search partners by name, email, phone or tax ID. Search items by name, SKU, description or exact barcode.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "description": "Comma-separated partner or item types",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "active",
+            "in": "query",
+            "description": "Filter for active or inactive records",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "description": "Up to 50 comma-separated record IDs. Resolves selected records including inactive records, independent of search filters.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The `next` value from the previous page of the same search",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tenant-scoped `{items, next}` ordered by partner name or item SKU and then by ID. `next` is empty on the last page."
+          },
+          "400": {
+            "description": "Invalid filter, identifier list or page size"
+          },
+          "401": {
+            "description": "Sign-in required"
+          },
+          "403": {
+            "description": "Workspace lookup access is required"
+          }
+        }
+      }
+    },
+    "/admin/security-events": {
+      "get": {
+        "summary": "Sign-in history of the workspace, newest first, server-paged (EP-1b, ADMIN)",
+        "description": "Successful sign-ins, wrong passwords, wrong two-step codes, lockouts and attempts refused while locked. Names that match no account and platform operator events are not listed. No password or code is recorded.",
+        "parameters": [
+          {
+            "name": "event",
+            "in": "query",
+            "required": false,
+            "description": "Exact event",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SIGN_IN_SUCCEEDED",
+                "SIGN_IN_FAILED",
+                "MFA_FAILED",
+                "ACCOUNT_LOCKED",
+                "SIGN_IN_BLOCKED"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Text in the account (sign-in name) or the user name; case-insensitive",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "First Asia/Colombo calendar day, yyyy-MM-dd",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Last Asia/Colombo calendar day, yyyy-MM-dd (inclusive)",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size 1-200 (default 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Cursor from the previous page (`next`)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, next, summary}`; items: `id, created_at, event, account, user_id, user_name, detail, ip, user_agent, request_id`; `summary` = `{failures, lockouts, blocked}` of the last 24 hours"
+          },
+          "400": {
+            "description": "Invalid date"
+          },
+          "403": {
+            "description": "ADMIN only"
+          },
+          "409": {
+            "description": "Unknown event, page size out of range, or to before from"
+          }
+        }
+      }
+    },
+    "/recalls/{id}/lots/{lotId}/release": {
+      "post": {
+        "summary": "V70: release one affected lot of a CONTAINED recall from its recall hold with a note; quality decisions deferred by the hold (a passed inspection, a settled NCR) take effect. Returns id, lotId, status, lotStatus, stillHeldBy, unsettledLots; QUALITY",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lotId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecallRelease"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "State/stock/period/idempotency conflict"
+          }
+        }
+      }
+    },
+    "/accounting/close/periods/{end}/override": {
+      "post": {
+        "summary": "Request a period close override for the failing blocking checks (EP-1c)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "name": "end",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 400
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Committed result with idempotent replay"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "FINANCE or ADMIN required; CSRF rules apply"
+          },
+          "404": {
+            "description": "Record missing or owned by another tenant"
+          },
+          "409": {
+            "description": "Period closed or not ended, nothing blocks, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/accounting/close/overrides/{id}/approve": {
+      "post": {
+        "summary": "Approve a requested period close override; a FINANCE or ADMIN user other than the requester (EP-1c)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result with idempotent replay"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "FINANCE or ADMIN required; CSRF rules apply"
+          },
+          "404": {
+            "description": "Record missing or owned by another tenant"
+          },
+          "409": {
+            "description": "Not REQUESTED, approver is the requester, period already closed, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/sales/credit-policy": {
+      "get": {
+        "summary": "Tenant credit policy: WARN (default), BLOCK_CONFIRM or BLOCK_DISPATCH (EP-1c)",
+        "responses": {
+          "200": {
+            "description": "{policy, customized, updatedAt, updatedBy, policies}"
+          },
+          "403": {
+            "description": "FINANCE, SALES, PLANNER, WAREHOUSE or ADMIN required"
+          }
+        }
+      },
+      "post": {
+        "summary": "Set the tenant credit policy (ADMIN, audited) (EP-1c)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "policy"
+                ],
+                "properties": {
+                  "policy": {
+                    "type": "string",
+                    "enum": [
+                      "WARN",
+                      "BLOCK_CONFIRM",
+                      "BLOCK_DISPATCH"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Committed result with idempotent replay"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "ADMIN required; CSRF rules apply"
+          },
+          "409": {
+            "description": "Idempotency conflict"
+          }
+        }
+      }
+    },
+    "/sales/credit/customers/{id}": {
+      "get": {
+        "summary": "A customer's credit exposure, policy and open orders with the next credit-checked step (EP-1c)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{customer, policy, limit, receivables, open_orders, exposure, over_limit, on_hold, hold_level, orders}"
+          },
+          "403": {
+            "description": "FINANCE, SALES, PLANNER, WAREHOUSE or ADMIN required"
+          },
+          "404": {
+            "description": "Customer missing or owned by another tenant"
+          }
+        }
+      }
+    },
+    "/sales/orders/{id}/credit-override": {
+      "post": {
+        "summary": "Approve a credit override for the order's next step, confirmation or dispatch (FINANCE/ADMIN, EP-1c)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 400
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Committed result with idempotent replay"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "FINANCE or ADMIN required; CSRF rules apply"
+          },
+          "404": {
+            "description": "Record missing or owned by another tenant"
+          },
+          "409": {
+            "description": "Policy does not block the step, customer within limit and not on hold, override already approved, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/partners/{id}/credit-limit": {
+      "post": {
+        "summary": "Set, change or remove a customer's credit limit with a reason (FINANCE/ADMIN, audited old and new, EP-1c)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "creditLimit": {
+                    "type": "number",
+                    "minimum": 0,
+                    "nullable": true
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 400
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Committed result with idempotent replay"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "FINANCE or ADMIN required; CSRF rules apply"
+          },
+          "404": {
+            "description": "Record missing or owned by another tenant"
+          },
+          "409": {
+            "description": "Not a customer, limit unchanged, or idempotency conflict"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -30386,6 +31006,20 @@
           "reason": {
             "type": "string",
             "maxLength": 400
+          }
+        }
+      },
+      "RecallRelease": {
+        "type": "object",
+        "required": [
+          "note"
+        ],
+        "properties": {
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "Why the lot is not affected (recorded on the hold and in the audit trail)"
           }
         }
       }

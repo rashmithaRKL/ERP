@@ -402,12 +402,12 @@ public class BomQuery {
         return result;
     }
 
-    /** {@code /api/state} {@code bomCosts}: the roll-up of every revision (BOM cards). */
-    public List<Map<String, Object>> rollups(String tenant) {
+    /** {@code /api/state} {@code bomCosts}: the roll-ups shown on BOM cards, up to the requested limit. */
+    public List<Map<String, Object>> rollups(String tenant, int limit) {
         var g = BomGraph.load(s, tenant);
         var rows = new ArrayList<Map<String, Object>>();
         for (var bom : g.boms.values()) {
-            if (rows.size() >= 250) break;
+            if (rows.size() >= limit) break;
             var r = new LinkedHashMap<String, Object>();
             r.put("id", bom.id());
             r.put("bom_id", bom.id());

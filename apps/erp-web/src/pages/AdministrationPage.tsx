@@ -20,6 +20,9 @@ const ImportsTab = lazy(() =>
   import('../features/admin/ImportsTab').then((m) => ({ default: m.ImportsTab })),
 );
 const AuditTab = lazy(() => import('../features/admin/AuditTab').then((m) => ({ default: m.AuditTab })));
+const SignInsTab = lazy(() =>
+  import('../features/admin/SignInsTab').then((m) => ({ default: m.SignInsTab })),
+);
 const PeriodsTab = lazy(() =>
   import('../features/admin/PeriodsTab').then((m) => ({ default: m.PeriodsTab })),
 );
@@ -48,6 +51,7 @@ const TABS: { value: string; label: string; module?: string }[] = [
   { value: 'imports', label: 'Imports' },
   { value: 'industry', label: 'Industry packages' },
   { value: 'audit', label: 'Audit trail' },
+  { value: 'sign-ins', label: 'Sign-in activity' },
   { value: 'periods', label: 'Accounting periods', module: 'FINANCE' },
   { value: 'taxes', label: 'Taxes' },
   { value: 'telemetry', label: 'Telemetry imports', module: 'TELEMETRY' },
@@ -59,7 +63,7 @@ const TABS: { value: string; label: string; module?: string }[] = [
 /**
  * Route `/settings`. Everyone sees the organization, connectivity and motion settings (and changes their own password
  * from the profile menu); administrators also get users, site access (V37), approval policies, CSV imports,
- * industry starter packages (V83), the audit trail, accounting periods, taxes, telemetry imports, subscription, licence and backups. `?tab=licence` opens a
+ * industry starter packages (V83), the audit trail, sign-in activity (EP-1b), accounting periods, taxes, telemetry imports, subscription, licence and backups. `?tab=licence` opens a
  * section directly (header banner link); the attention center links to `?tab=backups`.
  */
 export default function AdministrationPage() {
@@ -95,6 +99,7 @@ export default function AdministrationPage() {
             {tab === 'imports' && <ImportsTab />}
             {tab === 'industry' && <IndustryPackagesTab />}
             {tab === 'audit' && <AuditTab />}
+            {tab === 'sign-ins' && <SignInsTab />}
             {tab === 'periods' && <PeriodsTab />}
             {tab === 'taxes' && <TaxesTab />}
             {tab === 'telemetry' && <TelemetryTab />}

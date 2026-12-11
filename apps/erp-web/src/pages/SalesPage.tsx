@@ -65,7 +65,10 @@ export default function SalesPage() {
         </div>
         <div>
           <span>Returns awaiting QC</span>
-          <strong className={returnsAwaitingQc ? 'overdue' : ''}>{fmt(returnsAwaitingQc)}</strong>
+          <strong className={returnsAwaitingQc ? 'overdue' : ''}>
+            {fmt(returnsAwaitingQc)}
+            {data.truncated?.inspections ? '+' : ''}
+          </strong>
         </div>
       </div>
       <Panel className="server-table">

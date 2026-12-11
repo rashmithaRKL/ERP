@@ -12,6 +12,7 @@ import { ActionError, Facts } from '../quality/shared';
 import {
   CONTAINMENT,
   downloadNotifications,
+  RECALL_HOLDS,
   RECALL_ROLES,
   RELATIONS,
   useInvalidateRecalls,
@@ -24,7 +25,8 @@ import { TraceBadge } from './shared';
 /**
  * One recall: scope, suspects, the affected lots (snapshot and live status, containment and NCR), customers with
  * notification tracking, shipments; contain, notify, export the notification list, close (with the override rule) or
- * cancel. Everyone may read; QUALITY/ADMIN act.
+ * cancel. V70: every affected lot carries a recall hold from containment; a quality user releases a lot from it with a
+ * note. Everyone may read; QUALITY/ADMIN act.
  */
 export function RecallDrawer({
   id,
@@ -61,11 +63,35 @@ export function RecallDrawer({
   function contain() {
     openForm({
       title: `Contain ${text(r?.number)}`,
-      description: `The affected set is recalculated now, then every released lot still in stock is put on hold by a RECALL nonconformance (${text(r?.defect_code)}, ${labelState(r?.severity)}). Lots already on hold, under an open NCR or awaiting inspection are listed but not touched. The affected-item record is frozen afterwards.`,
+      description: `The affected set is recalculated now and every affected lot is put on recall hold, whatever its quality status: while the hold stands it cannot be released by inspection or NCR, reserved, issued, transferred or dispatched. Every released lot still in stock also gets a RECALL nonconformance (${text(r?.defect_code)}, ${labelState(r?.severity)}); lots already on hold, under an open NCR or awaiting inspection get no new NCR, so release them from the recall once they are cleared. The affected-item record is frozen afterwards.`,
       submit: 'Contain recall',
       fields: [],
       run: async (_v, key) => {
         const out = await request(`/recalls/${id}/contain`, {}, key);
+        await invalidate();
+        return out;
+      },
+    });
+  }
+  function releaseLot(l: Row) {
+    openForm({
+      title: `Release ${text(l.number)} from ${text(r?.number)}`,
+      description: `The recall stops restricting lot ${text(l.number)}: it can be reserved, issued, transferred and dispatched again once its quality status allows it. Quality decisions recorded while it was held (a passed inspection, a settled nonconformance) take effect now. The release is recorded with your name and cannot be undone.`,
+      submit: 'Release from recall',
+      fields: [
+        {
+          name: 'note',
+          label: 'Reason',
+          type: 'textarea',
+          hint: 'Why this lot is not affected (test result, batch record, supplier confirmation)',
+        },
+      ],
+      run: async (v, key) => {
+        const out = await request(
+          `/recalls/${id}/lots/${encodeURIComponent(text(l.lot_id))}/release`,
+          { note: v.note },
+          key,
+        );
         await invalidate();
         return out;
       },
@@ -114,8 +140,8 @@ export function RecallDrawer({
     openForm({
       title: `Close ${text(r?.number)}`,
       description: outstanding
-        ? `${fmt(check?.pendingCustomers)} customer(s) are not notified and ${fmt(check?.unsettledLots)} held lot(s) have no disposition yet. Closing now is an override: it is recorded with your reason and must come from a quality user other than ${text(r?.created_by_name)}, who opened the recall.`
-        : 'Every customer is notified and every held lot is dispositioned. The recall record becomes read-only.',
+        ? `${fmt(check?.pendingCustomers)} customer(s) are not notified and ${fmt(check?.unsettledLots)} lot(s) on recall hold have no disposition yet. Closing now is an override: it is recorded with your reason and must come from a quality user other than ${text(r?.created_by_name)}, who opened the recall. The holds still standing end with the recall.`
+        : 'Every customer is notified and every affected lot in stock has a disposition. Holds still standing end with the recall, and the recall record becomes read-only.',
       submit: outstanding ? 'Close with override' : 'Close recall',
       fields,
       run: async (v, key) => {
@@ -158,6 +184,7 @@ export function RecallDrawer({
   const steps = ['Open', 'Contained', 'Closed'];
   const index = status === 'CLOSED' ? 2 : status === 'CONTAINED' ? 1 : 0;
   const lots = (r?.lots ?? []).filter((l) => !inStockOnly || num(l.quantity) > 0);
+  const releasable = (l: Row) => actor && status === 'CONTAINED' && l.hold_active === true;
   const customers = r?.customers ?? [];
   const shipments = r?.shipments ?? [];
   return (
@@ -201,8 +228,19 @@ export function RecallDrawer({
                   <strong>{fmt(r.in_stock_lots)}</strong>
                 </div>
                 <div>
-                  <span>Held by recall</span>
-                  <strong>{status === 'OPEN' ? '—' : fmt(r.held_lots)}</strong>
+                  <span>{status === 'CONTAINED' ? 'On recall hold' : 'Held by recall'}</span>
+                  <strong
+                    className={
+                      status === 'CONTAINED' && num(check?.unsettledLots) ? 'inv-attention' : undefined
+                    }
+                  >
+                    {status === 'OPEN'
+                      ? '—'
+                      : status === 'CONTAINED'
+                        ? fmt(check?.unsettledLots)
+                        : fmt(r.held_lots)}
+                    {status === 'CONTAINED' && <small> {fmt(r.held_lots)} by recall NCR</small>}
+                  </strong>
                 </div>
                 <div>
                   <span>Customers to notify</span>
@@ -225,8 +263,9 @@ export function RecallDrawer({
               )}
               {num(check?.releasedSinceContainment) > 0 && (
                 <div className="inv-warning">
-                  {fmt(check?.releasedSinceContainment)} lot(s) that were already on hold at containment have
-                  been released since. Review them in the affected lots.
+                  {fmt(check?.releasedSinceContainment)} lot(s) show as released although they were on hold or
+                  awaiting inspection at containment. The recall hold still blocks them until a quality user
+                  releases them from the recall; review them in the affected lots.
                 </div>
               )}
               <Facts
@@ -374,6 +413,12 @@ export function RecallDrawer({
                             ) : (
                               <span className="muted inv-small">Consumed or shipped</span>
                             ),
+                        },
+                        {
+                          label: 'Recall hold',
+                          render: (l) => (
+                            <HoldCell lot={l} onRelease={releasable(l) ? () => releaseLot(l) : undefined} />
+                          ),
                         },
                       ]}
                     />
@@ -557,5 +602,35 @@ export function RecallDrawer({
         )}
       </QueryState>
     </Overlay>
+  );
+}
+
+/** V70 recall hold of one affected lot: standing (release action), settled by its RECALL NCR, released or ended. */
+function HoldCell({ lot, onRelease }: { lot: Row; onRelease?: () => void }) {
+  const hold = text(lot.hold_status);
+  if (!hold) return <span className="muted inv-small">—</span>;
+  if (hold === 'HELD' && lot.hold_active !== true)
+    return (
+      <div className="cell-stack">
+        <TraceBadge value="DISPOSITIONED" label="Settled by its NCR" />
+      </div>
+    );
+  return (
+    <div className="cell-stack">
+      <TraceBadge value={hold} label={RECALL_HOLDS[hold]} />
+      {hold === 'HELD' ? (
+        <span>since {dateTime(lot.held_at)}</span>
+      ) : (
+        <span>
+          {text(lot.released_by_name)} · {dateTime(lot.released_at)}
+        </span>
+      )}
+      {hold === 'RELEASED' && text(lot.release_note) && <span>{text(lot.release_note)}</span>}
+      {onRelease && (
+        <button className="button small secondary" onClick={onRelease}>
+          Release from recall
+        </button>
+      )}
+    </div>
   );
 }

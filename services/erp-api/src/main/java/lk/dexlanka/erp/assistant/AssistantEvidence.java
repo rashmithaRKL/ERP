@@ -16,10 +16,17 @@ import lk.dexlanka.erp.inventory.InventoryQuery;
 import lk.dexlanka.erp.manufacturing.ManufacturingQuery;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Entitlements;
+import lk.dexlanka.erp.platform.FieldAccess;
+import lk.dexlanka.erp.platform.ReadAccess;
 import lk.dexlanka.erp.platform.Store;
 import org.springframework.stereotype.Service;
 
-/** Selects bounded ERP reads and projects their results to fields approved for the pilot. */
+/**
+ * Selects bounded ERP reads and projects their results to fields approved for the pilot. EP-1a: it reads through the
+ * caller's {@link Actor} under the same tables as the HTTP API: {@link ReadAccess} decides which reads and pages a role
+ * may use, and {@link FieldAccess} removes the cost, value and price fields the role may not see before any fact is
+ * built.
+ */
 @Service
 class AssistantEvidence {
     private static final int LOT_LIMIT = 5;
@@ -27,8 +34,18 @@ class AssistantEvidence {
     private static final Pattern STOCK_TERM =
             Pattern.compile("\\b(?:for|of|called)\\s+(.+?)[?.!]*$", Pattern.CASE_INSENSITIVE);
     private static final Pattern ISO_DATE = Pattern.compile("\\b\\d{4}-\\d{2}-\\d{2}\\b");
+    private static final Pattern COUNT_ACTION = Pattern.compile(
+            "^(?:please )?(?:start|create|set up|prepare|open) (?:a |an |the )?(?:(?:inventory|stock|cycle) )?count(?: (?:for|in|at) .+)?[?.!]?$");
+    private static final Pattern PERIOD_FOLLOW_UP = Pattern.compile(
+            "^(?:(?:what about|and|compare(?: with)?) )?(?:today|yesterday|(?:this|last) (?:week|month)|\\d{4}-\\d{2}-\\d{2}(?: to \\d{4}-\\d{2}-\\d{2})?)[?.!]?$");
+    private static final Pattern STOCK_FOLLOW_UP =
+            Pattern.compile("^(?:(?:and|what about) (?:for )?|for )(.+?)[?.!]*$", Pattern.CASE_INSENSITIVE);
     private static final Source ORDER_LIST = new Source("Manufacturing orders", "/manufacturing", null);
     private static final Source INVENTORY = new Source("Inventory lots", "/inventory?tab=lots", null);
+    private static final Source COUNTS = new Source("Inventory counts", "/inventory?tab=counts", null);
+    private static final Source PURCHASING = new Source("Purchasing", "/purchasing", null);
+    private static final Source SALES = new Source("Sales orders", "/sales", null);
+    private static final Source TRACEABILITY = new Source("Traceability & recalls", "/traceability", null);
     private static final Source ANALYTICS = new Source("Operations analytics", "/analytics", null);
     private static final Source HOME = new Source("Workspace overview", "/", null);
     private final ManufacturingQuery orders;
@@ -40,29 +57,98 @@ class AssistantEvidence {
 
     record Source(String label, String path, String orderId) {}
 
-    record Result(String summary, List<Fact> facts, List<Source> sources, boolean live, boolean explainable) {}
+    enum Action {
+        START_CYCLE_COUNT
+    }
+
+    record Result(
+            String summary,
+            List<Fact> facts,
+            List<Source> sources,
+            boolean live,
+            boolean explainable,
+            List<String> steps,
+            Action action) {
+        Result(String summary, List<Fact> facts, List<Source> sources, boolean live, boolean explainable) {
+            this(summary, facts, sources, live, explainable, List.of(), null);
+        }
+    }
 
     record Range(LocalDate from, LocalDate to) {}
 
-    record Guide(String keywords, String summary, Source source) {}
+    record Guide(String keywords, String summary, Source source, List<String> steps, List<String> roles) {
+        Guide(String keywords, String summary, Source source, List<String> steps) {
+            this(keywords, summary, source, steps, List.of());
+        }
+    }
 
     private static final List<Guide> GUIDES = List.of(
             new Guide(
-                    "quarantine inspection hold",
+                    "cycle count|stock count|inventory count",
+                    "A cycle count compares physical quantities with the ERP quantities recorded when the count starts.",
+                    COUNTS,
+                    List.of(
+                            "Open Inventory and select Counts.",
+                            "Choose Start count, select the warehouse and pick any item filters you need.",
+                            "Enter the quantities you count, then submit the count for review.")),
+            new Guide(
+                    "trace a lot|traceability|lot genealogy|recall",
+                    "Traceability shows where a lot came from and which orders or deliveries used it.",
+                    TRACEABILITY,
+                    List.of(
+                            "Open Traceability & recalls.",
+                            "Search for the lot number or the related order.",
+                            "Follow links back to the source and forward to the affected records.")),
+            new Guide(
+                    "purchase order|purchasing|supplier receipt|goods receipt",
+                    "Purchasing connects supplier orders to goods receipts.",
+                    PURCHASING,
+                    List.of(
+                            "Open Purchasing and search for the purchase order or supplier.",
+                            "Open the matching order and review its ordered and received quantities.",
+                            "Review the receipts linked to the order to see what has arrived."),
+                    List.copyOf(ReadAccess.PURCHASING_PAGE)),
+            new Guide(
+                    "sales order|customer order|customer delivery|dispatch",
+                    "Sales orders show what the customer requested and how far fulfillment has progressed.",
+                    SALES,
+                    List.of(
+                            "Open Sales orders and search for the order number or customer.",
+                            "Open the matching order and review its status and order lines.",
+                            "Check its deliveries to see what has shipped."),
+                    List.copyOf(ReadAccess.SALES_PAGE)),
+            new Guide(
+                    "quarantine|inspection hold|quality status",
                     "Quarantine keeps a lot separate while it waits for a quality decision. Open Inventory, choose Lots, and open the lot to check its status and inspection history. An authorized team member records the quality decision.",
-                    INVENTORY),
+                    INVENTORY,
+                    List.of(
+                            "Open Inventory and select Lots.",
+                            "Search for the lot number or SKU.",
+                            "Open the lot and review its quality status. Ask your quality team about any hold.")),
             new Guide(
-                    "issue materials reserve wip approved bom start",
+                    "issue materials|reserve materials|reserve stock|material issue|release order",
                     "An approved manufacturing order lists its materials. Reserve the needed stock first. A warehouse user can then issue the materials and release the order. Open the order to review its material snapshot and next available action.",
-                    ORDER_LIST),
+                    ORDER_LIST,
+                    List.of(
+                            "Open Manufacturing orders and select the approved order.",
+                            "Check the material list and reserve the required stock.",
+                            "Have an authorized warehouse user issue the materials and release the order.")),
             new Guide(
-                    "stock inventory warehouse lot available count",
+                    "stock|inventory|warehouse|lot",
                     "Open Inventory and select Lots. Search for a lot number, SKU, or item name. Each row shows its warehouse, quality status, and on-hand quantity. Reserved stock has already been set aside for work.",
-                    INVENTORY),
+                    INVENTORY,
+                    List.of(
+                            "Open Inventory and select Lots.",
+                            "Enter a lot number, SKU, or item name in Search.",
+                            "Check the warehouse, quality status, on-hand quantity and reserved quantity.")),
             new Guide(
-                    "manufacturing order orders production planned",
+                    "manufacturing order|production order|order status|production run",
                     "Open Manufacturing orders and search for the order number or product. Open a matching row to see its current stage, material snapshot, operations, and history.",
-                    ORDER_LIST));
+                    ORDER_LIST,
+                    List.of(
+                            "Open Manufacturing orders and search for the order number or product.",
+                            "Open the matching order and check its current status.",
+                            "Review the material snapshot, operations, and history before taking the next action.")));
 
     AssistantEvidence(
             ManufacturingQuery orders,
@@ -77,6 +163,7 @@ class AssistantEvidence {
 
     Result find(Actor actor, String question, String page) {
         String lower = question.toLowerCase(Locale.ROOT);
+        if (COUNT_ACTION.matcher(lower).find()) return cycleCount(actor);
         var order = ORDER.matcher(question);
         if (order.find()) return order(actor, order.group());
 
@@ -103,7 +190,49 @@ class AssistantEvidence {
                     "Open Demand forecasts and choose a finished item. Shipment history shows past deliveries. The forecast estimates future demand, and the backtest shows how close earlier estimates were to actual shipments.",
                     new Source("Demand forecasts", "/forecasts", null));
         }
-        return guide(lower, page);
+        return guide(actor, lower, page);
+    }
+
+    static String resolve(String question, String contextQuestion) {
+        if (contextQuestion == null || contextQuestion.isBlank()) return question;
+        String context = contextQuestion.strip();
+        String prior = context.toLowerCase(Locale.ROOT);
+        String lower = question.toLowerCase(Locale.ROOT);
+        if (asksAboutActivity(prior)) {
+            if (PERIOD_FOLLOW_UP.matcher(lower).matches()) {
+                return (lower.startsWith("compare") ? "Compare operations " : "Operations ") + question;
+            }
+            if (lower.matches("^(?:and )?compare (?:it |that )?(?:with|to) (?:the )?previous period[?.!]?$")) {
+                String comparison = "Compare " + context;
+                return comparison.length() <= 500 ? comparison : question;
+            }
+        }
+        if (ORDER.matcher(context).find()
+                && lower.matches(
+                        "^(?:and )?(?:what(?:'s| is) (?:the )?(?:status|next step)|what should i do next|what about it)[?.!]?$"))
+            return context;
+        if (prior.startsWith("stock for ") || prior.startsWith("inventory for ") || prior.startsWith("lots for ")) {
+            var followUp = STOCK_FOLLOW_UP.matcher(question);
+            if (followUp.matches() && followUp.group(1).length() <= 80) return "Stock for " + followUp.group(1);
+        }
+        if (lower.matches("^(?:and )?(?:where do i find (?:it|that)|can you show (?:me )?the steps)[?.!]?$")) {
+            return COUNT_ACTION.matcher(prior).matches() ? "How do I start a cycle count?" : context;
+        }
+        return question;
+    }
+
+    private static Result cycleCount(Actor actor) {
+        if (!List.of("ADMIN", "WAREHOUSE", "PLANNER").contains(actor.role())) {
+            return note("A warehouse user, planner, or administrator can start a cycle count.", COUNTS);
+        }
+        return new Result(
+                "I can prepare a cycle count for you. Choose the warehouse and confirm when you are ready.",
+                List.of(),
+                List.of(COUNTS),
+                false,
+                false,
+                List.of(),
+                Action.START_CYCLE_COUNT);
     }
 
     private static boolean asksAboutActivity(String question) {
@@ -127,7 +256,8 @@ class AssistantEvidence {
     }
 
     private Result order(Actor actor, String number) {
-        var matches = orders.page(actor, "all", number, 8, null).get("items");
+        var page = FieldAccess.redact(actor, "/api/manufacturing/orders", orders.page(actor, "all", number, 8, null));
+        var matches = page instanceof Map<?, ?> values ? values.get("items") : null;
         if (!(matches instanceof List<?> rows)) return note("The order lookup is unavailable.", ORDER_LIST);
         for (var row : rows) {
             if (row instanceof Map<?, ?> values && number.equalsIgnoreCase(text(values, "number"))) {
@@ -157,7 +287,10 @@ class AssistantEvidence {
         if (term.length() > 80 || term.isBlank()) {
             return note("Try a specific item name, SKU or lot number, for example “Stock for PET resin”.", INVENTORY);
         }
-        var page = inventory.lots(actor, null, null, null, term, false, false, LOT_LIMIT, null);
+        var page = (Map<?, ?>) FieldAccess.redact(
+                actor,
+                "/api/inventory/lots",
+                inventory.lots(actor, null, null, null, term, false, false, LOT_LIMIT, null));
         if (!(page.get("items") instanceof List<?> rows) || rows.isEmpty()) {
             return note(
                     "I couldn’t find a stocked lot matching that name or number. Try the SKU or use Inventory filters.",
@@ -182,7 +315,7 @@ class AssistantEvidence {
     }
 
     private boolean canReadAnalytics(Actor actor) {
-        return ("ADMIN".equals(actor.role()) || "PLANNER".equals(actor.role()))
+        return ReadAccess.allows(actor.role(), "/api/analytics/operations")
                 && entitlements.of(actor.tenant()).includes("ANALYTICS");
     }
 
@@ -280,14 +413,29 @@ class AssistantEvidence {
         return new Range(today.minusDays(6), today);
     }
 
-    private Result guide(String lower, String page) {
+    private Result guide(Actor actor, String lower, String page) {
         for (var guide : GUIDES) {
-            for (String keyword : guide.keywords().split(" ")) {
-                if (lower.contains(keyword)) return guide(guide.summary(), guide.source());
+            for (String keyword : guide.keywords().split("\\|")) {
+                if (lower.contains(keyword)) {
+                    if (!guide.roles().isEmpty() && !guide.roles().contains(actor.role())) {
+                        return note(
+                                "Open this page with a role that has access to "
+                                        + guide.source().label() + ".",
+                                HOME);
+                    }
+                    return new Result(
+                            guide.summary(), List.of(), List.of(guide.source()), false, true, guide.steps(), null);
+                }
             }
         }
-        if ("/inventory".equals(page)) return guide(GUIDES.get(2).summary(), INVENTORY);
-        if ("/manufacturing".equals(page)) return guide(GUIDES.get(3).summary(), ORDER_LIST);
+        if ("/inventory".equals(page))
+            return note(
+                    "I need a little more detail. Ask how to find an inventory lot, or give me an item name or SKU.",
+                    INVENTORY);
+        if ("/manufacturing".equals(page))
+            return note(
+                    "I need a little more detail. Give me a manufacturing order number, or ask how to issue materials.",
+                    ORDER_LIST);
         return note(
                 "Try asking about a manufacturing order, a stocked item, operations activity, or how to use Inventory.",
                 HOME);

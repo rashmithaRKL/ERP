@@ -191,9 +191,11 @@ public class DemoSeed implements ApplicationRunner {
                             new BigDecimal(m[5]));
         for (String product : List.of("bottle", "container", "cap", "food")) {
             s.db().update(
-                            "INSERT INTO boms(id,tenant_id,product_id,revision,status,output_qty) VALUES(?,'demo',?,'R03','DRAFT',1000)",
+                            "INSERT INTO boms(id,tenant_id,product_id,revision,status,output_qty,created_by,updated_by) VALUES(?,'demo',?,'R03','DRAFT',1000,?,?)",
                             "bom-" + product,
-                            product);
+                            product,
+                            planner.id(),
+                            planner.id());
             addBomLine(
                     product,
                     product.equals("food") ? "pet" : "hdpe",
@@ -206,7 +208,11 @@ public class DemoSeed implements ApplicationRunner {
             addBomLine(product, "color", "0.4");
             addBomLine(product, "carton", "20");
             if (product.equals("bottle")) addBomLine(product, "label", "1000");
-            s.db().update("UPDATE boms SET status='APPROVED' WHERE tenant_id='demo' AND id=?", "bom-" + product);
+            // V70: drafted by the planner, approved by a different person (the administrator).
+            s.db().update(
+                            "UPDATE boms SET status='APPROVED',approved_by=?,approved_at=now() WHERE tenant_id='demo' AND id=?",
+                            admin.id(),
+                            "bom-" + product);
         }
         String[][] opening = {
             {"hdpe", "9000"}, {"pet", "980"}, {"color", "150"}, {"carton", "9000"}, {"label", "280000"}

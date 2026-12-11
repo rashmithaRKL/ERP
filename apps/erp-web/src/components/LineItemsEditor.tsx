@@ -1,14 +1,31 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { AnimatePresence, motion, useIsPresent } from 'motion/react';
 import { Plus, Trash2 } from 'lucide-react';
+import type { Row as DataRow } from '../lib/api';
 import { fmt } from '../lib/format';
+import { LookupPicker } from './LookupPicker';
+import type { LookupFilter } from './lookup';
 import { easeOut, useMotionPreferences } from '../motion/motion';
 import { lineGross, lineNet, newLine } from './lineItems';
 import type { LineItem, LineItemOption, UnitChoice } from './lineItems';
 import './LineItemsEditor.css';
 
 export type { LineItem, LineItemOption, UnitChoice } from './lineItems';
+
+/**
+ * EP-1e: pick line items through the server-side item search instead of a fixed `options` list. `toOption` turns a
+ * found item into the option the line uses (label, unit, default price); `known` rows (for example `/api/state`
+ * items) resolve the lines already on a draft without a request.
+ */
+export type LineItemLookup = {
+  filter?: LookupFilter;
+  toOption: (row: DataRow) => LineItemOption;
+  known?: DataRow[];
+  noun?: string;
+  /** Called with every item picked or resolved by id (callers that show more of the line's item). */
+  onFound?: (row: DataRow) => void;
+};
 
 type FieldName = 'itemId' | 'quantity' | 'unitPrice' | 'discountPct';
 
@@ -33,10 +50,13 @@ export function LineItemsEditor({
   addLabel = 'Add line',
   emptyOption = 'Select an item',
   units,
+  lookup,
 }: {
   lines: LineItem[];
   onChange: (lines: LineItem[]) => void;
+  /** Fixed choices; ignored when `lookup` is given. */
   options: LineItemOption[];
+  lookup?: LineItemLookup;
   itemLabel?: string;
   quantityLabel?: string;
   priceLabel?: string;
@@ -55,7 +75,17 @@ export function LineItemsEditor({
 }) {
   const { reduced } = useMotionPreferences();
   const root = useRef<HTMLDivElement>(null);
-  const byValue = new Map(options.map((o) => [o.value, o]));
+  // Options of items picked or resolved through `lookup`, so units and prices follow them like fixed options.
+  const [found, setFound] = useState<Record<string, LineItemOption>>({});
+  const remember = (row: DataRow) => {
+    lookup?.onFound?.(row);
+    if (lookup && !found[row.id]) setFound((all) => ({ ...all, [row.id]: lookup.toOption(row) }));
+  };
+  const byValue = new Map([
+    ...(lookup?.known ?? []).map((r) => [r.id, lookup!.toOption(r)] as const),
+    ...Object.entries(found),
+    ...options.map((o) => [o.value, o] as const),
+  ]);
 
   function focus(index: number, field: FieldName) {
     // After React commits the new row.
@@ -112,6 +142,8 @@ export function LineItemsEditor({
             index={index}
             option={byValue.get(line.itemId)}
             options={options}
+            lookup={lookup}
+            onFound={remember}
             unitChoices={units?.(line)}
             resetUnit={!!units}
             discount={discount}
@@ -187,7 +219,11 @@ function Row({
   onKey,
   unitChoices,
   resetUnit,
+  lookup,
+  onFound,
 }: {
+  lookup?: LineItemLookup;
+  onFound: (row: DataRow) => void;
   unitChoices?: UnitChoice[];
   resetUnit: boolean;
   line: LineItem;
@@ -229,33 +265,60 @@ function Row({
       <span className="line-editor-no">{n}</span>
       <label className="line-editor-cell item">
         <span className="line-editor-label">{itemLabel}</span>
-        <select
-          required
-          disabled={off}
-          aria-label={`${itemLabel} on line ${n}`}
-          data-line={index}
-          data-field="itemId"
-          value={line.itemId}
-          onKeyDown={(e) => onKey(e, 'itemId')}
-          onChange={(e) => {
-            const picked = options.find((o) => o.value === e.target.value);
-            onUpdate({
-              itemId: e.target.value,
-              unitPrice: line.unitPrice || picked?.price || '',
-              ...(resetUnit && e.target.value !== line.itemId ? { unit: '' } : {}),
-            });
-          }}
-        >
-          <option value="" disabled>
-            {emptyOption}
-          </option>
-          {options.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
+        {lookup ? (
+          <LookupPicker
+            kind="items"
+            label={`${itemLabel} on line ${n}`}
+            noun={lookup.noun}
+            filter={lookup.filter}
+            known={lookup.known}
+            required
+            disabled={off}
+            placeholder={emptyOption}
+            value={line.itemId}
+            format={(row) => lookup.toOption(row).label}
+            inputProps={{ 'data-line': index, 'data-field': 'itemId' }}
+            onKeyDown={(e) => onKey(e, 'itemId')}
+            onResolve={onFound}
+            onChange={(id, row) => {
+              if (row) onFound(row);
+              const picked = row ? lookup.toOption(row) : undefined;
+              onUpdate({
+                itemId: id,
+                unitPrice: line.unitPrice || picked?.price || '',
+                ...(resetUnit && id !== line.itemId ? { unit: '' } : {}),
+              });
+            }}
+          />
+        ) : (
+          <select
+            required
+            disabled={off}
+            aria-label={`${itemLabel} on line ${n}`}
+            data-line={index}
+            data-field="itemId"
+            value={line.itemId}
+            onKeyDown={(e) => onKey(e, 'itemId')}
+            onChange={(e) => {
+              const picked = options.find((o) => o.value === e.target.value);
+              onUpdate({
+                itemId: e.target.value,
+                unitPrice: line.unitPrice || picked?.price || '',
+                ...(resetUnit && e.target.value !== line.itemId ? { unit: '' } : {}),
+              });
+            }}
+          >
+            <option value="" disabled>
+              {emptyOption}
             </option>
-          ))}
-          {line.itemId && !option && <option value={line.itemId}>Unavailable item</option>}
-        </select>
+            {options.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+            {line.itemId && !option && <option value={line.itemId}>Unavailable item</option>}
+          </select>
+        )}
       </label>
       <label className="line-editor-cell qty">
         <span className="line-editor-label">{quantityLabel}</span>

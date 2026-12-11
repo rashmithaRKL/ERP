@@ -23,10 +23,10 @@ class ProcurementStateSections implements StateContributor {
 
     @Override
     public List<StateSection> sections() {
-        return List.of(StateSection.of("purchases", 210, this::purchases));
+        return List.of(StateSection.capped("purchases", 210, StateSection.CAP, this::purchases));
     }
 
-    private List<Map<String, Object>> purchases(StateRequest r) {
+    private List<Map<String, Object>> purchases(StateRequest r, int limit) {
         return s.list("""
                 SELECT po.id,po.number,po.status,po.supplier_id,p.name AS supplier,po.supplier_reference,po.due_date,
                        po.total,po.created_at,po.created_by,po.submitted_by,po.status_reason,
@@ -45,6 +45,6 @@ class ProcurementStateSections implements StateContributor {
                     WHERE l.tenant_id=po.tenant_id AND l.purchase_order_id=po.id) agg ON true
                 WHERE po.tenant_id=?
                 ORDER BY po.created_at DESC,po.id DESC
-                LIMIT 250""", r.tenant());
+                LIMIT ?""", r.tenant(), limit);
     }
 }

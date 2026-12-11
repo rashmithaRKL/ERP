@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { CircleAlert, Info, LoaderCircle } from 'lucide-react';
 import { useStateData, useWorkspace } from '../../app/workspace';
-import { Overlay } from '../../components';
+import { LookupPicker, Overlay } from '../../components';
 import { request } from '../../lib/api';
 import { date, money, text, today } from '../../lib/format';
 import { formatCents, toCents } from '../accounting/cents';
@@ -13,7 +13,6 @@ import {
   METHOD_LABELS,
   PAYABLES,
   qs,
-  suppliersOf,
   usePayablesAccounts,
   usePayablesCommand,
 } from './api';
@@ -41,7 +40,6 @@ export function PaymentRunDialog({
 }) {
   const data = useStateData();
   const { notify } = useWorkspace();
-  const suppliers = suppliersOf(data.partners);
   const accounts = usePayablesAccounts();
   const { run, busy } = usePayablesCommand();
   const key = useRef(crypto.randomUUID());
@@ -157,20 +155,19 @@ export function PaymentRunDialog({
             <span>
               Supplier<small>Optional</small>
             </span>
-            <select
+            <LookupPicker
+              kind="partners"
+              label="Supplier"
+              noun="suppliers"
+              filter={{ type: 'SUPPLIER', active: true }}
+              known={data.partners}
+              emptyLabel="All suppliers"
               value={supplierId}
-              onChange={(e) => {
-                setSupplierId(e.target.value);
+              onChange={(id) => {
+                setSupplierId(id);
                 touched();
               }}
-            >
-              <option value="">All suppliers</option>
-              {suppliers.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {text(s.name)}
-                </option>
-              ))}
-            </select>
+            />
           </label>
           <label className="field">
             <span>

@@ -4,6 +4,7 @@ import { useStateData } from '../../app/workspace';
 import { Empty, Table } from '../../components';
 import type { Row } from '../../lib/api';
 import { money, text } from '../../lib/format';
+import { shows } from '../../lib/rows';
 import { ProductMark } from '../products/ProductMark';
 import { useDebounced, usePaged } from './api';
 import { LotDrawer } from './LotDrawer';
@@ -20,6 +21,7 @@ export function LotsView({ warehouses, scoped = false }: { warehouses: Row[]; sc
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
   const [includeEmpty, setIncludeEmpty] = useState(false);
+  const [sort, setSort] = useState<{ key: string; desc: boolean }>();
   const [lot, setLot] = useState<string>();
   const q = useDebounced(search);
   const { query, rows } = usePaged(scoped ? 'scoped-lots' : 'lots', '/inventory/lots', {
@@ -27,6 +29,8 @@ export function LotsView({ warehouses, scoped = false }: { warehouses: Row[]; sc
     status,
     q,
     includeEmpty,
+    sort: sort?.key,
+    direction: sort ? (sort.desc ? 'desc' : 'asc') : undefined,
     limit: 50,
   });
   return (
@@ -66,6 +70,7 @@ export function LotsView({ warehouses, scoped = false }: { warehouses: Row[]; sc
           <Table
             rows={rows}
             compact
+            serverSort={{ value: sort, onChange: setSort }}
             pageSize={Math.max(rows.length, 1)}
             onRow={(r) => setLot(r.id)}
             columns={[
@@ -98,7 +103,9 @@ export function LotsView({ warehouses, scoped = false }: { warehouses: Row[]; sc
               { label: 'On hand', render: (r) => qty(r.quantity, r.uom) },
               { label: 'Reserved', render: (r) => qty(r.reserved, r.uom) },
               { label: 'Available', render: (r) => qty(r.available, r.uom) },
-              ...(!scoped ? [{ label: 'Value', render: (r: Row) => money(r.value_amount) }] : []),
+              ...(!scoped && shows(rows, 'value_amount')
+                ? [{ label: 'Value', render: (r: Row) => money(r.value_amount) }]
+                : []),
               { label: 'Status', render: (r) => <StatusBadge value={r.status} /> },
             ]}
           />

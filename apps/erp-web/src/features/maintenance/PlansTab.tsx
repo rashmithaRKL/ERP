@@ -7,6 +7,7 @@ import { Overlay, Table } from '../../components';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
 import { date, fmt, money, text } from '../../lib/format';
+import { shows } from '../../lib/rows';
 import { Tabs } from '../../motion/motion';
 import { PageFooter, PageState, useCursorPage } from '../lists/cursorPage';
 import { ActivityFeed, QueryState } from '../inventory/shared';
@@ -310,7 +311,9 @@ function PlanDrawer({
                   { label: 'Due', render: (r) => date(r.due_date) },
                   { label: 'Status', render: (r) => <StatusChip value={r.status} /> },
                   { label: 'Done', render: (r) => (r.completed_at ? when(r.completed_at) : '—') },
-                  { label: 'Cost', render: (r) => money(r.total_cost) },
+                  ...(shows(detail.data.orders, 'total_cost')
+                    ? [{ label: 'Cost', render: (r: Row) => money(r.total_cost) }]
+                    : []),
                 ]}
               />
               <h3 className="mnt-section">Activity</h3>

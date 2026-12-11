@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { FileCheck2, Plus } from 'lucide-react';
-import { useStateData, useWorkspace } from '../../app/workspace';
+import { useWorkspace } from '../../app/workspace';
 import { Empty, Table } from '../../components';
 import { date, money, num, text } from '../../lib/format';
 import { Tabs } from '../../motion/motion';
 import { PageFooter, PageState, useCursorPage } from '../lists/cursorPage';
 import { SearchBox } from '../inventory/shared';
 import { useDebounced } from '../quality/shared';
-import { PAYABLES, POST_ROLES, suppliersOf } from './api';
+import { PAYABLES, POST_ROLES } from './api';
 import { ExpenseInvoiceDialog } from './ExpenseInvoiceDialog';
 import { MatchInvoiceDialog } from './MatchInvoiceDialog';
 import { DueCell, InvoiceBadge, SupplierFilter } from './shared';
@@ -27,7 +27,6 @@ const TABS = [
  */
 export function InvoicesTab({ onOpen }: { onOpen: (id: string) => void }) {
   const { can } = useWorkspace();
-  const data = useStateData();
   const [status, setStatus] = useState('open');
   const [search, setSearch] = useState('');
   const [supplierId, setSupplierId] = useState('');
@@ -51,11 +50,7 @@ export function InvoicesTab({ onOpen }: { onOpen: (id: string) => void }) {
       <div className="inv-toolbar">
         <div className="inv-filters">
           <SearchBox value={search} onChange={setSearch} placeholder="Search invoice, supplier or order…" />
-          <SupplierFilter
-            suppliers={suppliersOf(data.partners, true)}
-            value={supplierId}
-            onChange={setSupplierId}
-          />
+          <SupplierFilter value={supplierId} onChange={setSupplierId} />
         </div>
         {finance && (
           <div className="inv-actions">
