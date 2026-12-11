@@ -333,3 +333,17 @@ external delivery must use the stable job ID or event ID to make a repeat safe.
 concurrent workers, abandoned jobs, stale leases, retry delays and exhausted retries. The next EP-4a step is dispatch
 of `outbox_events`. In-app and email delivery are EP-4b. Approval definitions and maker-checker rules need the
 company membership and permission model from EP-2 and EP-3.
+
+A synthetic V71 upgrade applied V76 and V77 with Flyway's in-order mode, kept the existing audit and security
+events, and created empty job tables. A separate migration rehearsal used Claude's V72 (`a8c0356`) and V73 (`306c276`)
+snapshots before V76 and V77 and preserved the audit entry after its company backfill. Repeat the release rehearsal
+with the delivered EP-2 migrations, including V74 and V75.
+
+| Gate | Result |
+|---|---|
+| V76 standalone API suite | 726 run, zero failures and errors, one Windows-only skip |
+| V76 and V77 combined API suite | 732 run, zero failures and errors, one Windows-only skip |
+| Web suite on both branches | 208 passed |
+| Typecheck, production build, Prettier and Spotless | Passed on both branches |
+
+The two reservations are on `main`. The migrations are staged on their feature branches for release after V72–V75.

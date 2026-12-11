@@ -365,6 +365,7 @@ resolve selected records, including inactive ones. The same tenant, role and ent
 For durable background work, register a `BackgroundJobHandler` bean with a stable job kind and call
 `BackgroundJobQueue.enqueue` in the producer's transaction. Use a stable deduplication key and keep the payload limited
 to the workspace's job inputs. A handler uses the workspace ID on the job and joins the worker's database transaction.
+For company-owned records, the handler must also resolve the company and use the feature's scoped command or query.
 Jobs with unregistered kinds wait for a worker that supports them. Future external deliveries must deduplicate using
 the job or event ID. Outbox dispatch and notification channels are delivered in later EP-4 subphases.
 
