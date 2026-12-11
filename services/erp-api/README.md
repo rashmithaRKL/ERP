@@ -27,6 +27,7 @@ run by `target/surefire-reports/*.xml`.
 |---|---|
 | `lk.dexlanka.erp` | `ErpApplication` only (component scan root) |
 | `jobs` | EP-4a durable background jobs. `BackgroundJobQueue` accepts workspace-scoped requests from backend services. `BackgroundJobRunner` leases ready requests for registered handlers and records all attempts. |
+| `outbox` | EP-4a event delivery. `OutboxRelay` registers typed subscriptions and enqueues captured deliveries through the job runner. `OutboxDeliveryService` records a receipt for each successful consumer and event. |
 | `platform` | `Store` (posting primitives; V24: `journal` posts on a posting date — system postings on today's Asia/Colombo date — and multi-line MANUAL/REVERSAL entries through an overload, `openPeriod(actor, postingDate)`, `today()`), `Actor` (identity + role checks), `ErpUser` (principal with its session version), `SecurityConfig`, `LoginRateLimit`, `SessionGuard` (per-request revocation, role refresh, forced password change; V17: the `MFA_REQUIRED` code step and the `MFA_SETUP_REQUIRED` administrator gate, from session attributes), `Passwords` (the password rule, temporary passwords), `PasswordService` + `AccountCommands` (self-service change), `PasswordAttemptLimit` (V9: 5 wrong current passwords per account in 15 minutes, then 429), `AuthController` (`/api/health`, `/api/auth/*`); V17 two-step sign-in: `Totp` (RFC 6238 codes and Base32), `MfaSecrets` (AES-256-GCM encryption of the secrets under `app.mfa.encryption-key` / `MFA_ENCRYPTION_KEY`; the API refuses to start without it), `MfaPolicy` (administrators of a non-demo workspace must use it, `app.mfa.required-for-admins`), `MfaAttemptLimit` (5 wrong codes per account in 15 minutes, then 429), `MfaService` + `MfaController` (`/api/auth/mfa/*`: set-up, enable, the code step, recovery codes, disable), `ApiErrors` (the single `@RestControllerAdvice`) |
 | `catalog` | Organization, user accounts, partners (maintenance and directory in `Partner*` files), items, work centers (machines), BOM revisions; item master (V4: `ItemService`, `UnitService` conversion service, `CategoryService`, `VariantService`, `ItemQuery`); multi-level BOMs (V7: `BomGraph` structure + roll-up, `BomService` copy/edit-draft + approval rules called from `CatalogService.approveBom`, `BomQuery` explosion/where-used/compare/cost, `BomStateSections`) |
 | `procurement` | Multi-line purchase orders in purchase units (`PurchaseOrderService`: draft/submit/independent approval/cancel/close short, drafts from MRP shortages), goods receipts per line (`ReceivingService`), supplier invoices with quantity/price variances (`SupplierInvoiceService`), supplier returns (`SupplierReturnService`), the read model (`ProcurementQuery`), open MRP supply (`ProcurementSupply`), shared rules (`PurchaseRules`) and the original single-item contract (`ProcurementService`) |
@@ -368,7 +369,13 @@ For durable background work, register a `BackgroundJobHandler` bean with a stabl
 to the workspace's job inputs. A handler uses the workspace ID on the job and joins the worker's database transaction.
 For company-owned records, the handler must also resolve the company and use the feature's scoped command or query.
 Jobs with unregistered kinds wait for a worker that supports them. Future external deliveries must deduplicate using
-the job or event ID. Outbox dispatch and notification channels are delivered in later EP-4 subphases.
+the job or event ID.
+
+For event delivery, register an `OutboxConsumer` bean with a stable key and explicit event types. Keep the event-type
+set stable for each key throughout deployment. The database captures each matching event in its producer transaction
+after registration. The relay creates a job for each pending delivery. The callback receives the original event and
+workspace IDs, and database writes and its delivery receipt share the job transaction. In-app and email channels follow
+in EP-4b.
 
 ### 6. Adding a key to `/api/state`
 

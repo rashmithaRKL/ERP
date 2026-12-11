@@ -17,7 +17,7 @@ the domain audits, `audit/coverage.csv`, `audit/foundation.md` and `09-developme
 | EP-1 Integrity and access hardening | Release candidate | EP-1a–d combined at `dd60eb9`, candidate gates passed on `3e3d0a4`, V68–V70 reserved on main at `eecbd46` | finish staging acceptance and confirm policy decisions and migration order |
 | EP-2 Organization model | Not started | — | — |
 | EP-3 Configurable roles and SoD | Started | V76 audit and sign-in history guards on `phase3-v76` | Finish EP-2 memberships, then start configurable permissions and approval separation |
-| EP-4 Workflow engine and notifications | Started | V77 durable job queue and worker on `phase4-v77` | Add outbox consumers and use EP-3 permissions for approval steps |
+| EP-4 Workflow engine and notifications | Started | V77 durable jobs and V78 outbox relay on `phase4-v78` | Add in-app and email consumers, then use EP-3 permissions for approval steps |
 | EP-5 Finance completion | Not started; V49–V51 reserved by the lead session, not on main | `AGENTS.md`; README slot table | wait for or coordinate with the lead session |
 | EP-6 Warehouse management | Not started | — | — |
 | EP-7 Procurement | Not started | — | — |
@@ -347,3 +347,16 @@ with the delivered EP-2 migrations, including V74 and V75.
 | Typecheck, production build, Prettier and Spotless | Passed on both branches |
 
 The two reservations are on `main`. The migrations are staged on their feature branches for release after V72–V75.
+
+## EP-4a outbox relay
+
+V78 captures a delivery for each registered consumer of an ERP event. The original event and its pending deliveries
+commit in the producer's transaction. Subscriptions apply from registration forward. Existing local-only history remains
+available in the ERP. The relay enqueues one V77 job per consumer and event in batches of up to 50, and multiple workers
+can share the backlog using row locks.
+
+The worker checks the workspace and consumer on each delivery and acknowledges a successful local callback in the same
+transaction. Delivery receipts suppress repeated local effects. A failed consumer can retry independently and reaches the
+job's dead-letter status after five attempts. A future external channel must deduplicate by the stable event ID within that
+channel. In-app and email consumers are EP-4b, and company-specific consumers must resolve company scope before reading
+business records.
