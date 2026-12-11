@@ -176,7 +176,7 @@ public class SalesQuery {
                 ORDER BY lt.created_at,lt.id
                 LIMIT 200""", t, t, id);
         var activity = s.list("""
-                SELECT e.* FROM audit_events e
+                SELECT e.id,e.tenant_id,e.actor,e.action,e.reference,e.detail,e.created_at FROM audit_events e
                 WHERE e.tenant_id=?
                   AND (e.reference=?
                        OR (e.action='DISPATCH_POSTED' AND e.reference IN

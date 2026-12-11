@@ -4,10 +4,52 @@ import { ArrowDownToLine, LoaderCircle, X } from 'lucide-react';
 import { useWorkspace } from '../../app/workspace';
 import { Panel, Table } from '../../components';
 import { request } from '../../lib/api';
-import { humanizeText } from '../../lib/format';
+import type { Row } from '../../lib/api';
+import { humanizeText, text } from '../../lib/format';
 import { auditLabel } from '../audit/auditLabel';
 import { ADMIN, dateTime, download, params, useAdminPaged, useDebounced } from './api';
+import { changeLines, shortRequestId } from './security';
 import { LoadMore, QueryState, SearchBox } from './shared';
+
+/**
+ * EP-1b: the name recorded at the time of the action, with the account's email, and the user's current name when it
+ * changed since. Rows written before EP-1b have only the name.
+ */
+function AuditActor({ row }: { row: Row }) {
+  const now = text(row.actor_name);
+  return (
+    <div className="cell-stack">
+      <strong>{text(row.actor)}</strong>
+      {row.actor_email ? <span>{text(row.actor_email)}</span> : null}
+      {now && now !== text(row.actor) ? <span>now {now}</span> : null}
+    </div>
+  );
+}
+
+/** The detail text, the before/after values of a sensitive change, and where the request came from (EP-1b). */
+function AuditDetail({ row }: { row: Row }) {
+  const lines = changeLines(row.changes);
+  const origin = [text(row.ip), row.request_id ? `request ${shortRequestId(row.request_id)}` : '']
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <div className="cell-stack audit-detail">
+      <span className="notes-cell" title={humanizeText(row.detail)}>
+        {humanizeText(row.detail)}
+      </span>
+      {lines.map((line) => (
+        <span key={line} className="audit-change">
+          {line}
+        </span>
+      ))}
+      {origin ? (
+        <span className="adm-muted" title={[text(row.user_agent), text(row.request_id)].filter(Boolean).join('\n')}>
+          {origin}
+        </span>
+      ) : null}
+    </div>
+  );
+}
 
 /** The full, server-paged audit trail with filters and a server-side CSV export. ADMIN only. */
 export function AuditTab() {
@@ -112,15 +154,8 @@ export function AuditTab() {
               render: (r) => <span className="audit-action">{auditLabel(r.action)}</span>,
             },
             { label: 'Document', key: 'reference' },
-            { label: 'Actor', key: 'actor' },
-            {
-              label: 'Detail',
-              render: (r) => (
-                <span className="notes-cell" title={humanizeText(r.detail)}>
-                  {humanizeText(r.detail)}
-                </span>
-              ),
-            },
+            { label: 'Actor', render: (r) => <AuditActor row={r} /> },
+            { label: 'Detail', render: (r) => <AuditDetail row={r} /> },
             { label: 'Date and time', render: (r) => dateTime(r.created_at) },
           ]}
         />

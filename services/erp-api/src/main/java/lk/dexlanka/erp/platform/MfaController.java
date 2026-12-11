@@ -14,11 +14,13 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * {@code /api/auth/mfa/*} (V17): the signed-in user's two-step sign-in. See {@link MfaService}. V42: the same routes
  * serve platform operators through {@link OperatorMfaService}; finishing the set-up or the code step marks the operator
- * session verified ({@link OperatorMfaService#VERIFIED}), and operators cannot turn two-step sign-in off.
+ * session verified ({@link OperatorMfaService#VERIFIED}), and operators cannot turn two-step sign-in off. EP-1b: the
+ * code step records {@code MFA_FAILED} or {@code SIGN_IN_SUCCEEDED} security events ({@link SecurityEvents}).
  */
 @RestController
 @RequestMapping("/api/auth/mfa")
@@ -27,16 +29,30 @@ class MfaController {
     private final OperatorMfaService operatorMfa;
     private final UserDetailsService users;
     private final Store s;
+    private final SecurityEvents events;
 
-    MfaController(MfaService mfa, OperatorMfaService operatorMfa, UserDetailsService users, Store s) {
+    MfaController(
+            MfaService mfa, OperatorMfaService operatorMfa, UserDetailsService users, Store s, SecurityEvents events) {
         this.mfa = mfa;
         this.operatorMfa = operatorMfa;
         this.users = users;
         this.s = s;
+        this.events = events;
     }
 
     private static boolean operator(Authentication auth) {
         return auth != null && auth.getPrincipal() instanceof OperatorUser;
+    }
+
+    /** EP-1b: the security event detail of a refused code (never the code itself). */
+    private static String codeFailure(ResponseStatusException e) {
+        return e.getStatusCode().value() == 429
+                ? "Refused: too many wrong codes"
+                : "Wrong or reused authenticator or recovery code";
+    }
+
+    private static String method(Map<String, Object> result) {
+        return "RECOVERY_CODE".equals(result.get("method")) ? "a recovery code" : "an authenticator code";
     }
 
     /** A new secret for the authenticator app; kept in this session until {@code /enable} confirms it. */
@@ -82,7 +98,15 @@ class MfaController {
                 session != null && session.getAttribute(MfaService.PENDING) != null,
                 "No sign-in is waiting for a code. Sign in again");
         if (operator(auth)) {
-            var result = new LinkedHashMap<>(operatorMfa.verify(Operator.of(auth), c.code()));
+            var op = Operator.of(auth);
+            LinkedHashMap<String, Object> result;
+            try {
+                result = new LinkedHashMap<>(operatorMfa.verify(op, c.code()));
+            } catch (ResponseStatusException e) {
+                events.record(SecurityEvents.MFA_FAILED, op, codeFailure(e), req);
+                throw e;
+            }
+            events.record(SecurityEvents.SIGN_IN_SUCCEEDED, op, "Password and " + method(result), req);
             session.removeAttribute(MfaService.PENDING);
             session.setAttribute(OperatorMfaService.VERIFIED, true);
             req.changeSessionId();
@@ -91,7 +115,15 @@ class MfaController {
             return result;
         }
         var a = Actor.of(auth);
-        var result = new LinkedHashMap<>(mfa.verify(a, c.code()));
+        LinkedHashMap<String, Object> result;
+        try {
+            result = new LinkedHashMap<>(mfa.verify(a, c.code()));
+        } catch (ResponseStatusException e) {
+            // Recorded here, outside the code check's transaction, which the refusal rolls back.
+            events.record(SecurityEvents.MFA_FAILED, a, codeFailure(e), req);
+            throw e;
+        }
+        events.record(SecurityEvents.SIGN_IN_SUCCEEDED, a, "Password and " + method(result), req);
         session.removeAttribute(MfaService.PENDING);
         session.setAttribute(MfaService.PASSWORD_SESSION, true);
         req.changeSessionId();

@@ -62,7 +62,15 @@ public class CatalogService {
                             c.name().strip(),
                             passwords.encode(c.password()),
                             c.role());
-            s.audit(a, "USER_CREATED", email, "Role " + c.role());
+            s.audit(
+                    a,
+                    "USER_CREATED",
+                    email,
+                    "Role " + c.role(),
+                    "USER",
+                    id,
+                    null,
+                    Map.of("email", email, "name", c.name().strip(), "role", c.role(), "active", true));
             return Map.of("id", id);
         });
     }
@@ -166,7 +174,23 @@ public class CatalogService {
                             blankToNull(c.shippingAddress()),
                             blankToNull(c.taxId()),
                             c.creditLimit());
-            s.audit(a, "PARTNER_CREATED", c.name().strip(), c.type());
+            s.audit(
+                    a,
+                    "PARTNER_CREATED",
+                    c.name().strip(),
+                    c.type(),
+                    "PARTNER",
+                    id,
+                    null,
+                    Store.values(
+                            "name",
+                            c.name().strip(),
+                            "type",
+                            c.type(),
+                            "payment_days",
+                            c.paymentDays(),
+                            "credit_limit",
+                            c.creditLimit()));
             return Map.of("id", id);
         });
     }

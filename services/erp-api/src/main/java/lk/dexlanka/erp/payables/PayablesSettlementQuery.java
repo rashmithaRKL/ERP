@@ -360,7 +360,7 @@ public class PayablesSettlementQuery {
 
     private List<Map<String, Object>> activity(String t, String reference) {
         return s.list(
-                "SELECT * FROM audit_events WHERE tenant_id=? AND reference=? ORDER BY created_at,id LIMIT 100",
+                "SELECT id,tenant_id,actor,action,reference,detail,created_at FROM audit_events WHERE tenant_id=? AND reference=? ORDER BY created_at,id LIMIT 100",
                 t,
                 reference);
     }

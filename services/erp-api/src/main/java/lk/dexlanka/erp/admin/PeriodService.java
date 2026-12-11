@@ -92,7 +92,11 @@ public class PeriodService {
                     "Period to " + end,
                     (latest == null ? "All postings" : "Postings after " + latest) + " up to " + end
                             + " are closed"
-                            + (end.equals(today) ? "; no postings are accepted for the rest of today" : ""));
+                            + (end.equals(today) ? "; no postings are accepted for the rest of today" : ""),
+                    "FINANCIAL_PERIOD",
+                    end.toString(),
+                    Map.of("closed", false),
+                    Map.of("closed", true));
             return Map.of("endDate", end.toString(), "closed", true);
         });
     }
@@ -109,7 +113,15 @@ public class PeriodService {
                             c.reason().strip(),
                             a.tenant(),
                             latest);
-            s.audit(a, "PERIOD_REOPENED", "Period to " + latest, c.reason().strip());
+            s.audit(
+                    a,
+                    "PERIOD_REOPENED",
+                    "Period to " + latest,
+                    c.reason().strip(),
+                    "FINANCIAL_PERIOD",
+                    latest,
+                    Map.of("closed", true),
+                    Map.of("closed", false, "reopen_reason", c.reason().strip()));
             return Map.of("endDate", latest, "closed", false);
         });
     }
