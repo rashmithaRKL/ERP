@@ -137,6 +137,7 @@
         "/api/tax/regimes/**",
         "/api/tax/withholding/**",
         "/api/tax/schedules/**",
+        "/api/tax/ird/**",
         "/api/tax/components/*/levy"
       ],
       "except": [],

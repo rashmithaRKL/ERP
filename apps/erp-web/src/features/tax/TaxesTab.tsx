@@ -23,6 +23,7 @@ import {
 import type { TaxCode, TaxSettings } from './api';
 import { TaxCodeDrawer } from './TaxCodeDrawer';
 import { TaxRegisterPanel, TaxReturnPanel } from './TaxReports';
+import { IrdFiling } from './IrdFiling';
 import { StatutorySchedules } from './StatutorySchedules';
 import { StatutoryVersions } from './StatutoryVersions';
 import { StatutoryWithholding } from './StatutoryWithholding';
@@ -36,6 +37,7 @@ const SECTIONS = [
   { value: 'regimes', label: 'Regime versions', finance: true },
   { value: 'withholding', label: 'Withholding', finance: true },
   { value: 'schedules', label: 'Statutory schedules', finance: true },
+  { value: 'ird', label: 'IRD filing', finance: true },
 ];
 
 /**
@@ -68,6 +70,7 @@ export function TaxesTab() {
       {section === 'regimes' && <StatutoryVersions />}
       {section === 'withholding' && <StatutoryWithholding />}
       {section === 'schedules' && <StatutorySchedules />}
+      {section === 'ird' && <IrdFiling />}
     </div>
   );
 }
