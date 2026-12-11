@@ -323,7 +323,7 @@
             "description": "Record not found or unowned"
           },
           "409": {
-            "description": "State/stock/period/idempotency conflict"
+            "description": "State/stock/period/idempotency conflict; EP-1c: CREDIT_BLOCKED under a blocking credit policy"
           }
         }
       }
@@ -371,7 +371,7 @@
             "description": "Record not found or unowned"
           },
           "409": {
-            "description": "State/stock/period/idempotency conflict"
+            "description": "State/stock/period/idempotency conflict; EP-1c: CREDIT_BLOCKED under a blocking credit policy"
           }
         }
       }
@@ -1273,7 +1273,7 @@
             "description": "Record not found or unowned"
           },
           "409": {
-            "description": "State/stock/period/idempotency conflict"
+            "description": "State/stock/period/idempotency conflict; EP-1c: CREDIT_BLOCKED under a blocking credit policy"
           }
         }
       }
@@ -1425,7 +1425,7 @@
             "description": "Record not found or unowned"
           },
           "409": {
-            "description": "State/stock/period/idempotency conflict"
+            "description": "State/stock/period/idempotency conflict; EP-1c: CREDIT_BLOCKED under a blocking credit policy"
           }
         }
       }
@@ -5930,7 +5930,7 @@
             "description": "Record not found or unowned"
           },
           "409": {
-            "description": "Business rule, last-administrator or idempotency conflict"
+            "description": "Business rule, last-administrator or idempotency conflict; EP-1c: a blocking period-close check fails without an approved close override"
           }
         }
       }
@@ -12646,7 +12646,7 @@
             "description": "Record not found or unowned"
           },
           "409": {
-            "description": "Business rule (chart, balance, approval, period, reversal) or idempotency conflict"
+            "description": "Business rule (chart, balance, approval, period, reversal) or idempotency conflict; EP-1c: the entry belongs to a document (property owner names it)"
           }
         },
         "requestBody": {
@@ -20090,6 +20090,311 @@
                 "$ref": "#/components/schemas/PayableReason"
               }
             }
+          }
+        }
+      }
+    },
+    "/accounting/close/periods/{end}/override": {
+      "post": {
+        "summary": "Request a period close override for the failing blocking checks (EP-1c)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "name": "end",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 400
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Committed result with idempotent replay"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "FINANCE or ADMIN required; CSRF rules apply"
+          },
+          "404": {
+            "description": "Record missing or owned by another tenant"
+          },
+          "409": {
+            "description": "Period closed or not ended, nothing blocks, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/accounting/close/overrides/{id}/approve": {
+      "post": {
+        "summary": "Approve a requested period close override; a FINANCE or ADMIN user other than the requester (EP-1c)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result with idempotent replay"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "FINANCE or ADMIN required; CSRF rules apply"
+          },
+          "404": {
+            "description": "Record missing or owned by another tenant"
+          },
+          "409": {
+            "description": "Not REQUESTED, approver is the requester, period already closed, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/sales/credit-policy": {
+      "get": {
+        "summary": "Tenant credit policy: WARN (default), BLOCK_CONFIRM or BLOCK_DISPATCH (EP-1c)",
+        "responses": {
+          "200": {
+            "description": "{policy, customized, updatedAt, updatedBy, policies}"
+          },
+          "403": {
+            "description": "FINANCE, SALES, PLANNER, WAREHOUSE or ADMIN required"
+          }
+        }
+      },
+      "post": {
+        "summary": "Set the tenant credit policy (ADMIN, audited) (EP-1c)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "policy"
+                ],
+                "properties": {
+                  "policy": {
+                    "type": "string",
+                    "enum": [
+                      "WARN",
+                      "BLOCK_CONFIRM",
+                      "BLOCK_DISPATCH"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Committed result with idempotent replay"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "ADMIN required; CSRF rules apply"
+          },
+          "409": {
+            "description": "Idempotency conflict"
+          }
+        }
+      }
+    },
+    "/sales/credit/customers/{id}": {
+      "get": {
+        "summary": "A customer's credit exposure, policy and open orders with the next credit-checked step (EP-1c)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{customer, policy, limit, receivables, open_orders, exposure, over_limit, on_hold, hold_level, orders}"
+          },
+          "403": {
+            "description": "FINANCE, SALES, PLANNER, WAREHOUSE or ADMIN required"
+          },
+          "404": {
+            "description": "Customer missing or owned by another tenant"
+          }
+        }
+      }
+    },
+    "/sales/orders/{id}/credit-override": {
+      "post": {
+        "summary": "Approve a credit override for the order's next step, confirmation or dispatch (FINANCE/ADMIN, EP-1c)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 400
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Committed result with idempotent replay"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "FINANCE or ADMIN required; CSRF rules apply"
+          },
+          "404": {
+            "description": "Record missing or owned by another tenant"
+          },
+          "409": {
+            "description": "Policy does not block the step, customer within limit and not on hold, override already approved, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/partners/{id}/credit-limit": {
+      "post": {
+        "summary": "Set, change or remove a customer's credit limit with a reason (FINANCE/ADMIN, audited old and new, EP-1c)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "creditLimit": {
+                    "type": "number",
+                    "minimum": 0,
+                    "nullable": true
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 400
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Committed result with idempotent replay"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "FINANCE or ADMIN required; CSRF rules apply"
+          },
+          "404": {
+            "description": "Record missing or owned by another tenant"
+          },
+          "409": {
+            "description": "Not a customer, limit unchanged, or idempotency conflict"
           }
         }
       }

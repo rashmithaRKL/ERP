@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -20,13 +21,19 @@ import org.springframework.web.server.ResponseStatusException;
  *
  * <p>ADMIN and FINANCE administer periods. Periods close in date order once their end date has been reached. Only the
  * most recently closed period can be reopened, with an audited reason. Close a reopened period before a later one.
+ *
+ * <p>EP-1c: closing also runs the reconciliation checklist through {@link PeriodCloseGuard}: while a blocking check
+ * fails the close is refused (409) unless a second FINANCE or ADMIN user approved an override for the failing checks;
+ * the override used is named in the audit and in the result ({@code overrideId}).
  */
 @Service
 public class PeriodService {
     private final Store s;
+    private final ObjectProvider<PeriodCloseGuard> guard;
 
-    PeriodService(Store s) {
+    PeriodService(Store s, ObjectProvider<PeriodCloseGuard> guard) {
         this.s = s;
+        this.guard = guard;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -83,6 +90,8 @@ public class PeriodService {
                                     .map(r -> r.get("end_date"))
                                     .orElse("")
                             + " first");
+            var gate = guard.getIfAvailable();
+            var outcome = gate == null ? PeriodCloseGuard.Outcome.CLEAN : gate.beforeClose(a, end);
             s.db().update("""
                             INSERT INTO financial_periods(tenant_id,end_date,closed,closed_by,closed_at) VALUES(?,?,true,?,now())
                             ON CONFLICT (tenant_id,end_date) DO UPDATE SET closed=true,closed_by=EXCLUDED.closed_by,closed_at=now()""", a.tenant(), end, a.id());
@@ -92,12 +101,17 @@ public class PeriodService {
                     "Period to " + end,
                     (latest == null ? "All postings" : "Postings after " + latest) + " up to " + end
                             + " are closed"
-                            + (end.equals(today) ? "; no postings are accepted for the rest of today" : ""),
+                            + (end.equals(today) ? "; no postings are accepted for the rest of today" : "")
+                            + outcome.note(),
                     "FINANCIAL_PERIOD",
                     end.toString(),
                     Map.of("closed", false),
                     Map.of("closed", true));
-            return Map.of("endDate", end.toString(), "closed", true);
+            var out = new LinkedHashMap<String, Object>();
+            out.put("endDate", end.toString());
+            out.put("closed", true);
+            if (outcome.overrideId() != null) out.put("overrideId", outcome.overrideId());
+            return out;
         });
     }
 

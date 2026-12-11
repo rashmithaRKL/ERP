@@ -8,6 +8,7 @@ import type { Row } from '../../lib/api';
 import { request } from '../../lib/api';
 import { money, num, text } from '../../lib/format';
 import { APPROVAL_POLICIES } from '../approvals/policies';
+import { CreditPolicyCard } from '../sales/CreditPolicyCard';
 import { ADMIN, APPROVER_ROLES, dateTime, ROLE_LABELS, useInvalidateAdmin } from './api';
 import { QueryState, Tone } from './shared';
 
@@ -44,6 +45,7 @@ export function PoliciesTab() {
           {policies.data?.items.map((p) => (
             <PolicyCard key={`${p.documentType}-${text(p.updatedAt)}`} policy={p} />
           ))}
+          <CreditPolicyCard />
         </div>
       </QueryState>
       <div className="adm-note" style={{ marginTop: 20 }}>

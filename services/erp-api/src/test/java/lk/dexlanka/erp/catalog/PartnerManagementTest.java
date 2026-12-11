@@ -33,7 +33,7 @@ class PartnerManagementTest extends IntegrationTestBase {
     ProcurementService procurement;
 
     String t, customer, supplier, product, material;
-    Actor admin, planner, salesRep, warehouse, viewer;
+    Actor admin, planner, salesRep, warehouse, viewer, finance;
 
     @BeforeEach
     void fixture() {
@@ -43,6 +43,7 @@ class PartnerManagementTest extends IntegrationTestBase {
         salesRep = createUser(t, "SALES");
         warehouse = createUser(t, "WAREHOUSE");
         viewer = createUser(t, "VIEWER");
+        finance = createUser(t, "FINANCE");
         customer = id();
         supplier = id();
         product = id();
@@ -94,7 +95,13 @@ class PartnerManagementTest extends IntegrationTestBase {
 
     @Test
     void editingAPartnerUpdatesEveryFieldAndIsAudited() throws Exception {
+        // EP-1c: a credit limit is set by finance or an administrator only; the sales role is refused outright.
         command(salesRep, "/api/partners/" + customer, edit("Acme Foods (Pvt) Ltd", bd("250000"), true))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message")
+                        .value("Only finance or an administrator can set or change a credit limit"));
+        assertThat(partner(customer).get("name")).isEqualTo("Acme Foods");
+        command(admin, "/api/partners/" + customer, edit("Acme Foods (Pvt) Ltd", bd("250000"), true))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Acme Foods (Pvt) Ltd"));
         var p = partner(customer);
@@ -109,13 +116,22 @@ class PartnerManagementTest extends IntegrationTestBase {
         assertThat(audit.get("reference")).isEqualTo("Acme Foods (Pvt) Ltd");
         assertThat(audit.get("detail"))
                 .asString()
-                .contains("Customer", "name", "credit limit", "payment terms", "(was Acme Foods)");
+                .contains("Customer", "name", "credit limit", "payment terms", "(was Acme Foods)")
+                .endsWith(" · credit limit none → Rs. 250,000.00");
         assertThat(count("SELECT COUNT(*) FROM outbox_events WHERE tenant_id=? AND event_type='PARTNER_UPDATED'", t))
                 .isEqualTo(1);
 
         var detail = json(query(viewer, "/api/partners/" + customer).andExpect(status().isOk()));
         assertThat(((Map<?, ?>) detail.get("partner")).get("open_documents")).isEqualTo(0);
         assertThat((List<?>) detail.get("activity")).hasSize(1);
+
+        // The sales role still edits the customer when it resends the limit unchanged, but cannot clear it.
+        command(salesRep, "/api/partners/" + customer, edit("Acme Foods Ltd", bd("250000.00"), true))
+                .andExpect(status().isOk());
+        command(salesRep, "/api/partners/" + customer, edit("Acme Foods Ltd", null, true))
+                .andExpect(status().isForbidden());
+        assertThat(dec(partner(customer).get("credit_limit"))).isEqualByComparingTo("250000");
+        assertThat(partner(customer).get("name")).isEqualTo("Acme Foods Ltd");
     }
 
     @Test
@@ -137,7 +153,13 @@ class PartnerManagementTest extends IntegrationTestBase {
         command(planner, "/api/partners/" + customer, Map.of("name", "Acme", "paymentDays", 400, "active", true))
                 .andExpect(status().isBadRequest());
         assertThat(partner(customer).get("name")).isEqualTo("Acme Foods");
-        // Creation accepts the new optional fields too.
+        // Creation accepts the new optional fields too; a sales user creates the customer without a credit limit.
+        command(
+                        salesRep,
+                        "/api/partners",
+                        new CatalogCommands.Partner(
+                                "Beta Stores", "CUSTOMER", "", 30, null, null, null, null, bd("1000")))
+                .andExpect(status().isForbidden());
         var created = json(command(
                         salesRep,
                         "/api/partners",
@@ -150,9 +172,10 @@ class PartnerManagementTest extends IntegrationTestBase {
                                 "Billing",
                                 "Shipping",
                                 "TIN-9",
-                                bd("1000")))
+                                null))
                 .andExpect(status().isOk()));
         var beta = partner(str(created, "id"));
+        assertThat(beta.get("credit_limit")).isNull();
         assertThat(beta.get("email")).isNull();
         assertThat(beta.get("tax_id")).isEqualTo("TIN-9");
         assertThat(beta.get("active")).isEqualTo(true);
@@ -251,12 +274,16 @@ class PartnerManagementTest extends IntegrationTestBase {
     void editsAreIdempotentAndTenantScoped() throws Exception {
         String key = id();
         var body = edit("Acme Foods", bd("100"), true);
-        partners.update(planner, customer, body, key);
-        partners.update(planner, customer, body, key);
+        partners.update(admin, customer, body, key);
+        partners.update(admin, customer, body, key);
         assertThat(count("SELECT COUNT(*) FROM audit_events WHERE tenant_id=? AND action='PARTNER_UPDATED'", t))
                 .isEqualTo(1);
-        assertThatThrownBy(() -> partners.update(planner, customer, edit("Acme Foods", bd("200"), true), key))
+        assertThatThrownBy(() -> partners.update(admin, customer, edit("Acme Foods", bd("200"), true), key))
                 .hasMessageContaining("different request");
+        // EP-1c: the planner may edit the customer but not its credit limit.
+        assertThatThrownBy(() -> partners.update(planner, customer, edit("Acme Foods", bd("200"), true), id()))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessage("Only finance or an administrator can set or change a credit limit");
         assertThatThrownBy(() -> partners.update(viewer, customer, body, id()))
                 .isInstanceOf(AccessDeniedException.class);
         var stranger = createUser(createTenant("Other").id(), "ADMIN");
@@ -264,5 +291,58 @@ class PartnerManagementTest extends IntegrationTestBase {
         query(stranger, "/api/partners/" + customer).andExpect(status().isNotFound());
         assertThat(json(query(stranger, "/api/partners")).get("total")).isEqualTo(0);
         assertThat(dec(partner(customer).get("credit_limit"))).isEqualByComparingTo("100");
+    }
+
+    @Test
+    void financeSetsChangesAndRemovesACreditLimitWithAReason() throws Exception {
+        String path = "/api/partners/" + customer + "/credit-limit";
+        command(salesRep, path, new PartnerCommands.CreditLimit(bd("50000"), "Raised after review"))
+                .andExpect(status().isForbidden());
+        command(planner, path, new PartnerCommands.CreditLimit(bd("50000"), "Raised after review"))
+                .andExpect(status().isForbidden());
+        command(finance, path, new PartnerCommands.CreditLimit(bd("50000"), "no"))
+                .andExpect(status().isBadRequest());
+        command(finance, path, new PartnerCommands.CreditLimit(bd("-1"), "Raised after review"))
+                .andExpect(status().isBadRequest());
+        command(
+                        finance,
+                        "/api/partners/" + supplier + "/credit-limit",
+                        new PartnerCommands.CreditLimit(bd("1"), "Supplier limit"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Credit limits apply to customers only"));
+
+        String key = id();
+        var body = new PartnerCommands.CreditLimit(bd("50000"), "Approved at the credit committee");
+        command(finance, path, body, key).andExpect(status().isOk());
+        command(finance, path, body, key).andExpect(status().isOk());
+        assertThat(dec(partner(customer).get("credit_limit"))).isEqualByComparingTo("50000");
+        assertThat(rows(
+                        "SELECT reference,detail FROM audit_events WHERE tenant_id=? AND action='CREDIT_LIMIT_CHANGED'",
+                        t))
+                .singleElement()
+                .satisfies(e -> assertThat(e)
+                        .containsEntry("reference", "Acme Foods")
+                        .containsEntry(
+                                "detail", "Credit limit none → Rs. 50,000.00: Approved at the credit committee"));
+        command(finance, path, new PartnerCommands.CreditLimit(bd("50000.00"), "Same again"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("The credit limit is already Rs. 50,000.00"));
+
+        command(admin, path, new PartnerCommands.CreditLimit(bd("75000"), "Seasonal increase"))
+                .andExpect(status().isOk());
+        command(finance, path, new PartnerCommands.CreditLimit(null, "Account moved to cash terms"))
+                .andExpect(status().isOk());
+        assertThat(partner(customer).get("credit_limit")).isNull();
+        assertThat(rows(
+                        "SELECT detail FROM audit_events WHERE tenant_id=? AND action='CREDIT_LIMIT_CHANGED' ORDER BY created_at",
+                        t))
+                .extracting(e -> e.get("detail"))
+                .containsExactly(
+                        "Credit limit none → Rs. 50,000.00: Approved at the credit committee",
+                        "Credit limit Rs. 50,000.00 → Rs. 75,000.00: Seasonal increase",
+                        "Credit limit Rs. 75,000.00 → none: Account moved to cash terms");
+        var stranger = createUser(createTenant("Other").id(), "FINANCE");
+        command(stranger, path, new PartnerCommands.CreditLimit(bd("1"), "Cross tenant"))
+                .andExpect(status().isNotFound());
     }
 }

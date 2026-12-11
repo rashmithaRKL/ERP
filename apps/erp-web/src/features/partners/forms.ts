@@ -9,7 +9,10 @@ type Kind = 'CUSTOMER' | 'SUPPLIER';
 const value = (x: unknown) => (x === null || x === undefined ? undefined : text(x));
 const orNull = (x: string | undefined) => (x && x.trim() ? x.trim() : null);
 
-function fields(kind: Kind, partner?: Row): Field[] {
+/** EP-1c: only finance and administrators set or change a customer's credit limit. */
+const setsCreditLimit = (workspace: Workspace) => workspace.can('FINANCE');
+
+function fields(kind: Kind, partner: Row | undefined, creditLimit: boolean): Field[] {
   const list: Field[] = [
     { name: 'name', label: 'Company name', defaultValue: value(partner?.name) },
     {
@@ -31,7 +34,7 @@ function fields(kind: Kind, partner?: Row): Field[] {
       hint: 'Net days from invoice, 0–365.',
     },
   ];
-  if (kind === 'CUSTOMER')
+  if (kind === 'CUSTOMER' && creditLimit)
     list.push({
       name: 'creditLimit',
       label: 'Credit limit (LKR)',
@@ -40,7 +43,7 @@ function fields(kind: Kind, partner?: Row): Field[] {
       step: '0.01',
       optional: true,
       defaultValue: partner?.credit_limit == null ? undefined : String(num(partner.credit_limit)),
-      hint: 'Confirming an order above the limit records a warning; it is not blocked.',
+      hint: 'Open receivables plus open orders above the limit warn or block, as the credit policy says.',
     });
   if (partner)
     list.push({
@@ -71,7 +74,14 @@ function fields(kind: Kind, partner?: Row): Field[] {
   return list;
 }
 
-function body(v: Record<string, string>) {
+/** `creditLimit`: the form's value, or the current limit when the form does not show the field. */
+function body(v: Record<string, string>, partner?: Row) {
+  const limit =
+    'creditLimit' in v
+      ? orNull(v.creditLimit)
+      : partner?.credit_limit == null
+        ? null
+        : text(partner.credit_limit);
   return {
     name: v.name.trim(),
     email: orNull(v.email),
@@ -80,16 +90,20 @@ function body(v: Record<string, string>) {
     shippingAddress: orNull(v.shippingAddress),
     taxId: orNull(v.taxId),
     paymentDays: Number(v.paymentDays || 0),
-    creditLimit: orNull(v.creditLimit),
+    creditLimit: limit,
   };
 }
 
 /** "Add customer" / "Add supplier" (Sales, Purchasing). `onDone` refreshes page-owned queries. */
-export function createPartner({ openForm }: Workspace, kind: Kind, onDone?: () => unknown) {
-  openForm({
+export function createPartner(workspace: Workspace, kind: Kind, onDone?: () => unknown) {
+  const limit = setsCreditLimit(workspace);
+  workspace.openForm({
     title: kind === 'CUSTOMER' ? 'Add customer' : 'Add supplier',
-    description: 'Create a business partner in your organization.',
-    fields: fields(kind),
+    description:
+      kind === 'CUSTOMER' && !limit
+        ? 'Create a business partner in your organization. Finance or an administrator sets the credit limit.'
+        : 'Create a business partner in your organization.',
+    fields: fields(kind, undefined, limit),
     submit: kind === 'CUSTOMER' ? 'Add customer' : 'Add supplier',
     run: async (values, key) => {
       const b = body(values);
@@ -115,17 +129,21 @@ export function createPartner({ openForm }: Workspace, kind: Kind, onDone?: () =
 }
 
 /** Edit a customer or supplier, including deactivation (inactive partners cannot be used on new documents). */
-export function editPartner({ openForm }: Workspace, partner: Row, onDone?: () => unknown) {
+export function editPartner(workspace: Workspace, partner: Row, onDone?: () => unknown) {
   const kind = partner.type === 'SUPPLIER' ? 'SUPPLIER' : 'CUSTOMER';
-  openForm({
+  const limit = setsCreditLimit(workspace);
+  workspace.openForm({
     title: `Edit ${kind === 'CUSTOMER' ? 'customer' : 'supplier'}`,
-    description: `${text(partner.name)} · changes are audited.`,
-    fields: fields(kind, partner),
+    description:
+      kind === 'CUSTOMER' && !limit
+        ? `${text(partner.name)} · changes are audited. The credit limit is set by finance or an administrator.`
+        : `${text(partner.name)} · changes are audited.`,
+    fields: fields(kind, partner, limit),
     submit: 'Save changes',
     run: async (values, key) => {
       const result = await request(
         `/partners/${partner.id}`,
-        { ...body(values), active: values.active !== 'false' },
+        { ...body(values, partner), active: values.active !== 'false' },
         key,
       );
       await onDone?.();

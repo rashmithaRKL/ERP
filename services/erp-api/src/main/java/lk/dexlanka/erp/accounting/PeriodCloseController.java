@@ -15,17 +15,21 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * {@code /api/accounting/close/**} (V28): the period-close checklist (FINANCE and ADMIN read, sign off and close; ADMIN
- * maintains the task list). The existing {@code /api/admin/periods/close} and {@code /reopen} stay as they are.
+ * maintains the task list). EP-1c adds the close override request ({@code POST /periods/{end}/override}) and its
+ * approval by a different user ({@code POST /overrides/{id}/approve}); both close paths, this one and {@code
+ * /api/admin/periods/close}, refuse while a blocking check fails without an approved override.
  */
 @RestController
 @RequestMapping("/api/accounting/close")
 class PeriodCloseController {
     private final PeriodCloseQuery query;
     private final PeriodCloseService service;
+    private final PeriodCloseOverrides overrides;
 
-    PeriodCloseController(PeriodCloseQuery query, PeriodCloseService service) {
+    PeriodCloseController(PeriodCloseQuery query, PeriodCloseService service, PeriodCloseOverrides overrides) {
         this.query = query;
         this.service = service;
+        this.overrides = overrides;
     }
 
     @GetMapping("/periods")
@@ -68,6 +72,21 @@ class PeriodCloseController {
             @Valid @RequestBody PeriodCloseCommands.SignOff c,
             @RequestHeader("Idempotency-Key") String k) {
         return service.signOff(Actor.of(a), end, taskId, c, k);
+    }
+
+    @PostMapping("/periods/{end}/override")
+    Map<String, Object> requestOverride(
+            Authentication a,
+            @PathVariable String end,
+            @Valid @RequestBody PeriodCloseCommands.OverrideRequest c,
+            @RequestHeader("Idempotency-Key") String k) {
+        return overrides.request(Actor.of(a), end, c, k);
+    }
+
+    @PostMapping("/overrides/{id}/approve")
+    Map<String, Object> approveOverride(
+            Authentication a, @PathVariable String id, @RequestHeader("Idempotency-Key") String k) {
+        return overrides.approve(Actor.of(a), id, k);
     }
 
     @PostMapping("/periods/{end}/close")

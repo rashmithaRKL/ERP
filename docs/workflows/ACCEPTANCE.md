@@ -745,6 +745,39 @@ Entries made before V68 have no email, values or client address.
 5. Roles: as *demo.planner* there is no Administration entry, and `GET /api/admin/security-events` answers 403. Dark
    theme keeps the result badges readable; at 390 px the sign-in table scrolls sideways.
 
+## Ledger, period-close and credit controls browser acceptance (EP-1c, V69)
+
+Personas: *demo.finance* (Sanduni Rajapaksa), a second finance user or *demo.admin* (Nimal Perera), *demo.sales*.
+EP-1c adds no demo data: the credit policy starts at *Warn only* and no override exists. Run the blocking steps in an
+isolated demo database (they change the tenant's policy and close a period).
+
+1. **Document-owned entries.** As *Sanduni*, **Accounting → Chart of accounts** → open *Accounts receivable* (or
+   **Cash book** → a receipt movement) → open a dispatch, invoice or receipt entry. The entry dialog shows *This entry
+   belongs to dispatch DN-… of sales order SO-…* (or *customer invoice INV-…*, *customer receipt RCT-…*) and no
+   **Reverse entry** button. Open a posted manual journal's entry (**Journals** → a posted `JV-…` → its entry): **Reverse
+   entry** is offered and works as before. **Receivables → Receipts** → a receipt → **Reverse** still reverses it.
+2. **Close refused.** Create and submit a manual journal (do not approve it). **Accounting → Period close** for the
+   current period: *Manual journals awaiting approval* is blocking, the **Close override** section explains the rule
+   and offers **Request override**. **Administration → Accounting periods** (as *Nimal*) → close the same date: the
+   toast reads *The period ending … cannot be closed while a blocking check fails: … Request a close override …*.
+3. **Override.** As *Sanduni*, **Request override** with a reason (at least 10 characters): the section shows the
+   *Requested* badge, requester and the failing check; Sanduni has no **Approve override** button. As *Nimal* (or a
+   second finance user), **Approve override**: badge *Approved*, *Covered by the approved override: …*; sign off the
+   required tasks and **Close period**. The closing record and **Administration → Audit trail** show
+   *Period close override requested / approved / used* and the close note *closed with an override approved by …*.
+4. **Credit policy.** As *Nimal*, **Administration → Approval policies → Customer credit** → **Change** → *Block
+   confirmation and dispatch* → **Save policy** (audited *Credit policy changed*). As *Sanduni*, **Receivables →
+   Customer balances** → a customer → the statement's **Credit control** panel shows the policy, exposure (open
+   receivables + open orders) and **Change credit limit**; set a limit just below the exposure with a reason.
+5. **Blocked and overridden.** As *demo.sales*, open a draft order of that customer: the drawer shows *Confirmation
+   blocked: exposure …* and **Confirm** returns the same message. As *Sanduni*, the drawer (or the statement's **Credit
+   control** row) offers **Approve credit override** / **Approve override** → reason → the drawer lists *Credit
+   override for confirmation approved by Sanduni …*; *demo.sales* confirms. Dispatch from **Warehouse** is refused
+   until a second override for dispatch is approved. Set the policy back to *Warn only*: confirmation only warns again.
+6. **Credit limit roles.** As *demo.sales*, **Sales** → the customer directory → **Add customer** and **Edit** show
+   no credit-limit field (the description says finance or an administrator sets it); saving keeps the existing limit.
+   As *Nimal* the field is present. Check the dialogs and panels at 390 px and in the dark theme.
+
 ## Manual browser acceptance
 
 Check each module loads without runtime errors; create an order, switch demo role for independent approval, reserve/issue/start, record partial/final output, finalize QC and dispatch. Test empty searches, validation failures, date filters, CSV download, keyboard dialog dismissal/focus, narrow layouts and theme controls. See the verification record for actions actually executed.
