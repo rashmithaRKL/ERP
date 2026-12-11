@@ -33,6 +33,8 @@ import lk.dexlanka.erp.platform.Entitlements;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.quality.NcrQuery;
 import lk.dexlanka.erp.receivables.StatementQuery;
+import lk.dexlanka.erp.tax.IrdFiling;
+import lk.dexlanka.erp.tax.IrdRules;
 import lk.dexlanka.erp.tax.StatutoryQuery;
 import lk.dexlanka.erp.tax.TaxQuery;
 import lk.dexlanka.erp.tax.TaxRegime;
@@ -61,6 +63,7 @@ class ReportBuilder {
     private final InventoryQuery inventory;
     private final NcrQuery quality;
     private final OperationsAnalyticsQuery analytics;
+    private final IrdFiling ird;
 
     enum Access {
         ALLOWED,
@@ -100,8 +103,10 @@ class ReportBuilder {
             PayablesQuery payables,
             InventoryQuery inventory,
             NcrQuery quality,
-            OperationsAnalyticsQuery analytics) {
+            OperationsAnalyticsQuery analytics,
+            IrdFiling ird) {
         this.s = s;
+        this.ird = ird;
         this.entitlements = entitlements;
         this.taxes = taxes;
         this.statutory = statutory;
@@ -398,9 +403,145 @@ class ReportBuilder {
                 parts.notes.add("Withholding tax is left out: its schedule covers at most one year.");
             }
         }
+        if (entitlements.of(a.tenant()).includes("FINANCE")) {
+            var period = irdPeriod(p);
+            if (period == null)
+                parts.notes.add("IRD returns are filed for a calendar month or quarter. Ask for a tax report for, say,"
+                        + " September 2026 or Q3 2026 to get the VAT return cages, IRD schedules and due dates.");
+            else ird(a, parts, period, cur);
+        }
         parts.notes.add("Figures come from posted tax lines dated in the period. Levies are reported apart from VAT.");
         parts.notes.add(TaxRegime.DISCLAIMER);
         return parts.draft();
+    }
+
+    /** The IRD upload files for a tax report over a month or quarter (FINANCE plan, FINANCE or ADMIN, TIN set). */
+    List<Map<String, Object>> irdFiles(Actor a, Report report) {
+        if (report.kind() != ReportKind.TAX || !entitlements.of(a.tenant()).includes("FINANCE")) return List.of();
+        var period = irdPeriod(report.period());
+        return period == null ? List.of() : ird.files(a, period);
+    }
+
+    /** The IRD month or quarter a report period covers; a month or quarter still in progress counts. */
+    static IrdRules.Period irdPeriod(ReportPeriod p) {
+        var exact = IrdRules.exact(p.from(), p.to());
+        if (exact != null || p.from().getDayOfMonth() != 1) return exact;
+        var month = java.time.YearMonth.from(p.from());
+        if (!p.to().isAfter(month.atEndOfMonth())) return IrdRules.exact(p.from(), month.atEndOfMonth());
+        return IrdRules.exact(p.from(), month.plusMonths(2).atEndOfMonth());
+    }
+
+    /** The IRD view of a tax report: VAT return cages, schedules, SSCL return and the filing calendar. */
+    @SuppressWarnings("unchecked")
+    private void ird(Actor a, Parts parts, IrdRules.Period period, String cur) {
+        var vr = ird.vatReturn(a, period, BigDecimal.ZERO);
+        BigDecimal payable = dec(vr.get("payable")), refund = dec(vr.get("refund"));
+        var due = (List<Map<String, Object>>) vr.get("due");
+        String returnDue = due.stream()
+                .filter(d -> str(d, "what").startsWith("VAT return"))
+                .map(d -> longDate(str(d, "due")))
+                .findFirst()
+                .orElse("");
+        parts.fact(
+                refund.signum() > 0 ? "IRD VAT return, refund (cage 15)" : "IRD VAT return, payable (cage 16)",
+                money(cur, refund.signum() > 0 ? refund : payable));
+        parts.fact("VAT return due", returnDue);
+        parts.finding("On IRD form Asmt_VAT_001_E for " + period.label() + ", cage 16 (tax payable) is "
+                + money(cur, payable) + (refund.signum() > 0 ? " and cage 15 (refund) is " + money(cur, refund) : "")
+                + ". File the return by " + returnDue + "; VAT is paid by the 20th of the following month.");
+        for (var w : (List<String>) vr.get("warnings")) parts.finding(w);
+        var limits = (Map<String, Object>) vr.get("thresholds");
+        if (Boolean.TRUE.equals(limits.get("vat_registration_required"))
+                && !Boolean.TRUE.equals(limits.get("vat_registered")))
+            parts.finding("Taxable supplies exceed the VAT registration threshold (LKR 15 million a quarter or"
+                    + " LKR 60 million in twelve months). Register for VAT and add the TIN.");
+        parts.tables.add(new Table(
+                "IRD VAT return, form Asmt_VAT_001_E (" + cur + ")",
+                List.of("Part", "Cage", "Description", "Amount", "Note"),
+                List.of(false, false, false, true, false),
+                ((List<Map<String, Object>>) vr.get("cages"))
+                        .stream()
+                                .map(c -> List.of(
+                                        str(c, "part"),
+                                        str(c, "cage"),
+                                        str(c, "label"),
+                                        amount(c.get("value")),
+                                        c.get("note") == null ? "" : str(c, "note")))
+                                .toList(),
+                null));
+        parts.tables.add(new Table(
+                "IRD VAT schedules for upload",
+                List.of("Schedule", "Records", "Return cages", "File name"),
+                List.of(false, true, false, false),
+                ((List<Map<String, Object>>) vr.get("schedules"))
+                        .stream()
+                                .map(f -> List.of(
+                                        str(f, "name"),
+                                        count(f.get("rows")),
+                                        str(f, "cages"),
+                                        f.get("file_name") == null ? "Add the company TIN" : str(f, "file_name")))
+                                .toList(),
+                null));
+        var sscl = ird.ssclReturn(a, period);
+        var months = (List<Map<String, Object>>) sscl.get("months");
+        parts.tables.add(new Table(
+                "SSCL return, " + str(sscl, "quarter") + " (" + cur + ")",
+                List.of("Month", "Turnover", "Liable (" + plain(sscl.get("liable_percent")) + "%)", "SSCL 2.5%", "Due"),
+                List.of(false, true, true, true, false),
+                months.stream()
+                        .map(m -> List.of(
+                                month(str(m, "month")),
+                                amount(m.get("turnover")),
+                                amount(m.get("liable")),
+                                amount(m.get("levy")),
+                                longDate(str(m, "due"))))
+                        .toList(),
+                List.of(
+                        "Total",
+                        amount(sscl.get("turnover")),
+                        amount(sscl.get("liable")),
+                        amount(sscl.get("levy")),
+                        "Return " + longDate(str(sscl, "return_due")))));
+        parts.finding("SSCL for " + str(sscl, "quarter") + " is " + money(cur, dec(sscl.get("levy"))) + " at 2.5% of "
+                + plain(sscl.get("liable_percent")) + "% of turnover ("
+                + str(sscl, "activity").toLowerCase()
+                + "); the quarterly return is due " + longDate(str(sscl, "return_due")) + ".");
+        if (Boolean.TRUE.equals(sscl.get("registration_required")))
+            parts.finding("Turnover exceeds the SSCL registration threshold (LKR "
+                    + millions(sscl.get("quarter_threshold")) + " million a quarter or LKR "
+                    + millions(sscl.get("year_threshold")) + " million in four quarters).");
+        for (var n : (List<String>) sscl.get("notes")) parts.notes.add(n);
+        parts.tables.add(new Table(
+                "IRD due dates (" + cur + ")",
+                List.of("Tax", "Payment code", "What", "Due", "Amount", "Status"),
+                List.of(false, false, false, false, true, false),
+                due.stream()
+                        .map(d -> List.of(
+                                str(d, "tax"),
+                                d.get("payment_code") == null ? "" : str(d, "payment_code"),
+                                str(d, "what"),
+                                longDate(str(d, "due")),
+                                d.get("amount") == null ? "" : amount(d.get("amount")),
+                                "PAST".equals(d.get("status")) ? "Date passed" : "Upcoming"))
+                        .toList(),
+                null));
+        if (vr.get("frequency_note") != null) parts.notes.add(str(vr, "frequency_note"));
+        parts.notes.add("A due date on a non-working day must be met on the working day before it (IRD Tax"
+                + " Calendar 2026). Payments are not tracked here; check them against your IRD payment records.");
+        parts.notes.add(IrdRules.DISCLAIMER);
+        parts.notes.add("Sources: " + String.join("; ", IrdRules.SOURCES));
+    }
+
+    private static String longDate(String iso) {
+        return iso == null || iso.isBlank() ? "" : IrdRules.longDate(java.time.LocalDate.parse(iso));
+    }
+
+    private static String plain(Object v) {
+        return dec(v).stripTrailingZeros().toPlainString();
+    }
+
+    private static String millions(Object v) {
+        return dec(v).divide(new BigDecimal("1000000")).stripTrailingZeros().toPlainString();
     }
 
     // ------------------------------------------------------------------ financial statements

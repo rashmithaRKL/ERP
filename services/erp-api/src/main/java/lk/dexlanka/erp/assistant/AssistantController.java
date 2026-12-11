@@ -113,7 +113,11 @@ class AssistantController {
             List<String> findings,
             List<String> tables,
             String fileName,
-            Instant expiresAt) {}
+            Instant expiresAt,
+            List<ReportFile> files) {}
+
+    /** An extra download offered with a report, such as an IRD VAT schedule for upload. */
+    record ReportFile(String label, String url, String fileName, int rows) {}
 
     @GetMapping("/settings")
     Settings settings(Authentication authentication) {
@@ -228,7 +232,14 @@ class AssistantController {
                         report.findings(),
                         report.tables().stream().map(Report.Table::title).toList(),
                         report.fileName(),
-                        report.generatedAt().plus(ReportStore.TTL)));
+                        report.generatedAt().plus(ReportStore.TTL),
+                        reports.irdFiles(actor, report).stream()
+                                .map(f -> new ReportFile(
+                                        (String) f.get("name"),
+                                        (String) f.get("url"),
+                                        (String) f.get("file_name"),
+                                        ((Number) f.get("rows")).intValue()))
+                                .toList()));
     }
 
     private Answer reportList(Actor actor, String question) {

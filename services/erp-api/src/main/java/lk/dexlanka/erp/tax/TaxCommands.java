@@ -80,6 +80,14 @@ public final class TaxCommands {
             String defaultPurchaseCodeId,
             String exemptCodeId) {}
 
+    /** The V71 IRD filing profile: the company TIN (nine digits, or blank), VAT filing frequency and SSCL activity. */
+    public record IrdProfile(
+            @Pattern(regexp = "[0-9]{9}|") String companyTin,
+            @NotBlank @Pattern(regexp = "MONTHLY|QUARTERLY") String vatFiling,
+
+            @NotBlank @Pattern(regexp = "MANUFACTURE|IMPORT|SERVICE|WHOLESALE_RETAIL|DISTRIBUTOR")
+            String ssclActivity) {}
+
     /** A partner's tax profile: registration, exemption (reference and valid-until together) and default codes. */
     public record PartnerTax(
             @NotNull Boolean taxRegistered,
