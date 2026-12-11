@@ -181,7 +181,7 @@ Each feature owns one Flyway version and one `/api/state` order range, so parall
 | `V65` | Ask ERP chat workspace, contextual guidance and reviewed workflow actions — **delivered 6 December 2026** (Codex; no database, state or demo changes) | 7500–7599 |
 | `V66` | Ask ERP reply layout and readable answer formatting — **delivered 7 December 2026** (Codex; no database, state or demo changes) | 7600–7699 |
 | `V67` | Adaptive mobile and tablet ERP navigation, workspace layout and shared controls — **delivered 7 December 2026** (Codex; no database, state or demo changes) | 7700–7799 |
-| `V68` | EP-1b enterprise hardening: audit trail actor id, entity and before/after values, request correlation ids, proxy-aware sign-in limits, per-account lockout and sign-in events (seed `ORDER + 680`) — **reserved 8 December 2026** (Claude Code, EP-1) | 7800–7899 |
+| `V68` | EP-1b enterprise hardening: audit trail actor id, entity and before/after values, request correlation ids, proxy-aware sign-in limits, per-account lockout and sign-in events (seed `ORDER + 680` unused; no `/api/state` key) — **built on branch `worktree-agent-acb9a30f6d1e1f3e5`, 11 December 2026, not yet delivered** (Claude Code, EP-1) | 7800–7899 |
 | `V69` | EP-1c enterprise hardening: guard against manual reversal of document-owned journal entries, period close requires the reconciliation checklist or an approved override, tenant credit policy and credit-limit segregation (seed `ORDER + 690`) — **reserved 8 December 2026** (Claude Code, EP-1) | 7900–7999 |
 | `V70` | EP-1d enterprise hardening: recall holds on every affected lot, BOM maker-checker, count variance at count time (seed `ORDER + 700`) — **reserved 8 December 2026** (Claude Code, EP-1) | 8000–8099 |
 
@@ -297,7 +297,12 @@ public Map<String, Object> adjust(Actor a, InventoryCommands.Adjust c, String ke
    item/warehouse/unit consistency and non-negative balances); money only through `s.journal(...)` (balanced
    debit/credit pair, rejected in a closed period). Call `s.openPeriod(a)` before posting.
 7. **Audit and outbox** — `s.audit(a, ACTION, reference, detail)` writes the audit event and a `LOCAL_ONLY` outbox
-   event. Every successful command audits.
+   event. Every successful command audits. Since V68 (EP-1b) every call also records the actor's id and email, the
+   request id, the client address and the user agent. Name the changed record with
+   `s.audit(a, ACTION, reference, detail, "ENTITY_TYPE", id)`. For a sensitive change (credit limits, roles, policies,
+   period actions and the like) add before/after maps:
+   `s.audit(a, ACTION, reference, detail, "ENTITY_TYPE", id, before, after)`. Build each map with `Store.values(k, v, …)`
+   (null for a created record); only the fields that differ are stored. Never put a password, secret or code in them.
 8. **One transaction** — everything above runs in the service method's transaction. Any exception rolls back the
    business rows, ledger, journal, audit, outbox *and* the idempotency record. Never catch and swallow inside the
    lambda, never call another domain's `@Transactional` method expecting a separate transaction, never start threads.
@@ -634,7 +639,9 @@ partial work on failure.
 | Business write while the licence makes the workspace read-only (`licensing.LicenceEnforcement`, V36) | 403 | `{"message":"Read-only: … Your data is safe and can still be viewed and exported. …","code":"LICENCE_READ_ONLY","state":"EXPIRED"}` |
 | Rejected licence file (`POST /api/licence`, V36) | 422 (413 over 256 KB) | `{"message","code"}` with a `LICENCE_…` code |
 | Not signed in, account deactivated or session revoked | 401 | `{"message":"Please sign in"}` |
-| Too many sign-in attempts (`LoginRateLimit`, per address) | 429 | `{"message":"Too many sign-in attempts. Try again in one minute."}` |
+| Too many sign-in attempts (`LoginRateLimit`, per address) | 429 | `{"message":"Too many sign-in attempts. Try again in one minute."}` (EP-1b: the address behind a trusted proxy, `TrustedProxies`) |
+| Account locked after repeated failed sign-ins (`SignInProtection`, per account, EP-1b) | 429 | `{"message":"Too many failed sign-ins for this account. Try again in N minutes.","code":"ACCOUNT_LOCKED"}` and `Retry-After` |
+| Any other unexpected exception (`ApiErrors.unexpected`, EP-1b) | 500 | `application/problem+json`, generic `detail`; logged at ERROR with the stack trace |
 | Too many wrong current passwords (`PasswordAttemptLimit`, per account, V9) | 429 | `application/problem+json`, `detail` "Too many incorrect current passwords. Try again in N minutes." |
 | Too many wrong two-step sign-in codes (`MfaAttemptLimit`, per account, V17) | 429 | `application/problem+json`, `detail` "Too many incorrect codes. Try again in N minutes." |
 | Database trigger `RAISE EXCEPTION` (SQLSTATE P0001) | 409 | `application/problem+json`, the trigger's message in `detail` |
@@ -644,6 +651,14 @@ partial work on failure.
 Spring Boot's problem-details handler (`spring.mvc.problemdetails.enabled=true`) answers `ResponseStatusException` and
 validation errors before `platform.ApiErrors`; the web client shows `message`, falling back to `detail`. Keep a single
 `@RestControllerAdvice`.
+
+EP-1b: `platform.RequestCorrelation` (the first filter) gives every request an id. It keeps a valid inbound
+`X-Request-Id` or generates a UUID, returns it in the `X-Request-Id` header and puts it in the logging context: every
+log line of the request carries `[id]`. `ApiErrors` adds it to every ProblemDetail as `requestId` and logs every 5xx once at ERROR
+with the cause. Do not log a 5xx yourself, and never put SQL or internals in a `detail`. The client address for limits
+and audit is `RequestCorrelation.clientAddress(request)`. Read it from there, never from `X-Forwarded-For` directly.
+`TRUSTED_PROXIES` (comma-separated addresses or CIDR ranges; default loopback) lists the proxies whose
+`X-Forwarded-For` is believed.
 
 
 ### V28 financial statements and period close

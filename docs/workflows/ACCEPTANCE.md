@@ -719,6 +719,32 @@ and awaiting approval.
    *Approve* or bulk button; as *demo.sales* or *demo.operator* there is no Payables entry. At 390 px the tabs
    scroll, the bulk list hides its due and total columns, dialogs stack; dark theme keeps the badges readable.
 
+## Audit trail and sign-in activity browser acceptance (EP-1b, V68)
+
+Personas: *demo.admin* (Nimal Perera) and *demo.planner*. No demo seed: the steps create the entries they check.
+Entries made before V68 have no email, values or client address.
+
+1. Sign out. On the sign-in page enter an existing demo email with a wrong password five times. Each attempt says
+   *Email or password is incorrect*. The sixth attempt says *Too many failed sign-ins for this account. Try again in
+   15 minutes.*, and so does the right password. (In the network panel: `429`, `code` `ACCOUNT_LOCKED`, a `Retry-After` header, and an
+   `X-Request-Id` on every response.) Sign in as another persona: it is not affected.
+2. As *demo.admin*: **Administration → Sign-in activity**. The newest rows are *Refused while locked*, *Account
+   locked* (detail *5 failed sign-ins within 15 min; locked for 15 min*) and five *Sign-in failed* (*Wrong password*),
+   each with the client address (`127.0.0.1` locally) and a request reference. The chips show the 24-hour failures and
+   lockouts. Filter by *Account locked*, search the email, set a date range, then **Clear filters**. A wrong code at
+   the two-step step appears as *Wrong two-step code*. Names that match no account do not appear.
+3. **Administration → Users** → change a user's role, then **Deactivate** and **Reactivate** them. **Sales → Customer
+   directory** → **Edit** a customer's credit limit. **Approval policies** → change a threshold. **Accounting periods** →
+   close a period and reopen it with a reason.
+4. **Administration → Audit trail**: each of those entries shows Nimal's name and email under *Actor*. Under the
+   detail it shows lines such as *Role: PLANNER → QUALITY*, *Active: Yes → No*, *Credit limit: 500000 → 750000*,
+   *Amount threshold: — → 25000*, *Closed: No → Yes* and *Reopen reason: — → …*, and then the client address and a
+   request reference. Older entries look as before. Rename a user and check that their older entries still show the
+   name used at the time, with *now <new name>* under it. **Export CSV**: the file ends with the columns *Actor email,
+   Actor id, Record type, Record id, Changes, Client address, User agent, Request id*.
+5. Roles: as *demo.planner* there is no Administration entry, and `GET /api/admin/security-events` answers 403. Dark
+   theme keeps the result badges readable; at 390 px the sign-in table scrolls sideways.
+
 ## Manual browser acceptance
 
 Check each module loads without runtime errors; create an order, switch demo role for independent approval, reserve/issue/start, record partial/final output, finalize QC and dispatch. Test empty searches, validation failures, date filters, CSV download, keyboard dialog dismissal/focus, narrow layouts and theme controls. See the verification record for actions actually executed.

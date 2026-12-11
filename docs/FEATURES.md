@@ -85,6 +85,38 @@ HTTPS on one LAN address with an explicit client subnet. The upgrade workflow ke
 encrypted backup and a database rollback copy together with the previous application JAR.
 See the [build and deployment runbook](deployment/OPERATIONS.md#windows-packaging-and-installation-v44).
 
+## Audit trail, sign-in protection and error logging (EP-1b, V68)
+
+Built on branch, not yet delivered on main.
+
+- **Who did what.** Every new audit entry records the user's ID and email, the client address,
+  the browser and the request ID, besides the display name. Renaming a user does not change
+  older entries. Rows written before V68 display as before.
+- **Before and after values.** These changes record what changed: partner details and credit
+  limit, a user's name, role, deactivation, reactivation and two-step reset, approval policies,
+  and period close and reopen. Administration → Audit trail shows them under the detail, with
+  the client address and a short request reference. The CSV export adds the actor email, actor
+  ID, record type and ID, changes, client address, user agent and request ID columns.
+- **Sign-in protection.** The per-address limit (10 sign-ins a minute) counts the real client
+  address. `X-Forwarded-For` is trusted only from the configured proxies (`TRUSTED_PROXIES`;
+  loopback by default; the Docker stack adds its private networks), so a forged header from
+  another computer is ignored. After 5 failed sign-ins to one account within 15 minutes, from
+  any address, the account is locked for 15 minutes (`429`, `ACCOUNT_LOCKED`, `Retry-After`).
+  The lock is stored in the database and survives a restart. Unknown sign-in names lock the
+  same way, so the answer does not reveal which accounts exist.
+- **Sign-in activity.** Administration → Sign-in activity (ADMIN) lists successful sign-ins,
+  wrong passwords, wrong two-step codes, lockouts and attempts refused while locked, with time,
+  account, client address, result, detail and request reference. It shows 24-hour counts of
+  failures and lockouts. No password or code is ever recorded.
+- **Error logging.** Every response carries an `X-Request-Id`. A valid inbound ID is kept;
+  otherwise the server makes one. Every error answer (ProblemDetail) includes it as
+  `requestId`. Every server fault (5xx) is logged once at ERROR with the stack trace and the
+  same ID. The client sees a generic message with a short reference, never the internal error.
+
+Limits: the per-address limit and the two-step code limit are still kept in memory per
+process. Operator (platform console) sign-in events are recorded but not yet listed in a
+screen. There is no alerting on repeated lockouts yet.
+
 ## Role access matrix
 
 Company-wide navigation per role (✓ = the page is in the role's navigation and every read it makes on load answers for that role;
