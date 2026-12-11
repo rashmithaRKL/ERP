@@ -22,6 +22,14 @@ OpenRouter free-model adapter explains approved evidence in plain English.
 Live model explanations require workspace opt-in. See the [implementation plan](architecture/AI_ASSISTANT_PLAN.md)
 and [operator setup](deployment/OPERATIONS.md#ask-erp-and-openrouter-free-models-v63).
 
+V71 adds reports from chat: tax, financial statements, receivables, payables,
+inventory, sales, purchasing, production, quality, operations and a business
+overview. Each report has role-checked figures, rule-based findings, an optional AI analysis for
+opted-in workspaces, and a server-rendered PDF download. See
+[reports with analysis and PDF](deployment/OPERATIONS.md#reports-with-analysis-and-pdf-v71).
+Open: scheduled or emailed reports, saved report history, charts in the PDF,
+and a fiscal year that does not start in January.
+
 ### Company, site and warehouse access (V37)
 
 V37 keeps one operational site per installation and reuses the company and site identities

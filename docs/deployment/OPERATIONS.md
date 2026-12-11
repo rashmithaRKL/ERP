@@ -131,6 +131,43 @@ facts** panel and its source link. **Copy answer** is available in browsers that
 allow clipboard access. ERP guidance and facts remain available when the
 provider is busy.
 
+
+### Reports with analysis and PDF (V71)
+
+Ask ERP builds a report when a question asks for one, for example **Can you
+generate a tax report for last quarter and analyse it as a PDF?**,
+**Receivables ageing report**, **P&L for Q3 2026** or **Give me a full business
+report for this month**. It covers tax, profit and loss, balance sheet,
+receivables, payables, inventory, sales, purchasing, production, quality and
+operations activity. A request that names no area gets a business overview of
+every area the user can open. **What reports can you generate?** lists the
+reports available to the signed-in role. **And last month?** repeats the last
+report for another period.
+
+Periods: today, yesterday, this or last week, month, quarter or year, month
+names (**November 2026**), quarters (**Q1 2026**), years (**2025**), **last 30
+days**, or two ISO dates. Without one, a report covers the calendar year to
+date. Balances (receivables, payables, balance sheet) are as of the end of the
+period, and inventory always shows the current stock.
+
+Each report reads the same queries as its ERP screen and applies the same role
+check. It also checks the workspace plan, because the assistant endpoint is not
+module-gated like the screens. Production and quality cost figures follow the
+EP-1 cost audience (administrator, finance, planner). The overview leaves out
+areas the role cannot open. The rule-based findings work without a model. For
+workspaces listed in `APP_ASSISTANT_LIVE_TENANTS`, an **AI analysis** is added.
+The model receives only the report's key figures, findings and the first 12
+rows of each table, never the typed question, under the zero-retention routing
+above. The analysis waits up to 26 seconds.
+
+**Download PDF** renders an A4 PDF on the server with OpenHTMLtoPDF (LGPL 2.1+,
+on Apache PDFBox 3). The library loads no external resources. Each download is
+audited as `ASSISTANT_REPORT_EXPORTED`. Reports are kept in API memory for one
+hour, for the user who asked only; after that, or after an API restart, ask
+again. The PDF embeds Arial (Windows, macOS) or DejaVu Sans (Linux) when it is
+installed, and Nirmala UI on Windows for Sinhala and Tamil names. Without these
+fonts it falls back to Helvetica, which cannot show Sinhala or Tamil text.
+
 ## Users and passwords
 
 All user administration is in **Administration → Users** (ADMIN only) and is audited.
