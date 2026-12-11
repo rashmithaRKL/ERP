@@ -330,9 +330,9 @@ their attempts for diagnosis. A handler's database transaction commits together 
 external delivery must use the stable job ID or event ID to make a repeat safe.
 
 `BackgroundJobQueueTest` passed six focused tests covering transaction rollback, workspace-local deduplication,
-concurrent workers, abandoned jobs, stale leases, retry delays and exhausted retries. The next EP-4a step is dispatch
-of `outbox_events`. In-app and email delivery are EP-4b. Approval definitions and maker-checker rules need the
-company membership and permission model from EP-2 and EP-3.
+concurrent workers, abandoned jobs, stale leases, retry delays and exhausted retries. V78 uses that queue to dispatch
+`outbox_events`. In-app and email delivery are EP-4b. Approval definitions and maker-checker rules need the company
+membership and permission model from EP-2 and EP-3.
 
 A synthetic V71 upgrade applied V76 and V77 with Flyway's in-order mode, kept the existing audit and security
 events, and created empty job tables. A separate migration rehearsal used Claude's V72 (`a8c0356`) and V73 (`306c276`)
@@ -360,3 +360,13 @@ transaction. Delivery receipts suppress repeated local effects. A failed consume
 job's dead-letter status after five attempts. A future external channel must deduplicate by the stable event ID within that
 channel. In-app and email consumers are EP-4b, and company-specific consumers must resolve company scope before reading
 business records.
+
+The focused outbox, audit and job tests ran 20 cases with no failures or skips. They cover atomic producer rollback,
+multiple subscribers, batch contention, workspace isolation, duplicate delivery, stable subscriptions and retry exhaustion.
+An isolated app used its normal schedulers to deliver a synthetic event and commit the receipt and job success.
+A separate V71 upgrade applied the V72 (`6232684`) and V73 (`306c276`) snapshots before V76–V78. It preserved the
+local-only historical event and captured a new event once a matching consumer was registered.
+
+The full V78 API suite ran 738 tests with zero failures or errors and one Windows-only skip. All 208 web tests,
+typechecking, the production build, Prettier and Spotless passed. V78 is reserved on `main` and staged on
+`phase4-v78` behind V72–V77 in Flyway order.
