@@ -69,10 +69,20 @@ class CountVarianceAtCountTimeTest extends InventoryTestSupport {
         var adjustment = (Map<?, ?>) posted.get("adjustment");
         assertThat(adjustment.get("status")).isEqualTo("POSTED");
         assertThat(quantity(resinLot)).isEqualByComparingTo("65");
-        assertThat(dec(row("SELECT quantity FROM stock_adjustment_lines WHERE tenant_id=? AND adjustment_id=?", t, adjustment.get("id"))
+        assertThat(dec(row(
+                                "SELECT quantity FROM stock_adjustment_lines WHERE tenant_id=? AND adjustment_id=?",
+                                t,
+                                adjustment.get("id"))
                         .get("quantity")))
                 .isEqualByComparingTo("5");
-        assertThat(journal(str(row("SELECT number FROM stock_adjustments WHERE tenant_id=? AND id=?", t, adjustment.get("id")), "number"), "RAW_INVENTORY"))
+        assertThat(journal(
+                        str(
+                                row(
+                                        "SELECT number FROM stock_adjustments WHERE tenant_id=? AND id=?",
+                                        t,
+                                        adjustment.get("id")),
+                                "number"),
+                        "RAW_INVENTORY"))
                 .isEqualByComparingTo("-50");
     }
 

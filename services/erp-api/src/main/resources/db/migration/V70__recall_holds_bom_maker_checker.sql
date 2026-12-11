@@ -57,8 +57,11 @@ BEGIN
        OR NEW.held_at <> OLD.held_at THEN
         RAISE EXCEPTION 'A recall hold keeps its recall, lot and start';
     END IF;
-    IF OLD.status <> 'HELD' OR NEW.status = 'HELD' THEN
+    IF OLD.status <> 'HELD' THEN
         RAISE EXCEPTION 'The hold of recall % on this lot has already ended', v_number;
+    END IF;
+    IF NEW.status = 'HELD' THEN
+        RAISE EXCEPTION 'A standing hold of recall % changes only by ending it', v_number;
     END IF;
     IF v_status <> 'CONTAINED' THEN
         RAISE EXCEPTION 'Recall % is not contained; its holds cannot change', v_number;

@@ -124,7 +124,8 @@ class RecallTest extends TraceTestSupport {
                 .containsEntry("heldLots", 3)
                 .containsEntry("skippedLots", 1)
                 .containsEntry("recallHolds", 4);
-        assertThat(count("SELECT COUNT(*) FROM recall_holds WHERE tenant_id=? AND recall_id=? AND status='HELD'", t, id))
+        assertThat(count(
+                        "SELECT COUNT(*) FROM recall_holds WHERE tenant_id=? AND recall_id=? AND status='HELD'", t, id))
                 .isEqualTo(4);
         for (String lot : List.of(c.resin(), c.preforms()[1], c.bottles1()[1]))
             assertThat(lotStatus(lot)).isEqualTo("QUARANTINE");
