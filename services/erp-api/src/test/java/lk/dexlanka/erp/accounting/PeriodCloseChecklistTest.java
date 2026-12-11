@@ -16,7 +16,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * V28 period-close checklist: every computed check in its OK, WARNING and BLOCKING states (from documents created
  * through the real commands), closing refused with the reasons while anything blocks and allowed once clear, the
  * closing record, sign-offs (who and when, idempotent) frozen once the period is closed and editable again after a
- * reopen, the existing period-close path unchanged beside it, and the {@code period_close} state key.
+ * reopen, the administration close path gated by the same blocking checks (EP-1c), and the {@code period_close} state
+ * key.
  */
 class PeriodCloseChecklistTest extends PeriodCloseTestSupport {
     @Autowired
@@ -321,7 +322,7 @@ class PeriodCloseChecklistTest extends PeriodCloseTestSupport {
     }
 
     @Test
-    void theExistingClosePathIsUnchangedAndFreezesTheChecklistToo() throws Exception {
+    void theAdministrationCloseRunsTheChecklistGateAndFreezesTheChecklistToo() throws Exception {
         String submitted = draft(finance, today, dr("MAINTENANCE_EXPENSE", "10"), cr("BANK", "10"));
         command(finance, "/api/accounting/journals/" + submitted + "/submit", null)
                 .andExpect(status().isOk());
@@ -329,15 +330,51 @@ class PeriodCloseChecklistTest extends PeriodCloseTestSupport {
         signOff(finance, today, task, true, "Agreed", id()).andExpect(status().isOk());
         assertThat(checkStatus(checklist(finance, today), "JOURNALS_AWAITING_APPROVAL"))
                 .isEqualTo("BLOCKING");
-        // The administration path keeps its own rules only: it closes despite the checklist.
+        // EP-1c: the administration path runs the same blocking checks; it no longer closes past them.
+        command(finance, "/api/admin/periods/close", new AdminCommands.ClosePeriod(today.toString()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.failingChecks[0].code").value("JOURNALS_AWAITING_APPROVAL"))
+                .andExpect(jsonPath("$.reasons.length()").value(1))
+                .andExpect(jsonPath("$.detail")
+                        .value(org.hamcrest.Matchers.startsWith("The period ending " + today
+                                + " cannot be closed while a blocking check fails: Manual journals awaiting approval")));
+        assertThat(count("SELECT COUNT(*) FROM financial_periods WHERE tenant_id=?", t))
+                .isZero();
+
+        // An override with a reason, approved by a second finance user, lets it close and is named in the record.
+        String override = str(
+                json(command(
+                                finance,
+                                "/api/accounting/close/periods/" + today + "/override",
+                                new PeriodCloseCommands.OverrideRequest("Approver on leave; journal checked by hand"))
+                        .andExpect(status().isOk())),
+                "id");
+        command(finance2, "/api/admin/periods/close", new AdminCommands.ClosePeriod(today.toString()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("is waiting for approval")));
+        command(finance, "/api/accounting/close/overrides/" + override + "/approve", null)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("A different finance user or administrator must approve this override"));
+        command(finance2, "/api/accounting/close/overrides/" + override + "/approve", null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPROVED"));
         command(finance, "/api/admin/periods/close", new AdminCommands.ClosePeriod(today.toString()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.closed").value(true));
+                .andExpect(jsonPath("$.closed").value(true))
+                .andExpect(jsonPath("$.overrideId").value(override));
+        assertThat(row("SELECT status,used_by FROM period_close_overrides WHERE id=?", override))
+                .containsEntry("status", "USED")
+                .containsEntry("used_by", finance.id());
+        assertThat(str(row("SELECT detail FROM audit_events WHERE tenant_id=? AND action='PERIOD_CLOSED'", t), "detail"))
+                .endsWith(" · closed with an override approved by " + finance2.name()
+                        + " (Manual journals awaiting approval)");
+        // The administration path keeps no checklist record of its own.
         assertThat(count("SELECT COUNT(*) FROM period_closings WHERE tenant_id=?", t))
                 .isZero();
         var closed = checklist(finance, today);
         assertThat(map(closed, "period")).containsEntry("status", "CLOSED");
         assertThat(map(closed, "closing")).isNull();
+        assertThat(map(closed, "override")).containsEntry("status", "USED");
         // Only what was signed is on record for a period closed without the checklist.
         assertThat(list(closed, "tasks")).extracting(x -> x.get("id")).containsExactly(task);
         signOff(finance, today, task, false, null, id()).andExpect(status().isConflict());
