@@ -35,7 +35,7 @@ count of audit rows, or a number from the baseline run. None is an estimate. Sou
 |---|---|---|---|---|---|
 | EP-1a Read gating and cost fields | none needed | — | not started | — | — |
 | EP-1b Audit, sign-in, error logging | to reserve | — | not started | — | — |
-| EP-1c Ledger, close and credit controls | to reserve | — | not started | — | — |
+| EP-1c Ledger, close and credit controls | V69 (state 7900–7999 and seed `ORDER + 690` unused) | `worktree-agent-a0d4ecb2fe58c5bbc` | built on branch, not merged | 13 new API tests (5 new classes, 2 in existing classes), 5 changed; 5 new web tests; full suite 651 tests, 0 failures, 1 Windows-only skip | `5643fea…ec7f0ff` |
 | EP-1d Recall hold, BOM maker-checker, count variance | to reserve | — | not started | — | — |
 | EP-1e Bounded reads and pickers | none needed | — | not started | — | — |
 
@@ -162,3 +162,22 @@ No code-coverage percentage is reported. No coverage tool runs in the build.
   commit, the slot and the test run (command, counts, log path).
 - Re-count a domain's rows only from a re-audit of its CSV rows. Do not edit statuses by hand without evidence.
 - When a P0 or P1 row reaches VERIFIED COMPLETE, name the test that proves it.
+
+## EP-1c
+
+Ledger, period-close and credit controls (spec `09-development-roadmap.md` "EP-1c"), migration V69, built on branch
+`worktree-agent-a0d4ecb2fe58c5bbc` from `phase1-ep1`; not merged, not browser-verified. The smallest change that meets
+the acceptance criteria: no new state key, demo seed or approval-policy document type.
+
+| Criterion | Built | Tests |
+|---|---|---|
+| 1. Manual reversal of a document-owned entry returns 409 naming the document; the document's own reversal still works | `accounting.EntryOwner` (links through `entry_id` / `reversal_entry_id`, then every `SYSTEM` entry, named from its reference); `ReversalService` 409 with `owner`; `AccountingQuery.entry` `owner`, `can_reverse` false; entry dialog note | `ReversalTest` (changed), `receivables.DocumentEntryReversalTest` (dispatch, invoice, receipt, receipt reversal), `payables.DocumentEntryReversalPayablesTest` (GRN, supplier invoice, supplier payment), `sales.OperationalEntryReversalTest` (MO issue, stock posting) |
+| 2. No close while a blocking check fails, unless an independent approver records an override with a reason | `period_close_overrides`; `admin.PeriodCloseGuard` in `PeriodService.close`, implemented by `accounting.PeriodCloseOverrides` (request, approve by a different FINANCE/ADMIN user, used by the close, cancelled by a clean close); checklist close waives covered checks; Period close tab section | `PeriodCloseChecklistTest.theAdministrationCloseRunsTheChecklistGateAndFreezesTheChecklistToo` (changed), `PeriodCloseOverrideTest` (2) |
+| 3. Under BLOCK, confirm, legacy sale and dispatch over the limit return 409; WARN unchanged | `sales_credit_settings`, `sales.CreditControl` inside `SalesService.confirm`, `sale`, dispatch; customer row locked | `CreditControlTest` (WARN, policy roles, BLOCK_CONFIRM, BLOCK_DISPATCH and overrides, concurrent confirmations) |
+| 4. Dunning hold counts as over limit under BLOCK | exposure reads `dunning_holds` | `CreditControlTest.aDunningCreditHoldCountsAsOverTheLimit` |
+| 5. Only FINANCE and ADMIN change a credit limit; audit shows old and new | `PartnerService` / `CatalogService` 403 for other roles; `POST /partners/{id}/credit-limit` (`CREDIT_LIMIT_CHANGED`); partner forms hide the field | `PartnerManagementTest` (3 changed, 1 new), `features/partners/forms.test.ts` |
+| 6. Existing finance and sales suites stay green apart from the listed changes | — | full suite 651 tests, 0 failures, 1 Windows-only skip; web 188 passed (35 files) |
+
+Run: `npm run test:api` (log `/private/tmp/claude-501/s/040160120203/scratchpad/ep1c-api.log`), `npm run test -w
+apps/erp-web`, typecheck, format checks and build. Known limits: the override covers check codes, not amounts; the
+admin close path does not require the sign-off tasks (it never did); the legacy single-item sale cannot be overridden.
