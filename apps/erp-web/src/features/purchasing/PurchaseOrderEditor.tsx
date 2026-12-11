@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { CalendarClock, LoaderCircle, Send, ShoppingCart } from 'lucide-react';
 import { useStateData, useWorkspace } from '../../app/workspace';
-import { Overlay } from '../../components';
+import { LookupPicker, Overlay, useLookupRow } from '../../components';
 import { LineItemsEditor } from '../../components/LineItemsEditor';
 import { lineNet, newLine } from '../../components/lineItems';
 import type { LineItem } from '../../components/lineItems';
@@ -14,6 +14,9 @@ import { invalidatePurchasing, purchaseUnits, useItemUnits, usePurchaseSources }
 import type { ItemUnits, PurchaseOrderDetail } from './api';
 import '../sales/sales.css';
 import './purchasing.css';
+
+/** Item types a purchase order buys (every type but finished goods). */
+const PURCHASED_TYPES = ['RAW_MATERIAL', 'SEMI_FINISHED', 'PACKAGING', 'SPARE_PART'];
 
 const plain = (x: unknown) => (x === null || x === undefined || x === '' ? '' : String(num(x)));
 
@@ -43,7 +46,7 @@ export function PurchaseOrderEditor({
   const { refresh, notify } = useWorkspace();
   const qc = useQueryClient();
   const order = detail?.order;
-  const materialItem = material ? data.items.find((i) => i.id === material.id) : undefined;
+  const materialItem = useLookupRow('items', material?.id, data.items);
   const [orderId, setOrderId] = useState(order ? text(order.id) : '');
   const [supplierId, setSupplierId] = useState(text(order?.supplier_id));
   const [reference, setReference] = useState(text(order?.supplier_reference));
@@ -65,7 +68,7 @@ export function PurchaseOrderEditor({
             newLine({
               itemId: text(material.id),
               quantity: String(
-                material.uom === 'pcs'
+                (material.uom ?? materialItem?.uom) === 'pcs'
                   ? Math.ceil(num(material.shortage))
                   : Math.ceil(num(material.shortage) * 1000) / 1000,
               ),
@@ -93,27 +96,41 @@ export function PurchaseOrderEditor({
   // Planning shortages: suggest the supplier the material was last bought from.
   const sources = usePurchaseSources(material && !order ? [text(material.id)] : []);
   const suggested = sources.data?.items[0];
+  const standardCost = materialItem?.standard_cost;
   useEffect(() => {
     if (suggested?.supplier_id && !supplierId) setSupplierId(text(suggested.supplier_id));
-    if (suggested?.base_unit_cost)
+    if (suggested?.base_unit_cost || standardCost != null)
       setLines((current) =>
-        current.map((l, i) => (i === 0 && !l.id ? { ...l, unitPrice: plain(suggested.base_unit_cost) } : l)),
+        current.map((l, i) =>
+          i === 0 && !l.id && l.itemId === material?.id && (suggested?.base_unit_cost || !l.unitPrice)
+            ? { ...l, unitPrice: plain(suggested?.base_unit_cost || standardCost) }
+            : l,
+        ),
       );
-  }, [suggested?.supplier_id, suggested?.base_unit_cost]); // once, when the suggestion arrives
+  }, [material?.id, standardCost, suggested?.supplier_id, suggested?.base_unit_cost]); // when suggestions arrive
 
   const units = useItemUnits(lines.map((l) => l.itemId));
-  const suppliers = data.partners.filter(
-    (p) => p.type === 'SUPPLIER' && (p.active !== false || p.id === order?.supplier_id),
-  );
-  const supplier = data.partners.find((p) => p.id === supplierId);
-  const items = data.items
-    .filter((i) => i.type !== 'FINISHED_GOOD' && (i.active !== false || lines.some((l) => l.itemId === i.id)))
-    .map((i) => ({
-      value: i.id,
-      label: `${text(i.name)} · ${text(i.sku)}${i.active === false ? ' (inactive)' : ''}`,
-      unit: text(i.uom),
-      price: plain(i.standard_cost),
-    }));
+  // EP-1e: suppliers and materials are searched on the server (active ones only; one already on the draft still
+  // shows, marked, so it can be changed).
+  const supplier = useLookupRow('partners', supplierId, data.partners);
+  const [seen, setSeen] = useState<Record<string, Row>>({});
+  const toOption = (i: Row) => ({
+    value: i.id,
+    label: `${text(i.name)} · ${text(i.sku)}${i.active === false ? ' (inactive)' : ''}`,
+    unit: text(i.uom),
+    price: plain(i.standard_cost),
+  });
+  const itemOf = (id: string) => {
+    const row = seen[id] ?? data.items.find((i) => i.id === id);
+    return row ? toOption(row) : undefined;
+  };
+  const materials = {
+    filter: { type: PURCHASED_TYPES, active: true },
+    known: data.items,
+    noun: 'materials',
+    toOption,
+    onFound: (row: Row) => setSeen((all) => (all[row.id] ? all : { ...all, [row.id]: row })),
+  };
   const total = lines.reduce((sum, l) => sum + lineNet(l), 0);
 
   /** Keeps the price per entered unit consistent when a line switches unit (Rs 480/kg → Rs 12,000/bag). */
@@ -202,21 +219,19 @@ export function PurchaseOrderEditor({
             <span>
               Supplier<small>Required to submit</small>
             </span>
-            <select
+            <LookupPicker
+              kind="partners"
+              label="Supplier"
+              noun="suppliers"
+              filter={{ type: 'SUPPLIER', active: true }}
+              known={data.partners}
+              emptyLabel="Choose later"
               value={supplierId}
-              onChange={(e) => {
-                setSupplierId(e.target.value);
+              onChange={(id) => {
+                setSupplierId(id);
                 touched();
               }}
-            >
-              <option value="">Choose later</option>
-              {suppliers.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {text(p.name)}
-                  {p.active === false ? ' (inactive)' : ''}
-                </option>
-              ))}
-            </select>
+            />
             {supplier ? (
               <em>
                 Net {text(supplier.payment_days)} days{supplier.email ? ` · ${text(supplier.email)}` : ''}
@@ -275,7 +290,8 @@ export function PurchaseOrderEditor({
           <LineItemsEditor
             lines={lines}
             onChange={change}
-            options={items}
+            options={[]}
+            lookup={materials}
             itemLabel="Material"
             priceLabel="Unit cost"
             discount={false}
@@ -296,7 +312,7 @@ export function PurchaseOrderEditor({
               </h4>
               {scheduled.map((l) => {
                 const itemUnits = units.get(l.itemId);
-                const base = itemUnits?.baseUnit || items.find((i) => i.value === l.itemId)?.unit || '';
+                const base = itemUnits?.baseUnit || itemOf(l.itemId)?.unit || '';
                 const unit = l.unit || base;
                 const factor = factorOf(itemUnits, unit);
                 const n = lines.indexOf(l) + 1;
@@ -304,7 +320,7 @@ export function PurchaseOrderEditor({
                   <div key={l.key} className="purchase-schedule-row">
                     <span className="cell-stack">
                       <strong>
-                        {n}. {items.find((i) => i.value === l.itemId)?.label.split(' · ')[0] || 'Material'}
+                        {n}. {itemOf(l.itemId)?.label.split(' · ')[0] || 'Material'}
                       </strong>
                       <span>
                         {unit !== base && num(l.quantity) > 0

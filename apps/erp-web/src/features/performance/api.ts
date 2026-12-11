@@ -146,7 +146,8 @@ export type QualityRow = {
   untimedGood: number;
   untimedScrap: number;
   postProductionScrap: number;
-  postProductionScrapValue: number;
+  /** EP-1a: left out for roles without cost visibility. */
+  postProductionScrapValue?: number;
   reworkInput: number;
 };
 export type LossesResponse = {
@@ -159,7 +160,8 @@ export type LossesResponse = {
   quality: {
     inProcess: { goodCount: number; scrapCount: number; goodRate: number | null };
     untimed: { goodCount: number; scrapCount: number };
-    postProduction: { dispositions: number; quantity: number; value: number; note: string };
+    /** EP-1a: `value` is left out for roles without cost visibility. */
+    postProduction: { dispositions: number; quantity: number; value?: number; note: string };
     rework: {
       orders: number;
       completed: number;

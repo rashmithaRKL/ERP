@@ -104,11 +104,19 @@ export function EntryDialog({
                 ]}
               />
             </div>
+            {!e.can_reverse && e.owner && !e.reversed_by_entry_id && (
+              <div className="dialog-footer">
+                <span className="muted inv-small">
+                  This entry belongs to {e.owner}. Reverse or correct it through that document, so the
+                  document, stock and ledger stay in step.
+                </span>
+              </div>
+            )}
             {e.can_reverse && (
               <div className="dialog-footer">
                 <span className="muted inv-small">
-                  Reversing posts the same lines with debit and credit swapped; stock and documents stay as
-                  they are.
+                  Reversing posts the same lines with debit and credit swapped and marks the manual journal
+                  reversed.
                 </span>
                 <span className="grow" />
                 <button className="button primary" onClick={() => setReversing(true)}>

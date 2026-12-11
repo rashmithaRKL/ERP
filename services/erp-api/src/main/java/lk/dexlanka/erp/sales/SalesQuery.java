@@ -63,9 +63,11 @@ public class SalesQuery {
     private static final String COUNTS = "SELECT so.status,COUNT(*) AS n " + FROM + SEARCH + "GROUP BY so.status";
 
     private final Store s;
+    private final CreditControl control;
 
-    SalesQuery(Store s) {
+    SalesQuery(Store s, CreditControl control) {
         this.s = s;
+        this.control = control;
     }
 
     /**
@@ -176,7 +178,7 @@ public class SalesQuery {
                 ORDER BY lt.created_at,lt.id
                 LIMIT 200""", t, t, id);
         var activity = s.list("""
-                SELECT e.* FROM audit_events e
+                SELECT e.id,e.tenant_id,e.actor,e.action,e.reference,e.detail,e.created_at FROM audit_events e
                 WHERE e.tenant_id=?
                   AND (e.reference=?
                        OR (e.action='DISPATCH_POSTED' AND e.reference IN
@@ -199,6 +201,8 @@ public class SalesQuery {
                                                         : BigDecimal.ZERO)
                                         .compareTo(dec(order.get("credit_limit")))
                                 > 0);
+        // EP-1c: policy, exposure (receivables + open orders), dunning hold, the next checked step and overrides.
+        credit.putAll(control.orderCredit(t, order));
         var out = new LinkedHashMap<String, Object>();
         out.put("order", order);
         out.put("lines", lines);

@@ -10,6 +10,8 @@ import { Empty } from './Empty';
 /** A column renders `render(row)` when given, otherwise `row[key]` as text. A `key` makes the header sortable. */
 export type Column = { label: string; key?: string; render?: (r: Row) => ReactNode; className?: string };
 
+type TableSort = { key: string; desc: boolean };
+
 type ScrollState = { overflow: boolean; scrolled: boolean; more: boolean };
 
 /**
@@ -62,6 +64,7 @@ export function Table({
   compact = false,
   pageSize = 8,
   label,
+  serverSort,
 }: {
   rows: Row[];
   columns: Column[];
@@ -73,17 +76,21 @@ export function Table({
   pageSize?: number;
   /** Accessible name of the table (also names its scroll region). */
   label?: string;
+  /** Delegates the sortable headers to a server-paged list that supplies rows in the selected order. */
+  serverSort?: { value?: TableSort; onChange: (value?: TableSort) => void };
 }) {
   const { reduced } = useMotionPreferences();
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
-  const [sort, setSort] = useState<{ key: string; desc: boolean }>();
+  const [localSort, setLocalSort] = useState<TableSort>();
+  const sort = serverSort ? serverSort.value : localSort;
+  const setSort = serverSort?.onChange ?? setLocalSort;
   const scroll = useHorizontalScroll();
   const sortColumn = columns.findIndex((column) => sort?.key && column.key === sort.key);
   let filtered = rows.filter((r) =>
     Object.values(r).some((v) => text(v).toLowerCase().includes(query.toLowerCase())),
   );
-  if (sort)
+  if (sort && !serverSort)
     filtered = [...filtered].sort(
       (a, b) =>
         (typeof a[sort.key] === 'number'

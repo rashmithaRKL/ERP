@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Layers, LoaderCircle } from 'lucide-react';
 import { useStateData, useWorkspace } from '../../app/workspace';
-import { Empty, Overlay } from '../../components';
+import { Empty, LookupPicker, Overlay } from '../../components';
 import { request } from '../../lib/api';
 import { fmt, money, num, text } from '../../lib/format';
 import { invalidatePurchasing, usePurchaseSources } from './api';
@@ -26,7 +26,6 @@ export function ReplenishDialog({ onClose, onCreated }: { onClose: () => void; o
   );
   const sources = usePurchaseSources(shortages.map((m) => text(m.id)));
   const byItem = new Map((sources.data?.items || []).map((s) => [text(s.item_id), s]));
-  const suppliers = data.partners.filter((p) => p.type === 'SUPPLIER' && p.active !== false);
   const [entries, setEntries] = useState<Record<string, Entry>>(() =>
     Object.fromEntries(
       shortages.map((m) => [
@@ -140,20 +139,19 @@ export function ReplenishDialog({ onClose, onCreated }: { onClose: () => void; o
                     </label>
                     <label className="field purchase-supplier-field">
                       <span>Supplier</span>
-                      <select
+                      <LookupPicker
+                        kind="partners"
+                        label={`Supplier for ${text(m.name)}`}
+                        noun="suppliers"
+                        filter={{ type: 'SUPPLIER', active: true }}
+                        known={data.partners}
+                        emptyLabel={
+                          source?.supplier ? `Last supplier: ${text(source.supplier)}` : 'Choose later'
+                        }
                         value={e.supplierId}
                         disabled={pending || !e.include}
-                        onChange={(ev) => set(id, { supplierId: ev.target.value })}
-                      >
-                        <option value="">
-                          {source?.supplier ? `Last supplier: ${text(source.supplier)}` : 'Choose later'}
-                        </option>
-                        {suppliers.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {text(p.name)}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(supplierId) => set(id, { supplierId })}
+                      />
                     </label>
                     <div className="purchase-match-result">
                       <strong>

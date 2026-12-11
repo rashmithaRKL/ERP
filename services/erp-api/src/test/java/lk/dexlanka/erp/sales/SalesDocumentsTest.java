@@ -250,7 +250,9 @@ class SalesDocumentsTest extends SalesFixture {
         // confirm their own order.
         String own = str(sales.create(planner, order(line(cap, "1", "1", null)), id()), "id");
         assertThat(sales.confirm(planner, own, id()).get("status")).isEqualTo("CONFIRMED");
-        query(viewer, "/api/sales/orders/" + so).andExpect(status().isOk());
+        query(salesRep, "/api/sales/orders/" + so).andExpect(status().isOk());
+        // EP-1a: VIEWER has no Sales orders page.
+        query(viewer, "/api/sales/orders/" + so).andExpect(status().isForbidden());
     }
 
     @Test
@@ -312,31 +314,31 @@ class SalesDocumentsTest extends SalesFixture {
         update("UPDATE sales_orders SET created_at=now()-interval '2 minutes' WHERE tenant_id=? AND id=?", t, second);
         update("UPDATE sales_orders SET created_at=now()-interval '1 minutes' WHERE tenant_id=? AND id=?", t, third);
 
-        var page1 = json(query(viewer, "/api/sales/orders?limit=2").andExpect(status().isOk()));
+        var page1 = json(query(salesRep, "/api/sales/orders?limit=2").andExpect(status().isOk()));
         assertThat((List<?>) page1.get("items")).hasSize(2);
         assertThat(((Map<?, ?>) ((List<?>) page1.get("items")).getFirst()).get("id"))
                 .isEqualTo(third);
         assertThat(page1.get("total")).isEqualTo(3);
-        var page2 = json(query(viewer, "/api/sales/orders?limit=2&before=" + page1.get("next")));
+        var page2 = json(query(salesRep, "/api/sales/orders?limit=2&before=" + page1.get("next")));
         assertThat((List<?>) page2.get("items")).hasSize(1);
         assertThat(page2.get("next")).isEqualTo("");
         assertThat(((Map<?, ?>) ((List<?>) page2.get("items")).getFirst()).get("id"))
                 .isEqualTo(first);
 
-        var open = json(query(viewer, "/api/sales/orders?status=open"));
+        var open = json(query(salesRep, "/api/sales/orders?status=open"));
         assertThat((List<?>) open.get("items")).hasSize(2);
         assertThat(((Map<?, ?>) open.get("counts")).get("DRAFT")).isEqualTo(1);
-        var drafts = json(query(viewer, "/api/sales/orders?status=DRAFT"));
+        var drafts = json(query(salesRep, "/api/sales/orders?status=DRAFT"));
         assertThat((List<?>) drafts.get("items")).hasSize(1);
-        var search = json(query(viewer, "/api/sales/orders?q=FG-C"));
+        var search = json(query(salesRep, "/api/sales/orders?q=FG-C"));
         assertThat((List<?>) search.get("items")).hasSize(2);
         var mixed = (Map<?, ?>) ((List<?>) search.get("items")).getFirst();
         assertThat(mixed.get("line_count")).isEqualTo(2);
         assertThat(mixed.get("products")).isEqualTo("Cap, Bottle");
-        query(viewer, "/api/sales/orders?status=BOGUS").andExpect(status().isConflict());
+        query(salesRep, "/api/sales/orders?status=BOGUS").andExpect(status().isConflict());
 
         dispatch(first, 1, "DN-D", finishedLot(bottle, "10", "10"), "4");
-        var detail = json(query(viewer, "/api/sales/orders/" + first).andExpect(status().isOk()));
+        var detail = json(query(salesRep, "/api/sales/orders/" + first).andExpect(status().isOk()));
         assertThat(((Map<?, ?>) detail.get("order")).get("customer")).isEqualTo("Customer Co");
         assertThat((List<?>) detail.get("lines")).hasSize(1);
         assertThat((List<?>) detail.get("deliveries")).hasSize(1);

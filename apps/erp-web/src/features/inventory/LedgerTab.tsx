@@ -4,6 +4,7 @@ import { useStateData } from '../../app/workspace';
 import { Empty, Table } from '../../components';
 import type { Row } from '../../lib/api';
 import { labelState, money, num, text } from '../../lib/format';
+import { shows } from '../../lib/rows';
 import { useDebounced, usePaged } from './api';
 import { LotDrawer } from './LotDrawer';
 import { dateTime, Delta, LoadMore, QueryState, SearchBox, WarehouseFilter } from './shared';
@@ -108,14 +109,18 @@ export function LedgerView({
               { label: 'Movement', render: (r) => <Delta value={r.delta} uom={r.uom} /> },
               ...(!scoped
                 ? [
-                    {
-                      label: 'Value',
-                      render: (r: Row) => (
-                        <span className={num(r.value_delta) < 0 ? 'negative' : 'positive'}>
-                          {money(r.value_delta)}
-                        </span>
-                      ),
-                    },
+                    ...(shows(rows, 'value_delta')
+                      ? [
+                          {
+                            label: 'Value',
+                            render: (r: Row) => (
+                              <span className={num(r.value_delta) < 0 ? 'negative' : 'positive'}>
+                                {money(r.value_delta)}
+                              </span>
+                            ),
+                          },
+                        ]
+                      : []),
                     { label: 'Reference', key: 'reference' },
                   ]
                 : []),

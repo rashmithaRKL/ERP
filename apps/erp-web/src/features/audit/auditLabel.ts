@@ -299,6 +299,8 @@ const LABELS: Record<string, string> = {
   RECALL_CLOSED: 'Recall closed',
   RECALL_CLOSED_OVERRIDE: 'Recall closed by override',
   RECALL_CANCELLED: 'Recall cancelled',
+  // Recall holds (V70, EP-1d).
+  RECALL_LOT_RELEASED: 'Lot released from recall hold',
   // Taxes (V25).
   TAX_CODE_CREATED: 'Tax code created',
   TAX_CODE_UPDATED: 'Tax code updated',
@@ -324,6 +326,13 @@ const LABELS: Record<string, string> = {
   LICENCE_STATE_CHANGED: 'Licence state changed',
   LICENCE_ONLINE_CHECK: 'Online licence check',
   LICENCE_CLOCK_ROLLBACK: 'System clock behind trusted time',
+  // EP-1c ledger, period-close and credit controls.
+  PERIOD_CLOSE_OVERRIDE_REQUESTED: 'Period close override requested',
+  PERIOD_CLOSE_OVERRIDE_APPROVED: 'Period close override approved',
+  PERIOD_CLOSE_OVERRIDE_USED: 'Period closed with an override',
+  CREDIT_POLICY_CHANGED: 'Credit policy changed',
+  CREDIT_OVERRIDE_APPROVED: 'Credit override approved',
+  CREDIT_LIMIT_CHANGED: 'Credit limit changed',
 };
 
 /** Fallback: a trailing bare verb (e.g. the `CANCEL` in `PO_CANCEL`) is shown in the past tense. */

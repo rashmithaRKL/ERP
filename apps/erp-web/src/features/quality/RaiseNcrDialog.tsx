@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { useStateData } from '../../app/workspace';
-import { Overlay } from '../../components';
+import { LookupPicker, Overlay } from '../../components';
 import type { Row } from '../../lib/api';
 import { labelState, num, text } from '../../lib/format';
 import { LotPicker } from '../inventory/LotPicker';
@@ -74,14 +74,7 @@ export function RaiseNcrDialog({
               <span>
                 Item <small>Optional</small>
               </span>
-              <select name="itemId" defaultValue="">
-                <option value="">No item</option>
-                {data.items.map((i) => (
-                  <option key={i.id} value={i.id}>
-                    {text(i.sku)} · {text(i.name)}
-                  </option>
-                ))}
-              </select>
+              <LookupPicker kind="items" label="Item" name="itemId" known={data.items} emptyLabel="No item" />
             </label>
           )}
           <label className="field">

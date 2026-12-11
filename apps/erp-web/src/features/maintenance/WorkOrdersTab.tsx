@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { useStateData, useWorkspace } from '../../app/workspace';
 import { Table } from '../../components';
+import type { Row } from '../../lib/api';
 import { money, text } from '../../lib/format';
+import { shows } from '../../lib/rows';
 import { Tabs } from '../../motion/motion';
 import { PageFooter, PageState, useCursorPage } from '../lists/cursorPage';
 import { useDebounced } from '../inventory/api';
@@ -129,7 +131,9 @@ export function WorkOrdersTab({ onOpen }: { onOpen: (id: string) => void }) {
                 </div>
               ),
             },
-            { label: 'Cost', render: (r) => money(r.total_cost) },
+            ...(shows(paged.rows, 'total_cost')
+              ? [{ label: 'Cost', render: (r: Row) => money(r.total_cost) }]
+              : []),
           ]}
         />
         <PageFooter paged={paged} label="work orders" />

@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { CircleAlert, CircleCheck, Info, ListOrdered, LoaderCircle } from 'lucide-react';
 import { useStateData, useWorkspace } from '../../app/workspace';
-import { Overlay } from '../../components';
+import { LookupPicker, Overlay } from '../../components';
 import { request } from '../../lib/api';
 import { date, money, text, today } from '../../lib/format';
 import { formatCents, toCents } from '../accounting/cents';
@@ -16,7 +16,6 @@ import {
   decimalCents,
   METHOD_LABELS,
   PAYABLES,
-  suppliersOf,
   useOpenInvoices,
   usePayablesAccounts,
   usePayablesCommand,
@@ -44,7 +43,6 @@ export function PaymentDialog({
   const data = useStateData();
   const { notify } = useWorkspace();
   const p = payment?.payment;
-  const suppliers = suppliersOf(data.partners);
   const accounts = usePayablesAccounts();
   const { run, busy } = usePayablesCommand();
   const key = useRef(crypto.randomUUID());
@@ -178,23 +176,21 @@ export function PaymentDialog({
         <div className="pay-head">
           <label className="field">
             <span>Supplier</span>
-            <select
+            <LookupPicker
+              kind="partners"
+              label="Supplier"
+              noun="suppliers"
+              filter={{ type: 'SUPPLIER', active: true }}
+              known={data.partners}
               required
               value={supplierId}
-              onChange={(e) => {
-                setSupplierId(e.target.value);
+              onChange={(id) => {
+                setSupplierId(id);
                 setAllocations({});
                 setManual(false);
                 touched();
               }}
-            >
-              <option value="">Choose a supplier…</option>
-              {suppliers.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {text(s.name)}
-                </option>
-              ))}
-            </select>
+            />
           </label>
           <label className="field">
             <span>Payment date</span>

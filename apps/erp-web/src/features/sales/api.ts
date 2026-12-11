@@ -18,7 +18,21 @@ export type SalesOrderDetail = {
   /** Released, unreserved lots of the products on open lines (FIFO order). */
   lots: Row[];
   activity: Row[];
-  credit: { limit: Value; receivables: Value; exceeded: boolean };
+  credit: {
+    limit: Value;
+    receivables: Value;
+    exceeded: boolean;
+    /** EP-1c: tenant credit policy, exposure (receivables + open orders), dunning hold and the next checked step. */
+    policy?: string;
+    open_orders?: Value;
+    exposure?: Value;
+    on_hold?: boolean;
+    hold_level?: Value;
+    next_stage?: 'CONFIRM' | 'DISPATCH' | null;
+    blocked?: boolean;
+    overridden?: boolean;
+    overrides?: Row[];
+  };
 };
 
 export type SalesListParams = { status: string; q: string; before?: string; limit: number };

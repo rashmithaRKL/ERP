@@ -4,7 +4,9 @@ import { Pencil, Plus, ShieldCheck } from 'lucide-react';
 import { useWorkspace } from '../../app/workspace';
 import { Table } from '../../components';
 import { request } from '../../lib/api';
+import type { Row } from '../../lib/api';
 import { labelState, money, num, text } from '../../lib/format';
+import { shows } from '../../lib/rows';
 import { Tabs } from '../../motion/motion';
 import { approversText } from '../approvals/policies';
 import { OPERATORS, REASONS, useDebounced, useInventoryCommand, usePaged, useSettings } from './api';
@@ -126,17 +128,21 @@ export function AdjustmentsTab({ pending }: { pending: number }) {
             },
             { label: 'Reason', render: (r) => <span className="capitalize">{labelState(r.reason)}</span> },
             { label: 'Lines', key: 'line_count' },
-            {
-              label: 'Value',
-              render: (r) => (
-                <div className="cell-stack">
-                  <strong>
-                    <MoneyDelta value={r.net_value} />
-                  </strong>
-                  <span>gross {money(r.gross_value)}</span>
-                </div>
-              ),
-            },
+            ...(shows(rows, 'net_value')
+              ? [
+                  {
+                    label: 'Value',
+                    render: (r: Row) => (
+                      <div className="cell-stack">
+                        <strong>
+                          <MoneyDelta value={r.net_value} />
+                        </strong>
+                        <span>gross {money(r.gross_value)}</span>
+                      </div>
+                    ),
+                  },
+                ]
+              : []),
             { label: 'Status', render: (r) => <StatusBadge value={r.status} /> },
             { label: 'Created', render: (r) => dateTime(r.created_at) },
           ]}

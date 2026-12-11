@@ -82,7 +82,7 @@ class TaxEstimateAndAccessTest extends TaxFixture {
                                         null, resin, bd("200"), null, bd("4.5"), null))),
                         id()),
                 "id");
-        var purchase = json(query(viewer, "/api/tax/estimates/purchase-orders/" + po + "?date=2026-02-01")
+        var purchase = json(query(planner, "/api/tax/estimates/purchase-orders/" + po + "?date=2026-02-01")
                 .andExpect(status().isOk()));
         @SuppressWarnings("unchecked")
         var p = (Map<String, Object>) purchase.get("estimate");
@@ -150,11 +150,14 @@ class TaxEstimateAndAccessTest extends TaxFixture {
         command(viewer, "/api/tax/settings", new TaxCommands.Settings(false, "PER_LINE", null, null, null))
                 .andExpect(status().isForbidden());
 
-        // every role can read codes and settings (document screens show tax)
-        query(viewer, "/api/tax/codes").andExpect(status().isOk());
+        // the roles of the document pages read codes and settings (document screens show tax)
+        query(planner, "/api/tax/codes").andExpect(status().isOk());
         query(salesRep, "/api/tax/settings").andExpect(status().isOk());
         query(planner, "/api/tax/partners/" + customer).andExpect(status().isOk());
-        query(viewer, "/api/tax/items/" + bottle).andExpect(status().isOk());
+        query(planner, "/api/tax/items/" + bottle).andExpect(status().isOk());
+        // EP-1a: VIEWER opens no page with a taxed document.
+        query(viewer, "/api/tax/codes").andExpect(status().isForbidden());
+        query(viewer, "/api/tax/items/" + bottle).andExpect(status().isForbidden());
 
         // idempotent create: the same key and body replay, another body with that key is refused
         String key = id();

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowDownToLine, LoaderCircle } from 'lucide-react';
-import { useStateData, useWorkspace } from '../../app/workspace';
+import { useWorkspace } from '../../app/workspace';
 import { Empty, Table } from '../../components';
 import { date, money, num, text } from '../../lib/format';
 import { Tabs } from '../../motion/motion';
@@ -8,7 +8,7 @@ import { download } from '../admin/api';
 import { PageFooter, PageState, useCursorPage } from '../lists/cursorPage';
 import { SearchBox } from '../inventory/shared';
 import { ActionError, useDebounced } from '../quality/shared';
-import { METHOD_LABELS, PAYABLES, qs, REFUND_SOURCE_LABELS, suppliersOf } from './api';
+import { METHOD_LABELS, PAYABLES, qs, REFUND_SOURCE_LABELS } from './api';
 import { PaymentBadge, SupplierFilter } from './shared';
 
 const TABS = [
@@ -23,7 +23,6 @@ const TABS = [
  * or a supplier's open credits.
  */
 export function RefundsTab({ onOpen }: { onOpen: (id: string) => void }) {
-  const data = useStateData();
   const { notify } = useWorkspace();
   const [status, setStatus] = useState('all');
   const [source, setSource] = useState('all');
@@ -71,11 +70,7 @@ export function RefundsTab({ onOpen }: { onOpen: (id: string) => void }) {
             <option value="ADVANCE">Advances</option>
             <option value="DEBIT_NOTE">Debit notes</option>
           </select>
-          <SupplierFilter
-            suppliers={suppliersOf(data.partners, true)}
-            value={supplierId}
-            onChange={setSupplierId}
-          />
+          <SupplierFilter value={supplierId} onChange={setSupplierId} />
         </div>
         <div className="inv-actions">
           <button className="button secondary small" disabled={exporting} onClick={exportCsv}>

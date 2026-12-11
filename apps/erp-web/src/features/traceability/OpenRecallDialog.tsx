@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { LoaderCircle, X } from 'lucide-react';
 import { useStateData } from '../../app/workspace';
-import { Overlay } from '../../components';
+import { LookupPicker, Overlay } from '../../components';
 import type { Row } from '../../lib/api';
 import { labelState, text, today } from '../../lib/format';
 import { LotPicker } from '../inventory/LotPicker';
@@ -32,8 +32,6 @@ export function OpenRecallDialog({
   const [basis, setBasis] = useState<'LOTS' | 'SUPPLIER'>('LOTS');
   const [lots, setLots] = useState<SuspectLot[]>(initialLots);
   const [error, setError] = useState('');
-  const suppliers = data.partners.filter((p) => p.type === 'SUPPLIER');
-  const purchased = data.items.filter((i) => i.type === 'RAW_MATERIAL' || i.type === 'PACKAGING');
   const activeDefects = (defects.data?.items ?? []).filter((d) => d.active);
 
   function add(lot: Row | null) {
@@ -134,29 +132,30 @@ export function OpenRecallDialog({
             <>
               <label className="field">
                 <span>Supplier</span>
-                <select name="supplierId" required defaultValue="">
-                  <option value="" disabled>
-                    Select supplier
-                  </option>
-                  {suppliers.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {text(p.name)}
-                    </option>
-                  ))}
-                </select>
+                <LookupPicker
+                  kind="partners"
+                  name="supplierId"
+                  label="Supplier"
+                  noun="suppliers"
+                  filter={{ type: 'SUPPLIER' }}
+                  known={data.partners}
+                  required
+                />
               </label>
               <label className="field">
                 <span>
                   Item <small>Optional</small>
                 </span>
-                <select name="itemId" defaultValue="">
-                  <option value="">Every item from this supplier</option>
-                  {purchased.map((i) => (
-                    <option key={i.id} value={i.id}>
-                      {text(i.sku)} · {text(i.name)}
-                    </option>
-                  ))}
-                </select>
+                <LookupPicker
+                  kind="items"
+                  name="itemId"
+                  label="Item"
+                  noun="materials"
+                  filter={{ type: ['RAW_MATERIAL', 'PACKAGING'] }}
+                  known={data.items}
+                  emptyLabel="Every item from this supplier"
+                  format={(i) => `${text(i.sku)} · ${text(i.name)}`}
+                />
               </label>
               <label className="field">
                 <span>Received from</span>

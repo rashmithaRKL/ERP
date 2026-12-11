@@ -8,6 +8,7 @@ import java.math.BigDecimal;
 import java.util.Map;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.traceability.RecallHolds;
 import org.springframework.stereotype.Component;
 
 /**
@@ -18,7 +19,8 @@ import org.springframework.stereotype.Component;
  * the lot (Phase 1 behaviour); raising an NCR on a released lot quarantines it ({@code ncrs.hold_applied}). When the
  * lot's open NCR is dispositioned or cancelled, {@link #settleLot} lifts the hold: a quarantined lot (no pending
  * inspection) is released, and a rejected lot is released only when everything left in it was accepted by approved
- * concessions (use as is).
+ * concessions (use as is). V70: a lot on a recall hold ({@code traceability.RecallHolds}) is never released here; the
+ * recall's release of the lot settles it afterwards ({@link #settleAfterRecall}).
  */
 @Component
 class QualityRules {
@@ -112,6 +114,8 @@ class QualityRules {
     void settleLot(Actor a, String lotId) {
         if (lotId == null) return;
         var lot = lot(a, lotId);
+        // V70: a lot on recall hold stays held until the recall releases it (then settleAfterRecall).
+        if (RecallHolds.holdingRecall(s, a.tenant(), lotId) != null) return;
         if (!s.list("SELECT 1 FROM ncrs WHERE tenant_id=? AND lot_id=? AND status='OPEN'", a.tenant(), lotId)
                 .isEmpty()) return;
         if (Boolean.TRUE.equals(lot.get("inspection_pending"))) return;
@@ -128,6 +132,25 @@ class QualityRules {
             release = remaining.signum() > 0 && remaining.compareTo(conceded) <= 0;
         }
         if (release) s.db().update("UPDATE lots SET status='RELEASED' WHERE tenant_id=? AND id=?", a.tenant(), lotId);
+    }
+
+    /**
+     * V70: settles a lot whose hold by recall {@code recallId} just ended, but only when a quality decision on the lot
+     * itself was taken while the recall held it (a passed inspection, or one of its NCRs dispositioned, closed or
+     * cancelled since the hold began): {@link #settleLot} deferred that decision's release. A lot quarantined for another
+     * reason (for example a transfer destination that follows its source lot) is left alone.
+     */
+    void settleAfterRecall(Actor a, String lotId, String recallId) {
+        boolean deferred = !s.list("""
+                        WITH h AS (SELECT held_at FROM recall_holds WHERE tenant_id=? AND recall_id=? AND lot_id=?)
+                        SELECT 1 FROM inspections q, h WHERE q.tenant_id=? AND q.lot_id=? AND q.status='PASSED'
+                          AND q.inspected_at>=h.held_at
+                        UNION ALL
+                        SELECT 1 FROM ncrs n, h WHERE n.tenant_id=? AND n.lot_id=?
+                          AND n.status IN ('DISPOSITIONED','CLOSED','CANCELLED') AND n.updated_at>=h.held_at
+                        LIMIT 1""", a.tenant(), recallId, lotId, a.tenant(), lotId, a.tenant(), lotId)
+                .isEmpty();
+        if (deferred) settleLot(a, lotId);
     }
 
     /**

@@ -19,6 +19,7 @@ import '../features/quality/quality.css';
 import { hasModule } from '../features/subscription/modules';
 import { NotIncluded } from '../features/subscription/SubscriptionNotices';
 import { fmt, money, num, text } from '../lib/format';
+import { shows } from '../lib/rows';
 import { Tabs } from '../motion/motion';
 
 const PAGE = 25;
@@ -87,12 +88,16 @@ export default function QualityPage() {
                 )}
               </strong>
             </div>
-            <div>
-              <span>Quality cost, 30 days</span>
-              <strong title={s ? `Scrap ${money(s.scrapValue)} · rework ${money(s.reworkCost)}` : undefined}>
-                {s ? money(num(s.scrapValue) + num(s.reworkCost)) : '—'}
-              </strong>
-            </div>
+            {shows(s, 'scrapValue') && (
+              <div>
+                <span>Quality cost, 30 days</span>
+                <strong
+                  title={s ? `Scrap ${money(s.scrapValue)} · rework ${money(s.reworkCost)}` : undefined}
+                >
+                  {s ? money(num(s.scrapValue) + num(s.reworkCost)) : '—'}
+                </strong>
+              </div>
+            )}
             <div>
               <span>Overdue CAPA actions</span>
               <strong className={num(alerts?.overdue_capa_actions) ? 'inv-attention' : undefined}>

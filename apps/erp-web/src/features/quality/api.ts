@@ -32,10 +32,11 @@ export type QualitySummary = {
   to: string;
   openBySeverity: Record<string, number>;
   raised: number;
-  scrapValue: number;
+  /** EP-1a: the cost and value figures are left out for roles without cost visibility. */
+  scrapValue?: number;
   scrapDispositions: number;
-  reworkCost: number;
-  reworkInputValue: number;
+  reworkCost?: number;
+  reworkInputValue?: number;
   reworkCompleted: number;
   concessions: number;
   topDefects: Row[];

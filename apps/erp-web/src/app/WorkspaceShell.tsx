@@ -138,13 +138,25 @@ export default function WorkspaceShell({
   // The heading's Export button: the route's rows (derived or fetched), manufacturing orders by default, none for null.
   const exportRows: PageRoute['exportRows'] =
     current?.exportRows === undefined ? (state) => state.orders : current.exportRows;
+  const exportSection = current?.exportRows === undefined ? 'orders' : current.exportSection;
+  const partialExport = !!(exportSection && data?.truncated?.[exportSection]);
   async function exportPage() {
     if (!data || !exportRows) return;
     try {
       const rows = await exportRows(data);
-      if (!rows.length) return notify('There is nothing to export on this page yet.');
-      csv(title.replaceAll(' ', '-').replace(/[()&]/g, '').toLowerCase(), rows);
-      notify('CSV export downloaded.');
+      if (!rows.length)
+        return notify(
+          partialExport
+            ? 'No matching rows in the current snapshot.'
+            : 'There is nothing to export on this page yet.',
+        );
+      const filename = title.replaceAll(' ', '-').replace(/[()&]/g, '').toLowerCase();
+      csv(partialExport ? `${filename}-partial` : filename, rows);
+      notify(
+        partialExport
+          ? 'Partial CSV downloaded. The workspace snapshot contains a limited set of records.'
+          : 'CSV export downloaded.',
+      );
     } catch (e) {
       notify((e as Error).message);
     }
@@ -356,7 +368,7 @@ export default function WorkspaceShell({
                     {included && exportRows && (
                       <button className="button secondary export-button" onClick={() => void exportPage()}>
                         <ArrowDownToLine size={15} />
-                        {t('shell.export')}
+                        {partialExport ? t('shell.exportSnapshot') : t('shell.export')}
                       </button>
                     )}
                     {action && ws.can(...action.roles) && (

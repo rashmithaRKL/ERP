@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.platform.Actor;
@@ -159,6 +160,54 @@ class AssistantIntegrationTest extends IntegrationTestBase {
         }
         assertThat(count("SELECT COUNT(*) FROM stock_counts WHERE tenant_id=?", tenant.id()))
                 .isOne();
+    }
+
+    @Test
+    void viewerAskingAboutPurchaseAndStockCostsGetsNoCostFigure() throws Exception {
+        // EP-1a: the assistant inherits the read gating and the cost and value table.
+        var tenant = createTenant();
+        var admin = createUser(tenant.id(), "ADMIN");
+        var viewer = createUser(tenant.id(), "VIEWER");
+        stock(tenant, admin, "Fictional Pigment", "9", "37.26");
+        String item =
+                str(row("SELECT id FROM items WHERE tenant_id=? AND name='Fictional Pigment'", tenant.id()), "id");
+        String supplier = id();
+        update(
+                "INSERT INTO partners(id,tenant_id,name,type) VALUES(?,?,'Pigment supplier','SUPPLIER')",
+                supplier,
+                tenant.id());
+        mvc.perform(post("/api/purchases")
+                        .with(as(admin))
+                        .with(csrf())
+                        .header("Idempotency-Key", id())
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of(
+                                "supplierId",
+                                supplier,
+                                "itemId",
+                                item,
+                                "quantity",
+                                7,
+                                "unitCost",
+                                41.17,
+                                "dueDate",
+                                LocalDate.now().plusDays(3).toString()))))
+                .andExpect(status().isOk());
+
+        for (String question : List.of(
+                "What did we pay for Fictional Pigment on purchase orders?",
+                "Purchase cost of Fictional Pigment",
+                "Unit cost and stock value of Fictional Pigment",
+                "Stock for Fictional Pigment")) {
+            String answer = ask(viewer, question)
+                    .andExpect(status().isOk())
+                    .andReturn()
+                    .getResponse()
+                    .getContentAsString();
+            assertThat(answer)
+                    .as(question)
+                    .doesNotContain("37.26", "335.34", "41.17", "288.19", "unit_cost", "value_amount", "/purchasing");
+        }
     }
 
     private ResultActions ask(Actor actor, String question) throws Exception {

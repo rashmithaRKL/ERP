@@ -200,10 +200,11 @@ class SalesDemoSeed implements ApplicationRunner {
             {"colorco", "+94 70 000 0202", "3 Pigment Street, Horana", "", "TIN-DEMO-2002", "45", ""},
             {"packco", "+94 70 000 0203", "Unit 9, Demo Zone, Katunayake", "", "TIN-DEMO-2003", "30", ""}
         };
+        // EP-1c: only finance or an administrator sets credit limits, so the administrator records these details.
         for (var d : details) {
             var p = s.one("SELECT * FROM partners WHERE tenant_id=? AND id=?", DemoPersonas.TENANT, d[0]);
             partners.update(
-                    PLANNER,
+                    ADMIN,
                     d[0],
                     new PartnerCommands.Update(
                             str(p, "name"),
@@ -218,7 +219,7 @@ class SalesDemoSeed implements ApplicationRunner {
                     "demo-v3-partner-" + d[0]);
         }
         var closed = catalog.partner(
-                PLANNER,
+                ADMIN,
                 new CatalogCommands.Partner(
                         "Harbour Fresh Exports",
                         "CUSTOMER",

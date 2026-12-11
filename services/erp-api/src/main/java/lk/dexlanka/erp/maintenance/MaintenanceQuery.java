@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.FieldAccess;
 import lk.dexlanka.erp.platform.Store;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -133,7 +134,12 @@ public class MaintenanceQuery {
         result.put("downtime", s.list(DOWNTIME_COLUMNS + """
                 WHERE d.tenant_id=? AND d.work_order_id=?
                 ORDER BY d.started_at DESC,d.id DESC""", MaintenanceRules.now(), a.tenant(), id));
-        result.put("journal", s.list("""
+        // EP-1a: the posted journal is cost data (FieldAccess COST), like the inventory documents' journals.
+        result.put(
+                "journal",
+                !FieldAccess.sees(a, FieldAccess.Group.COST)
+                        ? List.of()
+                        : s.list("""
                 SELECT l.id,e.description,l.account,l.debit,l.credit,e.created_at
                 FROM journal_entries e JOIN journal_lines l ON l.tenant_id=e.tenant_id AND l.entry_id=e.id
                 WHERE e.tenant_id=? AND e.reference=?
@@ -381,7 +387,8 @@ public class MaintenanceQuery {
     /**
      * A machine's maintenance history, newest first: downtime events, work orders, status changes and meter readings.
      * Status changes carry their {@code source} (V16): MAINTENANCE_ORDER, MANUAL (a planner's correction, also {@code
-     * flag=true}), OPERATION (a routed operation) or ORDER (an order without a routing); other rows have none.
+     * flag=true}), OPERATION (a routed operation) or ORDER (an order without a routing); other rows have none. A work
+     * order's {@code value} (labour plus parts cost) is null for roles without cost visibility (EP-1a).
      */
     public Map<String, Object> history(Actor a, String machineId, int limit, String before) {
         pageSize(limit);
@@ -395,7 +402,7 @@ public class MaintenanceQuery {
                   FROM downtime_events d LEFT JOIN users u ON u.id=d.reported_by
                   WHERE d.tenant_id=? AND d.machine_id=?
                   UNION ALL
-                  SELECT w.id,'WORK_ORDER',w.created_at,w.number,w.type,w.status,w.title,w.labour_cost+w.parts_cost,
+                  SELECT w.id,'WORK_ORDER',w.created_at,w.number,w.type,w.status,w.title,CASE WHEN ?::boolean THEN w.labour_cost+w.parts_cost END,
                          w.type='PREVENTIVE',u.name,NULL
                   FROM maintenance_work_orders w LEFT JOIN users u ON u.id=w.requested_by
                   WHERE w.tenant_id=? AND w.machine_id=?
@@ -415,6 +422,7 @@ public class MaintenanceQuery {
                 MaintenanceRules.now(),
                 a.tenant(),
                 machineId,
+                FieldAccess.sees(a, FieldAccess.Group.COST),
                 a.tenant(),
                 machineId,
                 a.tenant(),

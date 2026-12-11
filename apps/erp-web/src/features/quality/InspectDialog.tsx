@@ -85,7 +85,9 @@ export function InspectDialog({ inspection, onClose }: { inspection: Row; onClos
       );
       const ncr = out.ncrNumber ? ` Nonconformance ${text(out.ncrNumber)} raised.` : '';
       notify(
-        `${text(inspection.lot)} ${out.status === 'PASSED' ? 'released' : 'rejected'} successfully.${ncr}`,
+        out.recallHold
+          ? `${text(inspection.lot)} passed inspection; it stays on hold for recall ${text(out.recallHold)} until quality releases it from the recall.`
+          : `${text(inspection.lot)} ${out.status === 'PASSED' ? 'released' : 'rejected'} successfully.${ncr}`,
       );
       onClose();
     } catch (err) {

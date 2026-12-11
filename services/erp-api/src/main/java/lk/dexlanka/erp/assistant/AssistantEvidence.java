@@ -16,10 +16,17 @@ import lk.dexlanka.erp.inventory.InventoryQuery;
 import lk.dexlanka.erp.manufacturing.ManufacturingQuery;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Entitlements;
+import lk.dexlanka.erp.platform.FieldAccess;
+import lk.dexlanka.erp.platform.ReadAccess;
 import lk.dexlanka.erp.platform.Store;
 import org.springframework.stereotype.Service;
 
-/** Selects bounded ERP reads and projects their results to fields approved for the pilot. */
+/**
+ * Selects bounded ERP reads and projects their results to fields approved for the pilot. EP-1a: it reads through the
+ * caller's {@link Actor} under the same tables as the HTTP API: {@link ReadAccess} decides which reads and pages a role
+ * may use, and {@link FieldAccess} removes the cost, value and price fields the role may not see before any fact is
+ * built.
+ */
 @Service
 class AssistantEvidence {
     private static final int LOT_LIMIT = 5;
@@ -100,7 +107,7 @@ class AssistantEvidence {
                             "Open Purchasing and search for the purchase order or supplier.",
                             "Open the matching order and review its ordered and received quantities.",
                             "Review the receipts linked to the order to see what has arrived."),
-                    List.of("ADMIN", "PLANNER", "WAREHOUSE")),
+                    List.copyOf(ReadAccess.PURCHASING_PAGE)),
             new Guide(
                     "sales order|customer order|customer delivery|dispatch",
                     "Sales orders show what the customer requested and how far fulfillment has progressed.",
@@ -109,7 +116,7 @@ class AssistantEvidence {
                             "Open Sales orders and search for the order number or customer.",
                             "Open the matching order and review its status and order lines.",
                             "Check its deliveries to see what has shipped."),
-                    List.of("ADMIN", "PLANNER", "SALES", "WAREHOUSE")),
+                    List.copyOf(ReadAccess.SALES_PAGE)),
             new Guide(
                     "quarantine|inspection hold|quality status",
                     "Quarantine keeps a lot separate while it waits for a quality decision. Open Inventory, choose Lots, and open the lot to check its status and inspection history. An authorized team member records the quality decision.",
@@ -249,7 +256,8 @@ class AssistantEvidence {
     }
 
     private Result order(Actor actor, String number) {
-        var matches = orders.page(actor, "all", number, 8, null).get("items");
+        var page = FieldAccess.redact(actor, "/api/manufacturing/orders", orders.page(actor, "all", number, 8, null));
+        var matches = page instanceof Map<?, ?> values ? values.get("items") : null;
         if (!(matches instanceof List<?> rows)) return note("The order lookup is unavailable.", ORDER_LIST);
         for (var row : rows) {
             if (row instanceof Map<?, ?> values && number.equalsIgnoreCase(text(values, "number"))) {
@@ -279,7 +287,10 @@ class AssistantEvidence {
         if (term.length() > 80 || term.isBlank()) {
             return note("Try a specific item name, SKU or lot number, for example “Stock for PET resin”.", INVENTORY);
         }
-        var page = inventory.lots(actor, null, null, null, term, false, false, LOT_LIMIT, null);
+        var page = (Map<?, ?>) FieldAccess.redact(
+                actor,
+                "/api/inventory/lots",
+                inventory.lots(actor, null, null, null, term, false, false, LOT_LIMIT, null));
         if (!(page.get("items") instanceof List<?> rows) || rows.isEmpty()) {
             return note(
                     "I couldn’t find a stocked lot matching that name or number. Try the SKU or use Inventory filters.",
@@ -304,7 +315,7 @@ class AssistantEvidence {
     }
 
     private boolean canReadAnalytics(Actor actor) {
-        return ("ADMIN".equals(actor.role()) || "PLANNER".equals(actor.role()))
+        return ReadAccess.allows(actor.role(), "/api/analytics/operations")
                 && entitlements.of(actor.tenant()).includes("ANALYTICS");
     }
 

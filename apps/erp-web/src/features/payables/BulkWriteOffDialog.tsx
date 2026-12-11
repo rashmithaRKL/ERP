@@ -2,13 +2,13 @@ import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { LoaderCircle } from 'lucide-react';
-import { useStateData, useWorkspace } from '../../app/workspace';
+import { useWorkspace } from '../../app/workspace';
 import { Overlay } from '../../components';
 import { request } from '../../lib/api';
 import { date, money, num, text, today } from '../../lib/format';
 import { toCents } from '../accounting/cents';
 import { useDebounced } from '../quality/shared';
-import { centsText, PAYABLES, qs, suppliersOf, usePayablesCommand } from './api';
+import { centsText, PAYABLES, qs, usePayablesCommand } from './api';
 import type { Remainders } from './api';
 import { SupplierFilter } from './shared';
 
@@ -19,7 +19,6 @@ import { SupplierFilter } from './shared';
  * submitted under the SUPPLIER_WRITE_OFF policy. All or nothing: if one invoice changed meanwhile the batch is refused.
  */
 export function BulkWriteOffDialog({ onClose }: { onClose: () => void }) {
-  const data = useStateData();
   const { notify } = useWorkspace();
   const { run, busy } = usePayablesCommand();
   const key = useRef(crypto.randomUUID());
@@ -104,7 +103,6 @@ export function BulkWriteOffDialog({ onClose }: { onClose: () => void }) {
           <label className="field">
             <span>Supplier</span>
             <SupplierFilter
-              suppliers={suppliersOf(data.partners, true)}
               value={supplierId}
               onChange={(id) => {
                 setSupplierId(id);

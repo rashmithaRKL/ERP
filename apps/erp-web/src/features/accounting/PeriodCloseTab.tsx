@@ -31,13 +31,33 @@ type Check = {
   status: 'OK' | 'WARNING' | 'BLOCKING';
   link: { path: string; label: string } | null;
 };
+/** EP-1c: an override of failing blocking checks, requested by one finance user and approved by another. */
+type CloseOverride = {
+  id: string;
+  status: 'REQUESTED' | 'APPROVED' | 'USED' | 'CANCELLED';
+  reason: string;
+  failing_checks: { code: string; title: string; detail: string }[];
+  requested_by_name: string;
+  requested_at: string;
+  approved_by_name?: string | null;
+  approved_at?: string | null;
+  used_at?: string | null;
+};
 type Checklist = {
   period: Period;
   checks: Check[];
   tasks: SignOff[];
   summary: { ok: number; warning: number; blocking: number };
   reasons: string[];
-  can: { signOff: boolean; close: boolean; editTasks: boolean };
+  overridden?: string[];
+  override?: CloseOverride | null;
+  can: {
+    signOff: boolean;
+    close: boolean;
+    editTasks: boolean;
+    requestOverride?: boolean;
+    approveOverride?: boolean;
+  };
   closing: { note?: string } | null;
 };
 
@@ -144,6 +164,43 @@ export function PeriodCloseTab() {
     });
   }
 
+  function requestOverride() {
+    setForm({
+      title: 'Request close override',
+      description:
+        'Closes the period although the blocking checks below fail. A different finance user or administrator must approve the override before the period can close.',
+      submit: 'Request override',
+      fields: [
+        {
+          name: 'reason',
+          label: 'Reason',
+          type: 'textarea',
+          hint: '10–400 characters, kept with the override and the audit',
+        },
+      ],
+      run: (values, key) =>
+        run(
+          `${path}/periods/${encodeURIComponent(end)}/override`,
+          { reason: values.reason.trim() },
+          key,
+          'Close override requested.',
+        ),
+    });
+  }
+
+  function approveOverride(override: CloseOverride) {
+    setForm({
+      title: 'Approve close override',
+      description: `${override.requested_by_name} asks to close through ${date(end)} although ${override.failing_checks
+        .map((check) => check.title.toLowerCase())
+        .join(', ')} fail: ${override.reason}`,
+      submit: 'Approve override',
+      fields: [],
+      run: (_values, key) =>
+        run(`${path}/overrides/${override.id}/approve`, {}, key, 'Close override approved.'),
+    });
+  }
+
   function closePeriod() {
     setForm({
       title: 'Close period',
@@ -231,6 +288,61 @@ export function PeriodCloseTab() {
                     ))}
                   </ul>
                 </div>
+              )}
+              {(data.override || data.can.requestOverride) && (
+                <section aria-label="Close override">
+                  <div className="acc-close-heading">
+                    <h3>Close override</h3>
+                    {data.override && data.override.status !== 'CANCELLED' && (
+                      <span
+                        className={`badge ${data.override.status === 'REQUESTED' ? 'amber' : data.override.status === 'APPROVED' ? 'green' : 'gray'}`}
+                      >
+                        {codeLabel(data.override.status)}
+                      </span>
+                    )}
+                  </div>
+                  {data.override && data.override.status !== 'CANCELLED' ? (
+                    <p className="muted">
+                      Requested by {data.override.requested_by_name} · {dateTime(data.override.requested_at)}
+                      {data.override.approved_by_name &&
+                        ` · approved by ${data.override.approved_by_name} · ${dateTime(data.override.approved_at)}`}
+                      {data.override.used_at && ` · used to close ${dateTime(data.override.used_at)}`}
+                      <br />
+                      {data.override.failing_checks.map((check) => check.title).join(', ')}:{' '}
+                      {data.override.reason}
+                    </p>
+                  ) : (
+                    <p className="muted">
+                      A blocking check fails. If the period must close anyway, request an override with a
+                      reason; a different finance user or administrator approves it.
+                    </p>
+                  )}
+                  {(data.overridden?.length ?? 0) > 0 && (
+                    <p className="muted">Covered by the approved override: {data.overridden?.join('; ')}</p>
+                  )}
+                  <div className="inv-actions">
+                    {data.can.approveOverride && data.override && (
+                      <button
+                        type="button"
+                        className="button primary small"
+                        disabled={busy}
+                        onClick={() => approveOverride(data.override as CloseOverride)}
+                      >
+                        Approve override
+                      </button>
+                    )}
+                    {data.can.requestOverride && data.override?.status !== 'APPROVED' && (
+                      <button
+                        type="button"
+                        className="button secondary small"
+                        disabled={busy}
+                        onClick={requestOverride}
+                      >
+                        {data.override?.status === 'REQUESTED' ? 'Request again' : 'Request override'}
+                      </button>
+                    )}
+                  </div>
+                </section>
               )}
               <section>
                 <h3>Checks</h3>

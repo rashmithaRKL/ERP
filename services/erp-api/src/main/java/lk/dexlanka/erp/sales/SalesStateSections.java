@@ -24,10 +24,11 @@ class SalesStateSections implements StateContributor {
     @Override
     public List<StateSection> sections() {
         return List.of(
-                StateSection.of("sales", 200, this::sales), StateSection.of("salesLines", 1300, this::salesLines));
+                StateSection.capped("sales", 200, StateSection.CAP, this::sales),
+                StateSection.capped("salesLines", 1300, StateSection.CAP, this::salesLines));
     }
 
-    private List<Map<String, Object>> sales(StateRequest r) {
+    private List<Map<String, Object>> sales(StateRequest r, int limit) {
         return s.list("""
                 SELECT so.id,so.number,so.status,so.customer_id,p.name AS customer,so.customer_reference,so.due_date,
                        so.total,so.created_at,agg.line_count,agg.products AS product,agg.uom,
@@ -46,10 +47,10 @@ class SalesStateSections implements StateContributor {
                     WHERE l.tenant_id=so.tenant_id AND l.sales_order_id=so.id) agg ON true
                 WHERE so.tenant_id=?
                 ORDER BY so.due_date,so.number
-                LIMIT 250""", r.tenant());
+                LIMIT ?""", r.tenant(), limit);
     }
 
-    private List<Map<String, Object>> salesLines(StateRequest r) {
+    private List<Map<String, Object>> salesLines(StateRequest r, int limit) {
         return s.list("""
                 SELECT l.id,l.sales_order_id,so.number,so.status,so.due_date,p.name AS customer,l.line_no,
                        l.product_id,i.name AS product,i.sku,i.uom,l.base_quantity AS quantity,l.delivered,
@@ -63,6 +64,6 @@ class SalesStateSections implements StateContributor {
                 JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.product_id
                 WHERE l.tenant_id=? AND so.status IN ('CONFIRMED','PARTIAL') AND l.delivered<l.base_quantity
                 ORDER BY so.due_date,so.number,l.line_no
-                LIMIT 250""", r.tenant());
+                LIMIT ?""", r.tenant(), limit);
     }
 }

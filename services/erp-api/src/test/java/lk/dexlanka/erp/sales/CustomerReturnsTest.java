@@ -85,7 +85,7 @@ class CustomerReturnsTest extends SalesFixture {
         assertThatThrownBy(() -> update("UPDATE customer_returns SET quantity=1 WHERE tenant_id=?", t))
                 .hasMessageContaining("immutable");
 
-        var detail = json(query(viewer, "/api/sales/orders/" + so));
+        var detail = json(query(salesRep, "/api/sales/orders/" + so));
         var listed = (Map<?, ?>) ((List<?>) detail.get("returns")).getFirst();
         assertThat(listed.get("status")).isEqualTo("AWAITING_QC");
         assertThat(listed.get("delivery_reference")).isEqualTo("DN-RET");
@@ -130,7 +130,7 @@ class CustomerReturnsTest extends SalesFixture {
         String next = confirmed(line(bottle, "4", "25", null));
         dispatch(next, 1, "DN-AGAIN", str(result, "lotId"), "4");
         assertThat(stock(str(result, "lotId"))).isZero();
-        var detail = json(query(viewer, "/api/sales/orders/" + so));
+        var detail = json(query(salesRep, "/api/sales/orders/" + so));
         assertThat(((Map<?, ?>) ((List<?>) detail.get("returns")).getFirst()).get("status"))
                 .isEqualTo("RESTOCKED");
         assertThat(values(detail.get("activity"), "action")).contains("QC_PASSED");
@@ -152,7 +152,7 @@ class CustomerReturnsTest extends SalesFixture {
         String next = confirmed(line(bottle, "4", "25", null));
         assertThatThrownBy(() -> dispatch(next, 1, "DN-NO", str(result, "lotId"), "4"))
                 .hasMessageContaining("Quality-held or rejected");
-        var detail = json(query(viewer, "/api/sales/orders/" + so));
+        var detail = json(query(salesRep, "/api/sales/orders/" + so));
         assertThat(((Map<?, ?>) ((List<?>) detail.get("returns")).getFirst()).get("status"))
                 .isEqualTo("REJECTED");
     }

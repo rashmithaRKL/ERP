@@ -434,7 +434,7 @@ public class SettlementQuery {
 
     private List<Map<String, Object>> activity(Actor a, String reference) {
         return s.list(
-                "SELECT e.* FROM audit_events e WHERE e.tenant_id=? AND e.reference=? ORDER BY e.created_at,e.id LIMIT 200",
+                "SELECT e.id,e.tenant_id,e.actor,e.action,e.reference,e.detail,e.created_at FROM audit_events e WHERE e.tenant_id=? AND e.reference=? ORDER BY e.created_at,e.id LIMIT 200",
                 a.tenant(),
                 reference);
     }

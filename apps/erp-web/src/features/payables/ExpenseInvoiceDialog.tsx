@@ -2,11 +2,11 @@ import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { LoaderCircle, Plus, Trash2 } from 'lucide-react';
 import { useStateData } from '../../app/workspace';
-import { Overlay } from '../../components';
+import { LookupPicker, Overlay, useLookupRow } from '../../components';
 import { text, today } from '../../lib/format';
 import { formatCents, sumCents, toCents } from '../accounting/cents';
 import { codeOptions, useTaxCodes } from '../tax/api';
-import { suppliersOf, usePayablesAccounts, usePayablesCommand } from './api';
+import { usePayablesAccounts, usePayablesCommand } from './api';
 import { TaxPreview } from './shared';
 
 type Line = { key: string; description: string; account: string; amount: string; taxCodeId: string };
@@ -31,7 +31,6 @@ export function ExpenseInvoiceDialog({
   onSaved: (id: string) => void;
 }) {
   const data = useStateData();
-  const suppliers = suppliersOf(data.partners);
   const accounts = usePayablesAccounts();
   const codes = useTaxCodes();
   const { run, busy } = usePayablesCommand();
@@ -43,7 +42,7 @@ export function ExpenseInvoiceDialog({
   const [notes, setNotes] = useState('');
   const [lines, setLines] = useState<Line[]>([blank()]);
   const [error, setError] = useState('');
-  const supplier = suppliers.find((s) => s.id === supplierId);
+  const supplier = useLookupRow('partners', supplierId, data.partners);
   const expense = accounts.data?.expense ?? [];
   const taxOptions = codeOptions(codes.data?.items ?? [], 'PURCHASES');
   const net = sumCents(lines.map((l) => l.amount));
@@ -97,21 +96,19 @@ export function ExpenseInvoiceDialog({
         <div className="pay-head">
           <label className="field">
             <span>Supplier</span>
-            <select
+            <LookupPicker
+              kind="partners"
+              label="Supplier"
+              noun="suppliers"
+              filter={{ type: 'SUPPLIER', active: true }}
+              known={data.partners}
               required
               value={supplierId}
-              onChange={(e) => {
-                setSupplierId(e.target.value);
+              onChange={(id) => {
+                setSupplierId(id);
                 touched();
               }}
-            >
-              <option value="">Choose a supplier…</option>
-              {suppliers.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {text(s.name)}
-                </option>
-              ))}
-            </select>
+            />
             {supplier && (
               <em>
                 {supplier.tax_registered ? 'Tax-registered' : 'Not tax-registered'} · pays in{' '}

@@ -261,7 +261,7 @@ class ItemMasterTest extends IntegrationTestBase {
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("inactive");
         // Inactive items remain readable with their history.
-        var detail = json(query(viewer, "/api/items/" + fg).andExpect(status().isOk()));
+        var detail = json(query(warehouse, "/api/items/" + fg).andExpect(status().isOk()));
         @SuppressWarnings("unchecked")
         var item = (Map<String, Object>) detail.get("item");
         assertThat(item.get("active")).isEqualTo(false);
@@ -281,7 +281,7 @@ class ItemMasterTest extends IntegrationTestBase {
                         "/api/items/" + resin + "/conversions",
                         new ItemCommands.Conversion("bag", bd("25"), true, false))
                 .andExpect(status().isOk());
-        var bags = json(query(viewer, "/api/items/" + resin + "/convert?quantity=3&unit=bag")
+        var bags = json(query(warehouse, "/api/items/" + resin + "/convert?quantity=3&unit=bag")
                 .andExpect(status().isOk()));
         assertThat(dec(bags.get("baseQuantity"))).isEqualByComparingTo("75");
         assertThat(bags).containsEntry("baseUnit", "kg").containsEntry("exact", true);
@@ -289,9 +289,11 @@ class ItemMasterTest extends IntegrationTestBase {
         assertThat(units.toBase(planner, resin, bd("1500"), "g").baseQuantity()).isEqualByComparingTo("1.5");
         assertThat(units.fromBase(planner, resin, bd("75"), "bag")).isEqualByComparingTo("3");
         // Quantities respect the source unit's precision (bags are whole).
-        query(viewer, "/api/items/" + resin + "/convert?quantity=1.5&unit=bag").andExpect(status().isConflict());
+        query(warehouse, "/api/items/" + resin + "/convert?quantity=1.5&unit=bag")
+                .andExpect(status().isConflict());
         // A unit with no conversion for this item.
-        query(viewer, "/api/items/" + resin + "/convert?quantity=1&unit=roll").andExpect(status().isConflict());
+        query(warehouse, "/api/items/" + resin + "/convert?quantity=1&unit=roll")
+                .andExpect(status().isConflict());
 
         // Rounding: a third of a kilogram per scoop, at the kg precision of six decimals.
         units.create(planner, new ItemCommands.Unit("scoop", "Scoop", "PACKAGE", 2, null), id());
@@ -356,7 +358,7 @@ class ItemMasterTest extends IntegrationTestBase {
                 .andExpect(status().isConflict());
         command(planner, "/api/units/scoop", new ItemCommands.EditUnit("Measuring scoop", 2, true))
                 .andExpect(status().isOk());
-        var list = json(query(viewer, "/api/units").andExpect(status().isOk()));
+        var list = json(query(warehouse, "/api/units").andExpect(status().isOk()));
         assertThat((List<?>) list.get("items")).hasSize(17);
     }
 
@@ -379,8 +381,8 @@ class ItemMasterTest extends IntegrationTestBase {
         command(planner, "/api/items/" + cap + "/barcodes", new ItemCommands.Barcode("has space", null))
                 .andExpect(status().isBadRequest());
 
-        var single =
-                json(query(viewer, "/api/items/by-barcode?code=4790001000015").andExpect(status().isOk()));
+        var single = json(
+                query(warehouse, "/api/items/by-barcode?code=4790001000015").andExpect(status().isOk()));
         assertThat(single).containsEntry("unit", "pcs");
         assertThat(dec(single.get("baseQuantity"))).isEqualByComparingTo("1");
         var carton = json(
@@ -390,9 +392,9 @@ class ItemMasterTest extends IntegrationTestBase {
         @SuppressWarnings("unchecked")
         var found = (Map<String, Object>) carton.get("item");
         assertThat(found.get("id")).isEqualTo(bottle);
-        query(viewer, "/api/items/by-barcode?code=0000000").andExpect(status().isNotFound());
+        query(warehouse, "/api/items/by-barcode?code=0000000").andExpect(status().isNotFound());
         // The item list search matches an exact barcode.
-        var page = json(query(viewer, "/api/items?q=14790001000012").andExpect(status().isOk()));
+        var page = json(query(warehouse, "/api/items?q=14790001000012").andExpect(status().isOk()));
         assertThat(((Number) page.get("total")).intValue()).isEqualTo(1);
 
         // A conversion used by a barcode cannot be removed.
@@ -602,9 +604,10 @@ class ItemMasterTest extends IntegrationTestBase {
                         Map.of("Size", "2L", "Colour", "Blue"), "BTL-2L-B", null, bd("40"), null))),
                 id());
 
-        var detail = json(query(viewer, "/api/item-templates/" + family).andExpect(status().isOk()));
+        var detail = json(query(warehouse, "/api/item-templates/" + family).andExpect(status().isOk()));
         assertThat((List<?>) detail.get("variants")).hasSize(3);
-        var itemDetail = json(query(viewer, "/api/items/" + variant.get("id")).andExpect(status().isOk()));
+        var itemDetail =
+                json(query(warehouse, "/api/items/" + variant.get("id")).andExpect(status().isOk()));
         @SuppressWarnings("unchecked")
         var familyBlock = (Map<String, Object>) itemDetail.get("variants");
         assertThat(familyBlock).containsEntry("code", "BTL");
@@ -640,33 +643,35 @@ class ItemMasterTest extends IntegrationTestBase {
                 .toString();
         items.deactivate(planner, inactive, id());
 
-        var first = json(query(viewer, "/api/items?limit=2").andExpect(status().isOk()));
+        var first = json(query(warehouse, "/api/items?limit=2").andExpect(status().isOk()));
         assertThat(((Number) first.get("total")).intValue()).isEqualTo(5);
         assertThat((List<?>) first.get("items")).hasSize(2);
-        var second = json(
-                query(viewer, "/api/items?limit=2&after=" + first.get("next")).andExpect(status().isOk()));
+        var second = json(query(warehouse, "/api/items?limit=2&after=" + first.get("next"))
+                .andExpect(status().isOk()));
         @SuppressWarnings("unchecked")
         var secondItems = (List<Map<String, Object>>) second.get("items");
         assertThat(secondItems).extracting(r -> r.get("sku")).containsExactly("P-3", "P-4");
-        var third = json(query(viewer, "/api/items?limit=2&after=" + second.get("next")));
+        var third = json(query(warehouse, "/api/items?limit=2&after=" + second.get("next")));
         assertThat(third.get("next")).isEqualTo("");
 
         // Category filter includes sub-categories; type, active and text filters combine.
-        assertThat(((Number) json(query(viewer, "/api/items?category=" + raw)).get("total")).intValue())
+        assertThat(((Number) json(query(warehouse, "/api/items?category=" + raw))
+                                .get("total"))
+                        .intValue())
                 .isEqualTo(3);
-        assertThat(((Number) json(query(viewer, "/api/items?category=" + resins))
+        assertThat(((Number) json(query(warehouse, "/api/items?category=" + resins))
                                 .get("total"))
                         .intValue())
                 .isEqualTo(2);
-        assertThat(((Number) json(query(viewer, "/api/items?category=none")).get("total")).intValue())
+        assertThat(((Number) json(query(warehouse, "/api/items?category=none")).get("total")).intValue())
                 .isEqualTo(2);
-        assertThat(((Number) json(query(viewer, "/api/items?type=PACKAGING&active=true"))
+        assertThat(((Number) json(query(warehouse, "/api/items?type=PACKAGING&active=true"))
                                 .get("total"))
                         .intValue())
                 .isEqualTo(1);
-        assertThat(((Number) json(query(viewer, "/api/items?q=p-4")).get("total")).intValue())
+        assertThat(((Number) json(query(warehouse, "/api/items?q=p-4")).get("total")).intValue())
                 .isEqualTo(1);
-        query(viewer, "/api/items?type=BOGUS").andExpect(status().isBadRequest());
+        query(warehouse, "/api/items?type=BOGUS").andExpect(status().isBadRequest());
         var tree = json(query(viewer, "/api/item-categories").andExpect(status().isOk()));
         @SuppressWarnings("unchecked")
         var nodes = (List<Map<String, Object>>) tree.get("items");
@@ -683,7 +688,7 @@ class ItemMasterTest extends IntegrationTestBase {
         openingStock(admin, resin, tenant.rawWarehouse(), "25", "5");
         approvedBom(fg, resin, "2");
 
-        var detail = json(query(viewer, "/api/items/" + resin).andExpect(status().isOk()));
+        var detail = json(query(warehouse, "/api/items/" + resin).andExpect(status().isOk()));
         @SuppressWarnings("unchecked")
         var stock = (Map<String, Object>) detail.get("stock");
         assertThat((List<?>) stock.get("lots")).hasSize(2);
@@ -696,13 +701,14 @@ class ItemMasterTest extends IntegrationTestBase {
         var unitChoices = (List<Map<String, Object>>) detail.get("units");
         assertThat(unitChoices).extracting(u -> u.get("code")).contains("kg", "bag", "g", "t");
 
-        var movements =
-                json(query(viewer, "/api/items/" + resin + "/movements?limit=1").andExpect(status().isOk()));
+        var movements = json(
+                query(warehouse, "/api/items/" + resin + "/movements?limit=1").andExpect(status().isOk()));
         assertThat((List<?>) movements.get("items")).hasSize(1);
-        var older = json(query(viewer, "/api/items/" + resin + "/movements?limit=1&before=" + movements.get("next")));
+        var older =
+                json(query(warehouse, "/api/items/" + resin + "/movements?limit=1&before=" + movements.get("next")));
         assertThat((List<?>) older.get("items")).hasSize(1);
         assertThat(older.get("next")).isEqualTo("");
-        var itemUnits = json(query(viewer, "/api/items/" + resin + "/units").andExpect(status().isOk()));
+        var itemUnits = json(query(warehouse, "/api/items/" + resin + "/units").andExpect(status().isOk()));
         assertThat(itemUnits).containsEntry("baseUnit", "kg");
     }
 
@@ -723,7 +729,9 @@ class ItemMasterTest extends IntegrationTestBase {
         assertThatThrownBy(() -> items.deactivate(warehouse, resin, id())).isInstanceOf(AccessDeniedException.class);
         command(admin, "/api/items/" + resin, edit(resin, Map.of("name", "Admin edit")))
                 .andExpect(status().isOk());
-        query(viewer, "/api/items").andExpect(status().isOk());
+        query(warehouse, "/api/items").andExpect(status().isOk());
+        // EP-1a: VIEWER has no Products & materials page.
+        query(viewer, "/api/items").andExpect(status().isForbidden());
 
         var other = createTenant("Other item tenant");
         var otherPlanner = createUser(other.id(), "PLANNER");

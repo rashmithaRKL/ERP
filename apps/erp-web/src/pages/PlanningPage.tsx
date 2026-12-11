@@ -11,7 +11,7 @@ import {
   LoaderCircle,
   ShoppingCart,
 } from 'lucide-react';
-import { useStateData, useWorkspace } from '../app/workspace';
+import { useWorkspace } from '../app/workspace';
 import { Empty, Overlay, Panel, Stat, Table } from '../components';
 import { hasModule } from '../features/subscription/modules';
 import { canOpenForecasts, forecastItemLink } from '../features/forecasting/url';
@@ -28,24 +28,31 @@ import '../features/boms/boms.css';
 type View = 'materials' | 'production' | 'purchases';
 
 /** Order numbers as links to the order drawer (pegging drivers). */
-function Drivers({ numbers, safety }: { numbers: string[]; safety?: boolean }) {
+function Drivers({
+  numbers,
+  orderIds,
+  safety,
+}: {
+  numbers: string[];
+  orderIds: ReadonlyMap<string, string>;
+  safety?: boolean;
+}) {
   const { openOrder } = useWorkspace();
-  const data = useStateData();
-  const ids = new Map(data.orders.map((o) => [text(o.number), o.id]));
   if (!numbers.length && !safety) return <span className="muted">—</span>;
   return (
     <div className="driver-list">
-      {numbers.map((n) =>
-        ids.has(n) ? (
-          <button key={n} className="text-button order-number" onClick={() => openOrder(ids.get(n)!)}>
-            {n}
+      {numbers.map((number) => {
+        const id = orderIds.get(number);
+        return id ? (
+          <button key={number} className="text-button order-number" onClick={() => openOrder(id)}>
+            {number}
           </button>
         ) : (
-          <span key={n} className="muted">
-            {n}
+          <span key={number} className="muted">
+            {number}
           </span>
-        ),
-      )}
+        );
+      })}
       {safety && <span className="bom-chip">safety stock</span>}
     </div>
   );
@@ -74,15 +81,17 @@ function When({
   );
 }
 
-function PeggingDialog({ row, onClose }: { row: MrpRow; onClose: () => void }) {
+function PeggingDialog({
+  row,
+  materials,
+  onClose,
+}: {
+  row: MrpRow;
+  materials: ReadonlyMap<string, MrpRow>;
+  onClose: () => void;
+}) {
   const { can, openOrder, user } = useWorkspace();
-  const data = useStateData();
-  // Forecasts cover finished goods only; items beyond the state's first 250 simply get no link.
-  const forecastable = new Set(
-    hasModule(user, 'ANALYTICS') && canOpenForecasts(can)
-      ? data.items.filter((i) => i.type === 'FINISHED_GOOD').map((i) => text(i.id))
-      : [],
-  );
+  const canForecast = hasModule(user, 'ANALYTICS') && canOpenForecasts(can);
   return (
     <Overlay
       title={`Pegging · ${row.name}`}
@@ -131,7 +140,7 @@ function PeggingDialog({ row, onClose }: { row: MrpRow; onClose: () => void }) {
                           {text(r.order_number)}
                         </button>
                         <span>{text(r.product)}</span>
-                        {forecastable.has(text(r.product_id)) && (
+                        {canForecast && materials.get(text(r.product_id))?.type === 'FINISHED_GOOD' && (
                           <Link
                             className="text-button"
                             to={forecastItemLink(text(r.product_id))}
@@ -184,6 +193,15 @@ export default function PlanningPage() {
   const p = plan.data;
   const rows = p?.rows || [];
   const byId = new Map(rows.map((r) => [r.id, r]));
+  const orderIds = new Map<string, string>();
+  for (const row of rows) {
+    for (const peg of row.pegging) {
+      if (peg.order_number && peg.order_id) orderIds.set(peg.order_number, peg.order_id);
+    }
+  }
+  for (const recommendation of p?.plannedProduction ?? []) {
+    for (const parent of recommendation.parent_orders) orderIds.set(parent.order_number, parent.order_id);
+  }
   const planned = new Map((p?.plannedProduction || []).map((r) => [r.id, r]));
   const purchases = new Map((p?.purchases || []).map((r) => [r.id, r]));
   const sortedRows = [...rows].sort(
@@ -475,6 +493,7 @@ export default function PlanningPage() {
                           render: (r) => (
                             <Drivers
                               numbers={planned.get(r.id)!.drivers}
+                              orderIds={orderIds}
                               safety={planned.get(r.id)!.safety_shortfall}
                             />
                           ),
@@ -539,6 +558,7 @@ export default function PlanningPage() {
                           render: (r) => (
                             <Drivers
                               numbers={purchases.get(r.id)!.drivers}
+                              orderIds={orderIds}
                               safety={purchases.get(r.id)!.safety_shortfall}
                             />
                           ),
@@ -567,7 +587,9 @@ export default function PlanningPage() {
         )
       )}
       <AnimatePresence>
-        {pegging && <PeggingDialog key="pegging" row={pegging} onClose={() => setPegging(undefined)} />}
+        {pegging && (
+          <PeggingDialog key="pegging" row={pegging} materials={byId} onClose={() => setPegging(undefined)} />
+        )}
       </AnimatePresence>
     </>
   );

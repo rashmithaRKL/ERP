@@ -266,7 +266,8 @@ class PurchaseOrderDocumentsTest extends ProcurementFixture {
         String a = draft(line(resin, "1", null, "480"));
         String b = submitted(line(carton, "3", null, "30"));
         String c = approved(line(resin, "2", "bag", "12000"), line(carton, "6", "box", "90"));
-        var all = json(query(viewer, "/api/purchases/orders?status=all&limit=2").andExpect(status().isOk()));
+        var all = json(
+                query(warehouse, "/api/purchases/orders?status=all&limit=2").andExpect(status().isOk()));
         assertThat(((List<?>) all.get("items"))).hasSize(2);
         assertThat(((Number) all.get("total")).longValue()).isEqualTo(3);
         @SuppressWarnings("unchecked")
@@ -275,18 +276,19 @@ class PurchaseOrderDocumentsTest extends ProcurementFixture {
                 .containsEntry("DRAFT", 1)
                 .containsEntry("SUBMITTED", 1)
                 .containsEntry("APPROVED", 1);
-        var next = json(query(viewer, "/api/purchases/orders?status=all&limit=2&before=" + all.get("next")));
+        var next = json(query(warehouse, "/api/purchases/orders?status=all&limit=2&before=" + all.get("next")));
         assertThat(ids(next.get("items"))).containsExactly(a);
-        assertThat(ids(json(query(viewer, "/api/purchases/orders?status=action"))
+        assertThat(ids(json(query(warehouse, "/api/purchases/orders?status=action"))
                         .get("items")))
                 .containsExactlyInAnyOrder(a, b);
-        assertThat(ids(json(query(viewer, "/api/purchases/orders?status=open")).get("items")))
+        assertThat(ids(json(query(warehouse, "/api/purchases/orders?status=open"))
+                        .get("items")))
                 .containsExactly(c);
-        assertThat(ids(json(query(viewer, "/api/purchases/orders?q=carton")).get("items")))
+        assertThat(ids(json(query(warehouse, "/api/purchases/orders?q=carton")).get("items")))
                 .containsExactlyInAnyOrder(b, c);
-        query(viewer, "/api/purchases/orders?status=SHIPPED").andExpect(status().isConflict());
+        query(warehouse, "/api/purchases/orders?status=SHIPPED").andExpect(status().isConflict());
 
-        var detail = json(query(viewer, "/api/purchases/orders/" + c).andExpect(status().isOk()));
+        var detail = json(query(warehouse, "/api/purchases/orders/" + c).andExpect(status().isOk()));
         @SuppressWarnings("unchecked")
         var lines = (List<Map<String, Object>>) detail.get("lines");
         assertThat(lines).hasSize(2);

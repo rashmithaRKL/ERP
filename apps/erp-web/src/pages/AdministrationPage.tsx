@@ -20,6 +20,9 @@ const ImportsTab = lazy(() =>
   import('../features/admin/ImportsTab').then((m) => ({ default: m.ImportsTab })),
 );
 const AuditTab = lazy(() => import('../features/admin/AuditTab').then((m) => ({ default: m.AuditTab })));
+const SignInsTab = lazy(() =>
+  import('../features/admin/SignInsTab').then((m) => ({ default: m.SignInsTab })),
+);
 const PeriodsTab = lazy(() =>
   import('../features/admin/PeriodsTab').then((m) => ({ default: m.PeriodsTab })),
 );
@@ -44,6 +47,7 @@ const TABS: { value: string; label: string; module?: string }[] = [
   { value: 'policies', label: 'Approval policies' },
   { value: 'imports', label: 'Imports' },
   { value: 'audit', label: 'Audit trail' },
+  { value: 'sign-ins', label: 'Sign-in activity' },
   { value: 'periods', label: 'Accounting periods', module: 'FINANCE' },
   { value: 'taxes', label: 'Taxes' },
   { value: 'telemetry', label: 'Telemetry imports', module: 'TELEMETRY' },
@@ -55,7 +59,7 @@ const TABS: { value: string; label: string; module?: string }[] = [
 /**
  * Route `/settings`. Everyone sees the organization, connectivity and motion settings (and changes their own password
  * from the profile menu); administrators also get users, site access (V37), approval policies, CSV imports,
- * the audit trail, accounting periods, taxes, telemetry imports, subscription, licence and backups. `?tab=licence` opens a
+ * the audit trail, sign-in activity (EP-1b), accounting periods, taxes, telemetry imports, subscription, licence and backups. `?tab=licence` opens a
  * section directly (header banner link); the attention center links to `?tab=backups`.
  */
 export default function AdministrationPage() {
@@ -90,6 +94,7 @@ export default function AdministrationPage() {
             {tab === 'policies' && <PoliciesTab />}
             {tab === 'imports' && <ImportsTab />}
             {tab === 'audit' && <AuditTab />}
+            {tab === 'sign-ins' && <SignInsTab />}
             {tab === 'periods' && <PeriodsTab />}
             {tab === 'taxes' && <TaxesTab />}
             {tab === 'telemetry' && <TelemetryTab />}

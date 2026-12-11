@@ -4,7 +4,7 @@ import { AnimatePresence } from 'motion/react';
 import { Check, Copy, GitCompare, Layers, Network, Pencil, Search, ShieldCheck } from 'lucide-react';
 import { useStateData, useWorkspace } from '../app/workspace';
 import type { Workspace } from '../app/workspace';
-import { Badge, Empty, Panel } from '../components';
+import { Badge, Empty, Panel, TruncatedNotice } from '../components';
 import { nextRevision } from '../features/boms/api';
 import BomDialog from '../features/boms/BomDialog';
 import { BomDrawer } from '../features/boms/BomDrawer';
@@ -43,7 +43,7 @@ function copyRevision({ openForm }: Workspace, data: State, bom: Row) {
 /** Route `/boms`: BOM revisions with multi-level structure, cost roll-up and revision tools (features/boms). */
 export default function BomsPage() {
   const workspace = useWorkspace();
-  const { busy, can, mutate, refresh } = workspace;
+  const { busy, can, mutate, refresh, user } = workspace;
   const data = useStateData();
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
@@ -68,6 +68,8 @@ export default function BomsPage() {
   );
   const siblings = (b: Row) => data.boms.filter((x) => x.product_id === b.product_id);
   const planner = can('PLANNER');
+  // V70 maker-checker: the author or last editor of a draft never approves it.
+  const authored = (b: Row) => b.created_by === user.id || b.updated_by === user.id;
   const byId = (id?: string) => data.boms.find((b) => b.id === id);
 
   function startCompare(b: Row) {
@@ -79,6 +81,9 @@ export default function BomsPage() {
 
   return (
     <>
+      <TruncatedNotice sections={['boms', 'bomLines', 'bomCosts', 'items']}>
+        This view shows a limited set of revisions and components. Open a revision to see its full structure.
+      </TruncatedNotice>
       <div className="bom-toolbar">
         <div className="search-input">
           <Search size={16} />
@@ -238,20 +243,31 @@ export default function BomsPage() {
                         <Pencil size={14} />
                         Edit
                       </button>
-                      <button
-                        className="button secondary small"
-                        disabled={busy}
-                        onClick={() => mutate(`/boms/${b.id}/approve`)}
-                      >
-                        <Check size={14} />
-                        Approve revision
-                      </button>
+                      {authored(b) ? (
+                        <small className="muted">
+                          You authored this draft, so another planner approves it.
+                        </small>
+                      ) : (
+                        <button
+                          className="button secondary small"
+                          disabled={busy}
+                          onClick={() => mutate(`/boms/${b.id}/approve`)}
+                        >
+                          <Check size={14} />
+                          Approve revision
+                        </button>
+                      )}
                     </>
                   )}
                 </div>
                 <div className="bom-note">
                   <ShieldCheck size={14} />
                   Released orders retain this exact material snapshot.
+                  {text(b.approved_by_name)
+                    ? ` Approved by ${text(b.approved_by_name)}${text(b.created_by_name) ? `, created by ${text(b.created_by_name)}` : ''}.`
+                    : text(b.created_by_name)
+                      ? ` Created by ${text(b.created_by_name)}.`
+                      : ''}
                 </div>
               </Panel>
             );

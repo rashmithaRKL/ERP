@@ -19,11 +19,15 @@ import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.procurement.ProcurementCommands;
 import lk.dexlanka.erp.procurement.SupplierReturnService;
+import lk.dexlanka.erp.traceability.RecallHolds;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Nonconformance reports ({@code NCR-…}, V12) and their dispositions.
+ *
+ * <p>V70: on a lot under a recall hold ({@link RecallHolds}) dispositions are recorded but do not release the lot, and
+ * REWORK is refused (its output lot would escape the recall); the recall's release of the lot settles it later.
  *
  * <ul>
  *   <li>Raised manually (QUALITY/ADMIN) or automatically by every FAILED inspection ({@link #raiseForFailedInspection}).
@@ -383,6 +387,9 @@ public class NcrService {
             BigDecimal value = BigDecimal.ZERO;
             String reference = null;
             String receipt = null;
+            // V70: rework would move recalled material into a new lot outside the recall; scrap and returns may
+            // proceed.
+            if (type.equals("REWORK")) RecallHolds.requireFree(s, a, str(lot, "id"), lot.get("number"), "reworked");
             if (type.equals("SCRAP") || type.equals("REWORK")) {
                 s.openPeriod(a);
                 BigDecimal unreserved = dec(lot.get("quantity")).subtract(dec(lot.get("reserved")));
@@ -569,6 +576,15 @@ public class NcrService {
             out.put("ncrStatus", refresh(a, str(n, "id")));
             return out;
         });
+    }
+
+    /**
+     * V70, called by {@code traceability.RecallService} inside its own command when recall {@code recallId} releases a
+     * lot or closes: a quality decision taken on the lot while the recall held it (a passed inspection, a settled NCR)
+     * now takes effect. Joins the caller's transaction and tenant lock.
+     */
+    public void settleAfterRecall(Actor a, String lotId, String recallId) {
+        rules.settleAfterRecall(a, lotId, recallId);
     }
 
     // ------------------------------------------------------------------ helpers

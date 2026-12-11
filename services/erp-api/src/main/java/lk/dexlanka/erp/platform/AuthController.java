@@ -40,6 +40,7 @@ class AuthController {
     private final OperatorMfaService operatorMfa;
     private final Entitlements entitlements;
     private final PlatformAudit audit;
+    private final SecurityEvents events;
     private final boolean demo;
 
     /** Demo persona switch: the role parameter and the persona's sign-in email (V42 adds the operator and trial admin). */
@@ -53,6 +54,7 @@ class AuthController {
             OperatorMfaService operatorMfa,
             Entitlements entitlements,
             PlatformAudit audit,
+            SecurityEvents events,
             @Value("${app.demo:false}") boolean demo) {
         this.s = s;
         this.users = users;
@@ -61,6 +63,7 @@ class AuthController {
         this.operatorMfa = operatorMfa;
         this.entitlements = entitlements;
         this.audit = audit;
+        this.events = events;
         this.demo = demo;
     }
 
@@ -243,10 +246,13 @@ class AuthController {
                             "UPDATE platform_operators SET last_login_at=now() WHERE id=?",
                             operator.operator().id());
             audit.log(operator.operator(), "OPERATOR_SIGNED_IN", null, email, "Demo persona sign-in");
-        } else
+            events.record(SecurityEvents.SIGN_IN_SUCCEEDED, operator.operator(), "Demo persona", req);
+        } else {
             s.db().update(
                             "UPDATE users SET last_login_at=now() WHERE id=?",
                             ((ErpUser) u).actor().id());
+            events.record(SecurityEvents.SIGN_IN_SUCCEEDED, ((ErpUser) u).actor(), "Demo persona", req);
+        }
         return Map.of("authenticated", true);
     }
 

@@ -20,6 +20,7 @@ import { auditLabel } from '../audit/auditLabel';
 import { DunningHoldNotice } from '../dunning/DunningHoldNotice';
 import { createOrder } from '../manufacturing/forms';
 import { invalidateSales, useSalesCommand, useSalesOrder } from './api';
+import { approveCreditOverride, creditPolicyLabel } from './credit';
 import type { SalesOrderDetail } from './api';
 import { endSalesOrder, returnDelivery } from './forms';
 import { TaxEstimate } from '../tax/TaxEstimate';
@@ -135,8 +136,26 @@ function Detail({
             This customer is inactive. Existing documents continue, but the draft cannot be confirmed.
           </div>
         )}
-        {!ended && <DunningHoldNotice customerId={text(o.customer_id)} />}
-        {status === 'DRAFT' && data.credit.exceeded && (
+        {!ended && <DunningHoldNotice customerId={text(o.customer_id)} blocks={!!data.credit.blocked} />}
+        {data.credit.blocked && (
+          <div className="sales-notice danger" role="note">
+            <strong>
+              {data.credit.next_stage === 'DISPATCH' ? 'Dispatch blocked' : 'Confirmation blocked'}:
+            </strong>{' '}
+            {data.credit.on_hold
+              ? 'the customer is on dunning credit hold'
+              : `exposure ${money(data.credit.exposure)} (open receivables ${money(data.credit.receivables)}, open orders ${money(data.credit.open_orders)}${data.credit.next_stage === 'CONFIRM' ? `, this order ${money(o.total)}` : ''}) is above the limit of ${money(data.credit.limit)}`}
+            . The credit policy ({creditPolicyLabel(data.credit.policy).toLowerCase()}) refuses it until
+            finance or an administrator approves a credit override.
+          </div>
+        )}
+        {(data.credit.overrides ?? []).map((v) => (
+          <div key={text(v.id)} className="sales-notice" role="note">
+            <strong>Credit override for {v.stage === 'DISPATCH' ? 'dispatch' : 'confirmation'}</strong>{' '}
+            approved by {text(v.approved_by)} on {date(v.approved_at)}: {text(v.reason)}
+          </div>
+        ))}
+        {status === 'DRAFT' && data.credit.exceeded && !data.credit.blocked && (
           <div className="sales-notice warn">
             Credit limit {money(data.credit.limit)}: open receivables {money(data.credit.receivables)} plus
             this order ({money(o.total)}) exceed it. Confirmation will record a warning.
@@ -497,6 +516,21 @@ function Detail({
           </button>
         )}
         <span className="grow" />
+        {data.credit.blocked && can('FINANCE') && (
+          <button
+            className="button secondary"
+            disabled={!!pending}
+            onClick={() =>
+              approveCreditOverride(workspace, qc, o, data.credit.next_stage, {
+                exposure: data.credit.exposure,
+                limit: data.credit.limit,
+                on_hold: data.credit.on_hold,
+              })
+            }
+          >
+            Approve credit override
+          </button>
+        )}
         {sell && status === 'DRAFT' && (
           <>
             <button className="button secondary" disabled={!!pending} onClick={() => onEdit(data)}>

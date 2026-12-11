@@ -17,7 +17,7 @@ A screen alone does not satisfy a business workflow. Each supported command has 
 | Nonconformance disposition (V12) | NCR (automatic or manual; manual on a released lot holds it) → partial dispositions ≤ affected quantity: concession (independent approval) / scrap (QUALITY_SCRAP, QUALITY_LOSS) / return to supplier (warehouse posts the SR document) / rework (RW order → output lot in quarantine → re-inspection releases it) → DISPOSITIONED (hold lifted, MO may complete) → CLOSED | Rework orders cannot be cancelled once opened (recall holds across a genealogy: V14) |
 | CAPA (V12) | CAPA from NCRs or standalone → root cause (6M + five whys) → corrective/preventive actions with owners and due dates → start → all actions done → verification by someone other than the owner → closed (or reopened when not effective) | Notifications for overdue actions are attention counts only |
 | Genealogy trace (V14) | Any lot, MO, GRN, PO, SO, delivery reference or supplier + receipt dates → backward to receipts/suppliers through every semi-finished level, transfers, rework and customer returns → forward to every order that consumed it, output lots, transfers, rework, deliveries per customer, returns, supplier returns, scrap, maintenance issues and adjustments, with quantity and date per link; depth 1–30, cycle-safe | Serial numbers and expiry/FEFO not modelled; at most 2,000 lots per direction |
-| Recall (V14) | Open from suspect lots or supplier receipts (scope forward or forward + siblings) → affected lots/shipments/customers computed → recalculate while open → contain: RECALL NCR per released lot in stock (V12 hold; already-held lots listed) → snapshot frozen → notify each customer (date, contact, notes) → CSV notification list → close when all notified and every held lot dispositioned, or override by a different quality user with a reason | No e-mail sending; lots that were already held at containment are not re-held when released later (flagged in the drawer) |
+| Recall (V14) | Open from suspect lots or supplier receipts (scope forward or forward + siblings) → affected lots/shipments/customers computed → recalculate while open → contain: RECALL NCR per released lot in stock (V12 hold; already-held lots listed) → snapshot frozen → notify each customer (date, contact, notes) → CSV notification list → close when all notified and every held lot dispositioned, or override by a different quality user with a reason. V70: every affected lot carries a recall hold (no QC/NCR release, rework, reservation, issue, transfer or dispatch) until a quality user releases it from the recall with a note or the recall closes | No e-mail sending; lots created after containment (output of orders that consumed the lots earlier, customer returns of earlier deliveries) are not added to the recall |
 | Local operations | Same local API/PostgreSQL transaction boundaries | V43 adds a workstation queue for eligible writes. Cloud reconciliation remains planned. |
 | Costing | Actual FIFO materials + entered labour/machine → WIP/finished/scrap → dispatch COGS | Manufacturing subledger; full finance and statutory statements later |
 | Multi-level BOM | Semi-finished BOM approved first → parent BOM approved (no cycle at any depth) → explosion/where-used/cost roll-up through all levels → copy approved revision to draft → edit → compare → approve | Alternative components, phantom BOMs, effectivity dates and engineering change orders later |
@@ -718,6 +718,164 @@ and awaiting approval.
 8. Roles: as *demo.planner* the *Refunds* and *Write-offs* tabs read (CSV too) with no *Refund received*, *Write off*,
    *Approve* or bulk button; as *demo.sales* or *demo.operator* there is no Payables entry. At 390 px the tabs
    scroll, the bulk list hides its due and total columns, dialogs stack; dark theme keeps the badges readable.
+
+## Read gating and cost visibility browser acceptance (EP-1a)
+
+Demo data; switch personas from the avatar menu. The cost and value table is *proposed, awaiting owner sign-off*
+(`docs/FEATURES.md`, Role access matrix).
+
+1. As *demo.operator*: every page in the navigation loads with no *Your role cannot view this information* toast and
+   no console error. **Inventory**: the summary strip has no *Inventory value*; *Lots* has no *Value* column; a lot's
+   drawer shows *On hand* and *Reserved* but no *Value* or *Unit cost*, and its movements have no *Value* column;
+   *Ledger*, *Adjustments*, *Transfers* and a count sheet show no money. **Manufacturing** → an order: no *Cost
+   reconciliation*. **Work centers**: no *Machine rate* on the cards or in the drawer. **Maintenance** → *Work
+   orders*: no *Cost* column; a work order shows labour hours but no labour, parts or total cost and no rate or cost
+   per labour line. No page shows `Rs. 0` where a figure was removed.
+2. Still as the operator, open `/api/purchases/orders` and `/api/purchases/invoices` in a new tab: 403
+   `{"message":"Your role cannot view this information"}`; `/api/state` has empty `purchases`, `sales`, `mrp`,
+   `boms` and `bomLines` and no `bomCosts`, `salesLines` or `financial`.
+3. As *demo.quality*: **Quality** has no *Quality cost, 30 days*; *Rework* has no *Rework cost* column and a rework
+   drawer shows quantities and lots but no input, rework or output value; an NCR's dispositions have no *Value*
+   column. **Performance** → *Losses*: *Scrapped after production* shows the quantity and dispositions without a
+   value.
+4. As *demo.maintenance*: same as step 1 for Work centers and Maintenance; the plan drawer's order list has no
+   *Cost* column.
+5. As *demo.warehouse*: Inventory keeps every value (strip, lots, valuation tab, adjustments, transfers); Purchasing
+   and Payables keep prices and totals; an order on Manufacturing has no *Cost reconciliation*; Work centers have no
+   *Machine rate*; `/api/boms/<id>/cost` answers 403.
+6. As *demo.planner*, *demo.finance* and *demo.admin*: every figure above is back (Finance has no Purchasing page, but
+   the Payables invoice match still opens the purchase order).
+7. Assistant as *demo.operator*: ask *What did we pay for PET resin?* and *Stock value of PET resin*: the answer has
+   no money figure and no link to Purchasing.
+
+## Audit trail and sign-in activity browser acceptance (EP-1b, V68)
+
+Personas: *demo.admin* (Nimal Perera) and *demo.planner*. No demo seed: the steps create the entries they check.
+Entries made before V68 have no email, values or client address.
+
+1. Sign out. On the sign-in page enter an existing demo email with a wrong password five times. Each attempt says
+   *Email or password is incorrect*. The sixth attempt says *Too many failed sign-ins for this account. Try again in
+   15 minutes.*, and so does the right password. (In the network panel: `429`, `code` `ACCOUNT_LOCKED`, a `Retry-After` header, and an
+   `X-Request-Id` on every response.) Sign in as another persona: it is not affected.
+2. As *demo.admin*: **Administration → Sign-in activity**. The newest rows are *Refused while locked*, *Account
+   locked* (detail *5 failed sign-ins within 15 min; locked for 15 min*) and five *Sign-in failed* (*Wrong password*),
+   each with the client address (`127.0.0.1` locally) and a request reference. The chips show the 24-hour failures and
+   lockouts. Filter by *Account locked*, search the email, set a date range, then **Clear filters**. A wrong code at
+   the two-step step appears as *Wrong two-step code*. Names that match no account do not appear.
+3. **Administration → Users** → change a user's role, then **Deactivate** and **Reactivate** them. **Sales → Customer
+   directory** → **Edit** a customer's credit limit. **Approval policies** → change a threshold. **Accounting periods** →
+   close a period and reopen it with a reason.
+4. **Administration → Audit trail**: each of those entries shows Nimal's name and email under *Actor*. Under the
+   detail it shows lines such as *Role: PLANNER → QUALITY*, *Active: Yes → No*, *Credit limit: 500000 → 750000*,
+   *Amount threshold: — → 25000*, *Closed: No → Yes* and *Reopen reason: — → …*, and then the client address and a
+   request reference. Older entries look as before. Rename a user and check that their older entries still show the
+   name used at the time, with *now <new name>* under it. **Export CSV**: the file ends with the columns *Actor email,
+   Actor id, Record type, Record id, Changes, Client address, User agent, Request id*.
+5. Roles: as *demo.planner* there is no Administration entry, and `GET /api/admin/security-events` answers 403. Dark
+   theme keeps the result badges readable; at 390 px the sign-in table scrolls sideways.
+
+## Ledger, period-close and credit controls browser acceptance (EP-1c, V69)
+
+Personas: *demo.finance* (Sanduni Rajapaksa), a second finance user or *demo.admin* (Nimal Perera), *demo.sales*.
+EP-1c adds no demo data: the credit policy starts at *Warn only* and no override exists. Run the blocking steps in an
+isolated demo database (they change the tenant's policy and close a period).
+
+1. **Document-owned entries.** As *Sanduni*, **Accounting → Chart of accounts** → open *Accounts receivable* (or
+   **Cash book** → a receipt movement) → open a dispatch, invoice or receipt entry. The entry dialog shows *This entry
+   belongs to dispatch DN-… of sales order SO-…* (or *customer invoice INV-…*, *customer receipt RCT-…*) and no
+   **Reverse entry** button. Open a posted manual journal's entry (**Journals** → a posted `JV-…` → its entry): **Reverse
+   entry** is offered and works as before. **Receivables → Receipts** → a receipt → **Reverse** still reverses it.
+2. **Close refused.** Create and submit a manual journal (do not approve it). **Accounting → Period close** for the
+   current period: *Manual journals awaiting approval* is blocking, the **Close override** section explains the rule
+   and offers **Request override**. **Administration → Accounting periods** (as *Nimal*) → close the same date: the
+   toast reads *The period ending … cannot be closed while a blocking check fails: … Request a close override …*.
+3. **Override.** As *Sanduni*, **Request override** with a reason (at least 10 characters): the section shows the
+   *Requested* badge, requester and the failing check; Sanduni has no **Approve override** button. As *Nimal* (or a
+   second finance user), **Approve override**: badge *Approved*, *Covered by the approved override: …*; sign off the
+   required tasks and **Close period**. The closing record and **Administration → Audit trail** show
+   *Period close override requested / approved / used* and the close note *closed with an override approved by …*.
+4. **Credit policy.** As *Nimal*, **Administration → Approval policies → Customer credit** → **Change** → *Block
+   confirmation and dispatch* → **Save policy** (audited *Credit policy changed*). As *Sanduni*, **Receivables →
+   Customer balances** → a customer → the statement's **Credit control** panel shows the policy, exposure (open
+   receivables + open orders) and **Change credit limit**; set a limit just below the exposure with a reason.
+5. **Blocked and overridden.** As *demo.sales*, open a draft order of that customer: the drawer shows *Confirmation
+   blocked: exposure …* and **Confirm** returns the same message. As *Sanduni*, the drawer (or the statement's **Credit
+   control** row) offers **Approve credit override** / **Approve override** → reason → the drawer lists *Credit
+   override for confirmation approved by Sanduni …*; *demo.sales* confirms. Dispatch from **Warehouse** is refused
+   until a second override for dispatch is approved. Set the policy back to *Warn only*: confirmation only warns again.
+6. **Credit limit roles.** As *demo.sales*, **Sales** → the customer directory → **Add customer** and **Edit** show
+   no credit-limit field (the description says finance or an administrator sets it); saving keeps the existing limit.
+   As *Nimal* the field is present. Check the dialogs and panels at 390 px and in the dark theme.
+
+## Recall holds, BOM maker-checker and count variance browser acceptance (V70)
+
+Personas: *demo.quality*, *demo.admin*, *demo.planner*, *demo.warehouse*. On an existing demo database V70 backfills
+the contained demo recall; on a fresh one the V14 seed contains it through the same code.
+
+1. As *demo.quality*: **Traceability & recalls → Recalls** → *rPET resin LPT-R2611-31 · …* (CONTAINED). The stat
+   reads *On recall hold* 3 *(3 by recall NCR)*; the affected lots table has a **Recall hold** column: the three lots
+   show *On recall hold* with *since* and a **Release from recall** button. Dark theme and 390 px: the column stacks
+   and stays readable.
+2. **Release from recall** on the bottle lot → the form needs a reason (empty → refused) → enter one → the row shows
+   *Released from recall*, your name, time and the note; the button is gone; the stat drops to 2. The lot stays
+   *Quarantine* (its RECALL NCR still holds it). **Quality control → Nonconformances** → the resin lot's RECALL NCR →
+   scrap the full quantity: back in the recall, that row shows *Settled by its NCR*.
+3. **Close recall** while a customer is pending or a lot is still on hold asks for an override reason; the closing
+   form says the holds still standing end with the recall. As *demo.admin* (not the opener) close with an override:
+   every remaining row shows *Ended with recall*.
+4. As *demo.quality* open a new recall on a lot whose final inspection is still pending (**Quality control →
+   Inspections** shows it) and **Contain** it: the form explains that every affected lot is put on recall hold. In
+   **Inspections**, record a *Passed* decision on that inspection: the toast says the lot *stays on hold for recall RCL-…*, and the lot
+   remains *Quarantine*. Back in the recall, **Release from recall** with a note: the lot becomes *Released*.
+5. While a lot is on a recall hold (released by status but listed *On recall hold*), *demo.warehouse* gets *Lot … is
+   on hold for recall RCL-…* when dispatching it, transferring it (new transfer or posting an older draft) or issuing
+   an order that reserved it; reserving materials skips it.
+6. As *demo.planner*: **BOMs → New BOM** → save a draft: its card shows *Created by* and, instead of **Approve
+   revision**, *You authored this draft, so another planner approves it* (also in the drawer). As *demo.admin*:
+   **Approve revision** works; the card and drawer show *approved by* with the date. Edit a draft as *demo.admin*, then
+   its approve button is replaced by the same note for *demo.admin*. Revisions approved before V70 show no names.
+7. As *demo.warehouse*: **Inventory → Counts → Start count** for one item → enter a counted quantity equal to the
+   system quantity → in another tab post a stock adjustment that decreases the same lot → **Submit for review**: the
+   review shows the lot as *moved*, with system quantity = the quantity when it was counted and no variance. **Post**:
+   no adjustment is created and the lot keeps the adjusted balance.
+
+## Bounded reads and picker browser acceptance (EP-1e)
+
+Use an isolated demo workspace with at least 1,000 partners and 1,000 lots. Place an active customer, an active
+supplier and sellable and purchasable items past the first 250 rows of their respective `/api/state` sections, with
+distinctive names or SKUs. Use a second, small workspace to check that flags and lookup results are tenant-scoped.
+
+1. Open `GET /api/state?days=14` as a planner and check that the capped arrays retain their shapes and
+   `truncated.partners`, `truncated.items` and `truncated.lots` are `true`. Check an under-cap section for `false`.
+   Switch to an operator and check that the response omits flags for sections that role cannot read, including
+   `sales`, `purchases` and `boms`. In the small workspace, verify that the same lists show their own data and flags.
+2. In Sales → **New sales order**, find the customer beyond the cap and add the sellable item. In Purchasing →
+   **New purchase order**, find the supplier beyond the cap and add the purchasable item. As Finance, check the
+   same customer in Receivables invoice and receipt forms, and the supplier in Payables document filters. Save and
+   reopen a draft to check the selected labels. Repeat for the other migrated customer, supplier and item forms.
+3. In a picker, type several characters quickly and check in the network panel that the search waits until typing
+   pauses. With more than one page of matches, scroll to the end or use the arrow keys to fetch the next page. Select
+   with Enter, dismiss with Escape and leave the field with Tab. Try an unmatched search, clear it, and verify a
+   required picker refuses free text. At 390 px, check that the list and its empty state are readable inside a dialog.
+4. In **Inventory → Lots**, sort by **Warehouse** in both directions and page through the full list. Compare the
+   first, middle and last pages against the fixture order for the selected direction. Verify that a warehouse or
+   search filter still applies and that the default sort is newest first. Check that lists still drawn from bounded
+   state show their limit and that capped pending-QC counts in Sales and Purchasing carry a `+`.
+5. On the same test data and reporting period, warm both builds and record before-and-after timings for repeated
+   `GET /api/state?days=14` requests as the same role. Record the fixture size and candidate commit with the result.
+
+## EP-1 release sequence
+
+1. Confirm the V49–V58 reservations and merge order with the lead session before V68–V70 reach main. If EP-1 ships
+   first, agree the new numbers for the still-unmerged lower migrations and update their reservations. Keep
+   Flyway `outOfOrder=false` and existing applied migration files intact.
+2. Rehearse on a restored copy of the previous-release database. Apply the candidate migrations in ascending order,
+   run Flyway validation, and verify the API starts and existing audit, ledger, inventory and recall records remain
+   readable. Record the schema history and the recovery path before release.
+   [Migration strategy](../enterprise-upgrade/11-migration-strategy.md) · [Operations](../deployment/OPERATIONS.md)
+3. Run the full gate set and the EP-1 browser scenarios on the exact release candidate. Verify client attribution
+   and sign-in limits through nginx on staging. Record the evidence along with the owner's policy decisions.
+   [Verification record](../VERIFICATION.md) · [EP-1 acceptance criteria](../enterprise-upgrade/09-development-roadmap.md#ep-1-acceptance-criteria-phase-level)
 
 ## Manual browser acceptance
 

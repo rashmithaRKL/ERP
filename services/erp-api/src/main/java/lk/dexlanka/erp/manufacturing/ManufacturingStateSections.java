@@ -19,10 +19,10 @@ class ManufacturingStateSections implements StateContributor {
 
     @Override
     public List<StateSection> sections() {
-        return List.of(StateSection.of("orders", 170, this::orders));
+        return List.of(StateSection.capped("orders", 170, StateSection.CAP, this::orders));
     }
 
-    private List<Map<String, Object>> orders(StateRequest r) {
+    private List<Map<String, Object>> orders(StateRequest r, int limit) {
         return s.list("""
                 SELECT o.*,i.name AS product,i.sku,i.uom,m.code AS machine,p.name AS customer
                 FROM manufacturing_orders o
@@ -32,6 +32,6 @@ class ManufacturingStateSections implements StateContributor {
                 LEFT JOIN partners p ON p.tenant_id=so.tenant_id AND p.id=so.customer_id
                 WHERE o.tenant_id=?
                 ORDER BY o.created_at DESC,o.number
-                LIMIT 250""", r.tenant());
+                LIMIT ?""", r.tenant(), limit);
     }
 }

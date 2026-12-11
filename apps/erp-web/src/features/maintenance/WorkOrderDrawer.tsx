@@ -7,6 +7,7 @@ import { Overlay, Table } from '../../components';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
 import { codeLabel, fmt, money, num, text } from '../../lib/format';
+import { shows } from '../../lib/rows';
 import { ActivityFeed, Lifecycle, QueryState } from '../inventory/shared';
 import {
   duration,
@@ -276,18 +277,22 @@ export function WorkOrderDrawer({ id, onClose }: { id: string; onClose: () => vo
                     {fmt(d.labour_hours, 2)} <small>h</small>
                   </strong>
                 </div>
-                <div>
-                  <span>Labour cost</span>
-                  <strong>{money(d.labour_cost)}</strong>
-                </div>
-                <div>
-                  <span>Spare parts</span>
-                  <strong>{money(d.parts_cost)}</strong>
-                </div>
-                <div>
-                  <span>Total cost</span>
-                  <strong>{money(d.total_cost)}</strong>
-                </div>
+                {shows(d, 'total_cost') && (
+                  <>
+                    <div>
+                      <span>Labour cost</span>
+                      <strong>{money(d.labour_cost)}</strong>
+                    </div>
+                    <div>
+                      <span>Spare parts</span>
+                      <strong>{money(d.parts_cost)}</strong>
+                    </div>
+                    <div>
+                      <span>Total cost</span>
+                      <strong>{money(d.total_cost)}</strong>
+                    </div>
+                  </>
+                )}
               </div>
               <dl className="mnt-facts">
                 <div>
@@ -643,7 +648,9 @@ function PartsSection({
                   </span>
                 ),
             },
-            { label: 'Value', render: (r) => money(r.value_amount) },
+            ...(shows(detail.parts, 'value_amount')
+              ? [{ label: 'Value', render: (r: Row) => money(r.value_amount) }]
+              : []),
             { label: 'By', render: (r) => `${text(r.created_by_name)} · ${when(r.created_at)}` },
             {
               label: '',
@@ -739,8 +746,12 @@ function LabourSection({
           columns={[
             { label: 'Technician', render: (r) => text(r.technician) },
             { label: 'Hours', render: (r) => fmt(r.hours, 2) },
-            { label: 'Rate', render: (r) => `${money(r.rate)} / h` },
-            { label: 'Cost', render: (r) => money(r.cost) },
+            ...(shows(detail.labour, 'cost')
+              ? [
+                  { label: 'Rate', render: (r: Row) => `${money(r.rate)} / h` },
+                  { label: 'Cost', render: (r: Row) => money(r.cost) },
+                ]
+              : []),
             {
               label: 'Notes',
               render: (r) => (

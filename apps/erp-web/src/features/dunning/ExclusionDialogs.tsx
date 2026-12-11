@@ -2,20 +2,15 @@ import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { useStateData } from '../../app/workspace';
-import { Overlay } from '../../components';
+import { LookupPicker, Overlay, useLookupRow } from '../../components';
 import { newRequestKey } from '../../lib/idempotency';
 import { date, money, text, today } from '../../lib/format';
 import { overdueText } from '../receivables/api';
 import { shiftDate } from '../receivables/statement';
 import { useCustomerDunning, useDunningCommand } from './api';
 
-/** The active customers of the shared state, by name. */
-function useCustomers() {
-  const data = useStateData();
-  return data.partners
-    .filter((p) => p.type === 'CUSTOMER' && p.active !== false)
-    .sort((a, b) => text(a.name).localeCompare(text(b.name)));
-}
+/** EP-1e: active customers, searched on the server. */
+const CUSTOMERS = { type: 'CUSTOMER', active: true };
 
 function DialogFooter({ busy, submit, onClose }: { busy: boolean; submit: string; onClose: () => void }) {
   return (
@@ -36,11 +31,11 @@ function DialogFooter({ busy, submit, onClose }: { busy: boolean; submit: string
  * run while the block lasts. One active block per customer.
  */
 export function BlockDialog({ customerId, onClose }: { customerId?: string; onClose: () => void }) {
-  const customers = useCustomers();
+  const data = useStateData();
   const key = useRef(newRequestKey());
   const { run, busy } = useDunningCommand();
   const [error, setError] = useState('');
-  const fixed = customerId ? customers.find((c) => c.id === customerId) : undefined;
+  const fixed = useLookupRow('partners', customerId, data.partners);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
@@ -72,16 +67,15 @@ export function BlockDialog({ customerId, onClose }: { customerId?: string; onCl
           {!customerId && (
             <label className="field">
               <span>Customer</span>
-              <select name="customerId" required defaultValue="">
-                <option value="" disabled>
-                  Select customer
-                </option>
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {text(c.name)}
-                  </option>
-                ))}
-              </select>
+              <LookupPicker
+                kind="partners"
+                name="customerId"
+                label="Customer"
+                noun="customers"
+                filter={CUSTOMERS}
+                known={data.partners}
+                required
+              />
             </label>
           )}
           <label className="field">
@@ -123,7 +117,7 @@ export function DisputeDialog({
   invoice?: { id: string; number: string; customer: string };
   onClose: () => void;
 }) {
-  const customers = useCustomers();
+  const data = useStateData();
   const key = useRef(newRequestKey());
   const { run, busy } = useDunningCommand();
   const [error, setError] = useState('');
@@ -158,21 +152,17 @@ export function DisputeDialog({
             <>
               <label className="field">
                 <span>Customer</span>
-                <select
+                <LookupPicker
+                  kind="partners"
                   name="customerId"
+                  label="Customer"
+                  noun="customers"
+                  filter={CUSTOMERS}
+                  known={data.partners}
                   required
                   value={customerId}
-                  onChange={(e) => setCustomerId(e.target.value)}
-                >
-                  <option value="" disabled>
-                    Select customer
-                  </option>
-                  {customers.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {text(c.name)}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setCustomerId}
+                />
               </label>
               <label className="field">
                 <span>Invoice</span>

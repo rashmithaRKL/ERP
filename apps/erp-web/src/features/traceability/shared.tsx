@@ -55,6 +55,7 @@ const TONES: Record<string, string> = {
   ALREADY_HELD: 'gray',
   UNDER_NCR: 'violet',
   AWAITING_INSPECTION: 'amber',
+  ENDED: 'gray',
   // severities
   CRITICAL: 'red',
   MAJOR: 'amber',

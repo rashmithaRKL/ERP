@@ -11,11 +11,23 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * At most 10 sign-in attempts per remote address per minute (per process). Added to the security filter chain by
+ * At most 10 sign-in attempts per client address per minute (per process). Added to the security filter chain by
  * {@link SecurityConfig}; deliberately not a Spring bean, so it is not also registered as a servlet filter.
+ *
+ * <p>EP-1b: the client address is the one behind a trusted proxy ({@link TrustedProxies}, resolved by {@link
+ * RequestCorrelation}), so users behind the Docker nginx proxy no longer share one bucket, while a forwarded header
+ * from an untrusted address is ignored. After the address check, a sign-in name locked by {@link SignInProtection} is
+ * refused with 429 {@code ACCOUNT_LOCKED} and a {@code Retry-After} header, before the password is checked.
  */
 class LoginRateLimit extends OncePerRequestFilter {
+    static final int MAX_PER_MINUTE = 10;
+
     private final Map<String, ArrayDeque<Long>> attempts = new ConcurrentHashMap<>();
+    private final SignInProtection accounts;
+
+    LoginRateLimit(SignInProtection accounts) {
+        this.accounts = accounts;
+    }
 
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
@@ -25,15 +37,30 @@ class LoginRateLimit extends OncePerRequestFilter {
             synchronized (attempts) {
                 attempts.entrySet()
                         .removeIf(e -> e.getValue().isEmpty() || e.getValue().getLast() < now - 60000);
-                var times = attempts.computeIfAbsent(req.getRemoteAddr(), k -> new ArrayDeque<>());
+                var times = attempts.computeIfAbsent(RequestCorrelation.clientAddress(req), k -> new ArrayDeque<>());
                 while (!times.isEmpty() && times.getFirst() < now - 60000) times.removeFirst();
-                if (times.size() >= 10) {
+                if (times.size() >= MAX_PER_MINUTE) {
                     res.setStatus(429);
                     res.setContentType("application/json");
                     res.getWriter().write("{\"message\":\"Too many sign-in attempts. Try again in one minute.\"}");
                     return;
                 }
                 times.add(now);
+            }
+            if (accounts != null) {
+                String email = req.getParameter("email");
+                var left = accounts.lockedFor(email);
+                if (!left.isZero()) {
+                    accounts.blocked(email, left, req);
+                    long minutes = SignInProtection.minutes(left);
+                    res.setStatus(429);
+                    res.setHeader("Retry-After", String.valueOf(Math.max(1, left.toSeconds())));
+                    res.setContentType("application/json");
+                    res.getWriter()
+                            .write("{\"message\":\"Too many failed sign-ins for this account. Try again in " + minutes
+                                    + (minutes == 1 ? " minute" : " minutes") + ".\",\"code\":\"ACCOUNT_LOCKED\"}");
+                    return;
+                }
             }
         }
         chain.doFilter(req, res);
