@@ -74,6 +74,15 @@ V10 adds read-only calls from `manufacturing` to `routing.SkillRules` (operation
 snapshot itself is SQL on the routing tables inside `ManufacturingService`'s transaction. `tax` (V25) reads `sales_order_lines`/`purchase_order_lines` through SQL for its read-only order estimates and writes `partners`/`items` only in their V25 tax columns; the receivables and payables features (V26/V27) call the public `tax.TaxService` inside their posting transactions. `receivables` (V26) reads `deliveries`, `customer_returns`, `sales_orders`/`sales_order_lines`, `partners`, `tax_lines` and `gl_accounts` through SQL and writes only its own tables (plus journal entries through `Store` and tax lines through `TaxService#record`); the sales credit-limit warning, the sales order drawer (each delivery's invoice) and the partner directory (`open_balance`) read the receivables tables through SQL and the V26 database function `customer_open_balance(tenant, customer)`. V27: `procurement.SupplierInvoiceService` and `SupplierReturnService` call the public `payables.PayablesPostings` (tax plan, tax register and payables postings, the RETURN debit note) and `catalog.UnitService#toBaseExact` inside their own transactions; `payables` reads receipts, purchase orders and partners through SQL and asks `admin.ApprovalPolicyService` for the `SUPPLIER_PAYMENT` policy. V48: `payables` asks it for the `SUPPLIER_WRITE_OFF` policy too, and `accounting.PeriodCloseQuery` reads the V48 `REFUND`/`WRITE_OFF` allocations through SQL for its AP reconciliation and open-advance checks.
 Make a class or method `public` only when another package (or a test in another package) needs it.
 
+Read access (EP-1a, built on branch): every new `GET` under `/api` needs a rule in `platform.ReadAccess.RULES` and
+every new `/api/state` key a rule in `ReadAccess.STATE`, both taken from the web pages that make the read
+(`ReadAccessInterceptor` refuses a `GET` without a rule with 403 for every role, `StateQuery` leaves out a section
+without one, and the generated `ReadAccessDenyByDefaultTest` fails for either). A `StateSection.visibleToRoles` list
+still narrows a section further. A new cost, value or price field either reuses a name already in
+`platform.FieldAccess.FIELDS` or is added there; `FieldAccessAdvice` removes those keys from every JSON response
+(Maps and lists; a record body is not walked) for roles outside the field's group, and a query that builds the
+figure itself (as `MaintenanceQuery#history` does) checks `FieldAccess.sees`.
+
 Route ownership:
 
 | Controller | Routes under `/api` |
