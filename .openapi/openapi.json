@@ -242,7 +242,7 @@
     },
     "/quality/{id}/inspect": {
       "post": {
-        "summary": "Record quality decision; with an inspection plan, one measurement per characteristic (a critical one out of specification fails the inspection; a non-critical one passes only with a note). A FAILED decision raises an NCR (V12)",
+        "summary": "Record quality decision; with an inspection plan, one measurement per characteristic (a critical one out of specification fails the inspection; a non-critical one passes only with a note). A FAILED decision raises an NCR (V12). V70: a PASSED decision on a lot under a recall hold leaves the lot on hold and adds recallHold to the response",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -844,7 +844,7 @@
     },
     "/boms/{id}/approve": {
       "post": {
-        "summary": "Validated document transition",
+        "summary": "Validated document transition. V70 maker-checker: the approver is never the draft's author or last editor (ADMIN included); records approved_by/approved_at",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -3475,7 +3475,7 @@
     },
     "/inventory/counts/{id}/post": {
       "post": {
-        "summary": "Post variances as a COUNT_VARIANCE adjustment through the adjustment approval rule (WAREHOUSE/PLANNER)",
+        "summary": "Post variances as a COUNT_VARIANCE adjustment through the adjustment approval rule (WAREHOUSE/PLANNER). V70: variance = counted - ledger quantity at the line's counted_at, applied to the current balance; movements after counting are not variances",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -11584,7 +11584,7 @@
     },
     "/recalls/{id}/contain": {
       "post": {
-        "summary": "OPEN -> CONTAINED: recomputes the affected set, raises a RECALL NCR (quality.NcrService) on every released lot in stock (lots already on hold, under an open NCR or awaiting inspection are skipped and listed) and freezes the snapshot; QUALITY",
+        "summary": "OPEN -> CONTAINED: recomputes the affected set, raises a RECALL NCR (quality.NcrService) on every released lot in stock (lots already on hold, under an open NCR or awaiting inspection get none and are listed), puts every affected lot on a recall hold (V70: no QC release, NCR settlement, rework, reservation, issue, transfer or dispatch while it stands; response adds recallHolds) and freezes the snapshot; QUALITY",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -11676,9 +11676,65 @@
         }
       }
     },
+    "/recalls/{id}/lots/{lotId}/release": {
+      "post": {
+        "summary": "V70: release one affected lot of a CONTAINED recall from its recall hold with a note; quality decisions deferred by the hold (a passed inspection, a settled NCR) take effect. Returns id, lotId, status, lotStatus, stillHeldBy, unsettledLots; QUALITY",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lotId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecallRelease"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "State/stock/period/idempotency conflict"
+          }
+        }
+      }
+    },
     "/recalls/{id}/close": {
       "post": {
-        "summary": "CONTAINED -> CLOSED. Needs every customer notified and every lot the recall held dispositioned (its NCR DISPOSITIONED/CLOSED), or an overrideReason from a QUALITY/ADMIN user other than the one who opened the recall; QUALITY",
+        "summary": "CONTAINED -> CLOSED. Needs every customer notified and every affected lot in stock dispositioned (its RECALL NCR DISPOSITIONED/CLOSED or, V70, released from the recall), or an overrideReason from a QUALITY/ADMIN user other than the one who opened the recall; V70: holds still standing end; QUALITY",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -24172,6 +24228,20 @@
             "type": "string",
             "maxLength": 2000,
             "description": "Required while customers are pending or held lots are not dispositioned"
+          }
+        }
+      },
+      "RecallRelease": {
+        "type": "object",
+        "required": [
+          "note"
+        ],
+        "properties": {
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "Why the lot is not affected (recorded on the hold and in the audit trail)"
           }
         }
       },
