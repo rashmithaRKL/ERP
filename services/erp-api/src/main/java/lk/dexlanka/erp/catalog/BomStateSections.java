@@ -19,7 +19,7 @@ class BomStateSections implements StateContributor {
 
     @Override
     public List<StateSection> sections() {
-        return List.of(
-                StateSection.capped("bomCosts", 1700, StateSection.CAP, (r, limit) -> query.rollups(r.tenant(), limit)));
+        return List.of(StateSection.capped(
+                "bomCosts", 1700, StateSection.CAP, (r, limit) -> query.rollups(r.tenant(), limit)));
     }
 }

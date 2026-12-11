@@ -272,14 +272,10 @@ class PagedListsTest extends MultiLevelTestBase {
                         + "'BULK-'||lpad(g::text,4,'0'),'Bulk '||g,'RAW_MATERIAL','kg',1,0 FROM generate_series(1,250) g",
                 t,
                 t);
-        update(
-                """
+        update("""
                 INSERT INTO boms(id,tenant_id,product_id,revision,status,output_qty)
                 SELECT ?||'-b'||g,?,?,'BULK-'||g,'DRAFT',1 FROM generate_series(1,249) g
-                """,
-                t,
-                t,
-                bottle);
+                """, t, t, bottle);
         var big = json(query(planner, "/api/state?days=14").andExpect(status().isOk()));
         var truncated = map(big.get("truncated"));
         assertThat(truncated)
@@ -292,8 +288,12 @@ class PagedListsTest extends MultiLevelTestBase {
                 .containsEntry("lots", false);
         assertThat((List<?>) big.get("partners")).hasSize(250);
         assertThat((List<?>) big.get("items")).hasSize(250);
-        assertThat(list(big.get("bomCosts"))).hasSize(250).allSatisfy(row -> assertThat(row).containsKey("bom_id"));
-        assertThat(list(big.get("mrp"))).hasSize(250).allSatisfy(row -> assertThat(row).doesNotContainKey("pegging"));
+        assertThat(list(big.get("bomCosts")))
+                .hasSize(250)
+                .allSatisfy(row -> assertThat(row).containsKey("bom_id"));
+        assertThat(list(big.get("mrp")))
+                .hasSize(250)
+                .allSatisfy(row -> assertThat(row).doesNotContainKey("pegging"));
         assertThat(list(page(planner, "/api/planning/mrp").get("rows")))
                 .hasSize(251)
                 .allSatisfy(row -> assertThat(row).containsKey("pegging"));
