@@ -96,8 +96,10 @@ class ReadAccessDenyByDefaultTest extends IntegrationTestBase {
                 int code = result.getResponse().getStatus();
                 Object matched = result.getRequest().getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
                 String body = result.getResponse().getContentAsString();
+                // The session guard refuses the operator console to workspace users before handler mapping.
                 boolean console = pattern.startsWith("/api/operator/");
-                if (code != 403 || !pattern.equals(matched) || (!console && !body.contains(DENIED)))
+                boolean refused = console || (pattern.equals(matched) && body.contains(DENIED));
+                if (code != 403 || !refused)
                     failures.add(role + " GET " + pattern + " -> " + code + " " + matched + " " + body);
             }
         }
@@ -124,7 +126,10 @@ class ReadAccessDenyByDefaultTest extends IntegrationTestBase {
         assertThat(ReadAccess.STATE.keySet())
                 .as("ReadAccess.STATE keys that no state section has")
                 .allMatch(keys::contains);
-        for (String key : keys) assertThat(ReadAccess.stateAllows("ADMIN", key)).as("ADMIN reads " + key).isTrue();
+        for (String key : keys)
+            assertThat(ReadAccess.stateAllows("ADMIN", key))
+                    .as("ADMIN reads " + key)
+                    .isTrue();
     }
 
     @Test

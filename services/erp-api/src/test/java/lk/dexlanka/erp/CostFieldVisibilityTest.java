@@ -94,7 +94,9 @@ class CostFieldVisibilityTest extends RoutingTestBase {
             assertThat(keys).as(actor.role() + " reads stock").contains("lots", "quantity");
             var leaked = new ArrayList<>(keys);
             leaked.retainAll(hidden);
-            assertThat(leaked).as("cost and value fields " + actor.role() + " receives").isEmpty();
+            assertThat(leaked)
+                    .as("cost and value fields " + actor.role() + " receives")
+                    .isEmpty();
 
             for (String gated : List.of(
                     "/api/items",
@@ -103,8 +105,7 @@ class CostFieldVisibilityTest extends RoutingTestBase {
                     "/api/purchases/orders/" + purchase,
                     "/api/purchases/invoices",
                     "/api/purchases/receipts",
-                    "/api/boms/" + bom + "/cost"))
-                query(actor, gated).andExpect(status().isForbidden());
+                    "/api/boms/" + bom + "/cost")) query(actor, gated).andExpect(status().isForbidden());
         }
     }
 

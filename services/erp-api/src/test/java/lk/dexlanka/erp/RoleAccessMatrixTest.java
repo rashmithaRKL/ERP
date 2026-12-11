@@ -460,6 +460,13 @@ class RoleAccessMatrixTest extends RoutingTestBase {
         query(planner, "/api/tax/regimes").andExpect(status().isForbidden());
         query(sales, "/api/tax/withholding/certificates").andExpect(status().isForbidden());
         query(viewer, "/api/tax/schedules/wht?from=2026-01-01&to=2026-01-31").andExpect(status().isForbidden());
+        // EP-1a: reads follow the pages (ReadAccess); purchasing is for ADMIN, PLANNER and WAREHOUSE.
+        for (var actor : List.of(operator, viewer)) {
+            query(actor, "/api/purchases/invoices").andExpect(status().isForbidden());
+            query(actor, "/api/purchases/orders").andExpect(status().isForbidden());
+        }
+        query(quality, "/api/items").andExpect(status().isForbidden());
+        query(warehouse, "/api/boms/" + bom + "/cost").andExpect(status().isForbidden());
         // V42: no workspace role, ADMIN included, reaches the operator console.
         for (var actor : List.of(admin, finance, sales))
             query(actor, "/api/operator/workspaces")

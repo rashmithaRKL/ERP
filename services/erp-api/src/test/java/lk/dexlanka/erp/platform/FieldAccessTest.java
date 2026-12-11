@@ -40,11 +40,12 @@ class FieldAccessTest {
                 1);
         @SuppressWarnings("unchecked")
         var viewer = (Map<String, Object>) FieldAccess.redact("VIEWER", "/api/inventory/lots", body);
-        assertThat(viewer).isEqualTo(Map.of(
-                "items",
-                List.of(Map.of("id", "L1", "quantity", 5, "ledger", List.of(Map.of("delta", 5)))),
-                "total",
-                1));
+        assertThat(viewer)
+                .isEqualTo(Map.of(
+                        "items",
+                        List.of(Map.of("id", "L1", "quantity", 5, "ledger", List.of(Map.of("delta", 5)))),
+                        "total",
+                        1));
         assertThat(FieldAccess.redact("WAREHOUSE", "/api/inventory/lots", body)).isEqualTo(body);
         assertThat(FieldAccess.redact("ADMIN", "/api/inventory/lots", body)).isSameAs(body);
     }
@@ -52,13 +53,18 @@ class FieldAccessTest {
     @Test
     void scopedFieldsAreRemovedOnlyUnderTheirParentAndEndpoint() {
         Map<String, Object> workOrder = Map.of(
-                "rate", "kept",
-                "labour", List.of(Map.of("hours", 2, "rate", 900, "cost", 1800)),
-                "labour_cost", 1800,
-                "parts_cost", 40);
+                "rate",
+                "kept",
+                "labour",
+                List.of(Map.of("hours", 2, "rate", 900, "cost", 1800)),
+                "labour_cost",
+                1800,
+                "parts_cost",
+                40);
         var redacted = FieldAccess.redact("MAINTENANCE", "/api/maintenance/work-orders/{id}", workOrder);
         assertThat(redacted).isEqualTo(Map.of("rate", "kept", "labour", List.of(Map.of("hours", 2))));
-        assertThat(FieldAccess.redact("MAINTENANCE", "/api/maintenance/work-orders", Map.of("labour", Map.of("cost", 1))))
+        assertThat(FieldAccess.redact(
+                        "MAINTENANCE", "/api/maintenance/work-orders", Map.of("labour", Map.of("cost", 1))))
                 .isEqualTo(Map.of("labour", Map.of("cost", 1)));
         assertThat(FieldAccess.redact("PLANNER", "/api/maintenance/work-orders/{id}", workOrder))
                 .isSameAs(workOrder);
