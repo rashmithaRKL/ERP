@@ -308,10 +308,14 @@ class NcrDispositionTest extends QualityTestSupport {
         ncrs.disposition(qa, rejected[2], disposition("SCRAP", "40"), id());
         ncrs.close(qa, rejected[2], new NcrCommands.Close("done"), id());
 
-        var summary = json(query(viewer, "/api/quality/summary").andExpect(status().isOk()));
+        var summary = json(query(planner, "/api/quality/summary").andExpect(status().isOk()));
         assertThat(dec(summary.get("scrapValue"))).isEqualByComparingTo("400");
         assertThat(dec(summary.get("reworkCost"))).isEqualByComparingTo("240");
         assertThat((List<?>) summary.get("topDefects")).isNotEmpty();
+        // EP-1a: roles without cost visibility read the summary without its cost figures.
+        assertThat(json(query(viewer, "/api/quality/summary")))
+                .containsKey("topDefects")
+                .doesNotContainKeys("scrapValue", "reworkCost", "reworkInputValue");
     }
 
     @Test

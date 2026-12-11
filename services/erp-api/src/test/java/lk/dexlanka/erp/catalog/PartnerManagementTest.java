@@ -113,7 +113,7 @@ class PartnerManagementTest extends IntegrationTestBase {
         assertThat(count("SELECT COUNT(*) FROM outbox_events WHERE tenant_id=? AND event_type='PARTNER_UPDATED'", t))
                 .isEqualTo(1);
 
-        var detail = json(query(viewer, "/api/partners/" + customer).andExpect(status().isOk()));
+        var detail = json(query(salesRep, "/api/partners/" + customer).andExpect(status().isOk()));
         assertThat(((Map<?, ?>) detail.get("partner")).get("open_documents")).isEqualTo(0);
         assertThat((List<?>) detail.get("activity")).hasSize(1);
     }
@@ -231,20 +231,20 @@ class PartnerManagementTest extends IntegrationTestBase {
         for (String name : List.of("Zeta Retail", "Delta Mart", "Kappa Foods"))
             update("INSERT INTO partners(id,tenant_id,name,type) VALUES(?,?,?,'CUSTOMER')", id(), t, name);
         update("UPDATE partners SET active=false WHERE tenant_id=? AND name='Kappa Foods'", t);
-        var page1 = json(query(viewer, "/api/partners?type=CUSTOMER&limit=2").andExpect(status().isOk()));
+        var page1 = json(query(salesRep, "/api/partners?type=CUSTOMER&limit=2").andExpect(status().isOk()));
         assertThat(values(page1.get("items"), "name")).containsExactly("Acme Foods", "Delta Mart");
         assertThat(page1.get("total")).isEqualTo(4);
-        var page2 = json(query(viewer, "/api/partners?type=CUSTOMER&limit=2&before=" + page1.get("next")));
+        var page2 = json(query(salesRep, "/api/partners?type=CUSTOMER&limit=2&before=" + page1.get("next")));
         assertThat(values(page2.get("items"), "name")).containsExactly("Kappa Foods", "Zeta Retail");
-        var active = json(query(viewer, "/api/partners?type=CUSTOMER&status=active"));
+        var active = json(query(salesRep, "/api/partners?type=CUSTOMER&status=active"));
         assertThat(active.get("total")).isEqualTo(3);
-        var inactive = json(query(viewer, "/api/partners?status=inactive"));
+        var inactive = json(query(salesRep, "/api/partners?status=inactive"));
         assertThat((List<?>) inactive.get("items")).hasSize(1);
-        var search = json(query(viewer, "/api/partners?q=acme.test"));
+        var search = json(query(salesRep, "/api/partners?q=acme.test"));
         assertThat((List<?>) search.get("items")).hasSize(1);
-        var suppliers = json(query(viewer, "/api/partners?type=supplier"));
+        var suppliers = json(query(salesRep, "/api/partners?type=supplier"));
         assertThat(values(suppliers.get("items"), "name")).containsExactly("Resin Traders");
-        query(viewer, "/api/partners?type=EMPLOYEE").andExpect(status().isConflict());
+        query(salesRep, "/api/partners?type=EMPLOYEE").andExpect(status().isConflict());
     }
 
     @Test

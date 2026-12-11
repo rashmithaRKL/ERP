@@ -112,15 +112,15 @@ class SupplierInvoiceTest extends ProcurementFixture {
         assertThat(account("PURCHASE_PRICE_VARIANCE", null)).isZero();
 
         // Paged list with a variance filter; another tenant sees nothing.
-        var page = json(query(viewer, "/api/purchases/invoices?status=MATCHED"));
+        var page = json(query(warehouse, "/api/purchases/invoices?status=MATCHED"));
         assertThat(ids(page.get("items"))).containsExactly(first.get("id"));
-        assertThat(((List<?>) json(query(viewer, "/api/purchases/invoices?status=VARIANCE"))
+        assertThat(((List<?>) json(query(warehouse, "/api/purchases/invoices?status=VARIANCE"))
                         .get("items")))
                 .isEmpty();
         var stranger = createUser(createTenant("Invoice stranger").id(), "ADMIN");
         command(stranger, "/api/purchases/orders/" + po + "/invoices", invoice("X-1", invoiceLine(receipt, "1", "1")))
                 .andExpect(status().isNotFound());
-        var detail = json(query(viewer, "/api/purchases/orders/" + po));
+        var detail = json(query(warehouse, "/api/purchases/orders/" + po));
         @SuppressWarnings("unchecked")
         var invoiceLines = (List<Map<String, Object>>) detail.get("invoiceLines");
         assertThat(invoiceLines).hasSize(1);
