@@ -209,7 +209,7 @@ public class PayablesQuery {
                 ORDER BY e.created_at,e.id
                 LIMIT 50""", t, invoice.get("supplier_reference"), t, id, t, id, invoice.get("created_at"));
         var activity = s.list(
-                "SELECT * FROM audit_events WHERE tenant_id=? AND (reference=? OR reference IN (SELECT number FROM supplier_debit_notes WHERE tenant_id=? AND invoice_id=?) OR reference IN (SELECT number FROM supplier_write_offs WHERE tenant_id=? AND invoice_id=?)) ORDER BY created_at,id LIMIT 100",
+                "SELECT id,tenant_id,actor,action,reference,detail,created_at FROM audit_events WHERE tenant_id=? AND (reference=? OR reference IN (SELECT number FROM supplier_debit_notes WHERE tenant_id=? AND invoice_id=?) OR reference IN (SELECT number FROM supplier_write_offs WHERE tenant_id=? AND invoice_id=?)) ORDER BY created_at,id LIMIT 100",
                 t,
                 invoice.get("number"),
                 t,
@@ -364,7 +364,7 @@ public class PayablesQuery {
                         FROM journal_lines l WHERE l.tenant_id=e.tenant_id AND l.entry_id=e.id) AS lines
                 FROM journal_entries e WHERE e.tenant_id=? AND e.reference=? ORDER BY e.created_at,e.id""", t, p.get("number"));
         var activity = s.list(
-                "SELECT * FROM audit_events WHERE tenant_id=? AND reference=? ORDER BY created_at,id LIMIT 100",
+                "SELECT id,tenant_id,actor,action,reference,detail,created_at FROM audit_events WHERE tenant_id=? AND reference=? ORDER BY created_at,id LIMIT 100",
                 t,
                 p.get("number"));
         var refunds = s.list("""

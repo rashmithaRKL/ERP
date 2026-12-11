@@ -6,6 +6,7 @@ import static lk.dexlanka.erp.platform.Store.str;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import lk.dexlanka.erp.platform.Actor;
@@ -89,7 +90,15 @@ public class PartnerService {
                     + type.substring(1).toLowerCase(java.util.Locale.ROOT)
                     + (changed.isEmpty() ? "" : " · changed " + String.join(", ", changed))
                     + (changed.contains("name") ? " (was " + p.get("name") + ")" : "");
-            s.audit(a, action, c.name().strip(), detail);
+            var before = new LinkedHashMap<String, Object>();
+            var after = new LinkedHashMap<String, Object>();
+            for (int i = 0; i < columns.length; i++) {
+                before.put(columns[i], p.get(columns[i]));
+                after.put(columns[i], next[i]);
+            }
+            before.put("active", wasActive);
+            after.put("active", c.active());
+            s.audit(a, action, c.name().strip(), detail, "PARTNER", id, before, after);
             return s.one("SELECT * FROM partners WHERE tenant_id=? AND id=?", a.tenant(), id);
         });
     }

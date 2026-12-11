@@ -314,9 +314,10 @@ reached again is listed once more as `repeated` and not expanded). At most 2,000
 | POST | `/admin/imports/{kind}/commit` | Imports the same file in one transaction, only when every row is valid (409 with the first error otherwise). Idempotent per file content: an already imported file returns its batch with `duplicate: true`. Audited `IMPORT_COMMITTED` plus the per-record audit of each created record |
 | GET | `/admin/imports?limit&before` | Committed batches, newest first |
 | GET | `/admin/imports/{kind}/template` | CSV template (`text/csv` attachment) |
-| GET | `/admin/audit?actor&action&q&from&to&limit&before` | Audit trail, newest first (keyset on `created_at, id`); `actor` and `action` exact, `q` matches reference or detail, `from`/`to` inclusive Asia/Colombo dates |
-| GET | `/admin/audit/facets` | `{actors, actions}` for the filter pickers |
-| GET | `/admin/audit/export?actor&action&q&from&to` | The same filter as a streamed CSV (UTF-8 with BOM, at most 50,000 rows; header `X-Export-Truncated`); formula-like cells are prefixed with `'`; the export is audited `AUDIT_EXPORTED` |
+| GET | `/admin/audit?actor&action&q&from&to&limit&before` | Audit trail, newest first (keyset on `created_at, id`); `actor` and `action` exact, `q` matches reference or detail, `from`/`to` inclusive Asia/Colombo dates. EP-1b (V68): optional exact filters `actorId`, `entityType`, `entityId`; rows add `actor_id, actor_email, actor_name` (the user's current name), `entity_type, entity_id, changes` (`{before, after}` with only the changed fields, `before` null for a created record), `request_id, ip, user_agent`. All are null on rows written before V68 |
+| GET | `/admin/audit/facets` | `{actors, actions}` for the filter pickers; EP-1b adds `people` (`[{id, name, email}]`, users with audit entries) for `actorId` |
+| GET | `/admin/audit/export?actor&action&q&from&to` | The same filter as a streamed CSV (UTF-8 with BOM, at most 50,000 rows; header `X-Export-Truncated`); formula-like cells are prefixed with `'`; the export is audited `AUDIT_EXPORTED`. EP-1b appends the columns `Actor email, Actor id, Record type, Record id, Changes, Client address, User agent, Request id` (empty for older rows) and accepts `actorId`, `entityType`, `entityId` |
+| GET | `/admin/security-events?event&q&from&to&limit&before` | EP-1b (V68), ADMIN only: the workspace's sign-in history, newest first (keyset on `created_at, id`). `event` is one of `SIGN_IN_SUCCEEDED`, `SIGN_IN_FAILED`, `MFA_FAILED`, `ACCOUNT_LOCKED`, `SIGN_IN_BLOCKED` (anything else → 409); `q` matches the account or the user's name; `from`/`to` inclusive Asia/Colombo dates. Rows: `id, created_at, event, account, user_id, user_name, detail, ip, user_agent, request_id`; `summary` = `{failures, lockouts, blocked}` of the last 24 hours. Sign-in names that match no account, and platform operator events, are not listed. No password or code is recorded |
 | GET | `/admin/periods` | `{items, today, latestClosed, postingBlocked}`; items: `end_date, start_date, closed, closed_by, closed_at, reopened_by, reopened_at, reopen_reason, journal_entries, journal_total` |
 | POST | `/admin/periods/close` | `{endDate}`: closes the period ending then; periods close in date order, never after today, a reopened earlier period first; audited `PERIOD_CLOSED` |
 | POST | `/admin/periods/reopen` | `{reason}` (10–400 characters): reopens the most recently closed period; audited `PERIOD_REOPENED` |
@@ -796,7 +797,7 @@ Sales lines (V9) store the entered `quantity`, `unit`, `factor` (base units per 
 
 Units: stock, BOM quantities and documents are stored in the item's base unit. `GET /items/{id}/convert?quantity=3&unit=bag` returns `{"baseQuantity":75,"baseUnit":"kg","exact":true,...}`. Other features convert with `catalog.UnitService.toBase(actor, itemId, quantity, unit)` (or `toBaseExact`, which refuses rounding) inside their own transaction; purchase-order lines and goods receipts use it since V6, sales-order lines since V9 (supplier invoice lines are still entered in the base unit).
 
-Errors use HTTP 400 (invalid input), 401 (unauthenticated), 403 (role/CSRF/password change required/two-step sign-in code or set-up required), 404 (missing/unowned record), 409 (business state/quantity/reference conflict), 429 (login limit; repeated wrong current passwords; repeated wrong two-step sign-in codes), and sanitized 500s. The body depends on where the error is raised:
+Errors use HTTP 400 (invalid input), 401 (unauthenticated), 403 (role/CSRF/password change required/two-step sign-in code or set-up required), 404 (missing/unowned record), 409 (business state/quantity/reference conflict), 429 (login limit; account sign-in lockout, EP-1b; repeated wrong current passwords; repeated wrong two-step sign-in codes), and sanitized 500s. The body depends on where the error is raised:
 
 | Cause | Status | Body |
 |---|---|---|
@@ -810,7 +811,9 @@ Errors use HTTP 400 (invalid input), 401 (unauthenticated), 403 (role/CSRF/passw
 | Two-step sign-in code still due (V17) | 403 | `{"message":"Enter the code from your authenticator app to finish signing in","code":"MFA_REQUIRED"}` |
 | Administrator without two-step sign-in (V17) | 403 | `{"message":"Set up two-step sign-in to continue","code":"MFA_SETUP_REQUIRED"}` |
 | Not signed in, or session revoked | 401 | `{"message":"Please sign in"}` |
-| Login rate limit | 429 | `{"message":"Too many sign-in attempts. Try again in one minute."}` |
+| Login rate limit | 429 | `{"message":"Too many sign-in attempts. Try again in one minute."}` (EP-1b: per client address, read from `X-Forwarded-For` only when the connection comes from a trusted proxy) |
+| Account sign-in lockout (EP-1b) | 429 | `{"message":"Too many failed sign-ins for this account. Try again in N minutes.","code":"ACCOUNT_LOCKED"}` with `Retry-After` (seconds); after 5 failed sign-ins to one account within 15 minutes from any address, for 15 minutes; stored in the database |
+| Unexpected server fault (EP-1b) | 500 | `application/problem+json`; `detail` "The request could not be completed. Try again or contact your administrator."; logged once at ERROR with the stack trace and the `requestId` |
 | Password change attempt limit (V9) | 429 | `application/problem+json`; `detail` "Too many incorrect current passwords. Try again in N minutes." |
 | Two-step sign-in code attempt limit (V17) | 429 | `application/problem+json`; `detail` "Too many incorrect codes. Try again in N minutes." |
 | Business write while the licence makes the workspace read-only (V36) | 403 | `{"message":"Read-only: … Your data is safe and can still be viewed and exported. …","code":"LICENCE_READ_ONLY","state":"EXPIRED"}` (`state` EXPIRED, MISSING or INVALID) |
@@ -818,6 +821,8 @@ Errors use HTTP 400 (invalid input), 401 (unauthenticated), 403 (role/CSRF/passw
 | Rejected licence file (V36) | 422 / 413 | `{"message","code"}`, `code` `LICENCE_…` (see Licensing) |
 
 Clients should show `message`, falling back to `detail`. A lost response is resolved by retrying with the same key, not creating another logical transaction.
+
+Request ids (EP-1b): every response carries an `X-Request-Id` header. A client may send its own (8–128 characters: letters, digits, `.`, `_`, `:`, `-`, starting with a letter or digit); any other value is replaced by a generated UUID. Every `application/problem+json` body also carries it as `requestId`, and every server log line of that request carries it in brackets. Audit entries and sign-in events store it as `request_id`.
 
 `/state` key `purchases` is one summary row per purchase order (supplier, status, total, `line_count`, aggregated item names as `item`, summed base `quantity`/`received`/`returned` with `uom` when all lines share one); it replaces the former single-item rows. MRP `incoming` = open base quantity on lines of APPROVED/PARTIAL orders.
 `/state` key `bomCosts` (V7) carries the roll-up of every revision (`bom_id, unitCost, singleLevelCost, levels, depth, missingBoms, cycle, active, source_bom_id, source_revision, semi_finished`); `orders` rows carry `parent_order_id`; `mrp` rows keep their original columns and add the multi-level ones listed above (without `pegging`).

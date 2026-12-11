@@ -49,6 +49,21 @@ app:
     status-file: ${BACKUP_STATUS_FILE:C:/ProgramData/DexLankaERP/status/backup-status.json}
     max-age-hours: ${BACKUP_MAX_AGE_HOURS:48}
     drill-max-age-days: ${BACKUP_DRILL_MAX_AGE_DAYS:90}
+  # EP-1b sign-in protection (lk.dexlanka.erp.platform.TrustedProxies, SignInProtection).
+  security:
+    # X-Forwarded-For is believed only from these addresses or CIDR ranges (empty = never; the connection address is
+    # then the client). Loopback covers a reverse proxy on the same computer; compose.yaml adds the Docker networks.
+    trusted-proxies: ${TRUSTED_PROXIES:127.0.0.0/8,::1}
+    sign-in:
+      # Per sign-in name, from any address, stored in the database: this many wrong passwords within the window lock
+      # the name for lock-minutes. The per-address limit (10 attempts a minute) applies on top.
+      max-failures: ${SIGN_IN_MAX_FAILURES:5}
+      window-minutes: ${SIGN_IN_WINDOW_MINUTES:15}
+      lock-minutes: ${SIGN_IN_LOCK_MINUTES:15}
+logging:
+  pattern:
+    # EP-1b: every log line carries the request's correlation id (X-Request-Id), empty outside a request.
+    correlation: "[%X{requestId:-}] "
 ---
 # V35: the production configuration file of a Windows installation (outside the repository, written by
 # deploy/windows/Install-ErpLayout.ps1). It is JSON, which the YAML loader reads ("[.yaml]"), and it imports the secrets

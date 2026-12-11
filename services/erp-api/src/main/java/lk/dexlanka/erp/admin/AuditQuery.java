@@ -30,6 +30,10 @@ import org.springframework.web.server.ResponseStatusException;
  * distinct actors and action codes for the filter pickers, and a streamed CSV export of the same filter.
  *
  * <p>Date filters are calendar days in {@value #ZONE} (the deployment's business time zone), inclusive on both ends.
+ *
+ * <p>EP-1b: rows also carry the actor's user id and email (and the user's current name), the changed record, the
+ * before/after values of sensitive changes, the request's correlation id, client address and user agent; rows written
+ * before EP-1b have these empty and display as before.
  */
 @Service
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -51,8 +55,23 @@ public class AuditQuery {
         this.streaming.setFetchSize(500);
     }
 
-    /** Validated audit filters; every field is optional. */
-    public record Filter(String actor, String action, String q, String from, String to) {
+    /**
+     * Validated audit filters; every field is optional. EP-1b: {@code actorId} (the user, whatever their name was at the
+     * time) and {@code entityType}/{@code entityId} (one record's history).
+     */
+    public record Filter(
+            String actor,
+            String action,
+            String q,
+            String from,
+            String to,
+            String actorId,
+            String entityType,
+            String entityId) {
+        public Filter(String actor, String action, String q, String from, String to) {
+            this(actor, action, q, from, to, null, null, null);
+        }
+
         Filter normalized() {
             String f = Queries.blankToNull(from);
             String t = Queries.blankToNull(to);
@@ -61,7 +80,15 @@ public class AuditQuery {
             require(
                     fromDate == null || toDate == null || !toDate.isBefore(fromDate),
                     "The end date must be on or after the start date");
-            return new Filter(Queries.blankToNull(actor), Queries.blankToNull(action), Queries.like(q), f, t);
+            return new Filter(
+                    Queries.blankToNull(actor),
+                    Queries.blankToNull(action),
+                    Queries.like(q),
+                    f,
+                    t,
+                    Queries.blankToNull(actorId),
+                    Queries.blankToNull(entityType),
+                    Queries.blankToNull(entityId));
         }
 
         private static LocalDate date(String value, String name) {
@@ -81,7 +108,20 @@ public class AuditQuery {
               AND (?::text IS NULL OR e.reference ILIKE ? OR e.detail ILIKE ?)
               AND (?::date IS NULL OR e.created_at >= (?::date)::timestamp AT TIME ZONE '%1$s')
               AND (?::date IS NULL OR e.created_at < ((?::date) + 1)::timestamp AT TIME ZONE '%1$s')
+              AND (?::text IS NULL OR e.actor_id=?)
+              AND (?::text IS NULL OR e.entity_type=?)
+              AND (?::text IS NULL OR e.entity_id=?)
             """.formatted(ZONE);
+
+    /**
+     * EP-1b: the columns of the audit view. {@code actor} is the name at the time of the action (old rows have only it);
+     * {@code actor_name} the user's current name, {@code changes} the before/after document of a sensitive change.
+     */
+    private static final String COLUMNS = """
+            SELECT e.id,e.actor,e.action,e.reference,e.detail,e.created_at,e.actor_id,e.actor_email,u.name AS actor_name,
+                   e.entity_type,e.entity_id,e.changes::text AS changes,e.request_id,e.ip,e.user_agent
+            FROM audit_events e
+            LEFT JOIN users u ON u.tenant_id=e.tenant_id AND u.id=e.actor_id""";
 
     private static List<Object> args(Actor a, Filter f) {
         var args = new ArrayList<Object>();
@@ -97,6 +137,12 @@ public class AuditQuery {
         args.add(f.from());
         args.add(f.to());
         args.add(f.to());
+        args.add(f.actorId());
+        args.add(f.actorId());
+        args.add(f.entityType());
+        args.add(f.entityType());
+        args.add(f.entityId());
+        args.add(f.entityId());
         return args;
     }
 
@@ -110,17 +156,22 @@ public class AuditQuery {
         args.add(cursor);
         args.add(cursor);
         args.add(limit + 1);
-        var rows = s.list(
-                "SELECT e.id,e.actor,e.action,e.reference,e.detail,e.created_at FROM audit_events e" + WHERE + """
+        var rows = s.list(COLUMNS + WHERE + """
                   AND (?::text IS NULL OR (e.created_at,e.id) <
                        (SELECT c.created_at,c.id FROM audit_events c WHERE c.tenant_id=e.tenant_id AND c.id=?))
                 ORDER BY e.created_at DESC,e.id DESC
-                LIMIT ?""",
-                args.toArray());
+                LIMIT ?""", args.toArray());
+        for (var row : rows) {
+            Object changes = row.get("changes");
+            row.put("changes", changes == null ? null : s.decode(changes.toString()));
+        }
         return Queries.page(rows, limit);
     }
 
-    /** Distinct actors and action codes of the tenant's audit trail (filter pickers), at most 500 each. */
+    /**
+     * Distinct actors and action codes of the tenant's audit trail (filter pickers), at most 500 each. EP-1b: {@code
+     * people} lists the distinct recorded users (id, current name and email) for the {@code actorId} filter.
+     */
     public Map<String, Object> facets(Actor a) {
         a.allow();
         var result = new LinkedHashMap<String, Object>();
@@ -136,6 +187,11 @@ public class AuditQuery {
                                 "SELECT DISTINCT action FROM audit_events WHERE tenant_id=? ORDER BY action LIMIT 500",
                                 String.class,
                                 a.tenant()));
+        result.put("people", s.list("""
+                SELECT u.id,u.name,u.email FROM users u
+                WHERE u.tenant_id=? AND EXISTS (SELECT 1 FROM audit_events e WHERE e.tenant_id=u.tenant_id AND e.actor_id=u.id)
+                ORDER BY u.name,u.id
+                LIMIT 500""", a.tenant()));
         return result;
     }
 
@@ -160,23 +216,32 @@ public class AuditQuery {
         args.add(EXPORT_CAP);
         try {
             out.write("﻿");
-            out.write("Date and time (" + ZONE + "),Actor,Action,Reference,Detail\r\n");
+            // EP-1b columns follow the original five, so existing spreadsheets keep their column positions.
+            out.write("Date and time (" + ZONE + "),Actor,Action,Reference,Detail,"
+                    + "Actor email,Actor id,Record type,Record id,Changes,Client address,User agent,Request id\r\n");
             var zone = ZoneId.of(ZONE);
             streaming.query(
-                    "SELECT e.actor,e.action,e.reference,e.detail,e.created_at FROM audit_events e" + WHERE
-                            + " ORDER BY e.created_at DESC,e.id DESC LIMIT ?",
+                    COLUMNS + WHERE + " ORDER BY e.created_at DESC,e.id DESC LIMIT ?",
                     (RowCallbackHandler) rs -> {
                         try {
                             var at = rs.getObject("created_at", OffsetDateTime.class);
                             out.write(cell(at.atZoneSameInstant(zone).format(TIMESTAMP)));
-                            out.write(',');
-                            out.write(cell(rs.getString("actor")));
-                            out.write(',');
-                            out.write(cell(rs.getString("action")));
-                            out.write(',');
-                            out.write(cell(rs.getString("reference")));
-                            out.write(',');
-                            out.write(cell(rs.getString("detail")));
+                            for (String column : List.of(
+                                    "actor",
+                                    "action",
+                                    "reference",
+                                    "detail",
+                                    "actor_email",
+                                    "actor_id",
+                                    "entity_type",
+                                    "entity_id",
+                                    "changes",
+                                    "ip",
+                                    "user_agent",
+                                    "request_id")) {
+                                out.write(',');
+                                out.write(cell(rs.getString(column)));
+                            }
                             out.write("\r\n");
                         } catch (IOException e) {
                             throw new UncheckedIOException(e);
@@ -204,6 +269,15 @@ public class AuditQuery {
             parts.add("from " + filter.from().trim());
         if (Queries.blankToNull(filter.to()) != null)
             parts.add("to " + filter.to().trim());
+        if (Queries.blankToNull(filter.actorId()) != null)
+            parts.add("actor id " + filter.actorId().trim());
+        if (Queries.blankToNull(filter.entityType()) != null)
+            parts.add("record " + filter.entityType().trim()
+                    + (Queries.blankToNull(filter.entityId()) == null
+                            ? ""
+                            : " " + filter.entityId().trim()));
+        else if (Queries.blankToNull(filter.entityId()) != null)
+            parts.add("record " + filter.entityId().trim());
         s.audit(
                 a,
                 "AUDIT_EXPORTED",

@@ -1011,7 +1011,15 @@
             "description": "Invalid credentials"
           },
           "429": {
-            "description": "Rate limit"
+            "description": "Rate limit: 10 attempts a minute per client address (EP-1b: `X-Forwarded-For` is read only from a trusted proxy, `app.security.trusted-proxies`), or EP-1b account lockout after 5 failed sign-ins to one account within 15 minutes from any address: `{message, code: \"ACCOUNT_LOCKED\"}` with `Retry-After` seconds; stored in the database",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the account unlocks (account lockout only)",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           }
         }
       }
@@ -5399,6 +5407,33 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "actorId",
+            "in": "query",
+            "required": false,
+            "description": "EP-1b: exact user id of the actor (see `people` in /admin/audit/facets); rows before V68 have none",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entityType",
+            "in": "query",
+            "required": false,
+            "description": "EP-1b: exact record type, e.g. PARTNER, USER, APPROVAL_POLICY, FINANCIAL_PERIOD",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entityId",
+            "in": "query",
+            "required": false,
+            "description": "EP-1b: exact record id (with entityType)",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -5414,7 +5449,8 @@
           "409": {
             "description": "to before from"
           }
-        }
+        },
+        "description": "EP-1b (V68): rows add `actor_id, actor_email, actor_name` (current name), `entity_type, entity_id`, `changes` (`{before, after}`, only the changed fields; `before` null for a created record), `request_id, ip, user_agent`. All are null on rows written before V68."
       }
     },
     "/admin/audit/facets": {
@@ -5422,7 +5458,7 @@
         "summary": "Distinct actors and action codes of the audit trail (ADMIN)",
         "responses": {
           "200": {
-            "description": "`{actors, actions}`"
+            "description": "`{actors, actions, people}`; `people` (EP-1b) = `[{id, name, email}]` of users with audit entries"
           },
           "403": {
             "description": "ADMIN only"
@@ -5480,6 +5516,33 @@
               "type": "string",
               "format": "date"
             }
+          },
+          {
+            "name": "actorId",
+            "in": "query",
+            "required": false,
+            "description": "EP-1b: exact user id of the actor (see `people` in /admin/audit/facets); rows before V68 have none",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entityType",
+            "in": "query",
+            "required": false,
+            "description": "EP-1b: exact record type, e.g. PARTNER, USER, APPROVAL_POLICY, FINANCIAL_PERIOD",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entityId",
+            "in": "query",
+            "required": false,
+            "description": "EP-1b: exact record id (with entityType)",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -5491,6 +5554,95 @@
           },
           "403": {
             "description": "ADMIN only"
+          }
+        },
+        "description": "EP-1b appends the columns Actor email, Actor id, Record type, Record id, Changes, Client address, User agent, Request id (empty for rows written before V68)."
+      }
+    },
+    "/admin/security-events": {
+      "get": {
+        "summary": "Sign-in history of the workspace, newest first, server-paged (EP-1b, ADMIN)",
+        "description": "Successful sign-ins, wrong passwords, wrong two-step codes, lockouts and attempts refused while locked. Names that match no account and platform operator events are not listed. No password or code is recorded.",
+        "parameters": [
+          {
+            "name": "event",
+            "in": "query",
+            "required": false,
+            "description": "Exact event",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SIGN_IN_SUCCEEDED",
+                "SIGN_IN_FAILED",
+                "MFA_FAILED",
+                "ACCOUNT_LOCKED",
+                "SIGN_IN_BLOCKED"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Text in the account (sign-in name) or the user name; case-insensitive",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "First Asia/Colombo calendar day, yyyy-MM-dd",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Last Asia/Colombo calendar day, yyyy-MM-dd (inclusive)",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size 1-200 (default 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Cursor from the previous page (`next`)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, next, summary}`; items: `id, created_at, event, account, user_id, user_name, detail, ip, user_agent, request_id`; `summary` = `{failures, lockouts, blocked}` of the last 24 hours"
+          },
+          "400": {
+            "description": "Invalid date"
+          },
+          "403": {
+            "description": "ADMIN only"
+          },
+          "409": {
+            "description": "Unknown event, page size out of range, or to before from"
           }
         }
       }

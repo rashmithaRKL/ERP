@@ -162,3 +162,39 @@ No code-coverage percentage is reported. No coverage tool runs in the build.
   commit, the slot and the test run (command, counts, log path).
 - Re-count a domain's rows only from a re-audit of its CSV rows. Do not edit statuses by hand without evidence.
 - When a P0 or P1 row reaches VERIFIED COMPLETE, name the test that proves it.
+
+## EP-1b progress — audit trail, sign-in protection and error logging
+
+**Status: built on branch `worktree-agent-acb9a30f6d1e1f3e5` (from `phase1-ep1` at `2f78111`), not merged.** Slot
+V68 (`V68__enterprise_audit_signin.sql`). The `/api/state` range 7800–7899 and the demo seed `ORDER + 680` were not
+needed. The lead updates the tracker row above when merging.
+
+| Acceptance criterion | Built | Proving tests |
+|---|---|---|
+| 1. Every 5xx has a log line whose id equals the response header and the ProblemDetail | `RequestCorrelation` filter (valid inbound `X-Request-Id` or a UUID, MDC `requestId`, response header). `ApiErrors` adds `requestId` to every ProblemDetail, logs every 5xx once at ERROR with the stack trace, and turns any unexpected exception into a generic 500. Filter-level failures are also answered 500 with the id. Log pattern `[%X{requestId}]` | `RequestCorrelationTest` (4): forced database 500, unexpected exception with an inbound id, failure outside the controllers, inbound id rules and `requestId` on 404/409 |
+| 2. New audit rows carry `actor_id`; sensitive actions have before/after | `Store.audit` (signature unchanged) records actor id and email, request id, client address and user agent. New overloads add the entity type and id, and before/after values. Used for partner create and update (credit limit), user create, update (name and role), deactivate, reactivate, password reset and two-step reset, approval policies, and period close and reopen | `AuditTrailTest.newRowsRecordTheActorIdEmailRequestIdClientAddressAndUserAgent`, `aRenameDoesNotChangeWhoDidWhat`, `sensitiveChangesRecordTheirBeforeAndAfterValues` |
+| 3. Old audit rows display unchanged | New columns nullable. Document activity feeds select the pre-V68 columns only | `AuditTrailTest.oldRowsDisplayUnchangedAndDocumentFeedsDoNotExposeTheRequestContext` |
+| 4. Per-IP limit uses the client behind a trusted proxy only | `TrustedProxies` (`TRUSTED_PROXIES`, default loopback; the Docker stack adds its private ranges) walks `X-Forwarded-For` right to left | `TrustedProxiesTest` (3); `SignInProtectionTest.clientsBehindTheTrustedProxyAreLimitedSeparatelyAndSpoofedHeadersAreIgnored` |
+| 5. Per-account lockout survives a restart | `sign_in_attempts` and `sign_in_lockouts` in the database. After 5 failures within 15 minutes from any address, the account is locked for 15 minutes (429 `ACCOUNT_LOCKED`, `Retry-After`). It unlocks by time. Unknown names lock the same way | `SignInProtectionTest.oneAccountIsLockedAfterFiveFailuresFromAnyAddressAndUnlocksByItself` (a fresh `SignInProtection` still refuses), `aCorrectPasswordClearsEarlierFailures`, `namesThatMatchNoAccountLockTheSameWaySoTheAnswerRevealsNothing`; `PasswordAttemptLimitTest.wrongCurrentPasswordsDoNotCountTowardsTheSignInLockout` |
+| 6. Sign-in failures listed for ADMIN with time, account, IP and result | `security_events` (append-only); `GET /api/admin/security-events`; Administration → Sign-in activity | `SignInProtectionTest.administratorsListTheirWorkspacesSignInsWithTimeAccountAddressAndResult`, `wrongTwoStepCodesAreRecordedThoughTheCodeCheckRollsBack`; `features/admin/security.test.ts` (6) |
+
+Requirement rows addressed (to be re-audited at merge): ARC-022 (logging and correlation id; JSON logs and a log
+collector are not done), SEC-018 and SEC-051 (proxy-aware per-address limit and a per-account lockout; the per-address
+limit is still in memory per process), SEC-057, SEC-061, SEC-062, SEC-064, SEC-066, and toward SEC-023 (failures and
+lockouts recorded and listed; no alerting).
+
+Test runs (11 December 2026, macOS, embedded PostgreSQL):
+
+| Gate | Result |
+|---|---|
+| `node scripts/maven.mjs -q -f services/erp-api/pom.xml spotless:check` | pass |
+| `npm run typecheck` | pass |
+| `npm run format:check -w apps/erp-web` | pass |
+| `npm run test -w apps/erp-web` | 35 files, 189 passed (baseline 183; +6) |
+| `npm run build` | pass, no chunk-size warning |
+| `npm run test:api` | 656 run, 0 failures, 0 errors, 1 skipped (Windows-only `WindowsScriptsTest`); baseline 638; +18. Log `/private/tmp/claude-501/s/040160120203/scratchpad/ep1b-api.log` |
+
+Limits: the per-address sign-in limit and the two-step code limit stay in memory per process. Operator (platform
+console) sign-in events are recorded but not yet listed. There is no alerting on lockouts and no JSON log format. An
+administrator cannot unlock an account from the screen; it unlocks by time, or through the SQL in
+`docs/deployment/OPERATIONS.md`.
