@@ -33,7 +33,7 @@ count of audit rows, or a number from the baseline run. None is an estimate. Sou
 
 | Subphase | Slot | Branch | Status | Tests added (count, run) | Commit |
 |---|---|---|---|---|---|
-| EP-1a Read gating and cost fields | none needed | — | not started | — | — |
+| EP-1a Read gating and cost fields | none needed | `worktree-agent-a44784ae4577e5b96` (from `phase1-ep1`) | built on branch, awaiting merge and owner sign-off of the cost table | 12 API + 4 web (see EP-1a below) | see EP-1a below |
 | EP-1b Audit, sign-in, error logging | to reserve | — | not started | — | — |
 | EP-1c Ledger, close and credit controls | to reserve | — | not started | — | — |
 | EP-1d Recall hold, BOM maker-checker, count variance | to reserve | — | not started | — | — |
@@ -162,3 +162,52 @@ No code-coverage percentage is reported. No coverage tool runs in the build.
   commit, the slot and the test run (command, counts, log path).
 - Re-count a domain's rows only from a re-audit of its CSV rows. Do not edit statuses by hand without evidence.
 - When a P0 or P1 row reaches VERIFIED COMPLETE, name the test that proves it.
+
+## EP-1a
+
+Server-side read gating and cost-field visibility, built on branch `worktree-agent-a44784ae4577e5b96` (from
+`phase1-ep1`). No migration, no `/api/state` range, no demo seed.
+
+**Built**
+
+- `platform.ReadAccess`: one table of who may read what. Every `GET` mapping under `/api` and every `/api/state`
+  section has a role list taken from the pages in each role's navigation (`routes.tsx`) and the reads those pages
+  make (checked with the web import graph); ADMIN reads everything except the operator console.
+  `ReadAccessInterceptor` (order 0, after the entitlement and warehouse-scope interceptors) refuses a read outside the
+  list, and any `GET` without a rule, with 403 `Your role cannot view this information`. `StateQuery` leaves out the
+  sections of pages the role cannot open (`sales`, `purchases`, `mrp`, `boms`, `bomLines` stay as empty lists).
+- `platform.FieldAccess` + `FieldAccessAdvice`: the proposed cost and value table (four groups: cost, stock value,
+  purchase price, sales price). The advice removes those keys from every JSON response for roles outside the group;
+  `MaintenanceQuery` omits the work-order journal and the history cost for those roles. The table is in
+  `docs/FEATURES.md` (Role access matrix) and is **proposed, awaiting owner sign-off**.
+- The assistant uses `ReadAccess` for its guides and analytics access and redacts its order and lot evidence through
+  `FieldAccess`.
+- The web hides a cost column or figure when the API leaves the field out (`lib/rows.ts` `shows`), on Inventory, the
+  order detail, Quality, rework and NCR drawers, Work centers, Maintenance and Performance.
+
+**Acceptance criteria and tests**
+
+| Criterion | Test |
+|---|---|
+| 1. Generated test covers every GET mapping and fails without a rule | `ReadAccessDenyByDefaultTest.everyReadMappingHasARuleAndAdminReadsEverything`, `aReadWithoutARuleIsDeniedToEveryRoleAndNoRuleIsStale`, `everyRoleIsRefusedEveryReadItsPagesDoNotMake` (every role × every GET outside its pages answers 403 from the read table), `pageTableMatchesTheRoleAccessMatrix`, `everyStateSectionHasARule`, `stateOmitsSectionsOutsideEachRolesPages` |
+| 2. OPERATOR and VIEWER get 403 on purchase invoices and orders | `RoleAccessMatrixTest.gatedReadsStayGatedForOtherRoles` (EP-1a rows), `CostFieldVisibilityTest.operatorAndViewerReceiveNoCostOrValueField` |
+| 3. No cost or value field reaches a role outside the table | `CostFieldVisibilityTest` (both tests), `FieldAccessTest` (3), `NcrDispositionTest`, `WorkOrderLifecycleTest`; web `rows.test.ts`, `LotDrawer.test.tsx` |
+| 4. Assistant question by VIEWER about purchase costs returns no cost figure | `AssistantIntegrationTest.viewerAskingAboutPurchaseAndStockCostsGetsNoCostFigure` |
+| 5. Full API suite green | see the run below |
+
+**Existing tests changed** (reads moved to a role whose pages make them; where the test was about access it also
+asserts the new 403 or the omitted cost fields): `ItemMasterTest`, `PartnerManagementTest`, `MultiLevelBomTest`,
+`MultiLevelMrpTest`, `WorkOrderLifecycleTest`, `LicenceLifecycleTest`, `OeeCalculationTest`, `OeeSnapshotTest`,
+`PurchaseOrderDocumentsTest`, `SupplierInvoiceTest`, `SupplierReturnTest`, `NcrDispositionTest`,
+`CalendarServiceTest`, `RoutingTest`, `SkillTest`, `CustomerReturnsTest`, `SalesDocumentsTest`,
+`TaxEstimateAndAccessTest`; web `LotDrawer.test.tsx` (the ADMIN fixture now carries the cost fields the API sends).
+
+**Runs** (logs in the agent scratchpad, `ep1a-*.log`): `npm run test:api` 650 tests, 0 failures, 0 errors, 1 skipped (Windows-only `WindowsScriptsTest`), baseline 638; `npm run test -w apps/erp-web` 187 passed (35 files), baseline 183; `spotless:check`, `npm run typecheck`, `format:check` and `npm run build` (no chunk-size warning) pass. The first full run, before the existing tests were moved, had 26 failures and 6 errors in the 18 classes listed above, all reads by roles that no longer have the page or the cost fields.
+
+**Open**
+
+- The cost and value table awaits the owner's sign-off, including the WAREHOUSE exceptions and the decision point for
+  QUALITY, OPERATOR and MAINTENANCE (they enter labour but no longer see its cost).
+- A record (non-Map) response body is not walked by the redaction; every current endpoint returns Maps.
+- EP-1b to EP-1d add `GET` endpoints: each needs a rule in `ReadAccess.RULES` at merge, or the generated test fails.
+
