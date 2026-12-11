@@ -162,3 +162,26 @@ No code-coverage percentage is reported. No coverage tool runs in the build.
   commit, the slot and the test run (command, counts, log path).
 - Re-count a domain's rows only from a re-audit of its CSV rows. Do not edit statuses by hand without evidence.
 - When a P0 or P1 row reaches VERIFIED COMPLETE, name the test that proves it.
+
+## EP-1d
+
+Recall containment, BOM maker-checker and count variance. Slot V70 (`V70__recall_holds_bom_maker_checker.sql`); no
+`/api/state` key and no demo-seed offset used. Branch `worktree-agent-a4ffa3d0c02544c6f` (from `phase1-ep1` at
+`2f78111`). Status: **built on branch, awaiting the lead's merge and browser QA**.
+
+| Acceptance criterion (roadmap 09, EP-1d) | Built | Proof |
+|---|---|---|
+| 1. No lot of a contained recall is released, reserved, issued, transferred or dispatched until the recall dispositions it | `recall_holds` row per affected lot (any status) at containment, backfilled for contained recalls; `active_recall_hold()` checked by QC pass, NCR settle, rework, FIFO reserve, issue, transfer create/post and dispatch; `POST /recalls/{id}/lots/{lotId}/release` with a note | `RecallHoldTest` (7 cases), `RecallHoldMigrationTest` |
+| 2. Close needs every affected lot with stock dispositioned, else the second-person override | `unsettledLots` counts lots in stock with an active hold; close ends the remaining holds | `RecallHoldTest.closingNeedsADispositionOfEveryAffectedLotIncludingOnesAlreadyHeld`, `…anOverrideCloseEndsTheHolds…`; `RecallTest` (unchanged cases green) |
+| 3. BOM approval by the creator or last editor refused at service and DB level | `boms.created_by/updated_by/approved_by/approved_at`, `CHECK boms_independent_approver`, demo seed approves as a different user | `BomMakerCheckerTest` (6 cases) |
+| 4. Count variance = counted − ledger quantity at `counted_at`; existing count tests green | `CountService.post` and the review read use the ledger sum up to `counted_at` | `CountVarianceAtCountTimeTest` (5 cases), `TransferAndCountTest` (10, unchanged) |
+| 5. `RecallTest` line 74 updated | the skipped lot now asserts a standing recall hold | `RecallTest.opensFromARawLotAndContainsThroughRecallNcrs` |
+
+Gates run on 11 December 2026: `spotless:check` pass; `npm run typecheck` pass; web `format:check` pass; web tests
+183 passed (34 files); `npm run build` pass, no chunk-size warning; `npm run test:api` **657 tests, 0 failures,
+0 errors, 1 skipped** (baseline 638 + 19 new).
+
+Open limitations: lots created after containment (output of orders that consumed affected lots earlier, customer
+returns of earlier deliveries) are not added to the recall; spare-part issues, MRP availability and the dispatch lot
+picker still read lot status only (dispatch itself refuses); BOMs approved before V70 keep no names, and pre-V70
+drafts without a unique audit author can be approved by anyone; `updated_by` is not backfilled.
