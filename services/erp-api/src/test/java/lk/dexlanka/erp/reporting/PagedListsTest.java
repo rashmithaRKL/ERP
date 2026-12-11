@@ -259,8 +259,12 @@ class PagedListsTest extends MultiLevelTestBase {
 
         update(
                 "INSERT INTO partners(id,tenant_id,name,type) SELECT ?||'-p'||g,?,'Partner '||lpad(g::text,4,'0'),"
-                        + "CASE WHEN g%2=0 THEN 'CUSTOMER' ELSE 'SUPPLIER' END FROM generate_series(1,300) g",
+                        + "CASE WHEN g%2=0 THEN 'CUSTOMER' ELSE 'SUPPLIER' END FROM generate_series(1,250) g",
                 t, t);
+        var atCap = json(query(planner, "/api/state?days=14").andExpect(status().isOk()));
+        assertThat((List<?>) atCap.get("partners")).hasSize(250);
+        assertThat(map(atCap.get("truncated"))).containsEntry("partners", false);
+        update("INSERT INTO partners(id,tenant_id,name,type) VALUES(?,?,'Partner 0300','CUSTOMER')", t + "-p300", t);
         update(
                 "INSERT INTO items(id,tenant_id,sku,name,type,uom,standard_cost,reorder_level) SELECT ?||'-i'||g,?,"
                         + "'BULK-'||lpad(g::text,4,'0'),'Bulk '||g,'RAW_MATERIAL','kg',1,0 FROM generate_series(1,250) g",

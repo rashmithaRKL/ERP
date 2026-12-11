@@ -64,18 +64,9 @@ class CatalogStateSections implements StateContributor {
 
     private List<Map<String, Object>> items(StateRequest r, int limit) {
         return s.list("""
-                SELECT i.*,
-                       COALESCE(SUM(b.quantity),0) AS on_hand,
-                       COALESCE(SUM(b.reserved),0) AS reserved,
-                       COALESCE(SUM(CASE WHEN l.status='RELEASED' THEN b.quantity-b.reserved ELSE 0 END),0) AS available,
-                       COALESCE(SUM(b.value_amount),0) AS stock_value
-                FROM items i
-                LEFT JOIN lots l ON l.tenant_id=i.tenant_id AND l.item_id=i.id
-                LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
-                WHERE i.tenant_id=?
-                GROUP BY i.id
-                ORDER BY i.sku
-                LIMIT ?""", r.tenant(), limit);
+                SELECT i.*,st.on_hand,st.reserved,st.available,st.stock_value
+                FROM (SELECT * FROM items WHERE tenant_id=? ORDER BY sku LIMIT ?) i
+                """ + ItemQuery.STOCK + " ORDER BY i.sku", r.tenant(), limit);
     }
 
     private List<Map<String, Object>> boms(StateRequest r, int limit) {

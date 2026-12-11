@@ -95,8 +95,11 @@ class InventoryController {
             @RequestParam(defaultValue = "false") boolean includeEmpty,
             @RequestParam(defaultValue = "false") boolean movable,
             @RequestParam(defaultValue = "50") int limit,
-            @RequestParam(required = false) String before) {
-        return query.lots(Actor.of(a), warehouseId, itemId, status, q, includeEmpty, movable, limit, before);
+            @RequestParam(required = false) String before,
+            @RequestParam(required = false) String sort,
+            @RequestParam(required = false) String direction) {
+        return query.lots(
+                Actor.of(a), warehouseId, itemId, status, q, includeEmpty, movable, limit, before, sort, direction);
     }
 
     @WarehouseScopedRoute

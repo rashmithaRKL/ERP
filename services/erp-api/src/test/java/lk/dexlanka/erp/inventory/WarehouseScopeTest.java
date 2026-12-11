@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.platform.Actor;
@@ -81,6 +82,8 @@ class WarehouseScopeTest extends InventoryTestSupport {
         for (String path : List.of(
                 "/api/state",
                 "/api/items",
+                "/api/lookups/items",
+                "/api/lookups/partners",
                 "/api/traceability/search?q=Resin",
                 "/api/admin/audit/export",
                 INVENTORY + "/valuation",
@@ -136,11 +139,56 @@ class WarehouseScopeTest extends InventoryTestSupport {
         query(warehouse, LOTS + "/" + id()).andExpect(status().isNotFound());
         for (String path : List.of(
                 LOTS + "?before=" + hiddenLot,
+                LOTS + "?sort=warehouse&direction=asc&before=" + hiddenLot,
+                LOTS + "?sort=warehouse&direction=desc&before=" + hiddenLot,
                 LOTS + "?q=" + number("lots", hiddenLot),
                 LEDGER + "?before=" + hiddenLedger,
                 LEDGER + "?lotId=" + hiddenLot)) {
             query(warehouse, path).andExpect(status().isOk()).andExpect(jsonPath("$.items", hasSize(0)));
         }
+        for (String direction : List.of("asc", "desc")) {
+            String path = LOTS + "?sort=warehouse&direction=" + direction + "&limit=1";
+            var first = json(query(warehouse, path).andExpect(status().isOk()));
+            var second =
+                    json(query(warehouse, path + "&before=" + first.get("next")).andExpect(status().isOk()));
+            assertThat(List.of(
+                            items(first).getFirst().get("id"),
+                            items(second).getFirst().get("id")))
+                    .containsExactlyInAnyOrder(resinLot, secondLocal);
+            assertThat(second).containsEntry("next", "");
+        }
+    }
+
+    @Test
+    void warehouseSortIsGlobalAndStableAcrossMoreThanOneThousandLots() throws Exception {
+        update("UPDATE warehouses SET name='A test store' WHERE tenant_id=? AND id=?", t, raw);
+        update("UPDATE warehouses SET name='Z test store' WHERE tenant_id=? AND id=?", t, finished);
+        // A shared date exercises the id tie-breaker. Alternating warehouses makes created-time order insufficient.
+        update("""
+                INSERT INTO lots(id,tenant_id,number,item_id,warehouse_id,status,source_type,source_id,unit_cost,created_at)
+                SELECT ?||'-lot-'||lpad(g::text,4,'0'),?,'SORT-'||lpad(g::text,4,'0'),?,
+                       CASE WHEN g%2=0 THEN ? ELSE ? END,'RELEASED','OPENING','SORT-TEST',0,'2026-01-01'
+                FROM generate_series(1,1005) g
+                """, t, t, resin, raw, finished);
+        var expected = new ArrayList<String>();
+        for (int n = 2; n <= 1005; n += 2) expected.add("SORT-%04d".formatted(n));
+        for (int n = 1; n <= 1005; n += 2) expected.add("SORT-%04d".formatted(n));
+
+        for (String direction : List.of("asc", "desc")) {
+            String path = LOTS + "?q=SORT-&includeEmpty=true&sort=warehouse&direction=" + direction + "&limit=100";
+            var actual = new ArrayList<String>();
+            String before = "";
+            for (int p = 0; p < 11; p++) {
+                var page = json(query(admin, path + "&before=" + before).andExpect(status().isOk()));
+                for (var lot : items(page)) actual.add((String) lot.get("number"));
+                before = (String) page.get("next");
+                if (before.isEmpty()) break;
+            }
+            assertThat(before).isEmpty();
+            assertThat(actual).containsExactlyElementsOf(direction.equals("asc") ? expected : expected.reversed());
+        }
+        query(admin, LOTS + "?sort=unknown").andExpect(status().isConflict());
+        query(admin, LOTS + "?sort=warehouse&direction=unknown").andExpect(status().isConflict());
     }
 
     @Test

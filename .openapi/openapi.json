@@ -895,11 +895,65 @@
         ],
         "responses": {
           "200": {
-            "description": "Snapshot with bounded lists; financial aggregates for ADMIN/PLANNER/FINANCE. EP-1a: sections outside the role's pages are left out (`sales`, `purchases`, `mrp`, `boms` and `bomLines` stay as empty lists) and cost and value fields are omitted for roles without them"
+            "description": "Snapshot with bounded lists; financial aggregates for ADMIN/PLANNER/FINANCE. EP-1a: sections outside the role's pages are left out (`sales`, `purchases`, `mrp`, `boms` and `bomLines` stay as empty lists) and cost and value fields are omitted for roles without them. EP-1e: `truncated` maps each visible capped list to whether records beyond the cap exist."
           },
           "401": {
             "description": "Sign-in required"
           }
+        }
+      }
+    },
+    "/lookups/{kind}": {
+      "get": {
+        "summary": "Search for partners or items across the workspace",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "enum": ["partners", "items"] }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Search by name, partner reference or item SKU",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "description": "Comma-separated partner or item types",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "active",
+            "in": "query",
+            "description": "Filter for active or inactive records",
+            "schema": { "type": "boolean" }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "description": "Up to 50 comma-separated UUIDs. Resolves selected records including inactive records, independent of search filters.",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 25 }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The `next` value from the previous page of the same search",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": { "description": "Tenant-scoped `{items, next}` ordered by partner name or item SKU and then by ID. `next` is empty on the last page." },
+          "400": { "description": "Invalid filter, identifier or cursor" },
+          "401": { "description": "Sign-in required" },
+          "403": { "description": "Workspace lookup access is required" }
         }
       }
     },
@@ -2632,6 +2686,18 @@
               "type": "boolean",
               "default": false
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Sort the whole filtered list by warehouse. Omitting this parameter uses newest-first order.",
+            "schema": { "type": "string", "enum": ["warehouse"] }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "description": "Direction of warehouse sort",
+            "schema": { "type": "string", "enum": ["asc", "desc"], "default": "asc" }
           },
           {
             "name": "limit",

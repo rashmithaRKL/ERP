@@ -26,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Inventory read model: server-paged, filtered lists (keyset pagination on {@code created_at, id}) and document
+ * Inventory read model: server-paged, filtered lists (keyset pagination) and document
  * details. Every list returns {@code {items, next}}; pass {@code next} as {@code before} for the following page.
  */
 @Service
@@ -185,7 +185,44 @@ public class InventoryQuery {
             boolean movable,
             int limit,
             String before) {
+        return lots(a, warehouseId, itemId, status, q, includeEmpty, movable, limit, before, null, null);
+    }
+
+    /**
+     * Sorts by warehouse name when requested, then uses the visible creation time and ID to break ties. The cursor
+     * resolves from the same set of authorized lots as the list. Other callers keep the newest-first order.
+     */
+    public Map<String, Object> lots(
+            Actor a,
+            String warehouseId,
+            String itemId,
+            String status,
+            String q,
+            boolean includeEmpty,
+            boolean movable,
+            int limit,
+            String before,
+            String sort,
+            String direction) {
         limit(limit);
+        String sortKey = blankToNull(sort);
+        String sortDirection = blankToNull(direction);
+        require(sortKey == null || "warehouse".equals(sortKey), "Choose a supported lot sort");
+        require(
+                sortDirection == null
+                        || (sortKey != null && Set.of("asc", "desc").contains(sortDirection)),
+                "Choose a supported lot sort direction");
+        String order = "l.created_at DESC,l.id DESC";
+        String boundary = "(l.created_at,l.id) < (SELECT c.created_at,c.id FROM visible_lots c WHERE c.id=?)";
+        if (sortKey != null) {
+            boolean descending = "desc".equals(sortDirection);
+            String sqlDirection = descending ? " DESC" : " ASC";
+            order = "w.name" + sqlDirection + ",l.created_at" + sqlDirection + ",l.id" + sqlDirection;
+            boundary = "(w.name,l.created_at,l.id) " + (descending ? "<" : ">") + """
+                     (SELECT cw.name,c.created_at,c.id FROM visible_lots c
+                      JOIN warehouses cw ON cw.tenant_id=c.tenant_id AND cw.id=c.warehouse_id WHERE c.id=?)
+                    """;
+        }
         String w = blankToNull(warehouseId);
         String i = blankToNull(itemId);
         String st = blankToNull(status);
@@ -201,10 +238,9 @@ public class InventoryQuery {
                   AND (NOT ?::boolean OR (COALESCE(b.quantity,0)>COALESCE(b.reserved,0)
                                           AND NOT (l.status='QUARANTINE' AND l.source_type='PURCHASE')))
                   AND (?::text IS NULL OR l.number ILIKE ? OR i.name ILIKE ? OR i.sku ILIKE ?)
-                  AND (?::text IS NULL OR (l.created_at,l.id) <
-                       (SELECT c.created_at,c.id FROM visible_lots c WHERE c.id=?))
-                ORDER BY l.created_at DESC,l.id DESC
-                LIMIT ?""",
+                  AND (?::text IS NULL OR %s)
+                ORDER BY %s
+                LIMIT ?""".formatted(boundary, order),
                 scope.restricted(),
                 scope.warehouseIds(),
                 a.tenant(),
