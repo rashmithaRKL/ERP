@@ -16,7 +16,7 @@ the domain audits, `audit/coverage.csv`, `audit/foundation.md` and `09-developme
 | EP-0 Phase 0 audit | Complete | six audit reports and CSVs (766 rows), `coverage.csv` (199 paths), baseline run at `ce51523`, documents 00–17 at `853ea85` | — |
 | EP-1 Integrity and access hardening | Release candidate | EP-1a–d combined at `dd60eb9`, candidate gates passed on `3e3d0a4`, V68–V70 reserved on main at `eecbd46` | finish staging acceptance and confirm policy decisions and migration order |
 | EP-2 Organization model | Not started | — | — |
-| EP-3 Configurable roles and SoD | Not started | — | — |
+| EP-3 Configurable roles and SoD | Started | V76 audit and sign-in history guards on `phase3-v76` | Finish EP-2 memberships, then start configurable permissions and approval separation |
 | EP-4 Workflow engine and notifications | Not started | — | — |
 | EP-5 Finance completion | Not started; V49–V51 reserved by the lead session, not on main | `AGENTS.md`; README slot table | wait for or coordinate with the lead session |
 | EP-6 Warehouse management | Not started | — | — |
@@ -312,3 +312,12 @@ Warehouse sort directions on the standard demo. The local `/api/state` benchmark
 items measured a median of 157 ms before EP-1e and 100 ms after it. The full local gate set passed on `3e3d0a4`.
 The browser walkthrough of all large-data forms is pending.
 [Bounded reads and picker acceptance](../workflows/ACCEPTANCE.md#bounded-reads-and-picker-browser-acceptance-ep-1e)
+
+## EP-3c audit history guards
+
+V76 adds statement-level `TRUNCATE` guards to `audit_events` and `security_events`. Both reuse the existing
+immutable-history trigger. The migration is additive and preserves the stored history and normal inserts.
+`AuditTruncationTest`, `AuditTrailTest` and `SignInProtectionTest` passed 15 focused tests on `phase3-v76`.
+Audit hash-chain verification and a separate database runtime role are still part of EP-3c. EP-3a and EP-3b depend
+on EP-2 memberships. The role catalogue must seed the existing grants and record which approvals require an
+independent explicit permission before the web starts using configurable roles.
