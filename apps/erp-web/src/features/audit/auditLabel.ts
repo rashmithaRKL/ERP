@@ -260,6 +260,8 @@ const LABELS: Record<string, string> = {
   // Financial statements and period close (V28).
   FINANCIAL_STATEMENT_EXPORTED: 'Financial statement exported',
   ASSISTANT_REPORT_EXPORTED: 'Ask ERP report PDF downloaded',
+  IRD_PROFILE_UPDATED: 'IRD filing profile updated',
+  IRD_SCHEDULE_EXPORTED: 'IRD VAT schedule downloaded',
   PERIOD_CLOSE_TASK_ADDED: 'Close task added',
   PERIOD_CLOSE_TASK_UPDATED: 'Close task updated',
   PERIOD_CLOSE_TASK_SIGNED_OFF: 'Close task signed off',

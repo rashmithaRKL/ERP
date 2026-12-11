@@ -29,7 +29,10 @@ export type ReportCard = {
   tables: string[];
   fileName: string;
   expiresAt: string;
+  files?: ReportFile[];
 };
+
+export type ReportFile = { label: string; url: string; fileName: string; rows: number };
 
 export type CountInput = { warehouseId: string; warehouseName: string; blind: boolean };
 type CountResult = { id: string; number: string; lines: number };
@@ -230,6 +233,17 @@ export function AssistantReply({
 
 function ReportPanel({ report }: { report: ReportCard }) {
   const [state, setState] = useState<{ busy: boolean; error?: string; done?: boolean }>({ busy: false });
+  const [file, setFile] = useState<{ busy?: string; error?: string; done?: string }>({});
+
+  async function saveFile(f: ReportFile) {
+    setFile({ busy: f.fileName });
+    try {
+      await download(f.url.replace(/^\/api/, ''), f.fileName);
+      setFile({ done: f.label });
+    } catch (error) {
+      setFile({ error: error instanceof Error ? error.message : 'The download failed. Try again.' });
+    }
+  }
 
   async function save() {
     setState({ busy: true });
@@ -259,6 +273,28 @@ function ReportPanel({ report }: { report: ReportCard }) {
       >
         <Download size={14} aria-hidden /> {state.busy ? 'Preparing PDF…' : 'Download PDF'}
       </button>
+      {!!report.files?.length && (
+        <div className="assistant-report-files" role="group" aria-label="IRD upload files">
+          {report.files.map((f) => (
+            <button
+              key={f.fileName}
+              className="button secondary small"
+              type="button"
+              disabled={file.busy === f.fileName}
+              title={f.fileName}
+              onClick={() => void saveFile(f)}
+            >
+              <Download size={14} aria-hidden /> {f.label.replace(/^VAT /, '')} ({f.rows})
+            </button>
+          ))}
+        </div>
+      )}
+      {file.error && <p role="alert">{file.error}</p>}
+      {file.done && (
+        <p role="status" className="assistant-mode">
+          {file.done} downloaded as a CSV in the IRD upload format.
+        </p>
+      )}
       {state.error && <p role="alert">{state.error}</p>}
       {state.done && (
         <p role="status" className="assistant-mode">
