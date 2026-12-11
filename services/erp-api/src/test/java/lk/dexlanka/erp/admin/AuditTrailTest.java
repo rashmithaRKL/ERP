@@ -295,10 +295,14 @@ class AuditTrailTest extends AdminTestSupport {
         assertThat(closed).containsEntry("entity_type", "FINANCIAL_PERIOD").containsEntry("entity_id", "2026-01-31");
         assertThat(changes(closed))
                 .isEqualTo(Map.of("before", Map.of("closed", false), "after", Map.of("closed", true)));
+        // A field that only the new state has is listed with an empty (null) before value.
+        var reopenedBefore = new java.util.HashMap<String, Object>();
+        reopenedBefore.put("closed", true);
+        reopenedBefore.put("reopen_reason", null);
         assertThat(changes(latest("PERIOD_REOPENED")))
                 .isEqualTo(Map.of(
                         "before",
-                        Map.of("closed", true),
+                        reopenedBefore,
                         "after",
                         Map.of("closed", false, "reopen_reason", "Correcting a late supplier invoice")));
     }
