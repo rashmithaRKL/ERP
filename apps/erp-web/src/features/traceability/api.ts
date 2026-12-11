@@ -208,6 +208,13 @@ export const CONTAINMENT: Record<string, string> = {
   AWAITING_INSPECTION: 'Awaiting inspection',
 };
 
+/** V70 recall hold of an affected lot (recall_holds.status). */
+export const RECALL_HOLDS: Record<string, string> = {
+  HELD: 'On recall hold',
+  RELEASED: 'Released from recall',
+  ENDED: 'Ended with recall',
+};
+
 /** Where the node can be traced from in turn (re-root the explorer). */
 export function traceTargets(node: TraceNode): TraceRoot[] {
   const out: TraceRoot[] = [];

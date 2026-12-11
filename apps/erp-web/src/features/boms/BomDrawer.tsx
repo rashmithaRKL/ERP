@@ -3,7 +3,7 @@ import { Check, Copy, GitCompare, LoaderCircle, Pencil } from 'lucide-react';
 import { useStateData, useWorkspace } from '../../app/workspace';
 import { Badge, Overlay, Table } from '../../components';
 import type { Row } from '../../lib/api';
-import { fmt, money, num, text } from '../../lib/format';
+import { date, fmt, money, num, text } from '../../lib/format';
 import { Tabs } from '../../motion/motion';
 import { ItemTypeBadge } from '../products/ItemTypeBadge';
 import { useCostRollup, useExplosion, useWhereUsed } from './api';
@@ -12,7 +12,8 @@ import './boms.css';
 
 /**
  * BOM revision side drawer (V7): multi-level structure (indented explosion for any quantity), standard-cost roll-up
- * by level and the product's multi-level where-used. Actions: compare, copy to a new draft, edit or approve a draft.
+ * by level and the product's multi-level where-used. Actions: compare, copy to a new draft, edit or approve a draft
+ * (V70 maker-checker: never by its author or last editor).
  */
 export function BomDrawer({
   bom,
@@ -27,11 +28,12 @@ export function BomDrawer({
   onCopy: (bom: Row) => void;
   onEdit: (bom: Row) => void;
 }) {
-  const { can, busy, mutate } = useWorkspace();
+  const { can, busy, mutate, user } = useWorkspace();
   const data = useStateData();
   const [tab, setTab] = useState('structure');
   const siblings = data.boms.filter((b) => b.product_id === bom.product_id && b.id !== bom.id);
   const planner = can('PLANNER');
+  const author = bom.created_by === user.id || bom.updated_by === user.id;
   return (
     <Overlay
       title={`${text(bom.product)} · ${text(bom.revision)}`}
@@ -47,6 +49,16 @@ export function BomDrawer({
           <span>
             · {fmt(bom.output_qty, 6)} out · {fmt(num(bom.yield_factor) * 100, 2)}% yield
           </span>
+          {text(bom.created_by_name) && (
+            <span>
+              · created by {text(bom.created_by_name)} {date(bom.created_at)}
+            </span>
+          )}
+          {text(bom.approved_by_name) && (
+            <span>
+              · approved by {text(bom.approved_by_name)} {date(bom.approved_at)}
+            </span>
+          )}
         </div>
         <div className="drawer-tabs">
           <Tabs
@@ -85,14 +97,18 @@ export function BomDrawer({
               <Pencil size={15} />
               Edit draft
             </button>
-            <button
-              className="button primary"
-              disabled={busy}
-              onClick={() => mutate(`/boms/${bom.id}/approve`)}
-            >
-              {busy ? <LoaderCircle className="spin" size={15} /> : <Check size={15} />}
-              Approve revision
-            </button>
+            {author ? (
+              <span className="muted">You authored this draft, so another planner approves it.</span>
+            ) : (
+              <button
+                className="button primary"
+                disabled={busy}
+                onClick={() => mutate(`/boms/${bom.id}/approve`)}
+              >
+                {busy ? <LoaderCircle className="spin" size={15} /> : <Check size={15} />}
+                Approve revision
+              </button>
+            )}
           </>
         )}
       </div>
