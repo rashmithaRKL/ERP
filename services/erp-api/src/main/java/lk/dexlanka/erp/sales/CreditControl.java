@@ -202,6 +202,31 @@ public class CreditControl {
         throw blocked(customer, order, stage, policy, x);
     }
 
+    /**
+     * V84 point of sale: refuses (HTTP 409, {@code code} CREDIT_BLOCKED) a sale of {@code amount} on account to a
+     * customer that would go over its credit limit or is on dunning credit hold, whatever the tenant policy (a till
+     * cannot wait for an order credit override). Locks the customer row; runs inside the caller's command.
+     */
+    public void requireTillCredit(Actor a, String customerId, BigDecimal amount) {
+        var customer = s.one(
+                "SELECT * FROM partners WHERE tenant_id=? AND id=? AND type='CUSTOMER' FOR UPDATE",
+                a.tenant(),
+                customerId);
+        var x = exposure(a.tenant(), customer, null, amount);
+        if (!x.blocked()) return;
+        String why = x.onHold() && !x.overLimit()
+                ? customer.get("name") + " is on dunning credit hold"
+                        + (x.holdLevel() == null ? "" : " (" + x.holdLevel() + ")")
+                : "Credit limit exceeded for " + customer.get("name") + ": exposure " + amount(x.total())
+                        + " is above the limit of " + amount(x.limit());
+        var problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT, why + ". Take another payment method for this sale.");
+        problem.setProperty("code", "CREDIT_BLOCKED");
+        problem.setProperty("stage", "POS");
+        problem.setProperty("credit", x.toMap());
+        throw new ErrorResponseException(HttpStatus.CONFLICT, problem, null);
+    }
+
     private Map<String, Object> override(String tenant, String order, String stage) {
         var rows = s.list("""
                 SELECT o.*,u.name AS approved_by_name FROM sales_credit_overrides o JOIN users u ON u.id=o.approved_by
