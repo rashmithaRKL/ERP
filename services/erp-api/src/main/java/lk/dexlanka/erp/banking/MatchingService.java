@@ -21,7 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Matching statement lines to the bank account's ledger lines (V50, FINANCE and ADMIN), and journals for bank charges,
+ * Matching statement lines to the bank account's ledger lines (V80, FINANCE and ADMIN), and journals for bank charges,
  * interest and other unrecorded statement items.
  *
  * <p>A match is one statement line to one or more ledger lines, or several statement lines to one ledger line, whose

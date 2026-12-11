@@ -16,7 +16,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * V53 demo data (fictional), through the real apply command as the demo administrator: a small, non-conflicting part
+ * V83 demo data (fictional), through the real apply command as the demo administrator: a small, non-conflicting part
  * of the plastics and packaging package version 1.0.0 — its units, categories, template items, scrap reason codes,
  * quality plans and BOM drafts — so the applied history, the created drafts waiting for review and the attention item
  * appear. Work centers, routings, maintenance plans, accounts and approval policies stay previewable, as does the newer
@@ -57,7 +57,7 @@ public class IndustryDemoSeed implements ApplicationRunner {
         try {
             tx.executeWithoutResult(status -> seed());
         } catch (RuntimeException e) {
-            log.warn("Industry package demo data (V53) was not added: {}", e.getMessage());
+            log.warn("Industry package demo data (V83) was not added: {}", e.getMessage());
         }
     }
 

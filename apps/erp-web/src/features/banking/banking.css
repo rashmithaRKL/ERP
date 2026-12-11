@@ -1,4 +1,4 @@
-/* V50 bank reconciliation (Accounting → Bank reconciliation). Colours come from the theme variables (dark mode). */
+/* V80 bank reconciliation (Accounting → Bank reconciliation). Colours come from the theme variables (dark mode). */
 .bank-heading { display: inline-flex; align-items: center; gap: 6px; color: var(--heading); }
 .bank-note {
   margin: 8px 0;

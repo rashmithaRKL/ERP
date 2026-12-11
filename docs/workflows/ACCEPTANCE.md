@@ -719,10 +719,10 @@ and awaiting approval.
    *Approve* or bulk button; as *demo.sales* or *demo.operator* there is no Payables entry. At 390 px the tabs
    scroll, the bulk list hides its due and total columns, dialogs stack; dark theme keeps the badges readable.
 
-## Year-end close browser acceptance (V49)
+## Year-end close browser acceptance (V79)
 
 Personas: *demo.finance* (Sanduni Rajapaksa) and *demo.admin* (Nimal Perera); *demo.planner* has no Accounting page.
-The V49 demo seed (fictional figures, April fiscal years, dates relative to the day the demo database was created)
+The V79 demo seed (fictional figures, April fiscal years, dates relative to the day the demo database was created)
 posted a toll-moulding year in the previous fiscal year (capital, a term loan, tooling, income, salaries, a utilities
 accrual, depreciation, loan repayment and interest: profit Rs. 9,741,389.60), closed its twelve months from the
 period-close checklist, and had Sanduni prepare and Nimal approve closing journal `YE-<year>`: the previous year is
@@ -764,10 +764,10 @@ before the previous fiscal year, or drafts dated in it.
    and statements scroll inside their panels, the view buttons wrap, drawers fill the width; dark theme keeps the
    badges and the warning readable; every control is reachable with Tab and the drawers close with Escape.
 
-## Bank reconciliation browser acceptance (V50)
+## Bank reconciliation browser acceptance (V80)
 
 Personas: *demo.finance* (Sanduni Rajapaksa) and *demo.admin* (Nimal Perera); *demo.planner* has no Accounting
-page. The V50 demo seed registered BANK at the fictional *Lanka Commerce Bank (demo)* (··4821), imported and matched
+page. The V80 demo seed registered BANK at the fictional *Lanka Commerce Bank (demo)* (··4821), imported and matched
 the statement of the earlier bank postings and finalised a reconciliation ten days ago, then imported the current
 statement (a Rs. 350 SMS-alert service charge, Rs. 1,245.60 interest, the latest supplier payment not yet presented)
 with one suggestion confirmed. Sample file for step 3:
@@ -801,10 +801,10 @@ reconciled date).
    full width; dark theme keeps badges and figures readable; every control is reachable with Tab and the checkboxes
    toggle with Space.
 
-## Standard costs and variances browser acceptance (V51 demo data)
+## Standard costs and variances browser acceptance (V81 demo data)
 
 Personas: *demo.planner* (Dilini Fernando), *demo.finance* (Sanduni Rajapaksa, Accountant) and *demo.admin* (Nimal
-Perera); a VIEWER account created under **Administration → Users** (the demo has no viewer persona). The V51 seed set
+Perera); a VIEWER account created under **Administration → Users** (the demo has no viewer persona). The V81 seed set
 work-center standard rates (BM-01/BM-02 Rs. 1,200/h + Rs. 150/h overhead, PK-01 Rs. 600/h + 20 %, IM-01/IM-02 their
 hourly cost + Rs. 200/h), approved standard prices for RM-001…RM-003, PK-001 and PK-002 and standards for FG-001,
 FG-003, SF-001 and FG-101 as the accountant, left an FG-002 draft awaiting approval, and ran one SF-001 preform order
@@ -862,10 +862,10 @@ rather than fixed figures.
 15. Dark mode and a 390 px window: the tabs, filters, tables, drawers and bars fit without horizontal page scroll; the
     roll-up and register remain usable with the keyboard (Tab to a row or bar, Enter opens it).
 
-## Workforce and HR basics browser acceptance (V52)
+## Workforce and HR basics browser acceptance (V82)
 
 Personas: *demo.hr* (Anjali Gunawardena, HR), *demo.operator* (Kasun Silva, linked to employee E-010),
-*demo.planner* (Dilini Fernando), *demo.finance* (Sanduni Rajapaksa) and *demo.admin* (Nimal Perera). The V52 demo seed (dates relative to the day it ran) rostered last week on BM-01 (day and evening),
+*demo.planner* (Dilini Fernando), *demo.finance* (Sanduni Rajapaksa) and *demo.admin* (Nimal Perera). The V82 demo seed (dates relative to the day it ran) rostered last week on BM-01 (day and evening),
 IM-01 and PK-01, copied it to this and next week with Sunil Rathnayake off on this Friday, recorded last week's
 attendance, approved every timesheet except Kasun's (submitted, awaiting approval) and left Kasun's annual leave
 request for next Thursday and Friday morning pending.
@@ -897,9 +897,9 @@ request for next Thursday and Friday morning pending.
    dialogs stack. Keyboard: Tab reaches every roster cell button and the drawer; dark theme keeps badges readable
    (status always in words). With the licence expired (read-only) every write button is disabled with the reason.
 
-## Industry starter packages browser acceptance (V53)
+## Industry starter packages browser acceptance (V83)
 
-Personas: *demo.admin* (Nimal Perera) applies; *demo.planner* reviews the drafts. The V53 demo seed applied part
+Personas: *demo.admin* (Nimal Perera) applies; *demo.planner* reviews the drafts. The V83 demo seed applied part
 of **Plastics and packaging 1.0.0** as Nimal: units, categories, template items, scrap reason codes, quality plans
 and four draft BOMs. Work centers, routings, maintenance plans, chart accounts and approval policies were not applied
 and can still be previewed.

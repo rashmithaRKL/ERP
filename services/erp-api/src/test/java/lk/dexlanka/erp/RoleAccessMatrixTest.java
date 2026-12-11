@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 /**
  * V16 role access matrix (V24 adds the FINANCE role and the Accounting page; V26 the Receivables page for ADMIN,
  * FINANCE and SALES; V27 the Payables page for ADMIN, FINANCE, PLANNER and WAREHOUSE, V48 its settlement tabs; V37 the site access directory and
- * V41 the statutory tax sections; V42 keeps the operator console closed to every workspace role; V47 adds the dunning reads of Receivables → Collections; V50 the bank reconciliation reads of Accounting; V52 the HR role and the Workforce page for every role, its
+ * V41 the statutory tax sections; V42 keeps the operator console closed to every workspace role; V47 adds the dunning reads of Receivables → Collections; V80 the bank reconciliation reads of Accounting; V82 the HR role and the Workforce page for every role, its
  * tabs gated by role). For each of the ten roles, every page listed in that role's navigation (mirroring {@code
  * roles} in {@code apps/erp-web/src/app/routes.tsx}; keep both in sync) is opened the way the web app opens it: the read
  * endpoints the page calls on load (and its tabs) must answer for that role, never 403. Endpoints a page only calls for
@@ -199,14 +199,14 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             Read.all("/api/tax/withholding/partners"),
                             Read.all("/api/tax/withholding/certificates"),
                             Read.all("/api/tax/schedules/wht?from=" + f.from() + "&to=" + f.to()),
-                            // V49: Accounting → Year-end (fiscal years, close checklist, closing-journal preview,
+                            // V79: Accounting → Year-end (fiscal years, close checklist, closing-journal preview,
                             // annual statements, cash-flow categories).
                             Read.all("/api/accounting/year-end/years"),
                             Read.all("/api/accounting/year-end/years/2025"),
                             Read.all("/api/accounting/year-end/years/2025/preview"),
                             Read.all("/api/accounting/year-end/years/2025/statements"),
                             Read.all("/api/accounting/year-end/cash-flow-categories"),
-                            // V50: Accounting → Bank reconciliation.
+                            // V80: Accounting → Bank reconciliation.
                             Read.all("/api/banking/accounts"),
                             Read.all("/api/banking/eligible-accounts"))),
             new Page(
@@ -246,7 +246,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             Read.all("/api/payables/write-offs?status=all&limit=25"),
                             Read.all("/api/payables/write-offs/policy"),
                             Read.all("/api/approval-policies"))),
-            // V52: every role sees Workforce (own time and leave); supervisors, HR and FINANCE see more tabs.
+            // V82: every role sees Workforce (own time and leave); supervisors, HR and FINANCE see more tabs.
             new Page(
                     "/workforce",
                     null,
@@ -285,7 +285,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             Read.only("/api/admin/periods", "ADMIN"),
                             // V37: Administration → Site access.
                             Read.only("/api/admin/site-access", "ADMIN"),
-                            // V53: Administration → Industry packages.
+                            // V83: Administration → Industry packages.
                             Read.only("/api/admin/industry-packages", "ADMIN"),
                             Read.only("/api/admin/industry-packages/applications", "ADMIN"),
                             Read.only(
@@ -519,7 +519,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
         query(viewer, "/api/accounting/journals").andExpect(status().isForbidden());
         query(sales, "/api/admin/periods").andExpect(status().isForbidden());
         query(finance, "/api/admin/users").andExpect(status().isForbidden());
-        // V49: year-end close and annual statements are FINANCE and ADMIN only.
+        // V79: year-end close and annual statements are FINANCE and ADMIN only.
         query(planner, "/api/accounting/year-end/years").andExpect(status().isForbidden());
         query(viewer, "/api/accounting/year-end/years/2025/statements").andExpect(status().isForbidden());
         // V27: payables are read by FINANCE, ADMIN, PLANNER and WAREHOUSE only.
@@ -536,7 +536,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
         query(planner, "/api/dunning/runs").andExpect(status().isForbidden());
         query(viewer, "/api/dunning/holds").andExpect(status().isForbidden());
 
-        // V50: bank reconciliation is FINANCE and ADMIN only.
+        // V80: bank reconciliation is FINANCE and ADMIN only.
         query(planner, "/api/banking/accounts").andExpect(status().isForbidden());
         query(sales, "/api/banking/eligible-accounts").andExpect(status().isForbidden());
         query(viewer, "/api/banking/accounts").andExpect(status().isForbidden());
@@ -549,7 +549,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
         query(finance, "/api/admin/site-access/users/" + warehouse.id()).andExpect(status().isForbidden());
         // V41: statutory tax review is for FINANCE and ADMIN.
         query(planner, "/api/tax/regimes").andExpect(status().isForbidden());
-        // V52: labour rates and cost for FINANCE and ADMIN; payroll preparation also for HR; HR is no administrator.
+        // V82: labour rates and cost for FINANCE and ADMIN; payroll preparation also for HR; HR is no administrator.
         var hr = createUser(t, "HR");
         query(hr, "/api/workforce/rates").andExpect(status().isForbidden());
         query(planner, "/api/workforce/labour-cost?from=2030-03-04&to=2030-03-04")
@@ -559,7 +559,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
         query(hr, "/api/admin/users").andExpect(status().isForbidden());
         query(sales, "/api/tax/withholding/certificates").andExpect(status().isForbidden());
         query(viewer, "/api/tax/schedules/wht?from=2026-01-01&to=2026-01-31").andExpect(status().isForbidden());
-        // V51: standard costs and variances are read by ADMIN, FINANCE, PLANNER and VIEWER.
+        // V81: standard costs and variances are read by ADMIN, FINANCE, PLANNER and VIEWER.
         query(sales, "/api/costing/variances/orders").andExpect(status().isForbidden());
         query(operator, "/api/costing/standards").andExpect(status().isForbidden());
         query(maintenance, "/api/costing/variances/rollup").andExpect(status().isForbidden());
@@ -572,7 +572,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
     }
 
     /**
-     * V52's HR role against the V49 to V53 features. HR runs people, rosters and payroll preparation, not money, costs
+     * V82's HR role against the V79 to V83 features. HR runs people, rosters and payroll preparation, not money, costs
      * or workspace administration, so the year-end, bank reconciliation, ledger, costing and industry package
      * endpoints refuse it while its own workforce reads answer. Every role's {@code /api/state} carries exactly the
      * sections of these features its role may see: the Overview, the attention center and the header bell build their
@@ -581,18 +581,18 @@ class RoleAccessMatrixTest extends RoutingTestBase {
     @Test
     void hrIsRefusedTheMoneyCostingAndPackageEndpointsAndEveryRoleGetsOnlyItsStateSections() throws Exception {
         var hr = createUser(t, "HR");
-        // V49 year-end close, V24 ledger and V50 bank reconciliation: FINANCE and ADMIN only.
+        // V79 year-end close, V24 ledger and V80 bank reconciliation: FINANCE and ADMIN only.
         query(hr, "/api/accounting/year-end/years").andExpect(status().isForbidden());
         query(hr, "/api/accounting/year-end/years/2025/statements").andExpect(status().isForbidden());
         query(hr, "/api/accounting/accounts").andExpect(status().isForbidden());
         query(hr, "/api/banking/accounts").andExpect(status().isForbidden());
         query(hr, "/api/banking/eligible-accounts").andExpect(status().isForbidden());
-        // V51 costing: ADMIN, FINANCE, PLANNER and VIEWER read it; HR is none of them.
+        // V81 costing: ADMIN, FINANCE, PLANNER and VIEWER read it; HR is none of them.
         query(hr, "/api/costing/standards").andExpect(status().isForbidden());
         query(hr, "/api/costing/work-centers").andExpect(status().isForbidden());
         query(hr, "/api/costing/variances/orders").andExpect(status().isForbidden());
         query(hr, "/api/costing/variances/rollup").andExpect(status().isForbidden());
-        // V53 industry starter packages: ADMIN only.
+        // V83 industry starter packages: ADMIN only.
         query(hr, "/api/admin/industry-packages").andExpect(status().isForbidden());
         query(hr, "/api/admin/industry-packages/applications").andExpect(status().isForbidden());
         // What HR does own answers.
@@ -614,6 +614,6 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                     failures.add(role + (roles.contains(role) ? " lacks " : " must not see ") + key);
             });
         }
-        assertThat(failures).as("/api/state sections of V49 to V53 per role").isEmpty();
+        assertThat(failures).as("/api/state sections of V79 to V83 per role").isEmpty();
     }
 }

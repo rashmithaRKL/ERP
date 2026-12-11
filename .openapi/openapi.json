@@ -16268,7 +16268,7 @@
     },
     "/accounting/year-end/years": {
       "get": {
-        "summary": "Fiscal years, their status and the start-month setting (V49)",
+        "summary": "Fiscal years, their status and the start-month setting (V79)",
         "responses": {
           "200": {
             "description": "Settings, years newest first with status, postings, overdue flag and latest closing"
@@ -16284,7 +16284,7 @@
     },
     "/accounting/year-end/years/{year}": {
       "get": {
-        "summary": "One fiscal year: close checklist, closing journals and allowed actions (V49)",
+        "summary": "One fiscal year: close checklist, closing journals and allowed actions (V79)",
         "parameters": [
           {
             "name": "year",
@@ -16312,7 +16312,7 @@
     },
     "/accounting/year-end/years/{year}/preview": {
       "get": {
-        "summary": "Closing journal lines of a fiscal year, stored or computed now (V49)",
+        "summary": "Closing journal lines of a fiscal year, stored or computed now (V79)",
         "parameters": [
           {
             "name": "year",
@@ -16340,7 +16340,7 @@
     },
     "/accounting/year-end/years/{year}/statements": {
       "get": {
-        "summary": "Annual statements with the previous year as comparative (V49)",
+        "summary": "Annual statements with the previous year as comparative (V79)",
         "parameters": [
           {
             "name": "year",
@@ -16377,7 +16377,7 @@
     },
     "/accounting/year-end/years/{year}/statements/export": {
       "get": {
-        "summary": "Annual statements as audited CSV (V49)",
+        "summary": "Annual statements as audited CSV (V79)",
         "parameters": [
           {
             "name": "year",
@@ -16421,7 +16421,7 @@
     },
     "/accounting/year-end/cash-flow-categories": {
       "get": {
-        "summary": "Cash-flow category of each balance-sheet account (V49)",
+        "summary": "Cash-flow category of each balance-sheet account (V79)",
         "responses": {
           "200": {
             "description": "Accounts with category (null = automatic), effective category and the category names"
@@ -16437,7 +16437,7 @@
     },
     "/accounting/year-end/settings": {
       "post": {
-        "summary": "Set the fiscal-year start month (V49)",
+        "summary": "Set the fiscal-year start month (V79)",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -16487,7 +16487,7 @@
     },
     "/accounting/year-end/years/{year}/prepare": {
       "post": {
-        "summary": "Prepare the closing journal of a fiscal year (V49)",
+        "summary": "Prepare the closing journal of a fiscal year (V79)",
         "parameters": [
           {
             "name": "year",
@@ -16544,7 +16544,7 @@
     },
     "/accounting/year-end/years/{year}/approve": {
       "post": {
-        "summary": "Approve and post the closing journal; closes the fiscal year (V49)",
+        "summary": "Approve and post the closing journal; closes the fiscal year (V79)",
         "parameters": [
           {
             "name": "year",
@@ -16584,7 +16584,7 @@
     },
     "/accounting/year-end/years/{year}/cancel": {
       "post": {
-        "summary": "Cancel a prepared closing journal (V49)",
+        "summary": "Cancel a prepared closing journal (V79)",
         "parameters": [
           {
             "name": "year",
@@ -16644,7 +16644,7 @@
     },
     "/accounting/year-end/years/{year}/reopen": {
       "post": {
-        "summary": "Reopen the most recent closed fiscal year; reverses its closing journal (V49)",
+        "summary": "Reopen the most recent closed fiscal year; reverses its closing journal (V79)",
         "parameters": [
           {
             "name": "year",
@@ -16704,7 +16704,7 @@
     },
     "/accounting/year-end/accounts/{id}/cash-flow": {
       "post": {
-        "summary": "Set or clear the cash-flow category of an account (V49)",
+        "summary": "Set or clear the cash-flow category of an account (V79)",
         "parameters": [
           {
             "name": "id",
@@ -20444,7 +20444,7 @@
     },
     "/banking/accounts": {
       "get": {
-        "summary": "Registered bank accounts with reconciliation status (V50)",
+        "summary": "Registered bank accounts with reconciliation status (V80)",
         "parameters": [],
         "responses": {
           "200": {
@@ -20459,7 +20459,7 @@
         }
       },
       "post": {
-        "summary": "Register a bank ledger account (V50); audited BANK_ACCOUNT_REGISTERED",
+        "summary": "Register a bank ledger account (V80); audited BANK_ACCOUNT_REGISTERED",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -20499,7 +20499,7 @@
     },
     "/banking/eligible-accounts": {
       "get": {
-        "summary": "Ledger accounts that may be registered, with balances (V50)",
+        "summary": "Ledger accounts that may be registered, with balances (V80)",
         "parameters": [
           {
             "name": "asOf",
@@ -20526,7 +20526,7 @@
     },
     "/banking/accounts/{id}": {
       "get": {
-        "summary": "A bank account with its import template and today's figures (V50)",
+        "summary": "A bank account with its import template and today's figures (V80)",
         "parameters": [
           {
             "name": "id",
@@ -20551,7 +20551,7 @@
         }
       },
       "post": {
-        "summary": "Edit a bank account (V50); audited BANK_ACCOUNT_UPDATED",
+        "summary": "Edit a bank account (V80); audited BANK_ACCOUNT_UPDATED",
         "parameters": [
           {
             "name": "id",
@@ -20600,7 +20600,7 @@
     },
     "/banking/accounts/{id}/imports/preview": {
       "post": {
-        "summary": "Validate a statement import without storing it (V50; allowed while the licence is read-only)",
+        "summary": "Validate a statement import without storing it (V80; allowed while the licence is read-only)",
         "parameters": [
           {
             "name": "id",
@@ -20649,7 +20649,7 @@
     },
     "/banking/accounts/{id}/imports": {
       "get": {
-        "summary": "Statement imports, newest first, keyset-paged (V50)",
+        "summary": "Statement imports, newest first, keyset-paged (V80)",
         "parameters": [
           {
             "name": "id",
@@ -20692,7 +20692,7 @@
         }
       },
       "post": {
-        "summary": "Import statement rows (V50); duplicates skipped; audited BANK_STATEMENT_IMPORTED",
+        "summary": "Import statement rows (V80); duplicates skipped; audited BANK_STATEMENT_IMPORTED",
         "parameters": [
           {
             "name": "id",
@@ -20741,7 +20741,7 @@
     },
     "/banking/imports/{id}": {
       "get": {
-        "summary": "One statement import with mapping and report (V50)",
+        "summary": "One statement import with mapping and report (V80)",
         "parameters": [
           {
             "name": "id",
@@ -20768,7 +20768,7 @@
     },
     "/banking/imports/{id}/delete": {
       "post": {
-        "summary": "Delete an import while none of its lines is matched or journalled (V50); audited BANK_STATEMENT_IMPORT_DELETED",
+        "summary": "Delete an import while none of its lines is matched or journalled (V80); audited BANK_STATEMENT_IMPORT_DELETED",
         "parameters": [
           {
             "name": "id",
@@ -20817,7 +20817,7 @@
     },
     "/banking/accounts/{id}/statement-lines": {
       "get": {
-        "summary": "Statement lines in date order, keyset-paged, with match and journal (V50)",
+        "summary": "Statement lines in date order, keyset-paged, with match and journal (V80)",
         "parameters": [
           {
             "name": "id",
@@ -20898,7 +20898,7 @@
     },
     "/banking/accounts/{id}/candidates": {
       "get": {
-        "summary": "The bank account's ledger lines after the opening date with source documents and matches (V50)",
+        "summary": "The bank account's ledger lines after the opening date with source documents and matches (V80)",
         "parameters": [
           {
             "name": "id",
@@ -20979,7 +20979,7 @@
     },
     "/banking/accounts/{id}/suggestions": {
       "get": {
-        "summary": "Deterministic one-to-one auto-match suggestions with score and explanation; nothing stored (V50)",
+        "summary": "Deterministic one-to-one auto-match suggestions with score and explanation; nothing stored (V80)",
         "parameters": [
           {
             "name": "id",
@@ -21015,7 +21015,7 @@
     },
     "/banking/accounts/{id}/matches": {
       "post": {
-        "summary": "Match statement and ledger lines at exactly equal sums (V50); audited BANK_LINES_MATCHED",
+        "summary": "Match statement and ledger lines at exactly equal sums (V80); audited BANK_LINES_MATCHED",
         "parameters": [
           {
             "name": "id",
@@ -21064,7 +21064,7 @@
     },
     "/banking/matches/{id}/unmatch": {
       "post": {
-        "summary": "Undo a match unless a finalised reconciliation locks it (V50); audited BANK_LINES_UNMATCHED",
+        "summary": "Undo a match unless a finalised reconciliation locks it (V80); audited BANK_LINES_UNMATCHED",
         "parameters": [
           {
             "name": "id",
@@ -21103,7 +21103,7 @@
     },
     "/banking/statement-lines/{id}/journal": {
       "post": {
-        "summary": "Record a bank charge, interest or other journal from a statement line under the manual-journal approval policy; matched when posted (V50); audited BANK_JOURNAL_CREATED",
+        "summary": "Record a bank charge, interest or other journal from a statement line under the manual-journal approval policy; matched when posted (V80); audited BANK_JOURNAL_CREATED",
         "parameters": [
           {
             "name": "id",
@@ -21152,7 +21152,7 @@
     },
     "/banking/accounts/{id}/reconciliations": {
       "get": {
-        "summary": "Reconciliations, newest end date first, keyset-paged (V50)",
+        "summary": "Reconciliations, newest end date first, keyset-paged (V80)",
         "parameters": [
           {
             "name": "id",
@@ -21195,7 +21195,7 @@
         }
       },
       "post": {
-        "summary": "Start a reconciliation (V50); audited BANK_RECONCILIATION_CREATED",
+        "summary": "Start a reconciliation (V80); audited BANK_RECONCILIATION_CREATED",
         "parameters": [
           {
             "name": "id",
@@ -21244,7 +21244,7 @@
     },
     "/banking/reconciliations/{id}": {
       "get": {
-        "summary": "A reconciliation with figures, items, adjustments and permitted actions (V50)",
+        "summary": "A reconciliation with figures, items, adjustments and permitted actions (V80)",
         "parameters": [
           {
             "name": "id",
@@ -21269,7 +21269,7 @@
         }
       },
       "post": {
-        "summary": "Edit an open reconciliation (V50); audited BANK_RECONCILIATION_UPDATED",
+        "summary": "Edit an open reconciliation (V80); audited BANK_RECONCILIATION_UPDATED",
         "parameters": [
           {
             "name": "id",
@@ -21318,7 +21318,7 @@
     },
     "/banking/reconciliations/{id}/export": {
       "get": {
-        "summary": "The reconciliation report as CSV (V50); audited BANK_RECONCILIATION_EXPORTED",
+        "summary": "The reconciliation report as CSV (V80); audited BANK_RECONCILIATION_EXPORTED",
         "parameters": [
           {
             "name": "id",
@@ -21345,7 +21345,7 @@
     },
     "/banking/reconciliations/{id}/finalise": {
       "post": {
-        "summary": "Finalise at zero difference, or submit for a second person when the finaliser recorded adjustments (V50)",
+        "summary": "Finalise at zero difference, or submit for a second person when the finaliser recorded adjustments (V80)",
         "parameters": [
           {
             "name": "id",
@@ -21384,7 +21384,7 @@
     },
     "/banking/reconciliations/{id}/approve": {
       "post": {
-        "summary": "Approve and finalise (a different FINANCE/ADMIN) (V50); audited BANK_RECONCILIATION_APPROVED",
+        "summary": "Approve and finalise (a different FINANCE/ADMIN) (V80); audited BANK_RECONCILIATION_APPROVED",
         "parameters": [
           {
             "name": "id",
@@ -21423,7 +21423,7 @@
     },
     "/banking/reconciliations/{id}/return": {
       "post": {
-        "summary": "Return a reconciliation awaiting approval to open (V50); audited BANK_RECONCILIATION_RETURNED",
+        "summary": "Return a reconciliation awaiting approval to open (V80); audited BANK_RECONCILIATION_RETURNED",
         "parameters": [
           {
             "name": "id",
@@ -21472,7 +21472,7 @@
     },
     "/banking/reconciliations/{id}/delete": {
       "post": {
-        "summary": "Delete an open reconciliation never finalised (V50); audited BANK_RECONCILIATION_DELETED",
+        "summary": "Delete an open reconciliation never finalised (V80); audited BANK_RECONCILIATION_DELETED",
         "parameters": [
           {
             "name": "id",
@@ -21511,7 +21511,7 @@
     },
     "/banking/reconciliations/{id}/reopen": {
       "post": {
-        "summary": "ADMIN: reopen the latest finalised reconciliation with a reason (V50); audited BANK_RECONCILIATION_REOPENED",
+        "summary": "ADMIN: reopen the latest finalised reconciliation with a reason (V80); audited BANK_RECONCILIATION_REOPENED",
         "parameters": [
           {
             "name": "id",
@@ -21560,7 +21560,7 @@
     },
     "/costing/standards": {
       "get": {
-        "summary": "Standard cost versions, newest first (V51)",
+        "summary": "Standard cost versions, newest first (V81)",
         "parameters": [
           {
             "name": "status",
@@ -21621,7 +21621,7 @@
         }
       },
       "post": {
-        "summary": "Draft and compute a standard cost version (V51, FINANCE/PLANNER)",
+        "summary": "Draft and compute a standard cost version (V81, FINANCE/PLANNER)",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -21661,7 +21661,7 @@
     },
     "/costing/standards/{id}": {
       "get": {
-        "summary": "One standard cost version with its breakdown lines, warnings and the item's versions (V51)",
+        "summary": "One standard cost version with its breakdown lines, warnings and the item's versions (V81)",
         "parameters": [
           {
             "name": "id",
@@ -21685,7 +21685,7 @@
         }
       },
       "post": {
-        "summary": "Edit and recompute a draft version (V51, FINANCE/PLANNER)",
+        "summary": "Edit and recompute a draft version (V81, FINANCE/PLANNER)",
         "parameters": [
           {
             "name": "id",
@@ -21733,7 +21733,7 @@
     },
     "/costing/standards/{id}/approve": {
       "post": {
-        "summary": "Approve a draft: it takes effect and supersedes the earlier approved version (V51, FINANCE/PLANNER)",
+        "summary": "Approve a draft: it takes effect and supersedes the earlier approved version (V81, FINANCE/PLANNER)",
         "parameters": [
           {
             "name": "id",
@@ -21771,7 +21771,7 @@
     },
     "/costing/standards/{id}/cancel": {
       "post": {
-        "summary": "Cancel a draft version (V51, FINANCE/PLANNER)",
+        "summary": "Cancel a draft version (V81, FINANCE/PLANNER)",
         "parameters": [
           {
             "name": "id",
@@ -21819,7 +21819,7 @@
     },
     "/costing/items": {
       "get": {
-        "summary": "Items and their standard cost coverage (V51)",
+        "summary": "Items and their standard cost coverage (V81)",
         "parameters": [
           {
             "name": "type",
@@ -21891,7 +21891,7 @@
     },
     "/costing/proposal": {
       "get": {
-        "summary": "What a new standard of an item starts from: BOMs, routings, the standard in effect and proposed prices (V51)",
+        "summary": "What a new standard of an item starts from: BOMs, routings, the standard in effect and proposed prices (V81)",
         "parameters": [
           {
             "name": "itemId",
@@ -21917,7 +21917,7 @@
     },
     "/costing/work-centers": {
       "get": {
-        "summary": "Work-center standard rates and overhead (V51)",
+        "summary": "Work-center standard rates and overhead (V81)",
         "parameters": [],
         "responses": {
           "200": {
@@ -21934,7 +21934,7 @@
     },
     "/costing/work-centers/{machineId}": {
       "post": {
-        "summary": "Set a work center's standard rate and overhead (V51, FINANCE/PLANNER)",
+        "summary": "Set a work center's standard rate and overhead (V81, FINANCE/PLANNER)",
         "parameters": [
           {
             "name": "machineId",
@@ -21982,7 +21982,7 @@
     },
     "/costing/variances/orders": {
       "get": {
-        "summary": "The order variance register: orders with output against the standard in effect when they started (V51)",
+        "summary": "The order variance register: orders with output against the standard in effect when they started (V81)",
         "parameters": [
           {
             "name": "from",
@@ -22090,7 +22090,7 @@
     },
     "/costing/variances/orders/export": {
       "get": {
-        "summary": "The order variance register as CSV, audited (V51)",
+        "summary": "The order variance register as CSV, audited (V81)",
         "parameters": [
           {
             "name": "from",
@@ -22184,7 +22184,7 @@
     },
     "/costing/variances/orders/{id}": {
       "get": {
-        "summary": "One order's variance drill-down: drivers, material and operation lines (V51)",
+        "summary": "One order's variance drill-down: drivers, material and operation lines (V81)",
         "parameters": [
           {
             "name": "id",
@@ -22210,7 +22210,7 @@
     },
     "/costing/variances/rollup": {
       "get": {
-        "summary": "Variance roll-up by month, product, work center or type (V51)",
+        "summary": "Variance roll-up by month, product, work center or type (V81)",
         "parameters": [
           {
             "name": "groupBy",
@@ -22282,7 +22282,7 @@
     },
     "/workforce/me": {
       "get": {
-        "summary": "Own employee record with balances, open attendance entry and own leave requests (V52)",
+        "summary": "Own employee record with balances, open attendance entry and own leave requests (V82)",
         "parameters": [],
         "responses": {
           "200": {
@@ -22296,7 +22296,7 @@
     },
     "/workforce/settings": {
       "get": {
-        "summary": "Workspace overtime thresholds and leave weekdays (V52)",
+        "summary": "Workspace overtime thresholds and leave weekdays (V82)",
         "parameters": [],
         "responses": {
           "200": {
@@ -22308,7 +22308,7 @@
         }
       },
       "post": {
-        "summary": "Change overtime thresholds and leave weekdays (V52)",
+        "summary": "Change overtime thresholds and leave weekdays (V82)",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -22348,7 +22348,7 @@
     },
     "/workforce/employees": {
       "get": {
-        "summary": "Employees keyset-paged with skills and today’s availability; personal fields only for ADMIN/HR and the employee (V52)",
+        "summary": "Employees keyset-paged with skills and today’s availability; personal fields only for ADMIN/HR and the employee (V82)",
         "parameters": [
           {
             "name": "q",
@@ -22406,7 +22406,7 @@
         }
       },
       "post": {
-        "summary": "Create an employee (no national ID, bank, salary or birth date fields) (V52)",
+        "summary": "Create an employee (no national ID, bank, salary or birth date fields) (V82)",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -22446,7 +22446,7 @@
     },
     "/workforce/employees/{id}": {
       "get": {
-        "summary": "One employee; personal fields and leave balances for ADMIN/HR and the employee (V52)",
+        "summary": "One employee; personal fields and leave balances for ADMIN/HR and the employee (V82)",
         "parameters": [
           {
             "name": "id",
@@ -22471,7 +22471,7 @@
         }
       },
       "post": {
-        "summary": "Edit an employee (V52)",
+        "summary": "Edit an employee (V82)",
         "parameters": [
           {
             "name": "id",
@@ -22520,7 +22520,7 @@
     },
     "/workforce/employees/{id}/skills": {
       "post": {
-        "summary": "Set an employee skill and level (1–5) (V52)",
+        "summary": "Set an employee skill and level (1–5) (V82)",
         "parameters": [
           {
             "name": "id",
@@ -22569,7 +22569,7 @@
     },
     "/workforce/employees/{id}/skills/remove": {
       "post": {
-        "summary": "Remove an employee skill (V52)",
+        "summary": "Remove an employee skill (V82)",
         "parameters": [
           {
             "name": "id",
@@ -22618,7 +22618,7 @@
     },
     "/workforce/linkable-users": {
       "get": {
-        "summary": "Active users without an employee record (V52)",
+        "summary": "Active users without an employee record (V82)",
         "parameters": [],
         "responses": {
           "200": {
@@ -22632,7 +22632,7 @@
     },
     "/workforce/rosters": {
       "get": {
-        "summary": "Weekly roster with shifts, holidays, leave and crew gaps (V52)",
+        "summary": "Weekly roster with shifts, holidays, leave and crew gaps (V82)",
         "parameters": [
           {
             "name": "week",
@@ -22663,7 +22663,7 @@
         }
       },
       "post": {
-        "summary": "Assign an employee to a work center shift for a week (V52)",
+        "summary": "Assign an employee to a work center shift for a week (V82)",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -22703,7 +22703,7 @@
     },
     "/workforce/rosters/copy": {
       "post": {
-        "summary": "Copy a week’s roster into another week (V52)",
+        "summary": "Copy a week’s roster into another week (V82)",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -22743,7 +22743,7 @@
     },
     "/workforce/rosters/{id}/remove": {
       "post": {
-        "summary": "Remove a roster assignment (V52)",
+        "summary": "Remove a roster assignment (V82)",
         "parameters": [
           {
             "name": "id",
@@ -22782,7 +22782,7 @@
     },
     "/workforce/roster-exceptions": {
       "post": {
-        "summary": "Day off or a different shift for one day (V52)",
+        "summary": "Day off or a different shift for one day (V82)",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -22822,7 +22822,7 @@
     },
     "/workforce/roster-exceptions/{id}/remove": {
       "post": {
-        "summary": "Remove a day exception (V52)",
+        "summary": "Remove a day exception (V82)",
         "parameters": [
           {
             "name": "id",
@@ -22861,7 +22861,7 @@
     },
     "/workforce/attendance": {
       "get": {
-        "summary": "Attendance entries newest first, keyset-paged (supervisors, or own entries) (V52)",
+        "summary": "Attendance entries newest first, keyset-paged (supervisors, or own entries) (V82)",
         "parameters": [
           {
             "name": "employeeId",
@@ -22919,7 +22919,7 @@
         }
       },
       "post": {
-        "summary": "Record a complete attendance entry (V52)",
+        "summary": "Record a complete attendance entry (V82)",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -22959,7 +22959,7 @@
     },
     "/workforce/attendance/clock-in": {
       "post": {
-        "summary": "Clock in (own, or an employee by a supervisor) (V52)",
+        "summary": "Clock in (own, or an employee by a supervisor) (V82)",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -22999,7 +22999,7 @@
     },
     "/workforce/attendance/{id}/clock-out": {
       "post": {
-        "summary": "Clock out an open entry (V52)",
+        "summary": "Clock out an open entry (V82)",
         "parameters": [
           {
             "name": "id",
@@ -23048,7 +23048,7 @@
     },
     "/workforce/attendance/{id}/correct": {
       "post": {
-        "summary": "Correct or void an entry (append-only; the original is kept) (V52)",
+        "summary": "Correct or void an entry (append-only; the original is kept) (V82)",
         "parameters": [
           {
             "name": "id",
@@ -23097,7 +23097,7 @@
     },
     "/workforce/timesheets": {
       "get": {
-        "summary": "Timesheet totals per employee for a week, keyset-paged (V52)",
+        "summary": "Timesheet totals per employee for a week, keyset-paged (V82)",
         "parameters": [
           {
             "name": "week",
@@ -23148,7 +23148,7 @@
     },
     "/workforce/timesheets/awaiting": {
       "get": {
-        "summary": "Submitted timesheets the viewer may approve (V52)",
+        "summary": "Submitted timesheets the viewer may approve (V82)",
         "parameters": [
           {
             "name": "limit",
@@ -23172,7 +23172,7 @@
     },
     "/workforce/timesheets/{employeeId}": {
       "get": {
-        "summary": "One employee’s week: daily rostered, attended, productive, idle and overtime minutes and leave (V52)",
+        "summary": "One employee’s week: daily rostered, attended, productive, idle and overtime minutes and leave (V82)",
         "parameters": [
           {
             "name": "employeeId",
@@ -23205,7 +23205,7 @@
     },
     "/workforce/timesheets/submit": {
       "post": {
-        "summary": "Submit a week (own, or for an employee by a supervisor) (V52)",
+        "summary": "Submit a week (own, or for an employee by a supervisor) (V82)",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -23245,7 +23245,7 @@
     },
     "/workforce/timesheets/{id}/approve": {
       "post": {
-        "summary": "Approve a submitted timesheet (never by the employee) (V52)",
+        "summary": "Approve a submitted timesheet (never by the employee) (V82)",
         "parameters": [
           {
             "name": "id",
@@ -23294,7 +23294,7 @@
     },
     "/workforce/timesheets/{id}/return": {
       "post": {
-        "summary": "Return a submitted timesheet with a note (V52)",
+        "summary": "Return a submitted timesheet with a note (V82)",
         "parameters": [
           {
             "name": "id",
@@ -23343,7 +23343,7 @@
     },
     "/workforce/leave/types": {
       "get": {
-        "summary": "Leave types (V52)",
+        "summary": "Leave types (V82)",
         "parameters": [],
         "responses": {
           "200": {
@@ -23355,7 +23355,7 @@
         }
       },
       "post": {
-        "summary": "Create a leave type (V52)",
+        "summary": "Create a leave type (V82)",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -23395,7 +23395,7 @@
     },
     "/workforce/leave/types/{id}": {
       "post": {
-        "summary": "Edit a leave type (V52)",
+        "summary": "Edit a leave type (V82)",
         "parameters": [
           {
             "name": "id",
@@ -23444,7 +23444,7 @@
     },
     "/workforce/leave/allowances": {
       "post": {
-        "summary": "Set an employee’s allowance for a year (V52)",
+        "summary": "Set an employee’s allowance for a year (V82)",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -23484,7 +23484,7 @@
     },
     "/workforce/leave/requests": {
       "get": {
-        "summary": "Leave requests newest first, keyset-paged, with can_decide and can_cancel (V52)",
+        "summary": "Leave requests newest first, keyset-paged, with can_decide and can_cancel (V82)",
         "parameters": [
           {
             "name": "status",
@@ -23533,7 +23533,7 @@
         }
       },
       "post": {
-        "summary": "Request leave (own, or for an employee by a supervisor) (V52)",
+        "summary": "Request leave (own, or for an employee by a supervisor) (V82)",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -23573,7 +23573,7 @@
     },
     "/workforce/leave/requests/{id}/approve": {
       "post": {
-        "summary": "Approve a pending request (never by its requester or the employee) (V52)",
+        "summary": "Approve a pending request (never by its requester or the employee) (V82)",
         "parameters": [
           {
             "name": "id",
@@ -23622,7 +23622,7 @@
     },
     "/workforce/leave/requests/{id}/reject": {
       "post": {
-        "summary": "Reject a pending request with a reason (V52)",
+        "summary": "Reject a pending request with a reason (V82)",
         "parameters": [
           {
             "name": "id",
@@ -23671,7 +23671,7 @@
     },
     "/workforce/leave/requests/{id}/cancel": {
       "post": {
-        "summary": "Cancel a request (approved leave only before it starts) (V52)",
+        "summary": "Cancel a request (approved leave only before it starts) (V82)",
         "parameters": [
           {
             "name": "id",
@@ -23720,7 +23720,7 @@
     },
     "/workforce/leave/balances": {
       "get": {
-        "summary": "Leave balances per type for a year (V52)",
+        "summary": "Leave balances per type for a year (V82)",
         "parameters": [
           {
             "name": "employeeId",
@@ -23753,7 +23753,7 @@
     },
     "/workforce/rates": {
       "get": {
-        "summary": "Labour rates newest first, keyset-paged (V52)",
+        "summary": "Labour rates newest first, keyset-paged (V82)",
         "parameters": [
           {
             "name": "employeeId",
@@ -23793,7 +23793,7 @@
         }
       },
       "post": {
-        "summary": "Add an hourly labour rate for an employee or a grade from a date (append-only) (V52)",
+        "summary": "Add an hourly labour rate for an employee or a grade from a date (append-only) (V82)",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -23833,7 +23833,7 @@
     },
     "/workforce/labour-cost": {
       "get": {
-        "summary": "Attended vs productive hours and cost by work center and ISO week (at most 13 weeks) (V52)",
+        "summary": "Attended vs productive hours and cost by work center and ISO week (at most 13 weeks) (V82)",
         "parameters": [
           {
             "name": "from",
@@ -23866,7 +23866,7 @@
     },
     "/workforce/payroll": {
       "get": {
-        "summary": "Payroll preparation per employee for a period (at most 62 days); no statutory deductions (V52)",
+        "summary": "Payroll preparation per employee for a period (at most 62 days); no statutory deductions (V82)",
         "parameters": [
           {
             "name": "from",
@@ -23899,7 +23899,7 @@
     },
     "/workforce/payroll/export": {
       "get": {
-        "summary": "Payroll preparation CSV headed \"Payroll preparation data — no statutory deductions calculated\"; audited PAYROLL_PREPARATION_EXPORTED (V52)",
+        "summary": "Payroll preparation CSV headed \"Payroll preparation data — no statutory deductions calculated\"; audited PAYROLL_PREPARATION_EXPORTED (V82)",
         "parameters": [
           {
             "name": "from",
@@ -23932,7 +23932,7 @@
     },
     "/admin/industry-packages": {
       "get": {
-        "summary": "Industry starter packages (V53, ADMIN)",
+        "summary": "Industry starter packages (V83, ADMIN)",
         "responses": {
           "200": {
             "description": "`{items, sections}`; each item: `code, name, version, description, disclaimer, codePrefix, sha256, contents, versions[], lastApplied, updateAvailable`"
@@ -23951,7 +23951,7 @@
     },
     "/admin/industry-packages/applications": {
       "get": {
-        "summary": "Applied starter packages, newest first (V53, ADMIN)",
+        "summary": "Applied starter packages, newest first (V83, ADMIN)",
         "parameters": [
           {
             "name": "limit",
@@ -23999,7 +23999,7 @@
     },
     "/admin/industry-packages/applications/{id}": {
       "get": {
-        "summary": "One applied package with the records it created (V53, ADMIN)",
+        "summary": "One applied package with the records it created (V83, ADMIN)",
         "parameters": [
           {
             "name": "id",
@@ -24029,7 +24029,7 @@
     },
     "/admin/industry-packages/{code}/versions/{version}": {
       "get": {
-        "summary": "One package version with its full definition (V53, ADMIN)",
+        "summary": "One package version with its full definition (V83, ADMIN)",
         "parameters": [
           {
             "name": "code",
@@ -24068,7 +24068,7 @@
     },
     "/admin/industry-packages/{code}/versions/{version}/preview": {
       "get": {
-        "summary": "Preview what a package version adds to this workspace; changes nothing and works in read-only mode (V53, ADMIN)",
+        "summary": "Preview what a package version adds to this workspace; changes nothing and works in read-only mode (V83, ADMIN)",
         "parameters": [
           {
             "name": "code",
@@ -24134,7 +24134,7 @@
     },
     "/admin/industry-packages/{code}/versions/{version}/apply": {
       "post": {
-        "summary": "Apply a package version in one transaction through the normal create commands; BOMs and routings arrive as drafts; never overwrites (V53, ADMIN)",
+        "summary": "Apply a package version in one transaction through the normal create commands; BOMs and routings arrive as drafts; never overwrites (V83, ADMIN)",
         "parameters": [
           {
             "name": "code",

@@ -26,7 +26,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * V51 costing read model (ADMIN, FINANCE, PLANNER and VIEWER): standard cost versions and their breakdown, item
+ * V81 costing read model (ADMIN, FINANCE, PLANNER and VIEWER): standard cost versions and their breakdown, item
  * coverage, price proposals, work-center rates, the manufacturing-order variance register (keyset-paged), one order's
  * variance drill-down, roll-ups by month, product, work center and variance type, the register CSV and the attention
  * figures of the {@code costing} state key. Variances are computed on read by {@link VarianceEngine}; nothing is stored.

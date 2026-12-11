@@ -12,7 +12,7 @@ import lk.dexlanka.erp.platform.Store;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Shared bank reconciliation rules (V50): who acts, bank account lookups, numbering, dates and the ledger SQL. */
+/** Shared bank reconciliation rules (V80): who acts, bank account lookups, numbering, dates and the ledger SQL. */
 final class BankingRules {
     /** The accountant role; ADMIN passes every {@code Actor.allow} check as well. */
     static final String FINANCE = "FINANCE";

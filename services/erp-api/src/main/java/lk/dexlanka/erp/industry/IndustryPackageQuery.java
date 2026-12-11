@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** V53 read model (ADMIN): packages and versions, the preview of a version, the applied-package history. */
+/** V83 read model (ADMIN): packages and versions, the preview of a version, the applied-package history. */
 @Service
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class IndustryPackageQuery {

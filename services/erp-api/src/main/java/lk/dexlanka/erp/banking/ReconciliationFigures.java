@@ -13,7 +13,7 @@ import lk.dexlanka.erp.platform.Store;
 import org.springframework.stereotype.Component;
 
 /**
- * The reconciliation of one bank account as of an end date D (V50), computed from the ledger, the imported statement
+ * The reconciliation of one bank account as of an end date D (V80), computed from the ledger, the imported statement
  * lines and the matches. Runs inside the caller's transaction (reads and commands).
  *
  * <ul>

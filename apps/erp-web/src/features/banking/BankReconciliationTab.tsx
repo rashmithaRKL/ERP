@@ -25,7 +25,7 @@ const VIEWS = [
 ];
 
 /**
- * Accounting → Bank reconciliation (V50, FINANCE and ADMIN act; everything is read-only while the workspace is
+ * Accounting → Bank reconciliation (V80, FINANCE and ADMIN act; everything is read-only while the workspace is
  * read-only). `?bankAccount=<id>` selects an account, `?bankView=match|reconciliations|imports` its view and
  * `?reconciliation=<id>` opens a reconciliation.
  */

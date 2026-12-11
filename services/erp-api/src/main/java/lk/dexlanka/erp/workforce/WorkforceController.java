@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** V52 workforce and HR basics: {@code /api/workforce/**} (WORKFORCE plan module). */
+/** V82 workforce and HR basics: {@code /api/workforce/**} (WORKFORCE plan module). */
 @RestController
 @RequestMapping("/api/workforce")
 class WorkforceController {

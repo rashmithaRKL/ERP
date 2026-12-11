@@ -16,7 +16,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * V49 year lock: the one posting guard ({@code Store#openPeriod} / {@code Store#journal} and the {@code
+ * V79 year lock: the one posting guard ({@code Store#openPeriod} / {@code Store#journal} and the {@code
  * journal_entries_open_period} trigger) refuses every posting dated in a CLOSED fiscal year, whichever feature posts it,
  * and lets only a CLOSING entry (and its reversal) post into closed periods, on a fiscal year's last day.
  */

@@ -467,7 +467,7 @@ The operator console displays a new workspace administrator's temporary credenti
 it through your approved secure channel. The first administrator must change it. Credential
 reissue is available until the original administrator claims their account.
 
-## Industry starter packages: adding or updating a version (V53)
+## Industry starter packages: adding or updating a version (V83)
 
 Package files ship inside the API (`services/erp-api/src/main/resources/industry-packages/`) and are read-only at
 run time. A published version is never edited: workspaces record the SHA-256 of the file they applied, and a

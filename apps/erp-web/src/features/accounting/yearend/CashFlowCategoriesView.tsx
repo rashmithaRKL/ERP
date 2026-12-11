@@ -7,7 +7,7 @@ import { useCashFlowCategories, YEAR_END } from './api';
 import type { CashFlowAccount } from './api';
 
 /**
- * The cash-flow category of each balance-sheet account (V49): automatic unless set. The statement of cash flows uses
+ * The cash-flow category of each balance-sheet account (V79): automatic unless set. The statement of cash flows uses
  * the effective category: cash and cash equivalents, operating (working capital), non-cash adjustments, investing or
  * financing. A category set on a header account applies to the accounts below it.
  */

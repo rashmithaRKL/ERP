@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
  * debit and credit swapped, keeps the original reference, and is dated in an open period on or after the original
  * posting date (default today). Reversing a manual journal's entry marks the journal REVERSED. Audited with the reason.
  *
- * <p>V49: a year-end CLOSING entry is not reversed here; reopening its fiscal year reverses it ({@link #reverseClosing},
+ * <p>V79: a year-end CLOSING entry is not reversed here; reopening its fiscal year reverses it ({@link #reverseClosing},
  * the same reversal dated the year's last day).
  *
  * <p>Reversing a system posting corrects the ledger only: stock, documents and subledgers are not touched (use the
@@ -43,7 +43,7 @@ public class ReversalService {
         return s.once(a, key, "je-reverse:" + entryId, c, () -> {
             var entry =
                     s.one("SELECT * FROM journal_entries WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), entryId);
-            // V49: a year-end closing journal is reversed only by reopening its fiscal year (ADMIN, audited).
+            // V79: a year-end closing journal is reversed only by reopening its fiscal year (ADMIN, audited).
             require(
                     !Store.CLOSING.equals(entry.get("source")),
                     "Entry " + str(entry, "reference")
@@ -53,7 +53,7 @@ public class ReversalService {
     }
 
     /**
-     * V49: reverses a closing journal when its fiscal year is reopened ({@link YearEndService#reopen}, inside its
+     * V79: reverses a closing journal when its fiscal year is reopened ({@link YearEndService#reopen}, inside its
      * transaction): the same reversal as {@link #reverse}, dated {@code date}.
      */
     Map<String, Object> reverseClosing(Actor a, String entryId, LocalDate date, String reason) {

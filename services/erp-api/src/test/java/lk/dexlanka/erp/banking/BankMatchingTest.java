@@ -11,7 +11,7 @@ import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
 
 /**
- * V50 matching: suggestions (never saved by themselves), confirming them, manual one-to-many and many-to-one with exact
+ * V80 matching: suggestions (never saved by themselves), confirming them, manual one-to-many and many-to-one with exact
  * sums, unmatching, idempotent retries, and charge/interest journals through the manual-journal approval policy.
  */
 class BankMatchingTest extends BankingTestSupport {

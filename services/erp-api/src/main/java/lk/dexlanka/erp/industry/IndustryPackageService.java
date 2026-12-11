@@ -33,7 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * V53: applies an industry starter package version to a workspace. ADMIN only, one transaction, idempotent per key.
+ * V83: applies an industry starter package version to a workspace. ADMIN only, one transaction, idempotent per key.
  *
  * <p>Every record is created through the existing public domain command (units, categories, items, work centers,
  * defect codes, BOM drafts, routing drafts, inspection plans, maintenance plans, accounts, approval policies), joining

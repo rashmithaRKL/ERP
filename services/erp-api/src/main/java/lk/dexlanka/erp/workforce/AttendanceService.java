@@ -16,7 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * V52 attendance (clock in/out, supervisor entries, append-only corrections) and weekly timesheet approval.
+ * V82 attendance (clock in/out, supervisor entries, append-only corrections) and weekly timesheet approval.
  *
  * <ul>
  *   <li>An employee linked to the signed-in user clocks in and out for themselves at the current time; supervisors

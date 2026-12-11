@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * V53: the schema check of a package file, in Java (no schema library). The JSON is read strictly (unknown fields,
+ * V83: the schema check of a package file, in Java (no schema library). The JSON is read strictly (unknown fields,
  * trailing content and nulls for numbers are refused) and then every field is checked: lengths and patterns that match
  * the domain commands' own validation, the code prefix, unique codes, and every reference inside the package (a BOM
  * line to a package item, a routing operation to a work-center type, a quality characteristic to a package reason code,

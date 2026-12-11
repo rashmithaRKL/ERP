@@ -10,7 +10,7 @@ import java.util.stream.Collectors;
 import lk.dexlanka.erp.platform.Actor;
 import org.junit.jupiter.api.Test;
 
-/** V51 standard cost versions: multi-level roll-up with yield, scrap and overhead, lifecycle and effective dates. */
+/** V81 standard cost versions: multi-level roll-up with yield, scrap and overhead, lifecycle and effective dates. */
 class StandardCostTest extends CostingTestBase {
 
     /**

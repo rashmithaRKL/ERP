@@ -48,7 +48,7 @@ public class Store {
     public static final String REVERSAL = "REVERSAL";
 
     /**
-     * V49: the year-end closing journal of a fiscal year (income and expenses to retained earnings), dated the year's last
+     * V79: the year-end closing journal of a fiscal year (income and expenses to retained earnings), dated the year's last
      * day. It and its reversal (when the year is reopened) may post into the year's closed periods; nothing may post into
      * a closed fiscal year.
      */
@@ -239,7 +239,7 @@ public class Store {
     }
 
     /**
-     * 409 when a closed financial period covers today. Call before any posting command. V49: also 409 when a closed
+     * 409 when a closed financial period covers today. Call before any posting command. V79: also 409 when a closed
      * fiscal year covers today's business date ({@link #openYear}).
      */
     public void openPeriod(Actor a) {
@@ -268,7 +268,7 @@ public class Store {
     }
 
     /**
-     * V49, the year lock: 409 when a CLOSED fiscal year covers {@code postingDate}. Every posting path reaches it through
+     * V79, the year lock: 409 when a CLOSED fiscal year covers {@code postingDate}. Every posting path reaches it through
      * {@link #openPeriod} or {@link #journal}; the database refuses such an entry too ({@code journal_entries_open_period}).
      */
     public void openYear(Actor a, LocalDate postingDate) {
@@ -354,7 +354,7 @@ public class Store {
     /**
      * V24: posts a balanced multi-line entry dated {@code postingDate} and returns its id. {@code source} is {@link
      * #SYSTEM}, {@link #MANUAL} (an approved manual journal), {@link #REVERSAL} (then {@code reversesEntryId} names the
-     * reversed entry; the database allows one reversal per entry) or {@link #CLOSING} (V49, a year-end closing journal).
+     * reversed entry; the database allows one reversal per entry) or {@link #CLOSING} (V79, a year-end closing journal).
      * Needs at least two lines, each with exactly one positive side, and debits equal to credits; refused when a closed
      * period covers the posting date, except for a CLOSING entry and the reversal of one (dated the last day of their
      * fiscal year, inside its closed periods), and always refused when a closed fiscal year covers it. Accounts are
@@ -414,7 +414,7 @@ public class Store {
         return entry;
     }
 
-    /** V49: a CLOSING entry, or the REVERSAL of one (a reopened fiscal year). */
+    /** V79: a CLOSING entry, or the REVERSAL of one (a reopened fiscal year). */
     private boolean yearEnd(Actor a, String source, String reversesEntryId) {
         if (CLOSING.equals(source)) return true;
         return REVERSAL.equals(source)

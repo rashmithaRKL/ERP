@@ -11,7 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * V52 leave: configurable types with a yearly allowance (fictional defaults ANNUAL 14, CASUAL 7, SICK 7, UNPAID 30 days;
+ * V82 leave: configurable types with a yearly allowance (fictional defaults ANNUAL 14, CASUAL 7, SICK 7, UNPAID 30 days;
  * no statutory entitlement is implied), per-employee allowances for a year, and requests with half days. A request is
  * approved or rejected by a supervisor who is neither the requester nor the employee, and may be cancelled by the
  * employee or a supervisor. Balance per year = allowance − approved − pending days; a request never exceeds it.

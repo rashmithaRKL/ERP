@@ -39,7 +39,7 @@ type View = (typeof VIEWS)[number]['value'];
 const checkTone = { OK: 'green', BLOCKING: 'red' };
 
 /**
- * Accounting → Year-end (V49, FINANCE and ADMIN): fiscal years with their status, the close checklist, the closing
+ * Accounting → Year-end (V79, FINANCE and ADMIN): fiscal years with their status, the close checklist, the closing
  * journal (prepare, independent approval, cancel; reopen by an administrator), annual statements with the previous
  * year beside them and the cash-flow category of each balance-sheet account (`?tab=year-end&year=<key>&yearView=
  * close|statements|cash-flow`).

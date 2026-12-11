@@ -10,7 +10,7 @@ import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** V50 statement mapping and parsing rules, without Spring: dates, separators, signed and debit/credit amounts. */
+/** V80 statement mapping and parsing rules, without Spring: dates, separators, signed and debit/credit amounts. */
 class StatementParserTest {
     private static BankingCommands.Mapping mapping(String format, String mode, String decimal) {
         return "SIGNED".equals(mode)

@@ -10,7 +10,7 @@ import lk.dexlanka.erp.reporting.StateSection;
 import org.springframework.stereotype.Component;
 
 /**
- * {@code /api/state} key {@code industry_packages} (V53, order 6300; ADMIN and PLANNER, who review BOMs and routings):
+ * {@code /api/state} key {@code industry_packages} (V83, order 6300; ADMIN and PLANNER, who review BOMs and routings):
  * BOM and routing drafts an industry package created that are still drafts ({@code waiting_drafts}, split into
  * {@code boms} and {@code routings}), up to five of them, and the number of applications.
  */

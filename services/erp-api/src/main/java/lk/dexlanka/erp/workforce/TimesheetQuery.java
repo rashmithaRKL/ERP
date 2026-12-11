@@ -21,8 +21,8 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * V52 timesheets, the labour cost report and payroll preparation, computed by {@link Timesheets}. Nothing here posts
- * to the ledger: actual costing and the V51 standards are unchanged.
+ * V82 timesheets, the labour cost report and payroll preparation, computed by {@link Timesheets}. Nothing here posts
+ * to the ledger: actual costing and the V81 standards are unchanged.
  */
 @Service
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -181,7 +181,7 @@ public class TimesheetQuery {
      * Labour cost by work center and ISO week (ADMIN, FINANCE): attended hours (on the work center the employee was
      * rostered on that day; "not rostered" otherwise) and productive hours (on the work center of the operation time
      * logs) × the employee's hourly rate on that day (employee rate, else grade rate). Hours without a rate are counted
-     * separately and cost nothing. Read model only: actual costing and the V51 standards are unchanged.
+     * separately and cost nothing. Read model only: actual costing and the V81 standards are unchanged.
      */
     public Map<String, Object> labourCost(Actor a, String from, String to) {
         a.allow(WorkforceRules.RATES);

@@ -26,7 +26,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * V51 demo data (fictional), seeded once after the earlier feature seeds, in two transactions:
+ * V81 demo data (fictional), seeded once after the earlier feature seeds, in two transactions:
  *
  * <ol>
  *   <li>Standards: work-center standard rates and overhead (BM-01/BM-02 Rs. 1,200/h plus Rs. 150/h overhead, PK-01 Rs.
@@ -84,13 +84,13 @@ public class CostingDemoSeed implements ApplicationRunner {
         try {
             tx.executeWithoutResult(status -> seedStandards());
         } catch (RuntimeException e) {
-            log.warn("Standard cost demo data (V51) was not seeded: {}", e.getMessage());
+            log.warn("Standard cost demo data (V81) was not seeded: {}", e.getMessage());
             return;
         }
         try {
             tx.executeWithoutResult(status -> seedTimedOrder());
         } catch (RuntimeException e) {
-            log.warn("Timed variance demo order (V51) was not seeded: {}", e.getMessage());
+            log.warn("Timed variance demo order (V81) was not seeded: {}", e.getMessage());
         }
     }
 
@@ -183,7 +183,7 @@ public class CostingDemoSeed implements ApplicationRunner {
                 break;
             }
         if (machine == null) {
-            log.info("Timed variance demo order (V51) skipped: both injection moulders are running");
+            log.info("Timed variance demo order (V81) skipped: both injection moulders are running");
             return;
         }
         String order = str(

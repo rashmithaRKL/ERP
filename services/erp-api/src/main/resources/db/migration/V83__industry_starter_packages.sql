@@ -1,4 +1,4 @@
--- V53 industry starter packages.
+-- V83 (built as V53) industry starter packages.
 --
 -- Package definitions are read-only classpath resources (industry-packages/<code>/<version>.json, validated at
 -- startup); the database records only what a workspace applied: one row per apply (package, version, sections, who,

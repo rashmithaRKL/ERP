@@ -16,7 +16,7 @@ import java.util.List;
 import lk.dexlanka.erp.routing.CalendarService;
 
 /**
- * Pure time arithmetic of the V52 workforce module (no database): shift lengths, interval unions and intersections,
+ * Pure time arithmetic of the V82 workforce module (no database): shift lengths, interval unions and intersections,
  * leave day fractions and the daily/weekly overtime rules. All local times are Asia/Colombo ({@link #ZONE}).
  *
  * <p><b>Overtime</b>: on each day, attended time above the workspace's daily threshold is daily overtime. Over an ISO

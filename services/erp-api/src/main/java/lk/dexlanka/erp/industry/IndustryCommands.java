@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * V53 request bodies. Component names are the JSON field names and, serialized in declaration order, the idempotency
+ * V83 request bodies. Component names are the JSON field names and, serialized in declaration order, the idempotency
  * payload hash: never rename or reorder them.
  */
 public final class IndustryCommands {

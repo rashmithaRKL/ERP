@@ -11,7 +11,7 @@ import { leaveRequestForm, useLeaveTypes } from './forms';
 import { TimesheetView, WeekPicker } from './TimesheetView';
 
 /**
- * "My time & leave" for any user linked to an employee record (V52): clock in and out, the week's timesheet and its
+ * "My time & leave" for any user linked to an employee record (V82): clock in and out, the week's timesheet and its
  * submission, leave balances of the year, and the user's own leave requests (request and cancel).
  */
 export function MyTimeTab({ me, blocked }: { me: Me; blocked?: string }) {

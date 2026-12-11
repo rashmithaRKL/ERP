@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessException;
 
 /**
- * V52 attendance and timesheets: clock-in/out by the employee or a supervisor, append-only audited corrections, the
+ * V82 attendance and timesheets: clock-in/out by the employee or a supervisor, append-only audited corrections, the
  * daily figures (rostered, attended, productive, idle, overtime) incl. a shift across midnight and the configurable
  * thresholds, and weekly approval by a supervisor who is not the employee.
  */

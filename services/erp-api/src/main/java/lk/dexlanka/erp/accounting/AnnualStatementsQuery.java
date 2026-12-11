@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Annual statements of a fiscal year with the previous year as comparative (V49, FINANCE and ADMIN), prepared from the
+ * Annual statements of a fiscal year with the previous year as comparative (V79, FINANCE and ADMIN), prepared from the
  * ledger for review and not certified. A year that is not CLOSED is labelled "Draft — year not closed".
  *
  * <ul>

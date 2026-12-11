@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Bank accounts for reconciliation (V50, FINANCE and ADMIN): a ledger account of the bank kind ({@link
+ * Bank accounts for reconciliation (V80, FINANCE and ADMIN): a ledger account of the bank kind ({@link
  * BankingRules#ELIGIBLE}) with the bank's name, the last four digits of the account number, the workspace currency and
  * the opening reconciled balance and date. The opening fields change only until a reconciliation is finalised.
  */

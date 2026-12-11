@@ -20,7 +20,7 @@ const STATUS = [
 ];
 
 /**
- * The matching workspace (V50): auto-match suggestions with score and explanation (confirmed only by the user), the
+ * The matching workspace (V80): auto-match suggestions with score and explanation (confirmed only by the user), the
  * statement lines (left) and the account's ledger lines (right), multi-select matching when the selected sums are
  * equal (one line on one side), unmatching while not finalised, and a journal for an unmatched statement line (bank
  * charges, interest or another account) through the manual-journal approval policy.

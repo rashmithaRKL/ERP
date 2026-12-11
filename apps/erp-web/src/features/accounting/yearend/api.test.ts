@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { endedAgo, equityRows, exact, statementAmount, statementRows } from './api';
 import type { AnnualStatement, AnnualStatements } from './api';
 
-describe('year-end statement formatting (V49)', () => {
+describe('year-end statement formatting (V79)', () => {
   it('shows negatives in brackets, two decimals, and blanks for headings and notes', () => {
     expect(statementAmount('1234.5')).toBe('1,234.50');
     expect(statementAmount(-3000)).toBe('(3,000.00)');

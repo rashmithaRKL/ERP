@@ -8,7 +8,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 /**
- * Request bodies of the year-end commands ({@code /api/accounting/year-end/**}, V49; FINANCE and ADMIN, reopening ADMIN
+ * Request bodies of the year-end commands ({@code /api/accounting/year-end/**}, V79; FINANCE and ADMIN, reopening ADMIN
  * only).
  *
  * <p>Component names are the JSON field names and, serialized in declaration order, the idempotency payload hash: never

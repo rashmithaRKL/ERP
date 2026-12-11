@@ -9,7 +9,7 @@ import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 
 /**
- * Request bodies of the V51 costing commands ({@code /api/costing/**}).
+ * Request bodies of the V81 costing commands ({@code /api/costing/**}).
  *
  * <p>Component names are the JSON field names and, serialized in declaration order, the idempotency payload hash: never
  * rename or reorder them; add optional components at the end.

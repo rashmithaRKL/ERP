@@ -985,7 +985,7 @@ include drafts, uninvoiced deliveries, GRNI, unapplied advances and accounts awa
 `/admin/periods` commands remain available. The `period_close` state section exposes previous-month counts to FINANCE
 and ADMIN when the period has entries.
 
-### Year-end close and annual statements (`/accounting/year-end/*`, V49)
+### Year-end close and annual statements (`/accounting/year-end/*`, V79)
 
 All requests require FINANCE or ADMIN (FINANCE module); `{year}` is the calendar year a fiscal year starts in
 (1900–2999, else 400), so with an April start `2025` is fiscal year `2025/26`.
@@ -1015,7 +1015,7 @@ its `can_reverse` is false. The `year_end` state section (order 5900; FINANCE an
 years (`key`, `label`, `start`, `end`, `days`), `awaiting_approval`, `awaiting_my_approval` and `awaiting` (those the
 viewer may approve).
 
-### Bank reconciliation (`/banking/*`, V50)
+### Bank reconciliation (`/banking/*`, V80)
 
 FINANCE and ADMIN only (other roles 403; reopening ADMIN only); part of the FINANCE plan module; warehouse-scoped
 accounts get `WAREHOUSE_SCOPE_REQUIRED`. Every POST takes an `Idempotency-Key` (a retry answers the stored response)
@@ -1068,7 +1068,7 @@ stale (up to five active accounts not reconciled for more than 35 days since the
 date: id, bank_name, account_last4, account_code, since, days), unmatched_lines, unmatched (up to five accounts),
 awaiting_approval, awaiting_my_approval, awaiting (reconciliations the viewer may approve)}`.
 
-### Standard costs and variances (`/costing/*`, V51)
+### Standard costs and variances (`/costing/*`, V81)
 
 Standard cost versions per item, work-center standard rates and overhead, and the variance analysis of manufacturing
 orders against them, in the core module (every plan). **ADMIN, FINANCE and PLANNER** read and act; **VIEWER** reads.
@@ -1120,7 +1120,7 @@ BOM and no standard in effect today), drafts}`.
 {"itemId":"bottle","kind":"MANUFACTURED","effectiveFrom":"2026-12-01","lotSize":"9000","scrapPct":"0.5","notes":""}
 ```
 
-### Workforce and HR basics (`/workforce/*`, V52)
+### Workforce and HR basics (`/workforce/*`, V82)
 
 WORKFORCE plan module (403 `MODULE_NOT_ENTITLED` otherwise). Supervisors = ADMIN, HR, PLANNER; HR = ADMIN, HR; rates =
 ADMIN, FINANCE; payroll = ADMIN, HR, FINANCE. Every user linked to an employee reads and writes their own time and
@@ -1288,7 +1288,7 @@ last the licence read-only check. A scoped session therefore receives `WAREHOUSE
 unentitled route, and `SUBSCRIPTION_EXPIRED` or `LICENCE_READ_ONLY` for a count write in its scope. Its `GET /auth/me`
 carries both `warehouseScoped` and `entitlements`.
 
-### Industry starter packages (`/admin/industry-packages/*`, V53)
+### Industry starter packages (`/admin/industry-packages/*`, V83)
 
 ADMIN only (other roles 403). Package contents are read-only files shipped with the server; every read is
 a GET, so preview and history keep working in read-only mode.

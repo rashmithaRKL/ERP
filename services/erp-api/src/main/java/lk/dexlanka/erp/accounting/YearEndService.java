@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.ErrorResponseException;
 
 /**
- * Year-end close commands (V49). Each runs once per {@code Idempotency-Key} under the tenant lock, writes an audit entry
+ * Year-end close commands (V79). Each runs once per {@code Idempotency-Key} under the tenant lock, writes an audit entry
  * (and its outbox event) in the same transaction and returns the year's new state.
  *
  * <ul>

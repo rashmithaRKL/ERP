@@ -14,7 +14,7 @@ const hoursOf = (value: unknown) => `${fmt(value, 2)} h`;
 
 /**
  * Labour cost (ADMIN, FINANCE): hourly rates per employee or grade with effective dates (append-only), and the report
- * of attended vs productive hours × rate by work center and week. A read model only: actual costing and the V51
+ * of attended vs productive hours × rate by work center and week. A read model only: actual costing and the V81
  * standards are unchanged.
  */
 export function LabourCostTab({ blocked }: { blocked?: string }) {

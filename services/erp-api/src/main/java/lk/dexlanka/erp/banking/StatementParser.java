@@ -16,7 +16,7 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
- * Applies a {@link BankingCommands.Mapping} to the raw rows of a bank statement file (V50). Pure: no database. Each
+ * Applies a {@link BankingCommands.Mapping} to the raw rows of a bank statement file (V80). Pure: no database. Each
  * non-blank row after the header rows becomes a {@link Row} with its parsed date, texts, signed amount (positive = money
  * into the bank account) and optional running balance, or an error message. The web client mirrors these rules for its
  * preview ({@code features/banking/csv.ts}); the server's result is the one that counts.

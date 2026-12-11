@@ -15,7 +15,7 @@ import lk.dexlanka.erp.reporting.StateRequest;
 import lk.dexlanka.erp.reporting.StateSection;
 import org.springframework.stereotype.Component;
 
-/** {@code /api/state} key of the year-end close (V49, order 5900; ADMIN and FINANCE only). */
+/** {@code /api/state} key of the year-end close (V79, order 5900; ADMIN and FINANCE only). */
 @Component
 class YearEndStateSections implements StateContributor {
     private final Store s;

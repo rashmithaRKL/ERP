@@ -20,7 +20,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * V49 demo data (fictional), through the real commands: the previous fiscal year is CLOSED with a posted closing journal
+ * V79 demo data (fictional), through the real commands: the previous fiscal year is CLOSED with a posted closing journal
  * and the current year stays OPEN (its close checklist is the working draft). For the previous year the accountant
  * persona records a small set of manual journals approved by the administrator (share capital, a term loan, tooling,
  * toll-moulding income, salaries, an electricity accrual, depreciation, loan repayment and interest), sets the cash-flow
@@ -72,7 +72,7 @@ public class YearEndDemoSeed implements ApplicationRunner {
         try {
             tx.executeWithoutResult(status -> seed());
         } catch (RuntimeException e) {
-            log.warn("Year-end demo data (V49) was not added: {}", e.getMessage());
+            log.warn("Year-end demo data (V79) was not added: {}", e.getMessage());
         }
     }
 
@@ -92,12 +92,12 @@ public class YearEndDemoSeed implements ApplicationRunner {
                         tenant,
                         year.start())
                 .isEmpty()) {
-            log.info("Year-end demo data (V49) skipped: a period of fiscal year {} is already closed", year.label());
+            log.info("Year-end demo data (V79) skipped: a period of fiscal year {} is already closed", year.label());
             return;
         }
         if (!s.list("SELECT 1 FROM journal_entries WHERE tenant_id=? AND posting_date<? LIMIT 1", tenant, year.start())
                 .isEmpty()) {
-            log.info("Year-end demo data (V49) skipped: postings exist before fiscal year {}", year.label());
+            log.info("Year-end demo data (V79) skipped: postings exist before fiscal year {}", year.label());
             return;
         }
         if (!s.list("SELECT 1 FROM fiscal_years WHERE tenant_id=? AND start_date=?", tenant, year.start())
@@ -110,7 +110,7 @@ public class YearEndDemoSeed implements ApplicationRunner {
                         SELECT 1 FROM supplier_payments WHERE tenant_id=? AND status IN ('DRAFT','SUBMITTED') AND payment_date BETWEEN ? AND ?
                         LIMIT 1""", tenant, year.start(), year.end(), tenant, year.start(), year.end())
                 .isEmpty()) {
-            log.info("Year-end demo data (V49) skipped: drafts are dated in fiscal year {}", year.label());
+            log.info("Year-end demo data (V79) skipped: drafts are dated in fiscal year {}", year.label());
             return;
         }
 
@@ -223,7 +223,7 @@ public class YearEndDemoSeed implements ApplicationRunner {
                 "id");
         chart.create(
                 FINANCE,
-                new AccountingCommands.Account(code, name, type, contra, false, parent, "Fictional demo account (V49)"),
+                new AccountingCommands.Account(code, name, type, contra, false, parent, "Fictional demo account (V79)"),
                 "demo-v49-account-" + key);
     }
 

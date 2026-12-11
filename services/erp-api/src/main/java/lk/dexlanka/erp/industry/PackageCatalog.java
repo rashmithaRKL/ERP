@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * V53: the shipped industry packages, read once at startup from {@code industry-packages/index.json} and the version
+ * V83: the shipped industry packages, read once at startup from {@code industry-packages/index.json} and the version
  * files it lists ({@code industry-packages/<code>/<version>.json}). Every file is checked by {@link PackageFormat}; a
  * broken file stops the API from starting (like {@code entitlements/modules.json}), so a bad package never reaches a
  * workspace. Package versions are immutable once released: a change is a new version file.

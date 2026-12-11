@@ -12,7 +12,7 @@ import lk.dexlanka.erp.platform.Actor;
 import org.junit.jupiter.api.Test;
 
 /**
- * V52 access: the WORKFORCE plan module (a trial plan without it is refused, the Standard plan includes it), the role
+ * V82 access: the WORKFORCE plan module (a trial plan without it is refused, the Standard plan includes it), the role
  * matrix of the workforce routes, the {@code workforce} state key (ADMIN, HR, PLANNER) and warehouse-scoped accounts.
  */
 class WorkforceAccessTest extends WorkforceTestBase {

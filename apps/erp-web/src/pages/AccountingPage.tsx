@@ -27,11 +27,11 @@ const PeriodsTab = lazy(() =>
 
 const TaxesTab = lazy(() => import('../features/tax/TaxesTab').then((m) => ({ default: m.TaxesTab })));
 
-// V49: year-end close and annual statements, loaded on demand.
+// V79: year-end close and annual statements, loaded on demand.
 const YearEndTab = lazy(() =>
   import('../features/accounting/yearend/YearEndTab').then((m) => ({ default: m.YearEndTab })),
 );
-// V50: loaded on demand.
+// V80: loaded on demand.
 const BankReconciliationTab = lazy(() => import('../features/banking/BankReconciliationTab'));
 
 const TABS = [

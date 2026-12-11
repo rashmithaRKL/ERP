@@ -373,7 +373,7 @@ describe('the shared attention model', () => {
   });
 });
 
-describe('year-end attention (V49)', () => {
+describe('year-end attention (V79)', () => {
   const finance = { id: 'u-fin', role: 'FINANCE' };
   const yearEnd = {
     start_month: 4,

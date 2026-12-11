@@ -10,7 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * V52 employee records, their skills, labour cost rates and the workspace settings. Employees are kept by HR (ADMIN,
+ * V82 employee records, their skills, labour cost rates and the workspace settings. Employees are kept by HR (ADMIN,
  * HR); skills also by planners; rates by ADMIN and FINANCE only. Personal data is minimal by design.
  */
 @Service

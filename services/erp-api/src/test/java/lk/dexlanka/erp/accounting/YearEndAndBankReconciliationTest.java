@@ -17,8 +17,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * V49 year lock with V50 bank reconciliation. Both migrations touch the journal triggers (V49 replaces
- * {@code journal_entry_open_period()}, V50 adds {@code journal_entries_bank_reconciled}) and both guard the same
+ * V79 year lock with V80 bank reconciliation. Both migrations touch the journal triggers (V79 replaces
+ * {@code journal_entry_open_period()}, V80 adds {@code journal_entries_bank_reconciled}) and both guard the same
  * postings, so the final database must keep the fiscal-year lock and the reconciliation locks together: a reconciled
  * line stays irreversible (also in a closed year), a posting dated in a closed year stays refused (including the charge
  * and interest journals recorded from a statement line), the year-end reopen reverses its closing journal without
@@ -40,7 +40,7 @@ class YearEndAndBankReconciliationTest extends YearEndTestSupport {
         var y = previous();
         var c = current();
         assumeTrue(today.isAfter(c.start().plusDays(3)), "needs a few days of the current fiscal year before today");
-        // Triggers of both migrations are on journal_entries, and the V49 function (not V24's) is installed.
+        // Triggers of both migrations are on journal_entries, and the V79 function (not V24's) is installed.
         assertThat(rows("SELECT tgname FROM pg_trigger WHERE tgrelid='journal_entries'::regclass AND NOT tgisinternal"))
                 .extracting(r -> str(r, "tgname"))
                 .contains("journal_entries_open_period", "journal_entries_bank_reconciled");
@@ -63,7 +63,7 @@ class YearEndAndBankReconciliationTest extends YearEndTestSupport {
         closeYear(y);
         assertThat(yearStatus(y)).isEqualTo("CLOSED");
 
-        // Reconciliation lock (V50): refused for the line in the open year and for the one in the closed year.
+        // Reconciliation lock (V80): refused for the line in the open year and for the one in the closed year.
         for (var movement : List.of(fresh, old)) {
             var refused = json(command(
                             admin,
@@ -72,7 +72,7 @@ class YearEndAndBankReconciliationTest extends YearEndTestSupport {
                     .andExpect(status().isConflict()));
             assertThat(str(refused, "detail")).contains("reconciled in " + number);
         }
-        // Year lock (V49): a journal dated in the closed year is refused too.
+        // Year lock (V79): a journal dated in the closed year is refused too.
         LocalDate late = y.end().minusDays(3);
         String journal = draft(finance, late, dr("MAINTENANCE_EXPENSE", "5"), cr("BANK", "5"));
         var closed = json(command(finance, "/api/accounting/journals/" + journal + "/submit", null)

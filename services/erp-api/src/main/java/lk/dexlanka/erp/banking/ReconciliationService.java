@@ -18,7 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Bank reconciliations (V50): one per bank account and statement end date, in date order. OPEN while the user matches;
+ * Bank reconciliations (V80): one per bank account and statement end date, in date order. OPEN while the user matches;
  * finalising (FINANCE or ADMIN) needs a zero difference ({@link ReconciliationFigures}) and locks every match cleared
  * by the end date, so those statement lines and ledger lines can no longer be unmatched and the entries behind the
  * ledger lines can no longer be reversed (database triggers). When the person finalising also created adjustment

@@ -4,7 +4,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 /**
- * V53: one version of an industry starter package, as shipped in {@code industry-packages/<code>/<version>.json}. The
+ * V83: one version of an industry starter package, as shipped in {@code industry-packages/<code>/<version>.json}. The
  * JSON is read with unknown fields rejected and then checked by {@link PackageFormat}; every list may be omitted
  * (empty). Template codes carry the package's {@code codePrefix} (for example {@code PKG-PL-}), so they never clash
  * with a customer's own codes. Everything is generic, fictional starter content for the customer to review.

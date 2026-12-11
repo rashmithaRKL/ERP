@@ -11,7 +11,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * V51 roll-ups against the register, the audited CSV, the {@code costing} state key, and who may read and act: ADMIN,
+ * V81 roll-ups against the register, the audited CSV, the {@code costing} state key, and who may read and act: ADMIN,
  * FINANCE and PLANNER act, VIEWER reads, other roles, scoped sessions and other tenants are refused.
  */
 class CostingAccessTest extends CostingTestBase {

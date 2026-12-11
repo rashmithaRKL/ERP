@@ -13,7 +13,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 /**
- * Request bodies of the V52 workforce commands. Component names are the JSON field names and, serialized in declaration
+ * Request bodies of the V82 workforce commands. Component names are the JSON field names and, serialized in declaration
  * order, the idempotency payload hash: never rename or reorder them; add new optional components at the end.
  */
 public final class WorkforceCommands {

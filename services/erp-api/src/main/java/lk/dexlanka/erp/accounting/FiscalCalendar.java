@@ -9,7 +9,7 @@ import java.util.Map;
 import lk.dexlanka.erp.platform.Store;
 
 /**
- * Fiscal years (V49): twelve months from the first day of the workspace's start month ({@code fiscal_year_settings},
+ * Fiscal years (V79): twelve months from the first day of the workspace's start month ({@code fiscal_year_settings},
  * default April, the Sri Lankan year). A year is identified by the calendar year it starts in (its {@code key}): with an
  * April start, 2025 is 1 April 2025 – 31 March 2026, labelled {@code 2025/26}; with a January start it is labelled
  * {@code 2025}.

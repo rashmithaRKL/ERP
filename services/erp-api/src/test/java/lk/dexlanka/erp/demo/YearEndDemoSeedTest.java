@@ -32,7 +32,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * The V49 demo data over the other demo seeds: the previous fiscal year (April start) is CLOSED with a posted closing
+ * The V79 demo data over the other demo seeds: the previous fiscal year (April start) is CLOSED with a posted closing
  * journal after its twelve months were closed from the checklist, the current year is OPEN with a computed checklist,
  * the annual statements of both years reconcile, and the seed is idempotent. Skipped in the first 60 days after the
  * previous year's end, when other seeds may date drafts in it. The demo tenant is removed afterwards.

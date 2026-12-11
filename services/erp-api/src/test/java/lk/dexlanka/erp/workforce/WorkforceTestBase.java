@@ -12,7 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * V52 fixture on top of the routing fixture: an HR officer and an accountant, a DAY (06:00–14:00, 30 min break,
+ * V82 fixture on top of the routing fixture: an HR officer and an accountant, a DAY (06:00–14:00, 30 min break,
  * Mon–Sat) and a NIGHT (22:00–06:00, 30 min break, Mon–Fri) shift on the plant-default calendar, and the current and
  * previous ISO weeks.
  */

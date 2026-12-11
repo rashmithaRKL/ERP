@@ -9,7 +9,7 @@ import org.springframework.security.core.Authentication;
  * The authenticated user a command runs as. Tenant ownership always comes from here, never from request JSON.
  *
  * <p>Roles: ADMIN, PLANNER, WAREHOUSE, OPERATOR, QUALITY, SALES, VIEWER, MAINTENANCE (V11), FINANCE (V24: the
- * accountant; chart of accounts, manual journals, reversals, accounting periods, costs and reports), HR (V52: employee records, rosters, leave and
+ * accountant; chart of accounts, manual journals, reversals, accounting periods, costs and reports), HR (V82: employee records, rosters, leave and
  * timesheet approval, payroll preparation). ADMIN passes every
  * {@link #allow} check.
  */

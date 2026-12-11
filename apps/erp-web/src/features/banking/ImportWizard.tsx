@@ -20,7 +20,7 @@ import type { Mapping } from './csv';
 type Step = 'file' | 'mapping' | 'review';
 
 /**
- * Statement import (V50): 1. pick a CSV file (read in the browser; nothing is uploaded as a file), 2. map its columns
+ * Statement import (V80): 1. pick a CSV file (read in the browser; nothing is uploaded as a file), 2. map its columns
  * with a live preview (a saved template is applied when it fits), 3. the server's validation summary (dates, amounts,
  * running balances, duplicates skipped) and the import.
  */

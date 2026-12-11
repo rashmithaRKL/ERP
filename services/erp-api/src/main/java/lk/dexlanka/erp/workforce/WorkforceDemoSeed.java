@@ -23,7 +23,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * V52 workforce demo data, through the public commands as the demo personas: the HR officer persona, employees for the
+ * V82 workforce demo data, through the public commands as the demo personas: the HR officer persona, employees for the
  * demo users plus fictional shop-floor staff with skills and grades, last week's, this week's and next week's roster on
  * the V10 shift calendars (this week with one crew gap on PK-01), last week's attendance with overtime, approved
  * timesheets and Kasun Silva's timesheet awaiting approval, leave balances with one approved and one pending request,
@@ -77,16 +77,16 @@ public class WorkforceDemoSeed implements ApplicationRunner {
         try {
             tx.executeWithoutResult(status -> persona());
         } catch (RuntimeException e) {
-            log.warn("HR demo persona (V52) was not added: {}", e.getMessage());
+            log.warn("HR demo persona (V82) was not added: {}", e.getMessage());
         }
         try {
             tx.executeWithoutResult(status -> seed());
         } catch (RuntimeException e) {
-            log.warn("Workforce demo data (V52) was not added: {}", e.getMessage());
+            log.warn("Workforce demo data (V82) was not added: {}", e.getMessage());
         }
     }
 
-    /** The HR persona (also added to a demo database created before V52). */
+    /** The HR persona (also added to a demo database created before V82). */
     public void persona() {
         if (!s.list("SELECT 1 FROM users WHERE id=?", HR.id()).isEmpty()) return;
         s.db().update(
@@ -343,7 +343,7 @@ public class WorkforceDemoSeed implements ApplicationRunner {
                             "Village temple festival"),
                     "demo-v52-leave-operator");
         }
-        log.info("Workforce demo data (V52) seeded");
+        log.info("Workforce demo data (V82) seeded");
     }
 
     private String pattern(String code) {

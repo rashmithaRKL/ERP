@@ -44,8 +44,8 @@ import org.springframework.web.server.ResponseStatusException;
  * <p>Cost of sales (the documented mapping): the system accounts {@link #COST_OF_SALES} and every account below an
  * EXPENSE header coded {@value #COST_OF_SALES_HEADER}; every other expense account is an operating expense, every income
  * account revenue. The balance sheet adds a computed "Current earnings" line under equity: income less expenses posted up
- * to the date and not yet moved to retained earnings by a V49 year-end closing journal, so assets always equal
- * liabilities plus equity. V49: the profit and loss leaves out closing journals and their reversals.
+ * to the date and not yet moved to retained earnings by a V79 year-end closing journal, so assets always equal
+ * liabilities plus equity. V79: the profit and loss leaves out closing journals and their reversals.
  */
 @Service
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -605,7 +605,7 @@ public class StatementsQuery {
     }
 
     /**
-     * V49: the movements of {@code from}..{@code to} less those of year-end closing journals and their reversals, so that
+     * V79: the movements of {@code from}..{@code to} less those of year-end closing journals and their reversals, so that
      * profit or loss never shows the transfer of the year's result to retained earnings.
      */
     private Map<String, BigDecimal> withoutClosing(

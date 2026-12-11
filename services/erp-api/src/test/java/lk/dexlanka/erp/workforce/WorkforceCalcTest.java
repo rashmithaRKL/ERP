@@ -8,7 +8,7 @@ import java.time.LocalTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** V52 timesheet arithmetic without a database: shifts across midnight, overtime thresholds, leave half days. */
+/** V82 timesheet arithmetic without a database: shifts across midnight, overtime thresholds, leave half days. */
 class WorkforceCalcTest {
     private static final int MON_SAT = WorkforceCalc.mask(List.of(1, 2, 3, 4, 5, 6));
 

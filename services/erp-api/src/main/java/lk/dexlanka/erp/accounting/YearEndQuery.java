@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Year-end close (V49, FINANCE and ADMIN): the fiscal years of the workspace with their status, the close checklist of a
+ * Year-end close (V79, FINANCE and ADMIN): the fiscal years of the workspace with their status, the close checklist of a
  * year and its closing-journal preview.
  *
  * <p>A year is OPEN until a closing journal is prepared (CLOSING), CLOSED once another authorized person approved it

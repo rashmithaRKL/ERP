@@ -9,7 +9,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * V52 employee records: minimal personal data, visible in full only to ADMIN/HR and the employee; everyone else sees
+ * V82 employee records: minimal personal data, visible in full only to ADMIN/HR and the employee; everyone else sees
  * name, department, skills and availability. Linking, validation, idempotent retries and tenant isolation.
  */
 class EmployeePrivacyTest extends WorkforceTestBase {

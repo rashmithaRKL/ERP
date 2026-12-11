@@ -19,7 +19,7 @@ import lk.dexlanka.erp.platform.Store;
 import org.springframework.stereotype.Component;
 
 /**
- * V51 variance analysis of manufacturing orders (read model). The actual cost of an order is exactly what the existing
+ * V81 variance analysis of manufacturing orders (read model). The actual cost of an order is exactly what the existing
  * actual costing posted ({@code material_cost + conversion_cost}: FIFO material issues and the labour/machine cost
  * entered with each output); its standard cost is the good output × the unit cost of the item's standard in effect on
  * the order's start date. The difference is split into drivers whose amounts add up to it exactly (amounts are positive

@@ -8,7 +8,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * V51 {@code costing} state key (order 6100; ADMIN, FINANCE, PLANNER and VIEWER): this month's completed orders with an
+ * V81 {@code costing} state key (order 6100; ADMIN, FINANCE, PLANNER and VIEWER): this month's completed orders with an
  * unfavourable variance above {@code app.costing.attention-threshold-pct} (default 5) % of standard, the five largest,
  * and the finished/semi-finished items with an approved BOM but no standard cost in effect today.
  */

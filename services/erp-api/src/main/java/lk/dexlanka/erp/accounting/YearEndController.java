@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * {@code /api/accounting/year-end/**} (V49, FINANCE and ADMIN; reopening ADMIN only): fiscal years, the close checklist,
+ * {@code /api/accounting/year-end/**} (V79, FINANCE and ADMIN; reopening ADMIN only): fiscal years, the close checklist,
  * the closing-journal preview, the annual statements with their audited CSV export, and the year-end commands. A year is
  * addressed by its key, the calendar year it starts in (2025 = 2025/26 with an April start).
  */

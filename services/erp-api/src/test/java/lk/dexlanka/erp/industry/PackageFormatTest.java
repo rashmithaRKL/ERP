@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 
 /**
- * V53: the package file format check (no Spring context). The shipped packages load and validate; unknown fields,
+ * V83: the package file format check (no Spring context). The shipped packages load and validate; unknown fields,
  * broken references inside a package, prefix and naming mistakes are rejected with readable messages.
  */
 class PackageFormatTest {

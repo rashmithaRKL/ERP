@@ -1,4 +1,4 @@
--- V52: workforce and HR basics. Employee records (optionally one-to-one with a user account and holding V10 skills),
+-- V82 (built as V52): workforce and HR basics. Employee records (optionally one-to-one with a user account and holding V10 skills),
 -- weekly rosters on the existing shift calendars, attendance with append-only corrections, weekly timesheet approval,
 -- leave types/allowances/requests, labour cost rates with effective dates, and the workspace overtime thresholds.
 -- Personal data is deliberately minimal: no national ID numbers, bank details, salary or date of birth.

@@ -195,7 +195,7 @@ export function PeriodsTab() {
                 </div>
               )}
             </Panel>
-            {/* V49: the fiscal-year start month (year-end close is under Accounting → Year-end). */}
+            {/* V79: the fiscal-year start month (year-end close is under Accounting → Year-end). */}
             <FiscalYearStart />
           </>
         )}

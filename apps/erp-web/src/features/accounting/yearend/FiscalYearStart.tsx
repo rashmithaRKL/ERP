@@ -10,7 +10,7 @@ import { useAccountingCommand } from '../api';
 import { MONTHS, useYears, YEAR_END } from './api';
 
 /**
- * Administration → Accounting periods (V49): the month fiscal years start in (April by default). It can change only
+ * Administration → Accounting periods (V79): the month fiscal years start in (April by default). It can change only
  * while no fiscal year is closed or being closed. Shown to finance users and administrators whose plan includes the
  * FINANCE module.
  */

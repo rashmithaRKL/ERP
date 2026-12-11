@@ -22,7 +22,7 @@ import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
 
 /**
- * The V52 read engine behind rosters, timesheets, labour cost and payroll preparation: resolves each employee's rostered
+ * The V82 read engine behind rosters, timesheets, labour cost and payroll preparation: resolves each employee's rostered
  * shift per day (weekly assignment, day exceptions, holidays of the shift calendar), approved leave, effective
  * attendance and productive time (the linked user's shop-floor operation time logs inside the attended time), and the
  * overtime rules of {@link WorkforceCalc}. Reads only; callers own the transaction.

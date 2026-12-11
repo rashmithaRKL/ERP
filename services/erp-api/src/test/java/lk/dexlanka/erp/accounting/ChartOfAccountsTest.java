@@ -55,7 +55,7 @@ class ChartOfAccountsTest extends AccountingTestSupport {
         // V48: supplier write-offs.
         expectedAccounts.put("PAYABLES_WRITE_OFF_INCOME", "INCOME");
         expectedAccounts.put("SUPPLIER_ADVANCE_LOSS", "EXPENSE");
-        // V50: bank charges and interest recorded from bank statements.
+        // V80: bank charges and interest recorded from bank statements.
         expectedAccounts.put("BANK_CHARGES", "EXPENSE");
         expectedAccounts.put("INTEREST_INCOME", "INCOME");
         for (var e : expectedAccounts.entrySet()) {

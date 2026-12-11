@@ -9,7 +9,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * V52 rosters on the shift calendars: weekly assignments, day exceptions, crew gaps where routings define a crew,
+ * V82 rosters on the shift calendars: weekly assignments, day exceptions, crew gaps where routings define a crew,
  * approved leave on the roster, and no change to the calendars the scheduler and OEE read.
  */
 class RosterTest extends WorkforceTestBase {

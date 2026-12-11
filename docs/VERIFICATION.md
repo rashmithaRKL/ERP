@@ -434,7 +434,7 @@ The backend JAR exists at `services/erp-api/target/erp-api-0.1.0.jar`. Docker de
 - Spotless passed. The API suite passed 636 tests with one Windows-only
   PowerShell test skipped on macOS.
 
-## V49–V53 merge and browser acceptance, 6 December 2026 (Windows)
+## V49–V53 (renumbered V79–V83 on 11 December 2026) merge and browser acceptance, 6 December 2026 (Windows)
 
 - **Merge:** V49 year-end close, V50 bank reconciliation, V51 costing variances, V52 workforce and HR basics
   and V53 industry starter packages merged onto `main` in migration order with Codex's V59–V65 (no

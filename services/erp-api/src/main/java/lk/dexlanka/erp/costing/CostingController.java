@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * {@code /api/costing/**} (V51, core module): standard cost versions, work-center standard rates and overhead, and the
+ * {@code /api/costing/**} (V81, core module): standard cost versions, work-center standard rates and overhead, and the
  * manufacturing-order variance read model (register, drill-down, roll-ups, audited CSV). ADMIN, FINANCE and PLANNER
  * act; VIEWER reads too.
  */

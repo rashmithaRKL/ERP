@@ -26,7 +26,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * V50 demo data (fictional), through the real commands as the accountant persona, from the bank postings the earlier
+ * V80 demo data (fictional), through the real commands as the accountant persona, from the bank postings the earlier
  * seeds made (customer receipts, supplier payments and refunds): {@code BANK} is registered as an account at the
  * fictional <i>Lanka Commerce Bank (demo)</i>; a statement for the earlier part of the period is imported, every line
  * matched through the suggestions and the reconciliation finalised ten days ago; the current statement (with a Rs. 350
@@ -77,7 +77,7 @@ public class BankingDemoSeed implements ApplicationRunner {
         try {
             tx.executeWithoutResult(status -> seed());
         } catch (RuntimeException e) {
-            log.warn("Bank reconciliation demo data (V50) was not added: {}", e.getMessage());
+            log.warn("Bank reconciliation demo data (V80) was not added: {}", e.getMessage());
         }
     }
 
@@ -214,7 +214,7 @@ public class BankingDemoSeed implements ApplicationRunner {
         // Partly matched: one suggestion confirmed, the rest left for the accountant.
         confirmSuggestions(finance, accountId, 1, "demo-v50-match-current");
         log.info(
-                "Bank reconciliation demo data (V50) added for {} ({} ledger lines after {})",
+                "Bank reconciliation demo data (V80) added for {} ({} ledger lines after {})",
                 BankingRules.label(account),
                 ledger.size(),
                 opening);

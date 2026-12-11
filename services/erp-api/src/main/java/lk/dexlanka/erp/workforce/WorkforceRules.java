@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Shared V52 access rules. Roles:
+ * Shared V82 access rules. Roles:
  *
  * <ul>
  *   <li><b>HR managers</b> ({@link #HR}: ADMIN and HR) keep employee records, leave types and allowances and see the

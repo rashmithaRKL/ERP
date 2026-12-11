@@ -5,7 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** V53: JSON views of package definitions (headers, per-section content counts and the full contents). */
+/** V83: JSON views of package definitions (headers, per-section content counts and the full contents). */
 final class PackageViews {
     private PackageViews() {}
 

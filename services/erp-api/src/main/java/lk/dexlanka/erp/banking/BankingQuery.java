@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Read model of bank reconciliation (V50, FINANCE and ADMIN): bank accounts with their reconciliation status, imports,
+ * Read model of bank reconciliation (V80, FINANCE and ADMIN): bank accounts with their reconciliation status, imports,
  * keyset-paged statement lines and candidate ledger lines, auto-match suggestions, reconciliations with their figures
  * and items, and the reconciliation report as CSV.
  */

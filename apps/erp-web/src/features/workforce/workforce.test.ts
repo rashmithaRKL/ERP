@@ -42,7 +42,7 @@ const summary = (overrides: Partial<WorkforceSummary> = {}): WorkforceSummary =>
   ...overrides,
 });
 
-describe('workforce dates and figures (V52)', () => {
+describe('workforce dates and figures (V82)', () => {
   it('finds ISO weeks and labels days', () => {
     expect(mondayOf('2026-12-06')).toBe('2026-11-30');
     expect(mondayOf('2026-11-30')).toBe('2026-11-30');
@@ -72,7 +72,7 @@ describe('workforce dates and figures (V52)', () => {
   });
 });
 
-describe('workforce tabs by role (V52)', () => {
+describe('workforce tabs by role (V82)', () => {
   it('gives every linked employee their own time, and the rest by role', () => {
     expect(visibleTabs('OPERATOR', true)).toEqual(['mine', 'employees', 'rosters']);
     expect(visibleTabs('VIEWER', false)).toEqual(['employees', 'rosters']);
@@ -101,7 +101,7 @@ describe('workforce tabs by role (V52)', () => {
   });
 });
 
-describe('workforce forms (V52)', () => {
+describe('workforce forms (V82)', () => {
   it('collects no national ID, bank, salary or birth date', () => {
     const names = employeeForm(null, []).fields.map((f) => f.name.toLowerCase());
     expect(names).toContain('phone');
@@ -139,7 +139,7 @@ describe('workforce forms (V52)', () => {
   });
 });
 
-describe('workforce attention and audit labels (V52)', () => {
+describe('workforce attention and audit labels (V82)', () => {
   const attention = (w: WorkforceSummary, canOpen: (path: string) => boolean = () => true) =>
     buildAttention({
       data: state(w),
@@ -213,7 +213,7 @@ describe('workforce attention and audit labels (V52)', () => {
     ).toEqual([]);
   });
 
-  it('labels every V52 audit code', () => {
+  it('labels every V82 audit code', () => {
     expect(auditLabel('PAYROLL_PREPARATION_EXPORTED')).toBe('Payroll preparation data exported');
     expect(auditLabel('ATTENDANCE_CORRECTED')).toBe('Attendance corrected');
     expect(auditLabel('TIMESHEET_APPROVED')).toBe('Timesheet approved');

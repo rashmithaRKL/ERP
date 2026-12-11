@@ -17,7 +17,7 @@ import lk.dexlanka.erp.platform.Store;
 import org.springframework.stereotype.Component;
 
 /**
- * V51 standard cost roll-up (pure reads; the caller stores the result). A manufactured item's standard per good unit:
+ * V81 standard cost roll-up (pure reads; the caller stores the result). A manufactured item's standard per good unit:
  *
  * <ul>
  *   <li>material: Σ component quantity per gross unit (BOM line ÷ (output × yield)) × the component's standard price,

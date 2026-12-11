@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
 
-/** V50 auto-match rules and their determinism, without Spring. */
+/** V80 auto-match rules and their determinism, without Spring. */
 class AutoMatcherTest {
     private static final LocalDate D = LocalDate.of(2026, 11, 10);
 

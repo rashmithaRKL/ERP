@@ -14,7 +14,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * The V52 workforce demo seed on top of the base, item master, planning and routing (V10) seeds: the HR persona,
+ * The V82 workforce demo seed on top of the base, item master, planning and routing (V10) seeds: the HR persona,
  * employees for the demo users plus fictional shop-floor staff, rosters with one crew gap this week, last week's
  * attendance with overtime, Kasun Silva's timesheet awaiting approval, leave and rates; idempotent on a second run.
  */

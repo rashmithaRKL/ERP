@@ -331,7 +331,7 @@ const tenantRoutes: PageRoute[] = [
     path: '/costing',
     label: 'Standard costs & variances',
     icon: Calculator,
-    // V51: planners and finance maintain standards; viewers read the variances.
+    // V81: planners and finance maintain standards; viewers read the variances.
     roles: ['ADMIN', 'FINANCE', 'PLANNER', 'VIEWER'],
     group: 'BUSINESS',
     page: CostingPage,
@@ -432,7 +432,7 @@ const tenantRoutes: PageRoute[] = [
     path: '/workforce',
     label: 'Workforce',
     icon: UsersRound,
-    // V52: everyone sees their own time and leave; tabs are gated by role (HR, planners, finance).
+    // V82: everyone sees their own time and leave; tabs are gated by role (HR, planners, finance).
     group: 'BUSINESS',
     page: WorkforcePage,
     description:

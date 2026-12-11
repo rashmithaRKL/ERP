@@ -1,4 +1,4 @@
--- V51 costing variance drivers: standard cost versions per item (manufactured roll-ups from an approved BOM revision
+-- V81 (built as V51) costing variance drivers: standard cost versions per item (manufactured roll-ups from an approved BOM revision
 -- and routing, purchased standard prices), work-center standard rates and overhead, and the immutable breakdown that
 -- an approved version keeps. Variances per manufacturing order are a read model computed from these standards and the
 -- existing actual costing (stock ledger material issues, production_actuals conversion, operation time logs): nothing

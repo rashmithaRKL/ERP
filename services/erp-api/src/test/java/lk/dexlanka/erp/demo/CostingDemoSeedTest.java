@@ -15,7 +15,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Runs the base, item master, planning, accountant persona, V10 routing and V51 costing demo seeds inside one
+ * Runs the base, item master, planning, accountant persona, V10 routing and V81 costing demo seeds inside one
  * transaction that is rolled back: approved standards for the materials and four manufactured items, one draft, and
  * a register of completed orders with favourable and unfavourable variances that all reconcile; idempotent.
  */

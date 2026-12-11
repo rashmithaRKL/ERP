@@ -5,7 +5,7 @@ import { request } from '../../lib/api';
 import type { Row, Value } from '../../lib/api';
 import { newRequestKey } from '../../lib/idempotency';
 
-/** Query-key prefix of every costing read (V51); one invalidation refreshes the Costing page and order drawers. */
+/** Query-key prefix of every costing read (V81); one invalidation refreshes the Costing page and order drawers. */
 export const COSTING = 'costing';
 
 /** Who computes, approves and maintains standards (ADMIN always). */

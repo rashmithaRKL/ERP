@@ -59,7 +59,7 @@ const TABS: { value: string; label: string; module?: string }[] = [
 /**
  * Route `/settings`. Everyone sees the organization, connectivity and motion settings (and changes their own password
  * from the profile menu); administrators also get users, site access (V37), approval policies, CSV imports,
- * industry starter packages (V53), the audit trail, accounting periods, taxes, telemetry imports, subscription, licence and backups. `?tab=licence` opens a
+ * industry starter packages (V83), the audit trail, accounting periods, taxes, telemetry imports, subscription, licence and backups. `?tab=licence` opens a
  * section directly (header banner link); the attention center links to `?tab=backups`.
  */
 export default function AdministrationPage() {

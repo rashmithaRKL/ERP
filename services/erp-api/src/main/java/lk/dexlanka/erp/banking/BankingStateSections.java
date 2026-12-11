@@ -12,7 +12,7 @@ import lk.dexlanka.erp.reporting.StateRequest;
 import lk.dexlanka.erp.reporting.StateSection;
 import org.springframework.stereotype.Component;
 
-/** {@code /api/state} key {@code banking} (V50, order 6000; ADMIN and FINANCE only, FINANCE plan module). */
+/** {@code /api/state} key {@code banking} (V80, order 6000; ADMIN and FINANCE only, FINANCE plan module). */
 @Component
 class BankingStateSections implements StateContributor {
     private final Store s;

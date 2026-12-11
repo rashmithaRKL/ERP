@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessException;
 
 /**
- * V52 labour cost rates with effective dates (ADMIN, FINANCE only), the labour cost report by work center and week,
+ * V82 labour cost rates with effective dates (ADMIN, FINANCE only), the labour cost report by work center and week,
  * and the audited payroll preparation export. Actual costing is unchanged.
  */
 class LabourCostPayrollTest extends WorkforceTestBase {

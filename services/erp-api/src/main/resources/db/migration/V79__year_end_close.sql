@@ -1,4 +1,4 @@
--- V49 Phase 4 year-end close and annual statements.
+-- V79 (built as V49) Phase 4 year-end close and annual statements.
 --
 --   fiscal_year_settings        the workspace's fiscal-year start month (no row = April, the Sri Lankan year); fixed
 --                               while a fiscal year is closed or being closed
@@ -33,7 +33,7 @@ CREATE FUNCTION seed_year_end_accounts(p_tenant text) RETURNS void LANGUAGE plpg
 BEGIN
   INSERT INTO gl_accounts(id, tenant_id, code, name, type, contra, postable, system, description)
   VALUES (gen_random_uuid()::text, p_tenant, 'RETAINED_EARNINGS', 'Retained earnings', 'EQUITY', false, true, true,
-          'Profit or loss of closed fiscal years, moved here by the year-end closing journal (V49)')
+          'Profit or loss of closed fiscal years, moved here by the year-end closing journal (V79)')
   ON CONFLICT (tenant_id, code) DO NOTHING;
   UPDATE gl_accounts SET system = true, active = true
   WHERE tenant_id = p_tenant AND code = 'RETAINED_EARNINGS' AND type = 'EQUITY' AND postable AND NOT system;

@@ -10,7 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * V52 weekly rosters on the V10 shift calendars (ADMIN, HR, PLANNER). A roster assigns an employee one shift pattern
+ * V82 weekly rosters on the V10 shift calendars (ADMIN, HR, PLANNER). A roster assigns an employee one shift pattern
  * for a week, on a work center (whose calendar then applies) or under a named calendar; day exceptions take a day off or
  * move it to another shift. Rosters are read-only towards production: they never change work-center calendars, the
  * V13 scheduler or V15 OEE planned time.

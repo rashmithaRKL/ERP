@@ -134,7 +134,7 @@ export function OrderDetail({
             </div>
           ))}
         </div>
-        {/* V51: variances against the standard cost (finance, planners and viewers; never scoped sessions). */}
+        {/* V81: variances against the standard cost (finance, planners and viewers; never scoped sessions). */}
         {can('FINANCE', 'PLANNER', 'VIEWER') && !user.warehouseScoped && <OrderVarianceSection order={o} />}
         <h3>Document activity</h3>
         <div className="activity-feed">

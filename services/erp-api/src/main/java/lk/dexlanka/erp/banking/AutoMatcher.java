@@ -13,7 +13,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Deterministic, explainable auto-match suggestions (V50). Pure: no database, nothing is saved; the user confirms.
+ * Deterministic, explainable auto-match suggestions (V80). Pure: no database, nothing is saved; the user confirms.
  *
  * <p>Rules, one-to-one only (each statement line and each ledger line is suggested at most once):
  *

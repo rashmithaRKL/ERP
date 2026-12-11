@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * V53 industry starter packages (ADMIN only). The preview is a GET so that it stays available in read-only mode
+ * V83 industry starter packages (ADMIN only). The preview is a GET so that it stays available in read-only mode
  * (licence or ended trial); the apply is the only write.
  */
 @RestController

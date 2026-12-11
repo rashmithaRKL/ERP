@@ -1,5 +1,5 @@
 /**
- * Bank statement files (V50), read entirely in the browser: a small RFC 4180 CSV reader (quoted cells, doubled quotes,
+ * Bank statement files (V80), read entirely in the browser: a small RFC 4180 CSV reader (quoted cells, doubled quotes,
  * CRLF/LF, a BOM, comma/semicolon/tab delimiters) and a mirror of the server's mapping rules
  * (`StatementParser.java`) for the live preview. The server re-validates every row on preview and import; its result
  * is the one that counts.

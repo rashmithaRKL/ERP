@@ -40,7 +40,7 @@ export const SOURCE_LABELS: Record<string, string> = {
   SYSTEM: 'System posting',
   MANUAL: 'Manual journal',
   REVERSAL: 'Reversal',
-  // V49: a year-end closing journal (income and expense balances into retained earnings).
+  // V79: a year-end closing journal (income and expense balances into retained earnings).
   CLOSING: 'Year-end closing',
 };
 

@@ -233,7 +233,7 @@ const LABELS: Record<string, string> = {
   DUNNING_BLOCK_ENDED: 'Dunning block ended',
   DUNNING_DISPUTE_OPENED: 'Invoice dispute opened',
   DUNNING_DISPUTE_RESOLVED: 'Invoice dispute resolved',
-  // Standard costs and variances (V51).
+  // Standard costs and variances (V81).
   STANDARD_COST_CREATED: 'Standard cost drafted',
   STANDARD_COST_UPDATED: 'Standard cost draft recomputed',
   STANDARD_COST_APPROVED: 'Standard cost approved',
@@ -265,7 +265,7 @@ const LABELS: Record<string, string> = {
   SUPPLIER_WRITE_OFF_CANCELLED: 'Supplier write-off cancelled',
   SUPPLIER_WRITE_OFF_REVERSED: 'Supplier write-off reversed',
   SUPPLIER_WRITE_OFFS_BULK: 'Supplier remainders written off in bulk',
-  // Bank reconciliation (V50).
+  // Bank reconciliation (V80).
   BANK_ACCOUNT_REGISTERED: 'Bank account registered for reconciliation',
   BANK_ACCOUNT_UPDATED: 'Bank account updated',
   BANK_STATEMENT_IMPORTED: 'Bank statement imported',
@@ -290,7 +290,7 @@ const LABELS: Record<string, string> = {
   PERIOD_CLOSE_TASK_SIGNED_OFF: 'Close task signed off',
   PERIOD_CLOSE_TASK_WITHDRAWN: 'Close task sign-off withdrawn',
   PERIOD_CLOSED_FROM_CHECKLIST: 'Accounting period closed from the checklist',
-  // Year-end close and annual statements (V49).
+  // Year-end close and annual statements (V79).
   FISCAL_YEAR_START_CHANGED: 'Fiscal-year start month changed',
   FISCAL_YEAR_CLOSE_PREPARED: 'Year-end closing journal prepared',
   FISCAL_YEAR_CLOSED: 'Fiscal year closed',
@@ -357,7 +357,7 @@ const LABELS: Record<string, string> = {
   LICENCE_STATE_CHANGED: 'Licence state changed',
   LICENCE_ONLINE_CHECK: 'Online licence check',
   LICENCE_CLOCK_ROLLBACK: 'System clock behind trusted time',
-  // Workforce and HR basics (V52).
+  // Workforce and HR basics (V82).
   EMPLOYEE_CREATED: 'Employee record created',
   EMPLOYEE_UPDATED: 'Employee record updated',
   EMPLOYEE_SKILL_SET: 'Employee skill set',

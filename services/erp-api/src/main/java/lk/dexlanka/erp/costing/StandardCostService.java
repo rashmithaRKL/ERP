@@ -16,7 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * V51 standard cost commands (ADMIN, FINANCE and PLANNER): create and edit a draft version (computed and stored with
+ * V81 standard cost commands (ADMIN, FINANCE and PLANNER): create and edit a draft version (computed and stored with
  * its breakdown), approve it (its breakdown is then immutable; the item's earlier approved versions become SUPERSEDED),
  * discard a draft, and maintain the work-center standard rates and overhead. Every command follows the write pattern
  * (role, tenant lock + idempotency, rules, writes, audit) and posts nothing to the ledger.

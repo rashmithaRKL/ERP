@@ -18,7 +18,7 @@ import { fmt, num } from '../lib/format';
 import { Tabs } from '../motion/motion';
 
 /**
- * Route `/workforce` (V52, WORKFORCE plan module): My time & leave (any user linked to an employee record), Employees
+ * Route `/workforce` (V82, WORKFORCE plan module): My time & leave (any user linked to an employee record), Employees
  * (everyone; personal fields for ADMIN/HR and the employee), Rosters (everyone reads; supervisors assign), Attendance &
  * timesheets and Leave (ADMIN, HR, PLANNER), Labour cost (ADMIN, FINANCE) and Payroll export (ADMIN, HR, FINANCE).
  * `?tab=`, `?employee=` opens the employee drawer. Writes are refused while the workspace is read-only and are never

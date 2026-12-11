@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Bank statement imports (V50, FINANCE and ADMIN). The browser reads the CSV file and sends its rows with a column
+ * Bank statement imports (V80, FINANCE and ADMIN). The browser reads the CSV file and sends its rows with a column
  * mapping; nothing is stored but the statement lines. Validation (the same for the preview and the import):
  *
  * <ul>

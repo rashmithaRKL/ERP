@@ -1,6 +1,6 @@
 # Implemented data model
 
-Migrations: `V1__manufacturing_core.sql`, `V2__approved_bom_integrity.sql`, `V3__sales_documents_partners_returns.sql`, `V4__item_master.sql` (item master; see below), `V5__inventory_operations.sql` (inventory operations, below), `V6__procurement_documents.sql` (procurement documents, below), `V7__multi_level_bom_planning.sql` (multi-level BOMs and parent/child orders, below), `V8__administration.sql` (administration, below), `V9__integration.sql` (integration, below), `V10__routings_shifts_skills_operations.sql` (routings, shift calendars, skills and operations, below), `V11__maintenance_downtime.sql` (maintenance and downtime, below), `V12__quality_management.sql` (quality management, below), `V13__finite_capacity_scheduling.sql` (finite-capacity scheduling, below), `V14__genealogy_recalls.sql` (genealogy and recalls, below), `V15__oee_utilization.sql` (OEE and utilization snapshots, below), `V16__phase2_integration.sql` (Phase 2 integration, below), `V17__mfa_credentials.sql` (two-step sign-in, below), `V24__general_ledger.sql` (general ledger, below), `V25__taxes.sql` (taxes, below), `V26__receivables.sql` (receivables, below), `V27__payables.sql` (payables, below), `V28__financial_statements_period_close.sql` (financial statements and period close, below), `V29__finance_integration.sql` (finance integration, below), `V30__operations_analytics.sql` (operations indexes, below), `V33__telemetry_observations.sql` (local telemetry, below), `V34__telemetry_work_center_history.sql` (work-center telemetry index, below), `V36__licensing.sql` (licensing, below), `V37__site_warehouse_access.sql` (sites and warehouse access, below), `V41__statutory_tax.sql` (statutory tax and withholding, below), `V42__provisioning_subscriptions.sql` (provisioning and subscriptions, below), `V46__receivables_refunds_write_offs.sql` (customer settlements, below), `V47__dunning.sql` (dunning, below), `V48__payables_settlement.sql` (supplier settlements, below), `V49__year_end_close.sql` (year-end close, below), `V50__bank_reconciliation.sql` (bank reconciliation, below), `V51__costing_variances.sql` (standard costs and variances, below), `V52__workforce_hr.sql` (workforce and HR basics, below), `V53__industry_starter_packages.sql` (industry starter packages, below). Primary IDs are UUID strings except readable demonstration master IDs. Every tenant-owned table carries `tenant_id`; references use owner/id composites where operational records cross domains. Tenant-scoped document/SKU/lot/BOM revision uniqueness prevents duplicates.
+Migrations: `V1__manufacturing_core.sql`, `V2__approved_bom_integrity.sql`, `V3__sales_documents_partners_returns.sql`, `V4__item_master.sql` (item master; see below), `V5__inventory_operations.sql` (inventory operations, below), `V6__procurement_documents.sql` (procurement documents, below), `V7__multi_level_bom_planning.sql` (multi-level BOMs and parent/child orders, below), `V8__administration.sql` (administration, below), `V9__integration.sql` (integration, below), `V10__routings_shifts_skills_operations.sql` (routings, shift calendars, skills and operations, below), `V11__maintenance_downtime.sql` (maintenance and downtime, below), `V12__quality_management.sql` (quality management, below), `V13__finite_capacity_scheduling.sql` (finite-capacity scheduling, below), `V14__genealogy_recalls.sql` (genealogy and recalls, below), `V15__oee_utilization.sql` (OEE and utilization snapshots, below), `V16__phase2_integration.sql` (Phase 2 integration, below), `V17__mfa_credentials.sql` (two-step sign-in, below), `V24__general_ledger.sql` (general ledger, below), `V25__taxes.sql` (taxes, below), `V26__receivables.sql` (receivables, below), `V27__payables.sql` (payables, below), `V28__financial_statements_period_close.sql` (financial statements and period close, below), `V29__finance_integration.sql` (finance integration, below), `V30__operations_analytics.sql` (operations indexes, below), `V33__telemetry_observations.sql` (local telemetry, below), `V34__telemetry_work_center_history.sql` (work-center telemetry index, below), `V36__licensing.sql` (licensing, below), `V37__site_warehouse_access.sql` (sites and warehouse access, below), `V41__statutory_tax.sql` (statutory tax and withholding, below), `V42__provisioning_subscriptions.sql` (provisioning and subscriptions, below), `V46__receivables_refunds_write_offs.sql` (customer settlements, below), `V47__dunning.sql` (dunning, below), `V48__payables_settlement.sql` (supplier settlements, below), `V79__year_end_close.sql` (year-end close, below), `V80__bank_reconciliation.sql` (bank reconciliation, below), `V81__costing_variances.sql` (standard costs and variances, below), `V82__workforce_hr.sql` (workforce and HR basics, below), `V83__industry_starter_packages.sql` (industry starter packages, below). Primary IDs are UUID strings except readable demonstration master IDs. Every tenant-owned table carries `tenant_id`; references use owner/id composites where operational records cross domains. Tenant-scoped document/SKU/lot/BOM revision uniqueness prevents duplicates.
 
 ```mermaid
 erDiagram
@@ -850,7 +850,7 @@ erDiagram
   debit note; payments and debit notes are still never consumed beyond their amount.
 - The tax register and input tax are not touched by refunds or write-offs.
 
-## Year-end close (`V49__year_end_close.sql`)
+## Year-end close (`V79__year_end_close.sql`, built as V49)
 
 - `journal_entries.source` gains `CLOSING` (a year-end closing entry). `journal_entry_open_period()` is replaced: an
   entry dated in a CLOSED fiscal year is refused ("The fiscal year … is closed; no posting can be dated …"), whatever
@@ -880,7 +880,7 @@ erDiagram
 - `financial_periods_closed_year` (before update of `closed`) refuses reopening a period that overlaps a CLOSED
   fiscal year ("reopen the fiscal year first").
 
-## Bank reconciliation (`V50__bank_reconciliation.sql`)
+## Bank reconciliation (`V80__bank_reconciliation.sql`, built as V50)
 
 - Two system accounts for every tenant (backfilled; new tenants through the `tenant_seed_bank_reconciliation_accounts`
   trigger): `BANK_CHARGES` (EXPENSE, under `EXPENSES`) and `INTEREST_INCOME` (INCOME, under `INCOME`).
@@ -915,7 +915,7 @@ erDiagram
   statement line posts, it creates the JOURNAL match (score 100) for its bank lines and writes the audit event
   `BANK_LINE_MATCHED_BY_JOURNAL`; when it is cancelled, the line is freed.
 
-## Standard costs and variances (`V51__costing_variances.sql`)
+## Standard costs and variances (`V81__costing_variances.sql`, built as V51)
 
 Standard cost versions per item and the work-center standard rates they are computed with. Variances are a read
 model computed on request from the manufacturing orders, the stock ledger and operation time logs; nothing is stored
@@ -961,7 +961,7 @@ erDiagram
 - Indexes for the read model: `stock_ledger_reference_reason` (tenant, reference, reason: an order's material issues)
   and `production_actuals_order_created` (an order's last output, the register order and month).
 
-## Workforce and HR basics (`V52__workforce_hr.sql`)
+## Workforce and HR basics (`V82__workforce_hr.sql`, built as V52)
 
 Minimal personal data by design: no national ID numbers, bank details, salary or date of birth are stored anywhere.
 Rosters only read the V10 calendars, so the V13 scheduler and V15 OEE planned time are unchanged. Nothing posts to the
@@ -993,7 +993,7 @@ ledger.
   append-only (`labour_rates_immutable`); the latest rate on or before a day applies, an employee rate before the grade
   rate.
 
-## Industry starter packages (`V53__industry_starter_packages.sql`)
+## Industry starter packages (`V83__industry_starter_packages.sql`, built as V53)
 
 - The package contents are not stored in the database. They are read-only, versioned JSON files on the class path
   (`industry-packages/index.json`, `industry-packages/<code>/<version>.json`), validated at startup. Applying a package

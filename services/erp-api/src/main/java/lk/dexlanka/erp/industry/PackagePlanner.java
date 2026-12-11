@@ -25,7 +25,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * V53: classifies every entry of a package version against one workspace, for the preview and (inside the apply's
+ * V83: classifies every entry of a package version against one workspace, for the preview and (inside the apply's
  * transaction, after the tenant lock) for the apply itself, so both always agree.
  *
  * <p>An entry is matched by its code (units, items, work centers, reason codes, accounts), its name (categories), its

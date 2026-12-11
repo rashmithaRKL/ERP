@@ -1,4 +1,4 @@
--- V50 Phase 4 bank reconciliation: bank accounts registered for reconciliation, bank statement CSV imports (rows sent as
+-- V80 (built as V50) Phase 4 bank reconciliation: bank accounts registered for reconciliation, bank statement CSV imports (rows sent as
 -- JSON after a column mapping in the browser; no file storage), matching of statement lines to the posted ledger lines of
 -- the bank account (the cash book), bank charge and interest journals through the manual-journal path, and
 -- reconciliations per statement end date that lock what they cleared once finalised.
@@ -16,9 +16,9 @@ CREATE FUNCTION seed_bank_reconciliation_accounts(p_tenant text) RETURNS void LA
 BEGIN
   INSERT INTO gl_accounts(id, tenant_id, code, name, type, contra, postable, system, description)
   VALUES (gen_random_uuid()::text, p_tenant, 'BANK_CHARGES', 'Bank charges', 'EXPENSE',
-          false, true, true, 'Bank fees and charges recorded from bank statements (V50)'),
+          false, true, true, 'Bank fees and charges recorded from bank statements (V80)'),
          (gen_random_uuid()::text, p_tenant, 'INTEREST_INCOME', 'Interest received', 'INCOME',
-          false, true, true, 'Interest credited by the bank, recorded from bank statements (V50)')
+          false, true, true, 'Interest credited by the bank, recorded from bank statements (V80)')
   ON CONFLICT (tenant_id, code) DO NOTHING;
   UPDATE gl_accounts g SET parent_id = p.id
   FROM gl_accounts p

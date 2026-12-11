@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** V50 bank reconciliation ({@code /api/banking}, FINANCE and ADMIN; reopening ADMIN only). Part of the FINANCE module. */
+/** V80 bank reconciliation ({@code /api/banking}, FINANCE and ADMIN; reopening ADMIN only). Part of the FINANCE module. */
 @RestController
 @RequestMapping("/api/banking")
 class BankingController {

@@ -9,7 +9,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * V52 leave: default types with yearly entitlements, half days, balances per year, approval never by the requester or
+ * V82 leave: default types with yearly entitlements, half days, balances per year, approval never by the requester or
  * the employee, cancellation, and approved leave on the timesheet.
  */
 class LeaveTest extends WorkforceTestBase {

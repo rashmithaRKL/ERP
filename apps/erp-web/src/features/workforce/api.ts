@@ -5,7 +5,7 @@ import { request } from '../../lib/api';
 import type { Row, Value } from '../../lib/api';
 import { fmt, num, text } from '../../lib/format';
 
-/** Query-key prefix of every workforce read (V52); writes invalidate it. */
+/** Query-key prefix of every workforce read (V82); writes invalidate it. */
 export const WORKFORCE = 'workforce';
 
 /** Who keeps employee records, leave types and allowances (ADMIN always). */

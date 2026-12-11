@@ -35,7 +35,7 @@ import type {
 import './industry.css';
 
 /**
- * Administration → Industry packages (V53, ADMIN): read-only starter packages per industry. Preview what a version
+ * Administration → Industry packages (V83, ADMIN): read-only starter packages per industry. Preview what a version
  * would add to this workspace, choose sections, map work-center types to existing work centers, exclude conflicts and
  * apply it once; BOMs and routings arrive as drafts for review. The applied history links to what was created.
  */

@@ -1,5 +1,5 @@
 /**
- * V53 industry starter packages: response types and pure helpers for Administration → Industry packages. The server
+ * V83 industry starter packages: response types and pure helpers for Administration → Industry packages. The server
  * plans every preview and apply; the client only builds the query (sections, work-center mapping, exclusions) and
  * labels what comes back.
  */

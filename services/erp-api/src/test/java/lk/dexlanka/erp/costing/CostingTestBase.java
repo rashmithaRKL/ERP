@@ -13,7 +13,7 @@ import lk.dexlanka.erp.platform.Actor;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * V51 fixtures on top of the routing fixture (work centers BM-1, BM-2, PK-1 at Rs. 60/h; resin RES at Rs. 100/kg with
+ * V81 fixtures on top of the routing fixture (work centers BM-1, BM-2, PK-1 at Rs. 60/h; resin RES at Rs. 100/kg with
  * 500 kg opening stock; bottle BOT with the approved BOM B1 of 20 kg resin per 1,000).
  */
 abstract class CostingTestBase extends RoutingTestBase {

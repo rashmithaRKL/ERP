@@ -53,7 +53,7 @@ function Summary({ v }: { v: OrderVariance }) {
   );
 }
 
-/** Variances section of the manufacturing order drawer (V51): totals, drivers and a link to the full analysis. */
+/** Variances section of the manufacturing order drawer (V81): totals, drivers and a link to the full analysis. */
 export function OrderVarianceSection({ order }: { order: Row }) {
   const status = text(order.status);
   const relevant = !['DRAFT', 'APPROVED', 'MATERIALS_RESERVED', 'CANCELLED'].includes(status);

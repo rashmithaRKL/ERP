@@ -12,7 +12,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 /**
- * Request bodies of the bank reconciliation commands ({@code /api/banking/**}, V50; FINANCE and ADMIN).
+ * Request bodies of the bank reconciliation commands ({@code /api/banking/**}, V80; FINANCE and ADMIN).
  *
  * <p>Component names are the JSON field names and, serialized in declaration order, the idempotency payload hash: never
  * rename or reorder them; add optional components at the end.

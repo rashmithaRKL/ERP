@@ -9,7 +9,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 /**
- * V51 variance analysis per manufacturing order with hand-computed expectations. Every scenario checks that the drivers
+ * V81 variance analysis per manufacturing order with hand-computed expectations. Every scenario checks that the drivers
  * add up exactly to actual − standard cost of good output with a zero unexplained line, and that reading variances (and
  * maintaining standards) leaves the posted actual costing untouched.
  */

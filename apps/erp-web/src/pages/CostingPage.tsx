@@ -22,7 +22,7 @@ const TABS = [
 ];
 
 /**
- * Route `/costing` (V51; ADMIN, FINANCE and PLANNER act, VIEWER reads): standard cost versions computed from approved
+ * Route `/costing` (V81; ADMIN, FINANCE and PLANNER act, VIEWER reads): standard cost versions computed from approved
  * BOMs and routings, work-center standard rates and overhead (`?tab=standards`, `?standard=` opens a version), and
  * the variance analysis of manufacturing orders against them (`?tab=variances`, `?order=` opens an order's
  * drill-down). Variances are a read model: nothing is posted.

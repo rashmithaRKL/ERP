@@ -1,4 +1,4 @@
-/* V51 costing: standard cost versions and variance analysis. */
+/* V81 costing: standard cost versions and variance analysis. */
 .cst-variance { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cst-variance.unfavourable { color: var(--tone-red); }
 .cst-variance.favourable { color: var(--tone-green); }

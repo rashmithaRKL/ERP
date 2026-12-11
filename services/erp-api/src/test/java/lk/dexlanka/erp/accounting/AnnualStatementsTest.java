@@ -10,7 +10,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * V49 annual statements: profit or loss without the closing journal, financial position, changes in equity and cash
+ * V79 annual statements: profit or loss without the closing journal, financial position, changes in equity and cash
  * flows (indirect method) for a year beside the previous one, their reconciliations, the draft label of a year that is
  * not closed, cash-flow categories and the audited CSV export.
  */

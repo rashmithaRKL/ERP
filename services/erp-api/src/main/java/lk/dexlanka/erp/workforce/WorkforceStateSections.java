@@ -10,7 +10,7 @@ import lk.dexlanka.erp.reporting.StateSection;
 import org.springframework.stereotype.Component;
 
 /**
- * {@code /api/state} key owned by the workforce module (V52, order 6200; ADMIN, HR and PLANNER; WORKFORCE plan module):
+ * {@code /api/state} key owned by the workforce module (V82, order 6200; ADMIN, HR and PLANNER; WORKFORCE plan module):
  * timesheets and leave requests awaiting approval (all, and those the viewer may decide: not their own, not requested
  * by them), and the crew gaps of this ISO week's roster, each with up to five rows.
  */

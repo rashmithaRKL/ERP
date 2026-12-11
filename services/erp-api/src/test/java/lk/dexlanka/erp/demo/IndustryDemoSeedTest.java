@@ -15,7 +15,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * The V53 industry package demo seed on top of the base demo: one application of part of the plastics package 1.0.0
+ * The V83 industry package demo seed on top of the base demo: one application of part of the plastics package 1.0.0
  * as the demo administrator, with BOM drafts waiting for review and nothing of the base demo changed; idempotent on a
  * second run. The demo tenant is removed afterwards.
  */

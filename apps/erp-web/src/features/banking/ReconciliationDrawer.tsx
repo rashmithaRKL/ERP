@@ -19,7 +19,7 @@ const itemDate = (row: Row) => row.item_date ?? row.posting_date ?? row.txn_date
 const itemDocument = (row: Row) => text(row.document ?? row.reference);
 
 /**
- * A reconciliation (V50): the figures (statement balance plus outstanding deposits less unpresented payments against
+ * A reconciliation (V80): the figures (statement balance plus outstanding deposits less unpresented payments against
  * the book balance plus unrecorded statement items; the difference must be zero), the items (live while open, frozen
  * once finalised), the adjustment journals of the period, and the actions the viewer may take (edit, finalise,
  * approve/return, delete, ADMIN reopen), print and an audited CSV.

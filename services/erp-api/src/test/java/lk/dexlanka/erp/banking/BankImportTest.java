@@ -10,7 +10,7 @@ import java.util.Map;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
 
-/** V50 bank accounts and statement imports: registration, preview, validation, duplicates, balances, delete. */
+/** V80 bank accounts and statement imports: registration, preview, validation, duplicates, balances, delete. */
 class BankImportTest extends BankingTestSupport {
 
     @Test

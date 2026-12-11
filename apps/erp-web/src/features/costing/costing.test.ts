@@ -56,7 +56,7 @@ const attention = (costing: CostingSummary, canOpen: (path: string) => boolean =
     canOpen,
   });
 
-describe('costing attention (V51)', () => {
+describe('costing attention (V81)', () => {
   it('lists unfavourable orders above the threshold, each opening its drill-down', () => {
     const result = attention(
       summary({

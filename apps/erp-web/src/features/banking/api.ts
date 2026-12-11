@@ -8,7 +8,7 @@ import { ACCOUNTING } from '../accounting/api';
 import { writeBlock } from '../subscription/subscription';
 import type { Mapping } from './csv';
 
-/** Query-key prefix of every V50 bank reconciliation read. */
+/** Query-key prefix of every V80 bank reconciliation read. */
 export const BANKING = 'banking';
 
 /** One row of `GET /banking/accounts`. */

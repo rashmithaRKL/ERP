@@ -25,14 +25,14 @@ import org.springframework.test.context.TestPropertySource;
 
 /**
  * Every demo seed in its real startup order, as the application runs them with {@code app.demo=true}: this context
- * starts the runners ({@code DemoSeed} through {@code IndustryDemoSeed}) against an empty database, so the V49 seed
- * (order +490) closes the previous fiscal year before the V50 (+500), V51 (+510), V52 (+520) and V53 (+530) seeds run.
+ * starts the runners ({@code DemoSeed} through {@code IndustryDemoSeed}) against an empty database, so the V79 seed
+ * (order +490) closes the previous fiscal year before the V80 (+500), V81 (+510), V82 (+520) and V83 (+530) seeds run.
  * No seed may log a warning (a failed seed rolls back and only logs one), the five features' data must all be there,
- * and nothing may be posted into the closed year after its closing journal: the V52 workforce seed posts no journal at
- * all and the V53 package apply posts neither journals nor stock, so the year lock never had anything to refuse. The
+ * and nothing may be posted into the closed year after its closing journal: the V82 workforce seed posts no journal at
+ * all and the V83 package apply posts neither journals nor stock, so the year lock never had anything to refuse. The
  * individual {@code *DemoSeedTest}s build their chains by hand and never run these five together.
  *
- * <p>Skipped in the first 60 days after a fiscal year ends, when the V49 seed legitimately leaves the year open because
+ * <p>Skipped in the first 60 days after a fiscal year ends, when the V79 seed legitimately leaves the year open because
  * other seeds date drafts in it.
  */
 @TestPropertySource(properties = "app.demo=true")
@@ -87,7 +87,7 @@ class DemoSeedChainTest extends IntegrationTestBase {
         // No seed (their loggers are named ...Seed) logged a warning or an error: none rolled back.
         assertThat(problems.events).as("all warnings and errors").noneMatch(e -> e.contains("Seed"));
 
-        // V49: the previous fiscal year is closed by a posted closing journal; the current year stays open.
+        // V79: the previous fiscal year is closed by a posted closing journal; the current year stays open.
         assertThat(row("SELECT status FROM fiscal_years WHERE tenant_id=? AND start_date=?", T, previousStart))
                 .containsEntry("status", "CLOSED");
         var closing = row(
@@ -98,7 +98,7 @@ class DemoSeedChainTest extends IntegrationTestBase {
                         "SELECT COUNT(*) FROM idempotency_keys WHERE tenant_id=? AND request_key LIKE 'demo-v49-%'", T))
                 .isPositive();
 
-        // V50: BANK is registered, the earlier statement (which includes the V49 postings dated in the closed year) is
+        // V80: BANK is registered, the earlier statement (which includes the V79 postings dated in the closed year) is
         // matched and reconciled, the current statement is imported and partly matched.
         assertThat(row("SELECT account_last4 FROM bank_accounts WHERE tenant_id=?", T))
                 .containsEntry("account_last4", "4821");
@@ -117,7 +117,7 @@ class DemoSeedChainTest extends IntegrationTestBase {
                         T))
                 .isEqualTo(2);
 
-        // V51: standards are approved, one draft awaits approval and the timed preform order was run and completed.
+        // V81: standards are approved, one draft awaits approval and the timed preform order was run and completed.
         assertThat(count("SELECT COUNT(*) FROM standard_cost_versions WHERE tenant_id=? AND status='APPROVED'", T))
                 .isGreaterThanOrEqualTo(8);
         assertThat(count("SELECT COUNT(*) FROM standard_cost_versions WHERE tenant_id=? AND status='DRAFT'", T))
@@ -141,7 +141,7 @@ class DemoSeedChainTest extends IntegrationTestBase {
                         T))
                 .isZero();
 
-        // V52: the HR persona, employees (five fictional, three linked to the personas the seed names), this week's
+        // V82: the HR persona, employees (five fictional, three linked to the personas the seed names), this week's
         // roster with one crew gap, one timesheet and one leave request awaiting the planner, rates.
         assertThat(row("SELECT role FROM users WHERE id=?", DemoPersonas.HR.id()))
                 .containsEntry("role", "HR");
@@ -175,15 +175,15 @@ class DemoSeedChainTest extends IntegrationTestBase {
         var hrState = json(query(DemoPersonas.HR, "/api/state?days=7").andExpect(status().isOk()));
         assertThat(hrState).containsKey("workforce");
         assertThat(hrState).doesNotContainKeys("year_end", "banking", "costing", "industry_packages");
-        // V52 posts nothing: no journal entry was created from the moment its seed first ran (the V53 apply, which
+        // V82 posts nothing: no journal entry was created from the moment its seed first ran (the V83 apply, which
         // runs after it, is covered by the same cut-off).
         assertThat(count(
                         "SELECT COUNT(*) FROM journal_entries WHERE tenant_id=? AND created_at >= (SELECT MIN(created_at) FROM idempotency_keys WHERE tenant_id=? AND request_key LIKE 'demo-v52-%')",
                         T, T))
-                .as("journal entries created by the V52 and V53 seeds")
+                .as("journal entries created by the V82 and V83 seeds")
                 .isZero();
 
-        // V53: one application of the plastics package 1.0.0 by the demo administrator, four BOM drafts waiting for
+        // V83: one application of the plastics package 1.0.0 by the demo administrator, four BOM drafts waiting for
         // review (never approved), the chart of accounts untouched, nothing posted into the closed year.
         assertThat(count(
                         "SELECT COUNT(*) FROM idempotency_keys WHERE tenant_id=? AND request_key='demo-v53-plastics-1'",
@@ -205,7 +205,7 @@ class DemoSeedChainTest extends IntegrationTestBase {
                         "SELECT COUNT(*) FROM stock_ledger WHERE tenant_id=? AND created_at >= (SELECT applied_at FROM industry_package_applications WHERE tenant_id=?)",
                         T,
                         T))
-                .as("stock movements created by the V53 apply")
+                .as("stock movements created by the V83 apply")
                 .isZero();
         for (var actor : List.of(DemoPersonas.ADMIN, DemoPersonas.PLANNER)) {
             var industry =

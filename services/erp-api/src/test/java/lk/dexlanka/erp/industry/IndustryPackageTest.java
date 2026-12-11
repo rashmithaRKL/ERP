@@ -18,7 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * V53 industry starter packages: preview classification (create / exists / conflict / unavailable), section selection
+ * V83 industry starter packages: preview classification (create / exists / conflict / unavailable), section selection
  * and work-center mapping, the apply (drafts only, idempotent, transactional, never overwriting), newer versions,
  * plan entitlements, read-only mode, permissions, tenant isolation, the state key and the provisioning hook.
  */

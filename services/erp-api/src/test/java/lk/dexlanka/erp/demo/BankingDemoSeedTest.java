@@ -15,7 +15,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Runs the base, item-master, V24, V25 tax, V27 payables, V48 settlement and V50 bank reconciliation seeds in one
+ * Runs the base, item-master, V24, V25 tax, V27 payables, V48 settlement and V80 bank reconciliation seeds in one
  * rolled-back transaction: BANK is registered, an earlier reconciliation is finalised at zero difference, the current
  * statement (with a service charge and interest) is imported with its template saved and left partly unmatched, and the
  * seed is idempotent.

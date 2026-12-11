@@ -3,7 +3,7 @@ import { request } from '../../../lib/api';
 import type { Row, Value } from '../../../lib/api';
 import { ACCOUNTING } from '../api';
 
-/** V49 year-end close and annual statements (`/api/accounting/year-end/**`, FINANCE and ADMIN). */
+/** V79 year-end close and annual statements (`/api/accounting/year-end/**`, FINANCE and ADMIN). */
 export const YEAR_END = '/accounting/year-end';
 
 export type YearStatus = 'OPEN' | 'CLOSING' | 'CLOSED' | 'REOPENED';

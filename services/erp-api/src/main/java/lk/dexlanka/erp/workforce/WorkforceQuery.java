@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * V52 read model: the employee directory (personal fields for ADMIN/HR and the employee only), rosters with gaps,
+ * V82 read model: the employee directory (personal fields for ADMIN/HR and the employee only), rosters with gaps,
  * attendance, leave, balances, labour rates, settings and the signed-in employee's own view. Lists are keyset-paged.
  */
 @Service

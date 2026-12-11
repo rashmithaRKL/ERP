@@ -8,7 +8,7 @@ import lk.dexlanka.erp.platform.Actor;
 import org.springframework.test.web.servlet.ResultActions;
 
 /**
- * Fixture of the V49 year-end tests: the period-close fixture (tenant, users, items, partners, VAT) plus helpers for the
+ * Fixture of the V79 year-end tests: the period-close fixture (tenant, users, items, partners, VAT) plus helpers for the
  * fiscal years of the default April calendar ({@link #current} contains today, {@link #previous} ended before it), for
  * closing a year's twelve months from the V28 checklist and for the year-end commands.
  */

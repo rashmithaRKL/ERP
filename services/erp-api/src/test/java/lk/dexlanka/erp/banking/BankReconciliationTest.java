@@ -14,7 +14,7 @@ import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
 
 /**
- * V50 reconciliation: the figures (book, statement, outstanding deposits, unpresented payments, unrecorded items,
+ * V80 reconciliation: the figures (book, statement, outstanding deposits, unpresented payments, unrecorded items,
  * difference), finalise rules (zero difference; a second person when the finaliser made adjustments), locks on matched
  * lines (no unmatch, no reversal, no re-import), ADMIN reopen with a reason, and the CSV report.
  */

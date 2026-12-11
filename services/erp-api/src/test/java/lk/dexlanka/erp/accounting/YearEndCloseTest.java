@@ -13,7 +13,7 @@ import lk.dexlanka.erp.platform.Actor;
 import org.junit.jupiter.api.Test;
 
 /**
- * V49 year-end close: the closing journal (amounts, order, exact decimals, zero balances), the checklist, independent
+ * V79 year-end close: the closing journal (amounts, order, exact decimals, zero balances), the checklist, independent
  * approval, idempotent retries, cancelling, the ledger changing before approval, reopening (ADMIN only, only the most
  * recent closed year), the start-month setting, the {@code year_end} state key, roles and tenant isolation.
  */

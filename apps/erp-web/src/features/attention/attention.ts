@@ -499,7 +499,7 @@ export function buildAttention({
     });
   }
 
-  // V49: fiscal years that ended more than 60 days ago with postings and are not closed, and closing journals the
+  // V79: fiscal years that ended more than 60 days ago with postings and are not closed, and closing journals the
   // viewer may approve (never their own).
   const yearEnd = data.year_end;
   const overdueYears = yearEnd?.overdue ?? [];
@@ -649,7 +649,7 @@ export function buildAttention({
       })),
     more: ['hold to review', 'holds to review'],
   });
-  // V51: this month's completed orders with an unfavourable variance above the threshold, and items without a standard.
+  // V81: this month's completed orders with an unfavourable variance above the threshold, and items without a standard.
   const costing = data.costing;
   const threshold = `${fmt(costing?.threshold_pct)} %`;
   add({
@@ -689,7 +689,7 @@ export function buildAttention({
     rows: [],
     more: ['item without a standard', 'items without a standard'],
   });
-  // V52: timesheets and leave requests the viewer may decide (never their own), and this week's roster crew gaps.
+  // V82: timesheets and leave requests the viewer may decide (never their own), and this week's roster crew gaps.
   const workforce = data.workforce;
   add({
     key: 'workforce-timesheets',
@@ -855,7 +855,7 @@ export function buildAttention({
     more: ['old advance', 'old advances'],
   });
 
-  // V50: bank accounts not reconciled for more than 35 days, unmatched statement lines and reconciliations the viewer
+  // V80: bank accounts not reconciled for more than 35 days, unmatched statement lines and reconciliations the viewer
   // may approve (a second person when the finaliser recorded adjustment journals).
   const banking = data.banking;
   const bankLabel = (b: Row) => `${text(b.bank_name)} ··${text(b.account_last4)}`;
@@ -1112,7 +1112,7 @@ export function buildAttention({
     });
   }
 
-  // V53: BOM and routing drafts an industry starter package created that nobody has approved yet.
+  // V83: BOM and routing drafts an industry starter package created that nobody has approved yet.
   const starter = data.industry_packages;
   const starterDrafts = num(starter?.waiting_drafts);
   const starterBoms = num(starter?.boms) > 0;

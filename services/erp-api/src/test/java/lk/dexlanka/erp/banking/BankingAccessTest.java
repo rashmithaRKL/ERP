@@ -10,7 +10,7 @@ import java.util.Locale;
 import org.junit.jupiter.api.Test;
 
 /**
- * V50 access: FINANCE and ADMIN only (reopen ADMIN only), tenant isolation, the {@code banking} state key and its
+ * V80 access: FINANCE and ADMIN only (reopen ADMIN only), tenant isolation, the {@code banking} state key and its
  * attention data, the FINANCE plan module, read-only workspaces (reads allowed, writes refused) and warehouse-scoped
  * accounts (never reach banking).
  */

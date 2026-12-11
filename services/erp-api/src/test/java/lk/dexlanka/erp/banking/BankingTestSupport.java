@@ -14,7 +14,7 @@ import lk.dexlanka.erp.platform.Store;
 import org.junit.jupiter.api.BeforeEach;
 
 /**
- * Shared fixture for the V50 bank reconciliation tests: a fresh tenant (standard chart incl. BANK, BANK_CHARGES and
+ * Shared fixture for the V80 bank reconciliation tests: a fresh tenant (standard chart incl. BANK, BANK_CHARGES and
  * INTEREST_INCOME), an ADMIN, two FINANCE users and a PLANNER, helpers that post bank movements, register BANK with an
  * opening date 30 days back, and build statement CSV rows.
  */

@@ -9,7 +9,7 @@ import { useChart } from '../accounting/api';
 import { useBankingCommand } from './api';
 
 /**
- * A manual journal for an unmatched statement line (V50): a bank charge (Dr BANK_CHARGES), interest received (Cr
+ * A manual journal for an unmatched statement line (V80): a bank charge (Dr BANK_CHARGES), interest received (Cr
  * INTEREST_INCOME) or another account. It is created and submitted under the manual-journal approval policy; the
  * statement line matches itself when the journal posts.
  */

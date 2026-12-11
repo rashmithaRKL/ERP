@@ -1,7 +1,7 @@
 package lk.dexlanka.erp.industry;
 
 /**
- * V53: the sections of an industry package, in the order an apply creates them (later sections refer to records of
+ * V83: the sections of an industry package, in the order an apply creates them (later sections refer to records of
  * earlier ones). {@code path} is the API route of the domain command that creates the section's records: the section
  * needs the plan module that route belongs to ({@code ModuleCatalog#moduleFor}), so the package follows
  * {@code entitlements/modules.json} without a mapping of its own.
