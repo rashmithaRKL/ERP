@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { ArrowUpRight, Check, ClipboardList, Copy, Download, Sparkles } from 'lucide-react';
+import { ArrowUpRight, Check, ClipboardList, Copy, Download, FileText, Sparkles } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useWorkspace } from '../../app/workspace';
 import { csv, fmt, text } from '../../lib/format';
+import { download } from '../admin/api';
 import { AssistantProse } from './AssistantProse';
 
 export type Answer = {
@@ -16,6 +17,18 @@ export type Answer = {
   steps?: string[];
   action?: 'START_CYCLE_COUNT' | null;
   contextQuestion?: string;
+  report?: ReportCard | null;
+};
+
+export type ReportCard = {
+  id: string;
+  kind: string;
+  title: string;
+  period: string;
+  findings: string[];
+  tables: string[];
+  fileName: string;
+  expiresAt: string;
 };
 
 export type CountInput = { warehouseId: string; warehouseName: string; blind: boolean };
@@ -49,9 +62,12 @@ export function AssistantReply({
   const answer = turn.answer;
   if (!answer) return null;
   const steps = answer.steps ?? [];
+  const report = answer.report ?? null;
   const answerText = answer.checkedAt ? answer.summary : (answer.explanation ?? answer.summary);
   const additionalExplanation =
-    answer.explanation && answer.explanation.trim() !== answerText.trim() ? answer.explanation : null;
+    !report && answer.explanation && answer.explanation.trim() !== answerText.trim()
+      ? answer.explanation
+      : null;
   const canCopy = typeof navigator !== 'undefined' && !!navigator.clipboard?.writeText;
 
   async function copyAnswer() {
@@ -59,6 +75,8 @@ export function AssistantReply({
     const sections = [
       answerText,
       steps.map((step, index) => `${index + 1}. ${step}`).join('\n'),
+      report?.findings.length ? 'Findings\n' + report.findings.join('\n') : '',
+      report && answer.explanation ? 'AI analysis\n' + answer.explanation : '',
       answer.facts.map(({ label, value }) => `${label} — ${value}`).join('\n'),
       answer.sources.length ? 'Sources\n' + answer.sources.map(({ label }) => label).join('\n') : '',
     ];
@@ -90,16 +108,17 @@ export function AssistantReply({
             </ol>
           </div>
         )}
+        {report && <ReportPanel report={report} />}
         {answer.facts.length > 0 && (
           <div className="assistant-evidence">
             <div className="assistant-evidence-heading">
-              <h4>ERP facts</h4>
+              <h4>{report ? 'Key figures' : 'ERP facts'}</h4>
               <button
                 className="button secondary small"
                 type="button"
                 onClick={() =>
                   csv(
-                    'erp-answer',
+                    report ? report.fileName.replace(/\.pdf$/, '') : 'erp-answer',
                     answer.facts.map(({ label, value }) => ({ id: label, field: label, value })),
                   )
                 }
@@ -115,6 +134,25 @@ export function AssistantReply({
                 </div>
               ))}
             </dl>
+          </div>
+        )}
+        {report && report.findings.length > 0 && (
+          <div className="assistant-answer-section">
+            <h4>Findings</h4>
+            <ul className="assistant-findings">
+              {report.findings.map((finding) => (
+                <li key={finding}>{finding}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {report && answer.explanation && (
+          <div className="assistant-answer-section">
+            <h4>AI analysis</h4>
+            <AssistantProse text={answer.explanation} />
+            <p className="assistant-mode">
+              Written from the figures in this report only. Check it before acting on it.
+            </p>
           </div>
         )}
         {additionalExplanation && (
@@ -187,6 +225,47 @@ export function AssistantReply({
         )}
       </div>
     </section>
+  );
+}
+
+function ReportPanel({ report }: { report: ReportCard }) {
+  const [state, setState] = useState<{ busy: boolean; error?: string; done?: boolean }>({ busy: false });
+
+  async function save() {
+    setState({ busy: true });
+    try {
+      await download(`/assistant/reports/${encodeURIComponent(report.id)}/pdf`, report.fileName);
+      setState({ busy: false, done: true });
+    } catch (error) {
+      setState({
+        busy: false,
+        error: error instanceof Error ? error.message : 'The download failed. Try again.',
+      });
+    }
+  }
+
+  return (
+    <div className="assistant-action assistant-report">
+      <strong>
+        <FileText size={17} aria-hidden /> {report.title}
+      </strong>
+      <p>{report.period}</p>
+      {report.tables.length > 0 && <p className="assistant-mode">Includes {report.tables.join(', ')}.</p>}
+      <button
+        className="button primary small"
+        type="button"
+        disabled={state.busy}
+        onClick={() => void save()}
+      >
+        <Download size={14} aria-hidden /> {state.busy ? 'Preparing PDF…' : 'Download PDF'}
+      </button>
+      {state.error && <p role="alert">{state.error}</p>}
+      {state.done && (
+        <p role="status" className="assistant-mode">
+          PDF downloaded. The download link stays available for an hour.
+        </p>
+      )}
+    </div>
   );
 }
 

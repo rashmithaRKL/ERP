@@ -9,6 +9,7 @@ import {
   ChartNoAxesCombined,
   ClipboardList,
   Factory,
+  FileText,
   MessageSquare,
   Plus,
   Sparkles,
@@ -30,6 +31,11 @@ const prompts = [
   { label: 'Issue materials', question: 'How do I issue materials?', icon: Factory },
   { label: 'Review operations', question: 'Compare operations this week', icon: ChartNoAxesCombined },
   { label: 'Start a cycle count', question: 'Start a cycle count', icon: ClipboardList },
+  {
+    label: 'Create a report',
+    question: 'Generate a business overview report for this month',
+    icon: FileText,
+  },
 ];
 
 export function AssistantChat({ open, page, onClose }: { open: boolean; page: string; onClose: () => void }) {
@@ -246,7 +252,10 @@ export function AssistantChat({ open, page, onClose }: { open: boolean; page: st
                         <Sparkles size={26} aria-hidden />
                       </span>
                       <h3>How can I help with your ERP?</h3>
-                      <p>Find records, understand what changed, or get help with your next step.</p>
+                      <p>
+                        Find records, build reports with a PDF, understand what changed, or get help with your
+                        next step.
+                      </p>
                       <div className="assistant-prompts">
                         {prompts
                           .filter((prompt) => prompt.icon !== ClipboardList || canCount)
