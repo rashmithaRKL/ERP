@@ -555,8 +555,9 @@ public class InventoryQuery {
 
     /**
      * A count with its lines. While a blind count is COUNTING, system quantities, variances and movement flags are
-     * withheld ({@code hidden=true}). Open counts compute variances against the live balance (as posting will); posted
-     * counts show the stored posting-time figures.
+     * withheld ({@code hidden=true}). Open counts compute a counted line's variance against the ledger quantity when it
+     * was counted (V70, as posting does; an uncounted line shows the live balance); posted counts show the stored
+     * figures.
      */
     public Map<String, Object> count(Actor a, String id) {
         var scope = access.snapshot(a);
@@ -582,7 +583,10 @@ public class InventoryQuery {
                        COALESCE(b.value_amount,0) AS value_amount,
                        EXISTS (SELECT 1 FROM stock_ledger e
                                WHERE e.tenant_id=x.tenant_id AND e.lot_id=x.lot_id AND e.created_at>=c.created_at
-                                 AND (NOT scope.restricted OR e.warehouse_id=c.warehouse_id)) AS activity
+                                 AND (NOT scope.restricted OR e.warehouse_id=c.warehouse_id)) AS activity,
+                       (SELECT COALESCE(SUM(e.delta),0) FROM stock_ledger e
+                        WHERE e.tenant_id=x.tenant_id AND e.lot_id=x.lot_id AND x.counted_at IS NOT NULL
+                          AND e.created_at<=x.counted_at) AS at_count
                 FROM visible_count_lines x
                 JOIN stock_counts c ON c.tenant_id=x.tenant_id AND c.id=x.count_id
                 JOIN lots l ON l.tenant_id=x.tenant_id AND l.id=x.lot_id
@@ -619,9 +623,11 @@ public class InventoryQuery {
             BigDecimal value = null;
             boolean lotMoved;
             if (open) {
-                system = dec(row.get("quantity"));
+                BigDecimal live = dec(row.get("quantity"));
                 lotMoved =
-                        system.compareTo(dec(row.get("snapshot_qty"))) != 0 || Boolean.TRUE.equals(row.get("activity"));
+                        live.compareTo(dec(row.get("snapshot_qty"))) != 0 || Boolean.TRUE.equals(row.get("activity"));
+                // V70: a counted line compares with the ledger quantity when it was counted, as posting does.
+                system = row.get("counted_at") == null ? live : dec(row.get("at_count"));
                 if (row.get("counted_qty") != null) {
                     variance = dec(row.get("counted_qty")).subtract(system);
                     var lot = new LinkedHashMap<String, Object>();

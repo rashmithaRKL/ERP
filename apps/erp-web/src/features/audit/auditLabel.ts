@@ -299,6 +299,8 @@ const LABELS: Record<string, string> = {
   RECALL_CLOSED: 'Recall closed',
   RECALL_CLOSED_OVERRIDE: 'Recall closed by override',
   RECALL_CANCELLED: 'Recall cancelled',
+  // Recall holds (V70, EP-1d).
+  RECALL_LOT_RELEASED: 'Lot released from recall hold',
   // Taxes (V25).
   TAX_CODE_CREATED: 'Tax code created',
   TAX_CODE_UPDATED: 'Tax code updated',

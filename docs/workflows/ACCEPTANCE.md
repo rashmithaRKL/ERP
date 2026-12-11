@@ -17,7 +17,7 @@ A screen alone does not satisfy a business workflow. Each supported command has 
 | Nonconformance disposition (V12) | NCR (automatic or manual; manual on a released lot holds it) → partial dispositions ≤ affected quantity: concession (independent approval) / scrap (QUALITY_SCRAP, QUALITY_LOSS) / return to supplier (warehouse posts the SR document) / rework (RW order → output lot in quarantine → re-inspection releases it) → DISPOSITIONED (hold lifted, MO may complete) → CLOSED | Rework orders cannot be cancelled once opened (recall holds across a genealogy: V14) |
 | CAPA (V12) | CAPA from NCRs or standalone → root cause (6M + five whys) → corrective/preventive actions with owners and due dates → start → all actions done → verification by someone other than the owner → closed (or reopened when not effective) | Notifications for overdue actions are attention counts only |
 | Genealogy trace (V14) | Any lot, MO, GRN, PO, SO, delivery reference or supplier + receipt dates → backward to receipts/suppliers through every semi-finished level, transfers, rework and customer returns → forward to every order that consumed it, output lots, transfers, rework, deliveries per customer, returns, supplier returns, scrap, maintenance issues and adjustments, with quantity and date per link; depth 1–30, cycle-safe | Serial numbers and expiry/FEFO not modelled; at most 2,000 lots per direction |
-| Recall (V14) | Open from suspect lots or supplier receipts (scope forward or forward + siblings) → affected lots/shipments/customers computed → recalculate while open → contain: RECALL NCR per released lot in stock (V12 hold; already-held lots listed) → snapshot frozen → notify each customer (date, contact, notes) → CSV notification list → close when all notified and every held lot dispositioned, or override by a different quality user with a reason | No e-mail sending; lots that were already held at containment are not re-held when released later (flagged in the drawer) |
+| Recall (V14) | Open from suspect lots or supplier receipts (scope forward or forward + siblings) → affected lots/shipments/customers computed → recalculate while open → contain: RECALL NCR per released lot in stock (V12 hold; already-held lots listed) → snapshot frozen → notify each customer (date, contact, notes) → CSV notification list → close when all notified and every held lot dispositioned, or override by a different quality user with a reason. V70: every affected lot carries a recall hold (no QC/NCR release, rework, reservation, issue, transfer or dispatch) until a quality user releases it from the recall with a note or the recall closes | No e-mail sending; lots created after containment (output of orders that consumed the lots earlier, customer returns of earlier deliveries) are not added to the recall |
 | Local operations | Same local API/PostgreSQL transaction boundaries | V43 adds a workstation queue for eligible writes. Cloud reconciliation remains planned. |
 | Costing | Actual FIFO materials + entered labour/machine → WIP/finished/scrap → dispatch COGS | Manufacturing subledger; full finance and statutory statements later |
 | Multi-level BOM | Semi-finished BOM approved first → parent BOM approved (no cycle at any depth) → explosion/where-used/cost roll-up through all levels → copy approved revision to draft → edit → compare → approve | Alternative components, phantom BOMs, effectivity dates and engineering change orders later |
@@ -777,6 +777,38 @@ isolated demo database (they change the tenant's policy and close a period).
 6. **Credit limit roles.** As *demo.sales*, **Sales** → the customer directory → **Add customer** and **Edit** show
    no credit-limit field (the description says finance or an administrator sets it); saving keeps the existing limit.
    As *Nimal* the field is present. Check the dialogs and panels at 390 px and in the dark theme.
+
+## Recall holds, BOM maker-checker and count variance browser acceptance (V70)
+
+Personas: *demo.quality*, *demo.admin*, *demo.planner*, *demo.warehouse*. On an existing demo database V70 backfills
+the contained demo recall; on a fresh one the V14 seed contains it through the same code.
+
+1. As *demo.quality*: **Traceability & recalls → Recalls** → *rPET resin LPT-R2611-31 · …* (CONTAINED). The stat
+   reads *On recall hold* 3 *(3 by recall NCR)*; the affected lots table has a **Recall hold** column: the three lots
+   show *On recall hold* with *since* and a **Release from recall** button. Dark theme and 390 px: the column stacks
+   and stays readable.
+2. **Release from recall** on the bottle lot → the form needs a reason (empty → refused) → enter one → the row shows
+   *Released from recall*, your name, time and the note; the button is gone; the stat drops to 2. The lot stays
+   *Quarantine* (its RECALL NCR still holds it). **Quality control → Nonconformances** → the resin lot's RECALL NCR →
+   scrap the full quantity: back in the recall, that row shows *Settled by its NCR*.
+3. **Close recall** while a customer is pending or a lot is still on hold asks for an override reason; the closing
+   form says the holds still standing end with the recall. As *demo.admin* (not the opener) close with an override:
+   every remaining row shows *Ended with recall*.
+4. As *demo.quality* open a new recall on a lot whose final inspection is still pending (**Quality control →
+   Inspections** shows it) and **Contain** it: the form explains that every affected lot is put on recall hold. In
+   **Inspections**, record a *Passed* decision on that inspection: the toast says the lot *stays on hold for recall RCL-…*, and the lot
+   remains *Quarantine*. Back in the recall, **Release from recall** with a note: the lot becomes *Released*.
+5. While a lot is on a recall hold (released by status but listed *On recall hold*), *demo.warehouse* gets *Lot … is
+   on hold for recall RCL-…* when dispatching it, transferring it (new transfer or posting an older draft) or issuing
+   an order that reserved it; reserving materials skips it.
+6. As *demo.planner*: **BOMs → New BOM** → save a draft: its card shows *Created by* and, instead of **Approve
+   revision**, *You authored this draft, so another planner approves it* (also in the drawer). As *demo.admin*:
+   **Approve revision** works; the card and drawer show *approved by* with the date. Edit a draft as *demo.admin*, then
+   its approve button is replaced by the same note for *demo.admin*. Revisions approved before V70 show no names.
+7. As *demo.warehouse*: **Inventory → Counts → Start count** for one item → enter a counted quantity equal to the
+   system quantity → in another tab post a stock adjustment that decreases the same lot → **Submit for review**: the
+   review shows the lot as *moved*, with system quantity = the quantity when it was counted and no variance. **Post**:
+   no adjustment is created and the lot keeps the adjusted balance.
 
 ## Manual browser acceptance
 

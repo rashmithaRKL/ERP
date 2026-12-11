@@ -71,7 +71,8 @@ class RecallTest extends TraceTestSupport {
     @Test
     void opensFromARawLotAndContainsThroughRecallNcrs() throws Exception {
         var c = chain();
-        // F2 is already on hold by an earlier production NCR: containment skips it.
+        // F2 is already on hold by an earlier production NCR: containment raises no second NCR on it, but since V70
+        // (EP-1d) it still carries a recall hold, independent of its lot status.
         ncrs.raise(
                 qa,
                 new NcrCommands.Raise(
@@ -121,7 +122,11 @@ class RecallTest extends TraceTestSupport {
         assertThat(contained)
                 .containsEntry("status", "CONTAINED")
                 .containsEntry("heldLots", 3)
-                .containsEntry("skippedLots", 1);
+                .containsEntry("skippedLots", 1)
+                .containsEntry("recallHolds", 4);
+        assertThat(count(
+                        "SELECT COUNT(*) FROM recall_holds WHERE tenant_id=? AND recall_id=? AND status='HELD'", t, id))
+                .isEqualTo(4);
         for (String lot : List.of(c.resin(), c.preforms()[1], c.bottles1()[1]))
             assertThat(lotStatus(lot)).isEqualTo("QUARANTINE");
         var recallNcrs = rows("SELECT n.* FROM ncrs n WHERE n.tenant_id=? AND n.source='RECALL' ORDER BY n.number", t);
@@ -136,8 +141,12 @@ class RecallTest extends TraceTestSupport {
         assertThat(lotRow(after, c.resin()))
                 .containsEntry("containment", "HELD")
                 .containsEntry("ncr", resinNcr.get("number"));
-        assertThat(lotRow(after, c.bottles2()[1])).containsEntry("containment", "ALREADY_HELD");
+        assertThat(lotRow(after, c.bottles2()[1]))
+                .containsEntry("containment", "ALREADY_HELD")
+                .containsEntry("hold_status", "HELD")
+                .containsEntry("hold_active", true);
         assertThat(lotRow(after, c.bottles2()[1]).get("ncr_id")).isNull();
+        assertThat(RecallHolds.holdingRecall(s, t, c.bottles2()[1])).isEqualTo(opened.get("number"));
         assertThat(count("SELECT COUNT(*) FROM audit_events WHERE tenant_id=? AND action='RECALL_CONTAINED'", t))
                 .isEqualTo(1);
         assertThat(count("SELECT COUNT(*) FROM audit_events WHERE tenant_id=? AND action='RECALL_OPENED'", t))
@@ -146,7 +155,7 @@ class RecallTest extends TraceTestSupport {
         // Retrying the same containment replays its result; a new attempt is refused.
         var replay =
                 json(command(qa, "/api/recalls/" + id + "/contain", null, key).andExpect(status().isOk()));
-        assertThat(replay).containsEntry("heldLots", 3);
+        assertThat(replay).containsEntry("heldLots", 3).containsEntry("recallHolds", 4);
         assertThat(count("SELECT COUNT(*) FROM ncrs WHERE tenant_id=? AND source='RECALL'", t))
                 .isEqualTo(3);
         command(qa, "/api/recalls/" + id + "/contain", null).andExpect(status().isConflict());

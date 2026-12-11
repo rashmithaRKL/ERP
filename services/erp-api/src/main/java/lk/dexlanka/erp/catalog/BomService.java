@@ -22,6 +22,9 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>{@link #updateDraft}: a draft's output, yield and components are replaced (approved revisions are immutable).
  *   <li>{@link #checkApprovable}: called by {@link CatalogService#approveBom} before a revision is frozen.
  * </ul>
+ *
+ * <p>V70 maker-checker: a new or copied draft records its author ({@code created_by}) and every edit its last editor
+ * ({@code updated_by}); {@link CatalogService#approveBom} refuses either of them as approver, ADMIN included.
  */
 @Service
 public class BomService {
@@ -55,14 +58,16 @@ public class BomService {
                     "Revision " + revision + " already exists for " + str(source, "sku"));
             String draft = id();
             s.db().update(
-                            "INSERT INTO boms(id,tenant_id,product_id,revision,status,output_qty,yield_factor,source_bom_id) VALUES(?,?,?,?,'DRAFT',?,?,?)",
+                            "INSERT INTO boms(id,tenant_id,product_id,revision,status,output_qty,yield_factor,source_bom_id,created_by,updated_by) VALUES(?,?,?,?,'DRAFT',?,?,?,?,?)",
                             draft,
                             a.tenant(),
                             source.get("product_id"),
                             revision,
                             source.get("output_qty"),
                             source.get("yield_factor"),
-                            id);
+                            id,
+                            a.id(),
+                            a.id());
             for (var line :
                     s.list("SELECT item_id,quantity FROM bom_lines WHERE tenant_id=? AND bom_id=?", a.tenant(), id))
                 s.db().update(
@@ -112,9 +117,10 @@ public class BomService {
                 s.quantity(str(material, "uom"), l.quantity());
             }
             s.db().update(
-                            "UPDATE boms SET output_qty=?,yield_factor=? WHERE tenant_id=? AND id=?",
+                            "UPDATE boms SET output_qty=?,yield_factor=?,updated_by=? WHERE tenant_id=? AND id=?",
                             c.outputQty(),
                             c.yieldFactor(),
+                            a.id(),
                             a.tenant(),
                             id);
             s.db().update("DELETE FROM bom_lines WHERE tenant_id=? AND bom_id=?", a.tenant(), id);

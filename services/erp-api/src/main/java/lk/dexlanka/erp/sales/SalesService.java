@@ -319,6 +319,8 @@ public class SalesService {
                     a.tenant(),
                     allocation.lotId());
             require(lot.get("status").equals("RELEASED"), "Quality-held or rejected lots cannot be dispatched");
+            lk.dexlanka.erp.traceability.RecallHolds.requireFree(
+                    s, a, allocation.lotId(), lot.get("number"), "dispatched");
             require(lot.get("item_id").equals(line.get("product_id")), "Lot does not match the sales product");
             require(
                     allocation.quantity().compareTo(dec(lot.get("available"))) <= 0,

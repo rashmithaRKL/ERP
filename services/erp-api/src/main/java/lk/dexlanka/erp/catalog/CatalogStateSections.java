@@ -78,6 +78,8 @@ class CatalogStateSections implements StateContributor {
     private List<Map<String, Object>> boms(StateRequest r) {
         return s.list("""
                 SELECT b.*,i.name AS product,i.sku,
+                       (SELECT name FROM users u WHERE u.tenant_id=b.tenant_id AND u.id=b.created_by) AS created_by_name,
+                       (SELECT name FROM users u WHERE u.tenant_id=b.tenant_id AND u.id=b.approved_by) AS approved_by_name,
                        (SELECT COALESCE(SUM(bl.quantity*mi.standard_cost),0)
                         FROM bom_lines bl
                         JOIN items mi ON mi.tenant_id=bl.tenant_id AND mi.id=bl.item_id

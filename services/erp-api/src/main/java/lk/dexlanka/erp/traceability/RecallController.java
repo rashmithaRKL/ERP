@@ -83,6 +83,17 @@ class RecallController {
         return recalls.notify(Actor.of(a), id, customerId, c, k);
     }
 
+    /** V70: releases one affected lot from the recall hold (the recall's disposition of a cleared lot). */
+    @PostMapping("/recalls/{id}/lots/{lotId}/release")
+    Map<String, Object> release(
+            Authentication a,
+            @PathVariable String id,
+            @PathVariable String lotId,
+            @Valid @RequestBody RecallCommands.Release c,
+            @RequestHeader("Idempotency-Key") String k) {
+        return recalls.release(Actor.of(a), id, lotId, c, k);
+    }
+
     @PostMapping("/recalls/{id}/close")
     Map<String, Object> close(
             Authentication a,
