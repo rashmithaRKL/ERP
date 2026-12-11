@@ -14,7 +14,7 @@ the domain audits, `audit/coverage.csv`, `audit/foundation.md` and `09-developme
 | Phase | Status | Evidence | Next action |
 |---|---|---|---|
 | EP-0 Phase 0 audit | Complete | six audit reports and CSVs (766 rows), `coverage.csv` (199 paths), baseline run at `ce51523`, documents 00–17 at `853ea85` | — |
-| EP-1 Integrity and access hardening | In integration | EP-1a–d combined at `dd60eb9`, EP-1e API at `3d5ea4e`, V68–V70 reserved on main at `eecbd46` | finish EP-1e verification and confirm policy decisions and migration order |
+| EP-1 Integrity and access hardening | Release candidate | EP-1a–d combined at `dd60eb9`, candidate gates passed on `3e3d0a4`, V68–V70 reserved on main at `eecbd46` | finish staging acceptance and confirm policy decisions and migration order |
 | EP-2 Organization model | Not started | — | — |
 | EP-3 Configurable roles and SoD | Not started | — | — |
 | EP-4 Workflow engine and notifications | Not started | — | — |
@@ -36,7 +36,7 @@ the domain audits, `audit/coverage.csv`, `audit/foundation.md` and `09-developme
 | EP-1b Audit, sign-in, error logging | V68 | `f7dc2d8` | Integrated. Browser and nginx staging acceptance pending. |
 | EP-1c Ledger, close and credit controls | V69 | `dea5ff1` | Integrated. Owner decisions on credit overrides, close approval and SALES credit visibility, plus browser acceptance, are pending. |
 | EP-1d Recall hold, BOM maker-checker, count variance | V70 | `f55ca00` | Integrated. Browser acceptance and migration rehearsal pending. |
-| EP-1e Bounded reads and pickers | — | `3d5ea4e` (API) | API and web handoff are in `phase1-v70`. Full integration, large-data measurements and browser acceptance are pending. |
+| EP-1e Bounded reads and pickers | — | `3e3d0a4` | Integrated on `phase1-v70`. Local gates, targeted Brave checks and the synthetic timing run passed. The browser walkthrough of all large-data forms is pending. |
 
 ## Requirement status at the baseline
 
@@ -306,7 +306,9 @@ resolution, filters, tenant isolation and role and cost-field gates.
 The continuation adds shared server-side pickers to the sales, purchasing, finance, inventory, BOM, quality and routing
 forms. Draft BOM editing loads the direct components before saving when the snapshot is incomplete. The web labels
 partial CSV exports and marks capped inventory and pending-QC figures. Inventory Lots sorts by warehouse on the server.
-The API tests exercise 1,000 partners and 1,005 lots. The Brave demo smoke test exercised sales customer lookup,
-keyboard selection, and both Warehouse sort directions. The full gate run, large-data browser walkthrough and
-before/after `/api/state` timings are pending.
+The API tests exercise 1,000 partners and 1,005 lots. The compiled demo's API confirmed that a planner can find both
+customer 300 and supplier 300 beyond the snapshot. Brave verified sales customer lookup, keyboard selection, and both
+Warehouse sort directions on the standard demo. The local `/api/state` benchmark on 1,000 partners and 1,000
+items measured a median of 157 ms before EP-1e and 100 ms after it. The full local gate set passed on `3e3d0a4`.
+The browser walkthrough of all large-data forms is pending.
 [Bounded reads and picker acceptance](../workflows/ACCEPTANCE.md#bounded-reads-and-picker-browser-acceptance-ep-1e)

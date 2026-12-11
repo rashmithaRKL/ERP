@@ -321,8 +321,8 @@ Validation that needs no database (`s.validDate`, `s.quantity` for whole pieces)
 
 ### 5. Read endpoints
 
-Prefer a feature's own `GET` endpoints with server-side pagination over growing `/api/state` (which loads everything
-for every page and is capped at 250 rows per list):
+Prefer a feature's own `GET` endpoints with server-side pagination over growing `/api/state`. The snapshot loads its
+accessible sections for every page. Most capped sections return at most 250 rows, while `bomLines` can return 1,000.
 
 ```java
 @Service
@@ -350,6 +350,10 @@ public class AdjustmentQuery {
 - Use keyset (cursor) pagination on an indexed, unique ordering (`created_at, id`), not `OFFSET`.
 - Return JSON objects (`Map`), never bare arrays, so fields can be added later.
 
+Use `/api/lookups/partners` and `/api/lookups/items` for picker options. Each supports search, type and active filters,
+and returns `{items, next}`. Pass `next` back as `after` to continue a search. Pass a comma-separated `id` list to
+resolve selected records, including inactive ones. The same tenant, role and entitlement controls apply to these reads.
+
 ### 6. Adding a key to `/api/state`
 
 Only for small, bounded data the workspace needs on every screen. Implement `StateContributor` in your package:
@@ -369,7 +373,9 @@ class InventoryStateSections implements StateContributor {
 
 `StateQuery` sorts all sections by `order` (then key), rejects duplicate keys at startup, and runs every loader inside
 one read-only repeatable-read snapshot. `visibleToRoles` lists the exact roles (ADMIN is *not* implied). Do not
-annotate contributors with `@Transactional`. Existing keys, in order:
+annotate contributors with `@Transactional`. Register capped lists with `StateSection.capped` and have the loader
+fetch up to one extra row. The snapshot strips the extra row and records `truncated[section] = true` when it exists.
+Metadata appears only for capped lists included in that caller's snapshot. Existing keys, in order:
 
 | Order | Keys | Owner |
 |---|---|---|

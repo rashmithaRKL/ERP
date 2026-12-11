@@ -916,7 +916,7 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Search by name, partner reference or item SKU",
+            "description": "Search partners by name, email, phone or tax ID. Search items by name, SKU, description or exact barcode.",
             "schema": { "type": "string" }
           },
           {
@@ -934,7 +934,7 @@
           {
             "name": "id",
             "in": "query",
-            "description": "Up to 50 comma-separated UUIDs. Resolves selected records including inactive records, independent of search filters.",
+            "description": "Up to 50 comma-separated record IDs. Resolves selected records including inactive records, independent of search filters.",
             "schema": { "type": "string" }
           },
           {
@@ -951,7 +951,7 @@
         ],
         "responses": {
           "200": { "description": "Tenant-scoped `{items, next}` ordered by partner name or item SKU and then by ID. `next` is empty on the last page." },
-          "400": { "description": "Invalid filter, identifier or cursor" },
+          "400": { "description": "Invalid filter, identifier list or page size" },
           "401": { "description": "Sign-in required" },
           "403": { "description": "Workspace lookup access is required" }
         }

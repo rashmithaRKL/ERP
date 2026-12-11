@@ -500,8 +500,32 @@ controls (V69), and recall holds, BOM approval and cycle counts (V70).
 EP-1e entered integration after this run. In the isolated demo in Brave, the sales customer picker displayed matching
 customers, showed an empty result after typing, and accepted a keyboard selection. The Inventory Lots Warehouse
 header returned ascending and descending warehouse order. The focused API suite also checked partner 300 among 1,000
-partners and exact ordering across all pages of 1,005 lots.
+partners and exact ordering across all pages of 1,005 lots. A separate request through the compiled demo's API proxy
+found both customer 300 and supplier 300 after loading a fixture with 1,000 customers and 1,000 suppliers. Both were
+outside the 250 partner rows in the planner's snapshot.
 
-The full release-candidate gate set, the large-data browser walkthrough and `/api/state` timings, the restored-database
-upgrade and nginx staging acceptance are pending.
+The local `/api/state?days=14` comparison used a planner session with 1,000 synthetic partners and 1,000 items, 30
+warmup requests and 60 timed MockMvc requests per commit on macOS with Java 21 and embedded PostgreSQL 14.15.
+
+| Snapshot version | Median | 90th percentile |
+|---|---:|---:|
+| `dd60eb9` | 157.0 ms | 181.3 ms |
+| `3e3d0a4` | 100.0 ms | 106.2 ms |
+
+Each response included 250 partners and 250 items. The candidate returned both truncation flags. Measurements cover
+in-process requests on this fixture. Deployment network and concurrent production load are outside this measurement.
+
+### EP-1 release candidate `3e3d0a4`
+
+| Gate | Result |
+|---|---|
+| `npm run test:api -- -o` | 709 run, 0 failures, 0 errors, 1 Windows-only PowerShell test skipped |
+| `npm run test -w apps/erp-web` | 204 passed across 39 files |
+| `npm run typecheck`, `npm run format:check -w apps/erp-web`, Spotless | Passed |
+| `npm run build` | Passed without a chunk-size warning |
+| `npm run test:health` | 5 passed |
+| `npm run test:installer` | 22 run, 21 passed, 1 skipped |
+
+The isolated fresh demo applied 36 migrations and started at V70. A browse-through of every large-data form, the
+restored-database upgrade rehearsal, and nginx staging acceptance are pending.
 [Implementation progress](enterprise-upgrade/14-implementation-progress.md) · [Workflow acceptance](workflows/ACCEPTANCE.md)
