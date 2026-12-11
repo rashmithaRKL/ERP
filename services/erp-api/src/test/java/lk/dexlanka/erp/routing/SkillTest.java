@@ -52,7 +52,7 @@ class SkillTest extends RoutingTestBase {
         query(operator, "/api/skills/users").andExpect(status().isForbidden());
         var mine = json(query(operator, "/api/skills/mine").andExpect(status().isOk()));
         assertThat(mine.get("skills")).asList().hasSize(1);
-        var catalogue = json(query(viewer, "/api/skills").andExpect(status().isOk()));
+        var catalogue = json(query(planner, "/api/skills").andExpect(status().isOk()));
         @SuppressWarnings("unchecked")
         var rows = (List<Map<String, Object>>) catalogue.get("skills");
         assertThat(rows.getFirst()).containsEntry("code", "BLOW");

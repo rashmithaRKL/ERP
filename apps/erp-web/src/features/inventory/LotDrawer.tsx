@@ -4,6 +4,7 @@ import { useOptionalWorkspace } from '../../app/workspace';
 import { Overlay, Table } from '../../components';
 import type { Row } from '../../lib/api';
 import { labelState, money, num, text } from '../../lib/format';
+import { shows } from '../../lib/rows';
 import { ProductMark } from '../products/ProductMark';
 import { hasModule } from '../subscription/modules';
 import { LotQualitySection } from '../quality/LotQualitySection';
@@ -78,14 +79,18 @@ export function LotDrawer({
                 </div>
               ) : (
                 <>
-                  <div>
-                    <span>Value</span>
-                    <strong>{money(lot.value_amount)}</strong>
-                  </div>
-                  <div>
-                    <span>Unit cost</span>
-                    <strong>{money(lot.unit_cost)}</strong>
-                  </div>
+                  {shows(lot, 'value_amount') && (
+                    <div>
+                      <span>Value</span>
+                      <strong>{money(lot.value_amount)}</strong>
+                    </div>
+                  )}
+                  {shows(lot, 'unit_cost') && (
+                    <div>
+                      <span>Unit cost</span>
+                      <strong>{money(lot.unit_cost)}</strong>
+                    </div>
+                  )}
                 </>
               )}
             </div>
@@ -171,7 +176,9 @@ export function LotDrawer({
                 { label: 'Movement', render: (r) => <Delta value={r.delta} uom={r.uom} /> },
                 ...(!scoped
                   ? [
-                      { label: 'Value', render: (r: Row) => money(r.value_delta) },
+                      ...(shows(detail.data.movements, 'value_delta')
+                        ? [{ label: 'Value', render: (r: Row) => money(r.value_delta) }]
+                        : []),
                       { label: 'Reference', key: 'reference' },
                     ]
                   : []),

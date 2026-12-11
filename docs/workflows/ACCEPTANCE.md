@@ -719,6 +719,35 @@ and awaiting approval.
    *Approve* or bulk button; as *demo.sales* or *demo.operator* there is no Payables entry. At 390 px the tabs
    scroll, the bulk list hides its due and total columns, dialogs stack; dark theme keeps the badges readable.
 
+## Read gating and cost visibility browser acceptance (EP-1a)
+
+Demo data; switch personas from the avatar menu. The cost and value table is *proposed, awaiting owner sign-off*
+(`docs/FEATURES.md`, Role access matrix).
+
+1. As *demo.operator*: every page in the navigation loads with no *Your role cannot view this information* toast and
+   no console error. **Inventory**: the summary strip has no *Inventory value*; *Lots* has no *Value* column; a lot's
+   drawer shows *On hand* and *Reserved* but no *Value* or *Unit cost*, and its movements have no *Value* column;
+   *Ledger*, *Adjustments*, *Transfers* and a count sheet show no money. **Manufacturing** → an order: no *Cost
+   reconciliation*. **Work centers**: no *Machine rate* on the cards or in the drawer. **Maintenance** → *Work
+   orders*: no *Cost* column; a work order shows labour hours but no labour, parts or total cost and no rate or cost
+   per labour line. No page shows `Rs. 0` where a figure was removed.
+2. Still as the operator, open `/api/purchases/orders` and `/api/purchases/invoices` in a new tab: 403
+   `{"message":"Your role cannot view this information"}`; `/api/state` has empty `purchases`, `sales`, `mrp`,
+   `boms` and `bomLines` and no `bomCosts`, `salesLines` or `financial`.
+3. As *demo.quality*: **Quality** has no *Quality cost, 30 days*; *Rework* has no *Rework cost* column and a rework
+   drawer shows quantities and lots but no input, rework or output value; an NCR's dispositions have no *Value*
+   column. **Performance** → *Losses*: *Scrapped after production* shows the quantity and dispositions without a
+   value.
+4. As *demo.maintenance*: same as step 1 for Work centers and Maintenance; the plan drawer's order list has no
+   *Cost* column.
+5. As *demo.warehouse*: Inventory keeps every value (strip, lots, valuation tab, adjustments, transfers); Purchasing
+   and Payables keep prices and totals; an order on Manufacturing has no *Cost reconciliation*; Work centers have no
+   *Machine rate*; `/api/boms/<id>/cost` answers 403.
+6. As *demo.planner*, *demo.finance* and *demo.admin*: every figure above is back (Finance has no Purchasing page, but
+   the Payables invoice match still opens the purchase order).
+7. Assistant as *demo.operator*: ask *What did we pay for PET resin?* and *Stock value of PET resin*: the answer has
+   no money figure and no link to Purchasing.
+
 ## Audit trail and sign-in activity browser acceptance (EP-1b, V68)
 
 Personas: *demo.admin* (Nimal Perera) and *demo.planner*. No demo seed: the steps create the entries they check.

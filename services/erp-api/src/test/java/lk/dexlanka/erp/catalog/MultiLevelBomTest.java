@@ -88,7 +88,7 @@ class MultiLevelBomTest extends MultiLevelTestBase {
 
         // Default quantity is the base output; a product's latest approved revision can be exploded directly.
         var byProduct =
-                json(query(warehouse, "/api/boms/explosion?productId=" + pre).andExpect(status().isOk()));
+                json(query(planner, "/api/boms/explosion?productId=" + pre).andExpect(status().isOk()));
         assertThat(num(byProduct.get("quantity"))).isEqualByComparingTo("1000");
         assertThat(map(byProduct.get("bom")).get("bomId")).isEqualTo(preBom);
         // Pieces must be whole; a product without an approved revision has nothing to explode.
@@ -271,7 +271,7 @@ class MultiLevelBomTest extends MultiLevelTestBase {
         assertThat(list(cost.get("missingBoms"))).isEmpty();
 
         // The workspace snapshot carries the roll-up of every revision for the BOM cards.
-        var state = json(query(viewer, "/api/state?days=14").andExpect(status().isOk()));
+        var state = json(query(planner, "/api/state?days=14").andExpect(status().isOk()));
         var costs = list(state.get("bomCosts"));
         assertThat(num(find(costs, "bom_id", btlBom).get("unitCost"))).isEqualByComparingTo("20.127429");
         assertThat(find(costs, "bom_id", btlBom).get("semi_finished")).isEqualTo(1);
@@ -285,7 +285,9 @@ class MultiLevelBomTest extends MultiLevelTestBase {
         query(operator, "/api/boms/" + btlBom + "/explosion").andExpect(status().isForbidden());
         query(viewer, "/api/boms/where-used?itemId=" + res).andExpect(status().isForbidden());
         query(quality, "/api/boms/" + btlBom + "/cost").andExpect(status().isForbidden());
-        query(warehouse, "/api/boms/" + btlBom + "/cost").andExpect(status().isOk());
+        query(planner, "/api/boms/" + btlBom + "/cost").andExpect(status().isOk());
+        // EP-1a: WAREHOUSE has no BOM page.
+        query(warehouse, "/api/boms/" + btlBom + "/cost").andExpect(status().isForbidden());
 
         var other = createTenant("Other organization");
         var stranger = createUser(other.id(), "ADMIN");

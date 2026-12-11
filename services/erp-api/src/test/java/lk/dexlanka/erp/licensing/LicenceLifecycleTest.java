@@ -116,6 +116,6 @@ class LicenceLifecycleTest extends LicensingTestSupport {
                 .doesNotContainKey("clockWarning");
         assertThat((Map<String, Object>) json(query(admin, "/api/licence")).get("clock"))
                 .containsEntry("behind", true);
-        query(viewer, "/api/items").andExpect(status().isOk());
+        query(viewer, "/api/inventory/lots").andExpect(status().isOk());
     }
 }

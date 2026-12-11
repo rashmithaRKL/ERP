@@ -1,0 +1,299 @@
+package lk.dexlanka.erp.platform;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.springframework.http.server.PathContainer;
+import org.springframework.web.util.pattern.PathPattern;
+import org.springframework.web.util.pattern.PathPatternParser;
+
+/**
+ * EP-1a: the one table of who may read what. Every {@code GET} endpoint under {@code /api} and every {@code /api/state}
+ * section has an explicit role allow-list here, derived from the pages each role can open in the web app
+ * ({@code roles} in {@code apps/erp-web/src/app/routes.tsx}; pages without {@code roles} are open to every role) and
+ * from the endpoints those pages call. ADMIN reads everything. {@link ReadAccessInterceptor} enforces the endpoint
+ * rules for every request and refuses a {@code GET} without a rule (deny by default); {@code StateQuery} omits a section
+ * without a rule. Domain services keep their own, sometimes narrower, {@link Actor#allow} checks.
+ *
+ * <p>Rules are matched in order against the handler's mapping pattern (for example
+ * {@code /api/purchases/orders/{id}}); the first matching rule wins, so exceptions come before the general rule of
+ * their area. To relax or tighten one role, change its set here; the generated deny-by-default test
+ * ({@code ReadAccessDenyByDefaultTest}) fails for a {@code GET} mapping without a rule.
+ */
+public final class ReadAccess {
+    public static final List<String> ROLES = List.of(
+            "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE");
+
+    /** Every workspace role (pages without {@code roles} in the web registry). */
+    public static final Set<String> EVERY_ROLE = Set.copyOf(ROLES);
+
+    /** No workspace role (the platform operator console). */
+    public static final Set<String> NO_ROLE = Set.of();
+
+    // Pages of the web app with a role list (routes.tsx), ADMIN included.
+    public static final Set<String> SALES_PAGE = roles("PLANNER", "SALES", "WAREHOUSE");
+    public static final Set<String> PURCHASING_PAGE = roles("PLANNER", "WAREHOUSE");
+    public static final Set<String> PLANNING_PAGE = roles("PLANNER", "WAREHOUSE");
+    public static final Set<String> BOMS_PAGE = roles("PLANNER");
+    public static final Set<String> ROUTINGS_PAGE = roles("PLANNER");
+    public static final Set<String> SCHEDULE_PAGE = roles("PLANNER", "OPERATOR", "MAINTENANCE", "VIEWER");
+    public static final Set<String> MAINTENANCE_PAGE = roles("PLANNER", "MAINTENANCE", "OPERATOR", "VIEWER");
+    public static final Set<String> PERFORMANCE_PAGE = roles("PLANNER", "MAINTENANCE", "QUALITY", "VIEWER");
+    public static final Set<String> PRODUCTS_PAGE = roles("PLANNER", "WAREHOUSE");
+    public static final Set<String> REPORTS_PAGE = roles("PLANNER", "FINANCE");
+    public static final Set<String> ANALYTICS_PAGE = roles("PLANNER");
+    public static final Set<String> FORECASTS_PAGE = roles("PLANNER");
+    public static final Set<String> ACCOUNTING_PAGE = roles("FINANCE");
+    public static final Set<String> RECEIVABLES_PAGE = roles("FINANCE", "SALES");
+    public static final Set<String> PAYABLES_PAGE = roles("FINANCE", "PLANNER", "WAREHOUSE");
+    /** Administration tabs other than Organization (every role opens Organization, which reads /api/state only). */
+    public static final Set<String> ADMINISTRATION = roles();
+
+    /** Pages by web path, for callers that decide by page (the assistant's guides). */
+    public static final Map<String, Set<String>> PAGES = pages();
+
+    /** One rule: the mapping patterns it covers and the roles that may read them. */
+    public record Rule(Set<String> roles, List<String> patterns, String reason) {}
+
+    private record Compiled(Rule rule, List<PathPattern> patterns) {}
+
+    /** The endpoint table, in match order. */
+    public static final List<Rule> RULES = List.of(
+            // Sign-in and the session (also answered for signed-out clients; SecurityConfig decides who may call).
+            rule(EVERY_ROLE, "sign-in and session", "/api/health", "/api/auth/**"),
+            // The platform operator console never serves workspace users (EntitlementInterceptor answers
+            // OPERATOR_ONLY).
+            rule(NO_ROLE, "operator console", "/api/operator/**"),
+            // The workspace shell on every page.
+            rule(EVERY_ROLE, "workspace shell", "/api/state", "/api/assistant/**", "/api/approval-policies"),
+            // Administration (ADMIN) and the accounting periods FINANCE closes from Accounting.
+            rule(union(ADMINISTRATION, ACCOUNTING_PAGE), "Accounting → Periods", "/api/admin/periods"),
+            rule(ADMINISTRATION, "Administration", "/api/admin/**", "/api/licence"),
+            rule(ACCOUNTING_PAGE, "Accounting", "/api/accounting/**"),
+            // Taxes: profiles and estimates on the order pages, statutory reports for FINANCE.
+            rule(PAYABLES_PAGE, "Payables → payment withholding", "/api/tax/withholding/payments/*"),
+            rule(
+                    union(PAYABLES_PAGE, PRODUCTS_PAGE, PURCHASING_PAGE, RECEIVABLES_PAGE, SALES_PAGE, ACCOUNTING_PAGE),
+                    "tax codes on order, invoice and item pages",
+                    "/api/tax/codes",
+                    "/api/tax/settings"),
+            rule(
+                    union(PRODUCTS_PAGE, PURCHASING_PAGE, SALES_PAGE),
+                    "tax profiles of items and partners",
+                    "/api/tax/items/*",
+                    "/api/tax/partners/*"),
+            rule(SALES_PAGE, "Sales → tax estimate", "/api/tax/estimates/sales-orders/*"),
+            rule(PURCHASING_PAGE, "Purchasing → tax estimate", "/api/tax/estimates/purchase-orders/*"),
+            rule(ACCOUNTING_PAGE, "Accounting → Taxes", "/api/tax/**"),
+            // Receivables, refunds and write-offs (FINANCE), collections.
+            rule(
+                    ACCOUNTING_PAGE,
+                    "Receivables → Refunds, Write-offs; Collections → Due now",
+                    "/api/receivables/refunds",
+                    "/api/receivables/refunds/**",
+                    "/api/receivables/write-offs",
+                    "/api/receivables/write-offs/**",
+                    "/api/dunning/preview"),
+            rule(RECEIVABLES_PAGE, "Receivables", "/api/receivables/**", "/api/dunning/**"),
+            rule(PAYABLES_PAGE, "Payables", "/api/payables/**"),
+            // Purchasing; Payables opens one purchase order to match a supplier invoice.
+            rule(union(PURCHASING_PAGE, PAYABLES_PAGE), "Payables → match invoice", "/api/purchases/orders/*"),
+            rule(PURCHASING_PAGE, "Purchasing", "/api/purchases/**"),
+            // EP-1c credit control: the customer's credit panel is in the Receivables statement drawer; the policy
+            // card is in Administration → Approval policies.
+            rule(RECEIVABLES_PAGE, "Receivables → statement credit panel", "/api/sales/credit/customers/*"),
+            rule(ADMINISTRATION, "Administration → Approval policies (credit)", "/api/sales/credit-policy"),
+            rule(SALES_PAGE, "Sales orders", "/api/sales/**"),
+            rule(union(SALES_PAGE, PURCHASING_PAGE), "partner directory", "/api/partners", "/api/partners/*"),
+            // Products; order editors convert units, Inventory and Quality filter by category.
+            rule(
+                    union(PRODUCTS_PAGE, PURCHASING_PAGE, SALES_PAGE),
+                    "unit conversion in order editors",
+                    "/api/items/*/units",
+                    "/api/items/*/convert"),
+            rule(EVERY_ROLE, "Inventory → Counts, Quality → Plans", "/api/item-categories"),
+            rule(
+                    union(PRODUCTS_PAGE, FORECASTS_PAGE),
+                    "Products & materials, Demand forecasts",
+                    "/api/items",
+                    "/api/items/**",
+                    "/api/units",
+                    "/api/item-templates",
+                    "/api/item-templates/**"),
+            rule(PLANNING_PAGE, "Material planning", "/api/planning/**"),
+            rule(BOMS_PAGE, "Bills of materials", "/api/boms/**"),
+            rule(EVERY_ROLE, "the signed-in user's own skills", "/api/skills/mine"),
+            rule(
+                    ROUTINGS_PAGE,
+                    "Routings & shifts",
+                    "/api/routings",
+                    "/api/routings/**",
+                    "/api/calendars",
+                    "/api/calendars/**",
+                    "/api/skills",
+                    "/api/skills/**"),
+            // Production: Manufacturing orders, the order drawer and the Shop floor are open to every role.
+            rule(EVERY_ROLE, "Manufacturing orders, Shop floor", "/api/manufacturing/**", "/api/operations/**"),
+            rule(
+                    roles("PLANNER"),
+                    "Production schedule (planner tools)",
+                    "/api/schedule/runs",
+                    "/api/schedule/runs/*/compare",
+                    "/api/schedule/pins"),
+            rule(
+                    EVERY_ROLE,
+                    "Shop floor next operations, order drawer projection",
+                    "/api/schedule/next",
+                    "/api/schedule/orders/*"),
+            rule(SCHEDULE_PAGE, "Production schedule", "/api/schedule", "/api/schedule/**"),
+            rule(EVERY_ROLE, "Overview and Work centers OEE", "/api/performance/oee"),
+            rule(PERFORMANCE_PAGE, "Performance (OEE)", "/api/performance/**"),
+            rule(roles("PLANNER", "WAREHOUSE"), "Inventory → Warehouses valuation", "/api/inventory/valuation"),
+            rule(EVERY_ROLE, "Inventory", "/api/inventory/**"),
+            rule(
+                    EVERY_ROLE,
+                    "Quality control, Traceability & recalls",
+                    "/api/quality/**",
+                    "/api/recalls",
+                    "/api/recalls/**",
+                    "/api/traceability/**"),
+            // Work centers (every role) show machines, their work orders and telemetry; the rest is Maintenance.
+            rule(
+                    EVERY_ROLE,
+                    "Work centers",
+                    "/api/maintenance/machines",
+                    "/api/maintenance/machines/**",
+                    "/api/maintenance/work-orders/*",
+                    "/api/telemetry/observations"),
+            rule(MAINTENANCE_PAGE, "Maintenance", "/api/maintenance/**"),
+            rule(REPORTS_PAGE, "Costs & reports", "/api/reports/**"),
+            rule(ANALYTICS_PAGE, "Operations analytics", "/api/analytics/**"),
+            rule(FORECASTS_PAGE, "Demand forecasts", "/api/forecasting/**"));
+
+    /**
+     * The {@code /api/state} sections by key. A section without an entry is omitted for every role. Sections a page
+     * types as a required array get an empty array instead ({@link #STATE_PLACEHOLDERS}).
+     */
+    public static final Map<String, Set<String>> STATE = Map.ofEntries(
+            Map.entry("company", EVERY_ROLE),
+            Map.entry("factories", EVERY_ROLE),
+            Map.entry("warehouses", EVERY_ROLE),
+            Map.entry("partners", EVERY_ROLE), // Traceability → open recall, order and invoice editors
+            Map.entry("machines", EVERY_ROLE),
+            Map.entry("items", EVERY_ROLE),
+            Map.entry("orders", EVERY_ROLE),
+            Map.entry("boms", BOMS_PAGE), // and the planner's "create manufacturing order" forms
+            Map.entry("bomLines", BOMS_PAGE),
+            Map.entry("bomCosts", BOMS_PAGE),
+            Map.entry("salesLines", roles("PLANNER")), // "create manufacturing order" for a sales line
+            Map.entry("sales", SALES_PAGE),
+            Map.entry("purchases", PURCHASING_PAGE),
+            Map.entry("mrp", PLANNING_PAGE), // also the Purchasing page's shortages
+            Map.entry("lots", EVERY_ROLE),
+            Map.entry("inspections", EVERY_ROLE),
+            Map.entry("trend", EVERY_ROLE),
+            Map.entry("metrics", EVERY_ROLE),
+            Map.entry("sync", EVERY_ROLE),
+            Map.entry("financial", REPORTS_PAGE),
+            Map.entry("maintenance", EVERY_ROLE),
+            Map.entry("qualityAlerts", EVERY_ROLE),
+            Map.entry("schedule", EVERY_ROLE),
+            Map.entry("recalls", EVERY_ROLE),
+            Map.entry("performance", EVERY_ROLE),
+            Map.entry("backups", ADMINISTRATION),
+            Map.entry("licence", EVERY_ROLE),
+            Map.entry("site_access", ADMINISTRATION),
+            Map.entry("accounting", ACCOUNTING_PAGE),
+            Map.entry("receivables", RECEIVABLES_PAGE),
+            Map.entry("payables", ACCOUNTING_PAGE),
+            Map.entry("period_close", ACCOUNTING_PAGE),
+            Map.entry("tax_compliance", ACCOUNTING_PAGE),
+            Map.entry("subscription", ADMINISTRATION),
+            Map.entry("receivables_settlement", ACCOUNTING_PAGE),
+            Map.entry("dunning", ACCOUNTING_PAGE),
+            Map.entry("payables_settlement", ACCOUNTING_PAGE));
+
+    /** Hidden sections that the web app types as required arrays: an empty array keeps shared pages working. */
+    public static final Set<String> STATE_PLACEHOLDERS = Set.of("sales", "purchases", "mrp", "boms", "bomLines");
+
+    private static final List<Compiled> COMPILED = compile();
+
+    private ReadAccess() {}
+
+    /** The rule for a handler mapping pattern (or request path), if any. */
+    public static Optional<Rule> rule(String pattern) {
+        var path = PathContainer.parsePath(pattern);
+        for (var c : COMPILED) {
+            if (c.patterns().stream().anyMatch(p -> p.matches(path))) return Optional.of(c.rule());
+        }
+        return Optional.empty();
+    }
+
+    /** Whether {@code role} may read the endpoint with this mapping pattern (false when no rule covers it). */
+    public static boolean allows(String role, String pattern) {
+        return rule(pattern).map(r -> r.roles().contains(role)).orElse(false);
+    }
+
+    /** Whether {@code role} receives the {@code /api/state} section {@code key} (false when no rule covers it). */
+    public static boolean stateAllows(String role, String key) {
+        var roles = STATE.get(key);
+        return roles != null && roles.contains(role);
+    }
+
+    /** Whether {@code role} sees the web page {@code path} in its navigation. */
+    public static boolean canOpen(String role, String path) {
+        return PAGES.getOrDefault(path, EVERY_ROLE).contains(role);
+    }
+
+    private static Map<String, Set<String>> pages() {
+        var pages = new LinkedHashMap<String, Set<String>>();
+        pages.put("/sales", SALES_PAGE);
+        pages.put("/purchasing", PURCHASING_PAGE);
+        pages.put("/planning", PLANNING_PAGE);
+        pages.put("/boms", BOMS_PAGE);
+        pages.put("/routings", ROUTINGS_PAGE);
+        pages.put("/schedule", SCHEDULE_PAGE);
+        pages.put("/maintenance", MAINTENANCE_PAGE);
+        pages.put("/performance", PERFORMANCE_PAGE);
+        pages.put("/products", PRODUCTS_PAGE);
+        pages.put("/reports", REPORTS_PAGE);
+        pages.put("/analytics", ANALYTICS_PAGE);
+        pages.put("/forecasts", FORECASTS_PAGE);
+        pages.put("/accounting", ACCOUNTING_PAGE);
+        pages.put("/receivables", RECEIVABLES_PAGE);
+        pages.put("/payables", PAYABLES_PAGE);
+        return Map.copyOf(pages);
+    }
+
+    private static List<Compiled> compile() {
+        var parser = new PathPatternParser();
+        var out = new ArrayList<Compiled>();
+        for (var r : RULES)
+            out.add(new Compiled(r, r.patterns().stream().map(parser::parse).toList()));
+        return List.copyOf(out);
+    }
+
+    private static Rule rule(Set<String> roles, String reason, String... patterns) {
+        return new Rule(roles, List.of(patterns), reason);
+    }
+
+    /** {@code roles} plus ADMIN, who reads everything. */
+    private static Set<String> roles(String... roles) {
+        var all = new LinkedHashSet<String>();
+        all.add("ADMIN");
+        all.addAll(Arrays.asList(roles));
+        return Set.copyOf(all);
+    }
+
+    @SafeVarargs
+    private static Set<String> union(Set<String>... sets) {
+        var all = new LinkedHashSet<String>();
+        for (var set : sets) all.addAll(set);
+        return Set.copyOf(all);
+    }
+}

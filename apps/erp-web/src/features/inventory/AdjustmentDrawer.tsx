@@ -3,6 +3,8 @@ import { ArrowRight, Check, LoaderCircle, ShieldCheck } from 'lucide-react';
 import { useWorkspace } from '../../app/workspace';
 import { Overlay, Table } from '../../components';
 import { codeLabel, labelState, money, num, text } from '../../lib/format';
+import type { Row } from '../../lib/api';
+import { shows } from '../../lib/rows';
 import { approversText, useApprovalPolicy } from '../approvals/policies';
 import { OPERATORS, useDetail, useInventoryCommand } from './api';
 import type { AdjustmentDetail } from './api';
@@ -64,20 +66,24 @@ export function AdjustmentDrawer({ id, onClose }: { id: string; onClose: () => v
                 />
               )}
               <div className="detail-stats">
-                <div>
-                  <span>Increase</span>
-                  <strong className="positive">{money(d.value_increase)}</strong>
-                </div>
-                <div>
-                  <span>Decrease</span>
-                  <strong className="negative">{money(d.value_decrease)}</strong>
-                </div>
-                <div>
-                  <span>Net</span>
-                  <strong>
-                    <MoneyDelta value={d.net_value} />
-                  </strong>
-                </div>
+                {shows(d, 'net_value') && (
+                  <>
+                    <div>
+                      <span>Increase</span>
+                      <strong className="positive">{money(d.value_increase)}</strong>
+                    </div>
+                    <div>
+                      <span>Decrease</span>
+                      <strong className="negative">{money(d.value_decrease)}</strong>
+                    </div>
+                    <div>
+                      <span>Net</span>
+                      <strong>
+                        <MoneyDelta value={d.net_value} />
+                      </strong>
+                    </div>
+                  </>
+                )}
                 <div>
                   <span>Approval threshold</span>
                   <strong>{d.approval_threshold === null ? '—' : money(d.approval_threshold)}</strong>
@@ -129,12 +135,18 @@ export function AdjustmentDrawer({ id, onClose }: { id: string; onClose: () => v
                       <Delta value={r.kind === 'DECREASE' ? -num(r.quantity) : r.quantity} uom={r.uom} />
                     ),
                   },
-                  { label: 'Unit cost', render: (r) => money(r.unit_cost) },
+                  ...(shows(detail.data.lines, 'unit_cost')
+                    ? [{ label: 'Unit cost', render: (r: Row) => money(r.unit_cost) }]
+                    : []),
                   {
                     label: posted ? 'Posted value' : 'On hand now',
                     render: (r) =>
                       posted ? (
-                        <MoneyDelta value={r.value_delta} />
+                        shows(r, 'value_delta') ? (
+                          <MoneyDelta value={r.value_delta} />
+                        ) : (
+                          '—'
+                        )
                       ) : r.kind === 'FOUND' ? (
                         '—'
                       ) : (

@@ -3,7 +3,7 @@
   "info": {
     "title": "DexLanka Manufacturing Pro",
     "version": "0.1.0",
-    "description": "Foundation release. Cookie sessions, CSRF and idempotent transactional commands. See docs/api/API.md for role and workflow boundaries. Licensing (V36): while the licence makes the workspace read-only, business write commands answer 403 `{message, code: LICENCE_READ_ONLY, state}`; reads, exports, sign-in/out, password/MFA, licence and user-deactivation routes are never blocked. Platform operators complete MFA and can access only their account and the operator console. Subscription denials use MODULE_NOT_ENTITLED or SUBSCRIPTION_EXPIRED (V42)."
+    "description": "Foundation release. Cookie sessions, CSRF and idempotent transactional commands. See docs/api/API.md for role and workflow boundaries. Licensing (V36): while the licence makes the workspace read-only, business write commands answer 403 `{message, code: LICENCE_READ_ONLY, state}`; reads, exports, sign-in/out, password/MFA, licence and user-deactivation routes are never blocked. Platform operators complete MFA and can access only their account and the operator console. Subscription denials use MODULE_NOT_ENTITLED or SUBSCRIPTION_EXPIRED (V42). Read access (EP-1a): every GET has a role allow-list that matches the pages each role can open; a read outside it, or a GET without a rule, answers 403 `{message: \"Your role cannot view this information\"}`. Cost and value fields (proposed table in docs/FEATURES.md) are left out of every JSON response, `/state` included, for roles that may not see them."
   },
   "servers": [
     {
@@ -895,7 +895,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Snapshot with bounded lists; financial aggregates for ADMIN/PLANNER"
+            "description": "Snapshot with bounded lists; financial aggregates for ADMIN/PLANNER/FINANCE. EP-1a: sections outside the role's pages are left out (`sales`, `purchases`, `mrp`, `boms` and `bomLines` stay as empty lists) and cost and value fields are omitted for roles without them"
           },
           "401": {
             "description": "Sign-in required"

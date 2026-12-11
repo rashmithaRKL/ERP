@@ -176,8 +176,8 @@ class CalendarServiceTest extends RoutingTestBase {
 
     @Test
     void availableMinutesEndpoint() throws Exception {
-        var one = json(
-                query(operator, "/api/calendars/available-minutes?machineId=" + bm1 + "&from=" + MON + "&to=" + SUN)
+        var one =
+                json(query(planner, "/api/calendars/available-minutes?machineId=" + bm1 + "&from=" + MON + "&to=" + SUN)
                         .andExpect(status().isOk()));
         @SuppressWarnings("unchecked")
         var rows = (List<Map<String, Object>>) one.get("workCenters");
@@ -193,11 +193,11 @@ class CalendarServiceTest extends RoutingTestBase {
                 str(((List<Map<String, Object>>) days.getFirst().get("intervals")).getFirst(), "start"));
         assertThat(first.toLocalTime()).isEqualTo(LocalTime.of(6, 0));
 
-        var all = json(query(operator, "/api/calendars/available-minutes?from=" + MON + "&to=" + MON));
+        var all = json(query(planner, "/api/calendars/available-minutes?from=" + MON + "&to=" + MON));
         assertThat(all.get("workCenters")).asList().hasSize(3);
-        query(operator, "/api/calendars/available-minutes?from=" + MON + "&to=" + MON.plusDays(70))
+        query(planner, "/api/calendars/available-minutes?from=" + MON + "&to=" + MON.plusDays(70))
                 .andExpect(status().isConflict());
-        query(operator, "/api/calendars/available-minutes?from=x&to=" + MON).andExpect(status().isBadRequest());
+        query(planner, "/api/calendars/available-minutes?from=x&to=" + MON).andExpect(status().isBadRequest());
         var other = createUser(createTenant().id(), "PLANNER");
         query(other, "/api/calendars/available-minutes?machineId=" + bm1 + "&from=" + MON + "&to=" + MON)
                 .andExpect(status().isNotFound());
@@ -242,11 +242,11 @@ class CalendarServiceTest extends RoutingTestBase {
                 .andExpect(status().isOk());
         assertThat(minutes(bm1, MON)).isEqualTo(570);
 
-        var overview = json(query(viewer, "/api/calendars").andExpect(status().isOk()));
+        var overview = json(query(planner, "/api/calendars").andExpect(status().isOk()));
         assertThat(overview.get("calendars")).asList().hasSize(1);
         assertThat(overview.get("patterns")).asList().hasSize(4);
         assertThat(overview.get("workCenters")).asList().hasSize(3);
-        json(query(viewer, "/api/calendars/" + twoShift).andExpect(status().isOk()));
+        json(query(planner, "/api/calendars/" + twoShift).andExpect(status().isOk()));
 
         var outsider = createUser(createTenant().id(), "ADMIN");
         query(outsider, "/api/calendars/" + twoShift).andExpect(status().isNotFound());

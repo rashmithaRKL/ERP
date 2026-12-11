@@ -152,9 +152,9 @@ class SupplierReturnTest extends ProcurementFixture {
         // Posted returns are immutable history; the read model lists them.
         assertThatThrownBy(() -> update("UPDATE supplier_returns SET quantity=1 WHERE tenant_id=?", t))
                 .hasMessageContaining("immutable");
-        var page = json(query(viewer, "/api/purchases/returns?q=DBN-9"));
+        var page = json(query(warehouse, "/api/purchases/returns?q=DBN-9"));
         assertThat(ids(page.get("items"))).containsExactly(first.get("id"));
-        var detail = json(query(viewer, "/api/purchases/orders/" + po));
+        var detail = json(query(warehouse, "/api/purchases/orders/" + po));
         @SuppressWarnings("unchecked")
         var receiptRows = (List<Map<String, Object>>) detail.get("receipts");
         var resinRow = receiptRows.stream()

@@ -100,7 +100,7 @@ class OeeSnapshotTest extends OeeTestSupport {
         near(frozen.get("oee"), 180.0 / 450);
 
         var detail =
-                json(query(operator, "/api/performance/days/" + bm1 + "/" + MON).andExpect(status().isOk()));
+                json(query(quality, "/api/performance/days/" + bm1 + "/" + MON).andExpect(status().isOk()));
         assertThat(detail.get("calendarChanged")).isEqualTo(true);
         assertThat(detail.get("differs")).isEqualTo(true);
         nearMinutes(map(detail.get("snapshot")).get("plannedMinutes"), 450);

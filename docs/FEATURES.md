@@ -181,6 +181,54 @@ server alike.
 | Receivables → Collections (V47) | ✓ |  |  |  |  | ✓ |  |  | ✓ | FINANCE and ADMIN preview and issue dunning runs, keep the levels, blocks and disputes and lift credit holds; SALES reads runs, letters, customer histories, holds, blocks and disputes (not the preview); the sales order drawer shows the hold warning to FINANCE, SALES and ADMIN |
 | Administration | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | everyone sees the organization and connection tabs; organization edits, users, policies, imports, audit and periods ADMIN (FINANCE closes and reopens periods on the Accounting page) |
 
+### Server-side read gating (EP-1a, built on branch)
+
+The matrix above is now enforced for reads as well as writes. `platform.ReadAccess` is the one table of who may read
+what: every `GET` under `/api` and every `/state` section has an explicit role list, taken from the pages in each role's
+navigation and the reads those pages make; ADMIN reads everything (except the operator console). A read outside the
+list, and a `GET` endpoint without any rule, answers 403 `Your role cannot view this information`
+(`ReadAccessDenyByDefaultTest` is generated from Spring's controller mappings and fails for a new `GET` without a rule).
+Reads one page makes for another page's records stay open to that page's roles (the Payables invoice match reads one
+purchase order; sales and purchase order editors read item units; every role's order, work-center and work-order
+drawers read the schedule projection, OEE, telemetry and the work order). Reads that no page of the role makes are now
+refused: for example OPERATOR and VIEWER get 403 on `/purchases/orders` and `/purchases/invoices`, roles without
+Products, Purchasing, Sales or Forecasts on `/items`, WAREHOUSE on `/boms/**` (it has no BOM page). `/state` leaves out
+the sections of pages the role cannot open; `sales`, `purchases`, `mrp`, `boms` and `bomLines` stay as empty lists.
+The assistant uses the same tables for its guides, its stock and order facts and its analytics access.
+With EP-1b to EP-1d: the sign-in activity (`/admin/security-events`) and the credit policy (`/sales/credit-policy`)
+are read on Administration (ADMIN); a customer's credit panel (`/sales/credit/customers/{id}`) on the Receivables
+statement (ADMIN, FINANCE, SALES); sales orders keep their own credit block for the Sales orders roles.
+
+### Cost and value fields (EP-1a) — proposed, awaiting owner sign-off
+
+`platform.FieldAccess` removes these fields from every JSON response (lists, details, `/state`, exports built from JSON,
+the assistant's evidence) for roles outside the group's audience; the key is absent, so pages hide the column or figure
+instead of showing `Rs. 0`. CSV exports are served only from endpoints whose readers all see the fields they contain.
+Change a role here and nowhere else.
+
+| Group | Fields | ADMIN | FINANCE | PLANNER | WAREHOUSE | SALES | OPERATOR | QUALITY | MAINTENANCE | VIEWER |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Cost | order costs (`estimated_cost`, `material_cost`, `conversion_cost`, `wip_cost`, `finished_cost`, `scrap_cost`), production `labour_cost`/`machine_cost`, work-center `hourly_rate`, maintenance `parts_cost`/`total_cost`, labour rates and costed hours, rework `input_value`/`output_value`, quality cost summary, post-production scrap value, BOM roll-ups (`bomCosts`, `singleLevelCost`), `cost_amount` | ✓ | ✓ | ✓ |  |  |  |  |  |  |
+| Stock value | `standard_cost`, lot and ledger `unit_cost`, `value_amount`, `value_delta`, `stock_value`, transfer, adjustment and count values, valuation buckets | ✓ | ✓ | ✓ | ✓ ¹ |  |  |  |  |  |
+| Purchase price | PO line prices (`base_unit_cost`, `po_unit_cost`), invoice `price_variance`; PO totals through the Purchasing and Payables pages | ✓ | ✓ | ✓ | ✓ ² |  |  |  |  |  |
+| Sales price | `unit_price`, `base_unit_price`, `entered_unit_price`, `line_total`, `subtotal`, `discount_total`, `revenue_amount`, `credit_amount`; EP-1c customer credit: `credit_limit` and a sales order's credit exposure, receivables, open orders and limit | ✓ | ✓ | ✓ | ✓ ³ | ✓ |  |  |  |  |
+
+Exceptions where a page a role opens today needs the figure (for the owner to confirm or remove):
+
+1. WAREHOUSE sees stock values: its Inventory page shows the valuation tab, value-thresholded adjustments
+   (the approval rule is in value), transfer values and found-stock unit costs, and purchase orders it raises
+   default to the item's standard cost.
+2. WAREHOUSE sees purchase prices: it opens Purchasing (raises and receives orders) and Payables (reads invoices).
+3. WAREHOUSE sees sales prices: the Sales page dispatch dialog shows the net unit price of the line it ships.
+
+Customer credit (EP-1c) goes with the sales prices: sales staff see their customer's limit and exposure (they
+explain why an order is blocked), and so do the other roles that open Sales orders, Receivables or the partner
+directory; every role without sales prices loses them, including the partner rows of `/state`.
+
+Decision point: QUALITY, OPERATOR and MAINTENANCE enter labour hours and costs (rework completion, maintenance
+labour) but no longer see the money totals of those records; the hours stay visible. If the owner wants them to see
+the cost of their own records, add the role to the Cost group.
+
 ## Screen patterns actually implemented
 
 Application shell, responsive navigation, dashboard, order tables, search/filter/sort/pagination, create forms, form validation/error/loading states, modal dialogs, detail drawer, touch-oriented shop-floor cards, approved BOM cards and component editor, inventory ledger, QC decision forms, costing charts, audit table, organization and team configuration, profile/persona selection, attention dialog, help and keyboard command palette. Light/dark tokens and reduced-motion preferences are implemented. Responsive/keyboard checks are recorded separately; no completed accessibility certification is asserted.

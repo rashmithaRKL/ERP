@@ -136,7 +136,7 @@ class MultiLevelMrpTest extends MultiLevelTestBase {
         assertThat(map(plan.get("summary")).get("levels")).isEqualTo(2);
 
         // The workspace snapshot carries the same netting (no pegging lists).
-        var state = json(query(viewer, "/api/state?days=14"));
+        var state = json(query(planner, "/api/state?days=14"));
         var stateRow = find(list(state.get("mrp")), "id", pre);
         assertThat(num(stateRow.get("shortage"))).isEqualByComparingTo("600");
         assertThat(stateRow).containsEntry("level", 1).doesNotContainKey("pegging");

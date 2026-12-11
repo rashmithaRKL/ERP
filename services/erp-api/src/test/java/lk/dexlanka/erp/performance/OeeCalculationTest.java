@@ -225,7 +225,7 @@ class OeeCalculationTest extends OeeTestSupport {
     @Test
     void sixLossesWaterfallParetoAndQualityLosses() throws Exception {
         mondayOnBm1();
-        var losses = json(query(operator, "/api/performance/losses?from=" + MON + "&to=" + MON + "&machine=" + bm1)
+        var losses = json(query(quality, "/api/performance/losses?from=" + MON + "&to=" + MON + "&machine=" + bm1)
                 .andExpect(status().isOk()));
         var waterfall = list(losses.get("waterfall"));
         Map<String, Double> steps = new java.util.HashMap<>();

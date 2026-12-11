@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { ArrowRight, LoaderCircle } from 'lucide-react';
 import { useWorkspace } from '../../app/workspace';
 import { Overlay, Table } from '../../components';
+import type { Row } from '../../lib/api';
 import { money, num, text } from '../../lib/format';
+import { shows } from '../../lib/rows';
 import { OPERATORS, useDetail, useInventoryCommand } from './api';
 import type { TransferDetail } from './api';
 import { ActivityFeed, dateTime, Delta, Lifecycle, QueryState, StatusBadge, qty } from './shared';
@@ -59,10 +61,12 @@ export function TransferDrawer({ id, onClose }: { id: string; onClose: () => voi
                   <span>Lots</span>
                   <strong>{text(t.line_count)}</strong>
                 </div>
-                <div>
-                  <span>Value moved</span>
-                  <strong>{status === 'POSTED' ? money(t.total_value) : '—'}</strong>
-                </div>
+                {shows(t, 'total_value') && (
+                  <div>
+                    <span>Value moved</span>
+                    <strong>{status === 'POSTED' ? money(t.total_value) : '—'}</strong>
+                  </div>
+                )}
                 <div>
                   <span>Journal</span>
                   <strong className="inv-stat-text">None needed</strong>
@@ -124,7 +128,14 @@ export function TransferDrawer({ id, onClose }: { id: string; onClose: () => voi
                         <span className="muted">Created on posting</span>
                       ),
                   },
-                  { label: 'Value', render: (r) => (r.value_amount === null ? '—' : money(r.value_amount)) },
+                  ...(shows(detail.data.lines, 'value_amount')
+                    ? [
+                        {
+                          label: 'Value',
+                          render: (r: Row) => (r.value_amount === null ? '—' : money(r.value_amount)),
+                        },
+                      ]
+                    : []),
                 ]}
               />
               {detail.data.ledger.length > 0 && (
@@ -138,14 +149,18 @@ export function TransferDrawer({ id, onClose }: { id: string; onClose: () => voi
                       { label: 'Lot', key: 'lot' },
                       { label: 'Warehouse', key: 'warehouse' },
                       { label: 'Movement', render: (r) => <Delta value={r.delta} uom={r.uom} /> },
-                      {
-                        label: 'Value',
-                        render: (r) => (
-                          <span className={num(r.value_delta) < 0 ? 'negative' : 'positive'}>
-                            {money(r.value_delta)}
-                          </span>
-                        ),
-                      },
+                      ...(shows(detail.data.ledger, 'value_delta')
+                        ? [
+                            {
+                              label: 'Value',
+                              render: (r: Row) => (
+                                <span className={num(r.value_delta) < 0 ? 'negative' : 'positive'}>
+                                  {money(r.value_delta)}
+                                </span>
+                              ),
+                            },
+                          ]
+                        : []),
                     ]}
                   />
                 </>

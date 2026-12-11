@@ -6,6 +6,7 @@ import { useWorkspace } from '../../app/workspace';
 import { Overlay, Table } from '../../components';
 import type { Row } from '../../lib/api';
 import { codeLabel, fmt, labelState, money, num, text } from '../../lib/format';
+import { shows } from '../../lib/rows';
 import { LotPicker } from '../inventory/LotPicker';
 import { ActivityFeed, dateTime, Lifecycle, QueryState } from '../inventory/shared';
 import { useQualityCommand, useQualityQuery } from './api';
@@ -59,18 +60,22 @@ export function ReworkDrawer({
                     {fmt(r.input_quantity, 3)} <small>{text(r.uom)}</small>
                   </strong>
                 </div>
-                <div>
-                  <span>Input value</span>
-                  <strong>{money(r.input_value)}</strong>
-                </div>
-                <div>
-                  <span>Rework cost</span>
-                  <strong>{completed ? money(num(r.labour_cost) + num(r.material_cost)) : '—'}</strong>
-                </div>
-                <div>
-                  <span>Output value</span>
-                  <strong>{completed ? money(r.output_value) : '—'}</strong>
-                </div>
+                {shows(r, 'input_value') && (
+                  <>
+                    <div>
+                      <span>Input value</span>
+                      <strong>{money(r.input_value)}</strong>
+                    </div>
+                    <div>
+                      <span>Rework cost</span>
+                      <strong>{completed ? money(num(r.labour_cost) + num(r.material_cost)) : '—'}</strong>
+                    </div>
+                    <div>
+                      <span>Output value</span>
+                      <strong>{completed ? money(r.output_value) : '—'}</strong>
+                    </div>
+                  </>
+                )}
               </div>
               <Facts
                 items={[
@@ -92,8 +97,8 @@ export function ReworkDrawer({
                     ),
                   ],
                   ['Output', completed ? `${fmt(r.output_quantity, 3)} ${text(r.uom)}` : ''],
-                  ['Labour', completed ? money(r.labour_cost) : ''],
-                  ['Material', completed ? money(r.material_cost) : ''],
+                  ['Labour', completed && shows(r, 'labour_cost') ? money(r.labour_cost) : ''],
+                  ['Material', completed && shows(r, 'material_cost') ? money(r.material_cost) : ''],
                   ['Re-inspection', r.inspection_status ? labelState(r.inspection_status) : ''],
                   [
                     'Completed',
@@ -119,7 +124,9 @@ export function ReworkDrawer({
                       { label: 'Input lot', key: 'input_lot' },
                       { label: 'Role', render: (l) => codeLabel(l.role) },
                       { label: 'Quantity', render: (l) => fmt(l.quantity, 3) },
-                      { label: 'Value', render: (l) => money(l.value_amount) },
+                      ...(shows(detail.data.links, 'value_amount')
+                        ? [{ label: 'Value', render: (l: Row) => money(l.value_amount) }]
+                        : []),
                       { label: 'Output lot', key: 'output_lot' },
                     ]}
                   />
@@ -137,7 +144,9 @@ export function ReworkDrawer({
                       { label: 'Lot', key: 'lot' },
                       { label: 'Item', render: (m) => `${text(m.sku)} · ${text(m.item)}` },
                       { label: 'Quantity', render: (m) => `${fmt(m.quantity, 3)} ${text(m.uom)}` },
-                      { label: 'Value', render: (m) => money(m.value_amount) },
+                      ...(shows(detail.data.materials, 'value_amount')
+                        ? [{ label: 'Value', render: (m: Row) => money(m.value_amount) }]
+                        : []),
                     ]}
                   />
                 </>
@@ -203,7 +212,7 @@ function CompleteDialog({ rework, onClose }: { rework: Row; onClose: () => void 
   return (
     <Overlay
       title={`Complete ${text(rework.number)}`}
-      subtitle={`Output value = input ${money(rework.input_value)} + labour + material. The new lot is quarantined until its re-inspection passes.`}
+      subtitle={`Output value = input${shows(rework, 'input_value') ? ` ${money(rework.input_value)}` : ' value'} + labour + material. The new lot is quarantined until its re-inspection passes.`}
       onClose={() => !busy && onClose()}
       wide
     >
