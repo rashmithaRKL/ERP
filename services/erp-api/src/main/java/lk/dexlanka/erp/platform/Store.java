@@ -212,16 +212,67 @@ public class Store {
 
     // ------------------------------------------------------------------ audit, journal, stock
 
-    /** Records an audit event and a matching outbox event (same transaction as the business change). */
+    /**
+     * Records an audit event and a matching outbox event (same transaction as the business change). EP-1b: the row also
+     * records the actor's user id and email, and, inside an HTTP request, its correlation id ({@link
+     * RequestCorrelation}), client address and user agent.
+     */
     public void audit(Actor a, String action, String reference, String detail) {
+        audit(a, action, reference, detail, null, null, null, false);
+    }
+
+    /**
+     * EP-1b: {@link #audit(Actor, String, String, String)} naming the changed record ({@code entityType} is an upper-case
+     * code such as {@code USER} or {@code PARTNER}, {@code entityId} its id).
+     */
+    public void audit(Actor a, String action, String reference, String detail, String entityType, String entityId) {
+        audit(a, action, reference, detail, entityType, entityId, null, false);
+    }
+
+    /**
+     * EP-1b: a sensitive change with its before and after values, stored as {@code changes = {"before": {...}, "after":
+     * {...}}} holding only the fields whose values differ (numbers compared by value). {@code before} is null for a
+     * record that did not exist, {@code after} null for one that no longer does. Never pass secrets (passwords, codes,
+     * keys): the audit trail is readable by administrators and exported.
+     */
+    public void audit(
+            Actor a,
+            String action,
+            String reference,
+            String detail,
+            String entityType,
+            String entityId,
+            Map<String, ?> before,
+            Map<String, ?> after) {
+        audit(a, action, reference, detail, entityType, entityId, changes(before, after), true);
+    }
+
+    private void audit(
+            Actor a,
+            String action,
+            String reference,
+            String detail,
+            String entityType,
+            String entityId,
+            Map<String, Object> changes,
+            boolean withChanges) {
+        var req = RequestCorrelation.current();
         db.update(
-                "INSERT INTO audit_events(id,tenant_id,actor,action,reference,detail) VALUES(?,?,?,?,?,?)",
+                "INSERT INTO audit_events(id,tenant_id,actor,action,reference,detail,actor_id,actor_email,entity_type,entity_id,changes,request_id,ip,user_agent) VALUES(?,?,?,?,?,?,?,?,?,?,?::jsonb,?,?,?)",
                 id(),
                 a.tenant(),
                 a.name(),
                 action,
                 reference,
-                detail);
+                detail,
+                a.id(),
+                a.email() == null || a.email().isBlank() ? null : a.email(),
+                entityType,
+                entityId,
+                withChanges ? encode(changes) : null,
+                RequestCorrelation.currentRequestId(),
+                req == null ? null : cut(RequestCorrelation.clientAddress(req), 64),
+                req == null ? null : RequestCorrelation.userAgent(req));
         db.update(
                 "INSERT INTO outbox_events(id,tenant_id,event_type,reference,payload) VALUES(?,?,?,?,?::jsonb)",
                 id(),
@@ -229,6 +280,60 @@ public class Store {
                 action,
                 reference,
                 encode(Map.of("actor", a.name(), "detail", detail, "version", 1)));
+    }
+
+    /**
+     * EP-1b: the {@code changes} document of an audit row: {@code {"before": {...}, "after": {...}}} with the fields whose
+     * values differ (all fields of a side that is null). Numbers are compared by value and written without trailing
+     * zeros, so {@code 100000.000000} from the database equals {@code 100000} from a request.
+     */
+    public static Map<String, Object> changes(Map<String, ?> before, Map<String, ?> after) {
+        var b = new LinkedHashMap<String, Object>();
+        var f = new LinkedHashMap<String, Object>();
+        if (before == null || after == null) {
+            if (before != null) before.forEach((k, v) -> b.put(k, plain(v)));
+            if (after != null) after.forEach((k, v) -> f.put(k, plain(v)));
+        } else {
+            var keys = new java.util.LinkedHashSet<String>(before.keySet());
+            keys.addAll(after.keySet());
+            for (String k : keys) {
+                Object x = plain(before.get(k));
+                Object y = plain(after.get(k));
+                if (Objects.equals(x, y)) continue;
+                b.put(k, x);
+                f.put(k, y);
+            }
+        }
+        var out = new LinkedHashMap<String, Object>();
+        out.put("before", before == null ? null : b);
+        out.put("after", after == null ? null : f);
+        return out;
+    }
+
+    /**
+     * EP-1b: an ordered field map for {@link #audit(Actor, String, String, String, String, String, Map, Map)} that, unlike
+     * {@link Map#of}, accepts null values: {@code values("credit_limit", before, "payment_days", 30)}.
+     */
+    public static Map<String, Object> values(Object... keysAndValues) {
+        require(keysAndValues.length % 2 == 0, "values() takes key and value pairs");
+        var out = new LinkedHashMap<String, Object>();
+        for (int i = 0; i < keysAndValues.length; i += 2) out.put(keysAndValues[i].toString(), keysAndValues[i + 1]);
+        return out;
+    }
+
+    private static Object plain(Object v) {
+        if (v instanceof BigDecimal || v instanceof Double || v instanceof Float)
+            return new BigDecimal(
+                    new BigDecimal(v.toString()).stripTrailingZeros().toPlainString());
+        if (v instanceof Number n) return new BigDecimal(n.toString());
+        if (v == null || v instanceof String || v instanceof Boolean) return v;
+        if (v instanceof java.util.Collection<?> c)
+            return c.stream().map(Store::plain).toList();
+        return v.toString();
+    }
+
+    private static String cut(String value, int max) {
+        return value == null || value.length() <= max ? value : value.substring(0, max);
     }
 
     /** 409 when a closed financial period covers today. Call before any posting command. */

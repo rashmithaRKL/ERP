@@ -22,6 +22,11 @@ import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
  * on (V17) it reports {@code mfaRequired} instead and the sign-in completes at {@code /api/auth/mfa/verify}. Every route except the
  * few {@code permitAll} ones requires a signed-in user; role checks happen in the domain services via
  * {@link Actor#allow}.
+ *
+ * <p>EP-1b: a wrong password counts toward the per-account lockout ({@link SignInProtection}) and every outcome is a
+ * security event ({@link SecurityEvents}): {@code SIGN_IN_SUCCEEDED} when a password-only sign-in completes (with two-step
+ * sign-in on, when the code step completes, in {@code MfaController}), {@code SIGN_IN_FAILED} for a wrong password, an
+ * unknown or deactivated account and a suspended workspace.
  */
 @Configuration
 class SecurityConfig {
@@ -72,6 +77,8 @@ class SecurityConfig {
             OperatorMfaService operatorMfa,
             MfaPolicy policy,
             PlatformAudit audit,
+            SignInProtection signIns,
+            SecurityEvents events,
             @Value("${app.demo:false}") boolean demo)
             throws Exception {
         http.authorizeHttpRequests(
@@ -96,20 +103,31 @@ class SecurityConfig {
                                 // V42: operators always use two-step sign-in (the code step, or the set-up first).
                                 boolean second =
                                         operatorMfa.enabled(operator.operator().id());
+                                signIns.succeeded(operator.operator().email());
                                 if (second) session.setAttribute(MfaService.PENDING, System.currentTimeMillis());
-                                else session.setAttribute(MfaService.PASSWORD_SESSION, true);
+                                else {
+                                    session.setAttribute(MfaService.PASSWORD_SESSION, true);
+                                    events.record(
+                                            SecurityEvents.SIGN_IN_SUCCEEDED,
+                                            operator.operator(),
+                                            "Password; two-step sign-in set-up pending",
+                                            req);
+                                }
                                 res.getWriter()
                                         .write("{\"authenticated\":true,\"kind\":\"OPERATOR\",\"mfaRequired\":" + second
                                                 + ",\"mustChangePassword\":false}");
                                 return;
                             }
-                            String id = ((ErpUser) auth.getPrincipal()).actor().id();
+                            var actor = ((ErpUser) auth.getPrincipal()).actor();
+                            String id = actor.id();
                             var account = store.db()
                                     .queryForMap(
                                             "SELECT u.must_change_password,t.status FROM users u JOIN tenants t ON t.id=u.tenant_id WHERE u.id=?",
                                             id);
+                            signIns.succeeded(actor.email());
                             if (!"ACTIVE".equals(account.get("status"))) {
                                 // V42: a suspended workspace cannot sign in (said only after a correct password).
+                                events.record(SecurityEvents.SIGN_IN_FAILED, actor, "Workspace suspended", req);
                                 session.invalidate();
                                 SecurityContextHolder.clearContext();
                                 res.setStatus(403);
@@ -124,12 +142,14 @@ class SecurityConfig {
                             else {
                                 session.setAttribute(MfaService.PASSWORD_SESSION, true);
                                 store.db().update("UPDATE users SET last_login_at=now() WHERE id=?", id);
+                                events.record(SecurityEvents.SIGN_IN_SUCCEEDED, actor, "Password", req);
                             }
                             res.getWriter()
                                     .write("{\"authenticated\":true,\"kind\":\"TENANT\",\"mfaRequired\":" + second
                                             + ",\"mustChangePassword\":" + change + "}");
                         })
                         .failureHandler((req, res, e) -> {
+                            signIns.failed(req.getParameter("email"), req);
                             res.setStatus(401);
                             res.setContentType("application/json");
                             res.getWriter().write("{\"message\":\"Email or password is incorrect\"}");
@@ -166,7 +186,7 @@ class SecurityConfig {
                         }))
                 .headers(h ->
                         h.contentSecurityPolicy(c -> c.policyDirectives("default-src 'none'; frame-ancestors 'none'")));
-        http.addFilterBefore(new LoginRateLimit(), UsernamePasswordAuthenticationFilter.class);
+        http.addFilterBefore(new LoginRateLimit(signIns), UsernamePasswordAuthenticationFilter.class);
         http.addFilterBefore(new SessionGuard(store.db(), policy, demo), AuthorizationFilter.class);
         return http.build();
     }

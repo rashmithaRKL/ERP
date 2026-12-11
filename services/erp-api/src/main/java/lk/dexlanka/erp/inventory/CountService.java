@@ -24,8 +24,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Cycle counts: COUNTING (system quantity snapshotted per lot at start; blind counts hide it) → REVIEW (quantity and
- * value variances visible) → POSTED, or CANCELLED. Posting compares the counted quantity with the system quantity
- * <em>at posting time</em>, flags lots that moved after the snapshot, and turns the variances into a {@code
+ * value variances visible) → POSTED, or CANCELLED. Posting compares the counted quantity with the ledger quantity
+ * <em>when the lot was counted</em> ({@code counted_at}; V70, before it was the quantity at posting time, which turned
+ * stock moved between counting and posting into phantom variances), flags lots that moved after the snapshot, applies
+ * the variance to the current balance, and turns the variances into a {@code
  * COUNT_VARIANCE} adjustment submitted through the same posting path and approval threshold as manual adjustments. A
  * lot can be in at most one open count (unique partial index {@code stock_count_lines_one_open_count}). A count can be
  * limited to one item, one item type and/or one item category with all of its sub-categories (V9).
@@ -250,24 +252,42 @@ public class CountService {
             var moved = new ArrayList<String>();
             for (var line : s.list("""
                     SELECT cl.*,EXISTS (SELECT 1 FROM stock_ledger e
-                                        WHERE e.tenant_id=cl.tenant_id AND e.lot_id=cl.lot_id AND e.created_at>=c.created_at) AS activity
+                                        WHERE e.tenant_id=cl.tenant_id AND e.lot_id=cl.lot_id AND e.created_at>=c.created_at) AS activity,
+                           (SELECT COALESCE(SUM(e.delta),0) FROM stock_ledger e
+                            WHERE e.tenant_id=cl.tenant_id AND e.lot_id=cl.lot_id
+                              AND e.created_at<=COALESCE(cl.counted_at,now())) AS at_count
                     FROM stock_count_lines cl
                     JOIN stock_counts c ON c.tenant_id=cl.tenant_id AND c.id=cl.count_id
                     WHERE cl.tenant_id=? AND cl.count_id=?
                     ORDER BY cl.line_no""", a.tenant(), id)) {
                 var lot = rules.lot(a, str(line, "lot_id"));
-                BigDecimal system = dec(lot.get("quantity"));
+                BigDecimal current = dec(lot.get("quantity"));
+                // V70 (EP-1d): the variance is against the ledger quantity when the lot was counted; stock that moved
+                // after counting is real movement, not a count difference (it stays flagged as moved).
+                BigDecimal system = dec(line.get("at_count"));
                 BigDecimal counted = dec(line.get("counted_qty"));
                 BigDecimal variance = counted.subtract(system);
-                boolean lotMoved = system.compareTo(dec(line.get("snapshot_qty"))) != 0
+                BigDecimal after = current.add(variance);
+                boolean lotMoved = current.compareTo(dec(line.get("snapshot_qty"))) != 0
                         || Boolean.TRUE.equals(line.get("activity"));
                 if (lotMoved) moved.add(str(lot, "number"));
-                if (variance.signum() < 0)
+                if (variance.signum() < 0) {
                     require(
-                            counted.compareTo(dec(lot.get("reserved"))) >= 0,
-                            "Lot " + lot.get("number") + ": the counted " + quantityText(counted, lot.get("uom"))
+                            after.signum() >= 0,
+                            "Lot " + lot.get("number") + ": the count is "
+                                    + quantityText(variance.negate(), lot.get("uom"))
+                                    + " short, but only " + quantityText(current, lot.get("uom"))
+                                    + " is left after later movements; reopen the count and recount it");
+                    require(
+                            after.compareTo(dec(lot.get("reserved"))) >= 0,
+                            "Lot " + lot.get("number") + ": "
+                                    + (after.compareTo(counted) == 0
+                                            ? "the counted " + quantityText(counted, lot.get("uom"))
+                                            : "after later movements the count leaves "
+                                                    + quantityText(after, lot.get("uom")) + ", which")
                                     + " is below the reserved " + quantityText(dec(lot.get("reserved")), lot.get("uom"))
                                     + "; release the reservation before posting");
+                }
                 s.db().update(
                                 "UPDATE stock_count_lines SET system_qty=?,variance_qty=?,variance_value=?,moved=?,open=false WHERE tenant_id=? AND id=?",
                                 system,

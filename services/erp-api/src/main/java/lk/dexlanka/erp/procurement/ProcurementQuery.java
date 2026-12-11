@@ -218,7 +218,7 @@ public class ProcurementQuery {
                 t,
                 id);
         var activity = s.list("""
-                SELECT e.* FROM audit_events e
+                SELECT e.id,e.tenant_id,e.actor,e.action,e.reference,e.detail,e.created_at FROM audit_events e
                 WHERE e.tenant_id=?
                   AND (e.reference=?
                        OR e.reference IN (SELECT r.lot_id FROM receipts r WHERE r.tenant_id=? AND r.purchase_order_id=?)

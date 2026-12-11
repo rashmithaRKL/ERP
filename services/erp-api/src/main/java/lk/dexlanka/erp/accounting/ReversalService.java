@@ -13,17 +13,23 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.ErrorResponseException;
 
 /**
- * Reversal of a posted journal entry (V24, FINANCE and ADMIN): any SYSTEM or MANUAL entry, at most once (unique index
+ * Reversal of a posted journal entry (V24, FINANCE and ADMIN): a manual journal's entry, at most once (unique index
  * {@code journal_entries_reversed_once}), never a reversal itself. The REVERSAL entry repeats the original lines with
  * debit and credit swapped, keeps the original reference, and is dated in an open period on or after the original
  * posting date (default today). Reversing a manual journal's entry marks the journal REVERSED. Audited with the reason.
  *
- * <p>Reversing a system posting corrects the ledger only: stock, documents and subledgers are not touched (use the
- * owning document's own correction when one exists, e.g. a customer or supplier return).
+ * <p>EP-1c: an entry owned by a document ({@link EntryOwner}: every SYSTEM posting, and any entry a document links
+ * through {@code entry_id} or {@code reversal_entry_id}) is refused with HTTP 409 naming the document (property {@code
+ * owner}). Reversing it here would correct the ledger only and leave the document, stock and subledgers out of step;
+ * the document's own reversal or correction (receipt or payment reversal, credit note, return, adjustment) keeps them
+ * together.
  */
 @Service
 public class ReversalService {
@@ -44,6 +50,16 @@ public class ReversalService {
             require(
                     !Store.REVERSAL.equals(entry.get("source")),
                     "Entry " + reference + " is itself a reversal; post a new manual journal instead");
+            String owner = EntryOwner.of(s, a.tenant(), entry);
+            if (owner != null) {
+                var problem = ProblemDetail.forStatusAndDetail(
+                        HttpStatus.CONFLICT,
+                        "Entry " + reference + " belongs to " + owner
+                                + "; reverse or correct it through that document so the document, stock and ledger"
+                                + " stay in step");
+                problem.setProperty("owner", owner);
+                throw new ErrorResponseException(HttpStatus.CONFLICT, problem, null);
+            }
             var earlier = s.list(
                     "SELECT reference,posting_date::text AS posting_date FROM journal_entries WHERE tenant_id=? AND reverses_entry_id=?",
                     a.tenant(),

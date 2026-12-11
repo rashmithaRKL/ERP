@@ -302,8 +302,11 @@ export type Session = User | OperatorUser;
 
 /** V36: window event fired by `request` when the server refused a write because the workspace is read-only. */
 export const LICENCE_CHANGED = 'dex:licence-changed';
-/** Error thrown by `request`: the server message plus its `code` (e.g. `LICENCE_READ_ONLY`) and HTTP status. */
-export type RequestError = Error & { code?: string; status?: number };
+/**
+ * Error thrown by `request`: the server message plus its `code` (e.g. `LICENCE_READ_ONLY`), HTTP status and (EP-1b)
+ * the request id the server logged it under.
+ */
+export type RequestError = Error & { code?: string; status?: number; requestId?: string };
 /** Window event fired by `request` when the server signed this session out or requires a password change. */
 export const SESSION_CHANGED = 'dex:session-changed';
 let csrf: { token: string; headerName: string } | undefined;
@@ -368,9 +371,16 @@ export async function request<T>(
       window.dispatchEvent(new Event(SESSION_CHANGED));
     // V36: a read-only refusal means the licence state changed since /api/state was loaded: refresh the banner.
     if (err.code === 'LICENCE_READ_ONLY') window.dispatchEvent(new Event(LICENCE_CHANGED));
-    const error: RequestError = new Error(err.message || err.detail || `Request failed (${res.status})`);
+    const requestId =
+      (typeof err.requestId === 'string' && err.requestId) || res.headers.get('X-Request-Id') || '';
+    const message = err.message || err.detail || `Request failed (${res.status})`;
+    // EP-1b: a server fault quotes the start of its request id so the administrator can find it in the log.
+    const error: RequestError = new Error(
+      res.status >= 500 && requestId ? `${message} (reference ${requestId.slice(0, 8)})` : message,
+    );
     error.code = typeof err.code === 'string' ? err.code : undefined;
     error.status = res.status;
+    error.requestId = requestId || undefined;
     throw error;
   }
   return res.status === 204 ? (undefined as T) : res.json();

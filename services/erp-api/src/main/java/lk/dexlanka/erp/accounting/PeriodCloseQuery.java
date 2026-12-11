@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
@@ -116,6 +117,25 @@ public class PeriodCloseQuery {
             return tasks.stream()
                     .filter(t -> Boolean.TRUE.equals(t.get("done")))
                     .count();
+        }
+
+        /** EP-1c: the BLOCKING checks other than the period order, as {code, title, detail}. */
+        List<Map<String, Object>> failing() {
+            return checks.stream()
+                    .filter(c -> BLOCKING.equals(c.get("status")) && !"PERIOD".equals(c.get("code")))
+                    .<Map<String, Object>>map(c -> {
+                        var m = new LinkedHashMap<String, Object>();
+                        m.put("code", c.get("code"));
+                        m.put("title", c.get("title"));
+                        m.put("detail", c.get("detail"));
+                        return m;
+                    })
+                    .toList();
+        }
+
+        /** EP-1c: {@link #reasons} with the BLOCKING checks of {@code waived} left out. */
+        List<String> reasonsWaiving(Set<String> waived) {
+            return PeriodCloseQuery.reasons(period, checks, tasks, waived);
         }
 
         long requiredOpen() {
@@ -233,21 +253,35 @@ public class PeriodCloseQuery {
         out.put(
                 "taskSummary",
                 Map.of("done", cl.tasksDone(), "total", cl.tasks().size(), "requiredOpen", cl.requiredOpen()));
-        out.put("canClose", cl.reasons().isEmpty());
-        out.put("reasons", cl.reasons());
+        // EP-1c: blocking checks covered by an approved override leave the reasons (they are listed in "overridden").
+        var waived =
+                PeriodCloseOverrides.approvedCodes(s, a.tenant(), cl.period().end());
+        var reasons = cl.reasonsWaiving(waived);
+        out.put("canClose", reasons.isEmpty());
+        out.put("reasons", reasons);
+        out.put(
+                "overridden",
+                cl.reasons().stream().filter(r -> !reasons.contains(r)).toList());
         boolean open = !cl.period().closed();
+        var override = PeriodCloseOverrides.latest(s, a, cl.period().end());
+        out.put("override", override);
+        out.put("failingChecks", cl.failing());
         out.put(
                 "can",
                 Map.of(
                         "signOff",
                         open,
                         "close",
-                        open && cl.reasons().isEmpty(),
+                        open && reasons.isEmpty(),
                         "editTasks",
-                        a.role().equals("ADMIN")));
+                        a.role().equals("ADMIN"),
+                        "requestOverride",
+                        open && cl.period().ended() && !cl.failing().isEmpty(),
+                        "approveOverride",
+                        override != null && Boolean.TRUE.equals(override.get("can_approve"))));
         var closings = s.list("""
                 SELECT c.id,c.period_start::text AS period_start,c.period_end::text AS period_end,c.checks::text AS checks,
-                       c.warnings,c.tasks_done,c.tasks_total,c.note,c.closed_at,u.name AS closed_by
+                       c.warnings,c.tasks_done,c.tasks_total,c.note,c.closed_at,u.name AS closed_by,c.override_id
                 FROM period_closings c LEFT JOIN users u ON u.id=c.closed_by
                 WHERE c.tenant_id=? AND c.period_end=? ORDER BY c.closed_at DESC LIMIT 1""", a.tenant(), cl.period().end());
         if (closings.isEmpty()) out.put("closing", null);
@@ -327,23 +361,33 @@ public class PeriodCloseQuery {
         checks.add(review(p));
 
         var tasks = tasks(a, period);
+        return new Checklist(period, checks, tasks, reasons(period, checks, tasks, Set.of()));
+    }
+
+    /**
+     * Why the period cannot be closed from its checklist (empty = it can): it is closed, a check is BLOCKING or a
+     * required task is open. EP-1c: BLOCKING checks whose code is in {@code waived} (covered by an approved close
+     * override) are left out; the period order check is never waived.
+     */
+    static List<String> reasons(
+            Period period, List<Map<String, Object>> checks, List<Map<String, Object>> tasks, Set<String> waived) {
         var reasons = new ArrayList<String>();
         if (period.closed())
             reasons.add(
-                    period.coveredBy().equals(end)
+                    period.coveredBy().equals(period.end())
                             ? "The period is already closed"
                             : "The period is covered by the closed period ending " + period.coveredBy());
         for (var c : checks)
-            if (BLOCKING.equals(c.get("status")) && !"PERIOD".equals(c.get("code")))
-                reasons.add(c.get("title") + ": " + c.get("detail"));
-            else if (BLOCKING.equals(c.get("status"))) reasons.add(str(c, "detail"));
+            if (BLOCKING.equals(c.get("status")) && !"PERIOD".equals(c.get("code"))) {
+                if (!waived.contains(str(c, "code"))) reasons.add(c.get("title") + ": " + c.get("detail"));
+            } else if (BLOCKING.equals(c.get("status"))) reasons.add(str(c, "detail"));
         if (!period.closed())
             for (var t : tasks)
                 if (Boolean.TRUE.equals(t.get("required"))
                         && !Boolean.TRUE.equals(t.get("done"))
                         && !Boolean.TRUE.equals(t.get("retired")))
                     reasons.add("Required task not signed off: " + t.get("label"));
-        return new Checklist(period, checks, tasks, reasons);
+        return reasons;
     }
 
     // ------------------------------------------------------------------ checks

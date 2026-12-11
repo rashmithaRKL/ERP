@@ -24,6 +24,9 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class UserAdminService {
+    /** EP-1b: the audit record type of user changes ({@link Store#audit} with before/after values). */
+    static final String USER = "USER";
+
     private final Store s;
     private final PasswordEncoder passwords;
 
@@ -59,7 +62,11 @@ public class UserAdminService {
                     a,
                     "USER_UPDATED",
                     str(u, "email"),
-                    changes.isEmpty() ? "Saved without changes" : String.join("; ", changes));
+                    changes.isEmpty() ? "Saved without changes" : String.join("; ", changes),
+                    USER,
+                    id,
+                    Map.of("name", str(u, "name"), "role", str(u, "role")),
+                    Map.of("name", name, "role", c.role()));
             return result(a, id);
         });
     }
@@ -76,7 +83,15 @@ public class UserAdminService {
                             "UPDATE users SET active=false,deactivated_at=now(),session_version=session_version+1,updated_at=now() WHERE tenant_id=? AND id=?",
                             a.tenant(),
                             id);
-            s.audit(a, "USER_DEACTIVATED", str(u, "email"), "Sign-in blocked; open sessions signed out");
+            s.audit(
+                    a,
+                    "USER_DEACTIVATED",
+                    str(u, "email"),
+                    "Sign-in blocked; open sessions signed out",
+                    USER,
+                    id,
+                    Map.of("active", true),
+                    Map.of("active", false));
             return result(a, id);
         });
     }
@@ -91,7 +106,15 @@ public class UserAdminService {
                             "UPDATE users SET active=true,deactivated_at=NULL,updated_at=now() WHERE tenant_id=? AND id=?",
                             a.tenant(),
                             id);
-            s.audit(a, "USER_REACTIVATED", str(u, "email"), "Sign-in allowed again as " + label(u.get("role")));
+            s.audit(
+                    a,
+                    "USER_REACTIVATED",
+                    str(u, "email"),
+                    "Sign-in allowed again as " + label(u.get("role")),
+                    USER,
+                    id,
+                    Map.of("active", false),
+                    Map.of("active", true));
             return result(a, id);
         });
     }
@@ -119,7 +142,9 @@ public class UserAdminService {
                     a,
                     "USER_PASSWORD_RESET",
                     str(u, "email"),
-                    "Temporary password issued; must be changed at the next sign-in; open sessions signed out");
+                    "Temporary password issued; must be changed at the next sign-in; open sessions signed out",
+                    USER,
+                    id);
             issued[0] = temporary;
             return result(a, id);
         });
@@ -148,7 +173,11 @@ public class UserAdminService {
                     a,
                     "USER_MFA_RESET",
                     str(u, "email"),
-                    "Two-step sign-in turned off by an administrator; recovery codes removed; open sessions signed out");
+                    "Two-step sign-in turned off by an administrator; recovery codes removed; open sessions signed out",
+                    USER,
+                    id,
+                    Map.of("mfa_enabled", true),
+                    Map.of("mfa_enabled", false));
             return result(a, id);
         });
     }

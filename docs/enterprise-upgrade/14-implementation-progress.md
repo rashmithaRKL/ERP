@@ -35,7 +35,7 @@ count of audit rows, or a number from the baseline run. None is an estimate. Sou
 |---|---|---|---|---|---|
 | EP-1a Read gating and cost fields | none needed | `worktree-agent-a44784ae4577e5b96` (from `phase1-ep1`) | built on branch, awaiting merge and owner sign-off of the cost table | 12 API + 4 web (see EP-1a below) | see EP-1a below |
 | EP-1b Audit, sign-in, error logging | to reserve | — | not started | — | — |
-| EP-1c Ledger, close and credit controls | to reserve | — | not started | — | — |
+| EP-1c Ledger, close and credit controls | V69 (state 7900–7999 and seed `ORDER + 690` unused) | `worktree-agent-a0d4ecb2fe58c5bbc` | built on branch, not merged | 13 new API tests (5 new classes, 2 in existing classes), 5 changed; 5 new web tests; full suite 651 tests, 0 failures, 1 Windows-only skip | `5643fea…ec7f0ff` |
 | EP-1d Recall hold, BOM maker-checker, count variance | to reserve | — | not started | — | — |
 | EP-1e Bounded reads and pickers | none needed | — | not started | — | — |
 
@@ -211,3 +211,80 @@ asserts the new 403 or the omitted cost fields): `ItemMasterTest`, `PartnerManag
 - A record (non-Map) response body is not walked by the redaction; every current endpoint returns Maps.
 - EP-1b to EP-1d add `GET` endpoints: each needs a rule in `ReadAccess.RULES` at merge, or the generated test fails.
 
+## EP-1b progress — audit trail, sign-in protection and error logging
+
+**Status: built on branch `worktree-agent-acb9a30f6d1e1f3e5` (from `phase1-ep1` at `2f78111`), not merged.** Slot
+V68 (`V68__enterprise_audit_signin.sql`). The `/api/state` range 7800–7899 and the demo seed `ORDER + 680` were not
+needed. The lead updates the tracker row above when merging.
+
+| Acceptance criterion | Built | Proving tests |
+|---|---|---|
+| 1. Every 5xx has a log line whose id equals the response header and the ProblemDetail | `RequestCorrelation` filter (valid inbound `X-Request-Id` or a UUID, MDC `requestId`, response header). `ApiErrors` adds `requestId` to every ProblemDetail, logs every 5xx once at ERROR with the stack trace, and turns any unexpected exception into a generic 500. Filter-level failures are also answered 500 with the id. Log pattern `[%X{requestId}]` | `RequestCorrelationTest` (4): forced database 500, unexpected exception with an inbound id, failure outside the controllers, inbound id rules and `requestId` on 404/409 |
+| 2. New audit rows carry `actor_id`; sensitive actions have before/after | `Store.audit` (signature unchanged) records actor id and email, request id, client address and user agent. New overloads add the entity type and id, and before/after values. Used for partner create and update (credit limit), user create, update (name and role), deactivate, reactivate, password reset and two-step reset, approval policies, and period close and reopen | `AuditTrailTest.newRowsRecordTheActorIdEmailRequestIdClientAddressAndUserAgent`, `aRenameDoesNotChangeWhoDidWhat`, `sensitiveChangesRecordTheirBeforeAndAfterValues` |
+| 3. Old audit rows display unchanged | New columns nullable. Document activity feeds select the pre-V68 columns only | `AuditTrailTest.oldRowsDisplayUnchangedAndDocumentFeedsDoNotExposeTheRequestContext` |
+| 4. Per-IP limit uses the client behind a trusted proxy only | `TrustedProxies` (`TRUSTED_PROXIES`, default loopback; the Docker stack adds its private ranges) walks `X-Forwarded-For` right to left | `TrustedProxiesTest` (3); `SignInProtectionTest.clientsBehindTheTrustedProxyAreLimitedSeparatelyAndSpoofedHeadersAreIgnored` |
+| 5. Per-account lockout survives a restart | `sign_in_attempts` and `sign_in_lockouts` in the database. After 5 failures within 15 minutes from any address, the account is locked for 15 minutes (429 `ACCOUNT_LOCKED`, `Retry-After`). It unlocks by time. Unknown names lock the same way | `SignInProtectionTest.oneAccountIsLockedAfterFiveFailuresFromAnyAddressAndUnlocksByItself` (a fresh `SignInProtection` still refuses), `aCorrectPasswordClearsEarlierFailures`, `namesThatMatchNoAccountLockTheSameWaySoTheAnswerRevealsNothing`; `PasswordAttemptLimitTest.wrongCurrentPasswordsDoNotCountTowardsTheSignInLockout` |
+| 6. Sign-in failures listed for ADMIN with time, account, IP and result | `security_events` (append-only); `GET /api/admin/security-events`; Administration → Sign-in activity | `SignInProtectionTest.administratorsListTheirWorkspacesSignInsWithTimeAccountAddressAndResult`, `wrongTwoStepCodesAreRecordedThoughTheCodeCheckRollsBack`; `features/admin/security.test.ts` (6) |
+
+Requirement rows addressed (to be re-audited at merge): ARC-022 (logging and correlation id; JSON logs and a log
+collector are not done), SEC-018 and SEC-051 (proxy-aware per-address limit and a per-account lockout; the per-address
+limit is still in memory per process), SEC-057, SEC-061, SEC-062, SEC-064, SEC-066, and toward SEC-023 (failures and
+lockouts recorded and listed; no alerting).
+
+Test runs (11 December 2026, macOS, embedded PostgreSQL):
+
+| Gate | Result |
+|---|---|
+| `node scripts/maven.mjs -q -f services/erp-api/pom.xml spotless:check` | pass |
+| `npm run typecheck` | pass |
+| `npm run format:check -w apps/erp-web` | pass |
+| `npm run test -w apps/erp-web` | 35 files, 189 passed (baseline 183; +6) |
+| `npm run build` | pass, no chunk-size warning |
+| `npm run test:api` | 656 run, 0 failures, 0 errors, 1 skipped (Windows-only `WindowsScriptsTest`); baseline 638; +18. Log `/private/tmp/claude-501/s/040160120203/scratchpad/ep1b-api.log` |
+
+Limits: the per-address sign-in limit and the two-step code limit stay in memory per process. Operator (platform
+console) sign-in events are recorded but not yet listed. There is no alerting on lockouts and no JSON log format. An
+administrator cannot unlock an account from the screen; it unlocks by time, or through the SQL in
+`docs/deployment/OPERATIONS.md`.
+
+## EP-1c
+
+Ledger, period-close and credit controls (spec `09-development-roadmap.md` "EP-1c"), migration V69, built on branch
+`worktree-agent-a0d4ecb2fe58c5bbc` from `phase1-ep1`; not merged, not browser-verified. The smallest change that meets
+the acceptance criteria: no new state key, demo seed or approval-policy document type.
+
+| Criterion | Built | Tests |
+|---|---|---|
+| 1. Manual reversal of a document-owned entry returns 409 naming the document; the document's own reversal still works | `accounting.EntryOwner` (links through `entry_id` / `reversal_entry_id`, then every `SYSTEM` entry, named from its reference); `ReversalService` 409 with `owner`; `AccountingQuery.entry` `owner`, `can_reverse` false; entry dialog note | `ReversalTest` (changed), `receivables.DocumentEntryReversalTest` (dispatch, invoice, receipt, receipt reversal), `payables.DocumentEntryReversalPayablesTest` (GRN, supplier invoice, supplier payment), `sales.OperationalEntryReversalTest` (MO issue, stock posting) |
+| 2. No close while a blocking check fails, unless an independent approver records an override with a reason | `period_close_overrides`; `admin.PeriodCloseGuard` in `PeriodService.close`, implemented by `accounting.PeriodCloseOverrides` (request, approve by a different FINANCE/ADMIN user, used by the close, cancelled by a clean close); checklist close waives covered checks; Period close tab section | `PeriodCloseChecklistTest.theAdministrationCloseRunsTheChecklistGateAndFreezesTheChecklistToo` (changed), `PeriodCloseOverrideTest` (2) |
+| 3. Under BLOCK, confirm, legacy sale and dispatch over the limit return 409; WARN unchanged | `sales_credit_settings`, `sales.CreditControl` inside `SalesService.confirm`, `sale`, dispatch; customer row locked | `CreditControlTest` (WARN, policy roles, BLOCK_CONFIRM, BLOCK_DISPATCH and overrides, concurrent confirmations) |
+| 4. Dunning hold counts as over limit under BLOCK | exposure reads `dunning_holds` | `CreditControlTest.aDunningCreditHoldCountsAsOverTheLimit` |
+| 5. Only FINANCE and ADMIN change a credit limit; audit shows old and new | `PartnerService` / `CatalogService` 403 for other roles; `POST /partners/{id}/credit-limit` (`CREDIT_LIMIT_CHANGED`); partner forms hide the field | `PartnerManagementTest` (3 changed, 1 new), `features/partners/forms.test.ts` |
+| 6. Existing finance and sales suites stay green apart from the listed changes | — | full suite 651 tests, 0 failures, 1 Windows-only skip; web 188 passed (35 files) |
+
+Run: `npm run test:api` (log `/private/tmp/claude-501/s/040160120203/scratchpad/ep1c-api.log`), `npm run test -w
+apps/erp-web`, typecheck, format checks and build. Known limits: the override covers check codes, not amounts; the
+admin close path does not require the sign-off tasks (it never did); the legacy single-item sale cannot be overridden.
+
+## EP-1d
+
+Recall containment, BOM maker-checker and count variance. Slot V70 (`V70__recall_holds_bom_maker_checker.sql`); no
+`/api/state` key and no demo-seed offset used. Branch `worktree-agent-a4ffa3d0c02544c6f` (from `phase1-ep1` at
+`2f78111`). Status: **built on branch, awaiting the lead's merge and browser QA**.
+
+| Acceptance criterion (roadmap 09, EP-1d) | Built | Proof |
+|---|---|---|
+| 1. No lot of a contained recall is released, reserved, issued, transferred or dispatched until the recall dispositions it | `recall_holds` row per affected lot (any status) at containment, backfilled for contained recalls; `active_recall_hold()` checked by QC pass, NCR settle, rework, FIFO reserve, issue, transfer create/post and dispatch; `POST /recalls/{id}/lots/{lotId}/release` with a note | `RecallHoldTest` (7 cases), `RecallHoldMigrationTest` |
+| 2. Close needs every affected lot with stock dispositioned, else the second-person override | `unsettledLots` counts lots in stock with an active hold; close ends the remaining holds | `RecallHoldTest.closingNeedsADispositionOfEveryAffectedLotIncludingOnesAlreadyHeld`, `…anOverrideCloseEndsTheHolds…`; `RecallTest` (unchanged cases green) |
+| 3. BOM approval by the creator or last editor refused at service and DB level | `boms.created_by/updated_by/approved_by/approved_at`, `CHECK boms_independent_approver`, demo seed approves as a different user | `BomMakerCheckerTest` (6 cases) |
+| 4. Count variance = counted − ledger quantity at `counted_at`; existing count tests green | `CountService.post` and the review read use the ledger sum up to `counted_at` | `CountVarianceAtCountTimeTest` (5 cases), `TransferAndCountTest` (10, unchanged) |
+| 5. `RecallTest` line 74 updated | the skipped lot now asserts a standing recall hold | `RecallTest.opensFromARawLotAndContainsThroughRecallNcrs` |
+
+Gates run on 11 December 2026: `spotless:check` pass; `npm run typecheck` pass; web `format:check` pass; web tests
+183 passed (34 files); `npm run build` pass, no chunk-size warning; `npm run test:api` **657 tests, 0 failures,
+0 errors, 1 skipped** (baseline 638 + 19 new).
+
+Open limitations: lots created after containment (output of orders that consumed affected lots earlier, customer
+returns of earlier deliveries) are not added to the recall; spare-part issues, MRP availability and the dispatch lot
+picker still read lot status only (dispatch itself refuses); BOMs approved before V70 keep no names, and pre-V70
+drafts without a unique audit author can be approved by anyone; `updated_by` is not backfilled.

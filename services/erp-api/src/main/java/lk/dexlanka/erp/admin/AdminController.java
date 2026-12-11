@@ -161,8 +161,15 @@ class AdminController {
             @RequestParam(required = false) String from,
             @RequestParam(required = false) String to,
             @RequestParam(defaultValue = "50") int limit,
-            @RequestParam(required = false) String before) {
-        return audit.page(Actor.of(a), new AuditQuery.Filter(actor, action, q, from, to), limit, before);
+            @RequestParam(required = false) String before,
+            @RequestParam(required = false) String actorId,
+            @RequestParam(required = false) String entityType,
+            @RequestParam(required = false) String entityId) {
+        return audit.page(
+                Actor.of(a),
+                new AuditQuery.Filter(actor, action, q, from, to, actorId, entityType, entityId),
+                limit,
+                before);
     }
 
     @GetMapping("/audit/facets")
@@ -182,10 +189,13 @@ class AdminController {
             @RequestParam(required = false) String q,
             @RequestParam(required = false) String from,
             @RequestParam(required = false) String to,
+            @RequestParam(required = false) String actorId,
+            @RequestParam(required = false) String entityType,
+            @RequestParam(required = false) String entityId,
             HttpServletResponse res)
             throws IOException {
         var actorOf = Actor.of(a);
-        var filter = new AuditQuery.Filter(actor, action, q, from, to);
+        var filter = new AuditQuery.Filter(actor, action, q, from, to, actorId, entityType, entityId);
         long matched = audit.count(actorOf, filter);
         audit.recordExport(actorOf, filter, matched);
         res.setContentType("text/csv;charset=UTF-8");

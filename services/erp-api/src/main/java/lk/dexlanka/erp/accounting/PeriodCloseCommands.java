@@ -33,4 +33,11 @@ public final class PeriodCloseCommands {
 
     /** Closes the period from its checklist, with an optional note kept on the closing record. */
     public record Close(@Size(max = 400) String note) {}
+
+    /**
+     * EP-1c: asks for a close override of the period's failing blocking checks (FINANCE and ADMIN); a different FINANCE
+     * or ADMIN user approves it.
+     */
+    public record OverrideRequest(
+            @NotBlank @Size(min = 10, max = 400) String reason) {}
 }

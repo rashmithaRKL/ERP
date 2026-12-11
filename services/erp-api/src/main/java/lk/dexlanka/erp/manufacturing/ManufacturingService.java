@@ -14,6 +14,7 @@ import java.util.Set;
 import lk.dexlanka.erp.admin.ApprovalPolicyService;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.traceability.RecallHolds;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -220,7 +221,9 @@ public class ManufacturingService {
                             id)) {
                         BigDecimal remaining = dec(l.get("required_qty"));
                         for (var lot : s.list(
-                                "SELECT l.id,b.quantity-b.reserved AS available FROM lots l JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id WHERE l.tenant_id=? AND l.item_id=? AND l.status='RELEASED' AND b.quantity>b.reserved ORDER BY l.created_at,l.id FOR UPDATE OF b",
+                                // V70: lots on recall hold are never reserved.
+                                "SELECT l.id,b.quantity-b.reserved AS available FROM lots l JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id WHERE l.tenant_id=? AND l.item_id=? AND l.status='RELEASED' AND b.quantity>b.reserved AND "
+                                        + RecallHolds.free("l") + " ORDER BY l.created_at,l.id FOR UPDATE OF b",
                                 a.tenant(),
                                 l.get("item_id"))) {
                             BigDecimal qty = remaining.min(dec(lot.get("available")));
@@ -255,10 +258,11 @@ public class ManufacturingService {
                     require(!machine.get("status").equals("MAINTENANCE"), "Assigned machine is under maintenance");
                     BigDecimal cost = BigDecimal.ZERO;
                     for (var r : s.list(
-                            "SELECT r.*,l.unit_cost,l.status AS lot_status FROM reservations r JOIN lots l ON l.tenant_id=r.tenant_id AND l.id=r.lot_id WHERE r.tenant_id=? AND r.order_id=? AND r.status='RESERVED'",
+                            "SELECT r.*,l.unit_cost,l.status AS lot_status,l.number AS lot_number FROM reservations r JOIN lots l ON l.tenant_id=r.tenant_id AND l.id=r.lot_id WHERE r.tenant_id=? AND r.order_id=? AND r.status='RESERVED'",
                             a.tenant(),
                             id)) {
                         require(r.get("lot_status").equals("RELEASED"), "A reserved lot is held by quality control");
+                        RecallHolds.requireFree(s, a, str(r, "lot_id"), r.get("lot_number"), "issued");
                         s.db().update(
                                         "UPDATE stock_balances SET reserved=reserved-? WHERE tenant_id=? AND lot_id=?",
                                         r.get("quantity"),
