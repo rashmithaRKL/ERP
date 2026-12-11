@@ -571,3 +571,17 @@ restored-database upgrade rehearsal, and nginx staging acceptance are pending.
   415 kB, no warning). The full API run passed 654 tests with 0 failures and 1 skipped
   (the Windows-only test), in 8 min 36 s.
 
+### V71 report download walkthrough on main, 11 December 2026
+
+- On `5750b8e`, the compiled app opened in Brave with isolated demo data. Asking for a November 2026 tax
+  report returned the date range, key figures, findings and report sections. Download PDF opened the native
+  save dialog with `tax-report-2026-11-01-to-2026-11-30.pdf` as the proposed filename.
+- A Finance session downloaded the same report through the running app. The four-page PDF opened and rendered
+  with readable figures, repeated table headers and page numbers. The download was served as a PDF attachment
+  with private caching disabled. A demo operator could neither generate the tax report nor open the Finance
+  download. An anonymous request received 401.
+- `AssistantReportTest`, `ReportPeriodTest` and `IrdFilingTest` ran 12 tests with zero failures or skips. Web
+  typechecking, 208 web tests and the production build passed. The earlier merged-tree run at `57064f0`
+  recorded 725 API tests with one Windows-only skip and zero failures.
+- The walkthrough used the built-in ERP findings. Live finance explanations through OpenRouter remain subject to
+  workspace approval and were outside this walkthrough.
