@@ -54,6 +54,13 @@ public final class ReadAccess {
     /** Administration tabs other than Organization (every role opens Organization, which reads /api/state only). */
     public static final Set<String> ADMINISTRATION = roles();
 
+    /**
+     * EP-1e: the roles that see a customer or supplier picker: the order, invoice and payment pages and QUALITY, who
+     * opens recalls (Traceability → Open recall names the supplier).
+     */
+    public static final Set<String> PARTNER_PICKERS =
+            union(SALES_PAGE, PURCHASING_PAGE, RECEIVABLES_PAGE, PAYABLES_PAGE, ACCOUNTING_PAGE, roles("QUALITY"));
+
     /** Pages by web path, for callers that decide by page (the assistant's guides). */
     public static final Map<String, Set<String>> PAGES = pages();
 
@@ -110,6 +117,17 @@ public final class ReadAccess {
             rule(ADMINISTRATION, "Administration → Approval policies (credit)", "/api/sales/credit-policy"),
             rule(SALES_PAGE, "Sales orders", "/api/sales/**"),
             rule(union(SALES_PAGE, PURCHASING_PAGE), "partner directory", "/api/partners", "/api/partners/*"),
+            // EP-1e picker search. Partners: the customer and supplier pickers of Sales, Purchasing, Receivables
+            // (Collections included), Payables and Accounting, and Traceability → Open recall (QUALITY opens recalls).
+            // Items: item pickers and filters on pages every role opens (Inventory ledger, Quality, Traceability).
+            rule(
+                    PARTNER_PICKERS,
+                    "partner pickers on order, invoice, payment and recall forms",
+                    "/api/lookups/partners"),
+            rule(
+                    EVERY_ROLE,
+                    "item pickers and filters (Inventory, Quality, order and BOM editors)",
+                    "/api/lookups/items"),
             // Products; order editors convert units, Inventory and Quality filter by category.
             rule(
                     union(PRODUCTS_PAGE, PURCHASING_PAGE, SALES_PAGE),

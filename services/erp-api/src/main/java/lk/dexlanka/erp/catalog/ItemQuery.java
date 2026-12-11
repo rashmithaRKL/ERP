@@ -24,11 +24,11 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class ItemQuery {
-    private static final Set<String> TYPES =
+    static final Set<String> TYPES =
             Set.of("RAW_MATERIAL", "SEMI_FINISHED", "FINISHED_GOOD", "PACKAGING", "SPARE_PART");
 
     /** Stock figures per item: on hand, reserved, released-and-unreserved, value. */
-    private static final String STOCK = """
+    static final String STOCK = """
             LEFT JOIN LATERAL (
                 SELECT COALESCE(SUM(b.quantity),0) AS on_hand,
                        COALESCE(SUM(b.reserved),0) AS reserved,

@@ -25,6 +25,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class StateQuery {
+    /**
+     * EP-1e: the key of the map, after every section, that tells for each capped list section the caller received
+     * whether it was cut at its cap ({@link StateSection#cap()}).
+     */
+    public static final String TRUNCATED = "truncated";
+
     private final List<StateSection> sections;
 
     private final ModuleCatalog modules;
@@ -38,8 +44,8 @@ public class StateQuery {
         all.sort(Comparator.comparingInt(StateSection::order).thenComparing(StateSection::key));
         var keys = new HashSet<String>();
         for (var section : all) {
-            if (!keys.add(section.key()))
-                throw new IllegalStateException("Duplicate /api/state section key: " + section.key());
+            if (!keys.add(section.key()) || TRUNCATED.equals(section.key()))
+                throw new IllegalStateException("Duplicate or reserved /api/state section key: " + section.key());
         }
         this.sections = List.copyOf(all);
     }
@@ -54,6 +60,7 @@ public class StateQuery {
         var request = new StateRequest(a, days);
         var data = new LinkedHashMap<String, Object>();
         var entitlement = entitlements.of(a.tenant());
+        var truncated = new LinkedHashMap<String, Boolean>();
         for (var section : sections) {
             // EP-1a: the central read table decides first; a section without a rule is omitted for every role.
             if (!ReadAccess.stateAllows(a.role(), section.key())) {
@@ -63,12 +70,20 @@ public class StateQuery {
             if (!section.isVisibleTo(a)) continue;
             String module = modules.stateModule(section.key());
             if (module == null || entitlement.includes(module)) {
-                data.put(section.key(), section.loader().apply(request));
+                Object value = section.loader().apply(request);
+                if (section.cap() > 0 && value instanceof List<?> rows) {
+                    boolean cut = rows.size() > section.cap();
+                    truncated.put(section.key(), cut);
+                    if (cut) value = List.copyOf(rows.subList(0, section.cap()));
+                }
+                data.put(section.key(), value);
             } else if ("sales".equals(section.key()) || "purchases".equals(section.key())) {
                 // Shared pages expect these two arrays even when the workspace has no sales or procurement data.
                 data.put(section.key(), List.of());
             }
         }
+        // EP-1e: one flag per capped list section the caller received (true = more rows exist than the list holds).
+        data.put(TRUNCATED, truncated);
         return data;
     }
 }

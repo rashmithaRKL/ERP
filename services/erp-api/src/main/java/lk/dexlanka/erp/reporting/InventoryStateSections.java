@@ -19,10 +19,10 @@ class InventoryStateSections implements StateContributor {
 
     @Override
     public List<StateSection> sections() {
-        return List.of(StateSection.of("lots", 220, this::lots));
+        return List.of(StateSection.capped("lots", 220, StateSection.CAP, this::lots));
     }
 
-    private List<Map<String, Object>> lots(StateRequest r) {
+    private List<Map<String, Object>> lots(StateRequest r, int limit) {
         return s.list("""
                 SELECT l.*,i.name AS item,i.sku,i.uom,b.quantity,b.reserved,b.value_amount,w.name AS warehouse
                 FROM lots l
@@ -31,6 +31,6 @@ class InventoryStateSections implements StateContributor {
                 JOIN warehouses w ON w.tenant_id=l.tenant_id AND w.id=l.warehouse_id
                 WHERE l.tenant_id=?
                 ORDER BY l.created_at DESC
-                LIMIT 250""", r.tenant());
+                LIMIT ?""", r.tenant(), limit);
     }
 }

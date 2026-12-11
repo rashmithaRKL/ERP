@@ -20,11 +20,11 @@ class QualityStateSections implements StateContributor {
     @Override
     public List<StateSection> sections() {
         return List.of(
-                StateSection.of("inspections", 230, this::inspections),
+                StateSection.capped("inspections", 230, StateSection.CAP, this::inspections),
                 StateSection.of("qualityAlerts", 2200, this::alerts));
     }
 
-    private List<Map<String, Object>> inspections(StateRequest r) {
+    private List<Map<String, Object>> inspections(StateRequest r, int limit) {
         return s.list("""
                 SELECT q.*,l.number AS lot,l.source_id,l.source_type,i.name AS item,b.quantity
                 FROM inspections q
@@ -33,7 +33,7 @@ class QualityStateSections implements StateContributor {
                 JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
                 WHERE q.tenant_id=?
                 ORDER BY q.created_at DESC
-                LIMIT 250""", r.tenant());
+                LIMIT ?""", r.tenant(), limit);
     }
 
     /**

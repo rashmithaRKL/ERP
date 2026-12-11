@@ -237,4 +237,59 @@ class PagedListsTest extends MultiLevelTestBase {
                 .andExpect(jsonPath("$.lots.length()").value(1))
                 .andExpect(jsonPath("$.trend.length()").value(14));
     }
+
+    /** EP-1e: a capped section past its 250-row cap says so in {@code truncated}; arrays keep their shape. */
+    @Test
+    void stateReportsEveryCappedSectionAndWhetherItWasCut() throws Exception {
+        order(bom, "1", LocalDate.now().plusDays(1));
+        var small = json(query(planner, "/api/state?days=14").andExpect(status().isOk()));
+        assertThat(map(small.get("truncated")))
+                .containsOnlyKeys(
+                        "partners",
+                        "items",
+                        "orders",
+                        "boms",
+                        "bomLines",
+                        "sales",
+                        "purchases",
+                        "lots",
+                        "inspections",
+                        "salesLines")
+                .allSatisfy((key, cut) -> assertThat(cut).as(key).isEqualTo(false));
+
+        update(
+                "INSERT INTO partners(id,tenant_id,name,type) SELECT ?||'-p'||g,?,'Partner '||lpad(g::text,4,'0'),"
+                        + "CASE WHEN g%2=0 THEN 'CUSTOMER' ELSE 'SUPPLIER' END FROM generate_series(1,300) g",
+                t, t);
+        update(
+                "INSERT INTO items(id,tenant_id,sku,name,type,uom,standard_cost,reorder_level) SELECT ?||'-i'||g,?,"
+                        + "'BULK-'||lpad(g::text,4,'0'),'Bulk '||g,'RAW_MATERIAL','kg',1,0 FROM generate_series(1,250) g",
+                t,
+                t);
+        var big = json(query(planner, "/api/state?days=14").andExpect(status().isOk()));
+        var truncated = map(big.get("truncated"));
+        assertThat(truncated)
+                .containsEntry("partners", true)
+                .containsEntry("items", true)
+                .containsEntry("orders", false)
+                .containsEntry("boms", false)
+                .containsEntry("lots", false);
+        assertThat((List<?>) big.get("partners")).hasSize(250);
+        assertThat((List<?>) big.get("items")).hasSize(250);
+        // The first 250 by name: "Partner 0001" … "Partner 0250"; no. 300 is only reachable by search.
+        assertThat(map(((List<?>) big.get("partners")).getLast())).containsEntry("name", "Partner 0250");
+
+        // A role only gets flags for the sections it receives (placeholders and hidden sections are not reported).
+        var op = map(json(query(operator, "/api/state?days=14")).get("truncated"));
+        assertThat(op)
+                .containsEntry("partners", true)
+                .containsEntry("items", true)
+                .doesNotContainKeys("sales", "purchases", "boms", "bomLines", "salesLines");
+
+        // Another workspace is not affected by this tenant's volume.
+        var other = createUser(createTenant("Small").id(), "PLANNER");
+        assertThat(map(json(query(other, "/api/state?days=14")).get("truncated")))
+                .containsEntry("partners", false)
+                .containsEntry("items", false);
+    }
 }
