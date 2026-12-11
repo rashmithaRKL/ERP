@@ -14,6 +14,7 @@ import {
 } from '../features/maintenance/api';
 import { WorkOrderDrawer } from '../features/maintenance/WorkOrderDrawer';
 import { date, fmt, money, num, text } from '../lib/format';
+import { shows } from '../lib/rows';
 
 /** Route `/machines`: registered work centers, their recorded states and maintenance situation. */
 export default function WorkCentersPage() {
@@ -65,9 +66,11 @@ export default function WorkCentersPage() {
                 <span>
                   Recorded output<strong>{fmt(m.output)} pcs</strong>
                 </span>
-                <span>
-                  Machine rate<strong>{money(m.hourly_rate)} / hr</strong>
-                </span>
+                {shows(m, 'hourly_rate') && (
+                  <span>
+                    Machine rate<strong>{money(m.hourly_rate)} / hr</strong>
+                  </span>
+                )}
                 <span>
                   <span className="mnt-meta-label">
                     <Wrench size={12} /> Maintenance

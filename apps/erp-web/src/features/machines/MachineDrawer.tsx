@@ -5,6 +5,7 @@ import { Overlay, Table } from '../../components';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
 import { date, fmt, humanizeText, text } from '../../lib/format';
+import { shows } from '../../lib/rows';
 import { QueryState } from '../inventory/shared';
 import {
   duration,
@@ -106,7 +107,8 @@ export function MachineDrawer({
                 <div>
                   <h2>{text(machine.name)}</h2>
                   <p>
-                    {text(machine.kind)} · Rs. {fmt(machine.hourly_rate, 2)} / h
+                    {text(machine.kind)}
+                    {shows(machine, 'hourly_rate') ? ` · Rs. ${fmt(machine.hourly_rate, 2)} / h` : ''}
                     {d.meter ? ` · ${fmt(d.meter.reading, 2)} run hours` : ''}
                   </p>
                 </div>

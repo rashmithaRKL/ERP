@@ -3,6 +3,7 @@ import { ArrowRight, Check, EyeOff, LoaderCircle, RotateCcw, Save, TriangleAlert
 import { Overlay, Table } from '../../components';
 import type { Row } from '../../lib/api';
 import { fmt, money, num, text } from '../../lib/format';
+import { shows } from '../../lib/rows';
 import { newRequestKey } from '../../lib/idempotency';
 import { useOfflineQueue } from '../offline/OfflineQueueProvider';
 import { useDetail, useSettings } from './api';
@@ -234,7 +235,7 @@ export function CountSheet({
                         {fmt(summary?.variances)} <small>of {fmt(summary?.lines)}</small>
                       </strong>
                     </div>
-                    {!scoped && (
+                    {!scoped && shows(summary, 'net_value') && (
                       <>
                         <div>
                           <span>Gain</span>
@@ -299,7 +300,7 @@ export function CountSheet({
                       },
                       { label: 'Counted', render: (r) => qty(r.counted_qty, r.uom) },
                       { label: 'Variance', render: (r) => <Delta value={r.variance_qty} uom={r.uom} /> },
-                      ...(!scoped
+                      ...(!scoped && shows(lines, 'variance_value')
                         ? [{ label: 'Value', render: (r: Row) => <MoneyDelta value={r.variance_value} /> }]
                         : []),
                     ]}

@@ -23,6 +23,8 @@ const detail = {
     available: 10,
     uom: 'kg',
     source_type: 'OPENING',
+    unit_cost: 12.5,
+    value_amount: 125,
   },
   movements: [],
   transferredTo: [],
@@ -50,9 +52,9 @@ function admin(modules: string[]): User {
 }
 
 /** Server-renders the drawer, with the company-wide workspace when `user` is given (V37 scoped inventory has none). */
-async function render(scoped: boolean, user?: User) {
+async function render(scoped: boolean, user?: User, data: typeof detail = detail) {
   const client = new QueryClient();
-  client.setQueryData([INVENTORY, scoped ? 'scoped-lot' : 'lot', '/inventory/lots/lot-1'], detail);
+  client.setQueryData([INVENTORY, scoped ? 'scoped-lot' : 'lot', '/inventory/lots/lot-1'], data);
   const drawer = <LotDrawer id="lot-1" scoped={scoped} onClose={() => {}} onOpen={() => {}} />;
   const stream = await renderToReadableStream(
     <QueryClientProvider client={client}>
@@ -92,6 +94,19 @@ describe('lot drawer across the V37 scoped inventory and V42 plans', () => {
     expect(html).toContain('Unit cost');
     expect(html).not.toContain('Trace genealogy');
     expect(queryKeys).toEqual([INVENTORY]);
+  });
+
+  it('hides the value and unit cost when the server leaves them out for the role (EP-1a)', async () => {
+    const lot: Partial<typeof detail.lot> = { ...detail.lot };
+    delete lot.unit_cost;
+    delete lot.value_amount;
+    const { html } = await render(false, { ...admin(['CORE']), role: 'VIEWER' }, {
+      ...detail,
+      lot,
+    } as typeof detail);
+    expect(html).toContain('On hand');
+    expect(html).not.toContain('Unit cost');
+    expect(html).not.toContain('Rs. 0');
   });
 
   it('shows traceability when the plan includes QUALITY', async () => {

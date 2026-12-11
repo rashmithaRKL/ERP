@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Empty, Table } from '../../components';
+import type { Row } from '../../lib/api';
 import { date, fmt, labelState, money, num, text } from '../../lib/format';
+import { shows } from '../../lib/rows';
 import { Tabs } from '../../motion/motion';
 import { PageFooter, PageState, useCursorPage } from '../lists/cursorPage';
 import { QualityBadge, QualitySearch, useDebounced } from './shared';
@@ -81,11 +83,15 @@ export function ReworkTab({ onOpen }: { onOpen: (id: string) => void }) {
                   </div>
                 ),
               },
-              {
-                label: 'Rework cost',
-                render: (r) =>
-                  r.status === 'COMPLETED' ? money(num(r.labour_cost) + num(r.material_cost)) : '—',
-              },
+              ...(shows(paged.rows, 'labour_cost')
+                ? [
+                    {
+                      label: 'Rework cost',
+                      render: (r: Row) =>
+                        r.status === 'COMPLETED' ? money(num(r.labour_cost) + num(r.material_cost)) : '—',
+                    },
+                  ]
+                : []),
               {
                 label: 'Status',
                 render: (r) => (

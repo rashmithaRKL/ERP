@@ -10,6 +10,7 @@ import { TransfersTab } from '../features/inventory/TransfersTab';
 import { WarehousesTab } from '../features/inventory/WarehousesTab';
 import '../features/inventory/inventory.css';
 import { money, num } from '../lib/format';
+import { shows } from '../lib/rows';
 import { Tabs } from '../motion/motion';
 
 const TABS = [
@@ -53,10 +54,12 @@ export default function InventoryPage() {
             {approvals.query.hasNextPage ? '+' : ''}
           </strong>
         </div>
-        <div>
-          <span>Inventory value</span>
-          <strong>{money(data.items.reduce((v, i) => v + num(i.stock_value), 0))}</strong>
-        </div>
+        {shows(data.items, 'stock_value') && (
+          <div>
+            <span>Inventory value</span>
+            <strong>{money(data.items.reduce((v, i) => v + num(i.stock_value), 0))}</strong>
+          </div>
+        )}
       </div>
       <Panel className="inventory-panel">
         <Tabs

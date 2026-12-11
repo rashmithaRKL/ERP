@@ -4,6 +4,7 @@ import { useStateData } from '../../app/workspace';
 import { Empty, Table } from '../../components';
 import type { Row } from '../../lib/api';
 import { money, text } from '../../lib/format';
+import { shows } from '../../lib/rows';
 import { ProductMark } from '../products/ProductMark';
 import { useDebounced, usePaged } from './api';
 import { LotDrawer } from './LotDrawer';
@@ -98,7 +99,9 @@ export function LotsView({ warehouses, scoped = false }: { warehouses: Row[]; sc
               { label: 'On hand', render: (r) => qty(r.quantity, r.uom) },
               { label: 'Reserved', render: (r) => qty(r.reserved, r.uom) },
               { label: 'Available', render: (r) => qty(r.available, r.uom) },
-              ...(!scoped ? [{ label: 'Value', render: (r: Row) => money(r.value_amount) }] : []),
+              ...(!scoped && shows(rows, 'value_amount')
+                ? [{ label: 'Value', render: (r: Row) => money(r.value_amount) }]
+                : []),
               { label: 'Status', render: (r) => <StatusBadge value={r.status} /> },
             ]}
           />

@@ -3,6 +3,7 @@ import { useWorkspace } from '../../app/workspace';
 import { Badge, Table } from '../../components';
 import type { Row } from '../../lib/api';
 import { codeLabel, date, fmt, humanizeText, labelState, money, num, text } from '../../lib/format';
+import { shows } from '../../lib/rows';
 import { approversText, useApprovalPolicy } from '../approvals/policies';
 import { auditLabel } from '../audit/auditLabel';
 import { ProductMark } from '../products/ProductMark';
@@ -117,22 +118,26 @@ export function OrderDetail({
         {/* V13: projected completion from the published (and newest draft) schedule. */}
         <OrderProjection orderId={o.id} />
         <OrderStructure order={o} />
-        <h3>Cost reconciliation</h3>
-        <div className="reconciliation">
-          {[
-            'estimated_cost',
-            'material_cost',
-            'conversion_cost',
-            'wip_cost',
-            'finished_cost',
-            'scrap_cost',
-          ].map((k) => (
-            <div key={k}>
-              <span>{codeLabel(k)}</span>
-              <strong>{money(o[k])}</strong>
+        {shows(o, 'material_cost') && (
+          <>
+            <h3>Cost reconciliation</h3>
+            <div className="reconciliation">
+              {[
+                'estimated_cost',
+                'material_cost',
+                'conversion_cost',
+                'wip_cost',
+                'finished_cost',
+                'scrap_cost',
+              ].map((k) => (
+                <div key={k}>
+                  <span>{codeLabel(k)}</span>
+                  <strong>{money(o[k])}</strong>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
+          </>
+        )}
         <h3>Document activity</h3>
         <div className="activity-feed">
           {data.events.map((e) => (

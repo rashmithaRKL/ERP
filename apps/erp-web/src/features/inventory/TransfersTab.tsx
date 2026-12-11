@@ -3,7 +3,9 @@ import { AnimatePresence } from 'motion/react';
 import { ArrowRight, Plus } from 'lucide-react';
 import { useStateData, useWorkspace } from '../../app/workspace';
 import { Table } from '../../components';
+import type { Row } from '../../lib/api';
 import { labelState, money, text } from '../../lib/format';
+import { shows } from '../../lib/rows';
 import { Tabs } from '../../motion/motion';
 import { OPERATORS, useDebounced, usePaged } from './api';
 import { TransferDialog } from './TransferDialog';
@@ -83,7 +85,9 @@ export function TransfersTab() {
               ),
             },
             { label: 'Lots', key: 'line_count' },
-            { label: 'Value', render: (r) => (r.status === 'POSTED' ? money(r.total_value) : '—') },
+            ...(shows(rows, 'total_value')
+              ? [{ label: 'Value', render: (r: Row) => (r.status === 'POSTED' ? money(r.total_value) : '—') }]
+              : []),
             { label: 'Status', render: (r) => <StatusBadge value={r.status} /> },
             { label: 'Created', render: (r) => dateTime(r.created_at) },
           ]}
