@@ -259,6 +259,7 @@ const LABELS: Record<string, string> = {
   SUPPLIER_WRITE_OFFS_BULK: 'Supplier remainders written off in bulk',
   // Financial statements and period close (V28).
   FINANCIAL_STATEMENT_EXPORTED: 'Financial statement exported',
+  ASSISTANT_REPORT_EXPORTED: 'Ask ERP report PDF downloaded',
   PERIOD_CLOSE_TASK_ADDED: 'Close task added',
   PERIOD_CLOSE_TASK_UPDATED: 'Close task updated',
   PERIOD_CLOSE_TASK_SIGNED_OFF: 'Close task signed off',
