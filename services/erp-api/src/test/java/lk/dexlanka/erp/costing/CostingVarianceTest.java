@@ -146,7 +146,24 @@ class CostingVarianceTest extends CostingTestBase {
         mo.transition(operator, order, "start", id());
         output(order, "40", "0", "30", "20");
 
-        var a = json(query(viewer, "/api/costing/variances/orders/" + order).andExpect(status().isOk()));
+        // EP-1a: VIEWER reads the analysis without any amount (COST group), at any depth.
+        var masked = json(query(viewer, "/api/costing/variances/orders/" + order).andExpect(status().isOk()));
+        assertThat(masked.get("analysis")).isEqualTo("PARTIAL");
+        assertThat(masked).doesNotContainKeys("standard_cost", "actual_cost", "variance", "by_type");
+        for (String part : List.of("materials", "operations"))
+            for (var row : list(masked, part))
+                assertThat(row)
+                        .as(part)
+                        .doesNotContainKeys(
+                                "standard_price",
+                                "actual_price",
+                                "price_variance",
+                                "usage_variance",
+                                "rate_variance",
+                                "rate",
+                                "variance",
+                                "amount");
+        var a = json(query(planner, "/api/costing/variances/orders/" + order).andExpect(status().isOk()));
         assertThat(a.get("analysis")).isEqualTo("PARTIAL");
         assertThat(a.get("partial")).isEqualTo(true);
         assertThat(a.get("timed")).isEqualTo(false);

@@ -48,7 +48,19 @@ public class LeaveService {
                             c.paid(),
                             c.active() == null || c.active(),
                             a.id());
-            s.audit(a, "LEAVE_TYPE_CREATED", c.code(), c.name().strip() + ": " + days(c.yearlyDays()) + " days a year");
+            s.audit(
+                    a,
+                    "LEAVE_TYPE_CREATED",
+                    c.code(),
+                    c.name().strip() + ": " + days(c.yearlyDays()) + " days a year",
+                    "LEAVE_TYPE",
+                    id,
+                    null,
+                    Store.values(
+                            "name", c.name().strip(),
+                            "yearly_days", c.yearlyDays(),
+                            "paid", c.paid(),
+                            "active", c.active() == null || c.active()));
             return Map.of("id", id);
         });
     }
@@ -57,7 +69,10 @@ public class LeaveService {
     public Map<String, Object> updateType(Actor a, String id, WorkforceCommands.LeaveType c, String key) {
         a.allow(WorkforceRules.HR);
         return s.once(a, key, "workforce-leave-type-update:" + id, c, () -> {
-            var t = s.one("SELECT code FROM leave_types WHERE tenant_id=? AND id=?", a.tenant(), id);
+            var t = s.one(
+                    "SELECT code,name,yearly_days,paid,active FROM leave_types WHERE tenant_id=? AND id=?",
+                    a.tenant(),
+                    id);
             require(t.get("code").equals(c.code()), "A leave type keeps its code");
             halfDays(c.yearlyDays());
             s.db().update(
@@ -73,7 +88,19 @@ public class LeaveService {
                     "LEAVE_TYPE_UPDATED",
                     c.code(),
                     c.name().strip() + ": " + days(c.yearlyDays()) + " days a year"
-                            + (c.active() == null || c.active() ? "" : ", inactive"));
+                            + (c.active() == null || c.active() ? "" : ", inactive"),
+                    "LEAVE_TYPE",
+                    id,
+                    Store.values(
+                            "name", t.get("name"),
+                            "yearly_days", t.get("yearly_days"),
+                            "paid", t.get("paid"),
+                            "active", t.get("active")),
+                    Store.values(
+                            "name", c.name().strip(),
+                            "yearly_days", c.yearlyDays(),
+                            "paid", c.paid(),
+                            "active", c.active() == null || c.active()));
             return Map.of("id", id);
         });
     }
@@ -86,6 +113,12 @@ public class LeaveService {
             var e = rules.employee(a, c.employeeId());
             var t = s.one("SELECT code FROM leave_types WHERE tenant_id=? AND id=?", a.tenant(), c.leaveTypeId());
             halfDays(c.days());
+            var previous = s.list(
+                    "SELECT days FROM leave_allowances WHERE tenant_id=? AND employee_id=? AND leave_type_id=? AND year=?",
+                    a.tenant(),
+                    c.employeeId(),
+                    c.leaveTypeId(),
+                    c.year());
             var used = used(a.tenant(), c.employeeId(), c.leaveTypeId(), c.year(), null);
             require(
                     c.days().compareTo(used) >= 0,
@@ -106,7 +139,14 @@ public class LeaveService {
                     a,
                     "LEAVE_ALLOWANCE_SET",
                     str(e, "number"),
-                    str(e, "name") + ": " + t.get("code") + " " + c.year() + " = " + days(c.days()) + " days");
+                    str(e, "name") + ": " + t.get("code") + " " + c.year() + " = " + days(c.days()) + " days",
+                    "EMPLOYEE",
+                    c.employeeId(),
+                    Store.values(
+                            "leave_type", t.get("code"),
+                            "year", c.year(),
+                            "allowance_days", previous.isEmpty() ? null : previous.getFirst().get("days")),
+                    Store.values("leave_type", t.get("code"), "year", c.year(), "allowance_days", c.days()));
             return Map.of("employeeId", c.employeeId(), "leaveTypeId", c.leaveTypeId(), "year", c.year());
         });
     }

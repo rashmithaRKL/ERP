@@ -79,7 +79,11 @@ public class BankAccountService {
                     "BANK_ACCOUNT_REGISTERED",
                     BankingRules.label(account),
                     "Ledger account " + gl.get("code") + " · opening reconciled balance Rs. "
-                            + amount(c.openingBalance()) + " on " + opening);
+                            + amount(c.openingBalance()) + " on " + opening,
+                    "BANK_ACCOUNT",
+                    id,
+                    null,
+                    audited(account));
             return result(account);
         });
     }
@@ -133,9 +137,23 @@ public class BankAccountService {
                                     ? "Opening reconciled balance Rs. " + amount(c.openingBalance()) + " on " + opening
                                     : "Details updated")
                             + (Boolean.TRUE.equals(before.get("active")) && !c.active() ? " · deactivated" : "")
-                            + (!Boolean.TRUE.equals(before.get("active")) && c.active() ? " · reactivated" : ""));
+                            + (!Boolean.TRUE.equals(before.get("active")) && c.active() ? " · reactivated" : ""),
+                    "BANK_ACCOUNT",
+                    id,
+                    audited(before),
+                    audited(account));
             return result(account);
         });
+    }
+
+    /** EP-1b: the fields of a bank account recorded before and after a change (no full account number is stored). */
+    private static Map<String, Object> audited(Map<String, Object> account) {
+        return Store.values(
+                "bank_name", account.get("bank_name"),
+                "account_last4", account.get("account_last4"),
+                "opening_date", account.get("opening_date_text"),
+                "opening_balance", account.get("opening_balance"),
+                "active", account.get("active"));
     }
 
     static Map<String, Object> result(Map<String, Object> account) {

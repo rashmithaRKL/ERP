@@ -5,6 +5,7 @@ import { useWorkspace } from '../../app/workspace';
 import { Overlay, Table } from '../../components';
 import type { Row } from '../../lib/api';
 import { date, fmt, money, num, text } from '../../lib/format';
+import { shows } from '../../lib/rows';
 import { dateTime, QueryState } from '../inventory/shared';
 import { Facts } from '../quality/shared';
 import { ReasonDialog } from '../receivables/ReasonDialog';
@@ -72,6 +73,8 @@ export function StandardDrawer({
 
   const materials = (v?.lines ?? []).filter((l) => l.element === 'MATERIAL');
   const operations = (v?.lines ?? []).filter((l) => l.element !== 'MATERIAL');
+  // EP-1a: the API sends the standard's amounts only to the cost roles; others see its structure and dates.
+  const amounts = v ? shows(v as unknown as Row, 'unit_cost') : false;
   return (
     <Overlay
       title={v ? `${text(v.number)} · ${text(v.sku)}` : 'Standard cost'}
@@ -100,24 +103,28 @@ export function StandardDrawer({
                   orders that started between its effective date and the next version&apos;s.
                 </p>
               )}
-              <div className="detail-stats">
-                <div>
-                  <span>Unit cost</span>
-                  <strong>{unit(v.unit_cost)}</strong>
+              {amounts ? (
+                <div className="detail-stats">
+                  <div>
+                    <span>Unit cost</span>
+                    <strong>{unit(v.unit_cost)}</strong>
+                  </div>
+                  <div>
+                    <span>Material</span>
+                    <strong>{unit(v.material_cost)}</strong>
+                  </div>
+                  <div>
+                    <span>Labour & machine</span>
+                    <strong>{unit(v.labour_cost)}</strong>
+                  </div>
+                  <div>
+                    <span>Overhead</span>
+                    <strong>{unit(v.overhead_cost)}</strong>
+                  </div>
                 </div>
-                <div>
-                  <span>Material</span>
-                  <strong>{unit(v.material_cost)}</strong>
-                </div>
-                <div>
-                  <span>Labour & machine</span>
-                  <strong>{unit(v.labour_cost)}</strong>
-                </div>
-                <div>
-                  <span>Overhead</span>
-                  <strong>{unit(v.overhead_cost)}</strong>
-                </div>
-              </div>
+              ) : (
+                <p className="cst-note">Cost amounts are shown to finance and planning roles.</p>
+              )}
               {v.warnings.length > 0 && (
                 <div className="inv-warning" role="note">
                   <div>
@@ -146,7 +153,7 @@ export function StandardDrawer({
                       ]
                     : [
                         ['Price source', PRICE_SOURCE[text(v.price_source)] ?? text(v.price_source)],
-                        ['Item master standard', money(v.item_standard_cost)],
+                        ['Item master standard', amounts ? money(v.item_standard_cost) : ''],
                         [
                           'Approved',
                           v.approved_at ? `${text(v.approved_by_name)} · ${dateTime(v.approved_at)}` : '',
@@ -178,7 +185,7 @@ export function StandardDrawer({
                         label: 'Price',
                         render: (l: Row) => (
                           <span className="cell-stack">
-                            <span>{unit(l.price)}</span>
+                            {amounts && <span>{unit(l.price)}</span>}
                             <small>
                               {PRICE_SOURCE[text(l.price_source)] ?? text(l.price_source)}
                               {l.source_number ? ` ${text(l.source_number)}` : ''}
@@ -186,7 +193,7 @@ export function StandardDrawer({
                           </span>
                         ),
                       },
-                      { label: 'Per unit', render: (l: Row) => unit(l.cost_per_unit) },
+                      ...(amounts ? [{ label: 'Per unit', render: (l: Row) => unit(l.cost_per_unit) }] : []),
                     ]}
                   />
                 </>
@@ -220,21 +227,25 @@ export function StandardDrawer({
                             ? `${fmt(l.minutes, 2)} per lot`
                             : `${fmt(l.minutes, 4)} per unit`,
                       },
-                      {
-                        label: 'Rate',
-                        render: (l: Row) => (
-                          <span className="cell-stack">
-                            <span>{money(l.rate)}/h</span>
-                            <small>
-                              {num(l.overhead_per_hour)
-                                ? `+ ${money(l.overhead_per_hour)}/h overhead`
-                                : OVERHEAD_BASIS.NONE}
-                            </small>
-                          </span>
-                        ),
-                      },
-                      { label: 'Labour', render: (l: Row) => unit(l.cost_per_unit) },
-                      { label: 'Overhead', render: (l: Row) => unit(l.overhead_per_unit) },
+                      ...(amounts
+                        ? [
+                            {
+                              label: 'Rate',
+                              render: (l: Row) => (
+                                <span className="cell-stack">
+                                  <span>{money(l.rate)}/h</span>
+                                  <small>
+                                    {num(l.overhead_per_hour)
+                                      ? `+ ${money(l.overhead_per_hour)}/h overhead`
+                                      : OVERHEAD_BASIS.NONE}
+                                  </small>
+                                </span>
+                              ),
+                            },
+                            { label: 'Labour', render: (l: Row) => unit(l.cost_per_unit) },
+                            { label: 'Overhead', render: (l: Row) => unit(l.overhead_per_unit) },
+                          ]
+                        : []),
                     ]}
                   />
                 </>
@@ -253,7 +264,7 @@ export function StandardDrawer({
                     </button>
                     <StandardBadge status={h.status} />
                     <span>
-                      {unit(h.unit_cost)} from {date(h.effective_from)}
+                      {amounts ? `${unit(h.unit_cost)} ` : ''}from {date(h.effective_from)}
                     </span>
                   </li>
                 ))}

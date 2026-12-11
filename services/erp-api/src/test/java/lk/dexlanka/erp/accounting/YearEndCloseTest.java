@@ -108,8 +108,11 @@ class YearEndCloseTest extends YearEndTestSupport {
         assertThat(bs).containsEntry("balanced", true);
         assertThat(amount(map(map(bs, "totals"), "current_earnings"), "amount")).isEqualByComparingTo("0");
 
-        // The closing entry is reversed only by reopening its year.
-        assertThat(get(finance, "/api/accounting/entries/" + entry.get("id"))).containsEntry("can_reverse", false);
+        // The closing entry is reversed only by reopening its year; the entry view names its year-end close as the
+        // owning document (EP-1c).
+        assertThat(get(finance, "/api/accounting/entries/" + entry.get("id")))
+                .containsEntry("can_reverse", false)
+                .containsEntry("owner", "year-end close " + number);
         var reverse = json(command(
                         finance,
                         "/api/accounting/entries/" + entry.get("id") + "/reverse",
@@ -126,6 +129,17 @@ class YearEndCloseTest extends YearEndTestSupport {
                     .as(action)
                     .isOne();
         }
+        // EP-1b: the close names the fiscal year and records its status before and after.
+        assertThat(row("""
+                        SELECT entity_type,entity_id,actor_id,changes->'before'->>'status' AS before,
+                               changes->'after'->>'status' AS after
+                        FROM audit_events WHERE tenant_id=? AND action='FISCAL_YEAR_CLOSED'""", t))
+                .containsEntry("entity_type", "FISCAL_YEAR")
+                .containsEntry("entity_id", y.label())
+                .containsEntry("before", "CLOSING")
+                .containsEntry("after", "CLOSED")
+                .extractingByKey("actor_id")
+                .isNotNull();
     }
 
     @Test

@@ -237,7 +237,11 @@ public class ReconciliationService {
                     str(rec, "number"),
                     "Statement end date " + rec.get("end_date") + " · " + released
                             + (released == 1 ? " match unlocked: " : " matches unlocked: ")
-                            + c.reason().strip());
+                            + c.reason().strip(),
+                    "BANK_RECONCILIATION",
+                    id,
+                    Map.of("status", str(rec, "status")),
+                    Map.of("status", "OPEN", "reopen_reason", c.reason().strip()));
             return result(a, id);
         });
     }
@@ -365,8 +369,16 @@ public class ReconciliationService {
                 + " · outstanding deposits Rs. " + amount(f.outstandingDeposits()) + ", unpresented payments Rs. "
                 + amount(f.unpresentedPayments()) + ", unrecorded items Rs. " + amount(f.unrecordedItems()) + " · "
                 + locked + (locked == 1 ? " match locked" : " matches locked");
-        if (approver == null) s.audit(a, "BANK_RECONCILIATION_FINALISED", str(rec, "number"), detail);
-        else s.audit(a, "BANK_RECONCILIATION_APPROVED", str(rec, "number"), detail);
+        // EP-1b: the lock is a sensitive change, recorded with the reconciliation's status before and after.
+        s.audit(
+                a,
+                approver == null ? "BANK_RECONCILIATION_FINALISED" : "BANK_RECONCILIATION_APPROVED",
+                str(rec, "number"),
+                detail,
+                "BANK_RECONCILIATION",
+                id,
+                Map.of("status", str(rec, "status")),
+                Store.values("status", "FINALISED", "difference", f.difference(), "matches_locked", locked));
     }
 
     private Map<String, Object> locked(Actor a, String id) {

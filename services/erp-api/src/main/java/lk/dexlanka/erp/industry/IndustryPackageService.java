@@ -457,7 +457,9 @@ public class IndustryPackageService {
                 number,
                 d.name() + " " + d.version() + " · " + objects.size() + " created, " + skipped.size() + " skipped"
                         + (drafts == 0 ? "" : " · " + drafts + " drafts to review")
-                        + (SOURCE_PROVISIONING.equals(source) ? " · provisioning" : ""));
+                        + (SOURCE_PROVISIONING.equals(source) ? " · provisioning" : ""),
+                "INDUSTRY_PACKAGE_APPLICATION",
+                applicationId);
         var result = new LinkedHashMap<String, Object>();
         result.put("id", applicationId);
         result.put("number", number);

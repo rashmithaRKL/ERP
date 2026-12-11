@@ -133,6 +133,14 @@ class BankReconciliationTest extends BankingTestSupport {
                         "SELECT COUNT(*) FROM audit_events WHERE tenant_id=? AND action='BANK_RECONCILIATION_FINALISED'",
                         t))
                 .isEqualTo(1);
+        // EP-1b: the lock names the reconciliation and records its status before and after.
+        assertThat(row("""
+                        SELECT entity_type,entity_id,changes->'before'->>'status' AS before,changes->'after'->>'status' AS after
+                        FROM audit_events WHERE tenant_id=? AND action='BANK_RECONCILIATION_FINALISED'""", t))
+                .containsEntry("entity_type", "BANK_RECONCILIATION")
+                .containsEntry("entity_id", rec)
+                .containsEntry("before", "OPEN")
+                .containsEntry("after", "FINALISED");
 
         // The CSV report is audited.
         query(finance, BANKING + "/reconciliations/" + rec + "/export")

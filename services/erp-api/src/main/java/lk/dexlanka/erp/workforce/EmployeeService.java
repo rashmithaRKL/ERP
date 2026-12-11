@@ -54,7 +54,11 @@ public class EmployeeService {
                     a,
                     "EMPLOYEE_CREATED",
                     c.number(),
-                    c.name().strip() + " (" + c.department().strip() + ")");
+                    c.name().strip() + " (" + c.department().strip() + ")",
+                    "EMPLOYEE",
+                    id,
+                    null,
+                    audited(rules.employee(a, id)));
             return Map.of("id", id, "number", c.number());
         });
     }
@@ -89,9 +93,28 @@ public class EmployeeService {
                     a,
                     "EMPLOYEE_UPDATED",
                     c.number(),
-                    c.name().strip() + ": status " + str(before, "status") + " → " + status(c));
+                    c.name().strip() + ": status " + str(before, "status") + " → " + status(c),
+                    "EMPLOYEE",
+                    id,
+                    audited(before),
+                    audited(rules.employee(a, id)));
             return Map.of("id", id, "number", c.number());
         });
+    }
+
+    /** EP-1b: the employee fields recorded before and after a change (contact details stay out of the audit trail). */
+    private static Map<String, Object> audited(Map<String, Object> e) {
+        return Store.values(
+                "number", e.get("number"),
+                "name", e.get("name"),
+                "department", e.get("department"),
+                "position", e.get("position"),
+                "employment_type", e.get("employment_type"),
+                "grade", e.get("grade"),
+                "hire_date", e.get("hire_date"),
+                "end_date", e.get("end_date"),
+                "status", e.get("status"),
+                "user_id", e.get("user_id"));
     }
 
     private void check(Actor a, WorkforceCommands.Employee c, String id) {
@@ -218,7 +241,15 @@ public class EmployeeService {
                     a,
                     "LABOUR_RATE_ADDED",
                     target,
-                    "Rs. " + c.hourlyRate().stripTrailingZeros().toPlainString() + "/h from " + c.effectiveFrom());
+                    "Rs. " + c.hourlyRate().stripTrailingZeros().toPlainString() + "/h from " + c.effectiveFrom(),
+                    "LABOUR_RATE",
+                    id,
+                    null,
+                    Store.values(
+                            "employee_id", employee,
+                            "grade", grade,
+                            "hourly_rate", c.hourlyRate(),
+                            "effective_from", c.effectiveFrom()));
             return Map.of("id", id);
         });
     }
@@ -240,6 +271,9 @@ public class EmployeeService {
         a.allow(WorkforceRules.HR);
         return s.once(a, key, "workforce-settings", c, () -> {
             int mask = WorkforceCalc.mask(c.leaveWeekdays());
+            var previous = s.list(
+                    "SELECT daily_overtime_minutes,weekly_overtime_minutes,leave_weekdays FROM workforce_settings WHERE tenant_id=?",
+                    a.tenant());
             s.db().update("""
                     INSERT INTO workforce_settings(tenant_id,daily_overtime_minutes,weekly_overtime_minutes,leave_weekdays,updated_by)
                     VALUES(?,?,?,?,?)
@@ -251,7 +285,14 @@ public class EmployeeService {
                     "WORKFORCE_SETTINGS_UPDATED",
                     "workforce",
                     "Overtime after " + c.dailyOvertimeMinutes() + " min/day and " + c.weeklyOvertimeMinutes()
-                            + " min/week");
+                            + " min/week",
+                    "WORKFORCE_SETTINGS",
+                    a.tenant(),
+                    previous.isEmpty() ? null : previous.getFirst(),
+                    Store.values(
+                            "daily_overtime_minutes", c.dailyOvertimeMinutes(),
+                            "weekly_overtime_minutes", c.weeklyOvertimeMinutes(),
+                            "leave_weekdays", mask));
             return Map.of(
                     "dailyOvertimeMinutes",
                     c.dailyOvertimeMinutes(),

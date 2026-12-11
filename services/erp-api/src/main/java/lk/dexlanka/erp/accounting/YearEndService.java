@@ -80,7 +80,11 @@ public class YearEndService {
                     "FISCAL_YEAR_START_CHANGED",
                     "Fiscal year",
                     "Fiscal years start in " + FiscalCalendar.monthName(month) + " (was "
-                            + FiscalCalendar.monthName(before) + ")");
+                            + FiscalCalendar.monthName(before) + ")",
+                    "FISCAL_YEAR_SETTINGS",
+                    a.tenant(),
+                    Map.of("start_month", before),
+                    Map.of("start_month", month));
             return out;
         });
     }
@@ -163,7 +167,9 @@ public class YearEndService {
                     number,
                     "Closing journal of fiscal year " + y.label() + " prepared: "
                             + lines.lines().size() + " lines, " + result(lines.profit()) + " to retained earnings"
-                            + (note.isEmpty() ? "" : " · " + note));
+                            + (note.isEmpty() ? "" : " · " + note),
+                    "FISCAL_YEAR",
+                    y.label());
             return result(a, y, number, id);
         });
     }
@@ -224,7 +230,11 @@ public class YearEndService {
                     str(closing, "number"),
                     "Fiscal year " + y.label() + " closed: closing journal posted on " + y.end() + " ("
                             + result(lines.profit()) + " to retained earnings); no posting can be dated "
-                            + y.start() + " to " + y.end() + " any more");
+                            + y.start() + " to " + y.end() + " any more",
+                    "FISCAL_YEAR",
+                    y.label(),
+                    Map.of("status", "CLOSING"),
+                    Map.of("status", YearEndQuery.CLOSED));
             return result(a, y, str(closing, "number"), str(closing, "id"));
         });
     }
@@ -249,7 +259,9 @@ public class YearEndService {
                     a,
                     "FISCAL_YEAR_CLOSE_CANCELLED",
                     str(closing, "number"),
-                    "Closing journal of fiscal year " + y.label() + " cancelled: " + reason);
+                    "Closing journal of fiscal year " + y.label() + " cancelled: " + reason,
+                    "FISCAL_YEAR",
+                    y.label());
             return result(a, y, str(closing, "number"), str(closing, "id"));
         });
     }
@@ -305,7 +317,11 @@ public class YearEndService {
                     "FISCAL_YEAR_REOPENED",
                     str(closing, "number"),
                     "Fiscal year " + y.label() + " reopened"
-                            + (reversal == null ? "" : "; closing journal reversed on " + y.end()) + ": " + reason);
+                            + (reversal == null ? "" : "; closing journal reversed on " + y.end()) + ": " + reason,
+                    "FISCAL_YEAR",
+                    y.label(),
+                    Map.of("status", YearEndQuery.CLOSED),
+                    Map.of("status", "REOPENED", "reopen_reason", reason));
             return result(a, y, str(closing, "number"), str(closing, "id"));
         });
     }
@@ -338,7 +354,11 @@ public class YearEndService {
                     a,
                     "ACCOUNT_CASH_FLOW_CATEGORY_SET",
                     str(account, "code"),
-                    "Cash-flow category " + name(category) + " (was " + name((String) before) + ")");
+                    "Cash-flow category " + name(category) + " (was " + name((String) before) + ")",
+                    "GL_ACCOUNT",
+                    accountId,
+                    Store.values("cash_flow_category", before),
+                    Store.values("cash_flow_category", category));
             return out;
         });
     }

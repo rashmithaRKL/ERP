@@ -15,6 +15,7 @@ import { useStateData, useWorkspace } from '../../app/workspace';
 import { Empty, Table } from '../../components';
 import type { Row } from '../../lib/api';
 import { date, fmt, money, num, text, today } from '../../lib/format';
+import { shows } from '../../lib/rows';
 import { Tabs } from '../../motion/motion';
 import { download } from '../admin/api';
 import { QueryState } from '../inventory/shared';
@@ -69,6 +70,8 @@ export function VariancesTab({ onOpenOrder }: { onOpenOrder: (id: string) => voi
     unfavourable: unfavourable ? 'true' : '',
   };
   const paged = useCursorPage([COSTING, 'variances'], '/costing/variances/orders', register, 25);
+  // EP-1a: the API sends cost amounts only to the cost roles (every row carries actual_cost for them).
+  const amounts = shows(paged.rows, 'actual_cost');
   const products = (data.items ?? [])
     .filter((i) => ['FINISHED_GOOD', 'SEMI_FINISHED'].includes(text(i.type)))
     .sort((a, b) => text(a.sku).localeCompare(text(b.sku)));
@@ -228,50 +231,59 @@ export function VariancesTab({ onOpenOrder }: { onOpenOrder: (id: string) => voi
                   </div>
                 ),
               },
-              {
-                label: 'Actual / standard',
-                render: (r: Row) =>
-                  r.has_standard ? (
-                    <div className="cell-stack">
-                      <span>{money(r.actual_cost)}</span>
-                      <span>{money(r.standard_cost)}</span>
-                    </div>
-                  ) : (
-                    <div className="cell-stack">
-                      <span>{money(r.actual_cost)}</span>
-                      <span className="cst-missing">no standard</span>
-                    </div>
-                  ),
-              },
+              // EP-1a: roles outside the cost group get no amounts (the API leaves them out); the % stays.
+              ...(amounts
+                ? [
+                    {
+                      label: 'Actual / standard',
+                      render: (r: Row) =>
+                        r.has_standard ? (
+                          <div className="cell-stack">
+                            <span>{money(r.actual_cost)}</span>
+                            <span>{money(r.standard_cost)}</span>
+                          </div>
+                        ) : (
+                          <div className="cell-stack">
+                            <span>{money(r.actual_cost)}</span>
+                            <span className="cst-missing">no standard</span>
+                          </div>
+                        ),
+                    },
+                  ]
+                : []),
               {
                 label: 'Variance',
                 render: (r: Row) =>
                   r.has_standard ? (
                     <div className="cell-stack">
-                      <Variance value={r.variance} strong />
+                      {amounts && <Variance value={r.variance} strong />}
                       <span>{pctText(r.variance_pct)}</span>
                     </div>
                   ) : (
                     '—'
                   ),
               },
-              {
-                label: 'Largest driver',
-                render: (r: Row) => {
-                  const byType = r.by_type as unknown as Record<string, number> | undefined;
-                  const top = VARIANCE_TYPES.map((t) => [t.key, num(byType?.[t.key])] as const)
-                    .filter(([, v]) => Math.abs(v) >= 0.005)
-                    .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
-                  return top ? (
-                    <div className="cell-stack">
-                      <span>{typeLabel(top[0])}</span>
-                      <Variance value={top[1]} />
-                    </div>
-                  ) : (
-                    '—'
-                  );
-                },
-              },
+              ...(amounts
+                ? [
+                    {
+                      label: 'Largest driver',
+                      render: (r: Row) => {
+                        const byType = r.by_type as unknown as Record<string, number> | undefined;
+                        const top = VARIANCE_TYPES.map((t) => [t.key, num(byType?.[t.key])] as const)
+                          .filter(([, v]) => Math.abs(v) >= 0.005)
+                          .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
+                        return top ? (
+                          <div className="cell-stack">
+                            <span>{typeLabel(top[0])}</span>
+                            <Variance value={top[1]} />
+                          </div>
+                        ) : (
+                          '—'
+                        );
+                      },
+                    },
+                  ]
+                : []),
             ]}
           />
         ) : (
@@ -296,6 +308,8 @@ function RollupView({
   selected: Drill | null;
 }) {
   const t = rollup.totals;
+  // EP-1a: roles outside the cost group receive no amounts; they see order counts and percentages.
+  const amounts = shows(t, 'standard');
   return (
     <>
       <div className="summary-strip cst-strip">
@@ -303,21 +317,24 @@ function RollupView({
           <span>Orders with a standard</span>
           <strong>{fmt(t.orders)}</strong>
         </div>
+        {amounts && (
+          <>
+            <div>
+              <span>Standard cost of good output</span>
+              <strong>{money(t.standard)}</strong>
+            </div>
+            <div>
+              <span>Actual cost</span>
+              <strong>{money(t.actual)}</strong>
+            </div>
+          </>
+        )}
         <div>
-          <span>Standard cost of good output</span>
-          <strong>{money(t.standard)}</strong>
-        </div>
-        <div>
-          <span>Actual cost</span>
-          <strong>{money(t.actual)}</strong>
-        </div>
-        <div>
-          <span>Variance ({pctText(t.variance_pct)})</span>
-          <strong>
-            <Variance value={t.variance} />
-          </strong>
+          <span>Variance{amounts ? ` (${pctText(t.variance_pct)})` : ''}</span>
+          <strong>{amounts ? <Variance value={t.variance} /> : pctText(t.variance_pct)}</strong>
         </div>
       </div>
+      {!amounts && <p className="cst-note">Cost amounts are shown to finance and planning roles.</p>}
       {(rollup.no_standard_orders > 0 || rollup.truncated) && (
         <p className="cst-note">
           {rollup.no_standard_orders > 0 &&
@@ -330,6 +347,14 @@ function RollupView({
           title="No variances in this period"
           body="Completed orders with an approved standard appear here."
         />
+      ) : rollup.group_by === 'type' && !amounts ? (
+        <ul className="cst-note">
+          {rollup.items.map((g) => (
+            <li key={g.key}>
+              {typeLabel(g.key)}: {pctText(g.variance_pct)} ({g.favourable ? 'favourable' : 'unfavourable'})
+            </li>
+          ))}
+        </ul>
       ) : rollup.group_by === 'type' ? (
         <DriverBars
           byType={Object.fromEntries(rollup.items.map((g) => [g.key, g.variance]))}
@@ -341,7 +366,7 @@ function RollupView({
         />
       ) : (
         <>
-          {rollup.group_by === 'month' && <MonthChart groups={rollup.items} />}
+          {rollup.group_by === 'month' && amounts && <MonthChart groups={rollup.items} />}
           <Table
             rows={rollup.items.map((g) => ({ ...g, id: g.key }) as unknown as Row)}
             compact
@@ -379,12 +404,12 @@ function RollupView({
                   );
                 },
               },
-              { label: 'Standard', render: (r: Row) => money(r.standard) },
+              ...(amounts ? [{ label: 'Standard', render: (r: Row) => money(r.standard) }] : []),
               {
                 label: 'Variance',
                 render: (r: Row) => (
                   <div className="cell-stack">
-                    <Variance value={r.variance} strong />
+                    {amounts && <Variance value={r.variance} strong />}
                     <span>{pctText(r.variance_pct)}</span>
                   </div>
                 ),
@@ -395,9 +420,14 @@ function RollupView({
                   const g = r as unknown as RollupGroup;
                   return (
                     <div className="cell-stack">
-                      {g.top_drivers.map((d) => (
+                      {(g.top_drivers ?? []).map((d) => (
                         <span key={`${d.type}-${d.label}`}>
-                          {typeLabel(d.type)} · {d.label}: <Variance value={d.amount} />
+                          {typeLabel(d.type)} · {d.label}
+                          {amounts && (
+                            <>
+                              : <Variance value={d.amount} />
+                            </>
+                          )}
                         </span>
                       ))}
                     </div>

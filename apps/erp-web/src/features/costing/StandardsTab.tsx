@@ -5,6 +5,7 @@ import { useWorkspace } from '../../app/workspace';
 import { Empty, Table } from '../../components';
 import type { Row } from '../../lib/api';
 import { codeLabel, date, fmt, money, num, text } from '../../lib/format';
+import { shows } from '../../lib/rows';
 import { Tabs } from '../../motion/motion';
 import { QueryState, SearchBox } from '../inventory/shared';
 import { PageFooter, PageState, useCursorPage } from '../lists/cursorPage';
@@ -127,7 +128,10 @@ function Versions({ onOpen, onNew }: { onOpen: (id: string) => void; onNew?: () 
                   </div>
                 ),
               },
-              { label: 'Unit cost', render: (r: Row) => <strong>{unit(r.unit_cost)}</strong> },
+              // EP-1a: the unit cost reaches the cost and stock-value roles only.
+              ...(shows(paged.rows, 'unit_cost')
+                ? [{ label: 'Unit cost', render: (r: Row) => <strong>{unit(r.unit_cost)}</strong> }]
+                : []),
             ]}
           />
         ) : (
@@ -194,10 +198,14 @@ function Coverage({ onOpen, onNew }: { onOpen: (id: string) => void; onNew?: (it
                 render: (r: Row) =>
                   r.standard_id ? (
                     <button type="button" className="rcv-link" onClick={() => onOpen(text(r.standard_id))}>
-                      {text(r.standard_number)} · {unit(r.unit_cost)}
+                      {text(r.standard_number)}
+                      {shows(r, 'unit_cost') ? ` · ${unit(r.unit_cost)}` : ''}
                     </button>
                   ) : (
-                    <span className="cst-missing">None · item master {money(r.item_standard_cost)}</span>
+                    <span className="cst-missing">
+                      None
+                      {shows(r, 'item_standard_cost') ? ` · item master ${money(r.item_standard_cost)}` : ''}
+                    </span>
                   ),
               },
               {
@@ -235,6 +243,34 @@ function Coverage({ onOpen, onNew }: { onOpen: (id: string) => void; onNew?: (it
   );
 }
 
+/** The rate and overhead columns of the work-center rates (cost roles only). */
+const rateColumns = [
+  {
+    label: 'Rate per hour',
+    render: (r: Row) => (
+      <div className="cell-stack">
+        <strong>{money(r.rate)}</strong>
+        <span>{r.standard_rate == null ? 'hourly cost' : `hourly cost ${money(r.hourly_rate)}`}</span>
+      </div>
+    ),
+  },
+  {
+    label: 'Overhead',
+    render: (r: Row) => (
+      <div className="cell-stack">
+        <span>
+          {r.overhead_basis === 'HOUR'
+            ? `${money(r.overhead_rate)}/h`
+            : r.overhead_basis === 'PERCENT'
+              ? `${fmt(r.overhead_rate, 2)} %`
+              : OVERHEAD_BASIS.NONE}
+        </span>
+        {num(r.overhead_per_hour) > 0 && <span>{money(r.overhead_per_hour)} per hour</span>}
+      </div>
+    ),
+  },
+];
+
 function Rates({ act }: { act: boolean }) {
   const query = useWorkCenterRates();
   const [editing, setEditing] = useState<Row | null>(null);
@@ -261,32 +297,8 @@ function Rates({ act }: { act: boolean }) {
                 </div>
               ),
             },
-            {
-              label: 'Rate per hour',
-              render: (r: Row) => (
-                <div className="cell-stack">
-                  <strong>{money(r.rate)}</strong>
-                  <span>
-                    {r.standard_rate == null ? 'hourly cost' : `hourly cost ${money(r.hourly_rate)}`}
-                  </span>
-                </div>
-              ),
-            },
-            {
-              label: 'Overhead',
-              render: (r: Row) => (
-                <div className="cell-stack">
-                  <span>
-                    {r.overhead_basis === 'HOUR'
-                      ? `${money(r.overhead_rate)}/h`
-                      : r.overhead_basis === 'PERCENT'
-                        ? `${fmt(r.overhead_rate, 2)} %`
-                        : OVERHEAD_BASIS.NONE}
-                  </span>
-                  {num(r.overhead_per_hour) > 0 && <span>{money(r.overhead_per_hour)} per hour</span>}
-                </div>
-              ),
-            },
+            // EP-1a: rates and overhead are cost figures; roles outside the cost group do not receive them.
+            ...(shows(rows, 'rate') ? rateColumns : []),
             {
               label: 'Updated',
               render: (r: Row) =>

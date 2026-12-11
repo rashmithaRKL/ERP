@@ -39,7 +39,10 @@ abstract class BankingTestSupport extends IntegrationTestBase {
         opening = today.minusDays(30);
     }
 
-    /** Posts a SYSTEM entry moving {@code amount} into (positive) or out of BANK on {@code date}; returns the BANK line id. */
+    /**
+     * Posts a MANUAL entry moving {@code amount} into (positive) or out of BANK on {@code date}; returns the BANK line id.
+     * No document owns it, so a V24 reversal reaches the V80 reconciliation lock (EP-1c refuses SYSTEM entries first).
+     */
     String bankLine(LocalDate date, String amount, String reference) {
         BigDecimal v = new BigDecimal(amount);
         BigDecimal abs = v.abs();
@@ -51,7 +54,7 @@ abstract class BankingTestSupport extends IntegrationTestBase {
                         new Store.JournalLine("UTILITIES_X", abs, BigDecimal.ZERO, null),
                         new Store.JournalLine("BANK", BigDecimal.ZERO, abs, null));
         if (v.signum() < 0) ensureExpense();
-        String entry = s.journal(admin, reference, "Test movement " + reference, date, Store.SYSTEM, null, lines);
+        String entry = s.journal(admin, reference, "Test movement " + reference, date, Store.MANUAL, null, lines);
         return str(
                 row("SELECT id FROM journal_lines WHERE tenant_id=? AND entry_id=? AND account='BANK'", t, entry),
                 "id");

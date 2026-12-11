@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.FieldAccess;
 import lk.dexlanka.erp.platform.Store;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -590,10 +591,15 @@ public class CostingQuery {
 
     // ------------------------------------------------------------------ CSV
 
-    /** The register for a filter as CSV (at most {@link #CAP} orders); the controller audits the download. */
+    /**
+     * The register for a filter as CSV (at most {@link #CAP} orders); the controller audits the download. EP-1a: a role
+     * outside the COST group ({@link FieldAccess}) gets the same rows without the money columns (standard and actual
+     * cost, the variance and its drivers), as the JSON register leaves those fields out for it.
+     */
     public String csv(Actor a, Filter f) {
         a.allow(READ);
         f.check();
+        boolean money = FieldAccess.sees(a, FieldAccess.Group.COST);
         var all = scan(a, f, null, CAP + 1);
         var out = new StringBuilder();
         var head = new ArrayList<>(List.of(
@@ -608,39 +614,36 @@ public class CostingQuery {
                 "Good",
                 "Scrap",
                 "Standard",
-                "Standard effective",
-                "Standard unit cost",
-                "Actual cost",
-                "Standard cost of good output",
-                "Variance",
-                "Variance %"));
-        VarianceEngine.TYPES.forEach(head::add);
+                "Standard effective"));
+        if (money) head.addAll(List.of("Standard unit cost", "Actual cost", "Standard cost of good output", "Variance"));
+        head.add("Variance %");
+        if (money) VarianceEngine.TYPES.forEach(head::add);
         out.append(String.join(",", head.stream().map(CostingQuery::cell).toList()))
                 .append("\r\n");
+        var keys = new ArrayList<>(List.of(
+                "number",
+                "sku",
+                "product",
+                "status",
+                "partial",
+                "work_center",
+                "start_date",
+                "completed_on",
+                "good_qty",
+                "scrap_qty",
+                "standard_number",
+                "standard_effective_from"));
+        if (money) keys.addAll(List.of("standard_unit_cost", "actual_cost", "standard_cost", "variance"));
+        keys.add("variance_pct");
         for (var an : all.subList(0, Math.min(all.size(), CAP))) {
             var r = an.row();
             var cells = new ArrayList<String>();
-            for (var k : List.of(
-                    "number",
-                    "sku",
-                    "product",
-                    "status",
-                    "partial",
-                    "work_center",
-                    "start_date",
-                    "completed_on",
-                    "good_qty",
-                    "scrap_qty",
-                    "standard_number",
-                    "standard_effective_from",
-                    "standard_unit_cost",
-                    "actual_cost",
-                    "standard_cost",
-                    "variance",
-                    "variance_pct")) cells.add(cell(r.get(k)));
-            @SuppressWarnings("unchecked")
-            var byType = (Map<String, BigDecimal>) r.get("by_type");
-            for (var t : VarianceEngine.TYPES) cells.add(byType.containsKey(t) ? cell(byType.get(t)) : "");
+            for (var k : keys) cells.add(cell(r.get(k)));
+            if (money) {
+                @SuppressWarnings("unchecked")
+                var byType = (Map<String, BigDecimal>) r.get("by_type");
+                for (var t : VarianceEngine.TYPES) cells.add(byType.containsKey(t) ? cell(byType.get(t)) : "");
+            }
             out.append(String.join(",", cells)).append("\r\n");
         }
         if (all.size() > CAP)

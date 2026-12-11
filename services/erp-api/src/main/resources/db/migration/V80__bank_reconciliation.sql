@@ -435,11 +435,14 @@ BEGIN
         AND NOT EXISTS (SELECT 1 FROM bank_match_ledger_lines ml
                         WHERE ml.tenant_id = l.tenant_id AND ml.journal_line_id = l.id);
       UPDATE bank_statement_lines SET match_id = v_match WHERE tenant_id = NEW.tenant_id AND id = v_line.id;
-      INSERT INTO audit_events(id, tenant_id, actor, action, reference, detail)
+      -- Attributed like every audit row since V68 (EP-1b): the user id and email, and the record (the journal).
+      INSERT INTO audit_events(id, tenant_id, actor, action, reference, detail, actor_id, actor_email, entity_type,
+                               entity_id)
       VALUES (gen_random_uuid()::text, NEW.tenant_id, COALESCE((SELECT name FROM users WHERE id = v_user), 'System'),
               'BANK_LINE_MATCHED_BY_JOURNAL', NEW.number,
               'Statement line of ' || v_line.txn_date || ' (Rs. ' || to_char(v_line.amount, 'FM999999999990.00')
-                || ') matched to the posted journal');
+                || ') matched to the posted journal',
+              v_user, (SELECT NULLIF(email, '') FROM users WHERE id = v_user), 'MANUAL_JOURNAL', NEW.id);
     END IF;
   END LOOP;
   RETURN NULL;

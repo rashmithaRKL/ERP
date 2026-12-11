@@ -134,7 +134,11 @@ public class StandardCostService {
                                                     ", ",
                                                     superseded.stream()
                                                             .map(r -> str(r, "number"))
-                                                            .toList())));
+                                                            .toList())),
+                    "STANDARD_COST",
+                    id,
+                    Map.of("status", str(v, "status")),
+                    Store.values("status", "APPROVED", "unit_cost", v.get("unit_cost"), "effective_from", effective));
             return query.standard(a, id);
         });
     }
@@ -164,6 +168,10 @@ public class StandardCostService {
         a.allow(ACT);
         return s.once(a, key, "costing-rates:" + machineId, c, () -> {
             var m = s.one("SELECT id,code FROM machines WHERE tenant_id=? AND id=?", a.tenant(), machineId);
+            var previous = s.list(
+                    "SELECT standard_rate,overhead_basis,overhead_rate FROM costing_work_center_rates WHERE tenant_id=? AND machine_id=?",
+                    a.tenant(),
+                    machineId);
             BigDecimal overhead = c.overheadRate() == null ? BigDecimal.ZERO : c.overheadRate();
             require(
                     !c.overheadBasis().equals("NONE") || overhead.signum() == 0,
@@ -189,7 +197,14 @@ public class StandardCostService {
                                 case "PERCENT" -> plain(overhead) + "% of labour/machine";
                                 default -> "none";
                             }
-                            + " (new standards only; approved standards keep their rates)");
+                            + " (new standards only; approved standards keep their rates)",
+                    "MACHINE",
+                    machineId,
+                    previous.isEmpty() ? null : previous.getFirst(),
+                    Store.values(
+                            "standard_rate", c.standardRate(),
+                            "overhead_basis", c.overheadBasis(),
+                            "overhead_rate", overhead));
             return query.workCenter(a, machineId);
         });
     }

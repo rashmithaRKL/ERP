@@ -36,8 +36,20 @@ class CostingAccessTest extends CostingTestBase {
         complete(l1, bm2, "200", "200", "0", "7", "0");
         String noStandard = complete(m1, bm1, "100", "100", "0", "0", "0");
 
-        var register = list(
+        // EP-1a: VIEWER reads the register without the money (COST group); efficiencies and percentages stay.
+        var masked = list(
                 json(query(viewer, "/api/costing/variances/orders?scope=all&limit=200")
+                        .andExpect(status().isOk())),
+                "items");
+        assertThat(masked).hasSize(4);
+        for (var r : masked)
+            assertThat(r)
+                    .containsKeys("id", "number", "has_standard")
+                    .doesNotContainKeys(
+                            "variance", "standard_cost", "actual_cost", "standard_unit_cost", "by_type", "material_cost");
+        assertThat(masked).anyMatch(r -> r.containsKey("variance_pct"));
+        var register = list(
+                json(query(planner, "/api/costing/variances/orders?scope=all&limit=200")
                         .andExpect(status().isOk())),
                 "items");
         assertThat(register).hasSize(4);
@@ -117,9 +129,19 @@ class CostingAccessTest extends CostingTestBase {
                 .getResponse()
                 .getContentAsString();
         assertThat(csv.lines().toList()).hasSize(2);
-        assertThat(csv).startsWith("\"Order\",\"SKU\"").contains("\"MATERIAL_PRICE\"");
+        // EP-1a: the CSV leaves the money columns out for VIEWER, as the JSON register does.
+        assertThat(csv)
+                .startsWith("\"Order\",\"SKU\"")
+                .contains("\"Variance %\"")
+                .doesNotContain("\"MATERIAL_PRICE\"", "\"Actual cost\"", "\"Variance\",");
+        var full = query(planner, "/api/costing/variances/orders/export?scope=all")
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertThat(full).contains("\"MATERIAL_PRICE\"", "\"Actual cost\"", "\"Variance\",");
         assertThat(count("SELECT COUNT(*) FROM audit_events WHERE tenant_id=? AND action='COST_VARIANCES_EXPORTED'", t))
-                .isEqualTo(1);
+                .isEqualTo(2);
         query(createUser(t, "SALES"), "/api/costing/variances/orders/export").andExpect(status().isForbidden());
 
         var state = json(query(viewer, "/api/state?days=7").andExpect(status().isOk()));
@@ -127,6 +149,14 @@ class CostingAccessTest extends CostingTestBase {
         assertThat(costing.get("completed_orders")).isEqualTo(1);
         assertThat(costing.get("unfavourable_orders")).isEqualTo(1);
         assertThat(list(costing, "unfavourable").getFirst().get("id")).isEqualTo(order);
+        // EP-1a: the amount is left out for VIEWER; the percentage stays.
+        assertThat(list(costing, "unfavourable").getFirst())
+                .doesNotContainKey("variance")
+                .containsKey("variance_pct");
+        assertThat(list(map(json(query(planner, "/api/state?days=7").andExpect(status().isOk())), "costing"),
+                                "unfavourable")
+                        .getFirst())
+                .containsKey("variance");
         // BOT has an approved BOM and no standard; CUP has one.
         assertThat(costing.get("items_without_standard")).isEqualTo(1);
         var operatorState = json(query(operator, "/api/state?days=7").andExpect(status().isOk()));

@@ -55,6 +55,13 @@ class AttendanceTimesheetTest extends WorkforceTestBase {
                 .isEqualTo(2);
         assertThat(count("SELECT COUNT(*) FROM audit_events WHERE tenant_id=? AND action='ATTENDANCE_CORRECTED'", t))
                 .isEqualTo(1);
+        // EP-1b: the correction names the corrected entry with its times before and after.
+        assertThat(row("""
+                        SELECT entity_type,entity_id,changes->'after'->>'corrected_by_entry' AS by
+                        FROM audit_events WHERE tenant_id=? AND action='ATTENDANCE_CORRECTED'""", t))
+                .containsEntry("entity_type", "ATTENDANCE_ENTRY")
+                .containsEntry("entity_id", entry)
+                .containsEntry("by", correction);
         // The list shows both, the original as superseded.
         var items = list(workforce.attendance(hr, e, null, null, 50, null).get("items"));
         assertThat(items).hasSize(2);

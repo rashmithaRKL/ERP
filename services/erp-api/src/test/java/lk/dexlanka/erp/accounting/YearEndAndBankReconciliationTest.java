@@ -214,7 +214,10 @@ class YearEndAndBankReconciliationTest extends YearEndTestSupport {
 
     // ------------------------------------------------------------------ fixtures
 
-    /** A SYSTEM entry moving {@code amount} into (positive: income) or out of (negative: expense) BANK on {@code date}. */
+    /**
+     * A MANUAL entry moving {@code amount} into (positive: income) or out of (negative: expense) BANK on {@code date}: an
+     * entry no document owns, so the V24 reversal reaches the V80 lock (EP-1c refuses SYSTEM entries before it).
+     */
     private Movement movement(LocalDate date, String amount, String reference) {
         BigDecimal v = new BigDecimal(amount);
         BigDecimal abs = v.abs();
@@ -225,7 +228,7 @@ class YearEndAndBankReconciliationTest extends YearEndTestSupport {
                 : List.of(
                         new Store.JournalLine("MAINTENANCE_EXPENSE", abs, BigDecimal.ZERO, null),
                         new Store.JournalLine("BANK", BigDecimal.ZERO, abs, null));
-        String entry = s.journal(admin, reference, "Test movement " + reference, date, Store.SYSTEM, null, lines);
+        String entry = s.journal(admin, reference, "Test movement " + reference, date, Store.MANUAL, null, lines);
         String line = str(
                 row("SELECT id FROM journal_lines WHERE tenant_id=? AND entry_id=? AND account='BANK'", t, entry),
                 "id");
