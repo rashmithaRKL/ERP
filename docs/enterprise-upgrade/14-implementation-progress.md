@@ -17,7 +17,7 @@ the domain audits, `audit/coverage.csv`, `audit/foundation.md` and `09-developme
 | EP-1 Integrity and access hardening | Release candidate | EP-1a–d combined at `dd60eb9`, candidate gates passed on `3e3d0a4`, V68–V70 reserved on main at `eecbd46` | finish staging acceptance and confirm policy decisions and migration order |
 | EP-2 Organization model | Not started | — | — |
 | EP-3 Configurable roles and SoD | Started | V76 audit and sign-in history guards on `phase3-v76` | Finish EP-2 memberships, then start configurable permissions and approval separation |
-| EP-4 Workflow engine and notifications | Not started | — | — |
+| EP-4 Workflow engine and notifications | Started | V77 durable job queue and worker on `phase4-v77` | Add outbox consumers and use EP-3 permissions for approval steps |
 | EP-5 Finance completion | Not started; V49–V51 reserved by the lead session, not on main | `AGENTS.md`; README slot table | wait for or coordinate with the lead session |
 | EP-6 Warehouse management | Not started | — | — |
 | EP-7 Procurement | Not started | — | — |
@@ -321,3 +321,15 @@ immutable-history trigger. The migration is additive and preserves the stored hi
 Audit hash-chain verification and a separate database runtime role are still part of EP-3c. EP-3a and EP-3b depend
 on EP-2 memberships. The role catalogue must seed the existing grants and record which approvals require an
 independent explicit permission before the web starts using configurable roles.
+
+## EP-4a durable jobs
+
+V77 adds a PostgreSQL job queue and run history. The same workspace, job kind and deduplication key retain the original
+request. Workers claim ready jobs using row locks, expire abandoned leases, delay retries, and retain jobs that exhaust
+their attempts for diagnosis. A handler's database transaction commits together with its success record. A future
+external delivery must use the stable job ID or event ID to make a repeat safe.
+
+`BackgroundJobQueueTest` passed six focused tests covering transaction rollback, workspace-local deduplication,
+concurrent workers, abandoned jobs, stale leases, retry delays and exhausted retries. The next EP-4a step is dispatch
+of `outbox_events`. In-app and email delivery are EP-4b. Approval definitions and maker-checker rules need the
+company membership and permission model from EP-2 and EP-3.
