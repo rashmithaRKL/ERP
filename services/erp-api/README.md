@@ -202,6 +202,7 @@ Each feature owns one Flyway version and one `/api/state` order range, so parall
 | `V75` | EP-2c document numbering series: configurable gap-free sequential numbers per company, series and fiscal year, concurrency-safe allocation (seed `ORDER + 750`) — **reserved 11 December 2026** (Claude Code, EP-2) | 8500–8599 |
 | `V76` | EP-3c audit and sign-in event truncation guards (no `/api/state` keys, seed `ORDER + 760` unused) — **reserved 11 December 2026** (Codex) | 8600–8699 |
 | `V77` | EP-4a durable background job queue, leases, retries and run history (no `/api/state` keys, seed `ORDER + 770` unused) — **reserved 11 December 2026** (Codex) | 8700–8799 |
+| `V78` | EP-4a outbox relay with event subscriptions and per-consumer delivery records (no `/api/state` keys, seed `ORDER + 780` unused) — **reserved 11 December 2026** (Codex) | 8800–8899 |
 
 The unbuilt Phase 3 slots were renumbered from V18–V23 to V35–V40 on 2 December 2026, after Phase 4 (V24–V29) and Phase 5 (V30–V34) reached `main`: Flyway runs with `outOfOrder=false`, so a database that has already applied V24+ would refuse a lower version. Their `/api/state` ranges (2800–3399) are unchanged; their demo seeds use `DemoSeed.ORDER + 350` to `+ 400`. On 3 December 2026 the three still-unbuilt slots moved again, from V38–V40 to V43–V45, because the wider Phase 4 V41–V42 reached `main` first; their `/api/state` ranges (3100–3399) are unchanged and their demo seeds use `+ 430` to `+ 450`.
 
