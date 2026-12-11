@@ -43,7 +43,10 @@ function AuditDetail({ row }: { row: Row }) {
         </span>
       ))}
       {origin ? (
-        <span className="adm-muted" title={[text(row.user_agent), text(row.request_id)].filter(Boolean).join('\n')}>
+        <span
+          className="adm-muted"
+          title={[text(row.user_agent), text(row.request_id)].filter(Boolean).join('\n')}
+        >
           {origin}
         </span>
       ) : null}

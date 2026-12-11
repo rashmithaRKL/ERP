@@ -1,6 +1,7 @@
 /** EP-1b: labels for the sign-in history and the audit trail's before/after values. */
 
-export type SignInEvent = 'SIGN_IN_SUCCEEDED' | 'SIGN_IN_FAILED' | 'MFA_FAILED' | 'ACCOUNT_LOCKED' | 'SIGN_IN_BLOCKED';
+export type SignInEvent =
+  'SIGN_IN_SUCCEEDED' | 'SIGN_IN_FAILED' | 'MFA_FAILED' | 'ACCOUNT_LOCKED' | 'SIGN_IN_BLOCKED';
 
 export const SIGN_IN_EVENTS: { value: SignInEvent; label: string; tone: 'green' | 'amber' | 'red' }[] = [
   { value: 'SIGN_IN_SUCCEEDED', label: 'Signed in', tone: 'green' },
@@ -14,14 +15,19 @@ export function signInEvent(code: unknown) {
   return (
     SIGN_IN_EVENTS.find((e) => e.value === code) ?? {
       value: String(code ?? ''),
-      label: String(code ?? '').replaceAll('_', ' ').toLowerCase(),
+      label: String(code ?? '')
+        .replaceAll('_', ' ')
+        .toLowerCase(),
       tone: 'gray' as const,
     }
   );
 }
 
 /** `{"before": {...}, "after": {...}}` of a sensitive change, as recorded by the API (either side may be null). */
-export type AuditChanges = { before?: Record<string, unknown> | null; after?: Record<string, unknown> | null };
+export type AuditChanges = {
+  before?: Record<string, unknown> | null;
+  after?: Record<string, unknown> | null;
+};
 
 const FIELD_LABELS: Record<string, string> = {
   credit_limit: 'Credit limit',
