@@ -11,7 +11,7 @@ import { newRequestKey } from '../../lib/idempotency';
 import { centsToDecimal } from '../accounting/cents';
 import { serverCents } from '../receivables/money';
 import { printHtml } from '../receivables/statement';
-import { POS, lastRegister, qs, rememberRegister, usePosRefresh } from './api';
+import { POS, qs, usePosRefresh } from './api';
 import type { Quote, Receipt, SessionReport, Till } from './api';
 import {
   addToCart,
@@ -46,25 +46,12 @@ import { SessionReportView } from './PosHistory';
 import { receiptHtml } from './receipt';
 import { ReturnSale } from './ReturnSale';
 import { Money, PosDialog, ReasonDialog, str } from './shared';
+import { setRegisterLocked, useRegisterChoice, useTillQuery } from './terminalStatus';
 import { CashMovement, CloseSession, ParkedSales } from './TillActions';
 
 export default function TillView() {
-  const { user } = useWorkspace();
-  const [registerId, selectRegister] = useState(() => lastRegister(user.tenant.id, user.id));
-  const till = useQuery({
-    queryKey: [POS, 'till', registerId],
-    queryFn: async ({ signal }) => {
-      const options = { signal };
-      const available = await request<Till>('/pos/till', undefined, undefined, options);
-      if (
-        registerId &&
-        available.registers.some((register) => register.id === registerId) &&
-        available.register?.id !== registerId
-      )
-        return request<Till>('/pos/till' + qs({ registerId }), undefined, undefined, options);
-      return available;
-    },
-  });
+  const [registerId, selectRegister] = useRegisterChoice();
+  const till = useTillQuery(registerId);
   if (till.isError && !till.data) return <Empty title="Could not load the till" body={till.error.message} />;
   if (!till.data) return <p role="status">Loading registers…</p>;
   if (!till.data.register)
@@ -75,17 +62,7 @@ export default function TillView() {
       />
     );
   const id = till.data.register.id;
-  return (
-    <TillRegister
-      key={id}
-      till={till.data}
-      registerId={id}
-      changeRegister={(next) => {
-        rememberRegister(user.tenant.id, user.id, next);
-        selectRegister(next);
-      }}
-    />
-  );
+  return <TillRegister key={id} till={till.data} registerId={id} changeRegister={selectRegister} />;
 }
 
 function toEntry(row: Row): Entry {
@@ -145,6 +122,10 @@ function TillRegister({
   const sessionId = text(till.session?.id);
   const maySell = !!sessionId && till.session_is_mine === true;
   const locked = busy || !!pending;
+  useEffect(() => {
+    setRegisterLocked(locked);
+    return () => setRegisterLocked(false);
+  }, [locked]);
   const quotePath = `/pos/registers/${encodeURIComponent(registerId)}/quote`;
   const deferredQuery = useDeferredValue(query.trim());
   const deferredCustomer = useDeferredValue(customerQuery.trim());
