@@ -20,7 +20,7 @@ class AuditLabelCoverageTest {
 
     /**
      * Codes chosen at runtime: {@code "MO_" + action}, {@code "QC_" + result}, the partner status change and the
-     * adjustment posting and bank reconciliation (direct or approved).
+     * adjustment posting (direct or approved).
      */
     private static final Set<String> DYNAMIC = Set.of(
             "MO_APPROVE",
@@ -37,9 +37,7 @@ class AuditLabelCoverageTest {
             "PARTNER_DEACTIVATED",
             "PARTNER_REACTIVATED",
             "ADJUSTMENT_POSTED",
-            "ADJUSTMENT_APPROVED",
-            "BANK_RECONCILIATION_FINALISED",
-            "BANK_RECONCILIATION_APPROVED");
+            "ADJUSTMENT_APPROVED");
 
     /** {@code x.audit(actor, "CODE",}: a plain literal code (not a prefix such as {@code "MO_" + action}). */
     private static final Pattern LITERAL = Pattern.compile("\\.audit\\(\\s*\\w+\\s*,\\s*\"([A-Z][A-Z0-9_]*)\"\\s*,");
@@ -62,8 +60,8 @@ class AuditLabelCoverageTest {
                 while (call.find()) computed++;
             }
         }
-        // A new computed call site must be added to DYNAMIC with its labels.
-        assertThat(computed).isEqualTo(5);
+        // The four computed call sites are covered by DYNAMIC; a new one must be added there (and labelled).
+        assertThat(computed).isEqualTo(4);
         assertThat(codes).contains("PO_AUTO_APPROVED", "MO_AUTO_APPROVED", "COUNT_STARTED", "SO_CLOSED_SHORT");
 
         String labels = Files.readString(LABELS);
