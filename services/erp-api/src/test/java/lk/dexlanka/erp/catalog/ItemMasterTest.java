@@ -383,7 +383,8 @@ class ItemMasterTest extends IntegrationTestBase {
         command(planner, "/api/items/" + apples + "/scale-label", format).andExpect(status().isConflict());
         command(planner, "/api/items/" + cheese, edit(cheese, Map.of("uom", "g")))
                 .andExpect(status().isConflict());
-        command(planner, "/api/items/" + cheese, edit(cheese, Map.of("sku", "CHEDDAR"))).andExpect(status().isOk());
+        command(planner, "/api/items/" + cheese, edit(cheese, Map.of("sku", "CHEDDAR")))
+                .andExpect(status().isOk());
 
         var weighed = json(query(warehouse, lookup + "2012345003750").andExpect(status().isOk()));
         assertThat(weighed).containsEntry("barcodeType", "SCALE_WEIGHT").containsEntry("unit", "kg");
