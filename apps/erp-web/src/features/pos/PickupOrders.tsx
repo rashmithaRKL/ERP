@@ -172,6 +172,7 @@ export function PickupOrders({
     (user.role === 'CASHIER' && !approval ? (
       <OverrideDialog
         registerId={registerId}
+        closeOnGrant={false}
         requirement={{
           action: 'CANCEL_PICKUP',
           subject: cancel.id,

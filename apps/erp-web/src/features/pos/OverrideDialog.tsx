@@ -19,11 +19,13 @@ import { PosDialog, str } from './shared';
 export function OverrideDialog({
   registerId,
   requirement,
+  closeOnGrant = true,
   onClose,
   onGranted,
 }: {
   registerId: string;
   requirement: Requirement;
+  closeOnGrant?: boolean;
   onClose: () => void;
   onGranted: (approval: Approval) => void;
 }) {
@@ -42,6 +44,7 @@ export function OverrideDialog({
       subtitle={OVERRIDE_LABELS[requirement.action] ?? requirement.action}
       submit="Approve"
       disabled={!items.length}
+      closeOnSuccess={closeOnGrant}
       onClose={onClose}
       run={async (form, key) => {
         const granted = await request<{ id: string }>(
