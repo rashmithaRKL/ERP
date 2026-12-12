@@ -28,6 +28,7 @@ import { ItemTypeBadge } from './ItemTypeBadge';
 import { useItemDetail, useItemMovements } from './itemMaster';
 import type { ItemDetail } from './itemMaster';
 import { ProductMark } from './ProductMark';
+import { ScaleLabelSection } from './ScaleLabelSection';
 import { ItemTaxSection } from '../tax/TaxProfiles';
 
 /** Item master side drawer: overview, units & conversions, barcodes, variants, stock, where-used, movements. */
@@ -86,7 +87,7 @@ function ItemBody({
   const tabs = [
     { value: 'overview', label: 'Overview' },
     { value: 'units', label: 'Units', count: data.units.length },
-    { value: 'barcodes', label: 'Barcodes', count: data.barcodes.length },
+    { value: 'barcodes', label: 'Barcodes', count: data.barcodes.length + Number(!!data.scaleLabel) },
     ...(data.variants ? [{ value: 'variants', label: 'Variants', count: data.variants.items.length }] : []),
     { value: 'stock', label: 'Stock', count: data.stock.lots.length },
     { value: 'used', label: 'Where used', count: data.whereUsed.length + data.producedBy.length },
@@ -161,7 +162,18 @@ function ItemBody({
         </div>
         {tab === 'overview' && <Overview data={data} />}
         {tab === 'units' && <Units data={data} editable={editable} />}
-        {tab === 'barcodes' && <Barcodes data={data} editable={editable} />}
+        {tab === 'barcodes' && (
+          <>
+            <Barcodes data={data} editable={editable} />
+            {item.unit_kind === 'MASS' && (
+              <ScaleLabelSection
+                key={`${item.id}:${data.scaleLabel?.prefix}:${data.scaleLabel?.decimal_places}`}
+                data={data}
+                editable={editable}
+              />
+            )}
+          </>
+        )}
         {tab === 'variants' && data.variants && (
           <div className="drawer-section">
             <h3>

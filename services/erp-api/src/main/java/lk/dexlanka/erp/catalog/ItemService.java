@@ -94,7 +94,7 @@ public class ItemService {
             }
             if (skuChanged) requireNewSku(a, sku, id);
             var unit = unitChanged ? units.activeUnit(a, c.uom()) : units.unit(a, c.uom());
-            if (unitChanged)
+            if (unitChanged) {
                 require(
                         s.list("""
                                         SELECT 1 FROM item_unit_conversions WHERE tenant_id=? AND item_id=?
@@ -102,6 +102,11 @@ public class ItemService {
                                         SELECT 1 FROM item_barcodes WHERE tenant_id=? AND item_id=? AND unit_code IS NOT NULL
                                         LIMIT 1""", a.tenant(), id, a.tenant(), id).isEmpty(),
                         "Remove this item's unit conversions and unit barcodes before changing its base unit");
+                require(
+                        s.list("SELECT 1 FROM item_scale_labels WHERE tenant_id=? AND item_id=?", a.tenant(), id)
+                                .isEmpty(),
+                        "Remove this item's scale label before changing its base unit");
+            }
             UnitService.precision(unit, c.reorderLevel(), "Safety stock");
             UnitService.precision(unit, c.reorderQuantity(), "Reorder quantity");
             String category = blankToNull(c.categoryId());

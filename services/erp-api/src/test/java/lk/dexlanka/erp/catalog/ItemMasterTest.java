@@ -365,6 +365,61 @@ class ItemMasterTest extends IntegrationTestBase {
     // ------------------------------------------------------------------ barcodes
 
     @Test
+    void scaleLabelsReturnTheEncodedWeightWithoutChangingExactBarcodes() throws Exception {
+        String cheese = item(planner, "CHEESE", "FINISHED_GOOD", "kg");
+        String apples = item(planner, "APPLES", "FINISHED_GOOD", "kg");
+        String bag = item(planner, "BAG", "FINISHED_GOOD", "pcs");
+        String path = "/api/items/" + cheese + "/scale-label";
+        String lookup = "/api/items/by-barcode?code=";
+        var format = new ScaleLabels.Setting("2012345", 3);
+
+        command(warehouse, path, format).andExpect(status().isForbidden());
+        command(planner, "/api/items/" + bag + "/scale-label", format).andExpect(status().isConflict());
+        command(planner, path, new ScaleLabels.Setting("1234567", 3)).andExpect(status().isBadRequest());
+        command(planner, path, new ScaleLabels.Setting("2012345", 6)).andExpect(status().isBadRequest());
+        command(planner, path, format).andExpect(status().isOk());
+        assertThat(json(query(planner, "/api/items/" + cheese)).get("scaleLabel"))
+                .isEqualTo(Map.of("prefix", "2012345", "unit_code", "kg", "decimal_places", 3));
+        command(planner, "/api/items/" + apples + "/scale-label", format).andExpect(status().isConflict());
+        command(planner, "/api/items/" + cheese, edit(cheese, Map.of("uom", "g")))
+                .andExpect(status().isConflict());
+        command(planner, "/api/items/" + cheese, edit(cheese, Map.of("sku", "CHEDDAR")))
+                .andExpect(status().isOk());
+
+        var weighed = json(query(warehouse, lookup + "2012345003750").andExpect(status().isOk()));
+        assertThat(weighed).containsEntry("barcodeType", "SCALE_WEIGHT").containsEntry("unit", "kg");
+        assertThat(((Map<?, ?>) weighed.get("item")).get("id")).isEqualTo(cheese);
+        assertThat(dec(weighed.get("quantity"))).isEqualByComparingTo("0.375");
+        assertThat(dec(weighed.get("baseQuantity"))).isEqualByComparingTo("0.375");
+        query(warehouse, lookup + "2012345003751").andExpect(status().isConflict());
+        query(warehouse, lookup + "2012345000001").andExpect(status().isConflict());
+        query(warehouse, lookup + "201234500375").andExpect(status().isNotFound());
+
+        var other = createTenant("Other scale tenant");
+        var otherPlanner = createUser(other.id(), "PLANNER");
+        query(otherPlanner, lookup + "2012345003750").andExpect(status().isNotFound());
+        String otherCheese = item(otherPlanner, "CHEESE", "FINISHED_GOOD", "kg");
+        command(otherPlanner, "/api/items/" + otherCheese + "/scale-label", new ScaleLabels.Setting("2012345", 2))
+                .andExpect(status().isOk());
+        var otherScan = json(query(otherPlanner, lookup + "2012345003750").andExpect(status().isOk()));
+        assertThat(((Map<?, ?>) otherScan.get("item")).get("id")).isEqualTo(otherCheese);
+        assertThat(dec(otherScan.get("baseQuantity"))).isEqualByComparingTo("3.75");
+
+        command(planner, "/api/items/" + bag + "/barcodes", new ItemCommands.Barcode("2012345003750", null))
+                .andExpect(status().isOk());
+        var exact = json(query(warehouse, lookup + "2012345003750").andExpect(status().isOk()));
+        assertThat(exact).doesNotContainKey("barcodeType");
+        assertThat(((Map<?, ?>) exact.get("item")).get("id")).isEqualTo(bag);
+        assertThat(dec(exact.get("baseQuantity"))).isEqualByComparingTo("1");
+
+        command(planner, "/api/items/" + cheese + "/deactivate", null).andExpect(status().isOk());
+        query(warehouse, lookup + "2012345001435").andExpect(status().isConflict());
+        command(warehouse, path + "/remove", null).andExpect(status().isForbidden());
+        command(planner, path + "/remove", null).andExpect(status().isOk());
+        query(warehouse, lookup + "2012345001435").andExpect(status().isNotFound());
+    }
+
+    @Test
     void barcodesAreUniquePerTenantAndResolveToBaseQuantities() throws Exception {
         String bottle = item(planner, "FG-BC", "FINISHED_GOOD", "pcs");
         String cap = item(planner, "FG-CAP", "FINISHED_GOOD", "pcs");

@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.catalog.ScaleLabels;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.FieldAccess;
 import lk.dexlanka.erp.platform.Store;
@@ -40,13 +41,21 @@ public class PosQuery {
     private final PosPricing pricing;
     private final PosOverrideService overrides;
     private final WarehouseScope scope;
+    private final ScaleLabels scaleLabels;
 
-    PosQuery(Store s, PosAccess access, PosPricing pricing, PosOverrideService overrides, WarehouseScope scope) {
+    PosQuery(
+            Store s,
+            PosAccess access,
+            PosPricing pricing,
+            PosOverrideService overrides,
+            WarehouseScope scope,
+            ScaleLabels scaleLabels) {
         this.s = s;
         this.access = access;
         this.pricing = pricing;
         this.overrides = overrides;
         this.scope = scope;
+        this.scaleLabels = scaleLabels;
     }
 
     private static boolean blank(String v) {
@@ -200,21 +209,36 @@ public class PosQuery {
         return Map.of("items", rows, "business_date", date.toString());
     }
 
-    /** A scanned barcode: the item, the barcode's unit and its price on the register (404 when unknown or unpriced). */
+    /** A scanned barcode or scale label and the item's applicable price on the register. */
     public Map<String, Object> scan(Actor a, String registerId, String code) {
         a.allow(PosAccess.TILL);
         access.sellingRegister(a, registerId, false);
+        String barcode = code == null ? "" : code.strip();
         var rows = s.list("""
-                SELECT b.barcode,b.item_id,COALESCE(b.unit_code,i.uom) AS unit,i.sku,i.name FROM item_barcodes b
-                JOIN items i ON i.tenant_id=b.tenant_id AND i.id=b.item_id WHERE b.tenant_id=? AND b.barcode=? AND i.active""", a.tenant(), code == null ? "" : code.strip());
-        if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No item has barcode " + code);
-        var b = rows.getFirst();
-        var e = pricing.entry(a, registerId, str(b, "item_id"), str(b, "unit"), null, businessDate(a, registerId));
+                SELECT b.barcode,b.item_id,COALESCE(b.unit_code,i.uom) AS unit,i.sku,i.name,i.active
+                FROM item_barcodes b JOIN items i ON i.tenant_id=b.tenant_id AND i.id=b.item_id
+                WHERE b.tenant_id=? AND b.barcode=?""", a.tenant(), barcode);
+        var out = new LinkedHashMap<String, Object>();
+        if (rows.isEmpty()) {
+            var weighed = scaleLabels.resolve(a, barcode);
+            if (weighed == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No item has barcode " + code);
+            out.put("barcode", barcode);
+            out.put("item_id", weighed.itemId());
+            out.put("unit", weighed.unit());
+            out.put("sku", weighed.sku());
+            out.put("name", weighed.name());
+            out.put("quantity", weighed.quantity());
+        } else {
+            out.putAll(rows.getFirst());
+            if (!Boolean.TRUE.equals(out.remove("active"))) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No item has barcode " + code);
+            }
+        }
+        var e = pricing.entry(a, registerId, str(out, "item_id"), str(out, "unit"), null, businessDate(a, registerId));
         if (e == null)
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND,
-                    "SKU " + b.get("sku") + " has no price in " + b.get("unit") + " on this register");
-        var out = new LinkedHashMap<String, Object>(b);
+                    "SKU " + out.get("sku") + " has no price in " + out.get("unit") + " on this register");
         out.put("unit_price", e.get("price"));
         out.put("open_price", e.get("open_price"));
         out.put("min_price", e.get("min_price"));

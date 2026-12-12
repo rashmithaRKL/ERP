@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import lk.dexlanka.erp.receivables.ReceivablesCommands;
 import org.junit.jupiter.api.Test;
 
@@ -17,6 +18,33 @@ import org.junit.jupiter.api.Test;
  * advances; parked carts and voids.
  */
 class PosCheckoutTest extends PosTestSupport {
+
+    @Test
+    void scaleScanPricesAndSellsTheDecodedWeightWithExactBarcodePrecedence() throws Exception {
+        String stock = lot(resin, "15", "85", null);
+        ok(admin, "/api/items/" + resin + "/scale-label", Map.of("prefix", "2012345", "decimalPlaces", 3));
+        String scan = "/api/pos/scan?registerId=" + register + "&code=";
+        var hit = json(query(cashier, scan + "2012345003750").andExpect(status().isOk()));
+        assertThat(hit).containsEntry("item_id", resin).containsEntry("unit", "kg");
+        assertThat(dec(hit.get("quantity"))).isEqualByComparingTo("0.375");
+        assertThat(dec(hit.get("unit_price"))).isEqualByComparingTo("120.00");
+        query(cashier, scan + "2012345003751").andExpect(status().isConflict());
+
+        var weighed = line(
+                str(hit, "item_id"), str(hit, "unit"), dec(hit.get("quantity")).toPlainString());
+        var receipt = sell(cart(null, weighed), total -> List.of(cash("100.00")));
+        assertThat(dec(sale(receipt).get("total_amount"))).isEqualByComparingTo("45.00");
+        assertThat(dec(sale(receipt).get("change_amount"))).isEqualByComparingTo("55.00");
+        assertThat(onHand(stock)).isEqualByComparingTo("14.625");
+
+        ok(admin, "/api/items/" + bottle + "/barcodes", Map.of("barcode", "2012345003750", "unit", "box"));
+        var exact = json(query(cashier, scan + "2012345003750").andExpect(status().isOk()));
+        assertThat(exact)
+                .containsEntry("item_id", bottle)
+                .containsEntry("unit", "box")
+                .doesNotContainKey("quantity");
+        assertThat(dec(exact.get("unit_price"))).isEqualByComparingTo("1400.00");
+    }
 
     @Test
     void cashSaleWithChangeIssuesFefoThenFifoAndPostsTheLedger() throws Exception {

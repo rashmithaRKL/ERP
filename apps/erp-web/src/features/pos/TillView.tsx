@@ -174,7 +174,7 @@ function TillRegister({
     setError('');
     try {
       const found = await request<Row>('/pos/scan' + qs({ registerId, code }));
-      change(addToCart(cart, toEntry(found)));
+      change(addToCart(cart, toEntry(found), text(found.quantity ?? 1)));
       setQuery('');
     } catch (err) {
       setError((err as Error).message);

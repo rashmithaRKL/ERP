@@ -132,6 +132,8 @@ const LABELS: Record<string, string> = {
   ITEM_CONVERSION_REMOVED: 'Unit conversion removed',
   ITEM_BARCODE_ADDED: 'Barcode added',
   ITEM_BARCODE_REMOVED: 'Barcode removed',
+  ITEM_SCALE_LABEL_SAVED: 'Scale label saved',
+  ITEM_SCALE_LABEL_REMOVED: 'Scale label removed',
   ITEM_TEMPLATE_CREATED: 'Variant family created',
   ITEM_TEMPLATE_UPDATED: 'Variant family updated',
   ITEM_VARIANTS_GENERATED: 'Variants generated',
