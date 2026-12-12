@@ -46,6 +46,7 @@ public class PosSaleService {
     private final CreditControl credit;
     private final TaxService taxes;
     private final PosQuery query;
+    private final PosPickupService pickups;
 
     PosSaleService(
             Store s,
@@ -55,7 +56,8 @@ public class PosSaleService {
             PosOverrideService overrides,
             CreditControl credit,
             TaxService taxes,
-            PosQuery query) {
+            PosQuery query,
+            PosPickupService pickups) {
         this.s = s;
         this.access = access;
         this.pricing = pricing;
@@ -64,6 +66,7 @@ public class PosSaleService {
         this.credit = credit;
         this.taxes = taxes;
         this.query = query;
+        this.pickups = pickups;
     }
 
     private static boolean blank(String v) {
@@ -79,6 +82,11 @@ public class PosSaleService {
     /** Prices a cart on a register for today's business date (or the open session's), without changing anything. */
     @Transactional(readOnly = true)
     public Map<String, Object> quote(Actor a, String registerId, PosCommands.Cart c) {
+        return quote(a, registerId, c, null);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> quote(Actor a, String registerId, PosCommands.Cart c, String pickupId) {
         a.allow(PosAccess.TILL);
         var register = access.sellingRegister(a, registerId, false);
         var open = s.list(
@@ -88,11 +96,21 @@ public class PosSaleService {
         LocalDate date = open.isEmpty()
                 ? Store.today()
                 : LocalDate.parse(String.valueOf(open.getFirst().get("business_date")));
-        var priced = pricing.price(a, register, date, c);
+        var pickup = blank(pickupId) ? null : pickups.forCheckout(a, register, pickupId, false);
+        var priced = pricing.price(a, register, date, pickup == null ? c : pickup.cart());
         var out = new LinkedHashMap<String, Object>(priced.toMap());
         if (priced.customer() != null) {
             String customer = str(priced.customer(), "id");
             out.put("store_credit", PosReceivables.advances(s, a, customer, date));
+        }
+        if (pickup != null) {
+            require(
+                    priced.overrides().isEmpty(),
+                    "The saved order now requires approval. Cancel and rebook to change it");
+            BigDecimal appliedAdvance = pickup.advance().min(priced.total());
+            out.put("pickup_number", pickup.number());
+            out.put("pickup_advance", appliedAdvance);
+            out.put("balance_due", priced.total().subtract(appliedAdvance));
         }
         out.put("business_date", date.toString());
         return out;
@@ -110,7 +128,15 @@ public class PosSaleService {
             String registerId = str(session, "register_id");
             var register = access.register(a, registerId, false);
             LocalDate date = LocalDate.parse(String.valueOf(session.get("business_date")));
-            var priced = pricing.price(a, register, date, c.cart());
+            var pickup = blank(c.pickupId()) ? null : pickups.forCheckout(a, register, c.pickupId(), true);
+            if (pickup != null)
+                require(blank(c.parkedId()) && blank(c.exchangeReturnId()), "Collect the pickup as its own sale");
+            var cart = pickup == null ? c.cart() : pickup.cart();
+            var priced = pricing.price(a, register, date, cart);
+            if (pickup != null)
+                require(
+                        priced.overrides().isEmpty(),
+                        "The saved order now requires approval. Cancel and rebook to change it");
             BigDecimal total = priced.total();
             require(total.signum() > 0, "A sale needs a total above zero");
             if (cents(c.expectedTotal()).compareTo(total) != 0) {
@@ -127,7 +153,17 @@ public class PosSaleService {
 
             // Tenders: card, bank, account and store credit first; cash covers the rest and gives change.
             var plans = new ArrayList<TenderPlan>();
-            BigDecimal nonCash = BigDecimal.ZERO;
+            BigDecimal appliedAdvance =
+                    pickup == null ? BigDecimal.ZERO : pickup.advance().min(total);
+            BigDecimal nonCash = appliedAdvance;
+            if (appliedAdvance.signum() > 0) {
+                var method = pickups.advanceMethod(a);
+                plans.add(new TenderPlan(
+                        method,
+                        new PosCommands.Tender(str(method, "id"), appliedAdvance, pickup.number(), null, null),
+                        appliedAdvance,
+                        appliedAdvance));
+            }
             BigDecimal cashTendered = null;
             Map<String, Object> cashMethod = null;
             PosCommands.Tender cashTender = null;
@@ -173,7 +209,7 @@ public class PosSaleService {
                             a.tenant(),
                             registerId);
             String number = register.get("receipt_prefix") + "-" + String.format("%06d", no);
-            overrides.consume(a, registerId, c.cart().overrideIds(), priced.overrides(), number);
+            overrides.consume(a, registerId, cart.overrideIds(), priced.overrides(), number);
 
             BigDecimal onAccount = BigDecimal.ZERO;
             BigDecimal storeCredit = BigDecimal.ZERO;
@@ -183,15 +219,17 @@ public class PosSaleService {
             }
             String customerId = customer == null ? null : str(customer, "id");
             if (onAccount.signum() > 0) credit.requireTillCredit(a, customerId, onAccount);
-            if (storeCredit.signum() > 0) {
+            BigDecimal generalCredit = storeCredit.subtract(appliedAdvance);
+            if (generalCredit.signum() > 0) {
                 BigDecimal available = PosReceivables.advances(s, a, customerId, date);
                 require(
-                        available.compareTo(storeCredit) >= 0,
+                        available.compareTo(generalCredit) >= 0,
                         customer.get("name") + " has " + PosSessionService.rs(available) + " of store credit, not "
-                                + PosSessionService.rs(storeCredit));
+                                + PosSessionService.rs(generalCredit));
             }
 
             // Stock: item lines in (item, line) order, FEFO/FIFO within the item.
+            if (pickup != null) pickups.release(a, pickup.id());
             var issues = new HashMap<Integer, List<PosLedger.Issue>>();
             var costs = new HashMap<Integer, BigDecimal>();
             var stockLines = new ArrayList<>(
@@ -236,8 +274,11 @@ public class PosSaleService {
             BigDecimal invoiced = onAccount.add(storeCredit);
             if (invoiced.signum() > 0) {
                 invoiceId = PosReceivables.invoice(s, a, customerId, number, date, entry, shares(priced, invoiced));
-                if (storeCredit.signum() > 0)
-                    PosReceivables.applyAdvances(s, a, customerId, invoiceId, storeCredit, date, entry);
+                if (appliedAdvance.signum() > 0)
+                    PosReceivables.applyPickupAdvance(
+                            s, a, pickup.advanceReceiptId(), customerId, invoiceId, appliedAdvance, date, entry);
+                if (generalCredit.signum() > 0)
+                    PosReceivables.applyAdvances(s, a, customerId, invoiceId, generalCredit, date, entry);
             }
 
             String parked = null;
@@ -394,6 +435,7 @@ public class PosSaleService {
                             + (customer == null ? "" : " · " + customer.get("name")),
                     "POS_SALE",
                     saleId);
+            if (pickup != null) pickups.collected(a, pickup, saleId);
             return query.receipt(a, saleId, false);
         });
     }

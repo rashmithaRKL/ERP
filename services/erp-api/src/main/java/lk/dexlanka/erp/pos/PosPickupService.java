@@ -1,0 +1,291 @@
+package lk.dexlanka.erp.pos;
+
+import static lk.dexlanka.erp.platform.Store.dec;
+import static lk.dexlanka.erp.platform.Store.id;
+import static lk.dexlanka.erp.platform.Store.require;
+import static lk.dexlanka.erp.platform.Store.str;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.receivables.PosReceivables;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+/** Cashier bookings and stock holds, fulfilled by normal POS checkout in one transaction. */
+@Service
+class PosPickupService {
+    private final Store s;
+    private final PosAccess access;
+    private final PosPricing pricing;
+    private final PosLedger ledger;
+    private final ObjectMapper json;
+
+    PosPickupService(Store s, PosAccess access, PosPricing pricing, PosLedger ledger, ObjectMapper json) {
+        this.s = s;
+        this.access = access;
+        this.pricing = pricing;
+        this.ledger = ledger;
+        this.json = json;
+    }
+
+    record Pickup(String id, String number, PosCommands.Cart cart, String advanceReceiptId, BigDecimal advance) {}
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> list(Actor a, String registerId, boolean openOnly, String q) {
+        a.allow(PosAccess.TILL);
+        access.register(a, registerId, false);
+        String term = q == null ? "" : q.strip();
+        require(term.length() <= 100, "Search using up to 100 characters");
+        return Map.of("items", s.list("""
+                SELECT p.id,p.number,p.kind,p.status,TO_CHAR(p.pickup_at,'YYYY-MM-DD"T"HH24:MI') AS pickup_at,
+                       p.instructions,p.quoted_total,p.advance_amount,c.name AS customer,r.number AS advance_receipt,
+                       sale.number AS sale_number
+                FROM pos_pickup_orders p
+                JOIN partners c ON c.tenant_id=p.tenant_id AND c.id=p.customer_id
+                LEFT JOIN customer_receipts r ON r.tenant_id=p.tenant_id AND r.id=p.advance_receipt_id
+                LEFT JOIN pos_sales sale ON sale.tenant_id=p.tenant_id AND sale.id=p.sale_id
+                WHERE p.tenant_id=? AND p.register_id=? AND (NOT ? OR p.status='OPEN')
+                  AND (p.number ILIKE ? OR c.name ILIKE ?)
+                ORDER BY (p.status<>'OPEN'),p.pickup_at,p.id LIMIT 100
+                """, a.tenant(), registerId, openOnly, "%" + term + "%", "%" + term + "%"));
+    }
+
+    @Transactional
+    public Map<String, Object> create(Actor a, PosCommands.BookPickup c, String key) {
+        a.allow(PosAccess.TILL);
+        return s.once(a, key, "pos-pickup:" + c.sessionId(), c, () -> {
+            var session = access.openSession(a, c.sessionId());
+            String registerId = str(session, "register_id");
+            var register = access.register(a, registerId, false);
+            LocalDate date = LocalDate.parse(str(session, "business_date"));
+            LocalDateTime pickupAt;
+            try {
+                pickupAt = LocalDateTime.parse(c.pickupAt());
+            } catch (DateTimeParseException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a valid pickup date and time");
+            }
+            require(pickupAt.isAfter(LocalDateTime.now(ZoneId.of("Asia/Colombo"))), "Pickup must be in the future");
+            var priced = pricing.price(a, register, date, c.cart());
+            require(priced.customer() != null, "Select a named customer for pickup");
+            require(priced.total().signum() > 0, "A pickup order needs a total above zero");
+            require(
+                    priced.total().compareTo(c.expectedTotal()) == 0,
+                    "The order total changed. Close the booking form and review it again");
+            require(
+                    priced.overrides().isEmpty(),
+                    "Remove price overrides or discounts that require supervisor approval");
+            require(priced.lines().stream().anyMatch(l -> l.kind().equals("ITEM")), "Add at least one product");
+            String instructions =
+                    c.instructions() == null ? "" : c.instructions().strip();
+            require(!c.kind().equals("CAKE") || !instructions.isEmpty(), "Enter the custom cake instructions");
+            require(c.advance().compareTo(priced.total()) <= 0, "The advance cannot be more than the order total");
+
+            String pickupId = id();
+            String number = s.number(a, "PKU");
+            String warehouse = str(register, "warehouse_id");
+            String customer = str(priced.customer(), "id");
+            String receipt = c.advance().signum() == 0
+                    ? null
+                    : recordAdvance(a, c.sessionId(), customer, c.advance(), date, number);
+            s.db().update(
+                            """
+                    INSERT INTO pos_pickup_orders(id,tenant_id,number,register_id,warehouse_id,customer_id,kind,
+                        pickup_at,instructions,cart,quoted_total,advance_amount,advance_receipt_id,created_by)
+                    VALUES(?,?,?,?,?,?,?,?,?,?::jsonb,?,?,?,?)
+                    """,
+                            pickupId,
+                            a.tenant(),
+                            number,
+                            registerId,
+                            warehouse,
+                            customer,
+                            c.kind(),
+                            pickupAt,
+                            instructions,
+                            s.encode(c.cart()),
+                            priced.total(),
+                            c.advance(),
+                            receipt,
+                            a.id());
+            if (c.kind().equals("RESERVATION")) reserve(a, pickupId, warehouse, pickupAt.toLocalDate(), priced);
+            s.audit(a, "POS_PICKUP_BOOKED", number, c.kind(), "POS_PICKUP", pickupId);
+            var result = new LinkedHashMap<String, Object>();
+            result.put("id", pickupId);
+            result.put("number", number);
+            result.put("quoted_total", priced.total());
+            result.put("advance_amount", c.advance());
+            result.put(
+                    "advance_receipt",
+                    receipt == null
+                            ? null
+                            : s.one(
+                                            "SELECT number FROM customer_receipts WHERE tenant_id=? AND id=?",
+                                            a.tenant(),
+                                            receipt)
+                                    .get("number"));
+            return result;
+        });
+    }
+
+    private String recordAdvance(
+            Actor a, String sessionId, String customer, BigDecimal amount, LocalDate date, String number) {
+        require(!s.list("""
+                SELECT 1 FROM pos_payment_methods WHERE tenant_id=? AND type='CASH' AND active
+                """, a.tenant()).isEmpty(), "Cash payments are disabled");
+        advanceMethod(a);
+        var postings = PosLedger.postings();
+        PosLedger.add(postings, PosLedger.POS_CASH, amount);
+        PosLedger.add(postings, PosLedger.ADVANCES, amount.negate());
+        String entry = ledger.post(a, number, "Cash advance for pickup " + number, date, postings);
+        String receipt = PosReceivables.recordPickupAdvance(s, a, customer, amount, date, number, entry);
+        s.db().update(
+                        """
+                INSERT INTO pos_cash_movements(id,tenant_id,session_id,number,kind,amount,account,reason,
+                    entry_id,created_by)
+                VALUES(?,?,?,?,'IN',?,?,?,?,?)
+                """,
+                        id(),
+                        a.tenant(),
+                        sessionId,
+                        s.number(a, "PCM"),
+                        amount,
+                        PosLedger.ADVANCES,
+                        "Advance for " + number,
+                        entry,
+                        a.id());
+        return receipt;
+    }
+
+    Map<String, Object> advanceMethod(Actor a) {
+        var rows = s.list("""
+                SELECT * FROM pos_payment_methods WHERE tenant_id=? AND type='STORE_CREDIT' AND active
+                ORDER BY sort_order,code LIMIT 1
+                """, a.tenant());
+        require(!rows.isEmpty(), "Enable the store credit payment method to take or apply a pickup advance");
+        return rows.getFirst();
+    }
+
+    private void reserve(Actor a, String pickupId, String warehouse, LocalDate date, PosPricing.Priced priced) {
+        var lines = priced.lines().stream()
+                .filter(l -> l.itemId() != null)
+                .sorted(Comparator.comparing(PosPricing.PricedLine::itemId))
+                .toList();
+        for (var line : lines) {
+            BigDecimal left = line.baseQuantity();
+            for (var lot : ledger.sellableLots(a, line.itemId(), warehouse, date)) {
+                if (left.signum() == 0) break;
+                BigDecimal take = left.min(dec(lot.get("available")));
+                String lotId = str(lot, "id");
+                s.db().update(
+                                "UPDATE stock_balances SET reserved=reserved+? WHERE tenant_id=? AND lot_id=?",
+                                take,
+                                a.tenant(),
+                                lotId);
+                s.db().update("""
+                        INSERT INTO pos_pickup_lots(tenant_id,pickup_id,lot_id,quantity) VALUES(?,?,?,?)
+                        ON CONFLICT (tenant_id,pickup_id,lot_id) DO UPDATE
+                        SET quantity=pos_pickup_lots.quantity+EXCLUDED.quantity
+                        """, a.tenant(), pickupId, lotId, take);
+                left = left.subtract(take);
+            }
+            require(left.signum() == 0, "Not enough available stock of " + line.sku() + " for this pickup date");
+        }
+    }
+
+    /** Caller holds the tenant command lock. Releasing here rolls back if checkout or cancellation fails. */
+    void release(Actor a, String pickupId) {
+        for (var lot : s.list("""
+                SELECT lot_id,quantity FROM pos_pickup_lots WHERE tenant_id=? AND pickup_id=? ORDER BY lot_id
+                """, a.tenant(), pickupId)) {
+            s.db().update(
+                            "UPDATE stock_balances SET reserved=reserved-? WHERE tenant_id=? AND lot_id=?",
+                            lot.get("quantity"),
+                            a.tenant(),
+                            lot.get("lot_id"));
+        }
+    }
+
+    private Map<String, Object> order(Actor a, String registerId, String pickupId, boolean lock) {
+        String sql = "SELECT * FROM pos_pickup_orders WHERE tenant_id=? AND register_id=? AND id=?";
+        var rows = s.list(sql + (lock ? " FOR UPDATE" : ""), a.tenant(), registerId, pickupId);
+        if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Pickup order not found");
+        var order = rows.getFirst();
+        require("OPEN".equals(order.get("status")), "This pickup order has already been closed");
+        return order;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> load(Actor a, String registerId, String pickupId) {
+        a.allow(PosAccess.TILL);
+        access.sellingRegister(a, registerId, false);
+        var order = order(a, registerId, pickupId, false);
+        var customer =
+                s.one("SELECT name FROM partners WHERE tenant_id=? AND id=?", a.tenant(), order.get("customer_id"));
+        return Map.of(
+                "id",
+                pickupId,
+                "number",
+                order.get("number"),
+                "cart",
+                s.decode(str(order, "cart")),
+                "customer",
+                customer.get("name"),
+                "quoted_total",
+                order.get("quoted_total"),
+                "advance_amount",
+                order.get("advance_amount"));
+    }
+
+    Pickup forCheckout(Actor a, Map<String, Object> register, String pickupId, boolean lock) {
+        var order = order(a, str(register, "id"), pickupId, lock);
+        require(
+                register.get("warehouse_id").equals(order.get("warehouse_id")),
+                "Return this register to the original warehouse or cancel the pickup");
+        try {
+            return new Pickup(
+                    pickupId,
+                    str(order, "number"),
+                    json.readValue(str(order, "cart"), PosCommands.Cart.class),
+                    (String) order.get("advance_receipt_id"),
+                    dec(order.get("advance_amount")));
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Could not open the saved pickup cart", e);
+        }
+    }
+
+    void collected(Actor a, Pickup pickup, String saleId) {
+        s.db().update("""
+                UPDATE pos_pickup_orders SET status='COLLECTED',sale_id=?,closed_by=?,closed_at=now()
+                WHERE tenant_id=? AND id=?
+                """, saleId, a.id(), a.tenant(), pickup.id());
+        s.audit(a, "POS_PICKUP_COLLECTED", pickup.number(), "Collected through the till", "POS_SALE", saleId);
+    }
+
+    @Transactional
+    public Map<String, Object> cancel(Actor a, String pickupId, PosCommands.CancelPickup c, String key) {
+        a.allow(PosAccess.TILL);
+        return s.once(a, key, "pos-pickup-cancel:" + pickupId, c, () -> {
+            var session = access.openSession(a, c.sessionId());
+            var order = order(a, str(session, "register_id"), pickupId, true);
+            release(a, pickupId);
+            s.db().update("""
+                    UPDATE pos_pickup_orders SET status='CANCELLED',closed_by=?,closed_at=now(),cancellation_reason=?
+                    WHERE tenant_id=? AND id=?
+                    """, a.id(), c.reason().strip(), a.tenant(), pickupId);
+            s.audit(a, "POS_PICKUP_CANCELLED", str(order, "number"), c.reason().strip(), "POS_PICKUP", pickupId);
+            return Map.of("id", pickupId, "advance_available_as_credit", order.get("advance_amount"));
+        });
+    }
+}

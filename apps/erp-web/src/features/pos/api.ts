@@ -65,6 +65,9 @@ export type Quote = {
   total_amount: Value;
   overrides: Requirement[];
   store_credit?: Value;
+  pickup_number?: string;
+  pickup_advance?: Value;
+  balance_due?: Value;
   business_date: string;
 };
 

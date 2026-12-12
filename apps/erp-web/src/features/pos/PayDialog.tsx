@@ -7,6 +7,7 @@ import { centsToDecimal } from '../accounting/cents';
 import { posCents } from './money';
 import { checkTenders, lineKey, proposeAmount, quickCash } from './cart';
 import type { MethodType, TenderDraft } from './cart';
+import type { Quote } from './api';
 
 /**
  * Split tenders (V84): card, bank/QR, on account and store credit first, one cash line for the rest with change. The
@@ -18,6 +19,7 @@ export function PayDialog({
   methods,
   named,
   storeCredit,
+  pickup,
   online,
   pending,
   error,
@@ -28,6 +30,7 @@ export function PayDialog({
   methods: Row[];
   named: boolean;
   storeCredit: bigint | null;
+  pickup?: { number: string; advance: bigint; bookedTotal: bigint; lines: Quote['lines'] };
   online: boolean;
   pending: boolean;
   error: string;
@@ -36,9 +39,11 @@ export function PayDialog({
 }) {
   const [tenders, setTenders] = useState<TenderDraft[]>(() => {
     const cash = methods.find((m) => m.type === 'CASH');
-    return cash ? [draft(cash, centsToDecimal(total))] : [];
+    return cash && total > 0n ? [draft(cash, centsToDecimal(total))] : [];
   });
   const check = checkTenders(total, tenders, named, storeCredit);
+  const paidByAdvance = pickup != null && total === 0n;
+  const problem = paidByAdvance ? '' : check.problem;
   const update = (key: string, changes: Partial<TenderDraft>) =>
     setTenders((all) => all.map((t) => (t.key === key ? { ...t, ...changes } : t)));
   function add(method: Row) {
@@ -57,31 +62,48 @@ export function PayDialog({
   const due = check.remaining > 0n ? check.remaining : 0n;
   return (
     <Overlay
-      title="Payment"
-      subtitle="Split across methods; cash gives change."
+      title={pickup ? 'Collect pickup ' + pickup.number : 'Payment'}
       onClose={() => !pending && onClose()}
       wide
     >
       <div className="pos-pay-due">
-        <span>Total to pay</span>
+        <span>{pickup ? 'Balance to pay' : 'Total to pay'}</span>
         <strong>{posCents(total)}</strong>
       </div>
+      {pickup && (
+        <div className="pos-form">
+          {pickup.bookedTotal !== total + pickup.advance && (
+            <p role="status">
+              Booked at {posCents(pickup.bookedTotal)} · Current total {posCents(total + pickup.advance)}
+            </p>
+          )}
+          <p>Advance applied {posCents(pickup.advance)}</p>
+          <ul>
+            {pickup.lines.map((line) => (
+              <li key={text(line.line_no)}>
+                {text(line.description)} · {text(line.quantity)} {text(line.unit)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="pos-pay-methods" role="group" aria-label="Add a payment method">
-        {methods.map((m) => (
-          <button
-            key={m.id}
-            type="button"
-            disabled={pending || ((m.type === 'ON_ACCOUNT' || m.type === 'STORE_CREDIT') && !named)}
-            title={
-              (m.type === 'ON_ACCOUNT' || m.type === 'STORE_CREDIT') && !named
-                ? 'Choose a named customer first'
-                : undefined
-            }
-            onClick={() => add(m)}
-          >
-            {text(m.name)}
-          </button>
-        ))}
+        {!paidByAdvance &&
+          methods.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              disabled={pending || ((m.type === 'ON_ACCOUNT' || m.type === 'STORE_CREDIT') && !named)}
+              title={
+                (m.type === 'ON_ACCOUNT' || m.type === 'STORE_CREDIT') && !named
+                  ? 'Choose a named customer first'
+                  : undefined
+              }
+              onClick={() => add(m)}
+            >
+              {text(m.name)}
+            </button>
+          ))}
       </div>
       <div className="pos-tenders">
         {tenders.map((t) => (
@@ -169,9 +191,9 @@ export function PayDialog({
           kept.
         </div>
       )}
-      {(error || (check.problem && tenders.length > 0)) && (
+      {(error || (problem && tenders.length > 0)) && (
         <div className="form-error" role="alert" style={{ margin: '0 22px 10px' }}>
-          {error || check.problem}
+          {error || problem}
         </div>
       )}
       <div className="dialog-footer">
@@ -181,11 +203,11 @@ export function PayDialog({
         <button
           type="button"
           className="button primary"
-          disabled={pending || !online || !!check.problem}
+          disabled={pending || !online || !!problem}
           onClick={() => onPay(tenders)}
         >
           {pending && <LoaderCircle className="spin" size={15} />}
-          Complete sale
+          {pickup ? 'Complete collection' : 'Complete sale'}
         </button>
       </div>
     </Overlay>

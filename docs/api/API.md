@@ -1337,6 +1337,10 @@ warehouses (V37) gets 403 `WAREHOUSE_SCOPE_REQUIRED` on every POS call.
 | GET | `/pos/till?registerId=` | Till: `{registers (the caller may sell on), register, session (open, or null), session_is_mine, methods, quick_keys (priced on the business date), parked, denominations, pin_set}` |
 | GET | `/pos/catalog?registerId=&q=&limit=` | Priced items (per sales unit) and charges matching `q`: `item_id`/`charge_code`, `name`, `sku`, `unit`, `unit_price`, `open_price`, `min_price`, `max_price`, `tax_code` |
 | GET | `/pos/scan?registerId=&code=` | The priced entry for an exact barcode or a configured weight label. A weight label adds the decoded `quantity` in the selling unit. Unknown or unpriced items return 404. Invalid configured labels return 409. |
+| GET | `/pos/pickups?registerId=&openOnly=&q=`, `/pos/pickups/{id}?registerId=` | Register pickup list and saved cart. CASHIER and SALES use their authorized registers. |
+| POST | `/pos/pickups` | Book `{sessionId, kind, pickupAt, instructions, advance, expectedTotal, cart}`. Kind is `CAKE` or `RESERVATION`, and pickup time is local Sri Lanka time. |
+| POST | `/pos/pickups/{id}/cancel` | Cancel with `{sessionId, reason}`. Releases reserved stock and any held advance. |
+| POST | `/pos/registers/{id}/quote?pickupId=`, `/pos/sales` with `pickupId` | Quote and collect the saved cart. Quote returns `pickup_advance` and `balance_due`. The sale request tenders cover the remaining balance. |
 | GET | `/pos/customers?q=&limit=` | Active customers for the named-customer picker |
 | GET | `/pos/approvers?registerId=` | Managers with a PIN who may approve on this register |
 | GET | `/pos/lookup?number=` | A receipt by number with `lines` (`returnable`), `tenders`, `tax`, `returns` (for returns and post-voids) |

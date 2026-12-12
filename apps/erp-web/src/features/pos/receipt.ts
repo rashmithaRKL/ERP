@@ -106,7 +106,7 @@ export function receiptHtml(receipt: Receipt): string {
 <div>Receipt ${escapeHtml(s.number)}</div>
 <div>${when(s.completed_at)} · ${escapeHtml(s.cashier)}</div>
 <div>Session ${escapeHtml(s.session_number)} · business date ${escapeHtml(s.business_date)}</div>
-${customer}${copy}${voided}
+${customer}${s.pickup_number ? `<div>Pickup ${escapeHtml(s.pickup_number)}</div>` : ''}${copy}${voided}
 <div class="rule"></div>
 <table>${items}</table>
 <div class="rule"></div>

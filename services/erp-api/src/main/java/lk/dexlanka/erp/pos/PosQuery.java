@@ -411,12 +411,14 @@ public class PosQuery {
         var sale = s.one("""
                 SELECT p.*,p.business_date::text AS business_date,r.code AS register_code,r.name AS register_name,
                        r.receipt_width,r.header_text,r.footer_text,x.number AS session_number,u.name AS cashier,
-                       tn.name AS company,i.number AS invoice_number,vb.name AS voided_by_name
+                       tn.name AS company,i.number AS invoice_number,vb.name AS voided_by_name,
+                       pickup.number AS pickup_number
                 FROM pos_sales p JOIN pos_registers r ON r.tenant_id=p.tenant_id AND r.id=p.register_id
                 JOIN pos_sessions x ON x.tenant_id=p.tenant_id AND x.id=p.session_id
                 JOIN users u ON u.id=p.cashier_id JOIN tenants tn ON tn.id=p.tenant_id
                 LEFT JOIN customer_invoices i ON i.tenant_id=p.tenant_id AND i.id=p.invoice_id
                 LEFT JOIN users vb ON vb.id=p.voided_by
+                LEFT JOIN pos_pickup_orders pickup ON pickup.tenant_id=p.tenant_id AND pickup.sale_id=p.id
                 WHERE p.tenant_id=? AND p.id=?""", t, saleId);
         var out = new LinkedHashMap<String, Object>();
         out.put("copy", copy);
@@ -429,8 +431,12 @@ public class PosQuery {
                 LEFT JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
                 WHERE l.tenant_id=? AND l.sale_id=? ORDER BY l.line_no""", t, saleId));
         out.put("tenders", s.list("""
-                SELECT t.line_no,t.method_id,m.code,m.name,t.type,t.amount,t.tendered,t.reference,t.card_last4,t.approval_code,
-                       t.refunded_amount FROM pos_sale_tenders t JOIN pos_payment_methods m ON m.tenant_id=t.tenant_id AND m.id=t.method_id
+                SELECT t.line_no,t.method_id,m.code,
+                       CASE WHEN t.line_no=1 AND t.type='STORE_CREDIT' AND pickup.advance_amount>0
+                         THEN 'Pickup advance' ELSE m.name END AS name,
+                       t.type,t.amount,t.tendered,t.reference,t.card_last4,t.approval_code,t.refunded_amount
+                FROM pos_sale_tenders t JOIN pos_payment_methods m ON m.tenant_id=t.tenant_id AND m.id=t.method_id
+                LEFT JOIN pos_pickup_orders pickup ON pickup.tenant_id=t.tenant_id AND pickup.sale_id=t.sale_id
                 WHERE t.tenant_id=? AND t.sale_id=? ORDER BY t.line_no""", t, saleId));
         out.put("tax", s.list("""
                 SELECT COALESCE(c.code,'Untaxed') AS code,SUM(l.net_amount) AS net_amount,SUM(l.tax_amount) AS tax_amount

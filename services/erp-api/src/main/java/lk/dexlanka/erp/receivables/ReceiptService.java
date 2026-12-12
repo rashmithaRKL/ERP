@@ -114,6 +114,7 @@ public class ReceiptService {
     public Map<String, Object> allocate(Actor a, String id, ReceivablesCommands.Apply c, String key) {
         a.allow(FINANCE);
         return s.once(a, key, "receipt-apply:" + id, c, () -> {
+            PosReceivables.requireAvailableAdvance(s, a, id);
             var r = locked(a, id);
             require(str(r, "status").equals("POSTED"), "Receipt " + r.get("number") + " is reversed");
             BigDecimal available = dec(r.get("unallocated_amount"));
@@ -161,6 +162,9 @@ public class ReceiptService {
     public Map<String, Object> reverse(Actor a, String id, ReceivablesCommands.Reverse c, String key) {
         a.allow(FINANCE);
         return s.once(a, key, "receipt-reverse:" + id, c, () -> {
+            require(
+                    !PosReceivables.isPickupAdvance(s, a, id),
+                    "Use a customer refund for an available pickup advance so the till cash history is preserved");
             var r = locked(a, id);
             String number = str(r, "number");
             require(str(r, "status").equals("POSTED"), "Receipt " + number + " is already reversed");

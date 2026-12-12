@@ -25126,11 +25126,19 @@
           },
           {
             "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "name": "pickupId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Committed result; retry with same key returns prior result"
+            "description": "Priced cart. A pickup also returns pickup_advance and balance_due."
           },
           "400": {
             "description": "Invalid input"
@@ -25266,7 +25274,21 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "pickupId": {
+                    "type": "string",
+                    "nullable": true,
+                    "description": "Collect the saved pickup and apply its advance"
+                  },
+                  "tenders": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    },
+                    "description": "Payments for the remaining balance. A fully prepaid pickup can use an empty array."
+                  }
+                }
               }
             }
           }
@@ -26739,6 +26761,162 @@
           },
           "403": {
             "description": "Role denied (ADMIN/SALES/FINANCE), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          }
+        }
+      }
+    },
+    "/pos/pickups": {
+      "get": {
+        "summary": "List pickup bookings in a register",
+        "parameters": [
+          {
+            "name": "registerId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "openOnly",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pickup orders or saved cart"
+          },
+          "403": {
+            "description": "Role or plan denied"
+          },
+          "404": {
+            "description": "Pickup or register not found"
+          }
+        }
+      },
+      "post": {
+        "summary": "Book a product reservation or a custom cake pickup",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosBookPickup"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Committed booking result"
+          },
+          "403": {
+            "description": "Role or plan denied"
+          },
+          "404": {
+            "description": "Pickup or register not found"
+          },
+          "409": {
+            "description": "Quote, stock or pickup state conflict"
+          }
+        }
+      }
+    },
+    "/pos/pickups/{id}": {
+      "get": {
+        "summary": "Load the saved cart for an open pickup",
+        "parameters": [
+          {
+            "name": "registerId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pickup orders or saved cart"
+          },
+          "403": {
+            "description": "Role or plan denied"
+          },
+          "404": {
+            "description": "Pickup or register not found"
+          }
+        }
+      }
+    },
+    "/pos/pickups/{id}/cancel": {
+      "post": {
+        "summary": "Cancel a pickup and release its stock and advance",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosCancelPickup"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Committed booking result"
+          },
+          "403": {
+            "description": "Role or plan denied"
+          },
+          "404": {
+            "description": "Pickup or register not found"
+          },
+          "409": {
+            "description": "Quote, stock or pickup state conflict"
           }
         }
       }
@@ -32948,6 +33126,65 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 5
+          }
+        }
+      },
+      "PosBookPickup": {
+        "type": "object",
+        "required": [
+          "sessionId",
+          "kind",
+          "pickupAt",
+          "advance",
+          "expectedTotal",
+          "cart"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "CAKE",
+              "RESERVATION"
+            ]
+          },
+          "pickupAt": {
+            "type": "string",
+            "description": "Local Sri Lanka date and time, YYYY-MM-DDTHH:mm"
+          },
+          "instructions": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "advance": {
+            "type": "number",
+            "minimum": 0
+          },
+          "expectedTotal": {
+            "type": "number",
+            "minimum": 0
+          },
+          "cart": {
+            "type": "object"
+          }
+        }
+      },
+      "PosCancelPickup": {
+        "type": "object",
+        "required": [
+          "sessionId",
+          "reason"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 200
           }
         }
       }
