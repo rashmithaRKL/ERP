@@ -104,7 +104,7 @@ export function SaleCatalog({
     <section className="pos-sale-main" aria-label="Products">
       <form className="pos-sale-search" onSubmit={onScan} role="search">
         <label className="pos-sale-search-field">
-          <ScanBarcode size={20} aria-hidden="true" />
+          <ScanBarcode size={17} aria-hidden="true" />
           <span className="sr-only">Scan a barcode or search products by name or SKU</span>
           <input
             ref={inputRef}
@@ -117,7 +117,7 @@ export function SaleCatalog({
             onChange={(event) => onQuery(event.target.value)}
             disabled={locked}
           />
-          <Search size={18} aria-hidden="true" />
+          <Search size={16} aria-hidden="true" />
         </label>
         <button
           type="submit"
@@ -125,7 +125,7 @@ export function SaleCatalog({
           disabled={locked || !online || !query.trim()}
           title="Look up the typed or scanned barcode (Enter)"
         >
-          <ScanBarcode size={22} aria-hidden="true" />
+          <ScanBarcode size={17} aria-hidden="true" />
           <span className="sr-only">Look up barcode</span>
         </button>
       </form>
@@ -207,7 +207,7 @@ export function SaleCatalog({
           )}
           {current === ALL && items.length >= LAST_PAGE && (
             <p className="pos-sale-more" role="note">
-              <Search size={26} aria-hidden="true" />
+              <Search size={17} aria-hidden="true" />
               <strong>More products</strong>
               <span>Search by name or SKU to find the rest</span>
             </p>
@@ -272,7 +272,7 @@ function ProductCard({
           </span>
         )}
         <span className="pos-card-add" aria-hidden="true">
-          <Plus size={18} strokeWidth={2.6} />
+          <Plus size={16} strokeWidth={2.6} />
         </span>
       </span>
     </button>

@@ -98,7 +98,7 @@ export function CurrentSale({
     <>
       <section className="pos-sale-cart" aria-label="Current sale">
         <header className="pos-sale-cart-head">
-          <ShoppingCart size={22} aria-hidden="true" />
+          <ShoppingCart size={17} aria-hidden="true" />
           <h2>Current Sale</h2>
           <span className="pos-sale-bill">
             {cart.parkedId ? 'Resumed bill' : cart.exchangeReturnId ? 'Exchange' : `Session ${sessionNumber}`}
@@ -116,12 +116,12 @@ export function CurrentSale({
         </header>
         <div className="pos-sale-customer">
           <button type="button" disabled={locked || !online} onClick={onCustomer} aria-haspopup="dialog">
-            <User size={18} aria-hidden="true" />
+            <User size={16} aria-hidden="true" />
             <span>
               <span className="sr-only">Customer: </span>
               {customer}
             </span>
-            <ChevronDown size={18} aria-hidden="true" />
+            <ChevronDown size={16} aria-hidden="true" />
           </button>
         </div>
         <div className="pos-sale-lines-head" aria-hidden="true">
@@ -203,7 +203,7 @@ export function CurrentSale({
                   disabled={locked || !online}
                   onClick={() => onVoid(line)}
                 >
-                  <Trash2 size={18} aria-hidden="true" />
+                  <Trash2 size={16} aria-hidden="true" />
                 </button>
                 {expanded && (
                   <div className="pos-sale-adjust" id={`adjust-${line.key}`}>
@@ -351,7 +351,7 @@ export function CurrentSale({
                   disabled={locked}
                   onClick={() => onTile(option.key)}
                 >
-                  <Icon size={20} aria-hidden="true" />
+                  <Icon size={17} aria-hidden="true" />
                   {option.label}
                 </button>
               );
@@ -366,9 +366,9 @@ export function CurrentSale({
           onClick={onReview}
         >
           {locked ? (
-            <LoaderCircle className="spin" size={20} aria-hidden="true" />
+            <LoaderCircle className="spin" size={17} aria-hidden="true" />
           ) : (
-            <ShoppingCart size={20} aria-hidden="true" />
+            <ShoppingCart size={17} aria-hidden="true" />
           )}
           {payLabel}
         </button>
@@ -382,7 +382,7 @@ export function CurrentSale({
           <strong>{posCents(shownTotal)}</strong>
         </span>
         <button type="button" className="pos-sale-review" disabled={!canPay} onClick={onReview}>
-          <ShoppingCart size={18} aria-hidden="true" /> Review &amp; Pay
+          <ShoppingCart size={16} aria-hidden="true" /> Review &amp; Pay
         </button>
       </div>
     </>

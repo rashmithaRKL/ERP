@@ -42,6 +42,7 @@
 
 .adaptive-nav-label {
   max-width: 100%;
+  white-space: normal;
   font-size: 11px;
   line-height: 1.12;
   overflow-wrap: anywhere;

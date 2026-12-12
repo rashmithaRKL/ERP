@@ -115,7 +115,7 @@ export function PosShell({
           title={item.label}
           onClick={() => onNavigate(item)}
         >
-          <Icon size={20} strokeWidth={1.8} aria-hidden="true" />
+          <Icon size={17} strokeWidth={1.8} aria-hidden="true" />
           <span className="pos-term-label">{item.label}</span>
         </button>
       </li>
@@ -128,7 +128,7 @@ export function PosShell({
         <nav className="pos-term-nav" aria-label="Point of sale terminal">
           <div className="pos-term-card">
             <span className="pos-term-card-icon" aria-hidden="true">
-              <Monitor size={20} />
+              <Monitor size={17} />
             </span>
             <span className="pos-term-label">
               <strong>{ROLE_LABELS[user.role] ?? user.role}</strong>
@@ -156,7 +156,7 @@ export function PosShell({
                 title="Lock terminal"
                 onClick={() => setLocking(true)}
               >
-                <Lock size={20} strokeWidth={1.8} aria-hidden="true" />
+                <Lock size={17} strokeWidth={1.8} aria-hidden="true" />
                 <span className="pos-term-label">Lock terminal</span>
               </button>
             </li>
@@ -172,7 +172,7 @@ export function PosShell({
         <header className="pos-term-top">
           <div className="pos-term-title">
             <span className="pos-term-cart" aria-hidden="true">
-              <ShoppingCart size={20} />
+              <ShoppingCart size={17} />
             </span>
             <h2>Retail POS</h2>
           </div>
@@ -190,7 +190,7 @@ export function PosShell({
               title="Till sessions to review or close"
               onClick={() => onNavigate(sessions)}
             >
-              <Bell size={20} aria-hidden="true" />
+              <Bell size={17} aria-hidden="true" />
               {exceptions > 0 && (
                 <span className="pos-term-count" aria-hidden="true">
                   {exceptions > 99 ? '99+' : exceptions}
@@ -208,9 +208,9 @@ export function PosShell({
               onClick={toggleFullscreen}
             >
               {fullscreen ? (
-                <Minimize size={20} aria-hidden="true" />
+                <Minimize size={17} aria-hidden="true" />
               ) : (
-                <Maximize size={20} aria-hidden="true" />
+                <Maximize size={17} aria-hidden="true" />
               )}
             </button>
           )}
