@@ -30,37 +30,36 @@ If you find that the work you intended is already reserved, choose something els
 
 | Slots | Owner | Status | Scope |
 |---|---|---|---|
-| V49–V51 | Claude Code (lead session) | V50 and V51 built, merging after V49 | year-end close and annual statements; bank reconciliation; costing variance drivers |
-| V52–V54 | Claude Code (lead session) | V52 and V53 in progress, V54 reserved | workforce and HR basics; industry starter packages; subscription billing on the operator console |
-| V55–V58 | Claude Code (lead session) | planned after V52–V54 | field-level cost visibility by role; background exports and cursor paging at scale; multi-currency; integration pass |
+| V79–V83 (built as V49–V53) | Claude Code (lead session) | delivered 12 December 2026 (branch `integration-v79-v83`) | year-end close and annual statements (V79); bank reconciliation (V80); costing variance drivers (V81); workforce and HR basics with the HR role (V82); industry starter packages (V83), integrated with EP-1 read rules, cost-field masking, audit form, reversal guard and bounded reads. State ranges and demo seed offsets keep their V49–V53 values |
+| V54 | Claude Code (lead session) | paused 11 December 2026 | subscription billing on the operator console; work in progress on a local branch; a new number above the highest row is reserved before it resumes |
+| V55–V58 | — | released 11 December 2026 | V55 field-level cost visibility was delivered by EP-1a. Background exports and cursor paging, multi-currency and the integration pass are left to EP-12, EP-5 and EP-13. These numbers stay unused |
 | V59–V62 | Codex | delivered 6 December 2026 | accessibility fixes; operational health monitoring; customer invoice PDF output; backup and restore-drill monitoring |
 | V63 | Codex | delivered 6 December 2026 | Ask ERP read-only assistant, local help and OpenRouter free model pilot |
 | V68–V70 | Claude Code and Codex (EP-1 handoff) | delivered 11 December 2026 | EP-1 integrity and access hardening from `docs/enterprise-upgrade/09-development-roadmap.md`: read gating and cost fields (no migration), audit and sign-in (V68), ledger/close/credit controls (V69), recall/BOM/count (V70), bounded reads (no migration) |
 | V71 | Claude Code | delivered 11 December 2026 | Ask ERP report builder with analysis and PDF download (package `assistant`, `features/assistant`; no migration) |
 | V72–V75 | Claude Code (EP-2 session) | reserved 11 December 2026 | EP-2 organization model from `docs/enterprise-upgrade/09-development-roadmap.md`: company layer and memberships (V72), site-correct stock flows (V73), site/department/cost-center scope (V74), numbering series (V75). Note: V49–V54 claims are below V71 and must be renumbered above the highest delivered migration before they are built (Flyway `outOfOrder=false`) |
+| V84 | Claude Code (lead session) | reserved 11 December 2026, in progress | point of sale: registers, cashier sessions, checkout, payments, receipts, returns, stock and ledger postings (package `pos`, page `/pos`, CASHIER role, POS plan module) |
 
-## Today's plan — Saturday 6 December 2026 (Claude Code lead session)
+## Today's plan — Thursday 11 December 2026 (Claude Code lead session)
 
-Claude is doing all of the following today. **Codex: do not start, rebuild or refactor any of it.**
+Claude is doing the following. **Codex and other sessions: do not start, rebuild or refactor any of it.**
 
-1. Finish and merge wave 1 in migration order: **V49** year-end close and annual statements (package `accounting`,
-   Accounting → Year-end), **V50** bank reconciliation (package `banking`, Accounting → Bank reconciliation),
-   **V51** costing variance drivers (package `costing`, `/costing`). Includes adding the bank-statement import
-   preview to `EntitlementInterceptor.READ_PREVIEWS`.
-2. Run all gates on `main`, recreate the demo database if needed, check the new screens in Brave, push.
-3. Start wave 2: **V52** workforce and HR basics, **V53** industry starter packages, **V54** subscription billing on
-   the operator console.
+1. **V79–V83** (delivered 12 December 2026): the lead's year-end close, bank reconciliation, costing variances,
+   workforce/HR and industry starter packages (built as V49–V53, renumbered above V78), including EP-1 read rules for
+   their endpoints and the HR role.
+2. **V84 point of sale** (package `pos`, page `/pos`): registers, cashier sessions, checkout, payments, receipts,
+   returns, stock issue and ledger postings, a new CASHIER role and a POS plan module.
 
-Areas Claude edits heavily today — **Codex, avoid changing these files until Claude marks the waves delivered here**:
-packages `accounting`, `banking`, `costing`, `operator`, `platform` (entitlements, session guard), `reporting`;
-`pages/AccountingPage.tsx`, `pages/OperatorPage.tsx`, `pages/AdministrationPage.tsx`, the manufacturing-order drawer,
-`entitlements/modules.json`, `RoleAccessMatrixTest`, `services/erp-api/README.md` slot table rows V49–V58, and the
-docs sections for V49–V54.
+Areas Claude edits heavily — **avoid changing these until they are marked delivered here**: packages `accounting`
+(year-end), `banking`, `costing`, `workforce`, `industry`, `pos`; the role lists (`ReadAccess.ROLES`,
+`FieldAccess`, the users role constraint), `entitlements/modules.json`, `RoleAccessMatrixTest`, the demo personas;
+`pages/AccountingPage.tsx`, `pages/AdministrationPage.tsx`, the new `/workforce`, `/costing` and `/pos` pages; slot
+rows V79–V84.
 
-**Codex today:** pick from the open items below, use migration numbers **V64 and up** (V59–V63 are Codex's), reserve the slot on `main`
-first (rule above), and keep away from the files listed. If a migration with a higher number than yours reaches `main`
-before yours is merged, renumber your unmerged migration above it (rename the file and the slot row) before merging —
-Flyway refuses out-of-order versions. Claude does the same for V55–V58.
+Merge order: if V79–V83 reach `main` before V72–V78, the owners of the unmerged lower slots renumber above the highest
+row (rule above). Claude fetches first and merges finished V76–V78 branches before V79–V83 when they are ready. POS
+receipt numbers use a per-register counter until EP-2c (V75) numbering series land; moving POS onto a series is a
+follow-up for whoever lands second.
 
 ## Open items no one has claimed yet
 

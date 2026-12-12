@@ -1,21 +1,25 @@
 import {
   ArchiveRestore,
   BookOpenCheck,
+  Calculator,
   CalendarClock,
   DatabaseBackup,
   ClipboardCheck,
   FileText,
   HandCoins,
   KeyRound,
+  Landmark,
   ListChecks,
   Mail,
   Network,
   Package,
+  Scale,
   ShieldAlert,
   ShoppingCart,
   Timer,
   Unlock,
   Truck,
+  UsersRound,
   Wrench,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -495,6 +499,54 @@ export function buildAttention({
     });
   }
 
+  // V79: fiscal years that ended more than 60 days ago with postings and are not closed, and closing journals the
+  // viewer may approve (never their own).
+  const yearEnd = data.year_end;
+  const overdueYears = yearEnd?.overdue ?? [];
+  add({
+    key: 'year-end-overdue',
+    tone: 'amber',
+    icon: CalendarClock,
+    count: overdueYears.length,
+    title: plural(overdueYears.length, 'fiscal year is not closed', 'fiscal years are not closed'),
+    body: 'Close the year from its checklist so its statements are final and nothing more posts into it.',
+    action: 'Open year-end',
+    path:
+      overdueYears.length === 1
+        ? `/accounting?tab=year-end&year=${overdueYears[0].key}`
+        : '/accounting?tab=year-end',
+    rows: overdueYears.map((y) => ({
+      key: `year-end-overdue:${y.key}`,
+      title: `Fiscal year ${y.label} ended ${plural(y.days, 'day', 'days')} ago and is not closed`,
+      body: `${day(y.start)} – ${day(y.end)}`,
+      path: `/accounting?tab=year-end&year=${y.key}`,
+    })),
+    more: ['fiscal year to close', 'fiscal years to close'],
+  });
+  const closings = yearEnd?.awaiting ?? [];
+  add({
+    key: 'year-end-approval',
+    tone: 'amber',
+    icon: BookOpenCheck,
+    count: num(yearEnd?.awaiting_my_approval),
+    title: plural(
+      num(yearEnd?.awaiting_my_approval),
+      'closing journal awaits your approval',
+      'closing journals await your approval',
+    ),
+    body: 'Approving posts the closing journal and closes the fiscal year.',
+    action: 'Open year-end',
+    path:
+      closings.length === 1 ? `/accounting?tab=year-end&year=${closings[0].key}` : '/accounting?tab=year-end',
+    rows: closings.map((c) => ({
+      key: `year-end-approval:${c.key}`,
+      title: 'Closing journal awaiting your approval',
+      body: `${text(c.number)} · fiscal year ${text(c.label)} · prepared by ${text(c.prepared_by_name)}`,
+      path: `/accounting?tab=year-end&year=${c.key}`,
+    })),
+    more: ['closing journal to approve', 'closing journals to approve'],
+  });
+
   // V26: customer invoices past their due date with an open amount.
   const receivables = data.receivables;
   const overdueInvoices = receivables?.overdue ?? [];
@@ -597,6 +649,117 @@ export function buildAttention({
       })),
     more: ['hold to review', 'holds to review'],
   });
+  // V81: this month's completed orders with an unfavourable variance above the threshold, and items without a standard.
+  const costing = data.costing;
+  const threshold = `${fmt(costing?.threshold_pct)} %`;
+  add({
+    key: 'costing-variances',
+    tone: 'amber',
+    icon: Scale,
+    count: num(costing?.unfavourable_orders),
+    title: plural(
+      num(costing?.unfavourable_orders),
+      `completed order this month has an unfavourable cost variance above ${threshold}`,
+      `completed orders this month have an unfavourable cost variance above ${threshold}`,
+    ),
+    body:
+      'Open the variance drivers: material price and usage, labour rate, efficiency, overhead and yield.' +
+      (costing?.truncated ? ' Only the first 500 completed orders of the month are checked here.' : ''),
+    action: 'Open variances',
+    path: '/costing?tab=variances',
+    rows: (costing?.unfavourable ?? []).map((o) => ({
+      key: `costing-variance:${o.id}`,
+      title: `${text(o.number)} · ${text(o.sku)}: +${fmt(o.variance_pct, 1)} % of standard`,
+      // EP-1a: the amount reaches the cost roles only; others see the percentage in the title.
+      body:
+        'variance' in o
+          ? `Rs. ${fmt(o.variance, 2)} over standard · last output ${day(o.completed_on)}`
+          : `Last output ${day(o.completed_on)}`,
+      path: `/costing?tab=variances&order=${encodeURIComponent(o.id)}`,
+    })),
+    more: ['order over the threshold', 'orders over the threshold'],
+  });
+  add({
+    key: 'costing-missing-standards',
+    tone: 'blue',
+    icon: Calculator,
+    count: num(costing?.items_without_standard),
+    title: plural(
+      num(costing?.items_without_standard),
+      'item has no approved standard cost',
+      'items have no approved standard cost',
+    ),
+    body: 'Their orders cannot be analysed for variances. Compute and approve a standard from the approved BOM.',
+    action: 'Open standard costs',
+    path: '/costing?tab=standards',
+    rows: [],
+    more: ['item without a standard', 'items without a standard'],
+  });
+  // V82: timesheets and leave requests the viewer may decide (never their own), and this week's roster crew gaps.
+  const workforce = data.workforce;
+  add({
+    key: 'workforce-timesheets',
+    tone: 'amber',
+    icon: Timer,
+    count: num(workforce?.timesheets_awaiting_my_approval),
+    title: plural(
+      num(workforce?.timesheets_awaiting_my_approval),
+      'timesheet awaits your approval',
+      'timesheets await your approval',
+    ),
+    body: 'Check the attended, productive and overtime hours of the week, then approve or return it.',
+    action: 'Open timesheets',
+    path: '/workforce?tab=attendance',
+    rows: (workforce?.timesheets ?? []).map((t) => ({
+      key: `timesheet:${t.id}`,
+      title: `${text(t.name)}: week of ${day(t.week_start)}`,
+      body: `${fmt(num(t.attended_minutes) / 60, 1)} h attended · ${fmt(num(t.overtime_minutes) / 60, 1)} h overtime`,
+      path: `/workforce?tab=attendance&week=${text(t.week_start)}&timesheet=${encodeURIComponent(text(t.employee_id))}`,
+    })),
+    more: ['timesheet to approve', 'timesheets to approve'],
+  });
+  add({
+    key: 'workforce-leave',
+    tone: 'amber',
+    icon: CalendarClock,
+    count: num(workforce?.leave_awaiting_my_approval),
+    title: plural(
+      num(workforce?.leave_awaiting_my_approval),
+      'leave request awaits your decision',
+      'leave requests await your decision',
+    ),
+    body: 'Approve or reject the requests; approved leave shows on rosters and timesheets.',
+    action: 'Open leave',
+    path: '/workforce?tab=leave',
+    rows: (workforce?.leave ?? []).map((l) => ({
+      key: `leave:${l.id}`,
+      title: `${text(l.name)}: ${text(l.type_name)}`,
+      body: `${day(l.start_date)} – ${day(l.end_date)} · ${fmt(l.days, 1)} days`,
+      path: '/workforce?tab=leave',
+    })),
+    more: ['request to decide', 'requests to decide'],
+  });
+  add({
+    key: 'workforce-gaps',
+    tone: 'blue',
+    icon: UsersRound,
+    count: num(workforce?.roster_gaps),
+    title: plural(
+      num(workforce?.roster_gaps),
+      'shift is short of crew this week',
+      'shifts are short of crew this week',
+    ),
+    body: 'Fewer people are rostered than the routings need. Assign someone or change a day.',
+    action: 'Open the roster',
+    path: '/workforce?tab=rosters',
+    rows: (workforce?.gaps ?? []).map((g) => ({
+      key: `gap:${text(g.machine_id)}:${text(g.pattern_id)}:${text(g.date)}`,
+      title: `${text(g.machine_code)} ${text(g.pattern_code)} on ${day(g.date)}`,
+      body: `${fmt(g.scheduled)} of ${fmt(g.required)} rostered`,
+      path: `/workforce?tab=rosters&machine=${encodeURIComponent(text(g.machine_id))}`,
+    })),
+    more: ['gap', 'gaps'],
+  });
   // V27: supplier payments the viewer may approve (SUPPLIER_PAYMENT policy and independence, applied by the server),
   // and open supplier invoices past their due date.
   const payables = data.payables;
@@ -696,6 +859,71 @@ export function buildAttention({
       path: `/payables?tab=payments&payment=${encodeURIComponent(p.id)}`,
     })),
     more: ['old advance', 'old advances'],
+  });
+
+  // V80: bank accounts not reconciled for more than 35 days, unmatched statement lines and reconciliations the viewer
+  // may approve (a second person when the finaliser recorded adjustment journals).
+  const banking = data.banking;
+  const bankLabel = (b: Row) => `${text(b.bank_name)} ··${text(b.account_last4)}`;
+  const bankPath = (b: Row) => `/accounting?tab=bank-reconciliation&bankAccount=${encodeURIComponent(b.id)}`;
+  add({
+    key: 'bank-reconciliations-approval',
+    tone: 'amber',
+    icon: Landmark,
+    count: num(banking?.awaiting_my_approval),
+    title: plural(
+      num(banking?.awaiting_my_approval),
+      'bank reconciliation awaits your approval',
+      'bank reconciliations await your approval',
+    ),
+    body: 'The finaliser recorded adjustment journals; a second person approves the reconciliation.',
+    action: 'Open bank reconciliation',
+    path: '/accounting?tab=bank-reconciliation',
+    rows: (banking?.awaiting ?? []).map((r) => ({
+      key: `bank-reconciliation-approval:${r.id}`,
+      title: `${text(r.number)} awaits approval`,
+      body: `${bankLabel(r)} · statement to ${day(r.end_date)}`,
+      path: `/accounting?tab=bank-reconciliation&reconciliation=${encodeURIComponent(r.id)}`,
+    })),
+    more: ['reconciliation to approve', 'reconciliations to approve'],
+  });
+  add({
+    key: 'bank-accounts-stale',
+    tone: 'amber',
+    icon: Landmark,
+    count: num(banking?.stale_count),
+    title: plural(
+      num(banking?.stale_count),
+      `bank account not reconciled for more than ${num(banking?.stale_days) || 35} days`,
+      `bank accounts not reconciled for more than ${num(banking?.stale_days) || 35} days`,
+    ),
+    body: 'Import the latest statement, match it and finalise a reconciliation.',
+    action: 'Open bank reconciliation',
+    path: '/accounting?tab=bank-reconciliation',
+    rows: (banking?.stale ?? []).map((b) => ({
+      key: `bank-account-stale:${b.id}`,
+      title: `Bank account ${bankLabel(b)} not reconciled for ${fmt(b.days)} days`,
+      body: `Last reconciled ${day(b.since)} · ${text(b.account_code)}`,
+      path: bankPath(b),
+    })),
+    more: ['bank account', 'bank accounts'],
+  });
+  add({
+    key: 'bank-lines-unmatched',
+    tone: 'blue',
+    icon: Landmark,
+    count: num(banking?.unmatched_lines),
+    title: plural(num(banking?.unmatched_lines), 'statement line unmatched', 'statement lines unmatched'),
+    body: 'Confirm the suggested matches, match by hand or record bank charges and interest.',
+    action: 'Open bank reconciliation',
+    path: '/accounting?tab=bank-reconciliation',
+    rows: (banking?.unmatched ?? []).map((b) => ({
+      key: `bank-lines-unmatched:${b.id}`,
+      title: `${plural(num(b.unmatched), 'statement line', 'statement lines')} unmatched on ${bankLabel(b)}`,
+      body: text(b.account_code),
+      path: bankPath(b),
+    })),
+    more: ['bank account', 'bank accounts'],
   });
 
   const late = data.purchases.filter(
@@ -889,6 +1117,32 @@ export function buildAttention({
       more: ['tax item', 'tax items'],
     });
   }
+
+  // V83: BOM and routing drafts an industry starter package created that nobody has approved yet.
+  const starter = data.industry_packages;
+  const starterDrafts = num(starter?.waiting_drafts);
+  const starterBoms = num(starter?.boms) > 0;
+  add({
+    key: 'starter-drafts',
+    tone: 'blue',
+    icon: ListChecks,
+    count: starterDrafts,
+    title: plural(
+      starterDrafts,
+      'draft created by a starter package is still waiting for review',
+      'drafts created by a starter package are still waiting for review',
+    ),
+    body: 'Check quantities, work centers and times against your process, then approve the ones you use.',
+    action: starterBoms ? 'Open BOMs' : 'Open routings',
+    path: starterBoms ? '/boms' : '/routings',
+    rows: (starter?.drafts ?? []).map((d) => ({
+      key: `starter-draft:${d.kind}:${d.id}`,
+      title: `${d.kind === 'BOM' ? 'BOM' : 'Routing'} ${text(d.label)} is a draft`,
+      body: `${text(d.package_name)} ${text(d.package_version)} · applied ${day(d.applied_at)}`,
+      path: d.kind === 'BOM' ? '/boms' : '/routings',
+    })),
+    more: ['draft', 'drafts'],
+  });
 
   const total = groups.reduce((sum, g) => sum + g.count, 0);
   return { groups, total, caughtUp: total === 0 };

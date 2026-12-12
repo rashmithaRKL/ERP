@@ -102,4 +102,42 @@ class FieldAccessTest {
         assertThat(FieldAccess.redact("PLANNER", "/api/maintenance/work-orders/{id}", workOrder))
                 .isSameAs(workOrder);
     }
+
+    @Test
+    void costingMoneyIsRemovedAtEveryDepthOnTheCostingEndpointsOnly() {
+        Map<String, Object> analysis = Map.of(
+                "variance",
+                690,
+                "variance_pct",
+                191.7,
+                "by_type",
+                Map.of("MATERIAL_PRICE", 100),
+                "operations",
+                List.of(Map.of(
+                        "seq",
+                        10,
+                        "actual_setup_minutes",
+                        45,
+                        "rate",
+                        50,
+                        "setup_efficiency",
+                        12,
+                        "rate_variance",
+                        50)));
+        var expected =
+                Map.of("variance_pct", 191.7, "operations", List.of(Map.of("seq", 10, "actual_setup_minutes", 45)));
+        assertThat(FieldAccess.redact("VIEWER", "/api/costing/variances/orders/{id}", analysis))
+                .isEqualTo(expected);
+        // The same names elsewhere are not costing money (a stock count's quantity variance stays).
+        assertThat(FieldAccess.redact("VIEWER", "/api/inventory/counts/{id}", Map.of("variance", 3)))
+                .isEqualTo(Map.of("variance", 3));
+        assertThat(FieldAccess.redact("FINANCE", "/api/costing/variances/orders/{id}", analysis))
+                .isSameAs(analysis);
+        // The costing state key keeps the order and its percentage for VIEWER, not the amount.
+        assertThat(FieldAccess.redact(
+                        "VIEWER",
+                        "/api/state",
+                        Map.of("costing", Map.of("unfavourable", List.of(Map.of("id", "o", "variance", 9))))))
+                .isEqualTo(Map.of("costing", Map.of("unfavourable", List.of(Map.of("id", "o")))));
+    }
 }

@@ -78,6 +78,10 @@ public final class FieldAccess {
             Map.entry("postProductionScrapValue", Group.COST),
             Map.entry("cost_amount", Group.COST),
             Map.entry("singleLevelCost", Group.COST),
+            // V82 labour cost by work center and week (attended hours × the employee's rate)
+            Map.entry("attended_cost", Group.COST),
+            Map.entry("productive_cost", Group.COST),
+            Map.entry("idle_cost", Group.COST),
             // inventory value
             Map.entry("standard_cost", Group.STOCK_VALUE),
             Map.entry("unit_cost", Group.STOCK_VALUE),
@@ -112,10 +116,55 @@ public final class FieldAccess {
             // EP-1c customer credit limits (partner rows, the state's partners) go with the customer prices
             Map.entry("credit_limit", Group.SALES_PRICE));
 
-    /** A generic field name that is money only inside {@code parent} on the endpoints matching {@code pattern}. */
+    /**
+     * A generic field name that is money only inside {@code parent} on the endpoints matching {@code pattern}; the parent
+     * {@link #ANY_PARENT} matches every parent, the top level included.
+     */
     record Scoped(String pattern, String parent, String field, Group group) {}
 
-    static final List<Scoped> SCOPED = List.of(
+    /** {@link Scoped#parent} for an endpoint that is one money read model: the name is money wherever it appears. */
+    static final String ANY_PARENT = "*";
+
+    /**
+     * V81 standard costs and variances: money under generic names everywhere on {@code /api/costing} (standard and actual
+     * amounts, rates, prices, the variance and each of its drivers, the setup and run efficiency variances included).
+     * Quantities, minutes and the variance percentage stay; {@code unit_cost}, {@code standard_cost}, {@code material_cost}, {@code price_variance} and the
+     * like are already money everywhere ({@link #FIELDS}).
+     */
+    private static final List<String> COSTING_MONEY = List.of(
+            "overhead_cost",
+            "item_standard_cost",
+            "price",
+            "rate",
+            "standard_rate",
+            "overhead_rate",
+            "overhead_per_hour",
+            "cost_per_unit",
+            "overhead_per_unit",
+            "last_purchase_price",
+            "average_cost",
+            "standard",
+            "actual",
+            "variance",
+            "amount",
+            "actual_cost",
+            "standard_unit_cost",
+            "actual_unit_cost",
+            "standard_price",
+            "actual_price",
+            "yield_variance",
+            "usage_variance",
+            "substitution_variance",
+            "rate_variance",
+            "setup_efficiency",
+            "run_efficiency",
+            "lot_size_variance",
+            "overhead_spending",
+            "overhead_efficiency",
+            "unexplained",
+            "by_type");
+
+    static final List<Scoped> SCOPED = scoped(
             // a work order's labour lines: the technician's rate and the costed hours
             new Scoped("/api/maintenance/work-orders/*", "labour", "rate", Group.COST),
             new Scoped("/api/maintenance/work-orders/*", "labour", "cost", Group.COST),
@@ -126,7 +175,15 @@ public final class FieldAccess {
             new Scoped("/api/sales/orders/*", "credit", "receivables", Group.SALES_PRICE),
             new Scoped("/api/sales/orders/*", "credit", "open_orders", Group.SALES_PRICE),
             new Scoped("/api/sales/orders/*", "credit", "limit", Group.SALES_PRICE),
-            new Scoped("/api/sales/orders/*", "overrides", "exposure", Group.SALES_PRICE));
+            new Scoped("/api/sales/orders/*", "overrides", "exposure", Group.SALES_PRICE),
+            // V81: the costing state key's largest unfavourable variances
+            new Scoped("/api/state", "unfavourable", "variance", Group.COST));
+
+    private static List<Scoped> scoped(Scoped... rules) {
+        var out = new ArrayList<>(List.of(rules));
+        for (String field : COSTING_MONEY) out.add(new Scoped("/api/costing/**", ANY_PARENT, field, Group.COST));
+        return List.copyOf(out);
+    }
 
     private static final PathPatternParser PARSER = new PathPatternParser();
     private static final List<PathPattern> SCOPED_PATTERNS =
@@ -204,7 +261,9 @@ public final class FieldAccess {
     private static boolean removed(String key, String parent, Set<Group> hidden, List<Scoped> scoped) {
         var group = FIELDS.get(key);
         if (group != null && hidden.contains(group)) return true;
-        for (var s : scoped) if (s.field().equals(key) && s.parent().equals(parent)) return true;
+        for (var s : scoped)
+            if (s.field().equals(key)
+                    && (ANY_PARENT.equals(s.parent()) || s.parent().equals(parent))) return true;
         return false;
     }
 }

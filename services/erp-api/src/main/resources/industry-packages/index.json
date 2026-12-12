@@ -1,0 +1,6 @@
+{
+  "packages": [
+    { "code": "plastics-packaging", "versions": ["1.0.0", "1.1.0"] },
+    { "code": "food-beverage", "versions": ["1.0.0"] }
+  ]
+}

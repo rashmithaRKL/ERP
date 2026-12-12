@@ -17,7 +17,8 @@ import org.junit.jupiter.api.Test;
 /**
  * V16 role access matrix (V24 adds the FINANCE role and the Accounting page; V26 the Receivables page for ADMIN,
  * FINANCE and SALES; V27 the Payables page for ADMIN, FINANCE, PLANNER and WAREHOUSE, V48 its settlement tabs; V37 the site access directory and
- * V41 the statutory tax sections; V42 keeps the operator console closed to every workspace role; V47 adds the dunning reads of Receivables → Collections). For each of the nine roles, every page listed in that role's navigation (mirroring {@code
+ * V41 the statutory tax sections; V42 keeps the operator console closed to every workspace role; V47 adds the dunning reads of Receivables → Collections; V80 the bank reconciliation reads of Accounting; V82 the HR role and the Workforce page for every role, its
+ * tabs gated by role). For each of the ten roles, every page listed in that role's navigation (mirroring {@code
  * roles} in {@code apps/erp-web/src/app/routes.tsx}; keep both in sync) is opened the way the web app opens it: the read
  * endpoints the page calls on load (and its tabs) must answer for that role, never 403. Endpoints a page only calls for
  * some roles (valuation, skill matrix, schedule run list, administration) are listed with those roles, as the page
@@ -25,7 +26,7 @@ import org.junit.jupiter.api.Test;
  */
 class RoleAccessMatrixTest extends RoutingTestBase {
     static final List<String> ROLES = List.of(
-            "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE");
+            "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR");
 
     /** A read the page makes; {@code roles} = only for these roles (null = every role that sees the page). */
     record Read(String path, Set<String> roles) {
@@ -41,7 +42,13 @@ class RoleAccessMatrixTest extends RoutingTestBase {
     /** A navigation page: who sees it (null = everyone) and what it reads. */
     record Page(String path, Set<String> roles, Function<Fixture, List<Read>> reads) {}
 
-    record Fixture(String machine, String run, String bom, String product, String from, String to) {}
+    record Fixture(String machine, String run, String bom, String product, String from, String to) {
+        /** Monday of the current ISO week (rosters and timesheets are weekly). */
+        String monday() {
+            var d = LocalDate.parse(from).plusDays(6);
+            return d.minusDays(d.getDayOfWeek().getValue() - 1).toString();
+        }
+    }
 
     static final List<Page> PAGES = List.of(
             new Page("/", null, f -> List.of(Read.all("/api/state?days=14"), Read.all("/api/approval-policies"))),
@@ -160,6 +167,16 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                     "/reports",
                     Set.of("ADMIN", "PLANNER", "FINANCE"),
                     f -> List.of(Read.all("/api/reports/costs"), Read.all("/api/reports/journal"))),
+            new Page(
+                    "/costing",
+                    Set.of("ADMIN", "PLANNER", "FINANCE", "VIEWER"),
+                    f -> List.of(
+                            Read.all("/api/costing/standards?limit=25"),
+                            Read.all("/api/costing/items?coverage=missing&limit=50"),
+                            Read.all("/api/costing/work-centers"),
+                            Read.all("/api/costing/variances/rollup?groupBy=month"),
+                            Read.all("/api/costing/variances/rollup?groupBy=type"),
+                            Read.all("/api/costing/variances/orders?limit=25"))),
             new Page("/analytics", Set.of("ADMIN", "PLANNER"), f -> List.of(Read.all("/api/analytics/operations"))),
             new Page(
                     "/forecasts",
@@ -181,7 +198,17 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             Read.all("/api/tax/regimes"),
                             Read.all("/api/tax/withholding/partners"),
                             Read.all("/api/tax/withholding/certificates"),
-                            Read.all("/api/tax/schedules/wht?from=" + f.from() + "&to=" + f.to()))),
+                            Read.all("/api/tax/schedules/wht?from=" + f.from() + "&to=" + f.to()),
+                            // V79: Accounting → Year-end (fiscal years, close checklist, closing-journal preview,
+                            // annual statements, cash-flow categories).
+                            Read.all("/api/accounting/year-end/years"),
+                            Read.all("/api/accounting/year-end/years/2025"),
+                            Read.all("/api/accounting/year-end/years/2025/preview"),
+                            Read.all("/api/accounting/year-end/years/2025/statements"),
+                            Read.all("/api/accounting/year-end/cash-flow-categories"),
+                            // V80: Accounting → Bank reconciliation.
+                            Read.all("/api/banking/accounts"),
+                            Read.all("/api/banking/eligible-accounts"))),
             new Page(
                     "/receivables",
                     Set.of("ADMIN", "FINANCE", "SALES"),
@@ -219,6 +246,32 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             Read.all("/api/payables/write-offs?status=all&limit=25"),
                             Read.all("/api/payables/write-offs/policy"),
                             Read.all("/api/approval-policies"))),
+            // V82: every role sees Workforce (own time and leave); supervisors, HR and FINANCE see more tabs.
+            new Page(
+                    "/workforce",
+                    null,
+                    f -> List.of(
+                            Read.all("/api/workforce/me"),
+                            Read.all("/api/workforce/employees?limit=50"),
+                            Read.all("/api/workforce/leave/types"),
+                            Read.all("/api/workforce/settings"),
+                            Read.all("/api/workforce/rosters?week=" + f.monday()),
+                            Read.only("/api/workforce/timesheets?week=" + f.monday(), "ADMIN", "HR", "PLANNER"),
+                            Read.only("/api/workforce/timesheets/awaiting", "ADMIN", "HR", "PLANNER"),
+                            Read.only("/api/workforce/attendance?limit=50", "ADMIN", "HR", "PLANNER"),
+                            Read.only(
+                                    "/api/workforce/leave/requests?status=PENDING&limit=50", "ADMIN", "HR", "PLANNER"),
+                            Read.only("/api/workforce/linkable-users", "ADMIN", "HR"),
+                            Read.only("/api/workforce/rates?limit=50", "ADMIN", "FINANCE"),
+                            Read.only(
+                                    "/api/workforce/labour-cost?from=" + f.monday() + "&to=" + f.monday(),
+                                    "ADMIN",
+                                    "FINANCE"),
+                            Read.only(
+                                    "/api/workforce/payroll?from=" + f.monday() + "&to=" + f.monday(),
+                                    "ADMIN",
+                                    "HR",
+                                    "FINANCE"))),
             new Page(
                     "/settings",
                     null,
@@ -234,7 +287,13 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             Read.only("/api/admin/site-access", "ADMIN"),
                             // EP-1b sign-in activity and EP-1c credit policy (Administration, ADMIN).
                             Read.only("/api/admin/security-events", "ADMIN"),
-                            Read.only("/api/sales/credit-policy", "ADMIN"))));
+                            Read.only("/api/sales/credit-policy", "ADMIN"),
+                            // V83: Administration → Industry packages.
+                            Read.only("/api/admin/industry-packages", "ADMIN"),
+                            Read.only("/api/admin/industry-packages/applications", "ADMIN"),
+                            Read.only(
+                                    "/api/admin/industry-packages/plastics-packaging/versions/1.0.0/preview",
+                                    "ADMIN"))));
 
     /** The pages in each role's navigation, as documented (the expected matrix). */
     static final Map<String, List<String>> NAVIGATION = Map.of(
@@ -257,11 +316,13 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/performance",
                             "/products",
                             "/reports",
+                            "/costing",
                             "/analytics",
                             "/forecasts",
                             "/accounting",
                             "/receivables",
                             "/payables",
+                            "/workforce",
                             "/settings"),
             "PLANNER",
                     List.of(
@@ -282,9 +343,11 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/performance",
                             "/products",
                             "/reports",
+                            "/costing",
                             "/analytics",
                             "/forecasts",
                             "/payables",
+                            "/workforce",
                             "/settings"),
             "WAREHOUSE",
                     List.of(
@@ -300,6 +363,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/machines",
                             "/products",
                             "/payables",
+                            "/workforce",
                             "/settings"),
             "OPERATOR",
                     List.of(
@@ -312,6 +376,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/traceability",
                             "/machines",
                             "/maintenance",
+                            "/workforce",
                             "/settings"),
             "QUALITY",
                     List.of(
@@ -323,6 +388,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/traceability",
                             "/machines",
                             "/performance",
+                            "/workforce",
                             "/settings"),
             "SALES",
                     List.of(
@@ -335,6 +401,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/traceability",
                             "/machines",
                             "/receivables",
+                            "/workforce",
                             "/settings"),
             "VIEWER",
                     List.of(
@@ -348,6 +415,8 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/machines",
                             "/maintenance",
                             "/performance",
+                            "/costing",
+                            "/workforce",
                             "/settings"),
             "MAINTENANCE",
                     List.of(
@@ -361,6 +430,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/machines",
                             "/maintenance",
                             "/performance",
+                            "/workforce",
                             "/settings"),
             "FINANCE",
                     List.of(
@@ -372,9 +442,22 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/traceability",
                             "/machines",
                             "/reports",
+                            "/costing",
                             "/accounting",
                             "/receivables",
                             "/payables",
+                            "/workforce",
+                            "/settings"),
+            "HR",
+                    List.of(
+                            "/",
+                            "/inventory",
+                            "/manufacturing",
+                            "/shopfloor",
+                            "/quality",
+                            "/traceability",
+                            "/machines",
+                            "/workforce",
                             "/settings"));
 
     @Test
@@ -439,6 +522,9 @@ class RoleAccessMatrixTest extends RoutingTestBase {
         query(viewer, "/api/accounting/journals").andExpect(status().isForbidden());
         query(sales, "/api/admin/periods").andExpect(status().isForbidden());
         query(finance, "/api/admin/users").andExpect(status().isForbidden());
+        // V79: year-end close and annual statements are FINANCE and ADMIN only.
+        query(planner, "/api/accounting/year-end/years").andExpect(status().isForbidden());
+        query(viewer, "/api/accounting/year-end/years/2025/statements").andExpect(status().isForbidden());
         // V27: payables are read by FINANCE, ADMIN, PLANNER and WAREHOUSE only.
         query(sales, "/api/payables/invoices").andExpect(status().isForbidden());
         query(viewer, "/api/payables/ageing").andExpect(status().isForbidden());
@@ -453,6 +539,11 @@ class RoleAccessMatrixTest extends RoutingTestBase {
         query(planner, "/api/dunning/runs").andExpect(status().isForbidden());
         query(viewer, "/api/dunning/holds").andExpect(status().isForbidden());
 
+        // V80: bank reconciliation is FINANCE and ADMIN only.
+        query(planner, "/api/banking/accounts").andExpect(status().isForbidden());
+        query(sales, "/api/banking/eligible-accounts").andExpect(status().isForbidden());
+        query(viewer, "/api/banking/accounts").andExpect(status().isForbidden());
+
         // V48: refunds and write-offs follow the payables readers.
         query(sales, "/api/payables/refunds").andExpect(status().isForbidden());
         query(viewer, "/api/payables/write-offs").andExpect(status().isForbidden());
@@ -461,8 +552,21 @@ class RoleAccessMatrixTest extends RoutingTestBase {
         query(finance, "/api/admin/site-access/users/" + warehouse.id()).andExpect(status().isForbidden());
         // V41: statutory tax review is for FINANCE and ADMIN.
         query(planner, "/api/tax/regimes").andExpect(status().isForbidden());
+        // V82: labour rates and cost for FINANCE and ADMIN; payroll preparation also for HR; HR is no administrator.
+        var hr = createUser(t, "HR");
+        query(hr, "/api/workforce/rates").andExpect(status().isForbidden());
+        query(planner, "/api/workforce/labour-cost?from=2030-03-04&to=2030-03-04")
+                .andExpect(status().isForbidden());
+        query(planner, "/api/workforce/payroll?from=2030-03-04&to=2030-03-04").andExpect(status().isForbidden());
+        query(viewer, "/api/workforce/timesheets?week=2030-03-04").andExpect(status().isForbidden());
+        query(hr, "/api/admin/users").andExpect(status().isForbidden());
         query(sales, "/api/tax/withholding/certificates").andExpect(status().isForbidden());
         query(viewer, "/api/tax/schedules/wht?from=2026-01-01&to=2026-01-31").andExpect(status().isForbidden());
+        // V81: standard costs and variances are read by ADMIN, FINANCE, PLANNER and VIEWER.
+        query(sales, "/api/costing/variances/orders").andExpect(status().isForbidden());
+        query(operator, "/api/costing/standards").andExpect(status().isForbidden());
+        query(maintenance, "/api/costing/variances/rollup").andExpect(status().isForbidden());
+        query(warehouse, "/api/costing/work-centers").andExpect(status().isForbidden());
         // EP-1a: reads follow the pages (ReadAccess); purchasing is for ADMIN, PLANNER and WAREHOUSE.
         for (var actor : List.of(operator, viewer)) {
             query(actor, "/api/purchases/invoices").andExpect(status().isForbidden());
@@ -475,5 +579,51 @@ class RoleAccessMatrixTest extends RoutingTestBase {
             query(actor, "/api/operator/workspaces")
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.code").value("OPERATOR_ONLY"));
+    }
+
+    /**
+     * V82's HR role against the V79 to V83 features. HR runs people, rosters and payroll preparation, not money, costs
+     * or workspace administration, so the year-end, bank reconciliation, ledger, costing and industry package
+     * endpoints refuse it while its own workforce reads answer. Every role's {@code /api/state} carries exactly the
+     * sections of these features its role may see: the Overview, the attention center and the header bell build their
+     * items only from what arrives there, so a role never gets an item for a page it cannot open.
+     */
+    @Test
+    void hrIsRefusedTheMoneyCostingAndPackageEndpointsAndEveryRoleGetsOnlyItsStateSections() throws Exception {
+        var hr = createUser(t, "HR");
+        // V79 year-end close, V24 ledger and V80 bank reconciliation: FINANCE and ADMIN only.
+        query(hr, "/api/accounting/year-end/years").andExpect(status().isForbidden());
+        query(hr, "/api/accounting/year-end/years/2025/statements").andExpect(status().isForbidden());
+        query(hr, "/api/accounting/accounts").andExpect(status().isForbidden());
+        query(hr, "/api/banking/accounts").andExpect(status().isForbidden());
+        query(hr, "/api/banking/eligible-accounts").andExpect(status().isForbidden());
+        // V81 costing: ADMIN, FINANCE, PLANNER and VIEWER read it; HR is none of them.
+        query(hr, "/api/costing/standards").andExpect(status().isForbidden());
+        query(hr, "/api/costing/work-centers").andExpect(status().isForbidden());
+        query(hr, "/api/costing/variances/orders").andExpect(status().isForbidden());
+        query(hr, "/api/costing/variances/rollup").andExpect(status().isForbidden());
+        // V83 industry starter packages: ADMIN only.
+        query(hr, "/api/admin/industry-packages").andExpect(status().isForbidden());
+        query(hr, "/api/admin/industry-packages/applications").andExpect(status().isForbidden());
+        // What HR does own answers.
+        query(hr, "/api/workforce/employees").andExpect(status().isOk());
+        query(hr, "/api/workforce/leave/types").andExpect(status().isOk());
+        query(hr, "/api/workforce/linkable-users").andExpect(status().isOk());
+
+        var sections = new LinkedHashMap<String, Set<String>>();
+        sections.put("year_end", Set.of("ADMIN", "FINANCE"));
+        sections.put("banking", Set.of("ADMIN", "FINANCE"));
+        sections.put("costing", Set.of("ADMIN", "FINANCE", "PLANNER", "VIEWER"));
+        sections.put("workforce", Set.of("ADMIN", "HR", "PLANNER"));
+        sections.put("industry_packages", Set.of("ADMIN", "PLANNER"));
+        var failures = new ArrayList<String>();
+        for (String role : ROLES) {
+            var state = json(query(createUser(t, role), "/api/state?days=7").andExpect(status().isOk()));
+            sections.forEach((key, roles) -> {
+                if (state.containsKey(key) != roles.contains(role))
+                    failures.add(role + (roles.contains(role) ? " lacks " : " must not see ") + key);
+            });
+        }
+        assertThat(failures).as("/api/state sections of V79 to V83 per role").isEmpty();
     }
 }

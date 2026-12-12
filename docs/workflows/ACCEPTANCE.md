@@ -719,6 +719,226 @@ and awaiting approval.
    *Approve* or bulk button; as *demo.sales* or *demo.operator* there is no Payables entry. At 390 px the tabs
    scroll, the bulk list hides its due and total columns, dialogs stack; dark theme keeps the badges readable.
 
+## Year-end close browser acceptance (V79)
+
+Personas: *demo.finance* (Sanduni Rajapaksa) and *demo.admin* (Nimal Perera); *demo.planner* has no Accounting page.
+The V79 demo seed (fictional figures, April fiscal years, dates relative to the day the demo database was created)
+posted a toll-moulding year in the previous fiscal year (capital, a term loan, tooling, income, salaries, a utilities
+accrual, depreciation, loan repayment and interest: profit Rs. 9,741,389.60), closed its twelve months from the
+period-close checklist, and had Sanduni prepare and Nimal approve closing journal `YE-<year>`: the previous year is
+*Closed*, the current year *Open*. It is skipped when the demo database already has postings or closed periods in or
+before the previous fiscal year, or drafts dated in it.
+
+1. As *Sanduni*: **Accounting → Year-end** lists the fiscal years (current year first) with status, *Year end*
+   (*Current year* / *Ended N days ago*) and postings; the note says years start in April. The previous year is
+   selected with a *Closed* badge, *Closed … by Nimal Perera*; every checklist line reads *Pass*; *Closing journal*
+   shows the stored lines (income accounts, then expenses, then RETAINED_EARNINGS) with debit = credit and *Profit
+   for the year* 9,741,389.60; the history lists `YE-…` *Posted* → **Open entry** shows *year-end closing* lines dated
+   the year's last day, without **Reverse**.
+2. Pick the current year: *Open*, *Draft — year not closed*; *The fiscal year has ended* fails, other checks link to
+   their fix (*Period close*, *Journals*, *Write-offs*, *Refunds*, *Payments*, *Trial balance*); **Prepare closing
+   journal** is disabled with the reason beside it.
+3. **Annual statements**: year picker, both years' columns; profit or loss, financial position (*Total assets* =
+   *Total equity and liabilities*), changes in equity per year and cash flows (indirect: profit, depreciation added
+   back, working-capital lines that expand to their accounts, investing, financing, opening and closing cash); every
+   reconciliation *Agrees*. The current year shows the amber *Draft — year not closed* badge; the previous year does
+   not. **Print** opens the four statements with the draft label; **CSV** downloads `annual-statements-….csv` (lead:
+   only where a download is acceptable) and the audit log records the export.
+4. **Cash-flow categories**: BANK and CASH read *Cash and cash equivalents* (automatic), ACCUMULATED_DEPRECIATION
+   *Non-cash item*, TOOLING_EQUIPMENT *Investing* and TERM_LOAN *Financing* (*Set by finance*). **Change** PREPAID or
+   another current asset to *Cash and cash equivalents*: the annual statements show a *cash book* warning and the
+   reconciliation *Difference*; change it back to *Automatic*.
+5. Try a journal dated in the closed year (**Journals → New journal**, posting date inside it, submit): *The fiscal
+   year … is closed; no posting can be dated …*. **Administration → Accounting periods**: *Fiscal year* reads
+   *April* and is disabled (*fixed while fiscal year … is closed*); reopening the latest closed period inside that
+   year is refused with *reopen the fiscal year first*.
+6. As *Sanduni* there is no **Reopen year** button. Avatar → *Nimal Perera*: **Reopen year** opens a drawer; the
+   button stays disabled until the reason (5+ characters) and the confirmation box are filled; **Reopen fiscal year**:
+   *Reopened*, the closing journal *Reversed*, statements of that year are drafts again. **Prepare closing journal**
+   (Nimal; the months are still closed) → confirm → *Awaiting approval*, number `YE-…-2`.
+7. Avatar → *Sanduni*: the bell lists *1 closing journal awaits your approval* → it opens the year; **Approve and
+   close** → drawer with the lines → confirm → *Closed*. As Nimal, the approve button is disabled with *A different
+   authorized person must approve this document*. **Cancel closing journal** on a prepared one takes a reason.
+8. Roles and layout: *demo.planner*, *demo.sales* and *demo.viewer* have no Accounting entry (and the API answers 403).
+   In a read-only (V36) workspace the action buttons are disabled with the licence message. At 390 px the year list
+   and statements scroll inside their panels, the view buttons wrap, drawers fill the width; dark theme keeps the
+   badges and the warning readable; every control is reachable with Tab and the drawers close with Escape.
+
+## Bank reconciliation browser acceptance (V80)
+
+Personas: *demo.finance* (Sanduni Rajapaksa) and *demo.admin* (Nimal Perera); *demo.planner* has no Accounting
+page. The V80 demo seed registered BANK at the fictional *Lanka Commerce Bank (demo)* (··4821), imported and matched
+the statement of the earlier bank postings and finalised a reconciliation ten days ago, then imported the current
+statement (a Rs. 350 SMS-alert service charge, Rs. 1,245.60 interest, the latest supplier payment not yet presented)
+with one suggestion confirmed. Sample file for step 3:
+[`samples/bank-statement-sample.csv`](samples/bank-statement-sample.csv) (edit its dates to fall after the last
+reconciled date).
+
+1. As *Sanduni*: **Accounting → Bank reconciliation** lists *Lanka Commerce Bank (demo) ··4821* with *Last reconciled*,
+   the unmatched line count and today's book balance; the selected account shows book and statement balances,
+   outstanding deposits, unpresented payments, unrecorded items and the difference.
+2. **Matching**: suggestions carry a score and an explanation (*amount and reference …* or *… 1 day apart*). Tick two
+   and **Confirm**: they leave the list and the lines show *Matched … (suggested)*. On a matched line **Unmatch** puts
+   it back. Tick one statement line and two ledger lines whose sum differs: **Match selected** stays disabled with
+   *The selected amounts are not equal*.
+3. **Import statement** → choose the sample CSV: the mapping step guesses *dd/MM/yyyy*, debit/credit columns and the
+   balance; the preview shows the rows. **Check statement**: the summary lists rows to import and skipped rows; a row
+   edited to *31/02/2026* shows *is not a date in the format dd/MM/yyyy* and disables the import. Import it, then import
+   the same file again: *Nothing new to import … already imported*.
+4. On *SERVICE CHARGE SMS ALERTS* → **Journal** → *Bank charge* → **Record journal**: the toast says the journal awaits
+   approval (default policy). As *Nimal*, approve it under **Journals**: back in Bank reconciliation the line shows
+   *Matched … (journal)*. Do the same for the interest line with *Interest received*.
+5. **Reconciliations → New reconciliation** at today's date: the drawer shows the figures and *Unpresented payments*
+   with the latest supplier payment. **Finalise** (enabled at a zero difference): because Sanduni recorded the
+   adjustment journals it becomes *Awaiting approval*; **Approve** is not offered to her. As *Nimal*, the bell lists
+   *1 bank reconciliation awaits your approval* → **Approve**: *Finalised*. **Print** opens the report; **CSV**
+   downloads it (lead: only where a download is acceptable).
+6. Locked lines: as Sanduni, matched lines show *locked by REC-…* without *Unmatch*; reversing the charge journal
+   under **Journals** answers *Entry … has bank lines reconciled in REC-…; an administrator must reopen …*. As
+   *Nimal*, **Reopen** the reconciliation with a reason: it is open again (version 2) and the lines can be unmatched.
+7. Roles and layout: *demo.planner* and *demo.sales* have no Accounting entry and `/api/banking/accounts` answers 403.
+   At 390 px the account table scrolls sideways, the statement and books columns stack, dialogs fit and the drawer is
+   full width; dark theme keeps badges and figures readable; every control is reachable with Tab and the checkboxes
+   toggle with Space.
+
+## Standard costs and variances browser acceptance (V81 demo data)
+
+Personas: *demo.planner* (Dilini Fernando), *demo.finance* (Sanduni Rajapaksa, Accountant) and *demo.admin* (Nimal
+Perera); a VIEWER account created under **Administration → Users** (the demo has no viewer persona). The V81 seed set
+work-center standard rates (BM-01/BM-02 Rs. 1,200/h + Rs. 150/h overhead, PK-01 Rs. 600/h + 20 %, IM-01/IM-02 their
+hourly cost + Rs. 200/h), approved standard prices for RM-001…RM-003, PK-001 and PK-002 and standards for FG-001,
+FG-003, SF-001 and FG-101 as the accountant, left an FG-002 draft awaiting approval, and ran one SF-001 preform order
+through its routing with logged setup and run time. Amounts depend on the demo orders; check them against the drawers
+rather than fixed figures.
+
+1. Avatar → *Dilini Fernando* → **Standard costs & variances** (`/costing`, under Business after Costs & reports). The
+   summary shows *Completed this month*, *Unfavourable over 5 %*, *Items without a standard* (FG-004 at least) and
+   *Drafts awaiting approval 1*; the **Standard costs** tab carries the draft count.
+2. **Standard costs → Versions**: the approved versions and the FG-002 draft, newest first; the status filter shows
+   counts; search `FG-001`. Click the FG-001 version: the drawer shows the unit cost split into material, labour &
+   machine and overhead, the BOM revision, routing, standard lot 9,000 and 0.5 % scrap, the material lines (each with
+   its quantity per unit, price and *Approved standard SC-…*) and the operation lines (setup per lot and run per unit,
+   rate and overhead per hour). Approved versions have no action buttons.
+3. Open the FG-101 version: the preform line's price comes from *Approved standard* SC-… of SF-001 (multi-level
+   roll-up). **Versions of FG-101** lists the item's versions.
+4. Open the FG-002 draft (from **Versions** or **Item coverage**): **Recompute** keeps it a draft; **Edit** → change the
+   expected scrap → **Recompute draft**; **Approve** → *SC-… approved and in effect.* The version shows *Approved* with
+   the approver; *Items without a standard* drops by one after the next refresh.
+5. **New standard** → item RM-001 → the dialog offers *Enter a price*, *Last approved purchase* and *Average cost of
+   stock* with their amounts (a source without data is disabled) → **Save draft** with an effective date before the approved version's → **Approve** in
+   the drawer answers that the date must be on or after the latest approved version's; **Cancel draft** with a reason.
+6. **Item coverage**: *Only items without a standard in effect* lists FG-004 (and anything else missing) with a
+   **Standard** button that opens the dialog for that item; untick to see every item with its standard in effect.
+7. **Work-center rates**: BM-01 at Rs. 1,200 (*hourly cost Rs. 2,400*) with Rs. 150/h overhead; the pencil opens
+   **Standard rates · BM-01** (leave the rate empty to use the hourly cost; overhead NONE / per hour / percent). Save:
+   *Standard rates of BM-01 saved.*
+8. **Variances** tab (`?tab=variances`): the period defaults to the last six months of completed orders. **By month**
+   shows the totals (orders, standard cost of good output, actual cost, variance with *U*/*F* and % of standard), a bar
+   chart (unfavourable red, favourable green) and a row per month with its top drivers. Click a month: the register
+   below narrows to it (chip with the month; × clears it).
+9. **By product** (FG-001 and SF-001 with standards), **By work center** (BM-01, PK-01, IM-0x) and **By variance type**
+   (diverging bars: material price, usage, labour rate, setup and run efficiency, overhead, lot size, yield): clicking a
+   type narrows the register to the orders with that driver. The group totals add up to the strip above.
+10. **Order variance register**: FG-001 orders show a mix of favourable and unfavourable variances (small orders carry
+    their setup and conversion over fewer units); **Unfavourable only** filters; **CSV** downloads
+    `cost-variances-<date>.csv` (*Cost variance register downloaded.*; the download is in **Administration → Audit** as
+    *Cost variance register exported*). Change **Orders** to *In progress (partial)* to see partly completed orders
+    (labelled *partial*).
+11. Click the timed SF-001 order: the drawer shows *Actual cost*, *Standard cost of N good*, the variance and the
+    standard used (**Open standard SC-…** switches to it), the drivers, the material lines (quantity and price against
+    standard; price, usage and yield) and the operation lines (setup 75 min against 60, run minutes against standard,
+    rate, efficiency, overhead, lot/yield) and every driver line. The lines add up to the variance; *Unexplained /
+    rounding* does not appear (zero). A closed FG-001 order says that no time was logged, so efficiency is zero.
+12. **Manufacturing** → the same SF-001 order → order drawer: **Variances** below *Cost reconciliation* with the totals,
+    drivers and *Open the material and operation lines on the Costing page*. A draft or approved order shows no
+    Variances section; an order whose product has no standard in effect says so.
+13. Attention (bell): *N completed orders this month have an unfavourable cost variance above 5 %* (each order opens its
+    drill-down) and *M items have no approved standard cost* (opens Standard costs).
+14. Roles: as *Sanduni Rajapaksa* the page acts the same (she approved the seeded standards). As the VIEWER account
+    the page and the order drawer section are read only (no New standard, Edit, Approve or rate pencil). *Kasun Silva*
+    (operator), *Amal Jayasinghe* (warehouse), sales, quality and maintenance users do not see the page, and the order
+    drawer has no Variances section; a warehouse-scoped account never reaches it. In read-only licence mode the
+    buttons answer with the licence message; reads and the CSV still work.
+15. Dark mode and a 390 px window: the tabs, filters, tables, drawers and bars fit without horizontal page scroll; the
+    roll-up and register remain usable with the keyboard (Tab to a row or bar, Enter opens it).
+
+## Workforce and HR basics browser acceptance (V82)
+
+Personas: *demo.hr* (Anjali Gunawardena, HR), *demo.operator* (Kasun Silva, linked to employee E-010),
+*demo.planner* (Dilini Fernando), *demo.finance* (Sanduni Rajapaksa) and *demo.admin* (Nimal Perera). The V82 demo seed (dates relative to the day it ran) rostered last week on BM-01 (day and evening),
+IM-01 and PK-01, copied it to this and next week with Sunil Rathnayake off on this Friday, recorded last week's
+attendance, approved every timesheet except Kasun's (submitted, awaiting approval) and left Kasun's annual leave
+request for next Thursday and Friday morning pending.
+
+1. As *Kasun* (avatar → Kasun Silva): **Workforce** opens on **My time & leave**. **Clock in now** → *Clocked in
+   since …*; **Clock out** with a 30-minute break. **‹ Previous** week: the timesheet shows days with rostered,
+   attended, productive and overtime hours and *Submitted*; no approve button. *Leave this year* shows Annual 16 d
+   with 1.5 d pending; **Request leave** → a half day → appears in *My requests*; **Cancel** it with a reason.
+   **Employees** lists names, departments, skills and *Today*; opening Chaminda Ekanayake shows *Personal details are
+   visible to HR and to the employee only*. **Rosters** shows the grid read-only.
+2. As *Anjali* (HR): the bell lists *1 timesheet awaits your approval* and *1 leave request awaits your decision* and
+   *1 shift is short of crew this week* (PK-01 DAY on Friday). **Employees → New employee** (no ID, bank, salary or
+   birth date fields) → E-016; the drawer shows number, hire date, phone; **Set skill**; **Set allowance**.
+   **Attendance & timesheets → Timesheets**, last week → Kasun's row → **Approve**; this week → **Overtime rules**.
+   **Attendance entries** → **Correct** an entry with a reason: the original shows *replaced*, the correction appears;
+   **Void** another. **Leave → Pending** → Kasun's request → **Approve**. **Payroll export** → last month →
+   **Download CSV**: its first line reads *Payroll preparation data — no statutory deductions calculated*;
+   as *Nimal*, Administration → Audit shows *Payroll preparation data exported*.
+3. As *Dilini* (planner): **Rosters → Assign shift** for Sunil on PK-01 (the shift list is the PK-01 calendar's);
+   click a cell → **Day off** with a reason; **Copy a week**; the gap list updates. Submit a timesheet for yourself
+   via My time & leave: in *Timesheets* your own row offers no approval (*another supervisor* decides).
+4. As *Sanduni* (finance): tabs **Employees**, **Rosters**, **Labour cost**, **Payroll export**. **Labour cost** shows
+   attended vs productive cost per work center and week, *Hours without a rate*; **Grade rate** adds OP1 from today;
+   the employee drawer offers **Add labour rate**. No attendance or leave tabs.
+5. As a VIEWER user (Nimal creates one under Administration → Users): Employees (public fields only) and Rosters, no
+   buttons. In the V42 trial workspace (its plan predates the WORKFORCE module) there is no Workforce entry and the
+   API answers 403 `MODULE_NOT_ENTITLED`.
+6. At 390 px the roster grid scrolls sideways inside its own frame with the employee column sticky; tabs scroll;
+   dialogs stack. Keyboard: Tab reaches every roster cell button and the drawer; dark theme keeps badges readable
+   (status always in words). With the licence expired (read-only) every write button is disabled with the reason.
+
+## Industry starter packages browser acceptance (V83)
+
+Personas: *demo.admin* (Nimal Perera) applies; *demo.planner* reviews the drafts. The V83 demo seed applied part
+of **Plastics and packaging 1.0.0** as Nimal: units, categories, template items, scrap reason codes, quality plans
+and four draft BOMs. Work centers, routings, maintenance plans, chart accounts and approval policies were not applied
+and can still be previewed.
+
+1. As *Nimal*: **Administration → Industry packages** shows two cards. *Plastics and packaging* reads *Applied 1.0.0
+   on …* and *Newer version 1.1.0 available*. *Food and beverage* reads *Not applied yet* and shows the amber
+   note *Starter checks to be reviewed by your food-safety lead — not a certified HACCP plan*. Each card offers a
+   **Version** select where there is more than one version.
+2. Plastics → version *1.0.0* → **Preview and apply**. Items, categories, units, reason codes, quality plans and
+   BOMs read *Already exists*. The downtime reasons read *Already exists* with *Downtime reasons are built in*.
+   *Blow moulding* is mapped to the demo blow moulder (same kind), *Printing and labelling* to *Create new:
+   PKG-PL-WC-PR*. Use the result chips (*Will be created (N)*, *Already exists (N)*) and the **Section** select to
+   drill down. The chips and **Exclude/Include** buttons are reachable with Tab and show a visible focus ring. Every
+   status is written in words.
+3. Untick every section: *Choose at least one section* and **Apply** is disabled. Tick *Work centers* and
+   *Routings* only, map *Injection moulding* to an existing press, then exclude one routing (it changes to
+   *Excluded*, and the totals line updates). **Apply N records** → the warning names what happens →
+   **Confirm and apply**. A toast reports the records created and the drafts waiting. The **Applied history** drawer
+   opens on the new `IPK-…` entry: expand it to see the created routings. Each one shows *Draft, waiting for
+   review*, and the links open Routings and Work centers.
+4. Open the preview again with the same choices: the blocker reads *Nothing to add* and **Apply** is disabled.
+   Choose version *1.1.0*: only the four new entries read *Will be created*.
+5. Conflict: create an item with SKU `PKG-FB-RM-SUGAR` as a *Packaging* item in *pcs* (Products). Then open the
+   **Food and beverage** preview: the item reads *Conflict* with *already exists as Packaging in pcs; the package
+   expects Raw material in kg*. BOMs that use it read *Cannot be created*, and the red note says *1 conflict blocks
+   the apply*. **Exclude** it to clear the blocker. Your item is never changed.
+6. Switch to *demo.planner*: the bell lists *N drafts created by a starter package are still waiting for review*
+   with up to five BOM and routing rows. **Open BOMs** opens the BOM list, where the PKG BOMs are drafts. Approve
+   one through the normal BOM approval, and the count drops by one. The planner has no Industry packages tab
+   (Administration shows only Organization), and a direct `GET /api/admin/industry-packages` answers 403.
+7. Read-only: with an expired licence (or ended trial), the cards offer **Preview** only. The preview works and
+   lists the read-only blocker, and **Apply** stays disabled (the server answers 403 `LICENCE_READ_ONLY` or
+   `SUBSCRIPTION_EXPIRED`). A plan without Quality, Maintenance or Finance shows those sections as *not in your
+   plan* and skips them.
+8. Check the tab at 390 px wide. The cards stack in one column, the work-center mapping stacks its label above the
+   select, and entry rows put the status and button below the text. The dialog scrolls with the page, and there is
+   no horizontal overflow. In the dark theme, the cards, chips, notes and badges stay readable. The browser console
+   shows no errors.
+
 ## Read gating and cost visibility browser acceptance (EP-1a)
 
 Demo data; switch personas from the avatar menu. The cost and value table is *proposed, awaiting owner sign-off*

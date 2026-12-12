@@ -18,6 +18,7 @@
         "/machines",
         "/products",
         "/reports",
+        "/costing",
         "/settings"
       ],
       "api": [],
@@ -120,7 +121,7 @@
     {
       "code": "FINANCE",
       "label": "Finance and accounting",
-      "description": "General ledger, manual journals, financial statements and period close, receivables and payables.",
+      "description": "General ledger, manual journals, financial statements, period and year-end close, bank reconciliation, receivables and payables.",
       "core": false,
       "pages": [
         "/accounting",
@@ -132,6 +133,7 @@
         "/api/receivables/**",
         "/api/dunning/**",
         "/api/payables/**",
+        "/api/banking/**",
         "/api/reports/journal",
         "/api/admin/periods/**",
         "/api/tax/regimes/**",
@@ -150,7 +152,9 @@
         "dunning",
         "payables",
         "payables_settlement",
-        "tax_compliance"
+        "tax_compliance",
+        "year_end",
+        "banking"
       ]
     },
     {
@@ -180,6 +184,22 @@
       ],
       "except": [],
       "state": []
+    },
+    {
+      "code": "WORKFORCE",
+      "label": "Workforce and HR basics",
+      "description": "Employee records, weekly rosters on the shift calendars, attendance and timesheet approval, leave, labour cost rates and the payroll preparation export.",
+      "core": false,
+      "pages": [
+        "/workforce"
+      ],
+      "api": [
+        "/api/workforce/**"
+      ],
+      "except": [],
+      "state": [
+        "workforce"
+      ]
     }
   ]
 }

@@ -410,6 +410,8 @@ public class AccountingQuery {
                 finance
                         && owner == null
                         && !Store.REVERSAL.equals(e.get("source"))
+                        // V79: a closing journal is reversed by reopening its fiscal year.
+                        && !Store.CLOSING.equals(e.get("source"))
                         && e.get("reversed_by_entry_id") == null);
         return e;
     }

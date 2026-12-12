@@ -46,6 +46,9 @@ export type State = {
   accounting?: AccountingSummary;
   /** V28 blockers for the previous month's period-close checklist, when it has postings. */
   period_close?: { period_end: string; closed: boolean; blocking: number; required_open: number };
+  /** V79 year-end attention (ADMIN and FINANCE only): fiscal years ended more than 60 days ago with postings and not
+   * closed, and closing journals awaiting approval; the Year-end tab reads `GET /accounting/year-end/**`. */
+  year_end?: YearEndSummary;
   /** V26 receivables attention counts (ADMIN, FINANCE and SALES only); the Receivables page reads
    * `GET /receivables/**`. */
   receivables?: ReceivablesSummary;
@@ -57,6 +60,10 @@ export type State = {
   receivables_settlement?: ReceivablesSettlementSummary;
   /** V48 supplier write-offs awaiting approval and advances open over 60 days (ADMIN and FINANCE only). */
   payables_settlement?: PayablesSettlementSummary;
+  /** V80 bank reconciliation attention (ADMIN and FINANCE only); Accounting → Bank reconciliation reads `GET /banking/**`. */
+  banking?: BankingSummary;
+  /** V82 workforce attention (ADMIN, HR and PLANNER): timesheets and leave awaiting approval, this week's crew gaps. */
+  workforce?: WorkforceSummary;
   /** V41 statutory-tax reminders (ADMIN and FINANCE). */
   tax_compliance?: {
     regime: string | null;
@@ -74,12 +81,49 @@ export type State = {
   /** V36: the evaluated licence (header banner, read-only buttons, attention center); details: `GET /licence` (ADMIN). */
   licence?: LicenceSummary;
   subscription?: SubscriptionSummary;
+  /** V81 costing attention (ADMIN, FINANCE, PLANNER and VIEWER); the Costing page reads `GET /costing/**`. */
+  costing?: CostingSummary;
+  /** V83 BOM and routing drafts created by an industry starter package and still waiting for review (ADMIN and
+   * PLANNER); Administration → Industry packages reads `GET /admin/industry-packages/**`. */
+  industry_packages?: IndustryPackagesSummary;
   /**
    * EP-1e: for every capped list section received (partners, items, boms, bomLines, orders, sales, salesLines,
    * purchases, lots, inspections), whether the server cut it at its cap (250 rows; bomLines 1,000). Pickers search
    * `GET /lookups/**` instead; tables over a cut section say they show the first rows only.
    */
   truncated?: Record<string, boolean>;
+};
+/**
+ * `costing` state key (V81): this month's completed orders (by last output), how many have an unfavourable variance
+ * above `threshold_pct` % of standard (up to five, largest first), the finished/semi-finished items with an approved BOM
+ * but no standard cost in effect today, and drafts awaiting approval.
+ */
+export type CostingSummary = {
+  month: string;
+  threshold_pct: Value;
+  completed_orders: number;
+  without_standard: number;
+  unfavourable_orders: number;
+  unfavourable: Row[];
+  items_without_standard: number;
+  drafts: number;
+  /** EP-1e: true when the month has more completed orders than the key analyses (500). */
+  truncated?: boolean;
+};
+/** `industry_packages` state key (V83): starter-package drafts not yet approved, with up to five examples. */
+export type IndustryPackagesSummary = {
+  boms: number;
+  routings: number;
+  applications: number;
+  waiting_drafts: number;
+  drafts: {
+    kind: 'BOM' | 'ROUTING';
+    id: string;
+    label: string;
+    package_name: string;
+    package_version: string;
+    applied_at: string;
+  }[];
 };
 /**
  * `licence` state key (V36). `readOnly`: business writes are refused (reads and exports always work). `message` is the
@@ -152,6 +196,22 @@ export type ReceivablesSettlementSummary = {
 };
 
 /**
+ * `workforce` state key (V82): submitted timesheets and pending leave requests (all, and those the viewer may decide,
+ * up to five each), and the crew gaps of this ISO week's roster (count and up to five).
+ */
+export type WorkforceSummary = {
+  timesheets_awaiting: number;
+  timesheets_awaiting_my_approval: number;
+  timesheets: Row[];
+  leave_awaiting: number;
+  leave_awaiting_my_approval: number;
+  leave: Row[];
+  week_start: string;
+  roster_gaps: number;
+  gaps: Record<string, Value>[];
+};
+
+/**
  * `dunning` state key (V47): customers due for a new dunning level today (count, amount, up to five, highest level
  * first), active credit holds (and those whose customer has nothing overdue left, up to five), active blocks, open
  * disputes and the last issued run.
@@ -194,6 +254,22 @@ export type PayablesSettlementSummary = {
   awaiting: Row[];
   advances: Row[];
 };
+/**
+ * `banking` state key (V80): active bank accounts, those not reconciled for more than `stale_days` (up to five, the
+ * oldest first), unmatched statement lines (total and up to five accounts), reconciliations awaiting approval (all, and
+ * those the viewer may approve).
+ */
+export type BankingSummary = {
+  accounts: number;
+  stale_days: number;
+  stale_count: number;
+  stale: Row[];
+  unmatched_lines: number;
+  unmatched: Row[];
+  awaiting_approval: number;
+  awaiting_my_approval: number;
+  awaiting: Row[];
+};
 /** `accounting` state key (V24): manual journals awaiting approval (all, and those the viewer may approve, with up to
  * five of them), drafts, and active accounts flagged for review. */
 export type AccountingSummary = {
@@ -202,6 +278,14 @@ export type AccountingSummary = {
   drafts: number;
   needs_review: number;
   awaiting: Row[];
+};
+/** `year_end` state key (V79): overdue fiscal years and closing journals awaiting approval. */
+export type YearEndSummary = {
+  start_month: number;
+  overdue: { key: number; label: string; start: string; end: string; days: number }[];
+  awaiting_approval: number;
+  awaiting_my_approval: number;
+  awaiting: { key: number; label: string; number: string; prepared_at: string; prepared_by_name: string }[];
 };
 /** `schedule` state key (V13): published run (null when none), late and unscheduled open orders, five latest late orders. */
 export type ScheduleSummary = {

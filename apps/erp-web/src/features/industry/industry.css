@@ -1,0 +1,52 @@
+/* V83 Administration → Industry packages. Colours come from the theme variables, so dark mode follows. */
+.ipk-cards { list-style: none; margin: 0; padding: 14px 18px 18px; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; border-top: 1px solid var(--border); }
+.ipk-card { display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--border); border-radius: 8px; padding: 16px; background: var(--surface); min-width: 0; }
+.ipk-card-head { display: flex; gap: 10px; align-items: flex-start; color: var(--heading); }
+.ipk-card-head h3 { font-size: 15px; }
+.ipk-description { font-size: 12px; color: var(--secondary); }
+.ipk-status { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ipk-card-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-top: auto; }
+.ipk-version { display: inline-flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--muted); }
+.ipk-version select { min-height: 32px; }
+
+.ipk-wizard { max-height: min(68vh, 760px); overflow-y: auto; }
+.ipk-fieldset { border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px 14px; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.ipk-fieldset legend { font-weight: 650; font-size: 13px; color: var(--heading); padding: 0 6px; }
+.ipk-sections { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+.ipk-section { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--soft); cursor: pointer; }
+.ipk-section > span { display: flex; flex-direction: column; gap: 2px; }
+.ipk-section input { margin-top: 2px; }
+.ipk-mapping { display: flex; flex-direction: column; gap: 8px; }
+.ipk-map-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 10px; align-items: center; font-size: 12px; }
+.ipk-map-row select { width: 100%; min-height: 34px; }
+.ipk-totals { display: flex; gap: 6px; align-items: center; font-weight: 600; font-size: 12px; color: var(--heading); }
+.ipk-filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; }
+.ipk-filters .adm-chip { cursor: pointer; }
+.ipk-filters .adm-chip[aria-pressed='true'] { border-color: var(--heading); color: var(--heading); font-weight: 650; box-shadow: inset 0 -2px 0 var(--focus); }
+.ipk-entries { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 6px; }
+.ipk-entry { display: flex; justify-content: space-between; gap: 12px; padding: 9px 12px; border-top: 1px solid var(--border); font-size: 12px; border-left: 3px solid transparent; }
+.ipk-entry:first-child { border-top: 0; }
+.ipk-entry.ipk-conflict { border-left-color: var(--red); }
+.ipk-entry.ipk-create { border-left-color: var(--green); }
+.ipk-entry-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.ipk-entry-title { color: var(--heading); font-weight: 600; }
+.ipk-reason { color: var(--secondary); }
+.ipk-entry-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex-shrink: 0; }
+.ipk-blockers { margin: 0; padding-left: 16px; }
+
+.ipk-history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ipk-history > li { border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.ipk-history-row { width: 100%; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; text-align: left; font-size: 12px; }
+.ipk-history-row > span:first-child { display: flex; flex-direction: column; gap: 2px; }
+.ipk-objects { border-top: 1px solid var(--border); padding: 10px 12px; font-size: 12px; background: var(--soft); }
+.ipk-objects ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.ipk-objects li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; align-items: center; }
+.ipk-objects a { text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+
+@media (max-width: 640px) {
+  .ipk-cards { grid-template-columns: 1fr; padding: 12px; }
+  .ipk-map-row { grid-template-columns: 1fr; gap: 4px; }
+  .ipk-entry { flex-direction: column; }
+  .ipk-entry-side { flex-direction: row; align-items: center; justify-content: space-between; }
+  .ipk-wizard { max-height: none; }
+}
