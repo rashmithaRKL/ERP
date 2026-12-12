@@ -1562,13 +1562,16 @@
         ],
         "responses": {
           "200": {
-            "description": "Item, scanned unit and base quantity per scan"
+            "description": "Item, selling unit and base quantity per scan. Weight labels also return barcodeType SCALE_WEIGHT and quantity."
           },
           "401": {
             "description": "Sign-in required"
           },
           "404": {
             "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Invalid configured weight label"
           }
         }
       }
@@ -1997,6 +2000,92 @@
           },
           {
             "name": "barcodeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "State/stock/period/idempotency conflict"
+          }
+        }
+      }
+    },
+    "/items/{id}/scale-label": {
+      "post": {
+        "summary": "Configure an EAN-13 weight label (ADMIN or PLANNER)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScaleLabelSetting"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "State/stock/period/idempotency conflict"
+          }
+        }
+      }
+    },
+    "/items/{id}/scale-label/remove": {
+      "post": {
+        "summary": "Remove an EAN-13 weight label (ADMIN or PLANNER)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "name": "id",
             "in": "path",
             "required": true,
             "schema": {
@@ -24901,7 +24990,7 @@
     },
     "/pos/scan": {
       "get": {
-        "summary": "The priced entry of a barcode or SKU (V84)",
+        "summary": "The register-priced entry of an item barcode or weight label",
         "parameters": [
           {
             "name": "registerId",
@@ -24916,7 +25005,7 @@
             "name": "code",
             "in": "query",
             "required": true,
-            "description": "Barcode or SKU",
+            "description": "Printed barcode or weight label",
             "schema": {
               "type": "string"
             }
@@ -24924,13 +25013,16 @@
         ],
         "responses": {
           "200": {
-            "description": "One catalog entry"
+            "description": "Priced catalog entry. A weight label includes the decoded quantity in the selling unit."
           },
           "403": {
             "description": "Role denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
           },
           "404": {
             "description": "Record not found, unowned or (a CASHIER) not their own"
+          },
+          "409": {
+            "description": "Invalid configured weight label"
           }
         }
       }
@@ -32838,6 +32930,24 @@
             "minLength": 1,
             "maxLength": 2000,
             "description": "Why the lot is not affected (recorded on the hold and in the audit trail)"
+          }
+        }
+      },
+      "ScaleLabelSetting": {
+        "type": "object",
+        "required": [
+          "prefix",
+          "decimalPlaces"
+        ],
+        "properties": {
+          "prefix": {
+            "type": "string",
+            "pattern": "^2[0-9]{6}$"
+          },
+          "decimalPlaces": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5
           }
         }
       }

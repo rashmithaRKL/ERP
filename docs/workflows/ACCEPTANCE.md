@@ -1166,3 +1166,9 @@ distinctive names or SKUs. Use a second, small workspace to check that flags and
 ## Manual browser acceptance
 
 Check each module loads without runtime errors; create an order, switch demo role for independent approval, reserve/issue/start, record partial/final output, finalize QC and dispatch. Test empty searches, validation failures, date filters, CSV download, keyboard dialog dismissal/focus, narrow layouts and theme controls. See the verification record for actions actually executed.
+
+## POS scale label acceptance (V88)
+
+1. Open **Products → Barcodes** for an item stocked in kilograms, configure prefix `2012345` and three decimal places, and test `2012345003750`. Confirm the preview shows `0.375 kg`.
+2. Set an active POS price per kg and stock the register’s warehouse. In **Point of sale → Till**, enter the same label and confirm the cart shows `0.375 kg`. Complete a demo payment, then check the receipt and the stock movement.
+3. Change the final digit to `1`. Confirm the till rejects the label and the sale remains unchanged.
