@@ -315,6 +315,10 @@ The browser walkthrough of all large-data forms is pending.
 
 ## EP-3c audit history guards
 
+**Renumbered 12 December 2026.** V79–V83 reached `main` before these slots, so V76, V77 and V78 now ship as
+`V85__audit_truncate_guards.sql`, `V86__background_jobs.sql` and `V87__outbox_delivery.sql` (Flyway runs with
+`outOfOrder=false`). The text below keeps the original numbers; a database that applied V76–V78 from the branch must
+be recreated.
 V76 adds statement-level `TRUNCATE` guards to `audit_events` and `security_events`. Both reuse the existing
 immutable-history trigger. The migration is additive and preserves the stored history and normal inserts.
 `AuditTruncationTest`, `AuditTrailTest` and `SignInProtectionTest` passed 15 focused tests on `phase3-v76`.
