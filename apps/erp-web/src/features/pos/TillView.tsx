@@ -822,7 +822,7 @@ function TillRegister({
           onClose={closeDialog}
           onDone={() => {
             void refresh();
-            notify('Session closed successfully. See Sessions for the count report.');
+            notify('Session count submitted. Open Shift history for the report.');
           }}
         />
       )}

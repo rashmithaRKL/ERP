@@ -1,8 +1,7 @@
 import type { PosView } from './api';
 
 /**
- * The till dialogs a terminal-navigation item opens through `?panel=` (V90). The till reads the parameter, opens the
- * matching dialog and clears it on close.
+ * The sections under the till route, selected through `?panel=`.
  */
 export const POS_PANELS = ['parked', 'pickups', 'reservations', 'return', 'shift'] as const;
 export type PosPanel = (typeof POS_PANELS)[number];
@@ -16,7 +15,7 @@ export type PosNavItem = {
   group: 'terminal' | 'office';
   /** The `?tab=` the item shows. */
   tab: PosView;
-  /** The `?panel=` it opens over the till, if any. */
+  /** The cashier section it selects, if any. */
   panel: PosPanel | null;
 };
 
@@ -58,7 +57,7 @@ export function posNavItems(views: readonly PosView[]): PosNavItem[] {
   return items;
 }
 
-/** The highlighted item: a till panel while it is open over the till, else the tab's item. */
+/** The highlighted cashier section or back-office view. */
 export function activeNavKey(tab: PosView, panel: PosPanel | null): PosNavKey {
   if (tab !== 'till') return tab;
   return panel ?? 'sale';
