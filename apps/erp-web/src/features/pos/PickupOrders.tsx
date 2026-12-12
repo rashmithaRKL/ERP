@@ -29,6 +29,7 @@ export function BookPickup({
   quote,
   sessionId,
   online,
+  initialKind = 'RESERVATION',
   onBooked,
   onClose,
 }: {
@@ -36,10 +37,12 @@ export function BookPickup({
   quote: Quote;
   sessionId: string;
   online: boolean;
+  /** V90: the Custom cake order quick action opens the dialog on a cake order. */
+  initialKind?: PickupKind;
   onBooked: (result: Booked) => void;
   onClose: () => void;
 }) {
-  const [kind, setKind] = useState('RESERVATION');
+  const [kind, setKind] = useState<string>(initialKind);
   const total = centsToDecimal(serverCents(quote.total_amount));
   return (
     <PosDialog
@@ -98,13 +101,26 @@ export function BookPickup({
   );
 }
 
-const statuses: Record<string, string> = { OPEN: 'Open', COLLECTED: 'Collected', CANCELLED: 'Cancelled' };
+const statuses: Record<string, { label: string; tone: string }> = {
+  OPEN: { label: 'open', tone: 'blue' },
+  COLLECTED: { label: 'collected', tone: 'teal' },
+  CANCELLED: { label: 'cancelled', tone: 'gray' },
+};
+
+export type PickupKind = 'CAKE' | 'RESERVATION';
+
+const titles: Record<PickupKind | 'ALL', string> = {
+  CAKE: 'Cake orders',
+  RESERVATION: 'Reservations',
+  ALL: 'Pickup orders',
+};
 
 export function PickupOrders({
   registerId,
   sessionId,
   canCollect,
   online,
+  kind,
   onCollect,
   onClose,
 }: {
@@ -112,6 +128,8 @@ export function PickupOrders({
   sessionId: string;
   canCollect: boolean;
   online: boolean;
+  /** V90: only custom cake orders or only product reservations (the terminal navigation's two entries). */
+  kind?: PickupKind;
   onCollect: (id: string) => Promise<void>;
   onClose: () => void;
 }) {
@@ -133,6 +151,9 @@ export function PickupOrders({
       ),
     enabled: online,
   });
+  // The list endpoint has no kind filter, so the two entries filter the register's pickups here.
+  const orders = pickups.data?.items.filter((order) => !kind || order.kind === kind);
+  const title = titles[kind ?? 'ALL'];
 
   if (cancel)
     return (
@@ -164,72 +185,108 @@ export function PickupOrders({
   }
 
   return (
-    <Overlay title="Pickup orders" wide onClose={() => !reviewing && onClose()}>
+    <Overlay
+      title={title}
+      subtitle={
+        kind === 'CAKE'
+          ? 'Custom cakes booked for pickup on this register.'
+          : kind === 'RESERVATION'
+            ? 'Products held for customers until they collect them.'
+            : undefined
+      }
+      wide
+      onClose={() => !reviewing && onClose()}
+    >
       <div className="pos-form">
-        <label>
-          Find by pickup number or customer
-          <input value={query} onChange={(event) => setQuery(event.target.value)} maxLength={100} />
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={!openOnly}
-            onChange={(event) => setOpenOnly(!event.target.checked)}
-          />
-          Include collected and cancelled orders
-        </label>
+        <div className="pos-dialog-filters">
+          <label>
+            Find by pickup number or customer
+            <input value={query} onChange={(event) => setQuery(event.target.value)} maxLength={100} />
+          </label>
+          <label className="pos-check">
+            <input
+              type="checkbox"
+              checked={!openOnly}
+              onChange={(event) => setOpenOnly(!event.target.checked)}
+            />
+            Include collected and cancelled
+          </label>
+        </div>
         {!canCollect && (
           <p className="pos-muted">Finish or clear the current sale before collecting a pickup.</p>
         )}
         {!online && <p role="status">Reconnect to load or collect pickups.</p>}
-        {online && pickups.isPending && <p role="status">Loading pickup orders…</p>}
-        {pickups.data?.items.length === 0 && <p className="pos-muted">No matching pickup orders.</p>}
+        {online && pickups.isPending && <p role="status">Loading {title.toLowerCase()}…</p>}
+        {orders?.length === 0 && <p className="pos-muted">No matching {title.toLowerCase()}.</p>}
         {(error || pickups.error) && (
           <p className="form-error" role="alert">
             {error || pickups.error?.message}
           </p>
         )}
-        {pickups.data?.items.map((order) => (
-          <section className="pos-cart-line" key={order.id} aria-label={'Pickup ' + text(order.number)}>
-            <div>
-              <strong>
-                {text(order.number)} · {text(order.customer)}
-              </strong>
-              <p className="pos-muted">
-                {order.kind === 'CAKE' ? 'Custom cake' : 'Product reservation'} ·{' '}
-                {text(order.pickup_at).replace('T', ' ')} · {statuses[text(order.status)]}
-              </p>
-              {order.instructions && <p>{text(order.instructions)}</p>}
-              <p>
-                Booked <Money value={order.quoted_total} /> · Advance <Money value={order.advance_amount} />
-              </p>
-              {order.advance_receipt && (
-                <p className="pos-muted">Advance receipt {text(order.advance_receipt)}</p>
-              )}
-              {order.sale_number && <p className="pos-muted">Sale receipt {text(order.sale_number)}</p>}
-              {order.status === 'OPEN' && (
-                <div className="pos-actions">
-                  <button
-                    type="button"
-                    className="button primary"
-                    disabled={!online || !canCollect || !sessionId || !!reviewing}
-                    onClick={() => void review(order.id)}
-                  >
-                    {reviewing === order.id ? 'Loading…' : 'Review collection'}
-                  </button>
-                  <button
-                    type="button"
-                    className="button secondary"
-                    disabled={!online || !sessionId || !!reviewing}
-                    onClick={() => setCancel(order)}
-                  >
-                    Cancel pickup
-                  </button>
-                </div>
-              )}
-            </div>
-          </section>
-        ))}
+        {!!orders?.length && (
+          <ul className="pos-orders">
+            {orders.map((order) => {
+              const status = statuses[text(order.status)] ?? { label: text(order.status), tone: 'gray' };
+              return (
+                <li className="pos-order" key={order.id} aria-label={'Pickup ' + text(order.number)}>
+                  <div className="pos-order-top">
+                    <strong>{text(order.number)}</strong>
+                    <span className={`badge ${status.tone}`}>
+                      <i />
+                      {status.label}
+                    </span>
+                    {!kind && (
+                      <span className="badge violet">
+                        {order.kind === 'CAKE' ? 'Custom cake' : 'Reservation'}
+                      </span>
+                    )}
+                  </div>
+                  <div className="pos-order-meta">
+                    <span>{text(order.customer)}</span>
+                    <span>Pickup {text(order.pickup_at).replace('T', ' ')}</span>
+                    {order.advance_receipt && <span>Advance receipt {text(order.advance_receipt)}</span>}
+                    {order.sale_number && <span>Sale receipt {text(order.sale_number)}</span>}
+                  </div>
+                  {order.instructions && <p className="pos-order-note">{text(order.instructions)}</p>}
+                  <div className="pos-order-money">
+                    <span>
+                      Booked{' '}
+                      <b>
+                        <Money value={order.quoted_total} />
+                      </b>
+                    </span>
+                    <span>
+                      Advance{' '}
+                      <b>
+                        <Money value={order.advance_amount} />
+                      </b>
+                    </span>
+                  </div>
+                  {order.status === 'OPEN' && (
+                    <div className="pos-actions">
+                      <button
+                        type="button"
+                        className="button primary"
+                        disabled={!online || !canCollect || !sessionId || !!reviewing}
+                        onClick={() => void review(order.id)}
+                      >
+                        {reviewing === order.id ? 'Loading…' : 'Review collection'}
+                      </button>
+                      <button
+                        type="button"
+                        className="button secondary"
+                        disabled={!online || !sessionId || !!reviewing}
+                        onClick={() => setCancel(order)}
+                      >
+                        Cancel pickup
+                      </button>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </div>
     </Overlay>
   );

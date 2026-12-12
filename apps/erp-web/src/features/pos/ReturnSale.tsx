@@ -1,5 +1,6 @@
 import { useDeferredValue, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { RotateCcw } from 'lucide-react';
 import { Overlay } from '../../components';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
@@ -67,8 +68,11 @@ export function ReturnSale({
     return (
       <Overlay title={`Return ${text(finished.return.number)}`} onClose={onClose}>
         <div className="pos-form">
-          <p>
-            Refund recorded · <Money value={finished.return.total_amount} />
+          <p className="pos-done" role="status">
+            <span>{finished.return.kind === 'RETURN' ? 'Refund recorded' : 'Receipt voided'}</span>
+            <strong>
+              <Money value={finished.return.total_amount} />
+            </strong>
           </p>
         </div>
         <div className="dialog-footer">
@@ -247,7 +251,8 @@ export function ReturnSale({
   if (!receipt && !withoutReceipt)
     return (
       <PosDialog
-        title="Find receipt to return"
+        title="Returns"
+        subtitle="Scan or type the number on the customer's receipt, or return without one."
         submit="Find receipt"
         onClose={onClose}
         closeOnSuccess={false}
@@ -256,9 +261,11 @@ export function ReturnSale({
         }
       >
         <label>
-          Receipt number <input name="number" required />
+          Receipt number{' '}
+          <input name="number" className="pos-receipt-input" autoComplete="off" spellCheck={false} required />
         </label>
         <button type="button" className="button secondary" onClick={() => setWithoutReceipt(true)}>
+          <RotateCcw size={16} aria-hidden="true" />
           Return without receipt
         </button>
       </PosDialog>
@@ -307,6 +314,13 @@ export function ReturnSale({
     >
       {receipt ? (
         <>
+          <div className="pos-order-meta">
+            <span>{text(receipt.sale.business_date)}</span>
+            {receipt.sale.customer_name && <span>{text(receipt.sale.customer_name)}</span>}
+            <span>
+              Receipt total <Money value={receipt.sale.total_amount} />
+            </span>
+          </div>
           {!completed && <p>This receipt has been voided.</p>}
           {completed && !lines.length && <p>All items on this receipt have been returned.</p>}
           {completed &&
@@ -367,7 +381,7 @@ export function ReturnSale({
             </div>
           )}
           {selected.map(({ key, product }) => (
-            <div key={key}>
+            <div className="pos-order" key={key}>
               <strong>{text(product.name)}</strong>
               <div className="pos-row">
                 <label>
@@ -394,7 +408,7 @@ export function ReturnSale({
               </button>
             </div>
           ))}
-          <p>Returned stock without a receipt goes to quarantine.</p>
+          <p className="pos-muted">Returned stock without a receipt goes to quarantine.</p>
         </>
       )}
       <label>

@@ -1,5 +1,6 @@
 import { useDeferredValue, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Search } from 'lucide-react';
 import { useWorkspace } from '../../app/workspace';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
@@ -40,93 +41,105 @@ export function PosRegisters() {
   return (
     <section className="pos-pane-body">
       {manage && (
-        <div className="pos-toolbar">
-          <button className="button secondary" onClick={() => setAction({ type: 'pin' })}>
-            Set supervisor PIN
-          </button>
-          <span className="pos-muted">
-            Managers approve discounts, price overrides, voids and cash outs with it.
-          </span>
+        <div className="pos-card">
+          <header className="pos-card-head">
+            <h3>Supervisor PIN</h3>
+            <span className="pos-spacer" />
+            <button className="button secondary" onClick={() => setAction({ type: 'pin' })}>
+              Set supervisor PIN
+            </button>
+            <p>Managers approve discounts, price overrides, voids and cash outs with it.</p>
+          </header>
         </div>
       )}
-      <h3>Registers</h3>
-      {manage && registers.data && (
-        <button className="button secondary" onClick={() => setAction({ type: 'register' })}>
-          New register
-        </button>
-      )}
-      {registers.isError && <p role="alert">{registers.error.message}</p>}
-      {registers.isPending && <p role="status">Loading registers…</p>}
-      {registers.data && (
-        <PosTable
-          rows={registers.data.items.map((row) => ({
-            ...row,
-            cashiers: row.cashiers.map((user) => text(user.name)).join(', '),
-          }))}
-          columns={[
-            ['Register', 'name'],
-            ['Warehouse', 'warehouse_name'],
-            ['Session', 'open_session'],
-            ['Cashiers', 'cashiers'],
-            ['Status', 'active', (row) => status(row as Row)],
-            [
-              'Actions',
-              'id',
-              (row) =>
-                manage && (
-                  <>
+      <div className="pos-card">
+        <header className="pos-card-head">
+          <h3>Registers</h3>
+          <span className="pos-spacer" />
+          {manage && registers.data && (
+            <button className="button primary" onClick={() => setAction({ type: 'register' })}>
+              New register
+            </button>
+          )}
+        </header>
+        {registers.isError && <p role="alert">{registers.error.message}</p>}
+        {registers.isPending && <p role="status">Loading registers…</p>}
+        {registers.data && (
+          <PosTable
+            rows={registers.data.items.map((row) => ({
+              ...row,
+              cashiers: row.cashiers.map((user) => text(user.name)).join(', '),
+            }))}
+            columns={[
+              ['Register', 'name'],
+              ['Warehouse', 'warehouse_name'],
+              ['Session', 'open_session'],
+              ['Cashiers', 'cashiers'],
+              ['Status', 'active', (row) => status(row as Row)],
+              [
+                'Actions',
+                'id',
+                (row) =>
+                  manage && (
+                    <>
+                      <button
+                        className="button secondary small"
+                        onClick={() => setAction({ type: 'register', row: row as Row })}
+                      >
+                        Edit
+                      </button>{' '}
+                      <button
+                        className="button secondary small"
+                        onClick={() => {
+                          const register = registers.data!.items.find((item) => item.id === row.id);
+                          if (register) setAction({ type: 'cashiers', register });
+                        }}
+                      >
+                        Assign cashiers
+                      </button>
+                    </>
+                  ),
+              ],
+            ]}
+          />
+        )}
+      </div>
+      <div className="pos-card">
+        <header className="pos-card-head">
+          <h3>Payment methods</h3>
+          <span className="pos-spacer" />
+          {manage && methods.data && (
+            <button className="button primary" onClick={() => setAction({ type: 'method' })}>
+              New payment method
+            </button>
+          )}
+        </header>
+        {methods.isError && <p role="alert">{methods.error.message}</p>}
+        {methods.data && (
+          <PosTable
+            rows={methods.data.items}
+            columns={[
+              ['Name', 'name'],
+              ['Type', 'type', (row) => METHOD_TYPES[text(row.type)]],
+              ['Account', 'account'],
+              ['Status', 'active', (row) => status(row as Row)],
+              [
+                'Actions',
+                'id',
+                (row) =>
+                  manage && (
                     <button
                       className="button secondary small"
-                      onClick={() => setAction({ type: 'register', row: row as Row })}
+                      onClick={() => setAction({ type: 'method', row: row as Row })}
                     >
                       Edit
-                    </button>{' '}
-                    <button
-                      className="button secondary small"
-                      onClick={() => {
-                        const register = registers.data!.items.find((item) => item.id === row.id);
-                        if (register) setAction({ type: 'cashiers', register });
-                      }}
-                    >
-                      Assign cashiers
                     </button>
-                  </>
-                ),
-            ],
-          ]}
-        />
-      )}
-      <h3>Payment methods</h3>
-      {manage && methods.data && (
-        <button className="button secondary" onClick={() => setAction({ type: 'method' })}>
-          New payment method
-        </button>
-      )}
-      {methods.isError && <p role="alert">{methods.error.message}</p>}
-      {methods.data && (
-        <PosTable
-          rows={methods.data.items}
-          columns={[
-            ['Name', 'name'],
-            ['Type', 'type', (row) => METHOD_TYPES[text(row.type)]],
-            ['Account', 'account'],
-            ['Status', 'active', (row) => status(row as Row)],
-            [
-              'Actions',
-              'id',
-              (row) =>
-                manage && (
-                  <button
-                    className="button secondary small"
-                    onClick={() => setAction({ type: 'method', row: row as Row })}
-                  >
-                    Edit
-                  </button>
-                ),
-            ],
-          ]}
-        />
-      )}
+                  ),
+              ],
+            ]}
+          />
+        )}
+      </div>
       {action && manage && (
         <SetupDialog
           action={action}
@@ -178,101 +191,115 @@ export function PosPriceBook() {
   });
   return (
     <section className="pos-pane-body">
-      <h3>Price book</h3>
-      <p className="pos-muted">
-        Effective-dated prices per item unit or charge, for every register or one. Each entry carries the tax
-        code the till applies; open prices take the amount the cashier enters between the minimum and maximum.
-      </p>
-      <div className="pos-toolbar">
-        <label>
-          Search prices{' '}
-          <input
-            className="pos-input"
-            value={priceSearch}
-            onChange={(event) => {
-              setPriceSearch(event.target.value);
-              setCursors(['']);
-            }}
+      <div className="pos-card">
+        <header className="pos-card-head">
+          <h3>Price book</h3>
+          <span className="pos-spacer" />
+          {manage && registers.data && (
+            <button className="button primary" onClick={() => setAction({ type: 'price' })}>
+              New price
+            </button>
+          )}
+          <p>
+            Effective-dated prices per item unit or charge, for every register or one. Each entry carries the
+            tax code the till applies; open prices take the amount the cashier enters between the minimum and
+            maximum.
+          </p>
+        </header>
+        <div className="pos-toolbar">
+          <label className="pos-search-field">
+            <Search size={16} aria-hidden="true" />
+            <span className="sr-only">Search prices</span>
+            <input
+              className="pos-input"
+              type="search"
+              placeholder="Search prices"
+              value={priceSearch}
+              onChange={(event) => {
+                setPriceSearch(event.target.value);
+                setCursors(['']);
+              }}
+            />
+          </label>
+        </div>
+        {prices.isError && <p role="alert">{prices.error.message}</p>}
+        {prices.isPending && <p role="status">Loading prices…</p>}
+        {prices.data && (
+          <PosTable
+            rows={prices.data.items}
+            columns={[
+              ['Item or charge', 'name'],
+              ['Unit', 'unit'],
+              ['Register', 'register_code', (row) => text(row.register_code) || 'All registers'],
+              ['Tax code', 'tax_code', (row) => text(row.tax_code) || 'Default'],
+              ['Effective', 'effective_from', (row) => effective(row as Row)],
+              ['Price', 'unit_price', (row) => priceLabel(row as Row)],
+              [
+                'Actions',
+                'id',
+                (row) =>
+                  manage &&
+                  row.active && (
+                    <button
+                      className="button secondary small"
+                      onClick={() => setAction({ type: 'end-price', row: row as Row })}
+                    >
+                      End price
+                    </button>
+                  ),
+              ],
+            ]}
           />
-        </label>
-        {manage && registers.data && (
-          <button className="button secondary" onClick={() => setAction({ type: 'price' })}>
-            New price
-          </button>
+        )}
+        <div className="pos-toolbar">
+          {cursors.length > 1 && (
+            <button className="button secondary" onClick={() => setCursors(cursors.slice(0, -1))}>
+              Previous page
+            </button>
+          )}
+          {prices.data?.next && (
+            <button className="button secondary" onClick={() => setCursors([...cursors, prices.data!.next])}>
+              Next page
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="pos-card">
+        <header className="pos-card-head">
+          <h3>Quick keys</h3>
+          <span className="pos-spacer" />
+          {manage && registers.data && (
+            <button className="button primary" onClick={() => setAction({ type: 'quick-key' })}>
+              New quick key
+            </button>
+          )}
+        </header>
+        {quickKeys.isError && <p role="alert">{quickKeys.error.message}</p>}
+        {quickKeys.data && (
+          <PosTable
+            rows={quickKeys.data.items}
+            columns={[
+              ['Label', 'label'],
+              ['Category', 'category'],
+              ['Position', 'position'],
+              ['Register', 'register_code', (row) => text(row.register_code) || 'All registers'],
+              [
+                'Actions',
+                'id',
+                (row) =>
+                  manage && (
+                    <button
+                      className="button secondary small"
+                      onClick={() => setAction({ type: 'delete-key', row: row as Row })}
+                    >
+                      Remove key
+                    </button>
+                  ),
+              ],
+            ]}
+          />
         )}
       </div>
-      {prices.isError && <p role="alert">{prices.error.message}</p>}
-      {prices.isPending && <p role="status">Loading prices…</p>}
-      {prices.data && (
-        <PosTable
-          rows={prices.data.items}
-          columns={[
-            ['Item or charge', 'name'],
-            ['Unit', 'unit'],
-            ['Register', 'register_code', (row) => text(row.register_code) || 'All registers'],
-            ['Tax code', 'tax_code', (row) => text(row.tax_code) || 'Default'],
-            ['Effective', 'effective_from', (row) => effective(row as Row)],
-            ['Price', 'unit_price', (row) => priceLabel(row as Row)],
-            [
-              'Actions',
-              'id',
-              (row) =>
-                manage &&
-                row.active && (
-                  <button
-                    className="button secondary small"
-                    onClick={() => setAction({ type: 'end-price', row: row as Row })}
-                  >
-                    End price
-                  </button>
-                ),
-            ],
-          ]}
-        />
-      )}
-      <div className="pos-toolbar">
-        {cursors.length > 1 && (
-          <button className="button secondary" onClick={() => setCursors(cursors.slice(0, -1))}>
-            Previous page
-          </button>
-        )}
-        {prices.data?.next && (
-          <button className="button secondary" onClick={() => setCursors([...cursors, prices.data!.next])}>
-            Next page
-          </button>
-        )}
-      </div>
-      <h3>Quick keys</h3>
-      {manage && registers.data && (
-        <button className="button secondary" onClick={() => setAction({ type: 'quick-key' })}>
-          New quick key
-        </button>
-      )}
-      {quickKeys.isError && <p role="alert">{quickKeys.error.message}</p>}
-      {quickKeys.data && (
-        <PosTable
-          rows={quickKeys.data.items}
-          columns={[
-            ['Label', 'label'],
-            ['Category', 'category'],
-            ['Position', 'position'],
-            ['Register', 'register_code', (row) => text(row.register_code) || 'All registers'],
-            [
-              'Actions',
-              'id',
-              (row) =>
-                manage && (
-                  <button
-                    className="button secondary small"
-                    onClick={() => setAction({ type: 'delete-key', row: row as Row })}
-                  >
-                    Remove key
-                  </button>
-                ),
-            ],
-          ]}
-        />
-      )}
       {action && manage && (
         <SetupDialog action={action} registers={registers.data} onClose={() => setAction(null)} />
       )}
