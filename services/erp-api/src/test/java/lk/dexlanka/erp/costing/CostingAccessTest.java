@@ -46,7 +46,12 @@ class CostingAccessTest extends CostingTestBase {
             assertThat(r)
                     .containsKeys("id", "number", "has_standard")
                     .doesNotContainKeys(
-                            "variance", "standard_cost", "actual_cost", "standard_unit_cost", "by_type", "material_cost");
+                            "variance",
+                            "standard_cost",
+                            "actual_cost",
+                            "standard_unit_cost",
+                            "by_type",
+                            "material_cost");
         assertThat(masked).anyMatch(r -> r.containsKey("variance_pct"));
         var register = list(
                 json(query(planner, "/api/costing/variances/orders?scope=all&limit=200")
@@ -153,7 +158,8 @@ class CostingAccessTest extends CostingTestBase {
         assertThat(list(costing, "unfavourable").getFirst())
                 .doesNotContainKey("variance")
                 .containsKey("variance_pct");
-        assertThat(list(map(json(query(planner, "/api/state?days=7").andExpect(status().isOk())), "costing"),
+        assertThat(list(
+                                map(json(query(planner, "/api/state?days=7").andExpect(status().isOk())), "costing"),
                                 "unfavourable")
                         .getFirst())
                 .containsKey("variance");

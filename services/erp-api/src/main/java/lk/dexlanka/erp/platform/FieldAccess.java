@@ -262,7 +262,8 @@ public final class FieldAccess {
         var group = FIELDS.get(key);
         if (group != null && hidden.contains(group)) return true;
         for (var s : scoped)
-            if (s.field().equals(key) && (ANY_PARENT.equals(s.parent()) || s.parent().equals(parent))) return true;
+            if (s.field().equals(key)
+                    && (ANY_PARENT.equals(s.parent()) || s.parent().equals(parent))) return true;
         return false;
     }
 }

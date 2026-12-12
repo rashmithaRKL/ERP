@@ -26,4 +26,14 @@ describe('adaptive workspace', () => {
       '/quality',
     ]);
   });
+
+  it('puts Workforce first among the shortcuts of the HR role', () => {
+    const visible = ['/', '/inventory', '/workforce', '/traceability'].map((path) => ({ path }));
+    expect(quickDestinations(visible, 'HR').map(({ path }) => path)).toEqual([
+      '/',
+      '/workforce',
+      '/inventory',
+      '/traceability',
+    ]);
+  });
 });

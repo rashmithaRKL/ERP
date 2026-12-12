@@ -107,6 +107,8 @@ export type CostingSummary = {
   unfavourable: Row[];
   items_without_standard: number;
   drafts: number;
+  /** EP-1e: true when the month has more completed orders than the key analyses (500). */
+  truncated?: boolean;
 };
 /** `industry_packages` state key (V83): starter-package drafts not yet approved, with up to five examples. */
 export type IndustryPackagesSummary = {

@@ -114,9 +114,18 @@ class FieldAccessTest {
                 Map.of("MATERIAL_PRICE", 100),
                 "operations",
                 List.of(Map.of(
-                        "seq", 10, "actual_setup_minutes", 45, "rate", 50, "setup_efficiency", 12, "rate_variance", 50)));
-        var expected = Map.of(
-                "variance_pct", 191.7, "operations", List.of(Map.of("seq", 10, "actual_setup_minutes", 45)));
+                        "seq",
+                        10,
+                        "actual_setup_minutes",
+                        45,
+                        "rate",
+                        50,
+                        "setup_efficiency",
+                        12,
+                        "rate_variance",
+                        50)));
+        var expected =
+                Map.of("variance_pct", 191.7, "operations", List.of(Map.of("seq", 10, "actual_setup_minutes", 45)));
         assertThat(FieldAccess.redact("VIEWER", "/api/costing/variances/orders/{id}", analysis))
                 .isEqualTo(expected);
         // The same names elsewhere are not costing money (a stock count's quantity variance stays).

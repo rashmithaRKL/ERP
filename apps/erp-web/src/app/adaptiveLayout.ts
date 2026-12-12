@@ -14,6 +14,8 @@ const roleDestinations: Record<string, string[]> = {
   SALES: ['/sales', '/inventory', '/receivables'],
   MAINTENANCE: ['/maintenance', '/machines', '/schedule'],
   FINANCE: ['/accounting', '/receivables', '/payables'],
+  // V82: the HR role works on the Workforce page (employees, rosters, attendance, leave, payroll preparation).
+  HR: ['/workforce'],
 };
 
 export function quickDestinations<T extends { path: string }>(visible: T[], role: string): T[] {

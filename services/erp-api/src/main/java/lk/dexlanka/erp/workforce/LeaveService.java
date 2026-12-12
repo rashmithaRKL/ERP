@@ -145,7 +145,10 @@ public class LeaveService {
                     Store.values(
                             "leave_type", t.get("code"),
                             "year", c.year(),
-                            "allowance_days", previous.isEmpty() ? null : previous.getFirst().get("days")),
+                            "allowance_days",
+                                    previous.isEmpty()
+                                            ? null
+                                            : previous.getFirst().get("days")),
                     Store.values("leave_type", t.get("code"), "year", c.year(), "allowance_days", c.days()));
             return Map.of("employeeId", c.employeeId(), "leaveTypeId", c.leaveTypeId(), "year", c.year());
         });

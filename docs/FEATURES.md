@@ -238,15 +238,17 @@ statement (ADMIN, FINANCE, SALES); sales orders keep their own credit block for 
 
 `platform.FieldAccess` removes these fields from every JSON response (lists, details, `/state`, exports built from JSON,
 the assistant's evidence) for roles outside the group's audience; the key is absent, so pages hide the column or figure
-instead of showing `Rs. 0`. CSV exports are served only from endpoints whose readers all see the fields they contain.
+instead of showing `Rs. 0`. CSV exports are served only from endpoints whose readers all see the fields they contain, except the V81 variance
+register CSV, which VIEWER also reads: it leaves the money columns out for roles outside the Cost group. The HR role
+(V82) sees none of the groups; its payroll preparation export holds hours and days only.
 Change a role here and nowhere else.
 
-| Group | Fields | ADMIN | FINANCE | PLANNER | WAREHOUSE | SALES | OPERATOR | QUALITY | MAINTENANCE | VIEWER |
-|---|---|---|---|---|---|---|---|---|---|---|
-| Cost | order costs (`estimated_cost`, `material_cost`, `conversion_cost`, `wip_cost`, `finished_cost`, `scrap_cost`), production `labour_cost`/`machine_cost`, work-center `hourly_rate`, maintenance `parts_cost`/`total_cost`, labour rates and costed hours, rework `input_value`/`output_value`, quality cost summary, post-production scrap value, BOM roll-ups (`bomCosts`, `singleLevelCost`), `cost_amount` | ✓ | ✓ | ✓ |  |  |  |  |  |  |
-| Stock value | `standard_cost`, lot and ledger `unit_cost`, `value_amount`, `value_delta`, `stock_value`, transfer, adjustment and count values, valuation buckets | ✓ | ✓ | ✓ | ✓ ¹ |  |  |  |  |  |
-| Purchase price | PO line prices (`base_unit_cost`, `po_unit_cost`), invoice `price_variance`; PO totals through the Purchasing and Payables pages | ✓ | ✓ | ✓ | ✓ ² |  |  |  |  |  |
-| Sales price | `unit_price`, `base_unit_price`, `entered_unit_price`, `line_total`, `subtotal`, `discount_total`, `revenue_amount`, `credit_amount`; EP-1c customer credit: `credit_limit` and a sales order's credit exposure, receivables, open orders and limit | ✓ | ✓ | ✓ | ✓ ³ | ✓ |  |  |  |  |
+| Group | Fields | ADMIN | FINANCE | PLANNER | WAREHOUSE | SALES | OPERATOR | QUALITY | MAINTENANCE | VIEWER | HR |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Cost | order costs (`estimated_cost`, `material_cost`, `conversion_cost`, `wip_cost`, `finished_cost`, `scrap_cost`), production `labour_cost`/`machine_cost`, work-center `hourly_rate`, maintenance `parts_cost`/`total_cost`, labour rates and costed hours, rework `input_value`/`output_value`, quality cost summary, post-production scrap value, BOM roll-ups (`bomCosts`, `singleLevelCost`), `cost_amount`; V81 standard costs and variances: every amount, rate, price and variance driver on `/api/costing` (standard and actual cost, `variance`, `by_type`, price/usage/rate/efficiency/overhead/lot/yield variances, standard rates and overhead) and the `variance` of the `costing` state key (VIEWER keeps quantities, minutes and the variance %); V82 labour cost (`attended_cost`, `productive_cost`, `idle_cost`) | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |
+| Stock value | `standard_cost`, lot and ledger `unit_cost`, `value_amount`, `value_delta`, `stock_value`, transfer, adjustment and count values, valuation buckets | ✓ | ✓ | ✓ | ✓ ¹ |  |  |  |  |  |  |
+| Purchase price | PO line prices (`base_unit_cost`, `po_unit_cost`), invoice `price_variance`; PO totals through the Purchasing and Payables pages | ✓ | ✓ | ✓ | ✓ ² |  |  |  |  |  |  |
+| Sales price | `unit_price`, `base_unit_price`, `entered_unit_price`, `line_total`, `subtotal`, `discount_total`, `revenue_amount`, `credit_amount`; EP-1c customer credit: `credit_limit` and a sales order's credit exposure, receivables, open orders and limit | ✓ | ✓ | ✓ | ✓ ³ | ✓ |  |  |  |  |  |
 
 Exceptions where a page a role opens today needs the figure (for the owner to confirm or remove):
 

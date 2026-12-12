@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { useStateData } from '../../app/workspace';
-import { Overlay } from '../../components';
+import { LookupPicker, Overlay } from '../../components';
 import type { Row } from '../../lib/api';
 import { fmt, money, text, today } from '../../lib/format';
 import { newRequestKey } from '../../lib/idempotency';
@@ -36,9 +36,6 @@ export function StandardDialog({
   const p = proposal.data;
   const [error, setError] = useState('');
   const [source, setSource] = useState(text(draft?.price_source) || 'MANUAL');
-  const items = (data.items ?? [])
-    .filter((i) => i.active !== false && text(i.type) !== 'SPARE_PART')
-    .sort((a, b) => text(a.sku).localeCompare(text(b.sku)));
   const kind = draft ? text(draft.kind) : (p?.kind ?? '');
 
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -99,25 +96,27 @@ export function StandardDialog({
       <form onSubmit={submit}>
         <div className="cst-form">
           <div className="cst-form-grid">
-            <label className="field cst-wide">
+            <div className="field cst-wide">
               <span>Item</span>
-              <select
+              {/* EP-1e: every active item of the workspace, searched and paged on the server. */}
+              <LookupPicker
+                kind="items"
+                label="Item"
+                filter={{
+                  type: ['RAW_MATERIAL', 'SEMI_FINISHED', 'FINISHED_GOOD', 'PACKAGING'],
+                  active: true,
+                }}
+                known={data.items}
+                placeholder="Choose an item…"
                 required
                 value={itemId}
                 disabled={!!draft}
-                onChange={(e) => {
-                  setItemId(e.target.value);
+                onChange={(id) => {
+                  setItemId(id);
                   setError('');
                 }}
-              >
-                <option value="">Choose an item…</option>
-                {items.map((i) => (
-                  <option key={i.id} value={i.id}>
-                    {text(i.sku)} · {text(i.name)}
-                  </option>
-                ))}
-              </select>
-            </label>
+              />
+            </div>
             {itemId && (
               <QueryState
                 pending={proposal.isPending}

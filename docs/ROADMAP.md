@@ -90,7 +90,9 @@ order-level variance drivers (V81); employees, rosters, attendance, timesheets, 
 rates and a payroll-preparation export with a new HR role (V82); and versioned plastics/packaging
 and food-and-beverage starter packages applied as drafts (V83). Still open: statutory payroll,
 multi-currency statements, posting variances to the ledger, a bank-reconciliation item in the
-year-end checklist (a product decision), and wiring the V83 provisioning hook into new-workspace
+year-end and period-close checklists (a product decision: whether an account not reconciled to the period end blocks
+the close, which EP-1c overrides would then waive, or only warns; the reconciliation locks and the year lock already
+hold independently of the checklist), and wiring the V83 provisioning hook into new-workspace
 setup (planned with V54).
 
 ## Production release blockers

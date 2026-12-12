@@ -147,7 +147,8 @@ class CostingVarianceTest extends CostingTestBase {
         output(order, "40", "0", "30", "20");
 
         // EP-1a: VIEWER reads the analysis without any amount (COST group), at any depth.
-        var masked = json(query(viewer, "/api/costing/variances/orders/" + order).andExpect(status().isOk()));
+        var masked =
+                json(query(viewer, "/api/costing/variances/orders/" + order).andExpect(status().isOk()));
         assertThat(masked.get("analysis")).isEqualTo("PARTIAL");
         assertThat(masked).doesNotContainKeys("standard_cost", "actual_cost", "variance", "by_type");
         for (String part : List.of("materials", "operations"))
@@ -160,6 +161,8 @@ class CostingVarianceTest extends CostingTestBase {
                                 "price_variance",
                                 "usage_variance",
                                 "rate_variance",
+                                "setup_efficiency",
+                                "run_efficiency",
                                 "rate",
                                 "variance",
                                 "amount");

@@ -40,6 +40,8 @@ public class CostingQuery {
     private static final int BATCH = 100;
     /** Completed orders a roll-up or export covers at most. */
     static final int CAP = 5000;
+    /** Completed orders of the month the costing state key analyses at most (EP-1e: flagged when cut). */
+    static final int ATTENTION_CAP = 500;
 
     private final Store s;
     private final VarianceEngine engine;
@@ -615,7 +617,8 @@ public class CostingQuery {
                 "Scrap",
                 "Standard",
                 "Standard effective"));
-        if (money) head.addAll(List.of("Standard unit cost", "Actual cost", "Standard cost of good output", "Variance"));
+        if (money)
+            head.addAll(List.of("Standard unit cost", "Actual cost", "Standard cost of good output", "Variance"));
         head.add("Variance %");
         if (money) VarianceEngine.TYPES.forEach(head::add);
         out.append(String.join(",", head.stream().map(CostingQuery::cell).toList()))
@@ -669,7 +672,10 @@ public class CostingQuery {
     Map<String, Object> attention(Actor a, BigDecimal thresholdPct) {
         YearMonth month = YearMonth.from(Store.today());
         var f = new Filter(month.toString(), month.toString(), null, null, null, "completed", false, null);
-        var all = scan(a, f, null, 500);
+        // EP-1e: at most ATTENTION_CAP orders are analysed; "truncated" says when the month has more.
+        var scanned = scan(a, f, null, ATTENTION_CAP + 1);
+        boolean truncated = scanned.size() > ATTENTION_CAP;
+        var all = truncated ? scanned.subList(0, ATTENTION_CAP) : scanned;
         var flagged = all.stream()
                 .filter(VarianceEngine.Analysis::hasStandard)
                 .filter(an -> an.variance().signum() > 0
@@ -706,6 +712,7 @@ public class CostingQuery {
                                         a.tenant())
                                 .get("n"))
                         .longValue());
+        out.put("truncated", truncated);
         return out;
     }
 

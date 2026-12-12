@@ -662,13 +662,19 @@ export function buildAttention({
       `completed order this month has an unfavourable cost variance above ${threshold}`,
       `completed orders this month have an unfavourable cost variance above ${threshold}`,
     ),
-    body: 'Open the variance drivers: material price and usage, labour rate, efficiency, overhead and yield.',
+    body:
+      'Open the variance drivers: material price and usage, labour rate, efficiency, overhead and yield.' +
+      (costing?.truncated ? ' Only the first 500 completed orders of the month are checked here.' : ''),
     action: 'Open variances',
     path: '/costing?tab=variances',
     rows: (costing?.unfavourable ?? []).map((o) => ({
       key: `costing-variance:${o.id}`,
       title: `${text(o.number)} · ${text(o.sku)}: +${fmt(o.variance_pct, 1)} % of standard`,
-      body: `Rs. ${fmt(o.variance, 2)} over standard · last output ${day(o.completed_on)}`,
+      // EP-1a: the amount reaches the cost roles only; others see the percentage in the title.
+      body:
+        'variance' in o
+          ? `Rs. ${fmt(o.variance, 2)} over standard · last output ${day(o.completed_on)}`
+          : `Last output ${day(o.completed_on)}`,
       path: `/costing?tab=variances&order=${encodeURIComponent(o.id)}`,
     })),
     more: ['order over the threshold', 'orders over the threshold'],

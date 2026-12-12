@@ -236,10 +236,14 @@ public class AttendanceService {
                     id,
                     Map.of("clock_in", oldIn.toString(), "clock_out", oldOut.toString(), "break_minutes", oldBreak),
                     Map.of(
-                            "clock_in", in.toString(),
-                            "clock_out", out.toString(),
-                            "break_minutes", brk,
-                            "corrected_by_entry", newId));
+                            "clock_in",
+                            in.toString(),
+                            "clock_out",
+                            out.toString(),
+                            "break_minutes",
+                            brk,
+                            "corrected_by_entry",
+                            newId));
             return Map.of("id", newId, "corrects", id, "voided", false);
         });
     }

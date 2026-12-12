@@ -246,10 +246,14 @@ public class EmployeeService {
                     id,
                     null,
                     Store.values(
-                            "employee_id", employee,
-                            "grade", grade,
-                            "hourly_rate", c.hourlyRate(),
-                            "effective_from", c.effectiveFrom()));
+                            "employee_id",
+                            employee,
+                            "grade",
+                            grade,
+                            "hourly_rate",
+                            c.hourlyRate(),
+                            "effective_from",
+                            c.effectiveFrom()));
             return Map.of("id", id);
         });
     }

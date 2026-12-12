@@ -76,7 +76,7 @@ class DemoSeedChainTest extends IntegrationTestBase {
     Problems problems;
 
     @Test
-    void theSeedsOfV49ToV53CoexistInStartupOrder() throws Exception {
+    void theSeedsOfV79ToV83CoexistWithEveryOtherSeedInStartupOrder() throws Exception {
         LocalDate today = Store.today();
         LocalDate previousEnd = LocalDate.of(today.getMonthValue() >= 4 ? today.getYear() : today.getYear() - 1, 3, 31);
         LocalDate previousStart = previousEnd.minusYears(1).plusDays(1);

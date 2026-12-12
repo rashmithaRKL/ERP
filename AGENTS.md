@@ -30,7 +30,7 @@ If you find that the work you intended is already reserved, choose something els
 
 | Slots | Owner | Status | Scope |
 |---|---|---|---|
-| V49–V53 → V79–V83 | Claude Code (lead session) | built 6 December 2026 on the lead's PC but never pushed; renumbered 11 December 2026 and merging onto `main` now | year-end close and annual statements (V79); bank reconciliation (V80); costing variance drivers (V81); workforce and HR basics with the HR role (V82); industry starter packages (V83). State ranges and demo seed offsets keep their V49–V53 values |
+| V79–V83 (built as V49–V53) | Claude Code (lead session) | delivered 12 December 2026 (branch `integration-v79-v83`) | year-end close and annual statements (V79); bank reconciliation (V80); costing variance drivers (V81); workforce and HR basics with the HR role (V82); industry starter packages (V83), integrated with EP-1 read rules, cost-field masking, audit form, reversal guard and bounded reads. State ranges and demo seed offsets keep their V49–V53 values |
 | V54 | Claude Code (lead session) | paused 11 December 2026 | subscription billing on the operator console; work in progress on a local branch; a new number above the highest row is reserved before it resumes |
 | V55–V58 | — | released 11 December 2026 | V55 field-level cost visibility was delivered by EP-1a. Background exports and cursor paging, multi-currency and the integration pass are left to EP-12, EP-5 and EP-13. These numbers stay unused |
 | V59–V62 | Codex | delivered 6 December 2026 | accessibility fixes; operational health monitoring; customer invoice PDF output; backup and restore-drill monitoring |
@@ -44,9 +44,9 @@ If you find that the work you intended is already reserved, choose something els
 
 Claude is doing the following. **Codex and other sessions: do not start, rebuild or refactor any of it.**
 
-1. **V79–V83**: merge the lead's year-end close, bank reconciliation, costing variances, workforce/HR and industry
-   starter packages (built as V49–V53, renumbered above V78) onto `main`, including EP-1 read rules for their
-   endpoints and the HR role.
+1. **V79–V83** (delivered 12 December 2026): the lead's year-end close, bank reconciliation, costing variances,
+   workforce/HR and industry starter packages (built as V49–V53, renumbered above V78), including EP-1 read rules for
+   their endpoints and the HR role.
 2. **V84 point of sale** (package `pos`, page `/pos`): registers, cashier sessions, checkout, payments, receipts,
    returns, stock issue and ledger postings, a new CASHIER role and a POS plan module.
 

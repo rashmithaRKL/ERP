@@ -12,7 +12,7 @@ import {
   YAxis,
 } from 'recharts';
 import { useStateData, useWorkspace } from '../../app/workspace';
-import { Empty, Table } from '../../components';
+import { Empty, LookupPicker, Table } from '../../components';
 import type { Row } from '../../lib/api';
 import { date, fmt, money, num, text, today } from '../../lib/format';
 import { shows } from '../../lib/rows';
@@ -72,9 +72,6 @@ export function VariancesTab({ onOpenOrder }: { onOpenOrder: (id: string) => voi
   const paged = useCursorPage([COSTING, 'variances'], '/costing/variances/orders', register, 25);
   // EP-1a: the API sends cost amounts only to the cost roles (every row carries actual_cost for them).
   const amounts = shows(paged.rows, 'actual_cost');
-  const products = (data.items ?? [])
-    .filter((i) => ['FINISHED_GOOD', 'SEMI_FINISHED'].includes(text(i.type)))
-    .sort((a, b) => text(a.sku).localeCompare(text(b.sku)));
   const machines = [...(data.machines ?? [])].sort((a, b) => text(a.code).localeCompare(text(b.code)));
 
   async function exportCsv() {
@@ -129,17 +126,20 @@ export function VariancesTab({ onOpenOrder }: { onOpenOrder: (id: string) => voi
               ))}
             </select>
           </label>
-          <label className="field cst-inline">
+          <div className="field cst-inline">
             <span>Product</span>
-            <select value={productId} onChange={(e) => setProductId(e.target.value)}>
-              <option value="">All products</option>
-              {products.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {text(p.sku)} · {text(p.name)}
-                </option>
-              ))}
-            </select>
-          </label>
+            {/* EP-1e: every product of the workspace, searched and paged on the server. */}
+            <LookupPicker
+              kind="items"
+              label="Product"
+              noun="products"
+              filter={{ type: ['FINISHED_GOOD', 'SEMI_FINISHED'] }}
+              known={data.items}
+              emptyLabel="All products"
+              value={productId}
+              onChange={(id) => setProductId(id)}
+            />
+          </div>
           <label className="field cst-inline">
             <span>Work center</span>
             <select value={workCenterId} onChange={(e) => setWorkCenterId(e.target.value)}>
