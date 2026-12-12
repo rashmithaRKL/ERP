@@ -37,3 +37,11 @@ In the isolated Brave demo, saving the example prefix for a kilogram item made t
 Add products to the till cart, choose a named customer and select **Book pickup**. A product reservation holds available stock in that register’s warehouse. A custom cake booking records the design or inscription and can be taken ahead of production. Enter the pickup time and any cash advance received.
 
 At collection, open **Pickup orders** from an empty cart. The till shows the payable balance after applying the advance and shows both totals if pricing changed. Collection uses the normal cashier receipt and stock posting. Cancellation releases reservations and makes any remaining advance available as customer credit or for refund by Finance.
+
+## Terminal layout (V90)
+
+The till runs inside a terminal shell. Left navigation items that are till dialogs open through the URL parameter
+`panel=parked|pickups|reservations|return|shift` and clear it on close; Receipts and the back-office views stay `tab=`
+views, so existing links such as `/pos?tab=sessions` still work. The top bar's counter selector and the till share one
+register choice (`usePosTerminalStatus()` in `features/pos/terminalStatus.ts`), locked while a payment is in progress.
+Payment tiles appear only for the register's configured methods; Split appears with more than one method.

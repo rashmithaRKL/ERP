@@ -675,3 +675,12 @@ and session close; they are covered by `PosOverrideTest`, `PosReturnTest` and `P
 - A disposable demo database upgraded from V87 to V88. The three existing POS receipt identifiers, numbers and totals matched before and after migration.
 - Brave posted a cash sale in the isolated ERP demo. The till printed the receipt number `FC-000004` on screen and showed Rs. 68.00 change for a Rs. 32.00 sale paid with Rs. 100.00.
 - The cashier scan API resolved demo label `2012345003750` to bananas at `0.375 kg` and Rs. 480.00 per kg. The POS checkout regression verifies the amount charged, stock issued, and the precedence of exact product barcodes.
+
+## V89 cashier pickup orders and V90 POS terminal redesign (12 December 2026)
+
+- V89 (Codex, verified and merged by Claude after Codex's usage limit) at `d0985b3`: Spotless, typecheck, Prettier,
+  268 web tests, build, and the full API suite 873 tests with zero failures and one Windows-only skip.
+- V90 (frontend only; `git diff -- services` empty) on `main` after the merge: Spotless, typecheck, Prettier,
+  54 files / 291 web tests (new `features/pos/sale.test.ts` and `shellNav.test.ts`), build without a chunk warning.
+- Not yet done: a browser walkthrough of the new terminal (desktop, tablet, 390 px, dark theme, cashier/sales/finance
+  personas). The agents did not start the app.
