@@ -25,8 +25,9 @@ import org.springframework.test.context.TestPropertySource;
 
 /**
  * Every demo seed in its real startup order, as the application runs them with {@code app.demo=true}: this context
- * starts the runners ({@code DemoSeed} through {@code IndustryDemoSeed}) against an empty database, so the V79 seed
- * (order +490) closes the previous fiscal year before the V80 (+500), V81 (+510), V82 (+520) and V83 (+530) seeds run.
+ * starts the runners ({@code DemoSeed} through {@code PosDemoSeed}) against an empty database, so the V79 seed
+ * (order +490) closes the previous fiscal year before the V80 (+500), V81 (+510), V82 (+520), V83 (+530)
+ * and V84 (+840) seeds run.
  * No seed may log a warning (a failed seed rolls back and only logs one), the five features' data must all be there,
  * and nothing may be posted into the closed year after its closing journal: the V82 workforce seed posts no journal at
  * all and the V83 package apply posts neither journals nor stock, so the year lock never had anything to refuse. The
@@ -175,11 +176,17 @@ class DemoSeedChainTest extends IntegrationTestBase {
         var hrState = json(query(DemoPersonas.HR, "/api/state?days=7").andExpect(status().isOk()));
         assertThat(hrState).containsKey("workforce");
         assertThat(hrState).doesNotContainKeys("year_end", "banking", "costing", "industry_packages");
-        // V82 posts nothing: no journal entry was created from the moment its seed first ran (the V83 apply, which
-        // runs after it, is covered by the same cut-off).
-        assertThat(count(
-                        "SELECT COUNT(*) FROM journal_entries WHERE tenant_id=? AND created_at >= (SELECT MIN(created_at) FROM idempotency_keys WHERE tenant_id=? AND request_key LIKE 'demo-v52-%')",
-                        T, T))
+        // V82 and V83 post nothing. V84 starts selling and posting stock and journals after both seeds.
+        var posStarted = row(
+                        "SELECT MIN(created_at) AS started FROM idempotency_keys WHERE tenant_id=? AND request_key LIKE 'demo-v84-%'",
+                        T)
+                .get("started");
+        assertThat(posStarted).as("the POS demo seed ran").isNotNull();
+        assertThat(count("""
+                        SELECT COUNT(*) FROM journal_entries
+                        WHERE tenant_id=? AND created_at < ?
+                          AND created_at >= (SELECT MIN(created_at) FROM idempotency_keys WHERE tenant_id=? AND request_key LIKE 'demo-v52-%')
+                        """, T, posStarted, T))
                 .as("journal entries created by the V82 and V83 seeds")
                 .isZero();
 
@@ -201,10 +208,11 @@ class DemoSeedChainTest extends IntegrationTestBase {
                 .isEqualTo(4);
         assertThat(count("SELECT COUNT(*) FROM gl_accounts WHERE tenant_id=? AND code LIKE 'PKG-%'", T))
                 .isZero();
-        assertThat(count(
-                        "SELECT COUNT(*) FROM stock_ledger WHERE tenant_id=? AND created_at >= (SELECT applied_at FROM industry_package_applications WHERE tenant_id=?)",
-                        T,
-                        T))
+        assertThat(count("""
+                        SELECT COUNT(*) FROM stock_ledger
+                        WHERE tenant_id=? AND created_at < ?
+                          AND created_at >= (SELECT applied_at FROM industry_package_applications WHERE tenant_id=?)
+                        """, T, posStarted, T))
                 .as("stock movements created by the V83 apply")
                 .isZero();
         for (var actor : List.of(DemoPersonas.ADMIN, DemoPersonas.PLANNER)) {
