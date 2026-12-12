@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findRoute, routes } from '../../app/routes';
+import { findRoute, navItems, navSections, routes } from '../../app/routes';
 import type { User } from '../../lib/api';
 import { canNavigate, hasModule, modules } from './modules';
 import { writeBlock } from './subscription';
@@ -58,5 +58,21 @@ describe('workspace subscription access', () => {
       '/pos',
     ]);
     expect(routes.filter((route) => canNavigate(cashier, route))).toEqual([]);
+  });
+
+  it('leaves out sidebar sections without a page the role may open', () => {
+    const cashier = {
+      ...trial,
+      role: 'CASHIER',
+      entitlements: { ...trial.entitlements!, modules: ['CORE', 'POS'] },
+    };
+    const sections = navSections(navItems.filter((route) => canNavigate(cashier, route)));
+    expect(sections.map(({ group, items }) => [group, items.map((item) => item.path)])).toEqual([
+      ['BUSINESS', ['/pos']],
+    ]);
+    const admin = navSections(
+      navItems.filter((route) => canNavigate({ ...trial, entitlements: undefined }, route)),
+    );
+    expect(admin.map(({ group }) => group)).toEqual(['WORKSPACE', 'MANUFACTURING', 'BUSINESS']);
   });
 });

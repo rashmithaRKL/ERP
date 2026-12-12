@@ -72,6 +72,13 @@ const WorkforcePage = lazyPage(() => import('../pages/WorkforcePage'));
 export const navGroups = ['WORKSPACE', 'MANUFACTURING', 'BUSINESS'] as const;
 export type NavGroup = (typeof navGroups)[number];
 
+/** The sidebar sections that hold at least one of `items`, in order (V84: a cashier sees only Business). */
+export function navSections<T extends { group: NavGroup | null }>(items: T[]) {
+  return navGroups
+    .map((group) => ({ group, items: items.filter((item) => item.group === group) }))
+    .filter((section) => section.items.length > 0);
+}
+
 /** Primary button in the page heading. Shown when `workspace.can(...roles)` (ADMIN always included). */
 export type PageAction = {
   label: string;

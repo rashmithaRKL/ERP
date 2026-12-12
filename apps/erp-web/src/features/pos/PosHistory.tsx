@@ -5,7 +5,8 @@ import { useWorkspace } from '../../app/workspace';
 import { Overlay } from '../../components';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
-import { money, text } from '../../lib/format';
+import { text } from '../../lib/format';
+import { posMoney } from './money';
 import { printHtml } from '../receivables/statement';
 import { MANAGERS, OVERRIDE_LABELS, POS, qs, usePosRefresh } from './api';
 import type { Rec, Receipt, ReturnReceipt, SessionReport } from './api';
@@ -476,7 +477,7 @@ export function SessionReportView({ report }: { report: SessionReport }) {
   );
 }
 
-const moneyText = (value: unknown) => (value === null || value === undefined ? '—' : money(value));
+const moneyText = (value: unknown) => (value === null || value === undefined ? '—' : posMoney(value));
 
 export function PosReports() {
   const [range, setRange] = useState({ from: '', to: '' });

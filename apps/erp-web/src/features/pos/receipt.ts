@@ -1,4 +1,5 @@
 import { fmt, num, text } from '../../lib/format';
+import { posAmount } from './money';
 import { escapeHtml } from '../receivables/statement';
 import type { Rec, Receipt, ReturnReceipt } from './api';
 
@@ -8,8 +9,7 @@ import type { Rec, Receipt, ReturnReceipt } from './api';
  * printed from a hidden frame (`printHtml`).
  */
 
-const amount = (value: unknown) =>
-  escapeHtml(num(value).toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const amount = (value: unknown) => escapeHtml(posAmount(value));
 const quantity = (value: unknown) => escapeHtml(fmt(value, 6));
 const when = (value: unknown) => {
   const raw = text(value);

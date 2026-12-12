@@ -58,6 +58,21 @@ describe('till receipts (V84)', () => {
     expect(paperWidth('x')).toBe(80);
   });
 
+  it('prints every amount with two decimals', () => {
+    const base = receipt(false, '80');
+    const html = receiptHtml({
+      ...base,
+      sale: { ...base.sale, subtotal: 71.5, tax_amount: 10.9, total_amount: 71.5, change_amount: 28.5 },
+      lines: [{ ...base.lines[0], quantity: 1, unit_price: 71.5, amount: 71.5 }],
+      tenders: [{ name: 'Cash', type: 'CASH', amount: 71.5, tendered: 100 }],
+    });
+    expect(html).toContain('71.50');
+    expect(html).toContain('28.50');
+    expect(html).toContain('100.00');
+    expect(html).not.toMatch(/\b71\.5(?!0)/);
+    expect(html).not.toMatch(/\b28\.5(?!0)/);
+  });
+
   it('prints a return with its refunds', () => {
     const html = returnReceiptHtml(
       {

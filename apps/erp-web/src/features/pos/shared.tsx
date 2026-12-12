@@ -3,14 +3,15 @@ import type { FormEvent, ReactNode } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { Overlay } from '../../components';
 import { newRequestKey } from '../../lib/idempotency';
-import { fmt, money, num, text } from '../../lib/format';
+import { num, text } from '../../lib/format';
+import { posAmount, posMoney } from './money';
 import { SALE_STATUS, SESSION_STATUS } from './api';
 
 /** A money cell, right-aligned. */
 export function Money({ value, dash = true }: { value: unknown; dash?: boolean }) {
   if (dash && (value === null || value === undefined || value === ''))
     return <span className="pos-amount">—</span>;
-  return <span className="pos-amount">{money(value)}</span>;
+  return <span className="pos-amount">{posMoney(value)}</span>;
 }
 
 /** Over/short: negative (short) in red, over in amber. */
@@ -21,7 +22,7 @@ export function Variance({ value }: { value: unknown }) {
   return (
     <span className={`pos-amount ${cls}`}>
       {n > 0 ? '+' : ''}
-      {fmt(n, 2)}
+      {posAmount(n)}
     </span>
   );
 }

@@ -3,7 +3,8 @@ import { LoaderCircle, Trash2, WifiOff } from 'lucide-react';
 import { Overlay } from '../../components';
 import type { Row } from '../../lib/api';
 import { text } from '../../lib/format';
-import { centsToDecimal, formatCents } from '../accounting/cents';
+import { centsToDecimal } from '../accounting/cents';
+import { posCents } from './money';
 import { checkTenders, lineKey, proposeAmount, quickCash } from './cart';
 import type { MethodType, TenderDraft } from './cart';
 
@@ -63,7 +64,7 @@ export function PayDialog({
     >
       <div className="pos-pay-due">
         <span>Total to pay</span>
-        <strong>{formatCents(total)}</strong>
+        <strong>{posCents(total)}</strong>
       </div>
       <div className="pos-pay-methods" role="group" aria-label="Add a payment method">
         {methods.map((m) => (
@@ -112,7 +113,7 @@ export function PayDialog({
                     disabled={pending}
                     onClick={() => update(t.key, { amount: centsToDecimal(c) })}
                   >
-                    {formatCents(c)}
+                    {posCents(c)}
                   </button>
                 ))}
               </div>
@@ -155,12 +156,12 @@ export function PayDialog({
       </div>
       {storeCredit !== null && named && (
         <p className="pos-muted" style={{ padding: '0 22px' }}>
-          Store credit available: {formatCents(storeCredit)}
+          Store credit available: {posCents(storeCredit)}
         </p>
       )}
       <div className="pos-change">
         <span>{check.change > 0n ? 'Change to give' : due > 0n ? 'Still to pay' : 'Paid in full'}</span>
-        <strong>{formatCents(check.change > 0n ? check.change : due)}</strong>
+        <strong>{posCents(check.change > 0n ? check.change : due)}</strong>
       </div>
       {!online && (
         <div className="pos-offline" style={{ margin: '0 22px 10px' }}>

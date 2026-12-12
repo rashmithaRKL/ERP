@@ -4,7 +4,8 @@ import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
 import { centsToDecimal } from '../accounting/cents';
 import { serverCents } from '../receivables/money';
-import { money, text } from '../../lib/format';
+import { text } from '../../lib/format';
+import { posMoney } from './money';
 import { OVERRIDE_LABELS, POS } from './api';
 import type { Approval, Requirement } from './cart';
 import { PosDialog, str } from './shared';
@@ -62,7 +63,7 @@ export function OverrideDialog({
         <ShieldCheck size={20} />
         <div>
           <strong>{text(requirement.reason) || 'This action needs a manager'}</strong>
-          <p>Amount {money(amount)}. The approval is used once, for exactly this.</p>
+          <p>Amount {posMoney(amount)}. The approval is used once, for exactly this.</p>
         </div>
       </div>
       {approvers.isError && <div className="form-error">{(approvers.error as Error).message}</div>}

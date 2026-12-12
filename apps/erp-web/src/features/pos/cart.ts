@@ -1,4 +1,5 @@
 import { centsToDecimal, toCents } from '../accounting/cents';
+import { posCents } from './money';
 import { serverCents } from '../receivables/money';
 
 /**
@@ -290,8 +291,7 @@ export type TenderCheck = {
   problem: string;
 };
 
-const rs = (cents: bigint) =>
-  `Rs. ${Number(centsToDecimal(cents)).toLocaleString('en-LK', { minimumFractionDigits: 2 })}`;
+const rs = posCents;
 
 /**
  * The server's tender rules: card, bank, account and store credit first, never more than the total; one cash line

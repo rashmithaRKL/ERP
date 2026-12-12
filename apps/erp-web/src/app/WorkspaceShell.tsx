@@ -51,7 +51,7 @@ import { HelpDialog } from './HelpDialog';
 import { preloadWhenIdle } from './lazyPage';
 import { PageErrorBoundary, PageSkeleton } from './PageLoader';
 import { ProfileDialog } from './ProfileDialog';
-import { findRoute, navGroups, navItems, preloadRoute, routes } from './routes';
+import { findRoute, navItems, navSections, preloadRoute, routes } from './routes';
 import type { PageRoute } from './routes';
 import { useWorkspaceState, WorkspaceProvider } from './workspace';
 
@@ -214,45 +214,43 @@ export default function WorkspaceShell({
                   ))}
                 </div>
               )}
-              {navGroups.map((group) => (
+              {navSections(visibleItems).map(({ group, items }) => (
                 <div className="nav-group" key={group}>
                   <div className="nav-group-label">{t(`nav.${group}`)}</div>
-                  {visibleItems
-                    .filter((n) => n.group === group)
-                    .map((n) => (
-                      <NavLink
-                        key={n.path}
-                        to={n.path}
-                        end
-                        className={({ isActive }) => `nav-item ${isActive ? 'selected' : ''}`}
-                      >
-                        {({ isActive }) => (
-                          <>
-                            {isActive && (
-                              <motion.span
-                                className="nav-selection"
-                                layoutId="active-navigation"
-                                transition={spring}
-                              />
-                            )}
-                            <n.icon size={17} strokeWidth={1.65} />
-                            <span className="nav-label" lang="en-LK">
-                              {n.label}
-                            </span>
-                            {n.path === '/manufacturing' && !!active.length && (
-                              <span className="nav-count">{formatLocaleNumber(locale, active.length)}</span>
-                            )}
-                            {n.path === '/planning' && !!shortages.length && (
-                              <span
-                                className="nav-alert"
-                                role="img"
-                                aria-label={t('shell.materialShortages')}
-                              />
-                            )}
-                          </>
-                        )}
-                      </NavLink>
-                    ))}
+                  {items.map((n) => (
+                    <NavLink
+                      key={n.path}
+                      to={n.path}
+                      end
+                      className={({ isActive }) => `nav-item ${isActive ? 'selected' : ''}`}
+                    >
+                      {({ isActive }) => (
+                        <>
+                          {isActive && (
+                            <motion.span
+                              className="nav-selection"
+                              layoutId="active-navigation"
+                              transition={spring}
+                            />
+                          )}
+                          <n.icon size={17} strokeWidth={1.65} />
+                          <span className="nav-label" lang="en-LK">
+                            {n.label}
+                          </span>
+                          {n.path === '/manufacturing' && !!active.length && (
+                            <span className="nav-count">{formatLocaleNumber(locale, active.length)}</span>
+                          )}
+                          {n.path === '/planning' && !!shortages.length && (
+                            <span
+                              className="nav-alert"
+                              role="img"
+                              aria-label={t('shell.materialShortages')}
+                            />
+                          )}
+                        </>
+                      )}
+                    </NavLink>
+                  ))}
                 </div>
               ))}
             </motion.nav>
