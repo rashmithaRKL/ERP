@@ -270,6 +270,64 @@
   .dialog .dialog-footer .button { min-height: var(--erp-touch-target); }
 }
 
+/* V90 terminal pages (a route with `terminal`, e.g. /pos) bring their own navigation. From 600 px the workspace sidebar
+   collapses to the compact rail at every width (the tablet rules above, repeated for wide screens) and the page fills
+   the viewport below the top bar instead of scrolling with it. Phones keep the bottom tab bar and page scrolling. */
+@media (min-width: 600px) {
+  .adaptive-workspace.terminal-mode > .sidebar { display: none; }
+
+  .adaptive-workspace.terminal-mode > .main-shell {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    min-width: 0;
+    margin-inline-start: calc(var(--erp-rail-width) + var(--erp-safe-start));
+  }
+
+  .terminal-mode > .main-shell > .topbar { flex: none; }
+  .terminal-mode .adaptive-brand { display: block; flex: none; width: 29px; height: 29px; }
+  .terminal-mode .breadcrumbs > svg, .terminal-mode .breadcrumbs > span { display: none; }
+
+  .terminal-mode .adaptive-nav {
+    position: fixed;
+    z-index: 40;
+    display: grid;
+    align-content: start;
+    gap: 9px;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: calc(var(--erp-rail-width) + var(--erp-safe-start));
+    overflow: auto;
+    padding: calc(16px + var(--erp-safe-top)) 6px calc(14px + var(--erp-safe-bottom))
+      calc(6px + var(--erp-safe-start));
+    border-inline-end: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .terminal-mode main {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    overflow: auto;
+  }
+
+  .terminal-mode main > .workspace-page {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+  }
+
+  /* Licence and trial notices, the loading skeleton and page errors keep their usual inset. */
+  .terminal-mode main > :not(.workspace-page),
+  .terminal-mode main > .workspace-page > :is(.page-skeleton, .error-panel) { margin: 12px 16px; }
+}
+
 /* Apple devices get a raised, translucent control surface. Content uses the regular app background. */
 @media (max-width: 1199px), (max-width: 1500px) and (any-pointer: coarse) {
   :root[data-erp-platform='apple'] .adaptive-nav,

@@ -10,6 +10,10 @@
   background: var(--bg);
 }
 .pos-shell[data-fullscreen] .pos-frame { height: 100dvh; border: 0; border-radius: 0; }
+/* On the workspace's terminal page (WorkspaceShell `terminal-mode`) the terminal fills the viewport below the top bar
+   edge to edge; the product grid and the cart scroll inside it. */
+.terminal-mode .pos-shell { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.terminal-mode .pos-frame { flex: 1; min-height: 0; height: auto; border: 0; border-radius: 0; }
 
 /* Terminal navigation */
 .pos-term-nav {
@@ -40,12 +44,18 @@
 
 /* Top bar */
 .pos-term-top {
-  grid-area: top; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; min-height: 66px; padding: 10px 16px;
-  border-bottom: 1px solid var(--border); background: var(--surface);
+  grid-area: top; display: flex; flex-wrap: nowrap; align-items: center; gap: 10px 14px; min-width: 0; min-height: 66px;
+  padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--surface);
 }
+.pos-term-top > * { flex: none; }
 .pos-term-title { display: flex; align-items: center; gap: 10px; }
 .pos-term-title h2 { font-family: 'Manrope Variable', sans-serif; font-size: 20px; font-weight: 800; letter-spacing: -0.4px; white-space: nowrap; }
-.pos-term-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-left: 14px; border-left: 1px solid var(--border); }
+.pos-term-status {
+  display: flex; flex-wrap: nowrap; align-items: center; gap: 8px 12px; min-width: 0; padding-left: 14px;
+  border-left: 1px solid var(--border);
+}
+.pos-term-top > .pos-term-status { flex: 0 1 auto; }
+.pos-term-status > * { flex: none; }
 .pos-term-counter, .pos-term-approval {
   display: inline-flex; align-items: center; gap: 7px; min-height: 44px; border: 1px solid var(--border); border-radius: 9px;
   background: var(--surface); color: var(--heading); font-size: 14px;
@@ -57,6 +67,9 @@
 }
 .pos-term-counter:focus-within { border-color: var(--focus); }
 .pos-term-cashier { display: inline-flex; align-items: center; gap: 7px; color: var(--text); font-size: 14px; white-space: nowrap; }
+.pos-term-status > .pos-term-cashier { flex: 0 1 auto; min-width: 0; }
+.pos-term-cashier > svg { flex-shrink: 0; }
+.pos-term-cashier > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .pos-term-cashier strong { color: var(--heading); }
 .pos-term-pill {
   display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 13px; border-radius: 16px;
@@ -69,7 +82,7 @@
 .pos-term-approval b { padding: 3px 10px; border-radius: 12px; font-size: 12px; font-weight: 700; }
 .pos-term-approval b.is-on { background: var(--green); color: #fff; }
 .pos-term-approval b.is-off { border: 1px solid var(--border); background: var(--soft); color: var(--muted); }
-.pos-term-spacer { flex: 1; }
+.pos-term-top > .pos-term-spacer { flex: 1 1 0; min-width: 0; }
 .pos-term-icon {
   position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 9px; color: var(--heading);
 }
@@ -80,6 +93,9 @@
 }
 
 .pos-term-main { grid-area: main; min-width: 0; min-height: 0; overflow: auto; padding: 14px; }
+@media (min-width: 901px) and (max-height: 940px) {
+  .pos-term-main { padding: 10px 14px; }
+}
 
 /* Full-page views (receipts, sessions, price book, registers, reports) */
 .pos-view { display: flex; flex-direction: column; min-height: 100%; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
@@ -142,8 +158,22 @@
 .pos-done strong { font-size: 24px; font-variant-numeric: tabular-nums; }
 .pos-form .pos-receipt-input { min-height: 52px; font-size: 20px; letter-spacing: 0.04em; }
 
+/* A narrower top bar keeps one row: the approval and cashier captions stay for screen readers only. */
+@container pos-shell (max-width: 1300px) {
+  .pos-term-approval-label {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+}
+@container pos-shell (max-width: 1000px) {
+  .pos-term-top { gap: 8px 10px; }
+  .pos-term-status { gap: 8px 10px; padding-left: 10px; }
+  .pos-term-cashier-caption {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+}
+
 /* Tablet: an icon rail */
-@container pos-shell (max-width: 1240px) {
+@container pos-shell (max-width: 1100px) {
   .pos-frame { grid-template-columns: 78px minmax(0, 1fr); }
   .pos-term-nav { align-items: center; padding: 12px 8px; }
   .pos-term-card { justify-content: center; padding: 6px; background: none; }
@@ -156,9 +186,6 @@
 }
 @container pos-shell (max-width: 900px) {
   .pos-term-status { padding-left: 0; border-left: 0; }
-  .pos-term-approval-label {
-    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
-  }
 }
 
 /* Phone and narrow tablet portrait: the navigation becomes a scrolling strip and the page scrolls */
@@ -173,9 +200,10 @@
     font-size: 11px;
   }
   .pos-term-label { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto; }
-  .pos-term-top { gap: 8px; padding: 8px 10px; }
+  .pos-term-top { flex-wrap: wrap; gap: 8px; padding: 8px 10px; }
+  .terminal-mode .pos-frame { flex: none; }
   .pos-term-title h2 { font-size: 17px; }
-  .pos-term-status { width: 100%; order: 3; }
+  .pos-term-top > .pos-term-status { flex: 1 1 100%; flex-wrap: wrap; order: 3; }
   .pos-term-counter select { max-width: 150px; }
   .pos-term-main { overflow: visible; padding: 8px; }
   .pos-shell[data-fullscreen] .pos-term-main { overflow: auto; }

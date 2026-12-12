@@ -113,6 +113,12 @@ export type PageRoute = {
   /** Workspace list that supplies the export, when `/api/state` can limit it. */
   exportSection?: keyof State;
   action?: PageAction;
+  /**
+   * Terminal page (V90 point of sale): the page fills the viewport below the top bar with its own navigation, so the
+   * heading, context bar and footer are left out (the `<h1>` stays for assistive technology) and the workspace sidebar
+   * collapses to the compact rail at every width.
+   */
+  terminal?: boolean;
 };
 
 const newOrder: PageAction = {
@@ -432,6 +438,7 @@ const tenantRoutes: PageRoute[] = [
     description:
       'Counter sales on registers: till sessions, receipts, returns, price book and daily reports.',
     exportRows: null,
+    terminal: true,
   },
   {
     path: '/payables',

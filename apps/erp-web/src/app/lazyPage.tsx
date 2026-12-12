@@ -23,7 +23,7 @@ type PageDownload = Promise<PageModule> & { status?: 'fulfilled'; value?: PageMo
  */
 export function lazyPage(load: () => Promise<PageModule>): LazyPage {
   let pending: PageDownload | undefined;
-  const preload = () => {
+  const preload = (): Promise<PageModule> => {
     if (pending) return pending;
     const download: PageDownload = load().then(
       (module) => {

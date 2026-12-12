@@ -295,8 +295,9 @@ function TerminalStatus({ onRegisterChange }: { onRegisterChange: () => void }) 
       </label>
       <span className="pos-term-cashier">
         <UserRound size={18} aria-hidden="true" />
-        <span>
-          Cashier: <strong>{status.cashierName}</strong>
+        <span title={`Cashier: ${status.cashierName}`}>
+          <span className="pos-term-cashier-caption">Cashier: </span>
+          <strong>{status.cashierName}</strong>
         </span>
       </span>
       <span className={`pos-term-pill ${status.online ? 'is-online' : 'is-offline'}`} role="status">
