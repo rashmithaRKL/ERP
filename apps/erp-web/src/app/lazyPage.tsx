@@ -6,29 +6,40 @@ type PageModule = { default: ComponentType };
 /** A route page in its own chunk. Render it like a component; `preload()` starts (or reuses) the download. */
 export type LazyPage = ComponentType & { preload: () => Promise<PageModule> };
 
+/** A page download that remembers its result where React's `use()` reads it: a settled promise React has not seen. */
+type PageDownload = Promise<PageModule> & { status?: 'fulfilled'; value?: PageModule };
+
 /**
  * Code-split route page for the registry in `routes.tsx`: `lazyPage(() => import('../pages/MyPage'))`.
  *
  * Until its chunk has loaded the page suspends to the shell's `<Suspense>` skeleton. Once loaded it renders
  * synchronously, so a page preloaded on hover, focus or idle never flashes the skeleton. A failed download is not
  * remembered: the next `preload()` or render tries again.
+ *
+ * The route calls `use()` on every render. Skipping it once the chunk had loaded (`loaded ?? use(...)`) made React warn
+ * "called use() to suspend in a previous render but did not call use() when it finished" whenever a page suspended on
+ * mount, e.g. a cashier redirected to /pos before its chunk arrived. The download is marked fulfilled instead, so
+ * `use()` returns the module without suspending.
  */
 export function lazyPage(load: () => Promise<PageModule>): LazyPage {
-  let loaded: ComponentType | undefined;
-  let pending: Promise<PageModule> | undefined;
-  const preload = () =>
-    (pending ??= load().then(
+  let pending: PageDownload | undefined;
+  const preload = () => {
+    if (pending) return pending;
+    const download: PageDownload = load().then(
       (module) => {
-        loaded = module.default;
+        download.status = 'fulfilled';
+        download.value = module;
         return module;
       },
       (error: unknown) => {
         pending = undefined;
         throw error;
       },
-    ));
+    );
+    return (pending = download);
+  };
   function LazyRoute() {
-    const Page = loaded ?? use(preload()).default;
+    const Page = use(preload()).default;
     return <Page />;
   }
   return Object.assign(LazyRoute, { preload });
