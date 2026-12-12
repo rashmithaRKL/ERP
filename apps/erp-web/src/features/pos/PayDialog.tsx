@@ -8,6 +8,7 @@ import { posCents } from './money';
 import { checkTenders, lineKey, proposeAmount, quickCash } from './cart';
 import type { MethodType, TenderDraft } from './cart';
 import type { Quote } from './api';
+import type { PayPreset } from './sale';
 
 /**
  * Split tenders (V84): card, bank/QR, on account and store credit first, one cash line for the rest with change. The
@@ -17,6 +18,7 @@ import type { Quote } from './api';
 export function PayDialog({
   total,
   methods,
+  preset,
   named,
   storeCredit,
   pickup,
@@ -28,6 +30,8 @@ export function PayDialog({
 }: {
   total: bigint;
   methods: Row[];
+  /** The tender chosen on the sale screen (V90): one method and amount, or 'split' to start empty. */
+  preset?: PayPreset;
   named: boolean;
   storeCredit: bigint | null;
   pickup?: { number: string; advance: bigint; bookedTotal: bigint; lines: Quote['lines'] };
@@ -38,6 +42,10 @@ export function PayDialog({
   onClose: () => void;
 }) {
   const [tenders, setTenders] = useState<TenderDraft[]>(() => {
+    if (total <= 0n) return [];
+    if (preset === 'split') return [];
+    const chosen = preset && methods.find((m) => m.id === preset.methodId);
+    if (preset && chosen) return [draft(chosen, preset.amount)];
     const cash = methods.find((m) => m.type === 'CASH');
     return cash && total > 0n ? [draft(cash, centsToDecimal(total))] : [];
   });
