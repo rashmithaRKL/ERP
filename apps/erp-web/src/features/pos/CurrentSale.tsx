@@ -78,7 +78,9 @@ export function CurrentSale({
   onCustomer: () => void;
   onReview: () => void;
 }) {
-  const [mode, setMode] = useState<DiscountMode>(cart.saleDiscountAmount ? 'AMOUNT' : 'PCT');
+  const [chosenMode, setMode] = useState<DiscountMode>('PCT');
+  // A resumed or restored cart keeps the discount kind it was saved with.
+  const mode: DiscountMode = cart.saleDiscountAmount ? 'AMOUNT' : cart.saleDiscountPct ? 'PCT' : chosenMode;
   const [open, setOpen] = useState<string | null>(null);
   const total = quote ? serverCents(quote.total_amount) : null;
   const shownTotal = total ?? estimate.total;

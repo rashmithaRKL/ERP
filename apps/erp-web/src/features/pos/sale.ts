@@ -17,13 +17,13 @@ import { text } from '../../lib/format';
 export const SALE_PANELS = ['parked', 'pickups', 'reservations', 'return', 'shift'] as const;
 export type SalePanel = (typeof SALE_PANELS)[number];
 
-/** The till dialog a panel opens. Cake orders and reservations share the pickup-order list (it shows both kinds). */
-export type PanelDialog = 'parked' | 'pickups' | 'return' | 'shift';
+/** The till dialog a panel opens (`pickups` = the cake-order list, `reservations` = the reservation list). */
+export type PanelDialog = 'parked' | 'pickups' | 'reservations' | 'return' | 'shift';
 
 const PANEL_DIALOG: Record<SalePanel, PanelDialog> = {
   parked: 'parked',
   pickups: 'pickups',
-  reservations: 'pickups',
+  reservations: 'reservations',
   return: 'return',
   shift: 'shift',
 };

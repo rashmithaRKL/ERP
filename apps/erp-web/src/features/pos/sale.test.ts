@@ -29,10 +29,10 @@ const entry = (itemId: string, unitPrice: string, openPrice = false) => ({
 describe('?panel= links from the terminal navigation (V90)', () => {
   const selling = { maySell: true, hasSession: true };
 
-  it('opens the matching till dialog; cake orders and reservations share the pickup list', () => {
+  it('opens the matching till dialog, cake orders and reservations each their own list', () => {
     expect(panelDialog('parked', selling)).toEqual({ dialog: 'parked' });
     expect(panelDialog('pickups', selling)).toEqual({ dialog: 'pickups' });
-    expect(panelDialog('reservations', selling)).toEqual({ dialog: 'pickups' });
+    expect(panelDialog('reservations', selling)).toEqual({ dialog: 'reservations' });
     expect(panelDialog('return', selling)).toEqual({ dialog: 'return' });
     expect(panelDialog('shift', selling)).toEqual({ dialog: 'shift' });
   });

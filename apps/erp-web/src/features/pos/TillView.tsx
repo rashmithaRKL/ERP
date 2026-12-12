@@ -49,10 +49,10 @@ import { ReturnSale } from './ReturnSale';
 import { estimateSale, panelDialog, payPreset, tenderTiles, toEntry } from './sale';
 import type { PanelDialog, TileKey } from './sale';
 import { SaleCatalog } from './SaleCatalog';
-import { MyShift, WeightSale } from './SaleDialogs';
+import { WeightSale } from './SaleDialogs';
 import { Money, PosDialog, ReasonDialog, str } from './shared';
 import { setRegisterLocked, useRegisterChoice, useTillQuery } from './terminalStatus';
-import { CashMovement, CloseSession, ParkedSales } from './TillActions';
+import { CashMovement, CloseSession, MyShift, ParkedSales } from './TillActions';
 import './pos-sale.css';
 
 export default function TillView() {
@@ -537,13 +537,9 @@ function TillRegister({
       {active === 'shift' && (
         <MyShift
           till={till}
-          registerId={registerId}
-          locked={locked}
           online={online}
-          cartEmpty={cart.lines.length === 0}
-          onRegister={changeRegister}
-          onOpenSession={() => setDialog('open')}
-          onCash={() => setDialog('cash')}
+          canClose={!cart.lines.length && !pending}
+          onCashMovement={() => setDialog('cash')}
           onXReport={() => {
             closeDialog();
             setXReport(true);
@@ -659,6 +655,7 @@ function TillRegister({
       )}
       {active === 'book' && quote && (
         <BookPickup
+          initialKind="CAKE"
           cart={cart}
           quote={quote}
           sessionId={sessionId}
@@ -675,8 +672,9 @@ function TillRegister({
           }}
         />
       )}
-      {active === 'pickups' && (
+      {(active === 'pickups' || active === 'reservations') && (
         <PickupOrders
+          kind={active === 'pickups' ? 'CAKE' : 'RESERVATION'}
           registerId={registerId}
           sessionId={sessionId}
           canCollect={!cart.lines.length && !cart.exchangeReturnId}

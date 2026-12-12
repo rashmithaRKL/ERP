@@ -2,7 +2,7 @@
    styles.css; every selector is scoped to pos-sale / pos-card names. Desktop and tablet landscape: a fixed two-column
    layout where the product grid and the cart lines scroll on their own and Review & Pay stays visible. Below 900 px the
    columns stack, the page scrolls and a sticky bar keeps the total and Review & Pay in reach. Touch targets are at
-   least 44 px. The shell may set --pos-sale-height to the height left under its top bar. */
+   least 44 px. The sale fills the shell's bounded main area (.pos-term-main) with height 100%. */
 
 .pos-sale {
   --pos-accent: var(--red);
@@ -13,7 +13,7 @@
   grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-areas: 'notes notes' 'main cart' 'main pay';
   column-gap: 14px;
-  block-size: var(--pos-sale-height, calc(100dvh - 150px));
+  block-size: var(--pos-sale-height, 100%);
   min-block-size: 560px;
 }
 :root[data-theme='dark'] .pos-sale {
@@ -303,11 +303,6 @@ p.pos-sale-more { cursor: default; }
   min-height: 46px; min-width: 200px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px;
   background: var(--surface); color: var(--text); font-size: 14px;
 }
-.pos-sale-facts { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; margin: 0; font-size: 14px; }
-.pos-sale-facts dt { color: var(--muted); }
-.pos-sale-facts dd { margin: 0; color: var(--heading); font-weight: 600; text-align: right; }
-.pos-sale-shift-actions { display: grid; gap: 8px; }
-.pos-sale-shift-actions .button { justify-content: flex-start; width: 100%; min-height: 48px; }
 .pos-sale-inline { display: flex; gap: 8px; }
 .pos-sale-inline input { flex: 1; }
 .pos-sale-divider { border-top: 1px solid var(--border); }

@@ -1,13 +1,12 @@
 import { useDeferredValue, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Banknote, FileText, Lock, LogIn, ScanBarcode, Scale } from 'lucide-react';
+import { ScanBarcode, Scale } from 'lucide-react';
 import { Overlay } from '../../components';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
 import { text } from '../../lib/format';
 import { POS, qs } from './api';
-import type { Till } from './api';
 import { validQuantity } from './cart';
 import type { Entry } from './cart';
 import { posMoney } from './money';
@@ -179,119 +178,6 @@ export function WeightSale({
           }}
         >
           <Scale size={16} aria-hidden="true" /> Add to sale
-        </button>
-      </div>
-    </Overlay>
-  );
-}
-
-/**
- * My Shift: the cashier's counter and session in one place (open the session, drawer cash in / out, X report, close
- * and count), each opening the till's existing dialog.
- */
-export function MyShift({
-  till,
-  registerId,
-  locked,
-  online,
-  cartEmpty,
-  onRegister,
-  onOpenSession,
-  onCash,
-  onXReport,
-  onCloseSession,
-  onClose,
-}: {
-  till: Till;
-  registerId: string;
-  locked: boolean;
-  online: boolean;
-  cartEmpty: boolean;
-  onRegister: (id: string) => void;
-  onOpenSession: () => void;
-  onCash: () => void;
-  onXReport: () => void;
-  onCloseSession: () => void;
-  onClose: () => void;
-}) {
-  const session = till.session;
-  const mine = !!session && till.session_is_mine === true;
-  return (
-    <Overlay title="My shift" subtitle={text(till.register?.name)} onClose={onClose} focusFirstField={false}>
-      <div className="pos-form">
-        {till.registers.length > 1 && (
-          <label>
-            Counter
-            <select value={registerId} disabled={locked} onChange={(event) => onRegister(event.target.value)}>
-              {till.registers.map((register) => (
-                <option key={register.id} value={register.id}>
-                  {text(register.name)}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {session ? (
-          <dl className="pos-sale-facts">
-            <dt>Session</dt>
-            <dd>{text(session.number)}</dd>
-            <dt>Cashier</dt>
-            <dd>{text(session.cashier)}</dd>
-            <dt>Business date</dt>
-            <dd>{text(session.business_date)}</dd>
-            <dt>Opening cash</dt>
-            <dd>
-              <Money value={session.opening_float} />
-            </dd>
-            <dt>Parked bills</dt>
-            <dd>{till.parked.length}</dd>
-          </dl>
-        ) : (
-          <p className="pos-muted">No session is open on this counter.</p>
-        )}
-        {session && !mine && (
-          <p className="pos-muted">This session belongs to another cashier. Choose another counter.</p>
-        )}
-        <div className="pos-sale-shift-actions">
-          {!session && (
-            <button
-              type="button"
-              className="button primary"
-              disabled={locked || !online}
-              onClick={onOpenSession}
-            >
-              <LogIn size={18} aria-hidden="true" /> Open session
-            </button>
-          )}
-          {mine && (
-            <>
-              <button
-                type="button"
-                className="button secondary"
-                disabled={locked || !online}
-                onClick={onCash}
-              >
-                <Banknote size={18} aria-hidden="true" /> Cash in / out
-              </button>
-              <button type="button" className="button secondary" disabled={!online} onClick={onXReport}>
-                <FileText size={18} aria-hidden="true" /> X report
-              </button>
-              <button
-                type="button"
-                className="button secondary"
-                disabled={locked || !online || !cartEmpty}
-                title={cartEmpty ? undefined : 'Finish, park or cancel the current sale first'}
-                onClick={onCloseSession}
-              >
-                <Lock size={18} aria-hidden="true" /> Close session
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-      <div className="dialog-footer">
-        <button type="button" className="button secondary" onClick={onClose}>
-          Done
         </button>
       </div>
     </Overlay>
