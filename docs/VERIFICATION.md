@@ -617,3 +617,28 @@ restored-database upgrade rehearsal, and nginx staging acceptance are pending.
   recorded 725 API tests with one Windows-only skip and zero failures.
 - The walkthrough used the built-in ERP findings. Live finance explanations through OpenRouter remain subject to
   workspace approval and were outside this walkthrough.
+
+## V79–V83 on main (built as V49–V53), 12 December 2026
+
+Main `2c03a73` (the V79–V83 integration `d68046a` plus a fix: bank reconciliation finalise and approve are audited
+with two literal actions, so `AuditLabelCoverageTest` matches each to its label).
+
+| Gate | Result |
+|---|---|
+| Full backend suite on `d68046a` | 829 run, 1 failure (`AuditLabelCoverageTest`), fixed in `2c03a73`; `AuditLabelCoverageTest`, `BankReconciliationTest` and `YearEndAndBankReconciliationTest` then pass |
+| vitest, typecheck, build, Prettier, Spotless | 241 tests pass; entry chunk 141 kB, no chunk-size warning; formatting clean |
+| Fresh demo database | Flyway applied 42 migrations to v83; every demo seed ran without a WARN |
+
+Brave, demo personas (Claude lead):
+
+| Check | Result |
+|---|---|
+| Admin: Accounting (Bank Reconciliation, Period Close, Year-End tabs), Costing (five tabs), Workforce (seven tabs), Administration → Industry Packages | Render, no error banners, no horizontal overflow at 1280 px and at 390 px |
+| Navigation by role | HR: Workforce, no Costing or Accounting; planner: Costing, no Accounting; finance: Costing, Accounting, Workforce |
+| Pages opened by URL without the role | HR on `/accounting` sees "Accounting requires a finance role"; HR on `/costing` sees "Costing requires a finance, planning or viewer role" |
+| API read rules | Finance: banking, year-end, employees 200, industry packages 403. HR: employees 200; banking, year-end, costing 403. Planner: costing 200; banking, industry packages 403. Admin: industry packages 200 |
+| Console | No application errors (two extension message-channel errors only) |
+
+Not checked in the browser: the VIEWER cost masking on Costing (there is no viewer demo persona; covered by
+`CostingAccessTest` and `FieldAccessTest`) and a closing-journal reversal attempt (the demo year 2026/27 is open; covered
+by `YearEndCloseTest`).
