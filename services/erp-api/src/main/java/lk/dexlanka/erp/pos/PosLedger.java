@@ -79,14 +79,17 @@ class PosLedger {
             BigDecimal quantity,
             LocalDate date,
             String reference) {
-        var lots = s.list("""
-                SELECT l.id,l.number,b.quantity-b.reserved AS available FROM lots l
-                JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
-                WHERE l.tenant_id=? AND l.item_id=? AND l.warehouse_id=? AND l.status='RELEASED'
-                  AND (l.expiry_date IS NULL OR l.expiry_date>=?) AND b.quantity-b.reserved>0 AND """ + RecallHolds.free("l") + """
-
-                ORDER BY l.expiry_date NULLS LAST,l.created_at,l.id
-                FOR UPDATE OF b""", a.tenant(), itemId, warehouseId, date);
+        var lots = s.list(
+                "SELECT l.id,l.number,b.quantity-b.reserved AS available FROM lots l"
+                        + " JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id"
+                        + " WHERE l.tenant_id=? AND l.item_id=? AND l.warehouse_id=? AND l.status='RELEASED'"
+                        + " AND (l.expiry_date IS NULL OR l.expiry_date>=?) AND b.quantity-b.reserved>0 AND "
+                        + RecallHolds.free("l")
+                        + " ORDER BY l.expiry_date NULLS LAST,l.created_at,l.id FOR UPDATE OF b",
+                a.tenant(),
+                itemId,
+                warehouseId,
+                date);
         BigDecimal free = BigDecimal.ZERO;
         for (var l : lots) free = free.add(dec(l.get("available")));
         require(

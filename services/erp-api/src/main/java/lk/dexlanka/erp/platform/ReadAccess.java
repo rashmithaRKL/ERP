@@ -95,7 +95,9 @@ public final class ReadAccess {
             // OPERATOR_ONLY).
             rule(NO_ROLE, "operator console", "/api/operator/**"),
             // The workspace shell on every page.
-            rule(SIGNED_IN, "workspace shell", "/api/state", "/api/assistant/**", "/api/approval-policies"),
+            rule(SIGNED_IN, "workspace shell", "/api/state", "/api/approval-policies"),
+            // Ask ERP: the back-office roles (V84: not the till-only CASHIER).
+            rule(EVERY_ROLE, "Ask ERP", "/api/assistant/**"),
             // V84 point of sale: the till for the roles that sell; sessions, receipts and returns for every POS role
             // (a CASHIER: their own, enforced in PosQuery); setup lists and reports for the back office.
             rule(

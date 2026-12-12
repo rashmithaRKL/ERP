@@ -110,7 +110,7 @@ class ReadAccessDenyByDefaultTest extends IntegrationTestBase {
     @Test
     void pageTableMatchesTheRoleAccessMatrix() {
         for (var page : RoleAccessMatrixTest.PAGES) {
-            Set<String> expected = page.roles() == null ? Set.copyOf(ReadAccess.ROLES) : page.roles();
+            Set<String> expected = page.roles() == null ? ReadAccess.EVERY_ROLE : page.roles();
             if (page.path().equals("/settings")) continue;
             for (String role : ReadAccess.ROLES)
                 assertThat(ReadAccess.canOpen(role, page.path()))

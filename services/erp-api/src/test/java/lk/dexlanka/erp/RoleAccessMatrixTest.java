@@ -25,7 +25,21 @@ import org.junit.jupiter.api.Test;
  */
 class RoleAccessMatrixTest extends RoutingTestBase {
     static final List<String> ROLES = List.of(
-            "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE");
+            "ADMIN",
+            "PLANNER",
+            "WAREHOUSE",
+            "OPERATOR",
+            "QUALITY",
+            "SALES",
+            "VIEWER",
+            "MAINTENANCE",
+            "FINANCE",
+            "CASHIER");
+
+    /** V84: the CASHIER sees only the point of sale; pages without a role list are for the other roles. */
+    static boolean sees(Page page, String role) {
+        return page.roles() == null ? !role.equals("CASHIER") : page.roles().contains(role);
+    }
 
     /** A read the page makes; {@code roles} = only for these roles (null = every role that sees the page). */
     record Read(String path, Set<String> roles) {
@@ -203,6 +217,28 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             Read.all("/api/dunning/blocks"),
                             Read.all("/api/dunning/disputes"),
                             Read.only("/api/dunning/preview", "ADMIN", "FINANCE"))),
+            // V84: Point of sale. The till for the roles that sell; sessions, receipts and returns for every POS role
+            // (a cashier: their own); setup and reports for the back office. The cashier's shell loads /api/state.
+            new Page(
+                    "/pos",
+                    Set.of("ADMIN", "SALES", "FINANCE", "CASHIER"),
+                    f -> List.of(
+                            Read.all("/api/state?days=14"),
+                            Read.only("/api/pos/till", "ADMIN", "SALES", "CASHIER"),
+                            Read.all("/api/pos/sessions?status=all&limit=25"),
+                            Read.all("/api/pos/sales?status=all&limit=25"),
+                            Read.all("/api/pos/returns?limit=25"),
+                            Read.all("/api/lookups/items?q=bo"),
+                            Read.only("/api/pos/registers", "ADMIN", "SALES", "FINANCE"),
+                            Read.only("/api/pos/payment-methods", "ADMIN", "SALES", "FINANCE"),
+                            Read.only("/api/pos/prices?limit=50", "ADMIN", "SALES", "FINANCE"),
+                            Read.only("/api/pos/quick-keys", "ADMIN", "SALES", "FINANCE"),
+                            Read.only(
+                                    "/api/pos/reports/summary?from=" + f.from() + "&to=" + f.to(),
+                                    "ADMIN",
+                                    "SALES",
+                                    "FINANCE"),
+                            Read.only("/api/tax/codes", "ADMIN", "SALES", "FINANCE"))),
             new Page(
                     "/payables",
                     Set.of("ADMIN", "FINANCE", "PLANNER", "WAREHOUSE"),
@@ -261,6 +297,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/forecasts",
                             "/accounting",
                             "/receivables",
+                            "/pos",
                             "/payables",
                             "/settings"),
             "PLANNER",
@@ -335,6 +372,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/traceability",
                             "/machines",
                             "/receivables",
+                            "/pos",
                             "/settings"),
             "VIEWER",
                     List.of(
@@ -374,8 +412,10 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/reports",
                             "/accounting",
                             "/receivables",
+                            "/pos",
                             "/payables",
-                            "/settings"));
+                            "/settings"),
+            "CASHIER", List.of("/pos"));
 
     @Test
     void everyPageInARolesNavigationLoadsWithoutAccessDenied() throws Exception {
@@ -397,10 +437,8 @@ class RoleAccessMatrixTest extends RoutingTestBase {
 
         var failures = new ArrayList<String>();
         for (String role : ROLES) {
-            var visible = PAGES.stream()
-                    .filter(p -> p.roles() == null || p.roles().contains(role))
-                    .map(Page::path)
-                    .toList();
+            var visible =
+                    PAGES.stream().filter(p -> sees(p, role)).map(Page::path).toList();
             assertThat(visible).as("navigation of " + role).containsExactlyElementsOf(NAVIGATION.get(role));
             for (var page : PAGES) {
                 if (!visible.contains(page.path())) continue;
@@ -470,6 +508,25 @@ class RoleAccessMatrixTest extends RoutingTestBase {
         }
         query(quality, "/api/items").andExpect(status().isForbidden());
         query(warehouse, "/api/boms/" + bom + "/cost").andExpect(status().isForbidden());
+        // V84: the cashier reads only the till, their own sessions and receipts; setup and reports are back office;
+        // the till is for the roles that sell.
+        var cashier = createUser(t, "CASHIER");
+        for (String path : List.of(
+                "/api/inventory/lots",
+                "/api/manufacturing/orders?status=active",
+                "/api/receivables/invoices",
+                "/api/pos/registers",
+                "/api/pos/payment-methods",
+                "/api/pos/prices",
+                "/api/pos/reports/summary",
+                "/api/pos/export/report",
+                "/api/item-categories",
+                "/api/skills/mine",
+                "/api/assistant/settings")) query(cashier, path).andExpect(status().isForbidden());
+        query(finance, "/api/pos/till").andExpect(status().isForbidden());
+        query(warehouse, "/api/pos/till").andExpect(status().isForbidden());
+        query(planner, "/api/pos/sales").andExpect(status().isForbidden());
+        query(viewer, "/api/pos/sessions").andExpect(status().isForbidden());
         // V42: no workspace role, ADMIN included, reaches the operator console.
         for (var actor : List.of(admin, finance, sales))
             query(actor, "/api/operator/workspaces")

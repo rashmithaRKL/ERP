@@ -295,7 +295,14 @@ public class PosSetupService {
                         "Account " + c.account() + " is not an active, postable account");
                 require(str(acc, "type").equals("ASSET"), "Card and bank payments settle to an ASSET account");
                 require(
-                        !java.util.List.of(PosLedger.POS_CASH, PosLedger.AR, PosLedger.ADVANCES)
+                        !java.util.List.of(
+                                        PosLedger.POS_CASH,
+                                        PosLedger.AR,
+                                        PosLedger.ADVANCES,
+                                        "RAW_INVENTORY",
+                                        "WIP",
+                                        "REWORK_WIP",
+                                        "FG_INVENTORY")
                                 .contains(c.account()),
                         "Choose a clearing or bank account, not " + c.account());
                 return c.account();

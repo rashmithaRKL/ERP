@@ -102,6 +102,10 @@ public class PosReturnService {
         String appliedCode;
         String taxAccount;
         BigDecimal cost = BigDecimal.ZERO;
+        /** Set when the draft reverses what is left of a sale line: its exact net and tax (else the engine's). */
+        BigDecimal exactNet;
+
+        BigDecimal exactTax;
         final List<String[]> lots = new ArrayList<>(); // lotId, sourceLotId, quantity, cost
     }
 
@@ -214,8 +218,14 @@ public class PosReturnService {
                 d.quantity = dec(l.get("quantity"));
                 d.base = dec(l.get("base_quantity"));
                 d.amount = dec(l.get("amount"));
+                d.exactNet = dec(l.get("net_amount"));
+                d.exactTax = dec(l.get("tax_amount"));
                 d.incomeAccount = str(l, "income_account");
                 d.restock = d.kind.equals("ITEM") ? "ORIGINAL_LOT" : "NONE";
+                s.db().update(
+                                "UPDATE pos_sale_lines SET returned_quantity=quantity WHERE tenant_id=? AND id=?",
+                                a.tenant(),
+                                l.get("id"));
                 allocateLots(a, d);
                 drafts.add(d);
             }
@@ -352,13 +362,16 @@ public class PosReturnService {
                         + r.quantity().stripTrailingZeros().toPlainString());
         d.quantity = r.quantity();
         boolean last = r.quantity().compareTo(left) == 0;
-        var prior = s.one(
-                "SELECT COALESCE(SUM(amount),0) AS amount,COALESCE(SUM(base_quantity),0) AS base FROM pos_return_lines WHERE tenant_id=? AND sale_line_id=?",
-                a.tenant(),
-                l.get("id"));
+        var prior = s.one("""
+                SELECT COALESCE(SUM(amount),0) AS amount,COALESCE(SUM(base_quantity),0) AS base,
+                       COALESCE(SUM(net_amount),0) AS net,COALESCE(SUM(tax_amount),0) AS tax
+                FROM pos_return_lines WHERE tenant_id=? AND sale_line_id=?""", a.tenant(), l.get("id"));
         if (last) {
+            // The last return of a line takes exactly what is left, so the returns add up to the line to the cent.
             d.amount = dec(l.get("amount")).subtract(dec(prior.get("amount")));
             d.base = dec(l.get("base_quantity")).subtract(dec(prior.get("base")));
+            d.exactNet = dec(l.get("net_amount")).subtract(dec(prior.get("net")));
+            d.exactTax = dec(l.get("tax_amount")).subtract(dec(prior.get("tax")));
         } else {
             d.amount = PosPricing.round2(
                     dec(l.get("amount")).multiply(r.quantity()).divide(sold, 12, RoundingMode.HALF_UP));
@@ -475,15 +488,61 @@ public class PosReturnService {
                 taxes.calculate(a, new TaxService.Document("OUTPUT", date, customerId, inclusive, List.copyOf(inputs)));
         var byNo = new HashMap<Integer, TaxService.LineTax>();
         for (var lt : result.lines()) byNo.put(lt.lineNo(), lt);
+        var lines = new ArrayList<TaxService.LineTax>();
         for (var d : drafts) {
             var lt = byNo.get(d.lineNo);
+            // What is left of a line (its last return, a post-void) is reversed exactly as the sale recorded it, so
+            // revenue, output tax and the tax register return to zero; single-component codes only (a compound code
+            // keeps the engine's rounding).
+            if (d.exactNet != null && lt.components().size() <= 1) {
+                var components = lt.components().stream()
+                        .map(c -> new TaxService.ComponentTax(
+                                c.componentId(),
+                                c.seq(),
+                                c.name(),
+                                c.compound(),
+                                c.rateVersionId(),
+                                c.rate(),
+                                c.effectiveFrom(),
+                                d.exactNet.negate(),
+                                d.exactTax.negate()))
+                        .toList();
+                lt = new TaxService.LineTax(
+                        lt.lineNo(),
+                        lt.itemId(),
+                        lt.amount(),
+                        lt.taxCodeId(),
+                        lt.code(),
+                        lt.codeName(),
+                        lt.kind(),
+                        lt.source(),
+                        lt.accountCode(),
+                        d.exactNet.negate(),
+                        d.exactTax.negate(),
+                        d.exactNet.add(d.exactTax).negate(),
+                        components);
+            }
+            lines.add(lt);
             d.net = PosPricing.round2(lt.base().negate());
             d.tax = PosPricing.round2(lt.tax().negate());
             d.gross = d.net.add(d.tax);
             d.appliedCode = lt.taxCodeId();
             d.taxAccount = lt.accountCode();
         }
-        return result;
+        return new TaxService.Result(
+                result.currency(),
+                result.scale(),
+                result.date(),
+                result.direction(),
+                result.partnerId(),
+                result.pricesIncludeTax(),
+                result.rounding(),
+                List.copyOf(lines),
+                result.codes(),
+                result.net(),
+                result.tax(),
+                result.gross(),
+                result.warnings());
     }
 
     /** Resolves the refund lines of a return; they must add up to its total. */

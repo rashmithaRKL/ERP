@@ -16,6 +16,10 @@ class FieldAccessTest {
         assertThat(FieldAccess.hidden("SALES"))
                 .containsExactlyInAnyOrder(
                         FieldAccess.Group.COST, FieldAccess.Group.STOCK_VALUE, FieldAccess.Group.PURCHASE_PRICE);
+        // V84: the cashier sees the selling prices at the till, never cost, stock value or purchase prices.
+        assertThat(FieldAccess.hidden("CASHIER"))
+                .containsExactlyInAnyOrder(
+                        FieldAccess.Group.COST, FieldAccess.Group.STOCK_VALUE, FieldAccess.Group.PURCHASE_PRICE);
         for (String role : List.of("OPERATOR", "VIEWER", "QUALITY", "MAINTENANCE"))
             assertThat(FieldAccess.hidden(role)).as(role).containsExactlyInAnyOrder(FieldAccess.Group.values());
         assertThat(FieldAccess.hidden("UNKNOWN")).containsExactlyInAnyOrder(FieldAccess.Group.values());

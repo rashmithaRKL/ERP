@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import lk.dexlanka.erp.assistant.AssistantEvidence.Source;
+import lk.dexlanka.erp.platform.ReadAccess;
 
 /**
  * The reports Ask ERP can build, in matching order (a "sales tax report" is a tax report). Roles mirror the screens
@@ -138,7 +139,8 @@ enum ReportKind {
 
     /** Role check only; the module is checked against the workspace's plan. */
     boolean allows(String role) {
-        return roles.isEmpty() || "ADMIN".equals(role) || roles.contains(role);
+        // V84: a report for every role means every back-office role, never the till-only CASHIER.
+        return "ADMIN".equals(role) || (roles.isEmpty() ? ReadAccess.EVERY_ROLE.contains(role) : roles.contains(role));
     }
 
     static List<ReportKind> areas() {

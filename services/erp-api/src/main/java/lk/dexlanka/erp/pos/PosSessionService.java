@@ -59,7 +59,14 @@ public class PosSessionService {
                 Boolean.TRUE.equals(acc.get("postable")) && Boolean.TRUE.equals(acc.get("active")),
                 what + " " + code + " is not an active, postable account");
         require(!code.equals(PosLedger.POS_CASH), what + " cannot be the till cash account itself");
+        require(
+                "ASSET".equals(acc.get("type")) && !SUBLEDGER_ASSETS.contains(code),
+                what + " " + code + " must be a cash or bank account");
     }
+
+    /** Asset accounts that their own documents post (stock, receivables): never a float source or cash destination. */
+    private static final java.util.Set<String> SUBLEDGER_ASSETS =
+            java.util.Set.of(PosLedger.AR, "RAW_INVENTORY", "WIP", "REWORK_WIP", "FG_INVENTORY");
 
     // ------------------------------------------------------------------ open
 
