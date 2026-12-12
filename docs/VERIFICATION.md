@@ -642,3 +642,29 @@ Brave, demo personas (Claude lead):
 Not checked in the browser: the VIEWER cost masking on Costing (there is no viewer demo persona; covered by
 `CostingAccessTest` and `FieldAccessTest`) and a closing-journal reversal attempt (the demo year 2026/27 is open; covered
 by `YearEndCloseTest`).
+
+## V84 point of sale and Codex V85–V87 on main, 12 December 2026
+
+Main `8899200` = V84 point of sale (`pos-v84` at `ec93ee2`, fast-forward) plus Codex's audit truncation guards,
+durable background jobs and outbox relay, built as V76–V78 and renumbered to V85–V87 because V79–V83 reached `main`
+first.
+
+| Gate | Result |
+|---|---|
+| Full backend suite | 867 run, 0 failures, 0 errors |
+| vitest, typecheck, build, Prettier, Spotless | 268 tests pass; entry chunk 141.7 kB, no chunk-size warning; formatting clean |
+| Demo database | v83 → v84 (POS demo seed, no WARN) → v85, v86, v87 in order, no WARN |
+
+Brave, demo personas (Claude lead):
+
+| Check | Result |
+|---|---|
+| Cashier (Ishara Gunawardena) | Lands on `/pos` Till; sidebar shows only Business → Point of sale; Till and Receipts tabs only |
+| Cash sale | 2 × 500 ml bottle + 28 mm cap = Rs. 71.50 tax-inclusive; on account and store credit disabled for a walk-in customer; Rs. 100.00 tendered, change Rs. 28.50; receipt FC-000004 |
+| Card sale after the API restart | 1 L container + cap = Rs. 65.50, card with last 4 digits, receipt FC-000005 (numbering continues without a gap) |
+| Money format | Two decimals on quick keys, cart, Pay dialog and receipt dialog |
+| Admin | Six tabs (Till, Sessions, Receipts, Price book & quick keys, Registers & payment methods, Reports) load with data and no alerts; Till says "Register in use" while the cashier's session is open |
+| 390 px phone width, console | No horizontal overflow on `/pos`; no application console errors |
+
+Not checked in the browser: printing (the browser print dialog blocks automation), the manager PIN override, returns
+and session close; they are covered by `PosOverrideTest`, `PosReturnTest` and `PosSessionTest`.
