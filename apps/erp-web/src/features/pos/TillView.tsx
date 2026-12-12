@@ -1,7 +1,8 @@
 import { useDeferredValue, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Search, Trash2 } from 'lucide-react';
+import { Cake, CirclePause, Scale, ShieldCheck, Zap } from 'lucide-react';
+import { useUrlParams } from '../../app/urlState';
 import { useWorkspace } from '../../app/workspace';
 import { Empty, Overlay } from '../../components';
 import { request } from '../../lib/api';
@@ -23,10 +24,10 @@ import {
   missingApprovals,
   removeLine,
   tenderBody,
-  updateLine,
   validQuantity,
 } from './cart';
 import type { Cart, CartLine, Entry, Requirement, TenderDraft } from './cart';
+import { CurrentSale } from './CurrentSale';
 import {
   clearPending,
   clearTill,
@@ -45,9 +46,14 @@ import type { SavedPickup } from './PickupOrders';
 import { SessionReportView } from './PosHistory';
 import { receiptHtml } from './receipt';
 import { ReturnSale } from './ReturnSale';
+import { estimateSale, panelDialog, payPreset, tenderTiles, toEntry } from './sale';
+import type { PanelDialog, TileKey } from './sale';
+import { SaleCatalog } from './SaleCatalog';
+import { MyShift, WeightSale } from './SaleDialogs';
 import { Money, PosDialog, ReasonDialog, str } from './shared';
 import { setRegisterLocked, useRegisterChoice, useTillQuery } from './terminalStatus';
 import { CashMovement, CloseSession, ParkedSales } from './TillActions';
+import './pos-sale.css';
 
 export default function TillView() {
   const [registerId, selectRegister] = useRegisterChoice();
@@ -65,18 +71,16 @@ export default function TillView() {
   return <TillRegister key={id} till={till.data} registerId={id} changeRegister={selectRegister} />;
 }
 
-function toEntry(row: Row): Entry {
-  return {
-    itemId: text(row.item_id) || null,
-    chargeCode: text(row.charge_code) || null,
-    unit: text(row.unit) || null,
-    description: text(row.name || row.label),
-    sku: text(row.sku || row.charge_code),
-    unitPrice: row.unit_price,
-    openPrice: row.open_price === true,
-    minPrice: row.min_price,
-    maxPrice: row.max_price,
-  };
+type Dialog = 'open' | 'close' | 'cash' | 'book' | 'weight' | PanelDialog;
+
+/** The value after it has stopped changing for `delay` ms (the live quote waits for the cashier to stop typing). */
+function useSettled<T>(value: T, delay: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(value), delay);
+    return () => window.clearTimeout(timer);
+  }, [value, delay]);
+  return settled;
 }
 
 function TillRegister({
@@ -91,6 +95,7 @@ function TillRegister({
   const { user, notify } = useWorkspace();
   const refresh = usePosRefresh();
   const online = useOnline();
+  const [params, updateParams] = useUrlParams();
   const storageKey = tillKey(user.tenant.id, user.id, registerId);
   const [saved] = useState(() => loadTill(storageKey));
   const [cart, setCart] = useState(saved.cart);
@@ -99,18 +104,20 @@ function TillRegister({
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [searchCustomers, setSearchCustomers] = useState(false);
+  const [bookAfterCustomer, setBookAfterCustomer] = useState(false);
   const [customerQuery, setCustomerQuery] = useState('');
-  const [dialog, setDialog] = useState<
-    'open' | 'close' | 'parked' | 'cash' | 'return' | 'book' | 'pickups' | null
-  >(null);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [collecting, setCollecting] = useState<SavedPickup | null>(null);
   const [paying, setPaying] = useState(false);
   const [approval, setApproval] = useState<Requirement | null>(null);
+  const [approvalOnly, setApprovalOnly] = useState(false);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [voidDraft, setVoidDraft] = useState<CartLine | 'cart' | null>(null);
   const [xReport, setXReport] = useState(false);
   const [parkNow, setParkNow] = useState(false);
+  const [tileChoice, setTileChoice] = useState<TileKey | null>(null);
+  const [cashReceived, setCashReceived] = useState('');
   const searchInput = useRef<HTMLInputElement>(null);
   // F2 search, F4 pay, F8 park, Esc clears the search: one window listener calling the latest handler.
   const shortcuts = useRef<(event: KeyboardEvent) => void>(() => undefined);
@@ -127,16 +134,7 @@ function TillRegister({
     return () => setRegisterLocked(false);
   }, [locked]);
   const quotePath = `/pos/registers/${encodeURIComponent(registerId)}/quote`;
-  const deferredQuery = useDeferredValue(query.trim());
   const deferredCustomer = useDeferredValue(customerQuery.trim());
-  const catalog = useQuery({
-    queryKey: [POS, 'catalog', registerId, deferredQuery],
-    queryFn: ({ signal }) =>
-      request<{ items: Row[] }>('/pos/catalog' + qs({ registerId, q: deferredQuery }), undefined, undefined, {
-        signal,
-      }),
-    enabled: online && maySell,
-  });
   const customers = useQuery({
     queryKey: [POS, 'customers', deferredCustomer],
     queryFn: ({ signal }) =>
@@ -146,11 +144,48 @@ function TillRegister({
     enabled: online && searchCustomers,
   });
 
+  const problem = cartProblem(cart);
+  // The live quote: the server prices the cart as it is edited, so the panel shows real tax and totals before Pay.
+  const body = JSON.stringify(cartBody(cart));
+  const settledBody = useSettled(body, 350);
+  const quotable = online && maySell && !pending && cart.lines.length > 0 && !problem;
+  const live = useQuery({
+    queryKey: [POS, 'quote', registerId, settledBody],
+    queryFn: ({ signal }) =>
+      request<Quote>(quotePath, JSON.parse(settledBody) as unknown, undefined, { signal }),
+    enabled: quotable && settledBody === body,
+    retry: false,
+    staleTime: 30_000,
+  });
+  const liveQuote = quotable && settledBody === body ? (live.data ?? null) : null;
+  const shownQuote = collecting ? null : (quote ?? liveQuote);
+  const missing = shownQuote ? missingApprovals(shownQuote.overrides, cart.approvals) : [];
+  const estimate = estimateSale(cart);
+  const tiles = tenderTiles(till.methods);
+  const tile = tiles.find((t) => t.key === tileChoice)?.key ?? tiles[0]?.key ?? null;
+
+  // ?panel= from the terminal navigation opens a till dialog; closing it clears the parameter.
+  const panel = params.get('panel');
+  const panelResult = panelDialog(panel, { maySell, hasSession: !!till.session, locked });
+  const panelOpen = panelResult && 'dialog' in panelResult ? panelResult.dialog : null;
+  const panelProblem = panelResult && 'problem' in panelResult ? panelResult.problem : '';
+  const active = dialog ?? panelOpen;
+  function closeDialog() {
+    setDialog(null);
+    setParkNow(false);
+    if (panel) updateParams({ panel: null });
+  }
+
   function change(next: Cart) {
     setCart(next);
     saveCart(storageKey, next);
     setQuote(null);
     setError('');
+    if (!next.lines.length) setCashReceived('');
+  }
+
+  function add(entry: Entry, quantity?: string) {
+    change(addToCart(cart, entry, quantity));
   }
 
   async function scan(event: FormEvent<HTMLFormElement>) {
@@ -161,7 +196,7 @@ function TillRegister({
     setError('');
     try {
       const found = await request<Row>('/pos/scan' + qs({ registerId, code }));
-      change(addToCart(cart, toEntry(found), text(found.quantity ?? 1)));
+      add(toEntry(found), text(found.quantity ?? 1));
       setQuery('');
     } catch (err) {
       setError((err as Error).message);
@@ -192,12 +227,12 @@ function TillRegister({
     }
   }
 
-  async function bookPickup() {
-    if (locked || !online || !maySell || !cart.customerId || cartProblem(cart)) return;
+  async function bookPickup(target: Cart = cart) {
+    if (locked || !online || !maySell || !target.customerId || cartProblem(target)) return;
     setBusy(true);
     setError('');
     try {
-      const priced = await request<Quote>(quotePath, cartBody(cart));
+      const priced = await request<Quote>(quotePath, cartBody(target));
       if (priced.overrides.length) {
         setError('Remove price overrides or discounts that require supervisor approval before booking.');
         return;
@@ -218,7 +253,7 @@ function TillRegister({
     const priced = await request<Quote>(quotePath + qs({ pickupId }), pickup.cart);
     setCollecting(pickup);
     setQuote(priced);
-    setDialog(null);
+    closeDialog();
     setPaying(true);
   }
 
@@ -233,6 +268,7 @@ function TillRegister({
       clearTill(storageKey);
       setPending(null);
       setCart(emptyCart());
+      setCashReceived('');
       setQuote(null);
       setCollecting(null);
       setPaying(false);
@@ -258,8 +294,42 @@ function TillRegister({
     }
   }
 
-  const problem = cartProblem(cart);
-  const idle = !dialog && !paying && !approval && !voidDraft && !searchCustomers && !receipt && !xReport;
+  /** Hold Bill / F8: park the current sale, or open the parked bills when there is nothing to park. */
+  function holdBill() {
+    if (locked || !online) return;
+    setParkNow(cart.lines.length > 0 && !cartProblem(cart) && !cart.parkedId);
+    setDialog('parked');
+  }
+
+  function customCakeOrder() {
+    if (!cart.lines.length) {
+      setError('Add the cake or products to the sale first, then choose Custom cake order.');
+      return;
+    }
+    if (!cart.customerId) {
+      setBookAfterCustomer(true);
+      setSearchCustomers(true);
+      return;
+    }
+    void bookPickup();
+  }
+
+  function supervisorApproval() {
+    const [first] = missing;
+    if (first) {
+      setApprovalOnly(true);
+      setApproval(first);
+      return;
+    }
+    const limit = text(till.register?.max_discount_pct);
+    notify(
+      cart.lines.length && !shownQuote
+        ? 'The sale is still being priced. Try again in a moment.'
+        : `Nothing in this sale needs approval. Discounts${limit ? ` above ${limit}%` : ''}, price overrides and voids ask for a supervisor PIN when needed.`,
+    );
+  }
+
+  const idle = !active && !paying && !approval && !voidDraft && !searchCustomers && !receipt && !xReport;
   useEffect(() => {
     shortcuts.current = keyboard;
   });
@@ -274,75 +344,19 @@ function TillRegister({
       void reviewPayment();
     } else if (event.key === 'F8') {
       event.preventDefault();
-      if (!locked && online) {
-        setParkNow(cart.lines.length > 0 && !cartProblem(cart) && !cart.parkedId);
-        setDialog('parked');
-      }
+      holdBill();
     } else if (event.key === 'Escape' && query) {
       event.preventDefault();
       setQuery('');
     }
   };
-  return (
+  const notices = (
     <>
       {!online && (
-        <p className="pos-offline" role="status">
+        <p className="pos-sale-notice offline" role="status">
           Offline. Your cart is saved on this device. Reconnect to take payment.
         </p>
       )}
-      <div className="pos-bar">
-        <label>
-          Register{' '}
-          <select value={registerId} disabled={locked} onChange={(e) => changeRegister(e.target.value)}>
-            {till.registers.map((register) => (
-              <option key={register.id} value={register.id}>
-                {text(register.name)}
-              </option>
-            ))}
-          </select>
-        </label>
-        {till.session && (
-          <span className="pos-session">
-            <strong>{text(till.session.number)}</strong>
-            {text(till.session.cashier)}
-          </span>
-        )}
-        <span className="pos-spacer" />
-        {!till.session && (
-          <button className="button primary" disabled={locked || !online} onClick={() => setDialog('open')}>
-            Open session
-          </button>
-        )}
-        {maySell && (
-          <button className="button secondary" disabled={locked || !online} onClick={() => setDialog('cash')}>
-            Drawer activity
-          </button>
-        )}
-        {maySell && (
-          <button className="button secondary" disabled={!online} onClick={() => setXReport(true)}>
-            X report
-          </button>
-        )}
-        {maySell && (
-          <button
-            className="button secondary"
-            disabled={locked || !online}
-            onClick={() => setDialog('return')}
-          >
-            Return or void
-          </button>
-        )}
-        {maySell && (
-          <button
-            type="button"
-            className="button secondary"
-            onClick={() => setDialog('close')}
-            disabled={locked || !online || cart.lines.length > 0}
-          >
-            Close session
-          </button>
-        )}
-      </div>
       {pending && !paying && (
         <div className="pos-pending" role="status">
           <strong>Payment awaiting confirmation</strong>
@@ -357,16 +371,158 @@ function TillRegister({
         </div>
       )}
       {error && !paying && (
-        <p className="pos-notice error" role="alert">
+        <p className="pos-sale-notice error" role="alert">
           {error}
         </p>
       )}
-      {dialog === 'open' && (
+      {!error && !paying && live.isError && quotable && settledBody === body && (
+        <p className="pos-sale-notice error" role="alert">
+          {live.error.message}
+        </p>
+      )}
+      {panelProblem && (
+        <p className="pos-sale-notice" role="alert">
+          {panelProblem}{' '}
+          <button type="button" className="button secondary" onClick={() => updateParams({ panel: null })}>
+            Dismiss
+          </button>
+        </p>
+      )}
+    </>
+  );
+  return (
+    <>
+      {!maySell && (
+        <div className="pos-sale-idle">
+          {notices}
+          {!pending && (
+            <Empty
+              title={till.session ? 'Register in use' : 'No open session'}
+              body={
+                till.session
+                  ? 'Choose another counter or ask the current cashier to close this session.'
+                  : 'Open the register with its starting cash amount to begin selling.'
+              }
+            />
+          )}
+          <div className="pos-sale-idle-actions">
+            {till.registers.length > 1 && (
+              <label>
+                Counter
+                <select value={registerId} disabled={locked} onChange={(e) => changeRegister(e.target.value)}>
+                  {till.registers.map((register) => (
+                    <option key={register.id} value={register.id}>
+                      {text(register.name)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {!till.session && (
+              <button
+                className="button primary"
+                disabled={locked || !online}
+                onClick={() => setDialog('open')}
+              >
+                Open session
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {maySell && (
+        <div className="pos-sale">
+          <div className="pos-sale-notes">{notices}</div>
+          <SaleCatalog
+            registerId={registerId}
+            quickKeys={till.quick_keys}
+            online={online}
+            locked={locked}
+            query={query}
+            onQuery={setQuery}
+            onScan={scan}
+            inputRef={searchInput}
+            onAdd={(row) => add(toEntry(row))}
+          >
+            <section className="pos-sale-quick" aria-labelledby="pos-sale-quick-title">
+              <h3 id="pos-sale-quick-title">
+                <Zap size={18} aria-hidden="true" /> Quick Actions
+              </h3>
+              <div className="pos-sale-quick-row">
+                <button type="button" disabled={locked || !online} aria-keyshortcuts="F8" onClick={holdBill}>
+                  <CirclePause size={24} aria-hidden="true" />
+                  <span>
+                    <strong>Hold bill</strong>
+                    <small>
+                      {cart.lines.length && !cart.parkedId
+                        ? 'Park sale'
+                        : `Parked bills (${till.parked.length})`}
+                    </small>
+                  </span>
+                </button>
+                <button type="button" disabled={locked || !online} onClick={() => setDialog('weight')}>
+                  <Scale size={24} aria-hidden="true" />
+                  <span>
+                    <strong>Weight-based sale</strong>
+                    <small>Scale label or weight</small>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={locked || !online || !!cart.parkedId || !!cart.exchangeReturnId}
+                  onClick={customCakeOrder}
+                >
+                  <Cake size={24} aria-hidden="true" />
+                  <span>
+                    <strong>Custom cake order</strong>
+                    <small>Book pickup</small>
+                  </span>
+                </button>
+                <button type="button" disabled={locked || !online} onClick={supervisorApproval}>
+                  <ShieldCheck size={24} aria-hidden="true" />
+                  <span>
+                    <strong>Supervisor approval</strong>
+                    <small>
+                      {missing.length ? `${missing.length} needed now` : 'Discount / price / void'}
+                    </small>
+                  </span>
+                  {missing.length > 0 && (
+                    <span className="pos-sale-count" aria-hidden="true">
+                      {missing.length}
+                    </span>
+                  )}
+                </button>
+              </div>
+            </section>
+          </SaleCatalog>
+          <CurrentSale
+            cart={cart}
+            quote={shownQuote}
+            quoting={quotable && (settledBody !== body || live.isFetching)}
+            estimate={estimate}
+            sessionNumber={text(till.session?.number)}
+            locked={locked}
+            online={online}
+            problem={problem}
+            missing={missing}
+            tiles={tiles}
+            tile={tile}
+            onTile={setTileChoice}
+            cashReceived={cashReceived}
+            onCashReceived={setCashReceived}
+            onChange={change}
+            onVoid={setVoidDraft}
+            onCustomer={() => setSearchCustomers(true)}
+            onReview={() => void reviewPayment()}
+          />
+        </div>
+      )}
+      {active === 'open' && (
         <PosDialog
           title="Open register session"
           submit="Open session"
           disabled={!online}
-          onClose={() => setDialog(null)}
+          onClose={closeDialog}
           run={async (form, key) => {
             await request('/pos/sessions', { registerId, openingFloat: str(form, 'openingFloat') }, key);
             await refresh();
@@ -378,255 +534,52 @@ function TillRegister({
           </label>
         </PosDialog>
       )}
-      {!pending && !till.session && (
-        <Empty
-          title="No open session"
-          body="Open the register with its starting cash amount to begin selling."
+      {active === 'shift' && (
+        <MyShift
+          till={till}
+          registerId={registerId}
+          locked={locked}
+          online={online}
+          cartEmpty={cart.lines.length === 0}
+          onRegister={changeRegister}
+          onOpenSession={() => setDialog('open')}
+          onCash={() => setDialog('cash')}
+          onXReport={() => {
+            closeDialog();
+            setXReport(true);
+          }}
+          onCloseSession={() => setDialog('close')}
+          onClose={closeDialog}
         />
       )}
-      {!pending && till.session && !maySell && (
-        <Empty
-          title="Register in use"
-          body="Choose another register or ask the current cashier to close this session."
-        />
-      )}
-      {maySell && (
-        <div className="pos-till">
-          <section className="pos-pane" aria-label="Products">
-            <header>
-              <h3>Products</h3>
-            </header>
-            <div className="pos-pane-body">
-              <form className="pos-search" onSubmit={scan}>
-                <Search size={16} aria-hidden="true" />
-                <input
-                  ref={searchInput}
-                  className="pos-input"
-                  aria-label="Search products or scan a barcode"
-                  aria-keyshortcuts="F2"
-                  placeholder="Search products or scan a barcode (F2)"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  disabled={locked}
-                />
-              </form>
-              {catalog.isError && <p role="alert">{catalog.error.message}</p>}
-              {query.trim() && (
-                <div className="pos-results">
-                  {(catalog.data?.items ?? []).map((row) => (
-                    <button
-                      key={`${row.item_id ?? row.charge_code}:${row.unit}`}
-                      className="pos-result"
-                      disabled={locked}
-                      onClick={() => {
-                        change(addToCart(cart, toEntry(row)));
-                        setQuery('');
-                      }}
-                    >
-                      <strong>{text(row.name)}</strong>
-                      <small>
-                        {text(row.sku || row.charge_code)} {text(row.unit)}
-                      </small>
-                      <span className="pos-price">
-                        <Money value={row.unit_price} />
-                      </span>
-                    </button>
-                  ))}
-                  {catalog.isSuccess && catalog.data.items.length === 0 && <p>No matching items.</p>}
-                </div>
-              )}
-              <div className="pos-keys">
-                {till.quick_keys.map((row) => (
-                  <button
-                    key={row.id}
-                    disabled={locked || (row.unit_price == null && row.open_price !== true)}
-                    onClick={() => change(addToCart(cart, toEntry(row)))}
-                  >
-                    {text(row.label)}
-                    <small>
-                      <Money value={row.unit_price} />
-                    </small>
-                  </button>
-                ))}
-              </div>
-              {!query.trim() && !till.quick_keys.length && (
-                <p className="pos-muted">Search for a product to add it to the sale.</p>
-              )}
-            </div>
-          </section>
-          <section className="pos-pane" aria-label="Current sale">
-            <header>
-              <h3>Current sale</h3>
-            </header>
-            {cart.exchangeReturnId && <p className="pos-notice">Exchange sale</p>}
-            <div className="pos-customer">
-              <strong>
-                {cart.customerName ||
-                  text(quote?.customer?.name) ||
-                  (cart.customerId ? 'Named customer' : 'Walk-in customer')}
-              </strong>
-              <button
-                className="button secondary"
-                disabled={locked || !online}
-                onClick={() => setSearchCustomers(true)}
-              >
-                Choose customer
-              </button>
-            </div>
-            {!cart.lines.length && (
-              <p className="pos-pane-body pos-muted">Add a product to start the sale.</p>
-            )}
-            <ul className="pos-cart">
-              {cart.lines.map((line, index) => (
-                <li className="pos-line" key={line.key}>
-                  <div className="pos-line-name">
-                    <strong>{line.description}</strong>
-                    <small>
-                      {line.sku} {line.unit}
-                    </small>
-                  </div>
-                  <input
-                    aria-label={`Quantity for ${line.description}`}
-                    inputMode="decimal"
-                    value={line.quantity}
-                    disabled={locked}
-                    onChange={(e) => change(updateLine(cart, line.key, { quantity: e.target.value }))}
-                  />
-                  <div className="pos-line-amount">
-                    <Money value={quote?.lines[index]?.gross_amount ?? line.unitPrice ?? line.listPrice} />
-                  </div>
-                  <button
-                    className="icon-button"
-                    aria-label={`Remove ${line.description}`}
-                    disabled={locked || !online}
-                    onClick={() => setVoidDraft(line)}
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                  <div className="pos-line-extra">
-                    <label>
-                      {line.openPrice ? 'Unit price' : 'Price override'}{' '}
-                      <input
-                        inputMode="decimal"
-                        placeholder={line.listPrice}
-                        value={line.unitPrice ?? ''}
-                        disabled={locked}
-                        onChange={(e) =>
-                          change(updateLine(cart, line.key, { unitPrice: e.target.value || null }))
-                        }
-                      />
-                    </label>
-                    <label>
-                      Discount %{' '}
-                      <input
-                        inputMode="decimal"
-                        value={line.discountPct ?? ''}
-                        disabled={locked}
-                        onChange={(e) =>
-                          change(updateLine(cart, line.key, { discountPct: e.target.value || null }))
-                        }
-                      />
-                    </label>
-                  </div>
-                </li>
-              ))}
-            </ul>
-            {cart.lines.length > 0 && (
-              <div className="pos-pane-body">
-                <label>
-                  Sale discount %{' '}
-                  <input
-                    className="pos-input"
-                    inputMode="decimal"
-                    value={cart.saleDiscountPct ?? ''}
-                    disabled={locked}
-                    onChange={(e) => change({ ...cart, saleDiscountPct: e.target.value || null })}
-                  />
-                </label>
-              </div>
-            )}
-            {quote && (
-              <div className="pos-totals">
-                <span>Tax</span>
-                <b>
-                  <Money value={quote.tax_amount} />
-                </b>
-                <span className="pos-grand">Total</span>
-                <b className="pos-grand">
-                  <Money value={quote.total_amount} />
-                </b>
-              </div>
-            )}
-            {cart.lines.length > 0 && problem && <p className="pos-notice">{problem}</p>}
-            <div className="pos-actions">
-              <button
-                className="button secondary"
-                disabled={locked || !online}
-                aria-keyshortcuts="F8"
-                onClick={() => {
-                  setParkNow(false);
-                  setDialog('parked');
-                }}
-              >
-                Parked sales
-              </button>
-              <button
-                className="button secondary"
-                disabled={locked || !online}
-                onClick={() => setDialog('pickups')}
-              >
-                Pickup orders
-              </button>
-              {cart.lines.length > 0 && !cart.parkedId && !cart.exchangeReturnId && (
-                <button
-                  className="button secondary"
-                  disabled={locked || !online || !cart.customerId || !!problem}
-                  title={cart.customerId ? undefined : 'Select a named customer first'}
-                  onClick={() => void bookPickup()}
-                >
-                  Book pickup
-                </button>
-              )}
-              {(cart.lines.length > 0 || cart.exchangeReturnId) && (
-                <button
-                  className="button secondary"
-                  disabled={locked || !online}
-                  onClick={() => setVoidDraft('cart')}
-                >
-                  Cancel sale
-                </button>
-              )}
-              <button
-                className="button primary pos-pay"
-                disabled={locked || !online || !!problem}
-                aria-keyshortcuts="F4"
-                onClick={() => void reviewPayment()}
-              >
-                Review &amp; pay
-              </button>
-            </div>
-            <p className="pos-pane-body pos-keys-hint">
-              <kbd>F2</kbd> search · <kbd>F4</kbd> pay · <kbd>F8</kbd> park · <kbd>Esc</kbd> clear or close
-            </p>
-          </section>
-        </div>
+      {active === 'weight' && (
+        <WeightSale registerId={registerId} online={online} onAdd={add} onClose={closeDialog} />
       )}
       {searchCustomers && (
-        <Overlay title="Choose customer" onClose={() => setSearchCustomers(false)}>
+        <Overlay
+          title="Choose customer"
+          subtitle={bookAfterCustomer ? 'A custom cake order needs a named customer' : undefined}
+          onClose={() => {
+            setSearchCustomers(false);
+            setBookAfterCustomer(false);
+          }}
+        >
           <div className="pos-form">
             <label>
               Search by name{' '}
               <input value={customerQuery} onChange={(e) => setCustomerQuery(e.target.value)} />
             </label>
-            <button
-              className="button secondary"
-              onClick={() => {
-                change({ ...cart, customerId: null, customerName: '' });
-                setSearchCustomers(false);
-              }}
-            >
-              Walk-in customer
-            </button>
+            {!bookAfterCustomer && (
+              <button
+                className="button secondary"
+                onClick={() => {
+                  change({ ...cart, customerId: null, customerName: '' });
+                  setSearchCustomers(false);
+                }}
+              >
+                Walk-in customer
+              </button>
+            )}
             {customers.isError && <p role="alert">{customers.error.message}</p>}
             <div className="pos-results">
               {customers.data?.items.map((customer) => (
@@ -634,8 +587,13 @@ function TillRegister({
                   key={customer.id}
                   className="pos-result"
                   onClick={() => {
-                    change({ ...cart, customerId: customer.id, customerName: text(customer.name) });
+                    const next = { ...cart, customerId: customer.id, customerName: text(customer.name) };
+                    change(next);
                     setSearchCustomers(false);
+                    if (bookAfterCustomer) {
+                      setBookAfterCustomer(false);
+                      void bookPickup(next);
+                    }
                   }}
                 >
                   <strong>{text(customer.name)}</strong>
@@ -658,7 +616,9 @@ function TillRegister({
               const unitPrice = serverCents(row.unitPrice ?? row.listPrice);
               return total + (quantity * unitPrice + 500000n) / 1000000n;
             }, 0n);
-            const amount = line ? quote?.lines[cart.lines.indexOf(line)]?.gross_amount : quote?.total_amount;
+            const amount = line
+              ? shownQuote?.lines[cart.lines.indexOf(line)]?.gross_amount
+              : shownQuote?.total_amount;
             const quantity = line && validQuantity(line.quantity);
             await request(
               '/pos/voids',
@@ -681,25 +641,29 @@ function TillRegister({
         <OverrideDialog
           registerId={registerId}
           requirement={approval}
-          onClose={() => setApproval(null)}
+          onClose={() => {
+            setApproval(null);
+            setApprovalOnly(false);
+          }}
           onGranted={(granted) => {
             const approvals = [...cart.approvals, granted];
             const next = { ...cart, approvals };
             setCart(next);
             saveCart(storageKey, next);
-            const [remaining] = missingApprovals(quote?.overrides ?? [], approvals);
+            const [remaining] = missingApprovals((quote ?? shownQuote)?.overrides ?? [], approvals);
             setApproval(null);
-            if (!remaining) setPaying(true);
+            if (approvalOnly) setApprovalOnly(false);
+            else if (!remaining) setPaying(true);
           }}
         />
       )}
-      {dialog === 'book' && quote && (
+      {active === 'book' && quote && (
         <BookPickup
           cart={cart}
           quote={quote}
           sessionId={sessionId}
           online={online}
-          onClose={() => setDialog(null)}
+          onClose={closeDialog}
           onBooked={(result) => {
             change(emptyCart());
             notify(
@@ -711,20 +675,29 @@ function TillRegister({
           }}
         />
       )}
-      {dialog === 'pickups' && (
+      {active === 'pickups' && (
         <PickupOrders
           registerId={registerId}
           sessionId={sessionId}
           canCollect={!cart.lines.length && !cart.exchangeReturnId}
           online={online}
           onCollect={reviewPickup}
-          onClose={() => setDialog(null)}
+          onClose={closeDialog}
         />
       )}
       {paying && quote && (
         <PayDialog
           total={serverCents(collecting ? quote.balance_due : quote.total_amount)}
           methods={till.methods}
+          preset={
+            collecting
+              ? undefined
+              : payPreset(
+                  tiles.find((t) => t.key === tile),
+                  serverCents(quote.total_amount),
+                  cashReceived,
+                )
+          }
           named={!!cart.customerId || !!collecting}
           storeCredit={quote.store_credit == null ? null : serverCents(quote.store_credit)}
           pickup={
@@ -768,12 +741,16 @@ function TillRegister({
       )}
       {receipt && (
         <Overlay title={`Receipt ${text(receipt.sale.number)}`} onClose={() => setReceipt(null)}>
-          <div className="pos-form">
+          <div className="pos-sale-done" aria-live="polite">
+            <span>Sale completed</span>
             <strong>
-              Sale completed · <Money value={receipt.sale.total_amount} />
+              <Money value={receipt.sale.total_amount} />
             </strong>
-            <div>
-              Change <Money value={receipt.sale.change_amount} dash={false} />
+            <div className="pos-sale-change">
+              <span>Change</span>
+              <strong>
+                <Money value={receipt.sale.change_amount} dash={false} />
+              </strong>
             </div>
           </div>
           <div className="dialog-footer">
@@ -786,35 +763,35 @@ function TillRegister({
           </div>
         </Overlay>
       )}
-      {dialog === 'close' && (
+      {active === 'close' && (
         <CloseSession
           sessionId={sessionId}
           methods={till.methods}
-          onClose={() => setDialog(null)}
+          onClose={closeDialog}
           onDone={() => {
             void refresh();
             notify('Session closed successfully. See Sessions for the count report.');
           }}
         />
       )}
-      {dialog === 'cash' && (
+      {active === 'cash' && (
         <CashMovement
           sessionId={sessionId}
           registerId={registerId}
           limit={till.register?.cash_out_limit}
-          onClose={() => setDialog(null)}
+          onClose={closeDialog}
           onDone={() => {
             void refresh();
             notify('Drawer activity recorded successfully.');
           }}
         />
       )}
-      {dialog === 'return' && (
+      {active === 'return' && (
         <ReturnSale
           sessionId={sessionId}
           registerId={registerId}
           methods={till.methods}
-          onClose={() => setDialog(null)}
+          onClose={closeDialog}
           onExchange={
             cart.lines.length === 0
               ? (id, customerId, customerName) =>
@@ -824,7 +801,7 @@ function TillRegister({
         />
       )}
       {xReport && <XReport sessionId={sessionId} onClose={() => setXReport(false)} />}
-      {dialog === 'parked' && (
+      {active === 'parked' && (
         <ParkedSales
           parkNow={parkNow}
           till={till}
@@ -832,7 +809,7 @@ function TillRegister({
           registerId={registerId}
           cart={cart}
           onChange={change}
-          onClose={() => setDialog(null)}
+          onClose={closeDialog}
         />
       )}
     </>

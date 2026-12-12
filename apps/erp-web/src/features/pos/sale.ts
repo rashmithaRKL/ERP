@@ -1,7 +1,9 @@
 import { centsToDecimal, toCents } from '../accounting/cents';
 import { serverCents } from '../receivables/money';
 import { fromMicros, toMicros, validQuantity } from './cart';
-import type { Cart } from './cart';
+import type { Cart, Entry } from './cart';
+import type { Row } from '../../lib/api';
+import { text } from '../../lib/format';
 
 /**
  * Sale-screen helpers of the POS terminal (V90): which till dialog a `?panel=` link opens, the payment tiles a
@@ -28,15 +30,18 @@ const PANEL_DIALOG: Record<SalePanel, PanelDialog> = {
 
 /**
  * What a `?panel=` value does on the till: open a dialog, explain why it cannot, or nothing (no or unknown panel).
- * My Shift always opens (it is where a session is opened); the rest need the user's own open session.
+ * My Shift always opens (it is where a session is opened); the rest need the user's own open session and no payment
+ * in progress.
  */
 export function panelDialog(
   panel: string | null,
-  till: { maySell: boolean; hasSession: boolean },
+  till: { maySell: boolean; hasSession: boolean; locked?: boolean },
 ): { dialog: PanelDialog } | { problem: string } | null {
   if (!panel || !(SALE_PANELS as readonly string[]).includes(panel)) return null;
   const dialog = PANEL_DIALOG[panel as SalePanel];
-  if (dialog === 'shift' || till.maySell) return { dialog };
+  if (dialog === 'shift') return { dialog };
+  if (till.maySell && till.locked) return { problem: 'Finish or check the payment in progress first.' };
+  if (till.maySell) return { dialog };
   return {
     problem: till.hasSession
       ? 'Another cashier has the session on this register. Choose another counter.'
@@ -163,6 +168,21 @@ export function estimateSale(cart: Cart): SaleEstimate {
 
 // ------------------------------------------------------------------ cart line display
 
+/** A catalog row, scan result or quick key as a cart entry. */
+export function toEntry(row: Row): Entry {
+  return {
+    itemId: text(row.item_id) || null,
+    chargeCode: text(row.charge_code) || null,
+    unit: text(row.unit) || null,
+    description: text(row.name || row.label),
+    sku: text(row.sku || row.charge_code),
+    unitPrice: row.unit_price,
+    openPrice: row.open_price === true,
+    minPrice: row.min_price,
+    maxPrice: row.max_price,
+  };
+}
+
 /** The quantity one step up or down (whole units; a weighed 0.4 kg steps to 1.4), or null below or at zero. */
 export function stepQuantity(quantity: string, step: 1 | -1): string | null {
   const current = toMicros(quantity) ?? 0n;
@@ -213,7 +233,7 @@ export function categoryIcon(category: string): CategoryIcon {
 }
 
 /** The quick-key categories in their setup order (blank ones grouped as "Quick keys"). */
-export function keyCategories(keys: { category?: unknown }[]): string[] {
+export function keyCategories(keys: Record<string, unknown>[]): string[] {
   return [...new Set(keys.map((k) => categoryName(k.category)))];
 }
 

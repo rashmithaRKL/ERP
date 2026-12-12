@@ -1,0 +1,388 @@
+import { useState } from 'react';
+import {
+  Banknote,
+  ChevronDown,
+  CreditCard,
+  LoaderCircle,
+  Minus,
+  Plus,
+  QrCode,
+  ShieldCheck,
+  ShoppingCart,
+  Split,
+  Trash2,
+  User,
+} from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import { text } from '../../lib/format';
+import { serverCents } from '../receivables/money';
+import { OVERRIDE_LABELS } from './api';
+import type { Quote } from './api';
+import { updateLine } from './cart';
+import type { Cart, CartLine, Requirement } from './cart';
+import { posCents, posMoney } from './money';
+import { cashChange, initials, stepQuantity, withSaleDiscount } from './sale';
+import type { DiscountMode, SaleEstimate, TenderTile, TileKey } from './sale';
+
+const TILE_ICONS: Record<TileKey, LucideIcon> = {
+  CASH: Banknote,
+  CARD: CreditCard,
+  BANK: QrCode,
+  SPLIT: Split,
+};
+
+/**
+ * The right-hand Current Sale panel of the POS terminal (V90): customer, the cart lines with a quantity stepper, the
+ * sale discount as a percentage or an amount, the server-quoted subtotal, tax and total, cash received with change,
+ * the register's payment tiles and Review & Pay. Totals come from the live quote; until it arrives (or offline) the
+ * panel shows the estimate and says so.
+ */
+export function CurrentSale({
+  cart,
+  quote,
+  quoting,
+  estimate,
+  sessionNumber,
+  locked,
+  online,
+  problem,
+  missing,
+  tiles,
+  tile,
+  onTile,
+  cashReceived,
+  onCashReceived,
+  onChange,
+  onVoid,
+  onCustomer,
+  onReview,
+}: {
+  cart: Cart;
+  /** The server's quote of exactly this cart, or null while it loads, offline or when the cart has a problem. */
+  quote: Quote | null;
+  quoting: boolean;
+  estimate: SaleEstimate;
+  sessionNumber: string;
+  locked: boolean;
+  online: boolean;
+  problem: string;
+  /** Approvals the quote asks for that no supervisor has granted yet. */
+  missing: Requirement[];
+  tiles: TenderTile[];
+  tile: TileKey | null;
+  onTile: (key: TileKey) => void;
+  cashReceived: string;
+  onCashReceived: (value: string) => void;
+  onChange: (cart: Cart) => void;
+  onVoid: (target: CartLine | 'cart') => void;
+  onCustomer: () => void;
+  onReview: () => void;
+}) {
+  const [mode, setMode] = useState<DiscountMode>(cart.saleDiscountAmount ? 'AMOUNT' : 'PCT');
+  const [open, setOpen] = useState<string | null>(null);
+  const total = quote ? serverCents(quote.total_amount) : null;
+  const shownTotal = total ?? estimate.total;
+  const cash = cashChange(total, cashReceived);
+  const lines = cart.lines.length;
+  const customer =
+    cart.customerName ||
+    text(quote?.customer?.name) ||
+    (cart.customerId ? 'Named customer' : 'Walk-in customer');
+  const discountValue = (mode === 'PCT' ? cart.saleDiscountPct : cart.saleDiscountAmount) ?? '';
+  const discount = quote ? serverCents(quote.discount_total) : estimate.discount;
+  const canPay = !locked && online && !problem;
+  const payLabel = lines ? `Review & Pay (${posCents(shownTotal)})` : 'Review & Pay';
+  return (
+    <>
+      <section className="pos-sale-cart" aria-label="Current sale">
+        <header className="pos-sale-cart-head">
+          <ShoppingCart size={22} aria-hidden="true" />
+          <h2>Current Sale</h2>
+          <span className="pos-sale-bill">
+            {cart.parkedId ? 'Resumed bill' : cart.exchangeReturnId ? 'Exchange' : `Session ${sessionNumber}`}
+          </span>
+          {(lines > 0 || cart.exchangeReturnId) && (
+            <button
+              type="button"
+              className="pos-sale-clear"
+              disabled={locked || !online}
+              onClick={() => onVoid('cart')}
+            >
+              <Trash2 size={16} aria-hidden="true" /> Clear
+            </button>
+          )}
+        </header>
+        <div className="pos-sale-customer">
+          <button type="button" disabled={locked || !online} onClick={onCustomer} aria-haspopup="dialog">
+            <User size={18} aria-hidden="true" />
+            <span>
+              <span className="sr-only">Customer: </span>
+              {customer}
+            </span>
+            <ChevronDown size={18} aria-hidden="true" />
+          </button>
+        </div>
+        <div className="pos-sale-lines-head" aria-hidden="true">
+          <span>Item</span>
+          <span>Qty</span>
+          <span className="pos-sale-col-price">Price</span>
+          <span>Amount</span>
+          <span />
+        </div>
+        <ul className="pos-sale-lines">
+          {!lines && <li className="pos-sale-empty">Scan or tap a product to start the sale.</li>}
+          {cart.lines.map((line, index) => {
+            const expanded = open === line.key || (line.openPrice && !line.unitPrice);
+            const amount =
+              quote?.lines[index]?.gross_amount != null
+                ? serverCents(quote.lines[index].gross_amount)
+                : estimate.lines[index];
+            const price = line.unitPrice ?? (line.openPrice ? null : line.listPrice);
+            const less = stepQuantity(line.quantity, -1);
+            const adjusted = line.unitPrice !== null || !!line.discountPct;
+            return (
+              <li className="pos-sale-line" key={line.key}>
+                <span className="pos-sale-thumb" aria-hidden="true">
+                  {initials(line.description)}
+                </span>
+                <button
+                  type="button"
+                  className="pos-sale-line-name"
+                  aria-expanded={expanded}
+                  aria-controls={`adjust-${line.key}`}
+                  onClick={() => setOpen(open === line.key ? null : line.key)}
+                >
+                  <strong>{line.description}</strong>
+                  <small>
+                    {line.sku} {line.unit}
+                    {adjusted && <em> · adjusted</em>}
+                  </small>
+                  <span className="sr-only">, change price or discount</span>
+                </button>
+                <span className="pos-sale-stepper">
+                  <button
+                    type="button"
+                    aria-label={`One less ${line.description}`}
+                    disabled={locked || !less}
+                    onClick={() => less && onChange(updateLine(cart, line.key, { quantity: less }))}
+                  >
+                    <Minus size={16} aria-hidden="true" />
+                  </button>
+                  <input
+                    aria-label={`Quantity for ${line.description}`}
+                    inputMode="decimal"
+                    value={line.quantity}
+                    disabled={locked}
+                    onChange={(event) =>
+                      onChange(updateLine(cart, line.key, { quantity: event.target.value }))
+                    }
+                  />
+                  <button
+                    type="button"
+                    aria-label={`One more ${line.description}`}
+                    disabled={locked}
+                    onClick={() =>
+                      onChange(
+                        updateLine(cart, line.key, { quantity: stepQuantity(line.quantity, 1) ?? '1' }),
+                      )
+                    }
+                  >
+                    <Plus size={16} aria-hidden="true" />
+                  </button>
+                </span>
+                <span className="pos-sale-col-price pos-sale-num">{price ? posMoney(price) : '—'}</span>
+                <span className="pos-sale-num pos-sale-amount">
+                  {amount == null ? '—' : posCents(amount)}
+                </span>
+                <button
+                  type="button"
+                  className="pos-sale-trash"
+                  aria-label={`Remove ${line.description}`}
+                  disabled={locked || !online}
+                  onClick={() => onVoid(line)}
+                >
+                  <Trash2 size={18} aria-hidden="true" />
+                </button>
+                {expanded && (
+                  <div className="pos-sale-adjust" id={`adjust-${line.key}`}>
+                    <label>
+                      {line.openPrice ? 'Unit price' : 'Price override'}
+                      <input
+                        inputMode="decimal"
+                        placeholder={line.listPrice}
+                        value={line.unitPrice ?? ''}
+                        disabled={locked}
+                        onChange={(event) =>
+                          onChange(updateLine(cart, line.key, { unitPrice: event.target.value || null }))
+                        }
+                      />
+                    </label>
+                    <label>
+                      Discount %
+                      <input
+                        inputMode="decimal"
+                        value={line.discountPct ?? ''}
+                        disabled={locked}
+                        onChange={(event) =>
+                          onChange(updateLine(cart, line.key, { discountPct: event.target.value || null }))
+                        }
+                      />
+                    </label>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        {lines > 0 && (
+          <dl className="pos-sale-sums">
+            <dt>
+              Subtotal ({lines} {lines === 1 ? 'item' : 'items'})
+            </dt>
+            <dd>{posCents(quote ? serverCents(quote.subtotal) : estimate.subtotal)}</dd>
+            <dt className="pos-sale-discount">
+              <span id="pos-sale-discount-label">Discount</span>
+              <span className="pos-sale-toggle" role="group" aria-label="Discount as">
+                <button
+                  type="button"
+                  aria-pressed={mode === 'PCT'}
+                  disabled={locked}
+                  onClick={() => {
+                    setMode('PCT');
+                    if (cart.saleDiscountAmount) onChange(withSaleDiscount(cart, 'PCT', ''));
+                  }}
+                >
+                  %
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={mode === 'AMOUNT'}
+                  disabled={locked}
+                  onClick={() => {
+                    setMode('AMOUNT');
+                    if (cart.saleDiscountPct) onChange(withSaleDiscount(cart, 'AMOUNT', ''));
+                  }}
+                >
+                  LKR
+                </button>
+              </span>
+            </dt>
+            <dd>
+              <input
+                className="pos-sale-discount-input"
+                aria-labelledby="pos-sale-discount-label"
+                aria-describedby="pos-sale-discount-amount"
+                inputMode="decimal"
+                placeholder={mode === 'PCT' ? '0 %' : '0.00'}
+                value={discountValue}
+                disabled={locked}
+                onChange={(event) => onChange(withSaleDiscount(cart, mode, event.target.value))}
+              />
+              <small id="pos-sale-discount-amount">{discount > 0n ? `−${posCents(discount)}` : ''}</small>
+            </dd>
+            <dt>{quote?.prices_include_tax ? 'Tax (included)' : 'Tax'}</dt>
+            <dd>{quote ? posMoney(quote.tax_amount) : quoting ? '…' : '—'}</dd>
+          </dl>
+        )}
+        {lines > 0 && problem && (
+          <p className="pos-sale-notice" role="status">
+            {problem}
+          </p>
+        )}
+      </section>
+      <div className="pos-sale-pay">
+        <div className="pos-sale-total" aria-live="polite" aria-atomic="true">
+          <span>
+            Total
+            {lines > 0 && !quote && <small>{quoting ? 'Pricing…' : 'Estimate · tax on review'}</small>}
+          </span>
+          <strong>{posCents(shownTotal)}</strong>
+        </div>
+        {tile === 'CASH' && lines > 0 && (
+          <>
+            <label className="pos-sale-cash">
+              <span>Cash received</span>
+              <input
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder="0.00"
+                value={cashReceived}
+                disabled={locked}
+                onChange={(event) => onCashReceived(event.target.value)}
+              />
+            </label>
+            {cash.received !== null && (
+              <div
+                className={cash.short !== null ? 'pos-sale-change short' : 'pos-sale-change'}
+                aria-live="polite"
+                aria-atomic="true"
+              >
+                <span>{cash.short !== null ? 'Short' : 'Change'}</span>
+                <strong>
+                  {cash.short !== null
+                    ? posCents(cash.short)
+                    : cash.change !== null
+                      ? posCents(cash.change)
+                      : '…'}
+                </strong>
+              </div>
+            )}
+          </>
+        )}
+        {missing.length > 0 && (
+          <p className="pos-sale-approval" role="status">
+            <ShieldCheck size={16} aria-hidden="true" />
+            Supervisor approval needed:{' '}
+            {[...new Set(missing.map((r) => OVERRIDE_LABELS[r.action] ?? r.action))].join(', ')}
+          </p>
+        )}
+        {tiles.length > 0 && (
+          <div className="pos-sale-tiles" role="radiogroup" aria-label="Payment method">
+            {tiles.map((option) => {
+              const Icon = TILE_ICONS[option.key];
+              return (
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={tile === option.key}
+                  key={option.key}
+                  disabled={locked}
+                  onClick={() => onTile(option.key)}
+                >
+                  <Icon size={20} aria-hidden="true" />
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        <button
+          type="button"
+          className="pos-sale-review"
+          disabled={!canPay}
+          aria-keyshortcuts="F4"
+          onClick={onReview}
+        >
+          {locked ? (
+            <LoaderCircle className="spin" size={20} aria-hidden="true" />
+          ) : (
+            <ShoppingCart size={20} aria-hidden="true" />
+          )}
+          {payLabel}
+        </button>
+        <p className="pos-sale-keys">
+          <kbd>F2</kbd> search · <kbd>F4</kbd> pay · <kbd>F8</kbd> park · <kbd>Esc</kbd> clear
+        </p>
+      </div>
+      <div className="pos-sale-mobilebar">
+        <span>
+          {lines} {lines === 1 ? 'item' : 'items'}
+          <strong>{posCents(shownTotal)}</strong>
+        </span>
+        <button type="button" className="pos-sale-review" disabled={!canPay} onClick={onReview}>
+          <ShoppingCart size={18} aria-hidden="true" /> Review &amp; Pay
+        </button>
+      </div>
+    </>
+  );
+}

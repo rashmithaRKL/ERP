@@ -52,6 +52,14 @@ describe('?panel= links from the terminal navigation (V90)', () => {
       problem: 'Another cashier has the session on this register. Choose another counter.',
     });
   });
+
+  it('keeps till dialogs closed while a payment is in progress, but still opens My Shift', () => {
+    const paying = { maySell: true, hasSession: true, locked: true };
+    expect(panelDialog('parked', paying)).toEqual({
+      problem: 'Finish or check the payment in progress first.',
+    });
+    expect(panelDialog('shift', paying)).toEqual({ dialog: 'shift' });
+  });
 });
 
 describe('payment tiles (V90)', () => {
