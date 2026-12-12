@@ -1,0 +1,96 @@
+import { useEffect, useState } from 'react';
+import { emptyCart } from './cart';
+import type { Cart } from './cart';
+
+/**
+ * LAN resilience of the till (V84). A sale is never completed offline: the server is the only place stock, the receipt
+ * counter and the ledger move. What survives a dropped network or a reloaded browser is the cart being rung up and,
+ * once Pay was pressed, the pending completion (its idempotency key and body): resending it after reconnecting either
+ * completes the sale once or returns the receipt the server already made.
+ */
+
+/** A completion sent (or about to be sent) whose answer was not received. */
+export type PendingCompletion = { key: string; body: unknown; total: string; startedAt: string };
+
+type Saved = { cart: Cart; pending: PendingCompletion | null; savedAt: string };
+
+const PREFIX = 'dex-pos-till';
+
+/** The storage key of one register's till for one user in one workspace (never shared between accounts). */
+export const tillKey = (tenant: string, user: string, register: string) =>
+  `${PREFIX}:${tenant}:${user}:${register}`;
+
+function read(storage: Storage, key: string): Saved | null {
+  try {
+    const raw = storage.getItem(key);
+    if (!raw) return null;
+    const saved = JSON.parse(raw) as Saved;
+    if (!saved || typeof saved !== 'object' || !saved.cart || !Array.isArray(saved.cart.lines)) return null;
+    return { cart: { ...emptyCart(), ...saved.cart }, pending: saved.pending ?? null, savedAt: saved.savedAt };
+  } catch {
+    return null;
+  }
+}
+
+function write(storage: Storage, key: string, saved: Saved | null) {
+  try {
+    if (!saved || (!saved.cart.lines.length && !saved.cart.customerId && !saved.pending)) storage.removeItem(key);
+    else storage.setItem(key, JSON.stringify(saved));
+  } catch {
+    // Storage full or blocked (private mode): the cart still works in memory.
+  }
+}
+
+/** The saved cart and pending completion of a till, or an empty cart. */
+export function loadTill(key: string, storage: Storage = localStorage): { cart: Cart; pending: PendingCompletion | null } {
+  const saved = read(storage, key);
+  return saved ? { cart: saved.cart, pending: saved.pending } : { cart: emptyCart(), pending: null };
+}
+
+/** Saves the cart (keeps the pending completion). An empty cart without a pending completion clears the entry. */
+export function saveCart(key: string, cart: Cart, storage: Storage = localStorage) {
+  const pending = read(storage, key)?.pending ?? null;
+  write(storage, key, { cart, pending, savedAt: new Date().toISOString() });
+}
+
+/** Records the completion about to be sent, before the request leaves, so a reload can resend the same key. */
+export function savePending(key: string, cart: Cart, pending: PendingCompletion, storage: Storage = localStorage) {
+  write(storage, key, { cart, pending, savedAt: new Date().toISOString() });
+}
+
+/** The sale was completed (or definitely refused): forget the pending completion and start an empty cart. */
+export function clearTill(key: string, storage: Storage = localStorage) {
+  write(storage, key, null);
+}
+
+/** Forgets only the pending completion (the server refused it: the cashier fixes the cart and pays again). */
+export function clearPending(key: string, storage: Storage = localStorage) {
+  const saved = read(storage, key);
+  if (saved) write(storage, key, { ...saved, pending: null });
+}
+
+/**
+ * Whether a failed request may have reached the server: a network failure (no HTTP answer) or a gateway timeout. Such
+ * a completion stays pending and is resent with the same key; a refusal with a status (409 prices changed, 400, 403)
+ * is final.
+ */
+export function uncertain(error: unknown): boolean {
+  const status = (error as { status?: number } | null)?.status;
+  return status === undefined || status === 0 || status === 502 || status === 503 || status === 504;
+}
+
+/** The browser's network state; the till disables Pay and shows a banner while offline. */
+export function useOnline(): boolean {
+  const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
+  useEffect(() => {
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
+  return online;
+}

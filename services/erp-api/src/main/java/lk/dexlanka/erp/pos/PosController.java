@@ -78,6 +78,14 @@ class PosController {
         return query.scan(Actor.of(a), registerId, code);
     }
 
+    @GetMapping("/customers")
+    Map<String, Object> customers(
+            Authentication a,
+            @RequestParam(required = false) String q,
+            @RequestParam(defaultValue = "20") int limit) {
+        return query.customers(Actor.of(a), q, limit);
+    }
+
     @GetMapping("/approvers")
     Map<String, Object> approvers(Authentication a, @RequestParam String registerId) {
         return overrides.approvers(Actor.of(a), registerId);

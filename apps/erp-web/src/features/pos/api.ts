@@ -1,0 +1,137 @@
+import { useQueryClient } from '@tanstack/react-query';
+import type { Row, Value } from '../../lib/api';
+import type { Requirement } from './cart';
+
+/** Query-key prefix of every point-of-sale read (V84). Writes invalidate it and the workspace `state`. */
+export const POS = 'pos';
+
+/** Who rings up sales (ADMIN always). */
+export const TILL_ROLES = ['SALES', 'CASHIER'];
+/** Who reads sessions, receipts and returns (a CASHIER: their own). */
+export const READERS = ['SALES', 'FINANCE', 'CASHIER'];
+/** Who reads setup and reports (ADMIN always). */
+export const BACK_OFFICE = ['SALES', 'FINANCE'];
+/** Who sets up registers, prices and keys, approves overrides and reviews sessions (ADMIN always). */
+export const MANAGERS = ['SALES'];
+
+export type Rec = Record<string, Value>;
+
+/** `GET /pos/till?registerId=`. */
+export type Till = {
+  registers: Row[];
+  denominations: number[];
+  pin_set: boolean;
+  register?: Row | null;
+  session: Rec | null;
+  session_is_mine?: boolean;
+  methods: Row[];
+  quick_keys: Row[];
+  parked: Row[];
+};
+
+/** `POST /pos/registers/{id}/quote`: the server's pricing of a cart. */
+export type Quote = {
+  customer: Rec | null;
+  prices_include_tax: boolean;
+  lines: Rec[];
+  subtotal: Value;
+  discount_total: Value;
+  net_amount: Value;
+  tax_amount: Value;
+  total_amount: Value;
+  overrides: Requirement[];
+  store_credit?: Value;
+  business_date: string;
+};
+
+/** A receipt (`GET /pos/sales/{id}`, a completed sale, a reprint). */
+export type Receipt = {
+  copy: boolean;
+  sale: Rec;
+  lines: Rec[];
+  tenders: Rec[];
+  tax: Rec[];
+  returns: Rec[];
+};
+
+/** A return receipt (`GET /pos/returns/{id}`, a return or a post-void). */
+export type ReturnReceipt = { return: Rec; lines: Rec[]; refunds: Rec[] };
+
+/** `GET /pos/sessions/{id}`: the X report of an open session or the Z report of a counted one. */
+export type SessionReport = {
+  kind: 'X' | 'Z';
+  blind: boolean;
+  session: Rec;
+  sales: Rec;
+  returns: Rec;
+  cash: Rec;
+  methods?: Rec[];
+  expected_cash?: Value;
+  tax?: Rec[];
+  counts?: Rec[];
+};
+
+export const METHOD_TYPES: Record<string, string> = {
+  CASH: 'Cash',
+  CARD: 'Card',
+  BANK: 'Bank transfer / QR',
+  ON_ACCOUNT: 'On account',
+  STORE_CREDIT: 'Store credit',
+};
+
+export const OVERRIDE_LABELS: Record<string, string> = {
+  DISCOUNT: 'Discount above the limit',
+  PRICE_OVERRIDE: 'Price override',
+  VOID_SALE: 'Post-void of a receipt',
+  RETURN_NO_RECEIPT: 'Return without a receipt',
+  CASH_OUT: 'Cash out above the limit',
+};
+
+export const SESSION_STATUS: Record<string, { label: string; tone: string }> = {
+  OPEN: { label: 'open', tone: 'blue' },
+  REVIEW: { label: 'to review', tone: 'amber' },
+  CLOSED: { label: 'closed', tone: 'teal' },
+};
+
+export const SALE_STATUS: Record<string, { label: string; tone: string }> = {
+  COMPLETED: { label: 'completed', tone: 'teal' },
+  VOIDED: { label: 'voided', tone: 'red' },
+};
+
+/** `?a=1&b=x` from the defined, non-empty values. */
+export function qs(values: Record<string, string | number | null | undefined>) {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(values))
+    if (value !== undefined && value !== null && value !== '') search.set(key, String(value));
+  const text = search.toString();
+  return text ? `?${text}` : '';
+}
+
+/** Refreshes every point-of-sale read and the workspace state (attention counts) after a write. */
+export function usePosRefresh() {
+  const qc = useQueryClient();
+  return () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: [POS] }),
+      qc.invalidateQueries({ queryKey: ['state'] }),
+    ]);
+}
+
+/** The register the user last worked on (per workspace and user). */
+export const registerKey = (tenant: string, user: string) => `dex-pos-register:${tenant}:${user}`;
+
+export function lastRegister(tenant: string, user: string): string {
+  try {
+    return localStorage.getItem(registerKey(tenant, user)) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function rememberRegister(tenant: string, user: string, id: string) {
+  try {
+    localStorage.setItem(registerKey(tenant, user), id);
+  } catch {
+    // Storage blocked: the first register is chosen next time.
+  }
+}

@@ -79,6 +79,15 @@ class PosAccessTest extends PosTestSupport {
                                 null))
                 .andExpect(status().isForbidden());
         command(cashier, "/api/pos/pin", new PosCommands.Pin("482917")).andExpect(status().isForbidden());
+        // The named-customer picker lists customers only, for the roles that sell.
+        String supplier = id();
+        update("INSERT INTO partners(id,tenant_id,name,type) VALUES(?,?,'Till Supplier Ltd','SUPPLIER')", supplier, t.id());
+        String customer = id();
+        update("INSERT INTO partners(id,tenant_id,name,type) VALUES(?,?,'Till Customer Ltd','CUSTOMER')", customer, t.id());
+        assertThat(list(get(cashier, "/api/pos/customers?q=till"), "items"))
+                .extracting(x -> x.get("id"))
+                .containsExactly(customer);
+        query(finance, "/api/pos/customers?q=till").andExpect(status().isForbidden());
         // Their receipt shows selling prices, never cost.
         var receipt = get(cashier, "/api/pos/sales/" + mine.get("id"));
         assertThat(list(receipt, "lines").getFirst()).containsKey("unit_price").doesNotContainKey("cost_amount");

@@ -222,6 +222,20 @@ public class PosQuery {
         return out;
     }
 
+    /** Active customers matching a name: the till's named-customer picker (TILL roles; no supplier is listed). */
+    public Map<String, Object> customers(Actor a, String q, int limit) {
+        a.allow(PosAccess.TILL);
+        limit(limit);
+        String like = "%" + (q == null ? "" : q.strip().toLowerCase()) + "%";
+        return Map.of(
+                "items",
+                s.list(
+                        "SELECT id,name,email FROM partners WHERE tenant_id=? AND type='CUSTOMER' AND active AND lower(name) LIKE ? ORDER BY name,id LIMIT ?",
+                        a.tenant(),
+                        like,
+                        limit));
+    }
+
     private LocalDate businessDate(Actor a, String registerId) {
         var open = s.list(
                 "SELECT business_date FROM pos_sessions WHERE tenant_id=? AND register_id=? AND status='OPEN'",
