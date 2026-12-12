@@ -1,0 +1,364 @@
+import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import {
+  Bell,
+  CakeSlice,
+  CalendarClock,
+  ChartColumn,
+  ClipboardList,
+  FileText,
+  Layers,
+  LoaderCircle,
+  Lock,
+  Maximize,
+  Minimize,
+  Monitor,
+  ReceiptText,
+  RotateCcw,
+  Settings2,
+  ShieldCheck,
+  ShoppingCart,
+  Store,
+  Tags,
+  UserRound,
+} from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import { useWorkspace } from '../../app/workspace';
+import { Overlay } from '../../components';
+import { request } from '../../lib/api';
+import { num } from '../../lib/format';
+import { OFFLINE_QUEUE_SESSION_ENDING, OFFLINE_QUEUE_SESSION_RESUMED } from '../offline/OfflineQueueProvider';
+import { version } from '../../../package.json';
+import type { PosView } from './api';
+import { activeNavKey, posNavItems } from './shellNav';
+import type { PosNavItem, PosNavKey, PosPanel } from './shellNav';
+import { usePosTerminalStatus } from './terminalStatus';
+import './pos-shell.css';
+
+const ICONS: Record<PosNavKey, LucideIcon> = {
+  sale: ShoppingCart,
+  parked: Layers,
+  pickups: CakeSlice,
+  reservations: CalendarClock,
+  receipts: ReceiptText,
+  return: RotateCcw,
+  shift: ChartColumn,
+  sessions: ClipboardList,
+  prices: Tags,
+  setup: Settings2,
+  reports: FileText,
+};
+
+const ROLE_LABELS: Record<string, string> = {
+  CASHIER: 'Cashier',
+  SALES: 'Sales',
+  FINANCE: 'Finance',
+  ADMIN: 'Administrator',
+};
+
+/**
+ * V90 point-of-sale terminal: a dark terminal navigation on the left, the terminal top bar (counter, cashier,
+ * connection, supervisor approval, exceptions, full screen) and the chosen view. Navigation items either show a view
+ * (`?tab=`) or open a till dialog over New sale (`?panel=`); the page owns the URL.
+ */
+export function PosShell({
+  views,
+  tab,
+  panel,
+  onNavigate,
+  onRegisterChange,
+  children,
+}: {
+  views: PosView[];
+  tab: PosView;
+  panel: PosPanel | null;
+  onNavigate: (item: PosNavItem) => void;
+  /** Called after the counter selector chose another register. */
+  onRegisterChange: () => void;
+  children: ReactNode;
+}) {
+  const { user, data, toast } = useWorkspace();
+  const root = useRef<HTMLDivElement>(null);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [locking, setLocking] = useState(false);
+  const items = posNavItems(views);
+  const active = activeNavKey(tab, panel);
+  const till = views.includes('till');
+  const sessions = items.find((item) => item.key === 'sessions');
+  const exceptions = num(data?.pos?.review_sessions) + num(data?.pos?.stale_sessions);
+  const canFullscreen = typeof document !== 'undefined' && document.fullscreenEnabled === true;
+
+  useEffect(() => {
+    const element = root.current;
+    const sync = () => setFullscreen(!!element && document.fullscreenElement === element);
+    document.addEventListener('fullscreenchange', sync);
+    return () => {
+      document.removeEventListener('fullscreenchange', sync);
+      if (element && document.fullscreenElement === element) void document.exitFullscreen().catch(() => {});
+    };
+  }, []);
+
+  function toggleFullscreen() {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    else void root.current?.requestFullscreen().catch(() => {});
+  }
+
+  const navButton = (item: PosNavItem) => {
+    const Icon = ICONS[item.key];
+    const current = item.key === active;
+    return (
+      <li key={item.key}>
+        <button
+          type="button"
+          className={`pos-term-item ${current ? 'is-active' : ''}`}
+          aria-current={current ? 'page' : undefined}
+          title={item.label}
+          onClick={() => onNavigate(item)}
+        >
+          <Icon size={20} strokeWidth={1.8} aria-hidden="true" />
+          <span className="pos-term-label">{item.label}</span>
+        </button>
+      </li>
+    );
+  };
+
+  return (
+    <div className="pos-shell" ref={root} data-fullscreen={fullscreen || undefined}>
+      <div className="pos-frame">
+        <nav className="pos-term-nav" aria-label="Point of sale terminal">
+          <div className="pos-term-card">
+            <span className="pos-term-card-icon" aria-hidden="true">
+              <Monitor size={20} />
+            </span>
+            <span className="pos-term-label">
+              <strong>{ROLE_LABELS[user.role] ?? user.role}</strong>
+              <small>POS terminal</small>
+            </span>
+          </div>
+          <ul className="pos-term-list">
+            {items.filter((item) => item.group === 'terminal').map(navButton)}
+          </ul>
+          {items.some((item) => item.group === 'office') && (
+            <>
+              <div className="pos-term-group" aria-hidden="true">
+                <span className="pos-term-label">Back office</span>
+              </div>
+              <ul className="pos-term-list" aria-label="Back office">
+                {items.filter((item) => item.group === 'office').map(navButton)}
+              </ul>
+            </>
+          )}
+          <ul className="pos-term-list">
+            <li>
+              <button
+                type="button"
+                className="pos-term-item"
+                title="Lock terminal"
+                onClick={() => setLocking(true)}
+              >
+                <Lock size={20} strokeWidth={1.8} aria-hidden="true" />
+                <span className="pos-term-label">Lock terminal</span>
+              </button>
+            </li>
+          </ul>
+          <div className="pos-term-foot">
+            <Store size={18} aria-hidden="true" />
+            <span className="pos-term-label">
+              <strong>DexLanka PRO ERP</strong>
+              <small>v{version}</small>
+            </span>
+          </div>
+        </nav>
+        <header className="pos-term-top">
+          <div className="pos-term-title">
+            <span className="pos-term-cart" aria-hidden="true">
+              <ShoppingCart size={20} />
+            </span>
+            <h2>Retail POS</h2>
+          </div>
+          {till && <TerminalStatus onRegisterChange={onRegisterChange} />}
+          <span className="pos-term-spacer" />
+          {sessions && (
+            <button
+              type="button"
+              className="pos-term-icon"
+              aria-label={
+                exceptions
+                  ? `${exceptions} till session${exceptions === 1 ? '' : 's'} to review or close`
+                  : 'No till sessions to review'
+              }
+              title="Till sessions to review or close"
+              onClick={() => onNavigate(sessions)}
+            >
+              <Bell size={20} aria-hidden="true" />
+              {exceptions > 0 && (
+                <span className="pos-term-count" aria-hidden="true">
+                  {exceptions > 99 ? '99+' : exceptions}
+                </span>
+              )}
+            </button>
+          )}
+          {canFullscreen && (
+            <button
+              type="button"
+              className="pos-term-icon"
+              aria-label={fullscreen ? 'Exit full screen' : 'Full screen terminal'}
+              aria-pressed={fullscreen}
+              title={fullscreen ? 'Exit full screen' : 'Full screen terminal'}
+              onClick={toggleFullscreen}
+            >
+              {fullscreen ? (
+                <Minimize size={20} aria-hidden="true" />
+              ) : (
+                <Maximize size={20} aria-hidden="true" />
+              )}
+            </button>
+          )}
+        </header>
+        <div className="pos-term-main">{children}</div>
+      </div>
+      {fullscreen && toast && (
+        // The workspace toast sits outside the full-screen element, so it is mirrored here while full screen.
+        <div className={`toast ${/success|downloaded/.test(toast) ? 'success' : ''}`} aria-hidden="true">
+          <span>{toast}</span>
+        </div>
+      )}
+      {locking && <LockTerminal demo={user.tenant.demo === true} onClose={() => setLocking(false)} />}
+    </div>
+  );
+}
+
+const VIEW_COPY: Record<Exclude<PosView, 'till'>, [title: string, lead: string]> = {
+  receipts: [
+    'Receipts',
+    'Sale receipts and return receipts. Open one to see its lines, reprint it or void it.',
+  ],
+  sessions: [
+    'Sessions',
+    'Register sessions and their counts: open, waiting for a manager review and closed.',
+  ],
+  prices: [
+    'Price book & quick keys',
+    'The prices the till charges per register and the quick keys it shows.',
+  ],
+  setup: [
+    'Registers & payment methods',
+    'Registers with their cashiers, the payment methods they take and PINs.',
+  ],
+  reports: ['Reports', 'Sales, returns, tax and tenders per business day, by register and cashier.'],
+};
+
+/** A full-page terminal view (everything but New sale): a titled card that scrolls inside the terminal. */
+export function PosViewFrame({ view, children }: { view: Exclude<PosView, 'till'>; children: ReactNode }) {
+  const [title, lead] = VIEW_COPY[view];
+  const id = `pos-view-${view}`;
+  return (
+    <section className="pos-view" aria-labelledby={id}>
+      <header className="pos-view-head">
+        <h3 id={id}>{title}</h3>
+        <p>{lead}</p>
+      </header>
+      <div className="pos-view-body">{children}</div>
+    </section>
+  );
+}
+
+/** Counter (register), cashier, connection and supervisor approval of the till, for the roles that sell. */
+function TerminalStatus({ onRegisterChange }: { onRegisterChange: () => void }) {
+  const status = usePosTerminalStatus();
+  const current = status.registers.find((register) => register.name === status.registerName)?.id ?? '';
+  return (
+    <div className="pos-term-status">
+      <label className="pos-term-counter">
+        <Store size={18} aria-hidden="true" />
+        <span className="sr-only">Counter</span>
+        <select
+          value={current}
+          disabled={!status.online || !status.registers.length}
+          onChange={(event) => {
+            status.selectRegister(event.target.value);
+            onRegisterChange();
+          }}
+        >
+          {!current && <option value="">{status.registers.length ? 'Loading…' : 'No register'}</option>}
+          {status.registers.map((register) => (
+            <option key={register.id} value={register.id}>
+              {register.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <span className="pos-term-cashier">
+        <UserRound size={18} aria-hidden="true" />
+        <span>
+          Cashier: <strong>{status.cashierName}</strong>
+        </span>
+      </span>
+      <span className={`pos-term-pill ${status.online ? 'is-online' : 'is-offline'}`} role="status">
+        <i aria-hidden="true" />
+        {status.online ? 'Online' : 'Offline'}
+      </span>
+      <span
+        className="pos-term-approval"
+        title={
+          status.supervisorApproval
+            ? 'Second-person rule on: overrides on this register need a manager PIN from someone other than the requester.'
+            : 'Second-person rule off: overrides still need a manager PIN, and a manager may approve their own.'
+        }
+      >
+        <ShieldCheck size={18} aria-hidden="true" />
+        <span className="pos-term-approval-label">Supervisor approval:</span>
+        <b className={status.supervisorApproval ? 'is-on' : 'is-off'}>
+          {status.supervisorApproval ? 'ON' : 'OFF'}
+        </b>
+      </span>
+    </div>
+  );
+}
+
+/** Lock terminal: signs the user out (the cart and any payment awaiting confirmation stay on this device). */
+function LockTerminal({ demo, onClose }: { demo: boolean; onClose: () => void }) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  async function lock() {
+    if (pending) return;
+    setPending(true);
+    setError('');
+    window.dispatchEvent(new Event(OFFLINE_QUEUE_SESSION_ENDING));
+    try {
+      await request('/auth/logout', {});
+      window.location.replace(window.location.href);
+    } catch (e) {
+      window.dispatchEvent(new Event(OFFLINE_QUEUE_SESSION_RESUMED));
+      setError((e as Error).message);
+      setPending(false);
+    }
+  }
+  return (
+    <Overlay title="Lock terminal" onClose={() => !pending && onClose()}>
+      <div className="pos-form">
+        <p>
+          {demo
+            ? 'This signs you out and restarts the demo session.'
+            : 'This signs you out. You or the next cashier signs in again to continue.'}{' '}
+          The current cart and any payment awaiting confirmation stay saved on this device for your next
+          sign-in. Your register session stays open.
+        </p>
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+      <div className="dialog-footer">
+        <button type="button" className="button secondary" disabled={pending} onClick={onClose}>
+          Cancel
+        </button>
+        <button type="button" className="button primary" disabled={pending} onClick={() => void lock()}>
+          {pending ? <LoaderCircle className="spin" size={15} /> : <Lock size={15} />}
+          Lock terminal
+        </button>
+      </div>
+    </Overlay>
+  );
+}
