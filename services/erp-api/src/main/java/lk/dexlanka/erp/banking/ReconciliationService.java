@@ -370,15 +370,31 @@ public class ReconciliationService {
                 + amount(f.unpresentedPayments()) + ", unrecorded items Rs. " + amount(f.unrecordedItems()) + " · "
                 + locked + (locked == 1 ? " match locked" : " matches locked");
         // EP-1b: the lock is a sensitive change, recorded with the reconciliation's status before and after.
-        s.audit(
-                a,
-                approver == null ? "BANK_RECONCILIATION_FINALISED" : "BANK_RECONCILIATION_APPROVED",
-                str(rec, "number"),
-                detail,
-                "BANK_RECONCILIATION",
-                id,
-                Map.of("status", str(rec, "status")),
-                Store.values("status", "FINALISED", "difference", f.difference(), "matches_locked", locked));
+        // Two literal actions so AuditLabelCoverageTest can match each one to its label.
+        Map<String, Object> before = Map.of("status", str(rec, "status"));
+        Map<String, Object> after =
+                Store.values("status", "FINALISED", "difference", f.difference(), "matches_locked", locked);
+        if (approver == null) {
+            s.audit(
+                    a,
+                    "BANK_RECONCILIATION_FINALISED",
+                    str(rec, "number"),
+                    detail,
+                    "BANK_RECONCILIATION",
+                    id,
+                    before,
+                    after);
+        } else {
+            s.audit(
+                    a,
+                    "BANK_RECONCILIATION_APPROVED",
+                    str(rec, "number"),
+                    detail,
+                    "BANK_RECONCILIATION",
+                    id,
+                    before,
+                    after);
+        }
     }
 
     private Map<String, Object> locked(Actor a, String id) {
