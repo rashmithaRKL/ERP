@@ -8,7 +8,8 @@ import { SALE_STATUS, SESSION_STATUS } from './api';
 
 /** A money cell, right-aligned. */
 export function Money({ value, dash = true }: { value: unknown; dash?: boolean }) {
-  if (dash && (value === null || value === undefined || value === '')) return <span className="pos-amount">—</span>;
+  if (dash && (value === null || value === undefined || value === ''))
+    return <span className="pos-amount">—</span>;
   return <span className="pos-amount">{money(value)}</span>;
 }
 
@@ -46,6 +47,7 @@ export function PosDialog({
   submit,
   wide,
   disabled,
+  closeOnSuccess = true,
   onClose,
   run,
   children,
@@ -55,6 +57,7 @@ export function PosDialog({
   submit: string;
   wide?: boolean;
   disabled?: boolean;
+  closeOnSuccess?: boolean;
   onClose: () => void;
   run: (form: FormData, key: string) => Promise<unknown>;
   children: ReactNode;
@@ -68,7 +71,7 @@ export function PosDialog({
     setError('');
     try {
       await run(new FormData(e.currentTarget), key.current);
-      onClose();
+      if (closeOnSuccess) onClose();
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -119,10 +122,22 @@ export function ReasonDialog({
   run: (reason: string, key: string) => Promise<unknown>;
 }) {
   return (
-    <PosDialog title={title} subtitle={subtitle} submit={submit} onClose={onClose} run={(f, k) => run(text(f.get('reason')).trim(), k)}>
+    <PosDialog
+      title={title}
+      subtitle={subtitle}
+      submit={submit}
+      onClose={onClose}
+      run={(f, k) => run(text(f.get('reason')).trim(), k)}
+    >
       <label>
         {label}
-        <input name="reason" required={!optional} minLength={optional ? 0 : 3} maxLength={200} autoComplete="off" />
+        <input
+          name="reason"
+          required={!optional}
+          minLength={optional ? 0 : 3}
+          maxLength={200}
+          autoComplete="off"
+        />
       </label>
     </PosDialog>
   );

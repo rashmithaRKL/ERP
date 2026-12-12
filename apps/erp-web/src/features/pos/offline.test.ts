@@ -46,7 +46,12 @@ describe('offline till persistence (V84)', () => {
     const storage = memory();
     const key = tillKey('t1', 'cashier', 'FC');
     const cart = addToCart(emptyCart(), bottle);
-    const pending = { key: 'pay-123', body: { sessionId: 's1' }, total: '32.00', startedAt: '2026-12-12T08:00:00Z' };
+    const pending = {
+      key: 'pay-123',
+      body: { sessionId: 's1' },
+      total: '32.00',
+      startedAt: '2026-12-12T08:00:00Z',
+    };
     savePending(key, cart, pending, storage);
     // Editing nothing else, a reload sees the same key to resend.
     saveCart(key, cart, storage);
@@ -65,6 +70,7 @@ describe('offline till persistence (V84)', () => {
     storage.setItem('dex-pos-till:t1:u:r', JSON.stringify({ cart: { lines: 'x' } }));
     expect(loadTill('dex-pos-till:t1:u:r', storage).cart).toEqual(emptyCart());
     expect(uncertain(new TypeError('Failed to fetch'))).toBe(true);
+    expect(uncertain(Object.assign(new Error('Server response failed'), { status: 500 }))).toBe(true);
     expect(uncertain(Object.assign(new Error('Bad gateway'), { status: 504 }))).toBe(true);
     expect(uncertain(Object.assign(new Error('Prices changed'), { status: 409 }))).toBe(false);
     expect(uncertain(Object.assign(new Error('Forbidden'), { status: 403 }))).toBe(false);

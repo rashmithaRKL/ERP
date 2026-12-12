@@ -21,6 +21,18 @@ unformatted code, so run `spotless:apply` before committing. On a low-memory mac
 one Maven command at a time. Embedded-Postgres `ERROR:` lines in test output are expected (negative-path tests); judge a
 run by `target/surefire-reports/*.xml`.
 
+## Point of sale (V84)
+
+Point of sale is at `/pos` when the workspace plan includes POS. ADMIN and SALES set up registers, price entries,
+quick keys and payment methods. Assign each CASHIER to a register before opening a shift. FINANCE can read receipts,
+sessions, returns and reports. Use the demo cashier persona to try the seeded till. A checkout is priced and posted by
+the API, and retries use the same idempotency key if the browser never receives confirmation.
+
+The POS API is rooted at `/api/pos`. The till reads registers, catalog, scans and customers there. It sends carts to
+`POST /registers/{id}/quote` before charging and return lines to `POST /returns/quote` before choosing the refund
+tenders. Checkout and refunds update stock and the ledger in the same transaction. The till closes with a blind
+cash count and managers review discrepancies above the register threshold.
+
 ## Package layout
 
 | Package | Owns |

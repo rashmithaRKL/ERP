@@ -85,12 +85,25 @@ describe('cart maths (V84)', () => {
     cart = updateLine(cart, cart.lines[0].key, { discountPct: '5', discountAmount: '10' });
     expect(cartProblem(cart)).toBe('Line 1: give a percentage or an amount, not both.');
     cart = updateLine(cart, cart.lines[0].key, { discountAmount: null });
-    cart = { ...cart, customerId: 'c1', saleDiscountAmount: ' 20 ', approvals: [{ id: 'o1', action: 'DISCOUNT', subject: 'SALE', amount: '20.00' }] };
+    cart = {
+      ...cart,
+      customerId: 'c1',
+      saleDiscountAmount: ' 20 ',
+      approvals: [{ id: 'o1', action: 'DISCOUNT', subject: 'SALE', amount: '20.00' }],
+    };
     expect(cartProblem(cart)).toBe('');
     expect(cartBody(cart)).toEqual({
       customerId: 'c1',
       lines: [
-        { itemId: 'bottle', chargeCode: null, unit: 'pcs', quantity: '10', unitPrice: null, discountPct: '5', discountAmount: null },
+        {
+          itemId: 'bottle',
+          chargeCode: null,
+          unit: 'pcs',
+          quantity: '10',
+          unitPrice: null,
+          discountPct: '5',
+          discountAmount: null,
+        },
         {
           itemId: null,
           chargeCode: 'DELIVERY',
@@ -129,12 +142,22 @@ describe('supervisor approvals (V84)', () => {
 describe('tender maths (V84)', () => {
   it('gives change from cash after the other payments', () => {
     const check = checkTenders(123456n, [tender('CARD', '1000'), tender('CASH', '300')], false);
-    expect(check).toMatchObject({ nonCash: 100000n, cash: 30000n, remaining: 0n, change: 6544n, problem: '' });
+    expect(check).toMatchObject({
+      nonCash: 100000n,
+      cash: 30000n,
+      remaining: 0n,
+      change: 6544n,
+      problem: '',
+    });
   });
 
   it('refuses short cash, overpaid cards, a second cash line and cash nobody owes', () => {
-    expect(checkTenders(10000n, [tender('CASH', '50')], false).problem).toBe('The cash given is Rs. 50.00 short.');
-    expect(checkTenders(10000n, [tender('CARD', '150')], false).problem).toMatch(/cannot be more than Rs. 100.00/);
+    expect(checkTenders(10000n, [tender('CASH', '50')], false).problem).toBe(
+      'The cash given is Rs. 50.00 short.',
+    );
+    expect(checkTenders(10000n, [tender('CARD', '150')], false).problem).toMatch(
+      /cannot be more than Rs. 100.00/,
+    );
     expect(checkTenders(10000n, [tender('CASH', '50'), tender('CASH', '60')], false).problem).toBe(
       'Take cash as one payment line.',
     );
@@ -149,13 +172,16 @@ describe('tender maths (V84)', () => {
   });
 
   it('needs a named customer for account and store credit, and references where required', () => {
-    expect(checkTenders(10000n, [tender('ON_ACCOUNT', '100')], false).problem).toBe('On account needs a named customer.');
+    expect(checkTenders(10000n, [tender('ON_ACCOUNT', '100')], false).problem).toBe(
+      'On account needs a named customer.',
+    );
     expect(checkTenders(10000n, [tender('ON_ACCOUNT', '100')], true).problem).toBe('');
     expect(checkTenders(10000n, [tender('STORE_CREDIT', '100')], true, 5000n).problem).toBe(
       'The customer has Rs. 50.00 of store credit.',
     );
     expect(
-      checkTenders(10000n, [tender('BANK', '100', { name: 'Bank / QR', referenceRequired: true })], false).problem,
+      checkTenders(10000n, [tender('BANK', '100', { name: 'Bank / QR', referenceRequired: true })], false)
+        .problem,
     ).toBe('Bank / QR needs a reference.');
     expect(checkTenders(10000n, [tender('CARD', '100', { cardLast4: '42' })], false).problem).toBe(
       'Card digits are the last four numbers.',

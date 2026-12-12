@@ -1,0 +1,278 @@
+import { useState } from 'react';
+import { Overlay } from '../../components';
+import { request } from '../../lib/api';
+import type { Row } from '../../lib/api';
+import { text } from '../../lib/format';
+import { serverCents } from '../receivables/money';
+import { usePosRefresh } from './api';
+import type { Till } from './api';
+import { cartBody, cartFromBody, cartProblem, emptyCart } from './cart';
+import type { Approval, Cart } from './cart';
+import { OverrideDialog } from './OverrideDialog';
+import { Money, PosDialog, str } from './shared';
+
+export function CloseSession({
+  sessionId,
+  methods,
+  onClose,
+  onDone,
+}: {
+  sessionId: string;
+  methods: Row[];
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const counted = methods.filter((method) => ['CASH', 'CARD', 'BANK'].includes(text(method.type)));
+  return (
+    <PosDialog
+      title="Close register session"
+      subtitle="Enter the amounts you counted. The expected cash appears after you submit."
+      submit="Submit count"
+      onClose={onClose}
+      disabled={!counted.some((method) => method.type === 'CASH')}
+      run={async (form, key) => {
+        const counts = counted
+          .filter((method) => str(form, method.id))
+          .map((method) => ({
+            methodId: method.id,
+            counted: str(form, method.id),
+          }));
+        await request(
+          `/pos/sessions/${encodeURIComponent(sessionId)}/close`,
+          { counts, note: str(form, 'note') || null },
+          key,
+        );
+        onDone();
+      }}
+    >
+      {counted.map((method) => (
+        <label key={method.id}>
+          {text(method.name)}
+          <input name={method.id} type="number" min="0" step="0.01" required={method.type === 'CASH'} />
+        </label>
+      ))}
+      <label>
+        Note <textarea name="note" maxLength={400} />
+      </label>
+    </PosDialog>
+  );
+}
+
+type ParkBody = Parameters<typeof cartFromBody>[0];
+
+export function ParkedSales({
+  till,
+  sessionId,
+  registerId,
+  cart,
+  onChange,
+  onClose,
+}: {
+  till: Till;
+  sessionId: string;
+  registerId: string;
+  cart: Cart;
+  onChange: (cart: Cart) => void;
+  onClose: () => void;
+}) {
+  const [resumeId, setResumeId] = useState('');
+  const [park, setPark] = useState(false);
+  const refresh = usePosRefresh();
+  if (park)
+    return (
+      <PosDialog
+        title="Park current sale"
+        submit="Park sale"
+        onClose={onClose}
+        run={async (form, key) => {
+          await request(
+            '/pos/parked',
+            { sessionId, note: str(form, 'note') || null, cart: cartBody(cart) },
+            key,
+          );
+          onChange(emptyCart());
+          void refresh();
+        }}
+      >
+        <label>
+          Reference or note <input name="note" maxLength={120} />
+        </label>
+      </PosDialog>
+    );
+
+  if (resumeId)
+    return (
+      <PosDialog
+        title="Resume parked sale"
+        submit="Resume sale"
+        onClose={onClose}
+        run={async (_form, key) => {
+          const result = await request<{ id: string; cart: ParkBody }>(
+            `/pos/parked/${encodeURIComponent(resumeId)}/resume`,
+            {},
+            key,
+          );
+          const restored = cartFromBody(result.cart, (line) => ({
+            description: text(line.chargeCode || line.itemId),
+            sku: '',
+            listPrice: line.unitPrice,
+            openPrice: false,
+          }));
+          // Save the cart before asking for display names. Resuming changes the parked row on the server.
+          onChange({ ...restored, parkedId: result.id });
+          try {
+            const quote = await request<{ lines: Row[]; customer: Row | null }>(
+              `/pos/registers/${encodeURIComponent(registerId)}/quote`,
+              cartBody(restored),
+            );
+            const lines = restored.lines.map((line, index) => ({
+              ...line,
+              description: text(quote.lines[index]?.description) || line.description,
+              listPrice: text(quote.lines[index]?.list_price) || line.listPrice,
+            }));
+            onChange({ ...restored, lines, customerName: text(quote.customer?.name), parkedId: result.id });
+          } catch {
+            // The cashier can update a restored cart whose items need attention.
+          }
+          void refresh();
+        }}
+      >
+        <p>The parked items will become the current sale.</p>
+      </PosDialog>
+    );
+
+  return (
+    <Overlay title="Parked sales" onClose={onClose}>
+      <div className="pos-form">
+        {till.parked.length === 0 && <p>There are no parked sales on this register.</p>}
+        {till.parked.map((row) => (
+          <button
+            className="pos-result"
+            key={row.id}
+            disabled={cart.lines.length > 0}
+            onClick={() => setResumeId(row.id)}
+          >
+            <strong>{text(row.note) || 'Parked sale'}</strong>
+            <small>
+              {text(row.parked_by_name)} · {text(row.line_count)} items
+            </small>
+            <span className="pos-price">
+              <Money value={row.total_amount} />
+            </span>
+          </button>
+        ))}
+        {cart.lines.length > 0 && (
+          <button
+            className="button secondary"
+            disabled={!!cartProblem(cart) || !!cart.parkedId}
+            onClick={() => setPark(true)}
+          >
+            Park current sale
+          </button>
+        )}
+      </div>
+    </Overlay>
+  );
+}
+
+export function CashMovement({
+  sessionId,
+  registerId,
+  limit,
+  onClose,
+  onDone,
+}: {
+  sessionId: string;
+  registerId: string;
+  limit: unknown;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [kind, setKind] = useState('IN');
+  const [amount, setAmount] = useState('');
+  const [reason, setReason] = useState('');
+  const [asking, setAsking] = useState(false);
+  const [approval, setApproval] = useState<Approval | null>(null);
+  if (asking)
+    return (
+      <OverrideDialog
+        registerId={registerId}
+        requirement={{
+          action: 'CASH_OUT',
+          subject: 'CASH_OUT',
+          amount,
+          reason: 'Cash out above the register limit',
+        }}
+        onGranted={setApproval}
+        onClose={() => setAsking(false)}
+      />
+    );
+  return (
+    <PosDialog
+      title="Drawer activity"
+      submit="Record activity"
+      onClose={onClose}
+      closeOnSuccess={false}
+      run={async (_form, key) => {
+        if (kind === 'OUT' && serverCents(amount) > serverCents(limit) && !approval) {
+          setAsking(true);
+          return;
+        }
+        await request(
+          `/pos/sessions/${encodeURIComponent(sessionId)}/cash`,
+          {
+            kind,
+            amount: kind === 'NO_SALE' ? '0' : amount,
+            reason,
+            overrideId: approval?.id,
+          },
+          key,
+        );
+        onDone();
+        onClose();
+      }}
+    >
+      <label>
+        Activity{' '}
+        <select
+          value={kind}
+          onChange={(event) => {
+            setKind(event.target.value);
+            setApproval(null);
+          }}
+        >
+          <option value="IN">Cash in</option>
+          <option value="OUT">Cash out</option>
+          <option value="NO_SALE">Open drawer without a sale</option>
+        </select>
+      </label>
+      {kind !== 'NO_SALE' && (
+        <label>
+          Amount{' '}
+          <input
+            type="number"
+            min="0.01"
+            step="0.01"
+            value={amount}
+            onChange={(event) => {
+              setAmount(event.target.value);
+              setApproval(null);
+            }}
+            required
+          />
+        </label>
+      )}
+      <label>
+        Reason{' '}
+        <input
+          minLength={3}
+          maxLength={200}
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          required
+        />
+      </label>
+      {approval && <p>Manager approval recorded. Confirm to post the cash movement.</p>}
+    </PosDialog>
+  );
+}

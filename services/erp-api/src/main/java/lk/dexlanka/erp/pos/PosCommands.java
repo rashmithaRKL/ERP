@@ -313,6 +313,12 @@ public final class PosCommands {
             @NotEmpty @Size(max = 200) List<@Valid ReturnLine> lines,
             @NotEmpty @Size(max = 10) List<@Valid Refund> refunds) {}
 
+    public record ReturnQuote(
+            @NotBlank @Size(max = 80) String sessionId,
+            @Size(max = 80) String saleId,
+            @Size(max = 80) String customerId,
+            @NotEmpty @Size(max = 200) List<@Valid ReturnLine> lines) {}
+
     /** Post-voids a receipt of the same open session: everything reversed to the original tenders and lots. */
     public record PostVoid(
             @NotBlank @Size(max = 80) String sessionId,

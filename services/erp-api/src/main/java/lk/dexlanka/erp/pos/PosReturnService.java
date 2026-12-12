@@ -115,39 +115,61 @@ public class PosReturnService {
 
     // ------------------------------------------------------------------ returns
 
+    private record PricedReturn(
+            Map<String, Object> session,
+            Map<String, Object> register,
+            Map<String, Object> sale,
+            String customerId,
+            LocalDate date,
+            List<Draft> lines,
+            TaxService.Result taxes,
+            BigDecimal total) {}
+
+    @Transactional
+    public Map<String, Object> quote(Actor a, PosCommands.ReturnQuote c) {
+        a.allow(PosAccess.TILL);
+        var priced = priceReturn(a, c, false);
+        return Map.of("total_amount", priced.total(), "approval_required", priced.sale() == null);
+    }
+
+    private PricedReturn priceReturn(Actor a, PosCommands.ReturnQuote c, boolean allocate) {
+        var session = access.openSession(a, c.sessionId());
+        var register = access.register(a, str(session, "register_id"), false);
+        LocalDate date = LocalDate.parse(String.valueOf(session.get("business_date")));
+        var sale = blank(c.saleId()) ? null : lockSale(a, c.saleId());
+        if (sale != null)
+            require(str(sale, "status").equals("COMPLETED"), "Receipt " + sale.get("number") + " is voided");
+        String customerId = sale != null && sale.get("customer_id") != null
+                ? str(sale, "customer_id")
+                : (blank(c.customerId()) ? null : str(pricing.customer(a, c.customerId()), "id"));
+        var drafts = new ArrayList<Draft>();
+        var seen = new java.util.HashSet<String>();
+        for (var line : c.lines()) {
+            int no = drafts.size() + 1;
+            if (sale != null) require(seen.add(line.saleLineId()), "Enter each receipt line once");
+            drafts.add(
+                    sale == null ? unreceipted(a, register, date, no, line) : receipted(a, sale, no, line, allocate));
+        }
+        boolean inclusive = Boolean.TRUE.equals((sale == null ? register : sale).get("prices_include_tax"));
+        LocalDate taxDate = sale == null ? date : LocalDate.parse(String.valueOf(sale.get("business_date")));
+        var result = tax(a, drafts, customerId, inclusive, taxDate);
+        var total = drafts.stream().map(d -> d.gross).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return new PricedReturn(session, register, sale, customerId, date, drafts, result, total);
+    }
+
     @Transactional
     public Map<String, Object> create(Actor a, PosCommands.Return c, String key) {
         a.allow(PosAccess.TILL);
         return s.once(a, key, "pos-return:" + c.sessionId(), c, () -> {
-            var session = access.openSession(a, c.sessionId());
-            var register = access.register(a, str(session, "register_id"), false);
-            LocalDate date = LocalDate.parse(String.valueOf(session.get("business_date")));
-            Map<String, Object> sale = blank(c.saleId()) ? null : lockSale(a, c.saleId());
-            if (sale != null)
-                require(str(sale, "status").equals("COMPLETED"), "Receipt " + sale.get("number") + " is voided");
-            String customerId = sale != null && sale.get("customer_id") != null
-                    ? str(sale, "customer_id")
-                    : (blank(c.customerId()) ? null : str(pricing.customer(a, c.customerId()), "id"));
-            String number = nextNumber(a, register);
-
-            var drafts = new ArrayList<Draft>();
-            int no = 0;
-            for (var l : c.lines()) {
-                no++;
-                drafts.add(sale == null ? unreceipted(a, register, date, no, l) : receipted(a, sale, no, l));
-            }
-            boolean inclusive = sale == null
-                    ? Boolean.TRUE.equals(register.get("prices_include_tax"))
-                    : Boolean.TRUE.equals(sale.get("prices_include_tax"));
-            LocalDate taxDate = sale == null ? date : LocalDate.parse(String.valueOf(sale.get("business_date")));
-            var result = tax(a, drafts, customerId, inclusive, taxDate);
-            BigDecimal total = BigDecimal.ZERO;
-            for (var d : drafts) total = total.add(d.gross);
+            var priced = priceReturn(
+                    a, new PosCommands.ReturnQuote(c.sessionId(), c.saleId(), c.customerId(), c.lines()), true);
+            String number = nextNumber(a, priced.register());
+            BigDecimal total = priced.total();
             String override = null;
-            if (sale == null) {
+            if (priced.sale() == null) {
                 var used = overrides.consume(
                         a,
-                        str(register, "id"),
+                        str(priced.register(), "id"),
                         blank(c.overrideId()) ? List.of() : List.of(c.overrideId()),
                         List.of(new Requirement(
                                 "RETURN_NO_RECEIPT",
@@ -157,21 +179,21 @@ public class PosReturnService {
                         number);
                 override = used.getFirst();
             }
-            var refunds = refunds(a, c.refunds(), sale, customerId, total, c.sessionId());
+            var refunds = refunds(a, c.refunds(), priced.sale(), priced.customerId(), total, c.sessionId());
             return post(
                     a,
-                    session,
-                    register,
-                    sale,
-                    customerId,
+                    priced.session(),
+                    priced.register(),
+                    priced.sale(),
+                    priced.customerId(),
                     "RETURN",
                     number,
                     c.reason().strip(),
                     override,
-                    drafts,
-                    result,
+                    priced.lines(),
+                    priced.taxes(),
                     refunds,
-                    date);
+                    priced.date());
         });
     }
 
@@ -342,7 +364,7 @@ public class PosReturnService {
         }
     }
 
-    private Draft receipted(Actor a, Map<String, Object> sale, int no, PosCommands.ReturnLine r) {
+    private Draft receipted(Actor a, Map<String, Object> sale, int no, PosCommands.ReturnLine r, boolean allocate) {
         require(!blank(r.saleLineId()), "Line " + no + ": choose the receipt line to return");
         var l = s.one(
                 "SELECT * FROM pos_sale_lines WHERE tenant_id=? AND sale_id=? AND id=? FOR UPDATE",
@@ -381,12 +403,14 @@ public class PosReturnService {
         require(d.base.signum() > 0, "Line " + no + ": the quantity is too small");
         d.incomeAccount = d.kind.equals("ITEM") ? PosLedger.RETURNS : str(l, "income_account");
         d.restock = d.kind.equals("CHARGE") ? "NONE" : (blank(r.restock()) ? "ORIGINAL_LOT" : r.restock());
-        s.db().update(
-                        "UPDATE pos_sale_lines SET returned_quantity=returned_quantity+? WHERE tenant_id=? AND id=?",
-                        r.quantity(),
-                        a.tenant(),
-                        l.get("id"));
-        if (d.kind.equals("ITEM")) allocateLots(a, d);
+        if (allocate) {
+            s.db().update(
+                            "UPDATE pos_sale_lines SET returned_quantity=returned_quantity+? WHERE tenant_id=? AND id=?",
+                            r.quantity(),
+                            a.tenant(),
+                            l.get("id"));
+            if (d.kind.equals("ITEM")) allocateLots(a, d);
+        }
         return d;
     }
 

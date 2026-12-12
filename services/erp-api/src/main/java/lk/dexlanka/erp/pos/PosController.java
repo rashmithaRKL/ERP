@@ -173,6 +173,11 @@ class PosController {
         return returns.create(Actor.of(a), c, k);
     }
 
+    @PostMapping("/returns/quote")
+    Map<String, Object> returnQuote(Authentication a, @Valid @RequestBody PosCommands.ReturnQuote c) {
+        return returns.quote(Actor.of(a), c);
+    }
+
     @GetMapping("/returns")
     Map<String, Object> returnsList(
             Authentication a,

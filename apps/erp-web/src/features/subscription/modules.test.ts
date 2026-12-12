@@ -50,4 +50,13 @@ describe('workspace subscription access', () => {
     expect(writeBlock(readOnlyLicence, trial.entitlements)).toContain('licence');
     expect(writeBlock(readOnlyLicence, expired)).toContain('trial has ended and the licence');
   });
+
+  it('shows the till as the cashier’s only workspace page when the plan includes POS', () => {
+    const cashier = { ...trial, role: 'CASHIER' };
+    const withPos = { ...cashier, entitlements: { ...trial.entitlements!, modules: ['CORE', 'POS'] } };
+    expect(routes.filter((route) => canNavigate(withPos, route)).map((route) => route.path)).toEqual([
+      '/pos',
+    ]);
+    expect(routes.filter((route) => canNavigate(cashier, route))).toEqual([]);
+  });
 });

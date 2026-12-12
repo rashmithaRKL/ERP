@@ -87,7 +87,11 @@ export function receiptHtml(receipt: Receipt): string {
     .join('');
   const tenders = receipt.tenders
     .map((t: Rec) => {
-      const detail = [t.card_last4 ? `**** ${text(t.card_last4)}` : '', text(t.reference), text(t.approval_code)]
+      const detail = [
+        t.card_last4 ? `**** ${text(t.card_last4)}` : '',
+        text(t.reference),
+        text(t.approval_code),
+      ]
         .filter(Boolean)
         .join(' ');
       const given = t.type === 'CASH' && num(t.tendered) ? num(t.tendered) : num(t.amount);

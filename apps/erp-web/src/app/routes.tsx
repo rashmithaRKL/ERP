@@ -14,6 +14,7 @@ import {
   LayoutDashboard,
   Network,
   Package,
+  Receipt,
   Settings2,
   ShieldCheck,
   ShoppingBag,
@@ -52,6 +53,7 @@ const OverviewPage = lazyPage(() => import('../pages/OverviewPage'));
 const PayablesPage = lazyPage(() => import('../pages/PayablesPage'));
 const PerformancePage = lazyPage(() => import('../pages/PerformancePage'));
 const PlanningPage = lazyPage(() => import('../pages/PlanningPage'));
+const PosPage = lazyPage(() => import('../pages/PosPage'));
 const ProductsPage = lazyPage(() => import('../pages/ProductsPage'));
 const PurchasingPage = lazyPage(() => import('../pages/PurchasingPage'));
 const QualityPage = lazyPage(() => import('../pages/QualityPage'));
@@ -412,6 +414,15 @@ const tenantRoutes: PageRoute[] = [
         balance: r.balance,
         not_invoiced: r.uninvoiced,
       })),
+  },
+  {
+    path: '/pos',
+    label: 'Point of sale',
+    icon: Receipt,
+    roles: ['ADMIN', 'SALES', 'FINANCE', 'CASHIER'],
+    group: 'BUSINESS',
+    page: PosPage,
+    exportRows: null,
   },
   {
     path: '/payables',

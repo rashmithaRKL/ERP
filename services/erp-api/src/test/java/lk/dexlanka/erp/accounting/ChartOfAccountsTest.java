@@ -58,6 +58,10 @@ class ChartOfAccountsTest extends AccountingTestSupport {
         // V80: bank charges and interest recorded from bank statements.
         expectedAccounts.put("BANK_CHARGES", "EXPENSE");
         expectedAccounts.put("INTEREST_INCOME", "INCOME");
+        // V84: till floats, card settlement and drawer count variances.
+        expectedAccounts.put("POS_CASH", "ASSET");
+        expectedAccounts.put("CARD_CLEARING", "ASSET");
+        expectedAccounts.put("CASH_OVER_SHORT", "EXPENSE");
         for (var e : expectedAccounts.entrySet()) {
             var a = account(e.getKey());
             assertThat(a.get("type")).as(e.getKey()).isEqualTo(e.getValue());

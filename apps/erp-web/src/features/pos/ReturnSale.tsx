@@ -1,0 +1,405 @@
+import { useDeferredValue, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Overlay } from '../../components';
+import { request } from '../../lib/api';
+import type { Row } from '../../lib/api';
+import { text } from '../../lib/format';
+import { centsToDecimal, toCents } from '../accounting/cents';
+import { serverCents } from '../receivables/money';
+import { printHtml } from '../receivables/statement';
+import { POS, qs, usePosRefresh } from './api';
+import type { Receipt, ReturnReceipt } from './api';
+import { lineKey, validQuantity } from './cart';
+import type { Approval, Requirement } from './cart';
+import { OverrideDialog } from './OverrideDialog';
+import { returnReceiptHtml } from './receipt';
+import { Money, PosDialog, opt, str } from './shared';
+
+type ReturnLine = {
+  saleLineId?: string;
+  itemId?: string;
+  chargeCode?: string;
+  unit?: string;
+  unitPrice?: string | null;
+  quantity: string;
+  restock?: string | null;
+};
+type ReturnDraft = { sessionId: string; saleId?: string; reason: string; lines: ReturnLine[] };
+type ReturnQuote = { total_amount: string | number; approval_required: boolean };
+
+export function ReturnSale({
+  sessionId,
+  registerId,
+  methods,
+  onClose,
+  onExchange,
+}: {
+  sessionId: string;
+  registerId: string;
+  methods: Row[];
+  onClose: () => void;
+  onExchange?: (id: string, customerId: string | null, customerName: string) => void;
+}) {
+  const refresh = usePosRefresh();
+  const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const [withoutReceipt, setWithoutReceipt] = useState(false);
+  const [draft, setDraft] = useState<{ body: ReturnDraft; quote: ReturnQuote } | null>(null);
+  const [approval, setApproval] = useState<Approval | null>(null);
+  const [finished, setFinished] = useState<ReturnReceipt | null>(null);
+  const [voiding, setVoiding] = useState(false);
+  const [approvalRequest, setApprovalRequest] = useState<Requirement | null>(null);
+  const [selected, setSelected] = useState<{ key: string; product: Row }[]>([]);
+  const [search, setSearch] = useState('');
+  const q = useDeferredValue(search.trim());
+  const products = useQuery({
+    queryKey: [POS, 'return-catalog', registerId, q],
+    queryFn: ({ signal }) =>
+      request<{ items: Row[] }>('/pos/catalog' + qs({ registerId, q }), undefined, undefined, { signal }),
+    enabled: withoutReceipt && !draft && q.length > 0,
+  });
+
+  function done(result: ReturnReceipt) {
+    setFinished(result);
+    void refresh();
+  }
+
+  if (finished)
+    return (
+      <Overlay title={`Return ${text(finished.return.number)}`} onClose={onClose}>
+        <div className="pos-form">
+          <p>
+            Refund recorded · <Money value={finished.return.total_amount} />
+          </p>
+        </div>
+        <div className="dialog-footer">
+          <button className="button secondary" onClick={onClose}>
+            Done
+          </button>
+          <button className="button secondary" onClick={() => printHtml(returnReceiptHtml(finished))}>
+            Print return receipt
+          </button>
+          {finished.return.kind === 'RETURN' && onExchange && (
+            <button
+              className="button primary"
+              onClick={() => {
+                onExchange(
+                  text(finished.return.id),
+                  text(receipt?.sale.customer_id) || null,
+                  text(receipt?.sale.customer_name),
+                );
+                onClose();
+              }}
+            >
+              Start exchange
+            </button>
+          )}
+        </div>
+      </Overlay>
+    );
+
+  if (approvalRequest)
+    return (
+      <OverrideDialog
+        registerId={registerId}
+        requirement={approvalRequest}
+        onClose={() => setApprovalRequest(null)}
+        onGranted={(granted) => setApproval(granted)}
+      />
+    );
+
+  if (voiding && receipt) {
+    if (approval)
+      return (
+        <PosDialog
+          title={`Void ${text(receipt.sale.number)}`}
+          submit="Void receipt"
+          onClose={() => {
+            setVoiding(false);
+            setApproval(null);
+          }}
+          closeOnSuccess={false}
+          run={async (form, key) =>
+            done(
+              await request<ReturnReceipt>(
+                `/pos/sales/${encodeURIComponent(text(receipt.sale.id))}/void`,
+                { sessionId, reason: str(form, 'reason'), overrideId: approval.id },
+                key,
+              ),
+            )
+          }
+        >
+          <label>
+            Reason <input name="reason" minLength={3} maxLength={200} required />
+          </label>
+        </PosDialog>
+      );
+    return (
+      <Overlay title="Void receipt" onClose={() => setVoiding(false)}>
+        <div className="pos-form">
+          <p>Voiding reverses the full receipt and refunds the original payment methods.</p>
+          <button
+            className="button primary"
+            onClick={() =>
+              setApprovalRequest({
+                action: 'VOID_SALE',
+                subject: text(receipt.sale.number),
+                amount: receipt.sale.total_amount,
+                reason: 'Void the complete receipt',
+              })
+            }
+          >
+            Request manager approval
+          </button>
+        </div>
+      </Overlay>
+    );
+  }
+
+  if (draft) {
+    const total = serverCents(draft.quote.total_amount);
+    const allowedMethods = new Map(
+      methods
+        .filter(
+          (method) =>
+            method.type === 'CASH' || (method.type === 'STORE_CREDIT' && !!receipt?.sale.customer_id),
+        )
+        .map((method) => [method.id, text(method.name)]),
+    );
+    for (const tender of receipt?.tenders ?? [])
+      allowedMethods.set(text(tender.method_id), text(tender.name));
+    if (draft.quote.approval_required && !approval)
+      return (
+        <Overlay title="Manager approval required" onClose={() => setDraft(null)}>
+          <div className="pos-form">
+            <p>
+              Refund without a receipt · <Money value={draft.quote.total_amount} />
+            </p>
+            <button
+              className="button primary"
+              onClick={() =>
+                setApprovalRequest({
+                  action: 'RETURN_NO_RECEIPT',
+                  subject: 'RETURN',
+                  amount: draft.quote.total_amount,
+                  reason: 'Return without a receipt',
+                })
+              }
+            >
+              Request manager approval
+            </button>
+          </div>
+        </Overlay>
+      );
+    return (
+      <PosDialog
+        title="Refund payment"
+        submit="Record refund"
+        onClose={() => {
+          setDraft(null);
+          setApproval(null);
+        }}
+        closeOnSuccess={false}
+        disabled={!allowedMethods.size || total <= 0n}
+        run={async (form, key) => {
+          const refunds = [...allowedMethods.keys()].flatMap((methodId) => {
+            const amount = str(form, methodId);
+            const cents = amount ? toCents(amount) : 0n;
+            if (cents === null || cents < 0n) throw new Error('Enter a valid refund amount.');
+            return cents > 0n
+              ? [{ methodId, amount: centsToDecimal(cents), reference: opt(form, methodId + '-reference') }]
+              : [];
+          });
+          if (refunds.reduce((sum, refund) => sum + serverCents(refund.amount), 0n) !== total)
+            throw new Error('The refund amounts must add up to the return total.');
+          done(
+            await request<ReturnReceipt>(
+              '/pos/returns',
+              { ...draft.body, overrideId: approval?.id, refunds },
+              key,
+            ),
+          );
+        }}
+      >
+        <strong>
+          Total refund · <Money value={draft.quote.total_amount} />
+        </strong>
+        {[...allowedMethods.entries()].map(([id, name]) => (
+          <div className="pos-row" key={id}>
+            <label>
+              {name} amount{' '}
+              <input
+                name={id}
+                type="number"
+                step="0.01"
+                min="0"
+                defaultValue={allowedMethods.size === 1 ? centsToDecimal(total) : ''}
+              />
+            </label>
+            <label>
+              {name} reference <input name={id + '-reference'} maxLength={80} />
+            </label>
+          </div>
+        ))}
+      </PosDialog>
+    );
+  }
+
+  if (!receipt && !withoutReceipt)
+    return (
+      <PosDialog
+        title="Find receipt to return"
+        submit="Find receipt"
+        onClose={onClose}
+        closeOnSuccess={false}
+        run={async (form) =>
+          setReceipt(await request<Receipt>('/pos/lookup' + qs({ number: str(form, 'number') })))
+        }
+      >
+        <label>
+          Receipt number <input name="number" required />
+        </label>
+        <button type="button" className="button secondary" onClick={() => setWithoutReceipt(true)}>
+          Return without receipt
+        </button>
+      </PosDialog>
+    );
+
+  const lines = receipt?.lines.filter((line) => !!validQuantity(text(line.returnable))) ?? [];
+  const completed = receipt?.sale.status === 'COMPLETED';
+  return (
+    <PosDialog
+      title={receipt ? `Return ${text(receipt.sale.number)}` : 'Return without receipt'}
+      submit="Review refund"
+      wide
+      onClose={onClose}
+      closeOnSuccess={false}
+      disabled={receipt ? !completed || lines.length === 0 : selected.length === 0}
+      run={async (form) => {
+        const returnLines: ReturnLine[] = receipt
+          ? lines.flatMap((line) => {
+              const id = text(line.id);
+              const quantity = str(form, id);
+              return validQuantity(quantity)
+                ? [{ saleLineId: id, quantity, restock: opt(form, id + '-restock') }]
+                : [];
+            })
+          : selected.map(({ key, product }) => ({
+              itemId: text(product.item_id) || undefined,
+              chargeCode: text(product.charge_code) || undefined,
+              unit: text(product.unit) || undefined,
+              quantity: str(form, key),
+              unitPrice: opt(form, key + '-price'),
+            }));
+        if (!returnLines.length) throw new Error('Enter a quantity to return.');
+        const body = {
+          sessionId,
+          saleId: text(receipt?.sale.id) || undefined,
+          reason: str(form, 'reason'),
+          lines: returnLines,
+        };
+        const quote = await request<ReturnQuote>('/pos/returns/quote', {
+          sessionId,
+          saleId: body.saleId,
+          lines: returnLines,
+        });
+        setDraft({ body, quote });
+      }}
+    >
+      {receipt ? (
+        <>
+          {!completed && <p>This receipt has been voided.</p>}
+          {completed && !lines.length && <p>All items on this receipt have been returned.</p>}
+          {completed &&
+            lines.map((line) => (
+              <div className="pos-return-line" key={text(line.id)}>
+                <span>
+                  {text(line.description)}
+                  <small>
+                    {text(line.returnable)} {text(line.unit)} available
+                  </small>
+                </span>
+                <input
+                  aria-label={`Return quantity for ${text(line.description)}`}
+                  name={text(line.id)}
+                  type="number"
+                  min="0"
+                  max={text(line.returnable)}
+                  step="0.000001"
+                />
+                {line.kind === 'ITEM' && (
+                  <select
+                    aria-label={`Stock destination for ${text(line.description)}`}
+                    name={text(line.id) + '-restock'}
+                  >
+                    <option value="ORIGINAL_LOT">Original stock</option>
+                    <option value="QUARANTINE">Quarantine</option>
+                  </select>
+                )}
+              </div>
+            ))}
+          {completed && receipt.sale.session_id === sessionId && receipt.returns.length === 0 && (
+            <button type="button" className="button secondary" onClick={() => setVoiding(true)}>
+              Void full receipt
+            </button>
+          )}
+        </>
+      ) : (
+        <>
+          <label>
+            Find priced items <input value={search} onChange={(event) => setSearch(event.target.value)} />
+          </label>
+          {products.isError && <p role="alert">{products.error.message}</p>}
+          {q && (
+            <div className="pos-results">
+              {products.data?.items.map((product) => (
+                <button
+                  type="button"
+                  className="pos-result"
+                  key={`${product.item_id ?? product.charge_code}:${product.unit}`}
+                  onClick={() => {
+                    setSelected([...selected, { key: lineKey(), product }]);
+                    setSearch('');
+                  }}
+                >
+                  {text(product.name)} · {text(product.sku || product.charge_code)}
+                </button>
+              ))}
+            </div>
+          )}
+          {selected.map(({ key, product }) => (
+            <div key={key}>
+              <strong>{text(product.name)}</strong>
+              <div className="pos-row">
+                <label>
+                  Quantity{' '}
+                  <input name={key} type="number" min="0.000001" step="0.000001" defaultValue="1" required />
+                </label>
+                <label>
+                  Refund unit price{' '}
+                  <input
+                    name={key + '-price'}
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder={text(product.unit_price)}
+                  />
+                </label>
+              </div>
+              <button
+                type="button"
+                className="button secondary small"
+                onClick={() => setSelected(selected.filter((entry) => entry.key !== key))}
+              >
+                Remove item
+              </button>
+            </div>
+          ))}
+          <p>Returned stock without a receipt goes to quarantine.</p>
+        </>
+      )}
+      <label>
+        Reason <input name="reason" minLength={3} maxLength={200} required />
+      </label>
+    </PosDialog>
+  );
+}

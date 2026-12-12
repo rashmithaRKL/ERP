@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useState } from 'react';
 import type { SyntheticEvent } from 'react';
-import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -98,6 +98,7 @@ export default function WorkspaceShell({
   const { data, stateQuery, summary, favorites, notify, refresh } = workspace;
   const path = location.pathname;
   const current = findRoute(path);
+  const cashier = user.role === 'CASHIER';
   const title = current?.label ?? 'Overview';
   // V42: pages of modules outside the workspace's plan are hidden from navigation and show a notice instead.
   const included = hasModule(user, current?.module);
@@ -178,7 +179,7 @@ export default function WorkspaceShell({
             onPointerOver={preloadLink}
             onFocus={preloadLink}
           >
-            <NavLink to="/" className="brand-wrap">
+            <NavLink to={cashier ? '/pos' : '/'} className="brand-wrap">
               <img src="/favicon.svg" alt="" />
               <div>
                 <div className="brand">
@@ -187,16 +188,18 @@ export default function WorkspaceShell({
                 <div className="brand-caption">MANUFACTURING, CONNECTED.</div>
               </div>
             </NavLink>
-            <button className="workspace-switch" onClick={() => navigate('/settings')}>
-              <span className="workspace-logo">
-                <Factory size={19} />
-              </span>
-              <span>
-                <strong>{text(data?.company.name) || text(user.tenant.name)}</strong>
-                <small>{t('shell.manufacturingWorkspace')}</small>
-              </span>
-              <ChevronDown size={14} />
-            </button>
+            {!cashier && (
+              <button className="workspace-switch" onClick={() => navigate('/settings')}>
+                <span className="workspace-logo">
+                  <Factory size={19} />
+                </span>
+                <span>
+                  <strong>{text(data?.company.name) || text(user.tenant.name)}</strong>
+                  <small>{t('shell.manufacturingWorkspace')}</small>
+                </span>
+                <ChevronDown size={14} />
+              </button>
+            )}
             <motion.nav layoutScroll aria-label={t('shell.mainNavigation')}>
               {favoriteItems.length > 0 && (
                 <div className="nav-group favorites">
@@ -266,15 +269,21 @@ export default function WorkspaceShell({
                 </div>
                 <ArrowUpRight size={15} />
               </div>
-              <NavLink to="/settings" className={`nav-item ${path === '/settings' ? 'selected' : ''}`}>
-                <>
-                  {path === '/settings' && (
-                    <motion.span className="nav-selection" layoutId="active-navigation" transition={spring} />
-                  )}
-                  <Settings2 size={17} />
-                  <span>{t('shell.administration')}</span>
-                </>
-              </NavLink>
+              {!cashier && (
+                <NavLink to="/settings" className={`nav-item ${path === '/settings' ? 'selected' : ''}`}>
+                  <>
+                    {path === '/settings' && (
+                      <motion.span
+                        className="nav-selection"
+                        layoutId="active-navigation"
+                        transition={spring}
+                      />
+                    )}
+                    <Settings2 size={17} />
+                    <span>{t('shell.administration')}</span>
+                  </>
+                </NavLink>
+              )}
               <button className="nav-item" onClick={() => setHelp(true)}>
                 <CircleHelp size={17} />
                 {t('shell.helpResources')}
@@ -299,14 +308,16 @@ export default function WorkspaceShell({
             </div>
             <div className="topbar-right">
               <OfflineOutbox />
-              <button
-                className="button secondary small assistant-trigger"
-                aria-label="Ask ERP"
-                onClick={() => setAssistant(true)}
-              >
-                <Sparkles size={16} aria-hidden />
-                <span>Ask ERP</span>
-              </button>
+              {!cashier && (
+                <button
+                  className="button secondary small assistant-trigger"
+                  aria-label="Ask ERP"
+                  onClick={() => setAssistant(true)}
+                >
+                  <Sparkles size={16} aria-hidden />
+                  <span>Ask ERP</span>
+                </button>
+              )}
               <button
                 className="global-search"
                 aria-label={t('shell.searchWorkspace')}
@@ -471,7 +482,9 @@ export default function WorkspaceShell({
                             path={route.path}
                             caseSensitive
                             element={
-                              hasModule(user, route.module) ? (
+                              cashier && route.path !== '/pos' ? (
+                                <Navigate to="/pos" replace />
+                              ) : hasModule(user, route.module) ? (
                                 <route.page />
                               ) : (
                                 <NotIncluded module={route.module} />

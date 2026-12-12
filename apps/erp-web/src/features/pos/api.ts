@@ -111,10 +111,7 @@ export function qs(values: Record<string, string | number | null | undefined>) {
 export function usePosRefresh() {
   const qc = useQueryClient();
   return () =>
-    Promise.all([
-      qc.invalidateQueries({ queryKey: [POS] }),
-      qc.invalidateQueries({ queryKey: ['state'] }),
-    ]);
+    Promise.all([qc.invalidateQueries({ queryKey: [POS] }), qc.invalidateQueries({ queryKey: ['state'] })]);
 }
 
 /** The register the user last worked on (per workspace and user). */

@@ -55,7 +55,12 @@ export function PayDialog({
   }
   const due = check.remaining > 0n ? check.remaining : 0n;
   return (
-    <Overlay title="Payment" subtitle="Split across methods; cash gives change." onClose={() => !pending && onClose()} wide>
+    <Overlay
+      title="Payment"
+      subtitle="Split across methods; cash gives change."
+      onClose={() => !pending && onClose()}
+      wide
+    >
       <div className="pos-pay-due">
         <span>Total to pay</span>
         <strong>{formatCents(total)}</strong>
@@ -66,7 +71,11 @@ export function PayDialog({
             key={m.id}
             type="button"
             disabled={pending || ((m.type === 'ON_ACCOUNT' || m.type === 'STORE_CREDIT') && !named)}
-            title={(m.type === 'ON_ACCOUNT' || m.type === 'STORE_CREDIT') && !named ? 'Choose a named customer first' : undefined}
+            title={
+              (m.type === 'ON_ACCOUNT' || m.type === 'STORE_CREDIT') && !named
+                ? 'Choose a named customer first'
+                : undefined
+            }
             onClick={() => add(m)}
           >
             {text(m.name)}
@@ -97,7 +106,12 @@ export function PayDialog({
             {t.type === 'CASH' && (
               <div className="pos-quick" role="group" aria-label="Quick cash amounts">
                 {quickCash(total - check.nonCash > 0n ? total - check.nonCash : 0n).map((c) => (
-                  <button key={c.toString()} type="button" disabled={pending} onClick={() => update(t.key, { amount: centsToDecimal(c) })}>
+                  <button
+                    key={c.toString()}
+                    type="button"
+                    disabled={pending}
+                    onClick={() => update(t.key, { amount: centsToDecimal(c) })}
+                  >
                     {formatCents(c)}
                   </button>
                 ))}
@@ -150,7 +164,8 @@ export function PayDialog({
       </div>
       {!online && (
         <div className="pos-offline" style={{ margin: '0 22px 10px' }}>
-          <WifiOff size={16} /> Offline: the sale cannot be completed until the network is back. The cart is kept.
+          <WifiOff size={16} /> Offline: the sale cannot be completed until the network is back. The cart is
+          kept.
         </div>
       )}
       {(error || (check.problem && tenders.length > 0)) && (

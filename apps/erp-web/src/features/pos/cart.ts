@@ -150,13 +150,17 @@ export function cartProblem(cart: Cart): string {
   for (const [i, l] of cart.lines.entries()) {
     if (!validQuantity(l.quantity)) return `Line ${i + 1}: enter a quantity above zero (up to six decimals).`;
     if (l.openPrice && toCents(l.unitPrice ?? '') === null) return `Enter a price for ${l.description}.`;
-    if (l.unitPrice !== null && toCents(l.unitPrice) === null) return `Line ${i + 1}: the price is not valid.`;
+    if (l.unitPrice !== null && toCents(l.unitPrice) === null)
+      return `Line ${i + 1}: the price is not valid.`;
     if (l.discountPct && l.discountAmount) return `Line ${i + 1}: give a percentage or an amount, not both.`;
-    if (l.discountPct && !validPercent(l.discountPct)) return `Line ${i + 1}: the discount percentage is not valid.`;
-    if (l.discountAmount && toCents(l.discountAmount) === null) return `Line ${i + 1}: the discount is not valid.`;
+    if (l.discountPct && !validPercent(l.discountPct))
+      return `Line ${i + 1}: the discount percentage is not valid.`;
+    if (l.discountAmount && toCents(l.discountAmount) === null)
+      return `Line ${i + 1}: the discount is not valid.`;
   }
   if (cart.saleDiscountPct && !validPercent(cart.saleDiscountPct)) return 'The sale discount is not valid.';
-  if (cart.saleDiscountAmount && toCents(cart.saleDiscountAmount) === null) return 'The sale discount is not valid.';
+  if (cart.saleDiscountAmount && toCents(cart.saleDiscountAmount) === null)
+    return 'The sale discount is not valid.';
   return '';
 }
 
@@ -165,7 +169,8 @@ function validPercent(value: string) {
   return cents !== null && cents <= 10000n;
 }
 
-const blankToNull = (value: string | null) => (value && value.trim() ? value.trim().replaceAll(',', '') : null);
+const blankToNull = (value: string | null) =>
+  value && value.trim() ? value.trim().replaceAll(',', '') : null;
 
 /** The `Cart` request body of quote, park and complete. */
 export function cartBody(cart: Cart) {
@@ -220,7 +225,12 @@ export function cartFromBody(
     saleDiscountPct?: unknown;
     saleDiscountAmount?: unknown;
   },
-  describe: (line: Record<string, unknown>) => { description: string; sku: string; listPrice: unknown; openPrice: boolean },
+  describe: (line: Record<string, unknown>) => {
+    description: string;
+    sku: string;
+    listPrice: unknown;
+    openPrice: boolean;
+  },
 ): Cart {
   const str = (v: unknown) => (v === null || v === undefined || v === '' ? null : String(v));
   return {
@@ -280,7 +290,8 @@ export type TenderCheck = {
   problem: string;
 };
 
-const rs = (cents: bigint) => `Rs. ${Number(centsToDecimal(cents)).toLocaleString('en-LK', { minimumFractionDigits: 2 })}`;
+const rs = (cents: bigint) =>
+  `Rs. ${Number(centsToDecimal(cents)).toLocaleString('en-LK', { minimumFractionDigits: 2 })}`;
 
 /**
  * The server's tender rules: card, bank, account and store credit first, never more than the total; one cash line
@@ -308,16 +319,20 @@ export function checkTenders(
     }
     if (t.referenceRequired && !t.reference.trim()) fail(`${t.name} needs a reference.`);
     if (t.cardLast4 && !/^\d{4}$/.test(t.cardLast4)) fail('Card digits are the last four numbers.');
-    if (t.approvalCode && !/^[A-Za-z0-9]{1,12}$/.test(t.approvalCode)) fail('The approval code is letters and digits.');
-    if ((t.type === 'ON_ACCOUNT' || t.type === 'STORE_CREDIT') && !named) fail(`${t.name} needs a named customer.`);
+    if (t.approvalCode && !/^[A-Za-z0-9]{1,12}$/.test(t.approvalCode))
+      fail('The approval code is letters and digits.');
+    if ((t.type === 'ON_ACCOUNT' || t.type === 'STORE_CREDIT') && !named)
+      fail(`${t.name} needs a named customer.`);
     if (t.type === 'CASH') {
       if (cash !== null) fail('Take cash as one payment line.');
       cash = (cash ?? 0n) + amount;
     } else nonCash += amount;
     if (t.type === 'STORE_CREDIT') credit += amount;
   }
-  if (storeCredit !== null && credit > storeCredit) fail(`The customer has ${rs(storeCredit)} of store credit.`);
-  if (nonCash > total) fail(`Card, bank, account and store-credit payments cannot be more than ${rs(total)}.`);
+  if (storeCredit !== null && credit > storeCredit)
+    fail(`The customer has ${rs(storeCredit)} of store credit.`);
+  if (nonCash > total)
+    fail(`Card, bank, account and store-credit payments cannot be more than ${rs(total)}.`);
   const due = total - nonCash > 0n ? total - nonCash : 0n;
   let change = 0n;
   let remaining = due;

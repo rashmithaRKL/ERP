@@ -1,0 +1,713 @@
+import { useDeferredValue, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useWorkspace } from '../../app/workspace';
+import { request } from '../../lib/api';
+import type { Row } from '../../lib/api';
+import { text } from '../../lib/format';
+import { METHOD_TYPES, MANAGERS, POS, qs, usePosRefresh } from './api';
+import { PosTable } from './PosHistory';
+import { flag, Money, opt, PosDialog, str } from './shared';
+
+type Register = Row & { cashiers: Row[] };
+type Registers = { items: Register[]; users: Row[]; warehouses: Row[] };
+type Methods = { items: Row[]; accounts: { code: string; name: string }[] };
+type SetupAction =
+  | { type: 'register' | 'method'; row?: Row }
+  | { type: 'cashiers'; register: Register }
+  | { type: 'end-price' | 'delete-key'; row: Row }
+  | { type: 'price' | 'quick-key' | 'pin' };
+
+const status = (row: Row) => (row.active ? 'Active' : 'Inactive');
+
+export function PosSetup() {
+  const { can } = useWorkspace();
+  const manage = can(...MANAGERS);
+  const [action, setAction] = useState<SetupAction | null>(null);
+  const [priceSearch, setPriceSearch] = useState('');
+  const [cursors, setCursors] = useState(['']);
+  const q = useDeferredValue(priceSearch.trim());
+  const before = cursors[cursors.length - 1];
+  const registers = useQuery({
+    queryKey: [POS, 'registers'],
+    queryFn: () => request<Registers>('/pos/registers'),
+  });
+  const methods = useQuery({
+    queryKey: [POS, 'payment-methods'],
+    queryFn: () => request<Methods>('/pos/payment-methods'),
+  });
+  const prices = useQuery({
+    queryKey: [POS, 'prices', q, before],
+    queryFn: ({ signal }) =>
+      request<{ items: Row[]; next: string }>('/pos/prices' + qs({ q, before }), undefined, undefined, {
+        signal,
+      }),
+  });
+  const quickKeys = useQuery({
+    queryKey: [POS, 'quick-keys'],
+    queryFn: () => request<{ items: Row[] }>('/pos/quick-keys'),
+  });
+  return (
+    <section className="pos-pane-body">
+      {manage && (
+        <div className="pos-toolbar">
+          <button className="button secondary" onClick={() => setAction({ type: 'pin' })}>
+            Set supervisor PIN
+          </button>
+        </div>
+      )}
+      <h3>Registers</h3>
+      {manage && registers.data && (
+        <button className="button secondary" onClick={() => setAction({ type: 'register' })}>
+          New register
+        </button>
+      )}
+      {registers.isError && <p role="alert">{registers.error.message}</p>}
+      {registers.isPending && <p role="status">Loading registers…</p>}
+      {registers.data && (
+        <PosTable
+          rows={registers.data.items.map((row) => ({
+            ...row,
+            cashiers: row.cashiers.map((user) => text(user.name)).join(', '),
+          }))}
+          columns={[
+            ['Register', 'name'],
+            ['Warehouse', 'warehouse_name'],
+            ['Session', 'open_session'],
+            ['Cashiers', 'cashiers'],
+            ['Status', 'active', (row) => status(row as Row)],
+            [
+              'Actions',
+              'id',
+              (row) =>
+                manage && (
+                  <>
+                    <button
+                      className="button secondary small"
+                      onClick={() => setAction({ type: 'register', row: row as Row })}
+                    >
+                      Edit
+                    </button>{' '}
+                    <button
+                      className="button secondary small"
+                      onClick={() => {
+                        const register = registers.data!.items.find((item) => item.id === row.id);
+                        if (register) setAction({ type: 'cashiers', register });
+                      }}
+                    >
+                      Assign cashiers
+                    </button>
+                  </>
+                ),
+            ],
+          ]}
+        />
+      )}
+      <h3>Payment methods</h3>
+      {manage && methods.data && (
+        <button className="button secondary" onClick={() => setAction({ type: 'method' })}>
+          New payment method
+        </button>
+      )}
+      {methods.isError && <p role="alert">{methods.error.message}</p>}
+      {methods.data && (
+        <PosTable
+          rows={methods.data.items}
+          columns={[
+            ['Name', 'name'],
+            ['Type', 'type', (row) => METHOD_TYPES[text(row.type)]],
+            ['Account', 'account'],
+            ['Status', 'active', (row) => status(row as Row)],
+            [
+              'Actions',
+              'id',
+              (row) =>
+                manage && (
+                  <button
+                    className="button secondary small"
+                    onClick={() => setAction({ type: 'method', row: row as Row })}
+                  >
+                    Edit
+                  </button>
+                ),
+            ],
+          ]}
+        />
+      )}
+      <h3>Price book</h3>
+      <div className="pos-toolbar">
+        <label>
+          Search prices{' '}
+          <input
+            className="pos-input"
+            value={priceSearch}
+            onChange={(event) => {
+              setPriceSearch(event.target.value);
+              setCursors(['']);
+            }}
+          />
+        </label>
+        {manage && registers.data && (
+          <button className="button secondary" onClick={() => setAction({ type: 'price' })}>
+            New price
+          </button>
+        )}
+      </div>
+      {prices.isError && <p role="alert">{prices.error.message}</p>}
+      {prices.data && (
+        <PosTable
+          rows={prices.data.items}
+          columns={[
+            ['Item or charge', 'name'],
+            ['Unit', 'unit'],
+            ['Register', 'register_code'],
+            ['Effective from', 'effective_from'],
+            ['Price', 'unit_price', (row) => <Money value={row.unit_price} />],
+            [
+              'Actions',
+              'id',
+              (row) =>
+                manage &&
+                row.active && (
+                  <button
+                    className="button secondary small"
+                    onClick={() => setAction({ type: 'end-price', row: row as Row })}
+                  >
+                    End price
+                  </button>
+                ),
+            ],
+          ]}
+        />
+      )}
+      <div className="pos-toolbar">
+        {cursors.length > 1 && (
+          <button className="button secondary" onClick={() => setCursors(cursors.slice(0, -1))}>
+            Previous page
+          </button>
+        )}
+        {prices.data?.next && (
+          <button className="button secondary" onClick={() => setCursors([...cursors, prices.data!.next])}>
+            Next page
+          </button>
+        )}
+      </div>
+      <h3>Quick keys</h3>
+      {manage && registers.data && (
+        <button className="button secondary" onClick={() => setAction({ type: 'quick-key' })}>
+          New quick key
+        </button>
+      )}
+      {quickKeys.isError && <p role="alert">{quickKeys.error.message}</p>}
+      {quickKeys.data && (
+        <PosTable
+          rows={quickKeys.data.items}
+          columns={[
+            ['Label', 'label'],
+            ['Category', 'category'],
+            ['Position', 'position'],
+            ['Register', 'register_code'],
+            [
+              'Actions',
+              'id',
+              (row) =>
+                manage && (
+                  <button
+                    className="button secondary small"
+                    onClick={() => setAction({ type: 'delete-key', row: row as Row })}
+                  >
+                    Remove key
+                  </button>
+                ),
+            ],
+          ]}
+        />
+      )}
+      {action && manage && (
+        <SetupDialog
+          action={action}
+          registers={registers.data}
+          methods={methods.data}
+          onClose={() => setAction(null)}
+        />
+      )}
+    </section>
+  );
+}
+
+function SetupDialog({
+  action,
+  registers,
+  methods,
+  onClose,
+}: {
+  action: SetupAction;
+  registers?: Registers;
+  methods?: Methods;
+  onClose: () => void;
+}) {
+  const refresh = usePosRefresh();
+  const [priceKind, setPriceKind] = useState('ITEM');
+  const [methodType, setMethodType] = useState(
+    action.type === 'method' ? text(action.row?.type) || 'CARD' : 'CARD',
+  );
+  const finish = async (path: string, body: unknown, key: string) => {
+    await request('/pos' + path, body, key);
+    void refresh();
+  };
+  if (action.type === 'register' && registers) {
+    const row = action.row;
+    return (
+      <PosDialog
+        title={row ? 'Edit register' : 'New register'}
+        submit="Save register"
+        onClose={onClose}
+        run={(form, key) =>
+          finish(
+            '/registers' + (row ? '/' + encodeURIComponent(row.id) : ''),
+            {
+              code: str(form, 'code'),
+              name: str(form, 'name'),
+              warehouseId: str(form, 'warehouseId'),
+              receiptPrefix: str(form, 'prefix'),
+              receiptWidth: str(form, 'width'),
+              headerText: opt(form, 'header'),
+              footerText: opt(form, 'footer'),
+              pricesIncludeTax: flag(form, 'taxIncluded'),
+              maxDiscountPct: opt(form, 'discount'),
+              secondPersonOverride: flag(form, 'second'),
+              varianceThreshold: opt(form, 'variance'),
+              cashOutLimit: opt(form, 'cashOut'),
+              active: flag(form, 'active'),
+            },
+            key,
+          )
+        }
+      >
+        <div className="pos-row">
+          <label>
+            Register code{' '}
+            <input
+              name="code"
+              defaultValue={text(row?.code)}
+              pattern="[A-Z0-9][A-Z0-9\-]{0,19}"
+              readOnly={!!row}
+              required
+            />
+          </label>
+          <label>
+            Name <input name="name" defaultValue={text(row?.name)} maxLength={80} required />
+          </label>
+          <label>
+            Warehouse{' '}
+            <select name="warehouseId" defaultValue={text(row?.warehouse_id)} required>
+              <option value="" disabled>
+                Select a warehouse
+              </option>
+              {registers.warehouses.map((warehouse) => (
+                <option key={warehouse.id} value={warehouse.id}>
+                  {text(warehouse.name)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Receipt prefix{' '}
+            <input
+              name="prefix"
+              defaultValue={text(row?.receipt_prefix)}
+              pattern="[A-Z0-9]{1,8}"
+              readOnly={!!row}
+              required
+            />
+          </label>
+          <label>
+            Paper width{' '}
+            <select name="width" defaultValue={text(row?.receipt_width) || '80'}>
+              <option value="80">80 mm</option>
+              <option value="58">58 mm</option>
+            </select>
+          </label>
+          <label>
+            Discount limit %{' '}
+            <input
+              name="discount"
+              type="number"
+              min="0"
+              max="100"
+              step="0.01"
+              defaultValue={text(row?.max_discount_pct)}
+            />
+          </label>
+          <label>
+            Count review threshold{' '}
+            <input
+              name="variance"
+              type="number"
+              min="0"
+              step="0.01"
+              defaultValue={text(row?.variance_threshold)}
+            />
+          </label>
+          <label>
+            Cash out approval limit{' '}
+            <input
+              name="cashOut"
+              type="number"
+              min="0"
+              step="0.01"
+              defaultValue={text(row?.cash_out_limit)}
+            />
+          </label>
+        </div>
+        <label>
+          Receipt header <textarea name="header" maxLength={400} defaultValue={text(row?.header_text)} />
+        </label>
+        <label>
+          Receipt footer <textarea name="footer" maxLength={400} defaultValue={text(row?.footer_text)} />
+        </label>
+        <label className="pos-check">
+          <input type="checkbox" name="taxIncluded" defaultChecked={row?.prices_include_tax === true} />{' '}
+          Prices include tax
+        </label>
+        <label className="pos-check">
+          <input type="checkbox" name="second" defaultChecked={row?.second_person_override === true} />{' '}
+          Require a second person for approvals
+        </label>
+        <label className="pos-check">
+          <input type="checkbox" name="active" defaultChecked={row?.active !== false} /> Active
+        </label>
+      </PosDialog>
+    );
+  }
+  if (action.type === 'cashiers' && registers)
+    return (
+      <PosDialog
+        title={`Assign cashiers · ${text(action.register.name)}`}
+        submit="Save assignments"
+        onClose={onClose}
+        run={(form, key) =>
+          finish(
+            `/registers/${encodeURIComponent(action.register.id)}/cashiers`,
+            { userIds: form.getAll('userIds') },
+            key,
+          )
+        }
+      >
+        {registers.users.map((user) => (
+          <label key={user.id} className="pos-check">
+            <input
+              type="checkbox"
+              name="userIds"
+              value={user.id}
+              defaultChecked={action.register.cashiers.some((cashier) => cashier.id === user.id)}
+            />{' '}
+            {text(user.name)} ({text(user.role)})
+          </label>
+        ))}
+      </PosDialog>
+    );
+  if (action.type === 'pin')
+    return (
+      <PosDialog
+        title="Set your supervisor PIN"
+        submit="Save PIN"
+        onClose={onClose}
+        run={(form, key) => finish('/pin', { pin: str(form, 'pin') }, key)}
+      >
+        <label>
+          PIN{' '}
+          <input
+            name="pin"
+            type="password"
+            inputMode="numeric"
+            autoComplete="new-password"
+            pattern="[0-9]{6,12}"
+            required
+          />
+        </label>
+      </PosDialog>
+    );
+  if (action.type === 'method' && methods) {
+    const row = action.row;
+    return (
+      <PosDialog
+        title={row ? 'Edit payment method' : 'New payment method'}
+        submit="Save method"
+        onClose={onClose}
+        run={(form, key) =>
+          finish(
+            '/payment-methods' + (row ? '/' + encodeURIComponent(row.id) : ''),
+            {
+              code: str(form, 'code'),
+              name: str(form, 'name'),
+              type: methodType,
+              account: opt(form, 'account'),
+              referenceRequired: flag(form, 'reference'),
+              active: flag(form, 'active'),
+              sortOrder: opt(form, 'sortOrder'),
+            },
+            key,
+          )
+        }
+      >
+        <label>
+          Code{' '}
+          <input
+            name="code"
+            pattern="[A-Z][A-Z0-9_]{1,19}"
+            defaultValue={text(row?.code)}
+            readOnly={!!row}
+            required
+          />
+        </label>
+        <label>
+          Name <input name="name" maxLength={60} defaultValue={text(row?.name)} required />
+        </label>
+        <label>
+          Type{' '}
+          <select value={methodType} disabled={!!row} onChange={(event) => setMethodType(event.target.value)}>
+            {Object.entries(METHOD_TYPES).map(([code, label]) => (
+              <option key={code} value={code}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {(methodType === 'CARD' || methodType === 'BANK') && (
+          <label>
+            Clearing account{' '}
+            <select name="account" defaultValue={text(row?.account)} required>
+              <option value="" disabled>
+                Select an account
+              </option>
+              {methods.accounts.map((account) => (
+                <option key={account.code} value={account.code}>
+                  {account.code} · {account.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label>
+          Sort order{' '}
+          <input name="sortOrder" type="number" min="0" max="999" defaultValue={text(row?.sort_order)} />
+        </label>
+        <label className="pos-check">
+          <input name="reference" type="checkbox" defaultChecked={row?.reference_required === true} /> Require
+          payment reference
+        </label>
+        <label className="pos-check">
+          <input name="active" type="checkbox" defaultChecked={row?.active !== false} /> Active
+        </label>
+      </PosDialog>
+    );
+  }
+  if ((action.type === 'price' || action.type === 'quick-key') && registers) {
+    const price = action.type === 'price';
+    return (
+      <PosDialog
+        title={price ? 'New price' : 'New quick key'}
+        submit={price ? 'Save price' : 'Save key'}
+        onClose={onClose}
+        run={(form, key) => {
+          const target = {
+            itemId: opt(form, 'itemId'),
+            unit: opt(form, 'unit'),
+            chargeCode: opt(form, 'chargeCode'),
+            registerId: opt(form, 'registerId'),
+          };
+          if (priceKind === 'ITEM' && !target.itemId)
+            throw new Error('Select a stock item from the search results.');
+          return price
+            ? finish(
+                '/prices',
+                {
+                  ...target,
+                  kind: priceKind,
+                  name: opt(form, 'name'),
+                  incomeAccount: opt(form, 'incomeAccount'),
+                  price: str(form, 'price'),
+                  openPrice: flag(form, 'openPrice'),
+                  minPrice: opt(form, 'minPrice'),
+                  maxPrice: opt(form, 'maxPrice'),
+                  effectiveFrom: str(form, 'effectiveFrom'),
+                  effectiveTo: opt(form, 'effectiveTo'),
+                },
+                key,
+              )
+            : finish(
+                '/quick-keys',
+                {
+                  ...target,
+                  label: str(form, 'label'),
+                  category: str(form, 'category'),
+                  position: str(form, 'position'),
+                },
+                key,
+              );
+        }}
+      >
+        <label>
+          Register{' '}
+          <select name="registerId">
+            <option value="">All registers</option>
+            {registers.items.map((row) => (
+              <option value={row.id} key={row.id}>
+                {text(row.name)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Applies to{' '}
+          <select value={priceKind} onChange={(event) => setPriceKind(event.target.value)}>
+            <option value="ITEM">Stock item</option>
+            <option value="CHARGE">Charge</option>
+          </select>
+        </label>
+        {priceKind === 'ITEM' ? (
+          <ItemFields />
+        ) : (
+          <>
+            <label>
+              Charge code <input name="chargeCode" maxLength={20} pattern="[A-Z][A-Z0-9_]{1,19}" required />
+            </label>
+            {price && (
+              <>
+                <label>
+                  Charge name <input name="name" maxLength={80} required />
+                </label>
+                <label>
+                  Income account code <input name="incomeAccount" placeholder="SALES_REVENUE" required />
+                </label>
+              </>
+            )}
+          </>
+        )}
+        {price ? (
+          <>
+            <label>
+              Price <input name="price" type="number" step="0.01" min="0" required />
+            </label>
+            <label className="pos-check">
+              <input type="checkbox" name="openPrice" /> Cashier enters price
+            </label>
+            <div className="pos-row">
+              <label>
+                Minimum price <input name="minPrice" type="number" step="0.01" min="0" />
+              </label>
+              <label>
+                Maximum price <input name="maxPrice" type="number" step="0.01" min="0" />
+              </label>
+              <label>
+                Effective from <input name="effectiveFrom" type="date" required />
+              </label>
+              <label>
+                Effective to <input name="effectiveTo" type="date" />
+              </label>
+            </div>
+          </>
+        ) : (
+          <>
+            <label>
+              Label <input name="label" maxLength={40} required />
+            </label>
+            <label>
+              Category <input name="category" maxLength={40} required />
+            </label>
+            <label>
+              Position <input name="position" type="number" min="1" max="99" required />
+            </label>
+          </>
+        )}
+      </PosDialog>
+    );
+  }
+  if (action.type === 'end-price')
+    return (
+      <PosDialog
+        title="End price"
+        submit="End price"
+        onClose={onClose}
+        run={(form, key) =>
+          finish(
+            `/prices/${encodeURIComponent(action.row.id)}/end`,
+            { effectiveTo: opt(form, 'effectiveTo') },
+            key,
+          )
+        }
+      >
+        <label>
+          Last day this price applies <input name="effectiveTo" type="date" />
+        </label>
+        <p>Leave the date blank to deactivate it now.</p>
+      </PosDialog>
+    );
+  if (action.type === 'delete-key')
+    return (
+      <PosDialog
+        title="Remove quick key"
+        submit="Remove key"
+        onClose={onClose}
+        run={(_form, key) => finish(`/quick-keys/${encodeURIComponent(action.row.id)}/delete`, {}, key)}
+      >
+        <p>Remove {text(action.row.label)} from the till?</p>
+      </PosDialog>
+    );
+  return null;
+}
+
+function ItemFields() {
+  const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState<Row | null>(null);
+  const query = useDeferredValue(search.trim());
+  const result = useQuery({
+    queryKey: [POS, 'item-lookup', query],
+    queryFn: ({ signal }) =>
+      request<{ items: Row[] }>('/lookups/items' + qs({ q: query }), undefined, undefined, { signal }),
+    enabled: query.length > 0 && !selected,
+  });
+  return (
+    <>
+      <label>
+        Find stock item{' '}
+        <input
+          value={search}
+          onChange={(event) => {
+            setSearch(event.target.value);
+            setSelected(null);
+          }}
+        />
+      </label>
+      {result.isError && <p role="alert">{result.error.message}</p>}
+      {!selected && result.data && (
+        <div className="pos-results">
+          {result.data.items.map((row) => (
+            <button
+              type="button"
+              className="pos-result"
+              key={row.id}
+              onClick={() => {
+                setSelected(row);
+                setSearch(text(row.name));
+              }}
+            >
+              {text(row.sku)} · {text(row.name)}
+            </button>
+          ))}
+        </div>
+      )}
+      <input type="hidden" name="itemId" value={selected?.id ?? ''} />
+      <label>
+        Sales unit{' '}
+        <input
+          name="unit"
+          key={selected?.id ?? ''}
+          defaultValue={text(selected?.uom)}
+          maxLength={20}
+          required
+        />
+      </label>
+    </>
+  );
+}

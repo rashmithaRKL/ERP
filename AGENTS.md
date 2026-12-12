@@ -38,7 +38,7 @@ If you find that the work you intended is already reserved, choose something els
 | V68–V70 | Claude Code and Codex (EP-1 handoff) | delivered 11 December 2026 | EP-1 integrity and access hardening from `docs/enterprise-upgrade/09-development-roadmap.md`: read gating and cost fields (no migration), audit and sign-in (V68), ledger/close/credit controls (V69), recall/BOM/count (V70), bounded reads (no migration) |
 | V71 | Claude Code | delivered 11 December 2026 | Ask ERP report builder with analysis and PDF download (package `assistant`, `features/assistant`; no migration) |
 | V72–V75 | Claude Code (EP-2 session) | reserved 11 December 2026 | EP-2 organization model from `docs/enterprise-upgrade/09-development-roadmap.md`: company layer and memberships (V72), site-correct stock flows (V73), site/department/cost-center scope (V74), numbering series (V75). Note: V49–V54 claims are below V71 and must be renumbered above the highest delivered migration before they are built (Flyway `outOfOrder=false`) |
-| V84 | Claude Code (lead session) | reserved 11 December 2026, in progress | point of sale: registers, cashier sessions, checkout, payments, receipts, returns, stock and ledger postings (package `pos`, page `/pos`, CASHIER role, POS plan module) |
+| V84 | Claude Code → Codex handoff | in validation on `pos-v84` | point of sale: registers, cashier sessions, checkout, payments, receipts, returns, stock and ledger postings (package `pos`, page `/pos`, CASHIER role, POS plan module). Keep the slot reserved until release verification and merge. |
 
 ## Today's plan — Thursday 11 December 2026 (Claude Code lead session)
 
@@ -47,8 +47,9 @@ Claude is doing the following. **Codex and other sessions: do not start, rebuild
 1. **V79–V83** (delivered 12 December 2026): the lead's year-end close, bank reconciliation, costing variances,
    workforce/HR and industry starter packages (built as V49–V53, renumbered above V78), including EP-1 read rules for
    their endpoints and the HR role.
-2. **V84 point of sale** (package `pos`, page `/pos`): registers, cashier sessions, checkout, payments, receipts,
-   returns, stock issue and ledger postings, a new CASHIER role and a POS plan module.
+2. **V84 point of sale** (package `pos`, page `/pos`): Claude's backend and cart components were handed off to Codex
+   on 12 December 2026. Continue validation on `pos-v84`, which includes the V79–V83 integration and connects the till,
+   register setup, receipts, returns and reports to the POS API.
 
 Areas Claude edits heavily — **avoid changing these until they are marked delivered here**: packages `accounting`
 (year-end), `banking`, `costing`, `workforce`, `industry`, `pos`; the role lists (`ReadAccess.ROLES`,

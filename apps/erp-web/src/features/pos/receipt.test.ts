@@ -71,7 +71,9 @@ describe('till receipts (V84)', () => {
           tax_amount: 9.76,
           company: 'Dex',
         },
-        lines: [{ description: 'PET bottle 1L', quantity: 2, unit: 'pcs', gross_amount: 64, restock: 'QUARANTINE' }],
+        lines: [
+          { description: 'PET bottle 1L', quantity: 2, unit: 'pcs', gross_amount: 64, restock: 'QUARANTINE' },
+        ],
         refunds: [{ name: 'Cash', amount: 64 }],
       },
       true,

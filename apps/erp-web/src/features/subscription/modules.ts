@@ -16,6 +16,7 @@ export function hasModule(user: User, module: string | undefined) {
 }
 
 export function canNavigate(user: User, route: { roles?: string[]; module?: string }) {
+  if (user.role === 'CASHIER' && route.module !== 'POS') return false;
   return (!route.roles || route.roles.includes(user.role)) && hasModule(user, route.module);
 }
 

@@ -137,6 +137,7 @@ export default function App() {
   const Shell = surface === 'scoped' ? ScopedWorkspace : WorkspaceShell;
   return (
     <Routes>
+      {user.role === 'CASHIER' && <Route path="/" element={<Navigate to="/pos" replace />} />}
       <Route
         path={OPERATOR_PATH}
         element={

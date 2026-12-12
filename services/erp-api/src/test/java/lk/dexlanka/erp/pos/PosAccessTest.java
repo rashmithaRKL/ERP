@@ -81,9 +81,15 @@ class PosAccessTest extends PosTestSupport {
         command(cashier, "/api/pos/pin", new PosCommands.Pin("482917")).andExpect(status().isForbidden());
         // The named-customer picker lists customers only, for the roles that sell.
         String supplier = id();
-        update("INSERT INTO partners(id,tenant_id,name,type) VALUES(?,?,'Till Supplier Ltd','SUPPLIER')", supplier, t.id());
+        update(
+                "INSERT INTO partners(id,tenant_id,name,type) VALUES(?,?,'Till Supplier Ltd','SUPPLIER')",
+                supplier,
+                t.id());
         String customer = id();
-        update("INSERT INTO partners(id,tenant_id,name,type) VALUES(?,?,'Till Customer Ltd','CUSTOMER')", customer, t.id());
+        update(
+                "INSERT INTO partners(id,tenant_id,name,type) VALUES(?,?,'Till Customer Ltd','CUSTOMER')",
+                customer,
+                t.id());
         assertThat(list(get(cashier, "/api/pos/customers?q=till"), "items"))
                 .extracting(x -> x.get("id"))
                 .containsExactly(customer);

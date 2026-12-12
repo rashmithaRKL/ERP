@@ -26,7 +26,11 @@ function read(storage: Storage, key: string): Saved | null {
     if (!raw) return null;
     const saved = JSON.parse(raw) as Saved;
     if (!saved || typeof saved !== 'object' || !saved.cart || !Array.isArray(saved.cart.lines)) return null;
-    return { cart: { ...emptyCart(), ...saved.cart }, pending: saved.pending ?? null, savedAt: saved.savedAt };
+    return {
+      cart: { ...emptyCart(), ...saved.cart },
+      pending: saved.pending ?? null,
+      savedAt: saved.savedAt,
+    };
   } catch {
     return null;
   }
@@ -34,7 +38,11 @@ function read(storage: Storage, key: string): Saved | null {
 
 function write(storage: Storage, key: string, saved: Saved | null) {
   try {
-    if (!saved || (!saved.cart.lines.length && !saved.cart.customerId && !saved.pending)) storage.removeItem(key);
+    if (
+      !saved ||
+      (!saved.cart.lines.length && !saved.cart.customerId && !saved.cart.exchangeReturnId && !saved.pending)
+    )
+      storage.removeItem(key);
     else storage.setItem(key, JSON.stringify(saved));
   } catch {
     // Storage full or blocked (private mode): the cart still works in memory.
@@ -42,7 +50,10 @@ function write(storage: Storage, key: string, saved: Saved | null) {
 }
 
 /** The saved cart and pending completion of a till, or an empty cart. */
-export function loadTill(key: string, storage: Storage = localStorage): { cart: Cart; pending: PendingCompletion | null } {
+export function loadTill(
+  key: string,
+  storage: Storage = localStorage,
+): { cart: Cart; pending: PendingCompletion | null } {
   const saved = read(storage, key);
   return saved ? { cart: saved.cart, pending: saved.pending } : { cart: emptyCart(), pending: null };
 }
@@ -54,7 +65,12 @@ export function saveCart(key: string, cart: Cart, storage: Storage = localStorag
 }
 
 /** Records the completion about to be sent, before the request leaves, so a reload can resend the same key. */
-export function savePending(key: string, cart: Cart, pending: PendingCompletion, storage: Storage = localStorage) {
+export function savePending(
+  key: string,
+  cart: Cart,
+  pending: PendingCompletion,
+  storage: Storage = localStorage,
+) {
   write(storage, key, { cart, pending, savedAt: new Date().toISOString() });
 }
 
@@ -76,7 +92,7 @@ export function clearPending(key: string, storage: Storage = localStorage) {
  */
 export function uncertain(error: unknown): boolean {
   const status = (error as { status?: number } | null)?.status;
-  return status === undefined || status === 0 || status === 502 || status === 503 || status === 504;
+  return status === undefined || status === 0 || status >= 500;
 }
 
 /** The browser's network state; the till disables Pay and shows a banner while offline. */

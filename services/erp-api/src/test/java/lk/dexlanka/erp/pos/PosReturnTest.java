@@ -52,7 +52,16 @@ class PosReturnTest extends PosTestSupport {
         String lineId = str(list(receipt, "lines").getFirst(), "id");
         BigDecimal revenue = balance("SALES_REVENUE");
 
-        var first = ok(cashier, "/api/pos/returns", giveBack(saleId, null, lineId, "3", null, refund("CASH", "90.00")));
+        var firstReturn = giveBack(saleId, null, lineId, "3", null, refund("CASH", "90.00"));
+        var quote = ok(
+                cashier,
+                "/api/pos/returns/quote",
+                new PosCommands.ReturnQuote(session, saleId, null, firstReturn.lines()));
+        assertThat(dec(quote.get("total_amount"))).isEqualByComparingTo("90.00");
+        assertThat(onHand(lot)).isEqualByComparingTo("90");
+        assertThat(decimal("SELECT returned_quantity FROM pos_sale_lines WHERE tenant_id=? AND id=?", t.id(), lineId))
+                .isZero();
+        var first = ok(cashier, "/api/pos/returns", firstReturn);
         assertThat(ret(first).get("number")).isEqualTo("FC-R000001");
         assertThat(dec(ret(first).get("total_amount"))).isEqualByComparingTo("90.00");
         assertThat(onHand(lot)).isEqualByComparingTo("93");

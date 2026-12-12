@@ -29,7 +29,9 @@ export function OverrideDialog({
   const approvers = useQuery({
     queryKey: [POS, 'approvers', registerId],
     queryFn: () =>
-      request<{ items: Row[]; secondPerson: boolean }>(`/pos/approvers?registerId=${encodeURIComponent(registerId)}`),
+      request<{ items: Row[]; secondPerson: boolean }>(
+        `/pos/approvers?registerId=${encodeURIComponent(registerId)}`,
+      ),
   });
   const items = approvers.data?.items ?? [];
   const amount = centsToDecimal(serverCents(requirement.amount));
@@ -66,8 +68,8 @@ export function OverrideDialog({
       {approvers.isError && <div className="form-error">{(approvers.error as Error).message}</div>}
       {approvers.data && !items.length && (
         <div className="form-error">
-          No manager has a supervisor PIN{approvers.data.secondPerson ? ' besides you' : ''}. A manager sets one under
-          Point of sale → Registers &amp; payment methods.
+          No manager has a supervisor PIN{approvers.data.secondPerson ? ' besides you' : ''}. A manager sets
+          one under Point of sale → Registers &amp; payment methods.
         </div>
       )}
       <label>
