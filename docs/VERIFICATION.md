@@ -1,5 +1,18 @@
 # Verification record
 
+## Cashier terminal and history approvals (V91) — 12 December 2026
+
+On macOS, the API suite ran 873 tests with zero failures or errors and one skip. All 296 web tests, type checking, the
+production build, Spotless and Prettier passed.
+
+In Brave, the demo cashier opened New sale, Parked bills, Cake orders, Reservations, Receipts, Returns and My shift
+inside the terminal. A parked sale resumed with its items intact. Request correction filled in the selected receipt
+number, required an authorized PIN and issued a separate return receipt. The cashier opened a closed shift's Z report
+and cancelled a demo reservation after PIN approval and a reason. The cancelled reservation remained in history.
+
+A separate PostgreSQL rehearsal upgraded a seeded V89 database through V91 and matched the IDs, numbers and totals
+of all three existing sale receipts.
+
 ## Advanced factory operations (Phase 2, V10–V16), Windows merges and Brave checks — 25–27 November 2026
 
 Environment as for the commercial core below (Windows 11, Node 24, Maven 3.9.10 with JDK 21, embedded PostgreSQL 14 for demo and tests, Brave with the Claude browser extension). Features were built by parallel agents in git worktrees in two waves plus an integration pass, merged in migration order (V14 merged after V15 in git, but the live demo database received V14 before V15 on one restart), and every merge was followed by the full gates.

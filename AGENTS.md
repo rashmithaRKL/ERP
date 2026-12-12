@@ -43,6 +43,7 @@ If you find that the work you intended is already reserved, choose something els
 | V88 | Codex | delivered 12 December 2026 | configurable weight labels in Products and priced weighed scans at the POS till. Tested V87 upgrade and receipt preservation. |
 | V89 | Codex (verified and merged by Claude) | delivered 12 December 2026 (873 backend / 268 web tests) | cashier pickup orders: reservations, custom cake orders, advances and collection at the till |
 | V90 | Claude Code | delivered 12 December 2026 (296 web tests; browser walkthrough done, fixes in 3336835) | POS terminal UI redesign (frontend only), built on V89 |
+| V91 | Codex | delivered 12 December 2026 (873 API tests, one skipped; 296 web tests; Brave walkthrough) | cashier terminal sections, read-only receipt and shift history, and PIN approval for cashier refunds and pickup cancellations |
 
 ## Today's plan — Thursday 11 December 2026 (Claude Code lead session)
 
