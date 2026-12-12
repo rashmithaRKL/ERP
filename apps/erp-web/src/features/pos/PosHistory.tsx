@@ -1,6 +1,7 @@
 import { useDeferredValue, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Search } from 'lucide-react';
 import { useWorkspace } from '../../app/workspace';
 import { Overlay } from '../../components';
 import { request } from '../../lib/api';
@@ -113,10 +114,13 @@ export function PosHistory({ kind }: { kind: History }) {
     <section className="pos-pane-body">
       <div className="pos-toolbar">
         {canSearch && (
-          <label>
-            Search by receipt number{' '}
+          <label className="pos-search-field">
+            <Search size={16} aria-hidden="true" />
+            <span className="sr-only">Search by receipt number</span>
             <input
               className="pos-input"
+              type="search"
+              placeholder="Search by receipt number"
               value={filter}
               onChange={(event) => {
                 setFilter(event.target.value);
@@ -125,6 +129,7 @@ export function PosHistory({ kind }: { kind: History }) {
             />
           </label>
         )}
+        <span className="pos-spacer" />
         {kind === 'sales' && (
           <a className="button secondary" href={'/api/pos/export/sales' + qs({ q: search })}>
             Export receipts
@@ -162,23 +167,15 @@ export function PosReceipts() {
   const [kind, setKind] = useState<'sales' | 'returns'>('sales');
   return (
     <>
-      <div className="pos-toolbar pos-pane-body" role="group" aria-label="Receipt type">
-        <button
-          type="button"
-          className={`button ${kind === 'sales' ? 'primary' : 'secondary'}`}
-          aria-pressed={kind === 'sales'}
-          onClick={() => setKind('sales')}
-        >
-          Sales
-        </button>
-        <button
-          type="button"
-          className={`button ${kind === 'returns' ? 'primary' : 'secondary'}`}
-          aria-pressed={kind === 'returns'}
-          onClick={() => setKind('returns')}
-        >
-          Returns and voids
-        </button>
+      <div className="pos-pane-body">
+        <div className="pos-segment" role="group" aria-label="Receipt type">
+          <button type="button" aria-pressed={kind === 'sales'} onClick={() => setKind('sales')}>
+            Sales
+          </button>
+          <button type="button" aria-pressed={kind === 'returns'} onClick={() => setKind('returns')}>
+            Returns and voids
+          </button>
+        </div>
       </div>
       <PosHistory key={kind} kind={kind} />
     </>

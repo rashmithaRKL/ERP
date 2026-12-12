@@ -266,7 +266,9 @@ export function PosViewFrame({ view, children }: { view: Exclude<PosView, 'till'
 /** Counter (register), cashier, connection and supervisor approval of the till, for the roles that sell. */
 function TerminalStatus({ onRegisterChange }: { onRegisterChange: () => void }) {
   const status = usePosTerminalStatus();
-  const current = status.registers.find((register) => register.name === status.registerName)?.id ?? '';
+  const current = status.registers.some((register) => register.id === status.registerId)
+    ? status.registerId
+    : '';
   return (
     <div className="pos-term-status">
       <label className="pos-term-counter">
@@ -274,13 +276,16 @@ function TerminalStatus({ onRegisterChange }: { onRegisterChange: () => void }) 
         <span className="sr-only">Counter</span>
         <select
           value={current}
-          disabled={!status.online || !status.registers.length}
+          disabled={!status.online || status.registerLocked || !status.registers.length}
+          title={
+            status.registerLocked ? 'Finish the payment in progress before switching counters' : undefined
+          }
           onChange={(event) => {
             status.selectRegister(event.target.value);
             onRegisterChange();
           }}
         >
-          {!current && <option value="">{status.registers.length ? 'Loading…' : 'No register'}</option>}
+          {!current && <option value="">{status.loading ? 'Loading…' : 'No register'}</option>}
           {status.registers.map((register) => (
             <option key={register.id} value={register.id}>
               {register.name}

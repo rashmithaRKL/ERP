@@ -138,6 +138,10 @@
 .pos-shift-actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
 .pos-shift-actions .button { justify-content: flex-start; min-height: 56px; font-size: 14px; }
 
+.pos-done { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 14px 16px; border-radius: 10px; background: #2582691c; color: var(--tone-green); font-weight: 650; }
+.pos-done strong { font-size: 24px; font-variant-numeric: tabular-nums; }
+.pos-form .pos-receipt-input { min-height: 52px; font-size: 20px; letter-spacing: 0.04em; }
+
 /* Tablet: an icon rail */
 @container pos-shell (max-width: 1240px) {
   .pos-frame { grid-template-columns: 78px minmax(0, 1fr); }
