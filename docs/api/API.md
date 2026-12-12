@@ -1321,6 +1321,58 @@ last the licence read-only check. A scoped session therefore receives `WAREHOUSE
 unentitled route, and `SUBSCRIPTION_EXPIRED` or `LICENCE_READ_ONLY` for a count write in its scope. Its `GET /auth/me`
 carries both `warehouseScoped` and `entitlements`.
 
+### Point of sale (`/pos/*`, V84)
+
+POS plan module (403 `MODULE_NOT_ENTITLED` otherwise). Roles: till = CASHIER, SALES (a CASHIER only on the registers
+assigned to them, 404 for others); managers = SALES; back office = SALES, FINANCE; ADMIN passes every role check.
+A CASHIER reads only its own sessions, receipts and returns (others answer 404) and never sees `cost_amount` or
+`margin_amount` (FieldAccess Cost group). Writes take `Idempotency-Key` and CSRF, are audited and are never queued
+offline; a completion retried with the same key returns the first result. Money is decimal (2 places), quantities up
+to 6 places. Lists are keyset-paged (`limit` 1–200, `before` = the previous page's `next`). A user restricted to some
+warehouses (V37) gets 403 `WAREHOUSE_SCOPE_REQUIRED` on every POS call.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/pos/till?registerId=` | Till: `{registers (the caller may sell on), register, session (open, or null), session_is_mine, methods, quick_keys (priced on the business date), parked, denominations, pin_set}` |
+| GET | `/pos/catalog?registerId=&q=&limit=` | Priced items (per sales unit) and charges matching `q`: `item_id`/`charge_code`, `name`, `sku`, `unit`, `unit_price`, `open_price`, `min_price`, `max_price`, `tax_code` |
+| GET | `/pos/scan?registerId=&code=` | The priced entry of an item barcode or SKU (404 when unknown or unpriced) |
+| GET | `/pos/customers?q=&limit=` | Active customers for the named-customer picker |
+| GET | `/pos/approvers?registerId=` | Managers with a PIN who may approve on this register |
+| GET | `/pos/lookup?number=` | A receipt by number with `lines` (`returnable`), `tenders`, `tax`, `returns` (for returns and post-voids) |
+| POST | `/pos/registers/{id}/quote` | Cart `{customerId?, lines [{itemId \| chargeCode, unit?, quantity, unitPrice? (open price or override), discountPct? \| discountAmount?}], saleDiscountPct? \| saleDiscountAmount?, overrideIds?}` → `{lines (net, tax, gross, tax_code), subtotal, discount_total, net_amount, tax_amount, total_amount, overrides (requirements {action, subject, amount, reason} not yet covered), customer, store_credit, business_date}`; writes nothing |
+| POST | `/pos/overrides` | `{registerId, action (DISCOUNT, PRICE_OVERRIDE, VOID_SALE, RETURN_NO_RECEIPT, CASH_OUT), subject, amount, approverId, pin}` → a single-use approval for 15 minutes bound to the register, action, subject and amount. A wrong PIN answers 403; after five wrong PINs within 15 minutes the approver is refused with 429 until the oldest leaves the window (counted in memory per API process); the approver must be a manager other than the requester when the register needs a second person. The PIN is never logged |
+| POST | `/pos/pin` | Managers: set their own PIN `{pin}` (6–12 digits, bcrypt) |
+| POST | `/pos/sales` | `{sessionId, cart, tenders [{methodId, amount, reference?, cardLast4?, approvalCode?}], expectedTotal, parkedId?, exchangeReturnId?}` → the receipt `{copy:false, sale, lines, tenders, tax, returns}`. 409 `PRICES_CHANGED` when the total differs from `expectedTotal`, 409 `OVERRIDE_REQUIRED` with `overrides` when an approval is missing, 409 `CREDIT_BLOCKED` for an on-account sale over the credit limit or on hold, 409 when stock is short. Tenders: non-cash never above the total, one cash line only when something is due (change = cash − due), on account and store credit need a named customer |
+| POST | `/pos/sales/{id}/void` | Post-void in the same open session, nothing returned yet: `{sessionId, reason, overrideId}` (VOID_SALE, subject = receipt number, amount = total) → the return receipt |
+| POST | `/pos/sales/{id}/reprint` | `{reason?}` → the receipt with `copy: true` (audited `POS_RECEIPT_REPRINTED`) |
+| POST | `/pos/parked`, `/pos/parked/{id}/resume`, `/pos/parked/{id}/cancel` | Park `{sessionId, note?, cart}`; resume `{}` → `{id, cart}`; cancel `{reason}` |
+| POST | `/pos/voids` | A removed line or abandoned cart `{sessionId, kind (LINE \| CART), description, quantity?, amount, reason}` (logged, no posting) |
+| POST | `/pos/returns/quote` | `{sessionId, saleId?, customerId?, lines}` → `{total_amount, approval_required}`; writes nothing |
+| POST | `/pos/returns` | `{sessionId, saleId?, customerId?, reason, overrideId? (RETURN_NO_RECEIPT, subject RETURN, amount = total), lines [{saleLineId, quantity, restock? (ORIGINAL_LOT \| QUARANTINE)} or, without a receipt, {itemId \| chargeCode, unit, quantity, unitPrice?}], refunds [{methodId, amount, reference?}]}` → the return receipt `{return, lines, refunds}`. Never more than sold minus returned; refunds add up to the total; card/bank only up to the original tender less earlier refunds; cash never more than the drawer holds |
+| GET | `/pos/returns?registerId=&q=&limit=&before=`, `/pos/returns/{id}` | Returns and post-voids |
+| POST | `/pos/sessions` | Open `{registerId, openingFloat, floatSource? (default CASH)}`; one open session per register and per cashier; refused in a closed period |
+| POST | `/pos/sessions/{id}/cash` | `{kind (IN | OUT | NO_SALE), amount, account? (default CASH; never POS_CASH), reason,\| OUT \| NO_SALE), amount, account?, reason, overrideId? (CASH_OUT above the register's limit)}` |
+| POST | `/pos/sessions/{id}/close` | Blind count `{counts [{methodId, counted, denominations? [{value, count}]}], cashDestination?, note?}` → `{status (CLOSED \| REVIEW), expected_cash, counted_cash, variance, close_entry_id}` |
+| POST | `/pos/sessions/{id}/review` | Managers (not of their own session under the second-person rule): `{note, recountedCash?}` closes a session in REVIEW |
+| GET | `/pos/sessions?status=&registerId=&limit=&before=` | Sessions with over/short |
+| GET | `/pos/sessions/{id}` | X report (open) or Z report (counted): `{kind, blind, session, register, sales, returns, cash, voids, parked, overrides, methods?, expected_cash?, tax?, counts?}`; `blind` (a CASHIER's own open session) leaves out the expected cash, methods and tax |
+| GET | `/pos/sessions/{id}/activity` | Cash movements and receipts of a session |
+| GET | `/pos/sales?status=&registerId=&q=&from=&to=&limit=&before=`, `/pos/sales/{id}` | Receipts; detail as `/pos/lookup` |
+| GET | `/pos/export/sales?status=&registerId=&q=&from=&to=` | Receipts CSV |
+| GET | `/pos/registers`, `/pos/payment-methods` | Back office: registers with cashiers, users and warehouses; methods with the eligible clearing accounts |
+| POST | `/pos/registers`, `/pos/registers/{id}` | Managers: `{code, name, warehouseId, receiptPrefix, receiptWidth (80 \| 58), headerText?, footerText?, pricesIncludeTax, maxDiscountPct?, secondPersonOverride, varianceThreshold?, cashOutLimit?, active}` (code and prefix never change) |
+| POST | `/pos/registers/{id}/cashiers` | Managers: `{userIds}` (CASHIER users) |
+| POST | `/pos/payment-methods`, `/pos/payment-methods/{id}` | Managers: `{code, name, type (CASH, CARD, BANK, ON_ACCOUNT, STORE_CREDIT), account? (CARD/BANK clearing account), referenceRequired, active, sortOrder?}` |
+| GET | `/pos/prices?q=&registerId=&limit=&before=` | Back office: price-book entries with `tax_code`, `current` |
+| POST | `/pos/prices`, `/pos/prices/{id}/end` | Managers: `{kind (ITEM \| CHARGE), itemId?, unit?, chargeCode?, name?, registerId?, price, openPrice?, minPrice?, maxPrice?, taxCodeId?, incomeAccount? (charges), effectiveFrom, effectiveTo?}`; end `{effectiveTo?}` (blank = now) |
+| GET | `/pos/quick-keys?registerId=` | Back office: quick keys |
+| POST | `/pos/quick-keys`, `/pos/quick-keys/{id}/delete` | Managers: `{registerId?, category, position, label, itemId? + unit? \| chargeCode?}` |
+| GET | `/pos/reports/summary?from=&to=&registerId=` | Back office (default the last 7 days, at most a year): `{from, to, days (per business date and register: receipts, sales, discounts, tax, returns, net sales; cost and margin for the Cost group), methods, cashiers, sessions, overrides, voids}` |
+| GET | `/pos/export/report?from=&to=&registerId=` | The daily report as CSV (cost and margin columns only for the Cost group) |
+
+`/api/state` key `pos` (ADMIN, SALES, FINANCE; order 9400): `{open_sessions, stale_sessions, review_sessions,
+parked_sales, receipts_today, sales_today}`. A CASHIER's `/api/state` carries only `company`, `sync` and `licence` (and the usual empty placeholder arrays).
+
 ### Industry starter packages (`/admin/industry-packages/*`, V83)
 
 ADMIN only (other roles 403). Package contents are read-only files shipped with the server; every read is

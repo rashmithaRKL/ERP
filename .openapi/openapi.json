@@ -24832,6 +24832,1824 @@
           }
         }
       }
+    },
+    "/pos/till": {
+      "get": {
+        "summary": "The till: registers, open session, methods, quick keys, parked carts (V84)",
+        "parameters": [
+          {
+            "name": "registerId",
+            "in": "query",
+            "required": false,
+            "description": "Register to show (default the first the caller may sell on)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{registers, register, session, session_is_mine, methods, quick_keys, parked, denominations, pin_set}`"
+          },
+          "403": {
+            "description": "Role denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          }
+        }
+      }
+    },
+    "/pos/catalog": {
+      "get": {
+        "summary": "Priced items and charges for the till search (V84)",
+        "parameters": [
+          {
+            "name": "registerId",
+            "in": "query",
+            "required": true,
+            "description": "Register id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Name, SKU or charge code",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1–200 (default 50)",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items}`"
+          },
+          "403": {
+            "description": "Role denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          }
+        }
+      }
+    },
+    "/pos/scan": {
+      "get": {
+        "summary": "The priced entry of a barcode or SKU (V84)",
+        "parameters": [
+          {
+            "name": "registerId",
+            "in": "query",
+            "required": true,
+            "description": "Register id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "required": true,
+            "description": "Barcode or SKU",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One catalog entry"
+          },
+          "403": {
+            "description": "Role denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          },
+          "404": {
+            "description": "Record not found, unowned or (a CASHIER) not their own"
+          }
+        }
+      }
+    },
+    "/pos/customers": {
+      "get": {
+        "summary": "Customers for the named-customer picker (V84)",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Name",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1–200 (default 50)",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items}`"
+          },
+          "403": {
+            "description": "Role denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          }
+        }
+      }
+    },
+    "/pos/approvers": {
+      "get": {
+        "summary": "Managers with a supervisor PIN (V84)",
+        "parameters": [
+          {
+            "name": "registerId",
+            "in": "query",
+            "required": true,
+            "description": "Register id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items}`"
+          },
+          "403": {
+            "description": "Role denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          }
+        }
+      }
+    },
+    "/pos/lookup": {
+      "get": {
+        "summary": "A receipt by number for returns and post-voids (V84)",
+        "parameters": [
+          {
+            "name": "number",
+            "in": "query",
+            "required": true,
+            "description": "Receipt number",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{copy, sale, lines, tenders, tax, returns}`"
+          },
+          "403": {
+            "description": "Role denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          },
+          "404": {
+            "description": "Record not found, unowned or (a CASHIER) not their own"
+          }
+        }
+      }
+    },
+    "/pos/registers/{id}/quote": {
+      "post": {
+        "summary": "Price a cart on the server; writes nothing (V84)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Unpriced item or invalid cart or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos/sales": {
+      "get": {
+        "summary": "Receipts, keyset-paged (V84)",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "COMPLETED or VOIDED",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "registerId",
+            "in": "query",
+            "required": false,
+            "description": "Register id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Receipt number",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "First business date",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Last business date",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1–200 (default 50)",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Cursor: `next` of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, next}`"
+          },
+          "403": {
+            "description": "Role denied (ADMIN/SALES/FINANCE/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          }
+        }
+      },
+      "post": {
+        "summary": "Complete a sale: tenders, stock issue and one journal entry in one transaction (V84)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "`PRICES_CHANGED`, `OVERRIDE_REQUIRED` (with `overrides`), `CREDIT_BLOCKED`, short stock, closed period, tender rules or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos/sales/{id}": {
+      "get": {
+        "summary": "One receipt (V84)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The receipt"
+          },
+          "403": {
+            "description": "Role denied (ADMIN/SALES/FINANCE/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          },
+          "404": {
+            "description": "Record not found, unowned or (a CASHIER) not their own"
+          }
+        }
+      }
+    },
+    "/pos/sales/{id}/void": {
+      "post": {
+        "summary": "Post-void a receipt of the same open session (V84)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Not in this session, already returned or voided, missing VOID_SALE override or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos/sales/{id}/reprint": {
+      "post": {
+        "summary": "Reprint a receipt marked COPY (audited) (V84)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Voided receipt or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos/parked": {
+      "post": {
+        "summary": "Park the current cart (V84)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "No open session of the caller or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos/parked/{id}/resume": {
+      "post": {
+        "summary": "Resume a parked cart (V84)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Already resumed or cancelled or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos/parked/{id}/cancel": {
+      "post": {
+        "summary": "Cancel a parked cart (V84)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Already resumed or cancelled or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos/voids": {
+      "post": {
+        "summary": "Log a removed line or abandoned cart (V84)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "No open session of the caller or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos/overrides": {
+      "post": {
+        "summary": "Grant a single-use supervisor approval with a PIN (V84; wrong PIN 403, too many 429)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Self-approval under the second-person rule or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos/pin": {
+      "post": {
+        "summary": "Set the caller’s supervisor PIN (V84)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Invalid PIN or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos/returns": {
+      "get": {
+        "summary": "Returns and post-voids, keyset-paged (V84)",
+        "parameters": [
+          {
+            "name": "registerId",
+            "in": "query",
+            "required": false,
+            "description": "Register id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Return number",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1–200 (default 50)",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Cursor: `next` of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, next}`"
+          },
+          "403": {
+            "description": "Role denied (ADMIN/SALES/FINANCE/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          }
+        }
+      },
+      "post": {
+        "summary": "Return goods with or without a receipt; refunds and one journal entry (V84)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "More than sold minus returned, refunds not adding up, cash beyond the drawer, missing RETURN_NO_RECEIPT override or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos/returns/quote": {
+      "post": {
+        "summary": "Price a return; writes nothing (V84)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "More than sold minus returned or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos/returns/{id}": {
+      "get": {
+        "summary": "One return receipt (V84)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{return, lines, refunds}`"
+          },
+          "403": {
+            "description": "Role denied (ADMIN/SALES/FINANCE/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          },
+          "404": {
+            "description": "Record not found, unowned or (a CASHIER) not their own"
+          }
+        }
+      }
+    },
+    "/pos/sessions": {
+      "get": {
+        "summary": "Till sessions with over/short, keyset-paged (V84)",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "OPEN, REVIEW or CLOSED",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "registerId",
+            "in": "query",
+            "required": false,
+            "description": "Register id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1–200 (default 50)",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Cursor: `next` of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, next}`"
+          },
+          "403": {
+            "description": "Role denied (ADMIN/SALES/FINANCE/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          }
+        }
+      },
+      "post": {
+        "summary": "Open a till session with a float (V84)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Register busy, caller already selling elsewhere, closed period or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos/sessions/{id}": {
+      "get": {
+        "summary": "X report (open) or Z report (counted) of a session; blind for a cashier while open (V84)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The report"
+          },
+          "403": {
+            "description": "Role denied (ADMIN/SALES/FINANCE/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          },
+          "404": {
+            "description": "Record not found, unowned or (a CASHIER) not their own"
+          }
+        }
+      }
+    },
+    "/pos/sessions/{id}/activity": {
+      "get": {
+        "summary": "Cash movements and receipts of a session (V84)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{movements, receipts, returns, voids}`"
+          },
+          "403": {
+            "description": "Role denied (ADMIN/SALES/FINANCE/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          },
+          "404": {
+            "description": "Record not found, unowned or (a CASHIER) not their own"
+          }
+        }
+      }
+    },
+    "/pos/sessions/{id}/cash": {
+      "post": {
+        "summary": "Cash in, cash out or open the drawer without a sale (V84)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Not the caller’s open session, missing CASH_OUT override, more than the drawer holds or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos/sessions/{id}/close": {
+      "post": {
+        "summary": "Blind close: count, then over/short; REVIEW above the threshold (V84)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Already counted, not the cashier or a manager, no cash count or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos/sessions/{id}/review": {
+      "post": {
+        "summary": "Review a count outside the threshold and close (V84)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Not in REVIEW, own session under the second-person rule or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos/export/sales": {
+      "get": {
+        "summary": "Receipts as CSV (V84)",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "COMPLETED or VOIDED",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "registerId",
+            "in": "query",
+            "required": false,
+            "description": "Register id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Receipt number",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "First business date",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Last business date",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV"
+          },
+          "403": {
+            "description": "Role denied (ADMIN/SALES/FINANCE/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          }
+        }
+      }
+    },
+    "/pos/registers": {
+      "get": {
+        "summary": "Registers with cashiers, users and warehouses (V84)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{items, users, warehouses}`"
+          },
+          "403": {
+            "description": "Role denied (ADMIN/SALES/FINANCE), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a register (V84)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Duplicate code or prefix or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos/registers/{id}": {
+      "post": {
+        "summary": "Edit a register (code and prefix never change) (V84)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Changed code or prefix or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos/registers/{id}/cashiers": {
+      "post": {
+        "summary": "Assign CASHIER users to a register (V84)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Not a CASHIER or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos/payment-methods": {
+      "get": {
+        "summary": "Payment methods and eligible clearing accounts (V84)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{items, accounts}`"
+          },
+          "403": {
+            "description": "Role denied (ADMIN/SALES/FINANCE), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a payment method (V84)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Duplicate code, second CASH/ON_ACCOUNT/STORE_CREDIT method, ineligible account or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos/payment-methods/{id}": {
+      "post": {
+        "summary": "Edit a payment method (V84)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Ineligible account or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos/prices": {
+      "get": {
+        "summary": "Price-book entries, keyset-paged (V84)",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Name, SKU or charge code",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "registerId",
+            "in": "query",
+            "required": false,
+            "description": "Register id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1–200 (default 50)",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Cursor: `next` of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, next}`"
+          },
+          "403": {
+            "description": "Role denied (ADMIN/SALES/FINANCE), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          }
+        }
+      },
+      "post": {
+        "summary": "Add an effective-dated price (V84)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Unknown unit or tax code, open price without limits, same version or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos/prices/{id}/end": {
+      "post": {
+        "summary": "End a price on a date or now (V84)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Already ended or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos/quick-keys": {
+      "get": {
+        "summary": "Quick keys (V84)",
+        "parameters": [
+          {
+            "name": "registerId",
+            "in": "query",
+            "required": false,
+            "description": "Register id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items}`"
+          },
+          "403": {
+            "description": "Role denied (ADMIN/SALES/FINANCE), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          }
+        }
+      },
+      "post": {
+        "summary": "Add a quick key (V84)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Slot taken or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos/quick-keys/{id}/delete": {
+      "post": {
+        "summary": "Remove a quick key (V84)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "None or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos/reports/summary": {
+      "get": {
+        "summary": "Sales report: days and registers (cost and margin for the Cost group), payments, cashiers, sessions, approvals, voids (V84)",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "First business date (default 6 days ago)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Last business date (default today)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "registerId",
+            "in": "query",
+            "required": false,
+            "description": "Register id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{from, to, days, methods, cashiers, sessions, overrides, voids}`"
+          },
+          "403": {
+            "description": "Role denied (ADMIN/SALES/FINANCE), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          }
+        }
+      }
+    },
+    "/pos/export/report": {
+      "get": {
+        "summary": "The daily report as CSV (cost and margin only for the Cost group) (V84)",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "First business date",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Last business date",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "registerId",
+            "in": "query",
+            "required": false,
+            "description": "Register id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV"
+          },
+          "403": {
+            "description": "Role denied (ADMIN/SALES/FINANCE), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          }
+        }
+      }
     }
   },
   "components": {

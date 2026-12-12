@@ -1,6 +1,6 @@
 # Implemented data model
 
-Migrations: `V1__manufacturing_core.sql`, `V2__approved_bom_integrity.sql`, `V3__sales_documents_partners_returns.sql`, `V4__item_master.sql` (item master; see below), `V5__inventory_operations.sql` (inventory operations, below), `V6__procurement_documents.sql` (procurement documents, below), `V7__multi_level_bom_planning.sql` (multi-level BOMs and parent/child orders, below), `V8__administration.sql` (administration, below), `V9__integration.sql` (integration, below), `V10__routings_shifts_skills_operations.sql` (routings, shift calendars, skills and operations, below), `V11__maintenance_downtime.sql` (maintenance and downtime, below), `V12__quality_management.sql` (quality management, below), `V13__finite_capacity_scheduling.sql` (finite-capacity scheduling, below), `V14__genealogy_recalls.sql` (genealogy and recalls, below), `V15__oee_utilization.sql` (OEE and utilization snapshots, below), `V16__phase2_integration.sql` (Phase 2 integration, below), `V17__mfa_credentials.sql` (two-step sign-in, below), `V24__general_ledger.sql` (general ledger, below), `V25__taxes.sql` (taxes, below), `V26__receivables.sql` (receivables, below), `V27__payables.sql` (payables, below), `V28__financial_statements_period_close.sql` (financial statements and period close, below), `V29__finance_integration.sql` (finance integration, below), `V30__operations_analytics.sql` (operations indexes, below), `V33__telemetry_observations.sql` (local telemetry, below), `V34__telemetry_work_center_history.sql` (work-center telemetry index, below), `V36__licensing.sql` (licensing, below), `V37__site_warehouse_access.sql` (sites and warehouse access, below), `V41__statutory_tax.sql` (statutory tax and withholding, below), `V42__provisioning_subscriptions.sql` (provisioning and subscriptions, below), `V46__receivables_refunds_write_offs.sql` (customer settlements, below), `V47__dunning.sql` (dunning, below), `V48__payables_settlement.sql` (supplier settlements, below), `V68__enterprise_audit_signin.sql` (audit trail attribution and sign-in protection, EP-1b, below), `V69__ledger_close_credit_controls.sql` (ledger, close and credit controls, below; EP-1c, built on branch), `V70__recall_holds_bom_maker_checker.sql` (EP-1d recall holds and BOM maker-checker, below), `V79__year_end_close.sql` (year-end close, below), `V80__bank_reconciliation.sql` (bank reconciliation, below), `V81__costing_variances.sql` (standard costs and variances, below), `V82__workforce_hr.sql` (workforce and HR basics, below), `V83__industry_starter_packages.sql` (industry starter packages, below). Primary IDs are UUID strings except readable demonstration master IDs. Every tenant-owned table carries `tenant_id`; references use owner/id composites where operational records cross domains. Tenant-scoped document/SKU/lot/BOM revision uniqueness prevents duplicates.
+Migrations: `V1__manufacturing_core.sql`, `V2__approved_bom_integrity.sql`, `V3__sales_documents_partners_returns.sql`, `V4__item_master.sql` (item master; see below), `V5__inventory_operations.sql` (inventory operations, below), `V6__procurement_documents.sql` (procurement documents, below), `V7__multi_level_bom_planning.sql` (multi-level BOMs and parent/child orders, below), `V8__administration.sql` (administration, below), `V9__integration.sql` (integration, below), `V10__routings_shifts_skills_operations.sql` (routings, shift calendars, skills and operations, below), `V11__maintenance_downtime.sql` (maintenance and downtime, below), `V12__quality_management.sql` (quality management, below), `V13__finite_capacity_scheduling.sql` (finite-capacity scheduling, below), `V14__genealogy_recalls.sql` (genealogy and recalls, below), `V15__oee_utilization.sql` (OEE and utilization snapshots, below), `V16__phase2_integration.sql` (Phase 2 integration, below), `V17__mfa_credentials.sql` (two-step sign-in, below), `V24__general_ledger.sql` (general ledger, below), `V25__taxes.sql` (taxes, below), `V26__receivables.sql` (receivables, below), `V27__payables.sql` (payables, below), `V28__financial_statements_period_close.sql` (financial statements and period close, below), `V29__finance_integration.sql` (finance integration, below), `V30__operations_analytics.sql` (operations indexes, below), `V33__telemetry_observations.sql` (local telemetry, below), `V34__telemetry_work_center_history.sql` (work-center telemetry index, below), `V36__licensing.sql` (licensing, below), `V37__site_warehouse_access.sql` (sites and warehouse access, below), `V41__statutory_tax.sql` (statutory tax and withholding, below), `V42__provisioning_subscriptions.sql` (provisioning and subscriptions, below), `V46__receivables_refunds_write_offs.sql` (customer settlements, below), `V47__dunning.sql` (dunning, below), `V48__payables_settlement.sql` (supplier settlements, below), `V68__enterprise_audit_signin.sql` (audit trail attribution and sign-in protection, EP-1b, below), `V69__ledger_close_credit_controls.sql` (ledger, close and credit controls, below; EP-1c, built on branch), `V70__recall_holds_bom_maker_checker.sql` (EP-1d recall holds and BOM maker-checker, below), `V79__year_end_close.sql` (year-end close, below), `V80__bank_reconciliation.sql` (bank reconciliation, below), `V81__costing_variances.sql` (standard costs and variances, below), `V82__workforce_hr.sql` (workforce and HR basics, below), `V83__industry_starter_packages.sql` (industry starter packages, below), `V84__point_of_sale.sql` (point of sale, below). Primary IDs are UUID strings except readable demonstration master IDs. Every tenant-owned table carries `tenant_id`; references use owner/id composites where operational records cross domains. Tenant-scoped document/SKU/lot/BOM revision uniqueness prevents duplicates.
 
 ```mermaid
 erDiagram
@@ -1012,6 +1012,55 @@ ledger.
   BOMs and routings and only for them, by a CHECK). Indexed by (tenant, object_kind, object_id) for the
   waiting-drafts count.
 - Both tables are append-only history: the `reject_history_mutation()` trigger forbids updates and deletes.
+
+## Point of sale (`V84__point_of_sale.sql`)
+
+- Shared changes: the `CASHIER` role in `users_role_check` and the `POS` module in `subscription_plans_modules_check`
+  (both extended from their current definitions, so the V82 HR role and WORKFORCE module stay); the STANDARD plan gains
+  POS. System accounts `POS_CASH` and `CARD_CLEARING` (ASSET) and `CASH_OVER_SHORT` (EXPENSE) for every tenant, from a
+  seed function and an `AFTER INSERT ON tenants` trigger (the V46 pattern). `lots.expiry_date` (nullable): the issue
+  order is first expiring first, lots without expiry last, then oldest.
+- `pos_registers`: code and receipt prefix (unique per tenant, never changed), warehouse, receipt width 80 or 58,
+  header and footer text, `prices_include_tax`, `max_discount_pct`, `variance_threshold`, `cash_out_limit`,
+  `second_person_override`, `active`, and the gap-free counters `last_receipt_no`, `last_return_no`,
+  `last_session_no`, incremented on the locked row inside the completing transaction (a failed completion rolls its
+  number back). A trigger forbids deletes and backward counters. `pos_register_cashiers` assigns CASHIER users.
+- `pos_payment_methods`: code, name, type CASH, CARD, BANK, ON_ACCOUNT or STORE_CREDIT and the settlement account
+  (CHECKs: CASH → `POS_CASH`, ON_ACCOUNT → `ACCOUNTS_RECEIVABLE`, STORE_CREDIT → `CUSTOMER_ADVANCES`, CARD/BANK never
+  one of those; the service checks an active postable ASSET account); one CASH, ON_ACCOUNT and STORE_CREDIT method per
+  tenant (partial unique index); `reference_required`, `sort_order`, `active`.
+- `pos_price_entries`: ITEM (item and sales unit) or CHARGE (charge code, name, income account), `register_id` null
+  for every register (the register's own entry wins), `price` per unit, `open_price` with `min_price`/`max_price`,
+  `tax_code_id`, `effective_from`/`effective_to` (inclusive), `active`. `pos_quick_keys`: label, category and position
+  (unique slot per register or for all), an item and unit or a charge code.
+- `pos_manager_pins`: one bcrypt hash per manager (ADMIN or SALES), at least six digits; the PIN is never stored or
+  logged. `pos_overrides`: single-use approvals bound to register, action (DISCOUNT, PRICE_OVERRIDE, VOID_SALE,
+  RETURN_NO_RECEIPT, CASH_OUT, NO_SALE), subject and amount, the requester and approver, valid for 15 minutes; a trigger
+  allows only GRANTED → USED and never a change of the binding.
+- `pos_sessions` (`<register>-S00001`): register, cashier, `business_date` (drives every posting), opening float and
+  its entry, status OPEN → CLOSED or OPEN → REVIEW → CLOSED, expected and counted cash, variance, cash destination,
+  close and review notes, the open and close entries. One OPEN session per register (partial unique index); a trigger freezes the
+  opening, forbids reopening and makes closed sessions immutable. `pos_session_counts`: the blind count per payment
+  method (expected filled by the server after the count; denominations as jsonb); replaced only by a manager's recount
+  in REVIEW. `pos_cash_movements`: IN, OUT or NO_SALE with amount, account, reason, override and entry; append-only.
+- `pos_sales` (`<prefix>-000001`, unique per tenant and per register by `receipt_no`): session, register, cashier,
+  business date, customer or walk-in name, `prices_include_tax`, subtotal, discounts, net, tax, total, tendered,
+  change (`tendered − change = total` by CHECK), cost, entry, receivables invoice, parked and exchange links, status
+  COMPLETED or VOIDED, `print_count`. A trigger allows only the post-void and a rising print count to change it.
+  `pos_sale_lines`: ITEM or CHARGE, entered quantity, unit and factor, base quantity, list and unit price, line and
+  sale discount, amount, net, tax and gross from the tax engine, tax code, income account, cost and
+  `returned_quantity` (only this changes, never above the quantity). `pos_sale_line_lots`: the lots issued per line in
+  base units with their ledger value. `pos_sale_tenders`: method, type, amount settled (cash after change), tendered,
+  reference, card last four, approval code, `refunded_amount`.
+- `pos_parked_sales`: the cart as jsonb, line count, total, PARKED → RESUMED or CANCELLED once (trigger).
+  `pos_void_events`: removed lines and abandoned carts with quantity, amount and reason (no posting; append-only).
+- `pos_returns` (`<prefix>-R000001`, kind RETURN or POST_VOID): session, register, sale (null without a receipt),
+  customer, reason, override, net, tax, total, cost, entry; `pos_return_lines` (sale line, quantity, amounts, tax
+  code, restock ORIGINAL_LOT, QUARANTINE or NONE, cost), `pos_return_lots` (lots restocked) and `pos_refunds` (method,
+  type, amount, reference, the customer receipt of an account or store-credit refund). All append-only.
+- Every completed document posts one balanced SYSTEM journal entry dated its session's business date and owns its
+  stock-ledger rows (`POS_SALE`, `POS_RETURN`, reference = the document number); the posting table is in
+  `services/erp-api/README.md`. State key `pos` (9400).
 
 ## Audit trail attribution and sign-in protection (`V68__enterprise_audit_signin.sql`, EP-1b)
 

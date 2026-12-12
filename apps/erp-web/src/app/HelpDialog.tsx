@@ -217,6 +217,21 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           compares attended and productive hours × rate per work center and week, and the payroll export
           prepares hours, overtime, leave and absences without statutory deductions.
         </p>
+        <p>
+          Point of sale (cashiers sell on the registers they are assigned to; sales managers set up registers,
+          the price book, quick keys and payment methods and approve with their supervisor PIN; finance reads
+          receipts, sessions and reports): open a session with a cash float, scan or search products, take
+          cash, card, bank/QR, on-account or store-credit payments in any split, and print 80 or 58 mm
+          receipts. Discounts above the register limit, price overrides, post-voids, returns without a receipt
+          and large cash outs need a different person&apos;s PIN when the register asks for one. The close is
+          blind: count first, then see over or short; counts outside the threshold wait for a manager. Every
+          sale and return posts stock and the ledger at once, and an interrupted payment is retried with the
+          same key, never charged twice.
+        </p>
+        <p>
+          Till shortcuts: <kbd>F2</kbd> search or scan, <kbd>F4</kbd> review and pay, <kbd>F8</kbd> park the
+          sale, <kbd>Esc</kbd> clear the search or close a dialog.
+        </p>
         <h3>What remains on the roadmap</h3>
         <p>
           Financial statements, advanced personnel workflows (payroll calculation), machine telemetry,

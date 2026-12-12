@@ -897,6 +897,72 @@ request for next Thursday and Friday morning pending.
    dialogs stack. Keyboard: Tab reaches every roster cell button and the drawer; dark theme keeps badges readable
    (status always in words). With the licence expired (read-only) every write button is disabled with the reason.
 
+## Point of sale browser acceptance (V84)
+
+Personas: *demo.cashier* (Ishara Gunawardena, CASHIER, assigned to the register), *demo.admin* (Nimal Perera, the
+sales manager in this walkthrough: the demo has no SALES persona, and ADMIN passes every SALES check; supervisor PIN
+**482916**, demo only) and *demo.finance* (Sanduni Rajapaksa). The V84 demo seed (today) set up register **Front
+counter** (code FRONT, receipt prefix FC, 80 mm, prices include tax, discount limit 10 %, review threshold Rs. 500,
+cash-out limit Rs. 10,000, second person required) on the finished-goods warehouse, prices for the four finished goods
+(Rs. 32.00, 58.00, 7.50, 45.00 per pcs, VAT-STD) and an open-price **Delivery charge** (Rs. 250–2,500), quick keys
+(Bottles, Food, Services). Ishara's session FRONT-S00001 is closed with a cash sale, a card sale, a cash-and-card sale,
+an on-account sale with delivery (when a demo customer has no credit limit or hold), a return of two bottles to the
+drawer and a Rs. 20 shortage; session FRONT-S00002 is open with a parked sale *Customer fetching the van*.
+
+1. As *Ishara* (avatar → Ishara Gunawardena): the app opens on **Point of sale → Till**; the navigation shows only
+   Point of sale, and typing `/inventory` in the address bar returns to the till. Tabs: **Till** and **Receipts**
+   only. The bar shows *FRONT-S00002 · Ishara Gunawardena*. Press **F2**, scan or type `4790001000012` and Enter: *500ml
+   plastic bottle* joins the sale; tap the **28mm cap** quick key; set the cap quantity to `2.5` → **F4** answers
+   *2.5 pcs is not a whole multiple of pcs at 0 decimal places* (pieces have no decimals; units with decimals such as
+   kg accept up to their decimal places); set it to `3`. **F4** (Review & pay) shows the server total with tax; **Payment → Cash** with a quick amount →
+   *Change* appears → **Complete sale** → *Receipt FC-0000xx · Change Rs. …* → **Print receipt** (an 80 mm receipt
+   without "COPY").
+2. Line discount: add a 1L container, enter *Discount %* `15` (above the 10 % limit) → **Review & pay** opens **Manager
+   approval** (*Discount above the limit*): Approved by *Nimal Perera*, PIN `111111` → *The supervisor PIN was not
+   accepted*; PIN `482916` → **Approve** → Payment (the approval covers exactly that line and amount, once). Remove a
+   line with the bin icon → a reason is required (*Remove …*).
+3. With a new sale on the screen, **F8** parks it with a note. **Parked sales** → *Customer fetching the van* →
+   **Resume sale**: 30 containers and 30 caps become the current sale. **Choose customer** → a demo customer → pay part **On account** and part
+   **Cash** → the receipt shows the account part; in Receivables (as Nimal) the posted invoice for that customer
+   appears. A customer on credit hold or over the limit answers *… Take another payment method for this sale.*
+4. **Return or void** → receipt number from step 1 → enter a returnable quantity → *Stock destination: Original stock*
+   → **Review refund** → refund to *Cash* → **Record refund** → **Print return receipt**; **Start exchange** opens a
+   new sale linked to the return. Returning more than is left is refused. **Return without receipt** → find a priced
+   item → the refund asks for manager approval (*Return without a receipt*) and the goods go to quarantine. Look up the
+   step 3 receipt (same session, nothing returned) → **Void full receipt** → manager approval → reason → the receipt
+   shows *voided* and its stock, tenders and ledger are reversed.
+5. **Drawer activity** → *Cash in* Rs. 1,000 with a reason; *Cash out* above Rs. 10,000 asks for manager approval
+   first (and never more than the drawer holds); *Open drawer without a sale* with a reason. **X report**: receipts, sales, tax, returns, voids, cash in/out and parked sales;
+   *Expected cash: Shown after the blind count* (blind). **Receipts** lists only Ishara's receipts and returns;
+   **Reprint** a receipt → the print shows **COPY** above and below the lines (audited *Receipt reprinted*).
+6. Offline: in the browser's developer tools set the network to *Offline*: the banner *Offline. Your cart is saved on
+   this device. Reconnect to take payment.* appears and **Review & pay**, **Close session** and every write are
+   disabled; reload the page offline-then-online: the cart is still there. Complete a sale while throttling and go
+   offline right after **Complete sale**: *Payment awaiting confirmation* stays until online, and **Check payment**
+   resends the same request key (one receipt, never two).
+7. **Close session** (empty cart) → enter a cash count Rs. 600 below what the drawer should hold (as Nimal, the
+   session's X report under **Sessions** shows the expected cash; Ishara's is blind) → **Submit count** → the session
+   goes to review (*to review*). Ishara cannot review it.
+8. As *Nimal* (manager): tabs **Till, Sessions, Receipts, Price book & quick keys, Registers & payment methods,
+   Reports**; the bell lists *1 till count awaits a manager review*. **Sessions** → FRONT-S00002 → the Z report shows
+   expected and counted cash, payment methods (taken, refunded, net, expected, counted, over/short), tax and manager
+   approvals → **Review count** with a note → *closed*. FRONT-S00001 shows the Rs. 20 shortage. **Price
+   book & quick keys** → **New price**: stock item, unit, **Tax code** select, open price with minimum and maximum,
+   effective dates; **End price**. **Registers & payment methods** → **Set supervisor PIN**, **Assign cashiers**, edit
+   the register (code and prefix are read-only), **New payment method** (Card/Bank need a clearing account).
+   **Reports** → sales by day and register with **Cost** and **Margin**, payments, cashiers, sessions with over/short,
+   manager approvals and voids → **Export daily report** (CSV with cost and margin).
+9. As *Sanduni* (finance): tabs **Sessions, Receipts, Price book & quick keys, Registers & payment methods, Reports**
+   (no Till, no edit buttons); the report shows cost and margin. Accounting → Trial balance stays balanced; the
+   journal shows the session open and close entries (`POS_CASH`, `CASH_OVER_SHORT`), each receipt's entry (tenders,
+   `SALES_REVENUE`, `OUTPUT_TAX`, `COST_OF_GOODS_SOLD`/inventory) and the returns (`SALES_RETURNS`).
+10. Ishara's receipt and session views never show cost or margin (the API leaves the fields out). A user of another
+    role (for example *demo.warehouse*) has no Point of sale entry and the API answers 403. Closing the current
+    accounting period refuses new sessions and sales with the period message.
+11. At 1024×768 the till shows products and the current sale side by side; at 390 px they stack, touch targets stay
+    large and tables scroll inside their frame; dark theme keeps status badges readable (status in words).
+    Keyboard: **F2** search, **F4** review and pay, **F8** park, **Esc** clears the search or closes a dialog.
+
 ## Industry starter packages browser acceptance (V83)
 
 Personas: *demo.admin* (Nimal Perera) applies; *demo.planner* reviews the drafts. The V83 demo seed applied part
