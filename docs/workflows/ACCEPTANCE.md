@@ -1180,3 +1180,10 @@ Check each module loads without runtime errors; create an order, switch demo rol
 3. From an empty cart, select **Pickup orders → Review collection**. Compare the booked and current totals if pricing changed. Confirm that the advance is applied, take the balance and inspect the receipt and remaining stock.
 4. Cancel a different open reservation with a reason. Check that stock became available again and that any advance is available as customer credit or for Finance refund.
 5. Retry the same booking and collection requests with their original keys. Confirm that there is one booking, one cash advance and one sale.
+
+## Cashier terminal sections and history (V91)
+
+1. Sign in as **Ishara Gunawardena**. Open each terminal sidebar item. Parked bills, Cake orders, Reservations, Receipts, Returns and My shift should replace New sale inside the terminal. Switch back to New sale and confirm any draft cart is still present.
+2. Under **Receipts**, open one of the cashier’s sales. Review its lines and print a copy. Select **Request correction** to open Returns with the number filled in. Return a line and confirm the workflow asks for an authorized approver’s PIN before the cashier can record a refund.
+3. Review a proposed refund as an authorized POS manager using the demo PIN. Post the correction and verify the original sale and new return are both visible. Try replaying the permit for a second refund to confirm it is single-use.
+4. Open **Reservations**, then try cancelling a booking as the cashier. After approval, enter the reason and check the cancelled booking remains in history. In **My shift**, open a previous shift report and verify it opens for review.

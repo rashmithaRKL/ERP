@@ -2,6 +2,7 @@ import { useDeferredValue, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
+import { useUrlParams } from '../../app/urlState';
 import { useWorkspace } from '../../app/workspace';
 import { Overlay } from '../../components';
 import { request } from '../../lib/api';
@@ -93,7 +94,7 @@ const columns: Record<History, Column[]> = {
   ],
 };
 
-export function PosHistory({ kind }: { kind: History }) {
+export function PosHistory({ kind, registerId }: { kind: History; registerId?: string }) {
   const [filter, setFilter] = useState('');
   const [cursors, setCursors] = useState(['']);
   const [selected, setSelected] = useState('');
@@ -101,10 +102,10 @@ export function PosHistory({ kind }: { kind: History }) {
   const canSearch = kind !== 'sessions';
   const before = cursors[cursors.length - 1];
   const result = useQuery({
-    queryKey: [POS, kind, search, before],
+    queryKey: [POS, kind, search, before, registerId],
     queryFn: ({ signal }) =>
       request<ListResult>(
-        `/pos/${kind}` + qs({ q: canSearch ? search : undefined, before }),
+        `/pos/${kind}` + qs({ q: canSearch ? search : undefined, before, registerId }),
         undefined,
         undefined,
         { signal },
@@ -184,6 +185,7 @@ export function PosReceipts() {
 
 function HistoryDetail({ kind, id, onClose }: { kind: History; id: string; onClose: () => void }) {
   const { can } = useWorkspace();
+  const [, updateParams] = useUrlParams();
   const refresh = usePosRefresh();
   const path = `/pos/${kind}/${encodeURIComponent(id)}`;
   const [action, setAction] = useState<'reprint' | 'review' | null>(null);
@@ -227,6 +229,17 @@ function HistoryDetail({ kind, id, onClose }: { kind: History; id: string; onClo
         {sale && can('SALES', 'CASHIER') && (
           <button className="button primary" onClick={() => setAction('reprint')}>
             Reprint
+          </button>
+        )}
+        {sale?.sale.status === 'COMPLETED' && can('SALES', 'CASHIER') && (
+          <button
+            className="button secondary"
+            onClick={() => {
+              onClose();
+              updateParams({ tab: null, panel: 'return', receipt: text(sale.sale.number) });
+            }}
+          >
+            Request correction
           </button>
         )}
         {returned && (

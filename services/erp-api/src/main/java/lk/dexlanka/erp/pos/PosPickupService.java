@@ -14,6 +14,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
@@ -30,25 +31,38 @@ class PosPickupService {
     private final PosAccess access;
     private final PosPricing pricing;
     private final PosLedger ledger;
+    private final PosOverrideService overrides;
     private final ObjectMapper json;
 
-    PosPickupService(Store s, PosAccess access, PosPricing pricing, PosLedger ledger, ObjectMapper json) {
+    PosPickupService(
+            Store s,
+            PosAccess access,
+            PosPricing pricing,
+            PosLedger ledger,
+            PosOverrideService overrides,
+            ObjectMapper json) {
         this.s = s;
         this.access = access;
         this.pricing = pricing;
         this.ledger = ledger;
+        this.overrides = overrides;
         this.json = json;
     }
 
     record Pickup(String id, String number, PosCommands.Cart cart, String advanceReceiptId, BigDecimal advance) {}
 
     @Transactional(readOnly = true)
-    public Map<String, Object> list(Actor a, String registerId, boolean openOnly, String q) {
+    public Map<String, Object> list(Actor a, String registerId, boolean openOnly, String q, String kind) {
         a.allow(PosAccess.TILL);
         access.register(a, registerId, false);
         String term = q == null ? "" : q.strip();
         require(term.length() <= 100, "Search using up to 100 characters");
-        return Map.of("items", s.list("""
+        String orderKind = kind == null ? "" : kind;
+        require(List.of("", "CAKE", "RESERVATION").contains(orderKind), "Choose cakes or reservations");
+        return Map.of(
+                "items",
+                s.list(
+                        """
                 SELECT p.id,p.number,p.kind,p.status,TO_CHAR(p.pickup_at,'YYYY-MM-DD"T"HH24:MI') AS pickup_at,
                        p.instructions,p.quoted_total,p.advance_amount,c.name AS customer,r.number AS advance_receipt,
                        sale.number AS sale_number
@@ -57,9 +71,17 @@ class PosPickupService {
                 LEFT JOIN customer_receipts r ON r.tenant_id=p.tenant_id AND r.id=p.advance_receipt_id
                 LEFT JOIN pos_sales sale ON sale.tenant_id=p.tenant_id AND sale.id=p.sale_id
                 WHERE p.tenant_id=? AND p.register_id=? AND (NOT ? OR p.status='OPEN')
+                  AND (?='' OR p.kind=?)
                   AND (p.number ILIKE ? OR c.name ILIKE ?)
                 ORDER BY (p.status<>'OPEN'),p.pickup_at,p.id LIMIT 100
-                """, a.tenant(), registerId, openOnly, "%" + term + "%", "%" + term + "%"));
+                """,
+                        a.tenant(),
+                        registerId,
+                        openOnly,
+                        orderKind,
+                        orderKind,
+                        "%" + term + "%",
+                        "%" + term + "%"));
     }
 
     @Transactional
@@ -279,6 +301,18 @@ class PosPickupService {
         return s.once(a, key, "pos-pickup-cancel:" + pickupId, c, () -> {
             var session = access.openSession(a, c.sessionId());
             var order = order(a, str(session, "register_id"), pickupId, true);
+            if (PosAccess.cashier(a)) {
+                overrides.consume(
+                        a,
+                        str(session, "register_id"),
+                        c.overrideId() == null ? List.of() : List.of(c.overrideId()),
+                        List.of(new PosOverrideService.Requirement(
+                                "CANCEL_PICKUP",
+                                pickupId,
+                                dec(order.get("advance_amount")),
+                                "Cancel pickup " + order.get("number"))),
+                        str(order, "number"));
+            }
             release(a, pickupId);
             s.db().update("""
                     UPDATE pos_pickup_orders SET status='CANCELLED',closed_by=?,closed_at=now(),cancellation_reason=?

@@ -270,7 +270,14 @@ public final class PosCommands {
 
     public record CancelPickup(
             @NotBlank @Size(max = 80) String sessionId,
-            @NotBlank @Size(min = 3, max = 200) String reason) {}
+            @NotBlank @Size(min = 3, max = 200) String reason,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Size(max = 80)
+            String overrideId) {
+        public CancelPickup(String sessionId, String reason) {
+            this(sessionId, reason, null);
+        }
+    }
 
     public record Park(
             @NotBlank @Size(max = 80) String sessionId,
@@ -300,7 +307,10 @@ public final class PosCommands {
     public record OverrideRequest(
             @NotBlank @Size(max = 80) String registerId,
 
-            @NotBlank @Pattern(regexp = "^(DISCOUNT|PRICE_OVERRIDE|VOID_SALE|RETURN_NO_RECEIPT|CASH_OUT)$")
+            @NotBlank
+            @Pattern(
+                    regexp =
+                            "^(DISCOUNT|PRICE_OVERRIDE|VOID_SALE|RETURN_NO_RECEIPT|RETURN_WITH_RECEIPT|CANCEL_PICKUP|CASH_OUT)$")
             String action,
 
             @NotBlank @Size(max = 120) String subject,

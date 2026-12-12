@@ -114,6 +114,8 @@ export const OVERRIDE_LABELS: Record<string, string> = {
   PRICE_OVERRIDE: 'Price override',
   VOID_SALE: 'Post-void of a receipt',
   RETURN_NO_RECEIPT: 'Return without a receipt',
+  RETURN_WITH_RECEIPT: 'Refund against a receipt',
+  CANCEL_PICKUP: 'Cancel pickup order',
   CASH_OUT: 'Cash out above the limit',
   NO_SALE: 'Drawer opened without a sale',
 };

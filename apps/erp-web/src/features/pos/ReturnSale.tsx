@@ -26,18 +26,22 @@ type ReturnLine = {
   restock?: string | null;
 };
 type ReturnDraft = { sessionId: string; saleId?: string; reason: string; lines: ReturnLine[] };
-type ReturnQuote = { total_amount: string | number; approval_required: boolean };
+type ReturnQuote = { total_amount: string | number; approval?: Requirement };
 
 export function ReturnSale({
   sessionId,
   registerId,
   methods,
+  embedded,
+  receiptNumber,
   onClose,
   onExchange,
 }: {
   sessionId: string;
   registerId: string;
   methods: Row[];
+  embedded?: boolean;
+  receiptNumber?: string;
   onClose: () => void;
   onExchange?: (id: string, customerId: string | null, customerName: string) => void;
 }) {
@@ -171,24 +175,15 @@ export function ReturnSale({
     );
     for (const tender of receipt?.tenders ?? [])
       allowedMethods.set(text(tender.method_id), text(tender.name));
-    if (draft.quote.approval_required && !approval)
+    const required = draft.quote.approval;
+    if (required && !approval)
       return (
         <Overlay title="Manager approval required" onClose={() => setDraft(null)}>
           <div className="pos-form">
             <p>
-              Refund without a receipt · <Money value={draft.quote.total_amount} />
+              {required.reason} · <Money value={draft.quote.total_amount} />
             </p>
-            <button
-              className="button primary"
-              onClick={() =>
-                setApprovalRequest({
-                  action: 'RETURN_NO_RECEIPT',
-                  subject: 'RETURN',
-                  amount: draft.quote.total_amount,
-                  reason: 'Return without a receipt',
-                })
-              }
-            >
+            <button className="button primary" onClick={() => setApprovalRequest(required)}>
               Request manager approval
             </button>
           </div>
@@ -252,6 +247,7 @@ export function ReturnSale({
     return (
       <PosDialog
         title="Returns"
+        embedded={embedded}
         subtitle="Scan or type the number on the customer's receipt, or return without one."
         submit="Find receipt"
         onClose={onClose}
@@ -262,7 +258,14 @@ export function ReturnSale({
       >
         <label>
           Receipt number{' '}
-          <input name="number" className="pos-receipt-input" autoComplete="off" spellCheck={false} required />
+          <input
+            name="number"
+            className="pos-receipt-input"
+            defaultValue={receiptNumber}
+            autoComplete="off"
+            spellCheck={false}
+            required
+          />
         </label>
         <button type="button" className="button secondary" onClick={() => setWithoutReceipt(true)}>
           <RotateCcw size={16} aria-hidden="true" />
@@ -276,6 +279,7 @@ export function ReturnSale({
   return (
     <PosDialog
       title={receipt ? `Return ${text(receipt.sale.number)}` : 'Return without receipt'}
+      embedded={embedded}
       submit="Review refund"
       wide
       onClose={onClose}

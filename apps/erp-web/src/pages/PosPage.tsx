@@ -14,7 +14,7 @@ import '../features/pos/pos.css';
 /**
  * V84 point of sale, V90 terminal layout. A CASHIER sees the till and their own receipts; SALES (and ADMIN) also manage
  * sessions, the price book, registers and reports; FINANCE reads everything but the till. `?tab=` picks the view and
- * `?panel=` opens a till dialog (parked bills, pickups, returns, shift) over New sale.
+ * `?panel=` picks a cashier section within the terminal.
  */
 export default function PosPage() {
   const { can } = useWorkspace();
@@ -37,7 +37,7 @@ export default function PosPage() {
       views={views}
       tab={view}
       panel={view === 'till' ? posPanel(params.get('panel')) : null}
-      onNavigate={(item) => update(navChange(item, fallback))}
+      onNavigate={(item) => update({ ...navChange(item, fallback), receipt: null })}
       onRegisterChange={() => setRegister((n) => n + 1)}
     >
       {view === 'till' && <TillView key={register} />}

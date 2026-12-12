@@ -48,6 +48,7 @@ export function PosDialog({
   submit,
   wide,
   disabled,
+  embedded,
   closeOnSuccess = true,
   onClose,
   run,
@@ -58,6 +59,7 @@ export function PosDialog({
   submit: string;
   wide?: boolean;
   disabled?: boolean;
+  embedded?: boolean;
   closeOnSuccess?: boolean;
   onClose: () => void;
   run: (form: FormData, key: string) => Promise<unknown>;
@@ -79,27 +81,31 @@ export function PosDialog({
       setPending(false);
     }
   }
+  const form = (
+    <form onSubmit={onSubmit}>
+      <div className="pos-form">
+        {children}
+        {error && (
+          <div className="form-error" role="alert">
+            {error}
+          </div>
+        )}
+      </div>
+      <div className="dialog-footer">
+        <button type="button" className="button secondary" disabled={pending} onClick={onClose}>
+          Cancel
+        </button>
+        <button className="button primary" disabled={pending || disabled}>
+          {pending && <LoaderCircle className="spin" size={15} />}
+          {submit}
+        </button>
+      </div>
+    </form>
+  );
+  if (embedded) return <div aria-label={title}>{form}</div>;
   return (
     <Overlay title={title} subtitle={subtitle} wide={wide} onClose={() => !pending && onClose()}>
-      <form onSubmit={onSubmit}>
-        <div className="pos-form">
-          {children}
-          {error && (
-            <div className="form-error" role="alert">
-              {error}
-            </div>
-          )}
-        </div>
-        <div className="dialog-footer">
-          <button type="button" className="button secondary" disabled={pending} onClick={onClose}>
-            Cancel
-          </button>
-          <button className="button primary" disabled={pending || disabled}>
-            {pending && <LoaderCircle className="spin" size={15} />}
-            {submit}
-          </button>
-        </div>
-      </form>
+      {form}
     </Overlay>
   );
 }

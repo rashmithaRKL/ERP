@@ -72,6 +72,12 @@ class PosPickupTest extends PosTestSupport {
         command(cashier, PICKUPS, booking, key).andExpect(status().isOk());
         String pickup = str(saved, "id");
         assertThat(saved.get("advance_receipt")).asString().startsWith("RCT-");
+        String byRegister = PICKUPS + "?registerId=" + register + "&kind=";
+        assertThat(list(json(query(cashier, byRegister + "CAKE")), "items"))
+                .extracting(item -> item.get("id"))
+                .containsExactly(pickup);
+        assertThat(list(json(query(cashier, byRegister + "RESERVATION")), "items"))
+                .isEmpty();
         assertThat(ledger.drawer(cashier, session).subtract(drawerBefore)).isEqualByComparingTo("40.00");
         assertThat(balance("CUSTOMER_ADVANCES").subtract(advanceBefore)).isEqualByComparingTo("-40.00");
         var normal = ok(cashier, "/api/pos/registers/" + register + "/quote", cart);
@@ -114,10 +120,12 @@ class PosPickupTest extends PosTestSupport {
                 row("SELECT advance_receipt_id FROM pos_pickup_orders WHERE id=?", saved.get("id")),
                 "advance_receipt_id");
         assertThat(reserved(stock)).isEqualByComparingTo("4");
-        var cancelled = ok(
-                cashier,
-                PICKUPS + "/" + saved.get("id") + "/cancel",
-                new PosCommands.CancelPickup(session, "Customer cancelled"));
+        String cancelPath = PICKUPS + "/" + saved.get("id") + "/cancel";
+        command(cashier, cancelPath, new PosCommands.CancelPickup(session, "Customer cancelled"))
+                .andExpect(status().isConflict());
+        assertThat(reserved(stock)).isEqualByComparingTo("4");
+        String approval = grant("CANCEL_PICKUP", str(saved, "id"), bd("8"));
+        var cancelled = ok(cashier, cancelPath, new PosCommands.CancelPickup(session, "Customer cancelled", approval));
         assertThat(dec(cancelled.get("advance_available_as_credit"))).isEqualByComparingTo("8");
         assertThat(reserved(stock)).isEqualByComparingTo("0");
         var quote = ok(cashier, "/api/pos/registers/" + register + "/quote", cart);

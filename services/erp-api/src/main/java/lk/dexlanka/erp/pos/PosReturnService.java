@@ -129,7 +129,20 @@ public class PosReturnService {
     public Map<String, Object> quote(Actor a, PosCommands.ReturnQuote c) {
         a.allow(PosAccess.TILL);
         var priced = priceReturn(a, c, false);
-        return Map.of("total_amount", priced.total(), "approval_required", priced.sale() == null);
+        var approval = approval(a, c, priced);
+        if (approval == null) return Map.of("total_amount", priced.total(), "approval_required", false);
+        return Map.of("total_amount", priced.total(), "approval_required", true, "approval", approval);
+    }
+
+    private Requirement approval(Actor a, PosCommands.ReturnQuote command, PricedReturn priced) {
+        if (priced.sale() == null)
+            return new Requirement("RETURN_NO_RECEIPT", "RETURN", priced.total(), "Return without a receipt");
+        if (!PosAccess.cashier(a)) return null;
+        return new Requirement(
+                "RETURN_WITH_RECEIPT",
+                Store.sha256(s.encode(command)),
+                priced.total(),
+                "Refund against receipt " + priced.sale().get("number"));
     }
 
     private PricedReturn priceReturn(Actor a, PosCommands.ReturnQuote c, boolean allocate) {
@@ -161,21 +174,18 @@ public class PosReturnService {
     public Map<String, Object> create(Actor a, PosCommands.Return c, String key) {
         a.allow(PosAccess.TILL);
         return s.once(a, key, "pos-return:" + c.sessionId(), c, () -> {
-            var priced = priceReturn(
-                    a, new PosCommands.ReturnQuote(c.sessionId(), c.saleId(), c.customerId(), c.lines()), true);
+            var draft = new PosCommands.ReturnQuote(c.sessionId(), c.saleId(), c.customerId(), c.lines());
+            var priced = priceReturn(a, draft, true);
             String number = nextNumber(a, priced.register());
             BigDecimal total = priced.total();
             String override = null;
-            if (priced.sale() == null) {
+            var required = approval(a, draft, priced);
+            if (required != null) {
                 var used = overrides.consume(
                         a,
                         str(priced.register(), "id"),
                         blank(c.overrideId()) ? List.of() : List.of(c.overrideId()),
-                        List.of(new Requirement(
-                                "RETURN_NO_RECEIPT",
-                                "RETURN",
-                                total,
-                                "a return without a receipt (" + PosSessionService.rs(total) + ")")),
+                        List.of(required),
                         number);
                 override = used.getFirst();
             }

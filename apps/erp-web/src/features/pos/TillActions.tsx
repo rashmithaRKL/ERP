@@ -63,21 +63,25 @@ type ParkBody = Parameters<typeof cartFromBody>[0];
 
 export function ParkedSales({
   parkNow = false,
+  embedded,
   till,
   sessionId,
   registerId,
   cart,
   onChange,
   onClose,
+  onResume,
 }: {
   /** F8: go straight to parking the current sale. */
   parkNow?: boolean;
+  embedded?: boolean;
   till: Till;
   sessionId: string;
   registerId: string;
   cart: Cart;
   onChange: (cart: Cart) => void;
   onClose: () => void;
+  onResume?: () => void;
 }) {
   const [resumeId, setResumeId] = useState('');
   const [park, setPark] = useState(parkNow);
@@ -87,7 +91,7 @@ export function ParkedSales({
       <PosDialog
         title="Park current sale"
         submit="Park sale"
-        onClose={onClose}
+        onClose={() => (embedded ? setPark(false) : onClose())}
         run={async (form, key) => {
           await request(
             '/pos/parked',
@@ -109,7 +113,7 @@ export function ParkedSales({
       <PosDialog
         title="Resume parked sale"
         submit="Resume sale"
-        onClose={onClose}
+        onClose={() => (embedded ? setResumeId('') : onClose())}
         run={async (_form, key) => {
           const result = await request<{ id: string; cart: ParkBody }>(
             `/pos/parked/${encodeURIComponent(resumeId)}/resume`,
@@ -139,59 +143,61 @@ export function ParkedSales({
             // The cashier can update a restored cart whose items need attention.
           }
           void refresh();
+          onResume?.();
         }}
       >
         <p>The parked items will become the current sale.</p>
       </PosDialog>
     );
 
+  const content = (
+    <div className="pos-form">
+      {cart.lines.length > 0 && (
+        <p className="pos-muted">Park or finish the current sale before resuming another.</p>
+      )}
+      {till.parked.length === 0 && <p className="pos-muted">There are no parked bills on this register.</p>}
+      {till.parked.length > 0 && (
+        <ul className="pos-tiles">
+          {till.parked.map((row) => (
+            <li key={row.id}>
+              <button
+                type="button"
+                className="pos-tile"
+                disabled={cart.lines.length > 0}
+                onClick={() => setResumeId(row.id)}
+              >
+                <span className="pos-tile-icon" aria-hidden="true">
+                  <Layers size={18} />
+                </span>
+                <span>
+                  <strong>{text(row.note) || 'Parked sale'}</strong>
+                  <small>
+                    {text(row.parked_by_name)} · {text(row.line_count)} items
+                    {row.parked_at ? ` · ${text(row.parked_at).replace('T', ' ').slice(0, 16)}` : ''}
+                  </small>
+                </span>
+                <Money value={row.total_amount} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {cart.lines.length > 0 && (
+        <button
+          className="button primary"
+          disabled={!!cartProblem(cart) || !!cart.parkedId}
+          onClick={() => setPark(true)}
+        >
+          <CirclePause size={16} aria-hidden="true" />
+          Park current sale
+        </button>
+      )}
+    </div>
+  );
+  if (embedded) return content;
   return (
-    <Overlay
-      title="Parked bills"
-      subtitle={
-        cart.lines.length > 0 ? 'Park or finish the current sale before resuming another.' : undefined
-      }
-      onClose={onClose}
-    >
-      <div className="pos-form">
-        {till.parked.length === 0 && <p className="pos-muted">There are no parked bills on this register.</p>}
-        {till.parked.length > 0 && (
-          <ul className="pos-tiles">
-            {till.parked.map((row) => (
-              <li key={row.id}>
-                <button
-                  type="button"
-                  className="pos-tile"
-                  disabled={cart.lines.length > 0}
-                  onClick={() => setResumeId(row.id)}
-                >
-                  <span className="pos-tile-icon" aria-hidden="true">
-                    <Layers size={18} />
-                  </span>
-                  <span>
-                    <strong>{text(row.note) || 'Parked sale'}</strong>
-                    <small>
-                      {text(row.parked_by_name)} · {text(row.line_count)} items
-                      {row.parked_at ? ` · ${text(row.parked_at).replace('T', ' ').slice(0, 16)}` : ''}
-                    </small>
-                  </span>
-                  <Money value={row.total_amount} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {cart.lines.length > 0 && (
-          <button
-            className="button primary"
-            disabled={!!cartProblem(cart) || !!cart.parkedId}
-            onClick={() => setPark(true)}
-          >
-            <CirclePause size={16} aria-hidden="true" />
-            Park current sale
-          </button>
-        )}
-      </div>
+    <Overlay title="Parked bills" onClose={onClose}>
+      {content}
     </Overlay>
   );
 }
@@ -207,7 +213,7 @@ export function MyShift({
   onCashMovement,
   onXReport,
   onCloseSession,
-  onClose,
+  onOpenSession,
 }: {
   till: Till;
   online: boolean;
@@ -216,83 +222,78 @@ export function MyShift({
   onCashMovement: () => void;
   onXReport: () => void;
   onCloseSession: () => void;
-  onClose: () => void;
+  onOpenSession: () => void;
 }) {
   const session = till.session;
   const mine = !!session && till.session_is_mine === true;
   return (
-    <Overlay
-      title="My shift"
-      subtitle={text(till.register?.name) || undefined}
-      onClose={onClose}
-      focusFirstField={false}
-    >
-      <div className="pos-form">
-        {!session && <p>No session is open on this register. Open one from New sale to start the shift.</p>}
-        {session && !mine && (
-          <p>This register's session belongs to {text(session.cashier) || 'another cashier'}.</p>
-        )}
-        {session && (
-          <dl className="pos-shift-facts">
-            <div>
-              <dt>Session</dt>
-              <dd>{text(session.number)}</dd>
-            </div>
-            <div>
-              <dt>Business date</dt>
-              <dd>{text(session.business_date)}</dd>
-            </div>
-            <div>
-              <dt>Cashier</dt>
-              <dd>{text(session.cashier)}</dd>
-            </div>
-            <div>
-              <dt>Opened</dt>
-              <dd>{text(session.opened_at).replace('T', ' ').slice(0, 16)}</dd>
-            </div>
-            <div>
-              <dt>Opening cash</dt>
-              <dd>
-                <Money value={session.opening_float} />
-              </dd>
-            </div>
-            <div>
-              <dt>Parked bills</dt>
-              <dd>{till.parked.length}</dd>
-            </div>
-          </dl>
-        )}
-        {mine && (
-          <div className="pos-shift-actions">
-            <button className="button secondary" disabled={!online} onClick={onCashMovement}>
-              <Banknote size={18} aria-hidden="true" />
-              Cash in / cash out
-            </button>
-            <button className="button secondary" disabled={!online} onClick={onXReport}>
-              <ChartColumn size={18} aria-hidden="true" />X report
-            </button>
-            <button
-              className="button secondary"
-              disabled={!online || !canClose}
-              title={canClose ? undefined : 'Finish or park the current sale first'}
-              onClick={onCloseSession}
-            >
-              <LogOut size={18} aria-hidden="true" />
-              Close session
-            </button>
+    <div className="pos-form">
+      {!session && (
+        <div className="pos-shift-actions">
+          <p>No session is open on this register.</p>
+          <button type="button" className="button primary" disabled={!online} onClick={onOpenSession}>
+            Open session
+          </button>
+        </div>
+      )}
+      {session && !mine && (
+        <p>This register's session belongs to {text(session.cashier) || 'another cashier'}.</p>
+      )}
+      {session && (
+        <dl className="pos-shift-facts">
+          <div>
+            <dt>Session</dt>
+            <dd>{text(session.number)}</dd>
           </div>
-        )}
-        {mine && !canClose && (
-          <p className="pos-muted">Finish or park the current sale before closing the session.</p>
-        )}
-        {!online && <p role="status">Reconnect to record drawer activity or close the session.</p>}
-      </div>
-      <div className="dialog-footer">
-        <button className="button secondary" onClick={onClose}>
-          Done
-        </button>
-      </div>
-    </Overlay>
+          <div>
+            <dt>Business date</dt>
+            <dd>{text(session.business_date)}</dd>
+          </div>
+          <div>
+            <dt>Cashier</dt>
+            <dd>{text(session.cashier)}</dd>
+          </div>
+          <div>
+            <dt>Opened</dt>
+            <dd>{text(session.opened_at).replace('T', ' ').slice(0, 16)}</dd>
+          </div>
+          <div>
+            <dt>Opening cash</dt>
+            <dd>
+              <Money value={session.opening_float} />
+            </dd>
+          </div>
+          <div>
+            <dt>Parked bills</dt>
+            <dd>{till.parked.length}</dd>
+          </div>
+        </dl>
+      )}
+      {mine && (
+        <div className="pos-shift-actions">
+          <button className="button secondary" disabled={!online} onClick={onCashMovement}>
+            <Banknote size={18} aria-hidden="true" />
+            Cash in / cash out
+          </button>
+          <button className="button secondary" disabled={!online} onClick={onXReport}>
+            <ChartColumn size={18} aria-hidden="true" />X report
+          </button>
+          <button
+            className="button secondary"
+            disabled={!online || !canClose}
+            title={canClose ? undefined : 'Finish or park the current sale first'}
+            onClick={onCloseSession}
+          >
+            <LogOut size={18} aria-hidden="true" />
+            Close session
+          </button>
+        </div>
+      )}
+      {mine && !canClose && (
+        <p className="pos-muted">Finish or park the current sale before closing the session.</p>
+      )}
+      {!online && <p role="status">Reconnect to record drawer activity or close the session.</p>}
+    </div>
   );
 }
 

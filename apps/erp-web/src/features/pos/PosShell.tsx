@@ -58,8 +58,7 @@ const ROLE_LABELS: Record<string, string> = {
 
 /**
  * V90 point-of-sale terminal: a dark terminal navigation on the left, the terminal top bar (counter, cashier,
- * connection, supervisor approval, exceptions, full screen) and the chosen view. Navigation items either show a view
- * (`?tab=`) or open a till dialog over New sale (`?panel=`); the page owns the URL.
+ * connection, supervisor approval, exceptions, full screen) and the chosen terminal section.
  */
 export function PosShell({
   views,
@@ -228,11 +227,13 @@ export function PosShell({
   );
 }
 
-const VIEW_COPY: Record<Exclude<PosView, 'till'>, [title: string, lead: string]> = {
-  receipts: [
-    'Receipts',
-    'Sale receipts and return receipts. Open one to see its lines, reprint it or void it.',
-  ],
+const VIEW_COPY: Record<Exclude<PosView, 'till'> | PosPanel, [title: string, lead: string]> = {
+  parked: ['Parked bills', 'Open a saved bill or park the current sale.'],
+  pickups: ['Cake orders', 'Custom cakes booked for pickup at this register.'],
+  reservations: ['Reservations', 'Stock held for customers until pickup or cancellation.'],
+  return: ['Returns', 'Find a receipt to request a refund or void.'],
+  shift: ['My shift', 'Current drawer, cash movements and read-only shift history.'],
+  receipts: ['Receipts', 'Sale and return receipts. Open a record to view its details or print a copy.'],
   sessions: [
     'Sessions',
     'Register sessions and their counts: open, waiting for a manager review and closed.',
@@ -249,7 +250,13 @@ const VIEW_COPY: Record<Exclude<PosView, 'till'>, [title: string, lead: string]>
 };
 
 /** A full-page terminal view (everything but New sale): a titled card that scrolls inside the terminal. */
-export function PosViewFrame({ view, children }: { view: Exclude<PosView, 'till'>; children: ReactNode }) {
+export function PosViewFrame({
+  view,
+  children,
+}: {
+  view: Exclude<PosView, 'till'> | PosPanel;
+  children: ReactNode;
+}) {
   const [title, lead] = VIEW_COPY[view];
   const id = `pos-view-${view}`;
   return (

@@ -239,6 +239,8 @@ public class PosOverrideService {
             case "PRICE_OVERRIDE" -> "Price override";
             case "VOID_SALE" -> "Post-void";
             case "RETURN_NO_RECEIPT" -> "Return without a receipt";
+            case "RETURN_WITH_RECEIPT" -> "Cashier receipt correction";
+            case "CANCEL_PICKUP" -> "Cancel pickup order";
             case "CASH_OUT" -> "Cash out above the limit";
             default -> action;
         };

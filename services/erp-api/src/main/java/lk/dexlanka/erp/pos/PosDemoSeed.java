@@ -252,6 +252,21 @@ public class PosDemoSeed implements ApplicationRunner {
                         .multiply(new BigDecimal("2"))
                         .divide(dec(bottleLine.get("quantity")), 2, java.math.RoundingMode.HALF_UP))
                 .setScale(2, java.math.RoundingMode.HALF_UP);
+        var lines = List.of(new PosCommands.ReturnLine(
+                str(bottleLine, "id"), null, null, null, new BigDecimal("2"), null, "ORIGINAL_LOT"));
+        var requirement = (PosOverrideService.Requirement)
+                returns.quote(CASHIER, new PosCommands.ReturnQuote(first, cashSale, null, lines))
+                        .get("approval");
+        var approved = overrides.grant(
+                CASHIER,
+                new PosCommands.OverrideRequest(
+                        register,
+                        requirement.action(),
+                        requirement.subject(),
+                        requirement.amount(),
+                        ADMIN.id(),
+                        DEMO_PIN),
+                "demo-v84-return-1-approval");
         returns.create(
                 CASHIER,
                 new PosCommands.Return(
@@ -259,9 +274,8 @@ public class PosDemoSeed implements ApplicationRunner {
                         cashSale,
                         null,
                         "Customer bought two too many",
-                        null,
-                        List.of(new PosCommands.ReturnLine(
-                                str(bottleLine, "id"), null, null, null, new BigDecimal("2"), null, "ORIGINAL_LOT")),
+                        str(approved, "id"),
+                        lines,
                         List.of(new PosCommands.Refund(cash, refund, null))),
                 "demo-v84-return-1");
         BigDecimal expected = ledger.drawer(CASHIER, first);

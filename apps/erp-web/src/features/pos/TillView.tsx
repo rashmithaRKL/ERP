@@ -42,8 +42,10 @@ import type { PendingCompletion } from './offline';
 import { OverrideDialog } from './OverrideDialog';
 import { PayDialog } from './PayDialog';
 import { BookPickup, PickupOrders } from './PickupOrders';
-import type { SavedPickup } from './PickupOrders';
-import { SessionReportView } from './PosHistory';
+import type { PickupKind, SavedPickup } from './PickupOrders';
+import { PosHistory, SessionReportView } from './PosHistory';
+import { PosViewFrame } from './PosShell';
+import { posPanel } from './shellNav';
 import { receiptHtml } from './receipt';
 import { ReturnSale } from './ReturnSale';
 import { estimateSale, panelDialog, payPreset, tenderTiles, toEntry } from './sale';
@@ -105,6 +107,7 @@ function TillRegister({
   const [query, setQuery] = useState('');
   const [searchCustomers, setSearchCustomers] = useState(false);
   const [bookAfterCustomer, setBookAfterCustomer] = useState(false);
+  const [bookingKind, setBookingKind] = useState<PickupKind>('CAKE');
   const [customerQuery, setCustomerQuery] = useState('');
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [quote, setQuote] = useState<Quote | null>(null);
@@ -164,8 +167,7 @@ function TillRegister({
   const tiles = tenderTiles(till.methods);
   const tile = tiles.find((t) => t.key === tileChoice)?.key ?? tiles[0]?.key ?? null;
 
-  // ?panel= from the terminal navigation opens a till dialog; closing it clears the parameter.
-  const panel = params.get('panel');
+  const panel = posPanel(params.get('panel'));
   const panelResult = panelDialog(panel, { maySell, hasSession: !!till.session, locked });
   const panelOpen = panelResult && 'dialog' in panelResult ? panelResult.dialog : null;
   const panelProblem = panelResult && 'problem' in panelResult ? panelResult.problem : '';
@@ -173,7 +175,11 @@ function TillRegister({
   function closeDialog() {
     setDialog(null);
     setParkNow(false);
-    if (panel) updateParams({ panel: null });
+  }
+
+  function showSale() {
+    closeDialog();
+    if (panel) updateParams({ panel: null, receipt: null });
   }
 
   function change(next: Cart) {
@@ -301,9 +307,19 @@ function TillRegister({
     setDialog('parked');
   }
 
-  function customCakeOrder() {
+  function startPickup(kind: PickupKind) {
+    setBookingKind(kind);
     if (!cart.lines.length) {
-      setError('Add the cake or products to the sale first, then choose Custom cake order.');
+      showSale();
+      setError(
+        kind === 'CAKE'
+          ? 'Add the cake to the sale first.'
+          : 'Add products to the sale, then return to Reservations.',
+      );
+      return;
+    }
+    if (cart.parkedId || cart.exchangeReturnId) {
+      setError('Finish the resumed bill or exchange before booking a pickup.');
       return;
     }
     if (!cart.customerId) {
@@ -392,7 +408,70 @@ function TillRegister({
   );
   return (
     <>
-      {!maySell && (
+      {panel && (
+        <PosViewFrame view={panel}>
+          {notices}
+          {panelOpen === 'parked' && (
+            <ParkedSales
+              embedded
+              till={till}
+              sessionId={sessionId}
+              registerId={registerId}
+              cart={cart}
+              onChange={change}
+              onClose={showSale}
+              onResume={showSale}
+            />
+          )}
+          {(panelOpen === 'pickups' || panelOpen === 'reservations') && (
+            <PickupOrders
+              key={panelOpen}
+              embedded
+              kind={panelOpen === 'pickups' ? 'CAKE' : 'RESERVATION'}
+              registerId={registerId}
+              sessionId={sessionId}
+              canCollect={!cart.lines.length && !cart.exchangeReturnId}
+              online={online}
+              onCollect={reviewPickup}
+              onBook={() => startPickup(panelOpen === 'pickups' ? 'CAKE' : 'RESERVATION')}
+              onClose={showSale}
+            />
+          )}
+          {panelOpen === 'return' && (
+            <ReturnSale
+              key={params.get('receipt') ?? ''}
+              embedded
+              receiptNumber={params.get('receipt') || undefined}
+              sessionId={sessionId}
+              registerId={registerId}
+              methods={till.methods}
+              onClose={showSale}
+              onExchange={
+                cart.lines.length === 0
+                  ? (id, customerId, customerName) =>
+                      change({ ...emptyCart(), exchangeReturnId: id, customerId, customerName })
+                  : undefined
+              }
+            />
+          )}
+          {panelOpen === 'shift' && (
+            <>
+              <MyShift
+                till={till}
+                online={online && !locked}
+                canClose={!cart.lines.length && !pending}
+                onOpenSession={() => setDialog('open')}
+                onCashMovement={() => setDialog('cash')}
+                onXReport={() => setXReport(true)}
+                onCloseSession={() => setDialog('close')}
+              />
+              <h3 className="pos-pane-body">Shift history</h3>
+              <PosHistory kind="sessions" registerId={registerId} />
+            </>
+          )}
+        </PosViewFrame>
+      )}
+      {!panel && !maySell && (
         <div className="pos-sale-idle">
           {notices}
           {!pending && (
@@ -430,7 +509,7 @@ function TillRegister({
           </div>
         </div>
       )}
-      {maySell && (
+      {!panel && maySell && (
         <div className="pos-sale">
           <div className="pos-sale-notes">{notices}</div>
           <SaleCatalog
@@ -470,7 +549,7 @@ function TillRegister({
                 <button
                   type="button"
                   disabled={locked || !online || !!cart.parkedId || !!cart.exchangeReturnId}
-                  onClick={customCakeOrder}
+                  onClick={() => startPickup('CAKE')}
                 >
                   <Cake size={24} aria-hidden="true" />
                   <span>
@@ -534,27 +613,13 @@ function TillRegister({
           </label>
         </PosDialog>
       )}
-      {active === 'shift' && (
-        <MyShift
-          till={till}
-          online={online}
-          canClose={!cart.lines.length && !pending}
-          onCashMovement={() => setDialog('cash')}
-          onXReport={() => {
-            closeDialog();
-            setXReport(true);
-          }}
-          onCloseSession={() => setDialog('close')}
-          onClose={closeDialog}
-        />
-      )}
       {active === 'weight' && (
         <WeightSale registerId={registerId} online={online} onAdd={add} onClose={closeDialog} />
       )}
       {searchCustomers && (
         <Overlay
           title="Choose customer"
-          subtitle={bookAfterCustomer ? 'A custom cake order needs a named customer' : undefined}
+          subtitle={bookAfterCustomer ? 'A pickup order needs a named customer' : undefined}
           onClose={() => {
             setSearchCustomers(false);
             setBookAfterCustomer(false);
@@ -655,7 +720,7 @@ function TillRegister({
       )}
       {active === 'book' && quote && (
         <BookPickup
-          initialKind="CAKE"
+          initialKind={bookingKind}
           cart={cart}
           quote={quote}
           sessionId={sessionId}
@@ -670,17 +735,6 @@ function TillRegister({
             );
             void refresh();
           }}
-        />
-      )}
-      {(active === 'pickups' || active === 'reservations') && (
-        <PickupOrders
-          kind={active === 'pickups' ? 'CAKE' : 'RESERVATION'}
-          registerId={registerId}
-          sessionId={sessionId}
-          canCollect={!cart.lines.length && !cart.exchangeReturnId}
-          online={online}
-          onCollect={reviewPickup}
-          onClose={closeDialog}
         />
       )}
       {paying && quote && (
@@ -784,22 +838,8 @@ function TillRegister({
           }}
         />
       )}
-      {active === 'return' && (
-        <ReturnSale
-          sessionId={sessionId}
-          registerId={registerId}
-          methods={till.methods}
-          onClose={closeDialog}
-          onExchange={
-            cart.lines.length === 0
-              ? (id, customerId, customerName) =>
-                  change({ ...emptyCart(), exchangeReturnId: id, customerId, customerName })
-              : undefined
-          }
-        />
-      )}
       {xReport && <XReport sessionId={sessionId} onClose={() => setXReport(false)} />}
-      {active === 'parked' && (
+      {!panel && active === 'parked' && (
         <ParkedSales
           parkNow={parkNow}
           till={till}

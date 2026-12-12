@@ -25777,7 +25777,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Committed result; retry with same key returns prior result"
+            "description": "Refund quote and any approval requirement for the requested correction."
           },
           "400": {
             "description": "Invalid input"
@@ -26791,6 +26791,17 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CAKE",
+                "RESERVATION"
+              ]
             }
           }
         ],
@@ -33185,6 +33196,10 @@
             "type": "string",
             "minLength": 3,
             "maxLength": 200
+          },
+          "overrideId": {
+            "type": "string",
+            "description": "Required for cashier cancellation"
           }
         }
       }

@@ -27,8 +27,9 @@ class PosPickupController {
             Authentication a,
             @RequestParam String registerId,
             @RequestParam(defaultValue = "true") boolean openOnly,
-            @RequestParam(required = false) String q) {
-        return pickups.list(Actor.of(a), registerId, openOnly, q);
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) String kind) {
+        return pickups.list(Actor.of(a), registerId, openOnly, q, kind);
     }
 
     @GetMapping("/{id}")

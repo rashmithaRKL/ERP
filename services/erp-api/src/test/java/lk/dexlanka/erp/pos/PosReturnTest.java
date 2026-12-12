@@ -42,6 +42,30 @@ class PosReturnTest extends PosTestSupport {
         return new PosCommands.Refund(methods.get(code), bd(amount), null);
     }
 
+    private PosCommands.Return approved(PosCommands.Return command) throws Exception {
+        var quote = ok(
+                cashier,
+                "/api/pos/returns/quote",
+                new PosCommands.ReturnQuote(
+                        command.sessionId(), command.saleId(), command.customerId(), command.lines()));
+        @SuppressWarnings("unchecked")
+        var requirement = (Map<String, Object>) quote.get("approval");
+        return withApproval(
+                command,
+                grant(str(requirement, "action"), str(requirement, "subject"), dec(requirement.get("amount"))));
+    }
+
+    private static PosCommands.Return withApproval(PosCommands.Return command, String id) {
+        return new PosCommands.Return(
+                command.sessionId(),
+                command.saleId(),
+                command.customerId(),
+                command.reason(),
+                id,
+                command.lines(),
+                command.refunds());
+    }
+
     @Test
     void returnsWithAReceiptStayWithinWhatWasSoldAndAddUpExactly() throws Exception {
         String lot = lot(bottle, "100", "12", null);
@@ -58,10 +82,20 @@ class PosReturnTest extends PosTestSupport {
                 "/api/pos/returns/quote",
                 new PosCommands.ReturnQuote(session, saleId, null, firstReturn.lines()));
         assertThat(dec(quote.get("total_amount"))).isEqualByComparingTo("90.00");
+        assertThat(quote).containsEntry("approval_required", true);
         assertThat(onHand(lot)).isEqualByComparingTo("90");
         assertThat(decimal("SELECT returned_quantity FROM pos_sale_lines WHERE tenant_id=? AND id=?", t.id(), lineId))
                 .isZero();
-        var first = ok(cashier, "/api/pos/returns", firstReturn);
+        command(cashier, "/api/pos/returns", firstReturn)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("OVERRIDE_REQUIRED"));
+        var approvedFirst = approved(firstReturn);
+        var differentStockAction = giveBack(saleId, null, lineId, "3", "QUARANTINE", refund("CASH", "90.00"));
+        command(cashier, "/api/pos/returns", withApproval(differentStockAction, approvedFirst.overrideId()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("OVERRIDE_REQUIRED"));
+        assertThat(onHand(lot)).isEqualByComparingTo("90");
+        var first = ok(cashier, "/api/pos/returns", approvedFirst);
         assertThat(ret(first).get("number")).isEqualTo("FC-R000001");
         assertThat(dec(ret(first).get("total_amount"))).isEqualByComparingTo("90.00");
         assertThat(onHand(lot)).isEqualByComparingTo("93");
@@ -70,15 +104,24 @@ class PosReturnTest extends PosTestSupport {
         // More than is left, refunds that do not add up, and more than the card paid are refused.
         command(cashier, "/api/pos/returns", giveBack(saleId, null, lineId, "8", null, refund("CASH", "240.00")))
                 .andExpect(status().isConflict());
-        command(cashier, "/api/pos/returns", giveBack(saleId, null, lineId, "4", null, refund("CASH", "100.00")))
+        var second =
+                approved(giveBack(saleId, null, lineId, "4", null, refund("CARD", "100.00"), refund("CASH", "20.00")));
+        command(
+                        cashier,
+                        "/api/pos/returns",
+                        withApproval(
+                                giveBack(saleId, null, lineId, "4", null, refund("CASH", "100.00")),
+                                second.overrideId()))
                 .andExpect(status().isConflict());
-        command(cashier, "/api/pos/returns", giveBack(saleId, null, lineId, "4", null, refund("CARD", "120.00")))
+        command(
+                        cashier,
+                        "/api/pos/returns",
+                        withApproval(
+                                giveBack(saleId, null, lineId, "4", null, refund("CARD", "120.00")),
+                                second.overrideId()))
                 .andExpect(status().isConflict());
 
-        ok(
-                cashier,
-                "/api/pos/returns",
-                giveBack(saleId, null, lineId, "4", null, refund("CARD", "100.00"), refund("CASH", "20.00")));
+        ok(cashier, "/api/pos/returns", second);
         assertThat(decimal(
                         "SELECT refunded_amount FROM pos_sale_tenders WHERE tenant_id=? AND sale_id=? AND type='CARD'",
                         t.id(),
@@ -89,7 +132,7 @@ class PosReturnTest extends PosTestSupport {
         var last = ok(
                 cashier,
                 "/api/pos/returns",
-                giveBack(saleId, customer, lineId, "3", "QUARANTINE", refund("STORE_CREDIT", "90.00")));
+                approved(giveBack(saleId, customer, lineId, "3", "QUARANTINE", refund("STORE_CREDIT", "90.00"))));
         assertThat(dec(ret(last).get("total_amount"))).isEqualByComparingTo("90.00");
         assertThat(onHand(lot)).isEqualByComparingTo("97");
         String quarantine = str(
@@ -249,7 +292,7 @@ class PosReturnTest extends PosTestSupport {
         var back = ok(
                 cashier,
                 "/api/pos/returns",
-                giveBack(str(sale(receipt), "id"), null, lineId, "2", null, refund("CASH", "60.00")));
+                approved(giveBack(str(sale(receipt), "id"), null, lineId, "2", null, refund("CASH", "60.00"))));
         var cart = cart(null, line(cap, "12"));
         BigDecimal total = quote(cashier, cart);
         var exchange = ok(
