@@ -38,7 +38,8 @@ If you find that the work you intended is already reserved, choose something els
 | V68–V70 | Claude Code and Codex (EP-1 handoff) | delivered 11 December 2026 | EP-1 integrity and access hardening from `docs/enterprise-upgrade/09-development-roadmap.md`: read gating and cost fields (no migration), audit and sign-in (V68), ledger/close/credit controls (V69), recall/BOM/count (V70), bounded reads (no migration) |
 | V71 | Claude Code | delivered 11 December 2026 | Ask ERP report builder with analysis and PDF download (package `assistant`, `features/assistant`; no migration) |
 | V72–V75 | Claude Code (EP-2 session) | reserved 11 December 2026 | EP-2 organization model from `docs/enterprise-upgrade/09-development-roadmap.md`: company layer and memberships (V72), site-correct stock flows (V73), site/department/cost-center scope (V74), numbering series (V75). Note: V49–V54 claims are below V71 and must be renumbered above the highest delivered migration before they are built (Flyway `outOfOrder=false`) |
-| V84 | Claude Code → Codex handoff | in validation on `pos-v84` | point of sale: registers, cashier sessions, checkout, payments, receipts, returns, stock and ledger postings (package `pos`, page `/pos`, CASHIER role, POS plan module). Keep the slot reserved until release verification and merge. |
+| V84 | Claude Code lead with a Codex handoff | delivered 12 December 2026 (854 backend / 268 web tests; Brave-checked as cashier and admin) | point of sale: registers, cashier sessions, checkout, payments, receipts, returns, stock and ledger postings (package `pos`, page `/pos`, CASHIER role, POS plan module). Keep the slot reserved until release verification and merge. |
+| V85–V87 (built as V76–V78) | Codex | renumbered by the Claude lead 12 December 2026 on branch `phase4-v85-v87`; merged to `main` right after V84 on 12 December 2026 | EP-3c audit and sign-in truncation guards (V85), EP-4a durable background jobs (V86), EP-4a outbox relay (V87). A database that applied V76–V78 from the Codex branches must be recreated |
 
 ## Today's plan — Thursday 11 December 2026 (Claude Code lead session)
 
@@ -47,9 +48,9 @@ Claude is doing the following. **Codex and other sessions: do not start, rebuild
 1. **V79–V83** (delivered 12 December 2026): the lead's year-end close, bank reconciliation, costing variances,
    workforce/HR and industry starter packages (built as V49–V53, renumbered above V78), including EP-1 read rules for
    their endpoints and the HR role.
-2. **V84 point of sale** (package `pos`, page `/pos`): Claude's backend and cart components were handed off to Codex
-   on 12 December 2026. Continue validation on `pos-v84`, which includes the V79–V83 integration and connects the till,
-   register setup, receipts, returns and reports to the POS API.
+2. **V84 point of sale** (package `pos`, page `/pos`): delivered 12 December 2026 (Claude, with a Codex handoff for the
+   workspace wiring). Codex V76–V78 merged right after it as V85–V87. Open POS follow-ups: warehouse-scoped users at the
+   till, GS1 variable-measure barcodes, persisted PIN attempt limits, offline queued sales, promotions/loyalty/gift cards.
 
 Areas Claude edits heavily — **avoid changing these until they are marked delivered here**: packages `accounting`
 (year-end), `banking`, `costing`, `workforce`, `industry`, `pos`; the role lists (`ReadAccess.ROLES`,
@@ -58,7 +59,7 @@ Areas Claude edits heavily — **avoid changing these until they are marked deli
 rows V79–V84.
 
 Merge order: if V79–V83 reach `main` before V72–V78, the owners of the unmerged lower slots renumber above the highest
-row (rule above). Claude fetches first and merges finished V76–V78 branches before V79–V83 when they are ready. POS
+row (rule above). V79–V83 landed first on 12 December 2026, so Codex's finished V76–V78 were renumbered to V85–V87 and merge after V84. EP-2 (V72–V75) must also renumber above the highest row before it merges. POS
 receipt numbers use a per-register counter until EP-2c (V75) numbering series land; moving POS onto a series is a
 follow-up for whoever lands second.
 

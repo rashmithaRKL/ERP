@@ -16,8 +16,8 @@ the domain audits, `audit/coverage.csv`, `audit/foundation.md` and `09-developme
 | EP-0 Phase 0 audit | Complete | six audit reports and CSVs (766 rows), `coverage.csv` (199 paths), baseline run at `ce51523`, documents 00–17 at `853ea85` | — |
 | EP-1 Integrity and access hardening | Release candidate | EP-1a–d combined at `dd60eb9`, candidate gates passed on `3e3d0a4`, V68–V70 reserved on main at `eecbd46` | finish staging acceptance and confirm policy decisions and migration order |
 | EP-2 Organization model | Not started | — | — |
-| EP-3 Configurable roles and SoD | Not started | — | — |
-| EP-4 Workflow engine and notifications | Not started | — | — |
+| EP-3 Configurable roles and SoD | Started | V76 audit and sign-in history guards on `phase3-v76` | Finish EP-2 memberships, then start configurable permissions and approval separation |
+| EP-4 Workflow engine and notifications | Started | V77 durable jobs and V78 outbox relay on `phase4-v78` | Add in-app and email consumers, then use EP-3 permissions for approval steps |
 | EP-5 Finance completion | Not started; V49–V51 reserved by the lead session, not on main | `AGENTS.md`; README slot table | wait for or coordinate with the lead session |
 | EP-6 Warehouse management | Not started | — | — |
 | EP-7 Procurement | Not started | — | — |
@@ -312,3 +312,65 @@ Warehouse sort directions on the standard demo. The local `/api/state` benchmark
 items measured a median of 157 ms before EP-1e and 100 ms after it. The full local gate set passed on `3e3d0a4`.
 The browser walkthrough of all large-data forms is pending.
 [Bounded reads and picker acceptance](../workflows/ACCEPTANCE.md#bounded-reads-and-picker-browser-acceptance-ep-1e)
+
+## EP-3c audit history guards
+
+**Renumbered 12 December 2026.** V79–V83 reached `main` before these slots, so V76, V77 and V78 now ship as
+`V85__audit_truncate_guards.sql`, `V86__background_jobs.sql` and `V87__outbox_delivery.sql` (Flyway runs with
+`outOfOrder=false`). The text below keeps the original numbers; a database that applied V76–V78 from the branch must
+be recreated.
+V76 adds statement-level `TRUNCATE` guards to `audit_events` and `security_events`. Both reuse the existing
+immutable-history trigger. The migration is additive and preserves the stored history and normal inserts.
+`AuditTruncationTest`, `AuditTrailTest` and `SignInProtectionTest` passed 15 focused tests on `phase3-v76`.
+Audit hash-chain verification and a separate database runtime role are still part of EP-3c. EP-3a and EP-3b depend
+on EP-2 memberships. The role catalogue must seed the existing grants and record which approvals require an
+independent explicit permission before the web starts using configurable roles.
+
+## EP-4a durable jobs
+
+V77 adds a PostgreSQL job queue and run history. The same workspace, job kind and deduplication key retain the original
+request. Workers claim ready jobs using row locks, expire abandoned leases, delay retries, and retain jobs that exhaust
+their attempts for diagnosis. A handler's database transaction commits together with its success record. A future
+external delivery must use the stable job ID or event ID to make a repeat safe.
+
+`BackgroundJobQueueTest` passed six focused tests covering transaction rollback, workspace-local deduplication,
+concurrent workers, abandoned jobs, stale leases, retry delays and exhausted retries. V78 uses that queue to dispatch
+`outbox_events`. In-app and email delivery are EP-4b. Approval definitions and maker-checker rules need the company
+membership and permission model from EP-2 and EP-3.
+
+A synthetic V71 upgrade applied V76 and V77 with Flyway's in-order mode, kept the existing audit and security
+events, and created empty job tables. A separate migration rehearsal used Claude's V72 (`a8c0356`) and V73 (`306c276`)
+snapshots before V76 and V77 and preserved the audit entry after its company backfill. Repeat the release rehearsal
+with the delivered EP-2 migrations, including V74 and V75.
+
+| Gate | Result |
+|---|---|
+| V76 standalone API suite | 726 run, zero failures and errors, one Windows-only skip |
+| V76 and V77 combined API suite | 732 run, zero failures and errors, one Windows-only skip |
+| Web suite on both branches | 208 passed |
+| Typecheck, production build, Prettier and Spotless | Passed on both branches |
+
+The two reservations are on `main`. The migrations are staged on their feature branches for release after V72–V75.
+
+## EP-4a outbox relay
+
+V78 captures a delivery for each registered consumer of an ERP event. The original event and its pending deliveries
+commit in the producer's transaction. Subscriptions apply from registration forward. Existing local-only history remains
+available in the ERP. The relay enqueues one V77 job per consumer and event in batches of up to 50, and multiple workers
+can share the backlog using row locks.
+
+The worker checks the workspace and consumer on each delivery and acknowledges a successful local callback in the same
+transaction. Delivery receipts suppress repeated local effects. A failed consumer can retry independently and reaches the
+job's dead-letter status after five attempts. A future external channel must deduplicate by the stable event ID within that
+channel. In-app and email consumers are EP-4b, and company-specific consumers must resolve company scope before reading
+business records.
+
+The focused outbox, audit and job tests ran 20 cases with no failures or skips. They cover atomic producer rollback,
+multiple subscribers, batch contention, workspace isolation, duplicate delivery, stable subscriptions and retry exhaustion.
+An isolated app used its normal schedulers to deliver a synthetic event and commit the receipt and job success.
+A separate V71 upgrade applied the V72 (`6232684`) and V73 (`306c276`) snapshots before V76–V78. It preserved the
+local-only historical event and captured a new event once a matching consumer was registered.
+
+The full V78 API suite ran 738 tests with zero failures or errors and one Windows-only skip. All 208 web tests,
+typechecking, the production build, Prettier and Spotless passed. V78 is reserved on `main` and staged on
+`phase4-v78` behind V72–V77 in Flyway order.
