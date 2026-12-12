@@ -682,5 +682,13 @@ and session close; they are covered by `PosOverrideTest`, `PosReturnTest` and `P
   268 web tests, build, and the full API suite 873 tests with zero failures and one Windows-only skip.
 - V90 (frontend only; `git diff -- services` empty) on `main` after the merge: Spotless, typecheck, Prettier,
   54 files / 291 web tests (new `features/pos/sale.test.ts` and `shellNav.test.ts`), build without a chunk warning.
-- Not yet done: a browser walkthrough of the new terminal (desktop, tablet, 390 px, dark theme, cashier/sales/finance
-  personas). The agents did not start the app.
+- Browser walkthrough (headless Brave on an isolated demo, fresh database, 48 migrations, no seed warnings), personas
+  cashier, admin and finance, at 1440x900, 1024x768, 768x1024 and 390x844, light and dark: no horizontal overflow at any
+  size; terminal nav, top bar, product grid, Quick Actions and Current Sale render as designed; role gating correct
+  (cashier sees only POS, admin/finance also get Back office).
+- Walkthrough findings, fixed in `3336835`: `/pos` is now a full-height terminal page (no page hero; Review & Pay
+  visible at 1440x900 without scrolling) with the workspace sidebar collapsed to the rail; the POS top bar stays on one
+  row at 1024 px; the phone pay bar sits above the bottom tab bar; a React "did not call use()" console error for the
+  cashier (in `app/lazyPage.tsx`) is fixed with a regression test. After the fixes: 56 files / 296 web tests, all
+  gates green, console clean for all three personas.
+- Not checked in the browser: completing a sale end to end, pickup and return dialogs, and the fullscreen button.

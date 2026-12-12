@@ -42,7 +42,7 @@ If you find that the work you intended is already reserved, choose something els
 | V85–V87 (built as V76–V78) | Codex | renumbered by the Claude lead 12 December 2026 on branch `phase4-v85-v87`; merged to `main` right after V84 on 12 December 2026 | EP-3c audit and sign-in truncation guards (V85), EP-4a durable background jobs (V86), EP-4a outbox relay (V87). A database that applied V76–V78 from the Codex branches must be recreated |
 | V88 | Codex | delivered 12 December 2026 | configurable weight labels in Products and priced weighed scans at the POS till. Tested V87 upgrade and receipt preservation. |
 | V89 | Codex (verified and merged by Claude) | delivered 12 December 2026 (873 backend / 268 web tests) | cashier pickup orders: reservations, custom cake orders, advances and collection at the till |
-| V90 | Claude Code | delivered 12 December 2026 (291 web tests; browser walkthrough pending) | POS terminal UI redesign (frontend only), built on V89 |
+| V90 | Claude Code | delivered 12 December 2026 (296 web tests; browser walkthrough done, fixes in 3336835) | POS terminal UI redesign (frontend only), built on V89 |
 
 ## Today's plan — Thursday 11 December 2026 (Claude Code lead session)
 
