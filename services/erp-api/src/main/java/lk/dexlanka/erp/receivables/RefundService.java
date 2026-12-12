@@ -43,6 +43,7 @@ public class RefundService {
     public Map<String, Object> record(Actor a, SettlementCommands.Refund c, String key) {
         a.allow(FINANCE);
         return s.once(a, key, "customer-refund", c, () -> {
+            PosReceivables.requireAvailableAdvance(s, a, c.receiptId());
             var r = s.one(
                     "SELECT r.*,p.name AS customer FROM customer_receipts r JOIN partners p ON p.tenant_id=r.tenant_id AND p.id=r.customer_id WHERE r.tenant_id=? AND r.id=? FOR UPDATE OF r",
                     a.tenant(),
@@ -62,10 +63,14 @@ public class RefundService {
                     c.amount().compareTo(open) <= 0,
                     "The refund (" + rs(c.amount()) + ") is more than the advance left on " + receipt + " (" + rs(open)
                             + ")");
+            boolean pickupAdvance = PosReceivables.isPickupAdvance(s, a, c.receiptId());
             String account =
                     c.settlementAccount() == null || c.settlementAccount().isBlank()
-                            ? str(r, "settlement_account")
+                            ? (pickupAdvance ? "CASH" : str(r, "settlement_account"))
                             : c.settlementAccount().strip();
+            require(
+                    !pickupAdvance || !account.equals("POS_CASH"),
+                    "Use a finance cash or bank account to refund an available pickup advance");
             var acc = ReceivablesRules.postable(s, a, account, "Settlement account");
             require(
                     str(acc, "type").equals("ASSET") && !account.equals(AR),

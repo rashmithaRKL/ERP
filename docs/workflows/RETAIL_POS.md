@@ -6,7 +6,7 @@ All three counters use the existing ERP theme. V84 covers register sessions, pro
 | --- | --- | --- |
 | Grocery and food city | Scan packed items or weighed labels and see the selling unit and quantity before payment. Use product lookup and edit the quantity for loose items. | V88 adds printed weight labels to the catalog and the register. The till can also take a manually entered weight using its existing quantity field. |
 | Café | Pick the size and extras, capture item notes, record dine-in or takeaway, and route ordered items to the kitchen. Let staff reopen a table ticket, then split its items across checks or use multiple tenders on a check. | V84 owns parked sales and split tenders. Modifiers, kitchen routing, table service and splitting a check by item are follow-ups. |
-| Bakery and cake shop | Sell ready-made items from quick keys or printed labels. For a custom cake, record the design, inscription, pickup time and deposit, then take the balance and mark it collected. | V84 provides quick keys and V88 adds weighed labels. Custom orders, production handoff, deposits linked to pickup and collection status are follow-ups. |
+| Bakery and cake shop | Sell ready-made items from quick keys or printed labels. For a custom cake, record the design, inscription, pickup time and deposit, then take the balance and mark it collected. | V84 provides quick keys and V88 adds weighed labels. V89 takes custom orders, ties cash advances to pickup and records collection. Bakery production scheduling remains a follow-up. |
 
 Square’s retail guide covers selling by weight from a scale label. Its restaurant guides document order modifiers, kitchen tickets, and splitting or merging open tickets. Shopify documents split payment methods on one sale. [Square weighed items](https://js.squareup.com/help/us/en/article/6694-sell-items-by-weight) · [Square item modifiers](https://squareup.com/help/us/en/article/5119-create-and-manage-item-modifiers) · [Square kitchen tickets](https://squareup.com/help/us/en/article/5194-print-order-tickets) · [Square split and merge tickets](https://squareup.com/help/us/en/article/8439-split-and-merge-open-tickets) · [Shopify split payments](https://help.shopify.com/en/manual/sell-in-person/shopify-pos/payment-management/multiple-partial-payments)
 
@@ -31,3 +31,9 @@ In the isolated Brave demo, saving the example prefix for a kilogram item made t
 - Scan a packed barcode and two labels for the same weighed item. Confirm that the pack quantity follows its conversion, the weighed quantities remain exact, and receipt and stock movement agree with the cart.
 - Check invalid labels, inactive items, unknown prefixes, a packed barcode that matches a label exactly, and a return of part of a weighed purchase.
 - Use supported shop hardware for the final counter test. Include the store’s own scale labels, a barcode scanner, receipt printing and confirmation of each configured payment method.
+
+## Cashier pickup orders
+
+Add products to the till cart, choose a named customer and select **Book pickup**. A product reservation holds available stock in that register’s warehouse. A custom cake booking records the design or inscription and can be taken ahead of production. Enter the pickup time and any cash advance received.
+
+At collection, open **Pickup orders** from an empty cart. The till shows the payable balance after applying the advance and shows both totals if pricing changed. Collection uses the normal cashier receipt and stock posting. Cancellation releases reservations and makes any remaining advance available as customer credit or for refund by Finance.

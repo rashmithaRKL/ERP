@@ -1172,3 +1172,11 @@ Check each module loads without runtime errors; create an order, switch demo rol
 1. Open **Products → Barcodes** for an item stocked in kilograms, configure prefix `2012345` and three decimal places, and test `2012345003750`. Confirm the preview shows `0.375 kg`.
 2. Set an active POS price per kg and stock the register’s warehouse. In **Point of sale → Till**, enter the same label and confirm the cart shows `0.375 kg`. Complete a demo payment, then check the receipt and the stock movement.
 3. Change the final digit to `1`. Confirm the till rejects the label and the sale remains unchanged.
+
+## Cashier pickup acceptance (V89)
+
+1. Sign in as a cashier and open the till. Add a stocked product, choose a named customer and select **Book pickup → Product reservation**. Set a future pickup time. The saved order appears in **Pickup orders** and its quantity is held in the register warehouse.
+2. Book a **Custom cake order** with its inscription and a cash advance. Confirm the booking and advance receipt references. The cash-in movement is visible in the session’s activity.
+3. From an empty cart, select **Pickup orders → Review collection**. Compare the booked and current totals if pricing changed. Confirm that the advance is applied, take the balance and inspect the receipt and remaining stock.
+4. Cancel a different open reservation with a reason. Check that stock became available again and that any advance is available as customer credit or for Finance refund.
+5. Retry the same booking and collection requests with their original keys. Confirm that there is one booking, one cash advance and one sale.

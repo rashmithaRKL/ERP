@@ -38,8 +38,10 @@ public final class PosReceivables {
     /** The customer's unapplied receipt advances dated on or before {@code date}. */
     public static BigDecimal advances(Store s, Actor a, String customerId, LocalDate date) {
         return dec(s.db().queryForObject("""
-                        SELECT COALESCE(SUM(unallocated_amount),0) FROM customer_receipts
-                        WHERE tenant_id=? AND customer_id=? AND status='POSTED' AND receipt_date<=?""", BigDecimal.class, a.tenant(), customerId, date));
+                        SELECT COALESCE(SUM(r.unallocated_amount),0) FROM customer_receipts r
+                        WHERE r.tenant_id=? AND r.customer_id=? AND r.status='POSTED' AND r.receipt_date<=?
+                          AND NOT EXISTS (SELECT 1 FROM pos_pickup_orders p WHERE p.tenant_id=r.tenant_id
+                              AND p.advance_receipt_id=r.id AND p.status='OPEN')""", BigDecimal.class, a.tenant(), customerId, date));
     }
 
     /**
@@ -127,15 +129,80 @@ public final class PosReceivables {
             Store s, Actor a, String customerId, String invoiceId, BigDecimal amount, LocalDate date, String entryId) {
         BigDecimal left = amount;
         for (var r : s.list("""
-                SELECT id,number,unallocated_amount FROM customer_receipts
-                WHERE tenant_id=? AND customer_id=? AND status='POSTED' AND unallocated_amount>0 AND receipt_date<=?
-                ORDER BY receipt_date,created_at,id FOR UPDATE""", a.tenant(), customerId, date)) {
+                SELECT r.id,r.number,r.unallocated_amount FROM customer_receipts r
+                WHERE r.tenant_id=? AND r.customer_id=? AND r.status='POSTED' AND r.unallocated_amount>0 AND r.receipt_date<=?
+                  AND NOT EXISTS (SELECT 1 FROM pos_pickup_orders p WHERE p.tenant_id=r.tenant_id
+                      AND p.advance_receipt_id=r.id AND p.status='OPEN')
+                ORDER BY r.receipt_date,r.created_at,r.id FOR UPDATE OF r""", a.tenant(), customerId, date)) {
             if (left.signum() <= 0) break;
             BigDecimal take = left.min(dec(r.get("unallocated_amount")));
             allocate(s, a, str(r, "id"), invoiceId, take, date, entryId);
             left = left.subtract(take);
         }
         require(left.signum() <= 0, "The customer's store credit is not enough for this payment");
+    }
+
+    /** Records a cash advance already posted by a pickup booking's till journal. */
+    public static String recordPickupAdvance(
+            Store s, Actor a, String customerId, BigDecimal amount, LocalDate date, String reference, String entryId) {
+        ReceivablesRules.customer(s, a, customerId);
+        String id = id();
+        s.db().update(
+                        """
+                INSERT INTO customer_receipts(id,tenant_id,number,customer_id,receipt_date,amount,method,
+                    settlement_account,reference,notes,entry_id,created_by)
+                VALUES(?,?,?,?,?,?,'CASH','POS_CASH',?,?,?,?)
+                """,
+                        id,
+                        a.tenant(),
+                        s.number(a, "RCT"),
+                        customerId,
+                        date,
+                        amount,
+                        reference,
+                        "Point-of-sale pickup advance " + reference,
+                        entryId,
+                        a.id());
+        return id;
+    }
+
+    /** Applies the booked receipt to its collection sale, ahead of any general store credit. */
+    public static void applyPickupAdvance(
+            Store s,
+            Actor a,
+            String receiptId,
+            String customerId,
+            String invoiceId,
+            BigDecimal amount,
+            LocalDate date,
+            String entryId) {
+        var receipt = s.one("""
+                SELECT status,customer_id,unallocated_amount,receipt_date FROM customer_receipts
+                WHERE tenant_id=? AND id=? FOR UPDATE
+                """, a.tenant(), receiptId);
+        require(
+                "POSTED".equals(receipt.get("status"))
+                        && customerId.equals(receipt.get("customer_id"))
+                        && dec(receipt.get("unallocated_amount")).compareTo(amount) >= 0
+                        && !date.isBefore(LocalDate.parse(str(receipt, "receipt_date"))),
+                "The pickup advance is unavailable on this sale date");
+        allocate(s, a, receiptId, invoiceId, amount, date, entryId);
+    }
+
+    static void requireAvailableAdvance(Store s, Actor a, String receiptId) {
+        require(
+                s.list("""
+                SELECT 1 FROM pos_pickup_orders WHERE tenant_id=? AND advance_receipt_id=? AND status='OPEN'
+                """, a.tenant(), receiptId).isEmpty(),
+                "This advance is held for an open pickup order. Collect or cancel the pickup first");
+    }
+
+    static boolean isPickupAdvance(Store s, Actor a, String receiptId) {
+        return !s.list(
+                        "SELECT 1 FROM pos_pickup_orders WHERE tenant_id=? AND advance_receipt_id=?",
+                        a.tenant(),
+                        receiptId)
+                .isEmpty();
     }
 
     /**

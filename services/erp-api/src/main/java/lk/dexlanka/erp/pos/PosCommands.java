@@ -1,6 +1,9 @@
 package lk.dexlanka.erp.pos;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -221,13 +224,53 @@ public final class PosCommands {
     public record Complete(
             @NotBlank @Size(max = 80) String sessionId,
             @NotNull @Valid Cart cart,
-            @NotEmpty @Size(max = 10) List<@Valid Tender> tenders,
+            @NotNull @Size(max = 10) List<@NotNull @Valid Tender> tenders,
 
             @NotNull @DecimalMin("0") @Digits(integer = 12, fraction = 2)
             BigDecimal expectedTotal,
 
             @Size(max = 80) String parkedId,
-            @Size(max = 80) String exchangeReturnId) {}
+            @Size(max = 80) String exchangeReturnId,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Size(max = 80)
+            String pickupId) {
+        public Complete(
+                String sessionId,
+                Cart cart,
+                List<Tender> tenders,
+                BigDecimal expectedTotal,
+                String parkedId,
+                String exchangeReturnId) {
+            this(sessionId, cart, tenders, expectedTotal, parkedId, exchangeReturnId, null);
+        }
+
+        @JsonIgnore
+        @AssertTrue(message = "Choose a payment method")
+        public boolean isPaymentSupplied() {
+            return pickupId != null && !pickupId.isBlank() || tenders != null && !tenders.isEmpty();
+        }
+    }
+
+    public record BookPickup(
+            @NotBlank @Size(max = 80) String sessionId,
+            @NotBlank @Pattern(regexp = "CAKE|RESERVATION") String kind,
+
+            @NotBlank @Pattern(regexp = "[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}")
+            String pickupAt,
+
+            @Size(max = 1000) String instructions,
+
+            @NotNull @DecimalMin("0") @Digits(integer = 12, fraction = 2)
+            BigDecimal advance,
+
+            @NotNull @DecimalMin("0") @Digits(integer = 12, fraction = 2)
+            BigDecimal expectedTotal,
+
+            @NotNull @Valid Cart cart) {}
+
+    public record CancelPickup(
+            @NotBlank @Size(max = 80) String sessionId,
+            @NotBlank @Size(min = 3, max = 200) String reason) {}
 
     public record Park(
             @NotBlank @Size(max = 80) String sessionId,

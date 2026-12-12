@@ -113,6 +113,8 @@ public final class ReadAccess {
                     "/api/pos/scan",
                     "/api/pos/approvers",
                     "/api/pos/lookup",
+                    "/api/pos/pickups",
+                    "/api/pos/pickups/*",
                     "/api/pos/customers"),
             rule(
                     POS_PAGE,

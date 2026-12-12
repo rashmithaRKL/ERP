@@ -40,6 +40,8 @@ import {
 import type { PendingCompletion } from './offline';
 import { OverrideDialog } from './OverrideDialog';
 import { PayDialog } from './PayDialog';
+import { BookPickup, PickupOrders } from './PickupOrders';
+import type { SavedPickup } from './PickupOrders';
 import { SessionReportView } from './PosHistory';
 import { receiptHtml } from './receipt';
 import { ReturnSale } from './ReturnSale';
@@ -121,8 +123,11 @@ function TillRegister({
   const [query, setQuery] = useState('');
   const [searchCustomers, setSearchCustomers] = useState(false);
   const [customerQuery, setCustomerQuery] = useState('');
-  const [dialog, setDialog] = useState<'open' | 'close' | 'parked' | 'cash' | 'return' | null>(null);
+  const [dialog, setDialog] = useState<
+    'open' | 'close' | 'parked' | 'cash' | 'return' | 'book' | 'pickups' | null
+  >(null);
   const [quote, setQuote] = useState<Quote | null>(null);
+  const [collecting, setCollecting] = useState<SavedPickup | null>(null);
   const [paying, setPaying] = useState(false);
   const [approval, setApproval] = useState<Requirement | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
@@ -140,6 +145,7 @@ function TillRegister({
   const sessionId = text(till.session?.id);
   const maySell = !!sessionId && till.session_is_mine === true;
   const locked = busy || !!pending;
+  const quotePath = `/pos/registers/${encodeURIComponent(registerId)}/quote`;
   const deferredQuery = useDeferredValue(query.trim());
   const deferredCustomer = useDeferredValue(customerQuery.trim());
   const catalog = useQuery({
@@ -188,10 +194,7 @@ function TillRegister({
     setBusy(true);
     setError('');
     try {
-      const priced = await request<Quote>(
-        `/pos/registers/${encodeURIComponent(registerId)}/quote`,
-        cartBody(cart),
-      );
+      const priced = await request<Quote>(quotePath, cartBody(cart));
       const validApprovals = keepApprovals(priced.overrides, cart.approvals);
       const next = { ...cart, approvals: validApprovals };
       setCart(next);
@@ -208,6 +211,36 @@ function TillRegister({
     }
   }
 
+  async function bookPickup() {
+    if (locked || !online || !maySell || !cart.customerId || cartProblem(cart)) return;
+    setBusy(true);
+    setError('');
+    try {
+      const priced = await request<Quote>(quotePath, cartBody(cart));
+      if (priced.overrides.length) {
+        setError('Remove price overrides or discounts that require supervisor approval before booking.');
+        return;
+      }
+      setQuote(priced);
+      setDialog('book');
+    } catch (problem) {
+      setError((problem as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reviewPickup(pickupId: string) {
+    const pickup = await request<SavedPickup>(
+      `/pos/pickups/${encodeURIComponent(pickupId)}` + qs({ registerId }),
+    );
+    const priced = await request<Quote>(quotePath + qs({ pickupId }), pickup.cart);
+    setCollecting(pickup);
+    setQuote(priced);
+    setDialog(null);
+    setPaying(true);
+  }
+
   async function complete(attempt: PendingCompletion) {
     if (busy || !online) return;
     setBusy(true);
@@ -220,6 +253,7 @@ function TillRegister({
       setPending(null);
       setCart(emptyCart());
       setQuote(null);
+      setCollecting(null);
       setPaying(false);
       setReceipt(result);
       void refresh();
@@ -232,6 +266,7 @@ function TillRegister({
         setPending(null);
         setPaying(false);
         setQuote(null);
+        setCollecting(null);
         const next = { ...cart, approvals: [] };
         setCart(next);
         saveCart(storageKey, next);
@@ -554,6 +589,23 @@ function TillRegister({
               >
                 Parked sales
               </button>
+              <button
+                className="button secondary"
+                disabled={locked || !online}
+                onClick={() => setDialog('pickups')}
+              >
+                Pickup orders
+              </button>
+              {cart.lines.length > 0 && !cart.parkedId && !cart.exchangeReturnId && (
+                <button
+                  className="button secondary"
+                  disabled={locked || !online || !cart.customerId || !!problem}
+                  title={cart.customerId ? undefined : 'Select a named customer first'}
+                  onClick={() => void bookPickup()}
+                >
+                  Book pickup
+                </button>
+              )}
               {(cart.lines.length > 0 || cart.exchangeReturnId) && (
                 <button
                   className="button secondary"
@@ -660,16 +712,60 @@ function TillRegister({
           }}
         />
       )}
+      {dialog === 'book' && quote && (
+        <BookPickup
+          cart={cart}
+          quote={quote}
+          sessionId={sessionId}
+          online={online}
+          onClose={() => setDialog(null)}
+          onBooked={(result) => {
+            change(emptyCart());
+            notify(
+              result.advance_receipt
+                ? `Pickup ${result.number} booked. Advance receipt ${result.advance_receipt}.`
+                : `Pickup ${result.number} booked.`,
+            );
+            void refresh();
+          }}
+        />
+      )}
+      {dialog === 'pickups' && (
+        <PickupOrders
+          registerId={registerId}
+          sessionId={sessionId}
+          canCollect={!cart.lines.length && !cart.exchangeReturnId}
+          online={online}
+          onCollect={reviewPickup}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {paying && quote && (
         <PayDialog
-          total={serverCents(quote.total_amount)}
+          total={serverCents(collecting ? quote.balance_due : quote.total_amount)}
           methods={till.methods}
-          named={!!cart.customerId}
+          named={!!cart.customerId || !!collecting}
           storeCredit={quote.store_credit == null ? null : serverCents(quote.store_credit)}
+          pickup={
+            collecting
+              ? {
+                  number: collecting.number,
+                  advance: serverCents(quote.pickup_advance),
+                  bookedTotal: serverCents(collecting.quoted_total),
+                  lines: quote.lines,
+                }
+              : undefined
+          }
           online={online}
           pending={busy}
           error={error}
-          onClose={() => setPaying(false)}
+          onClose={() => {
+            setPaying(false);
+            if (collecting) {
+              setCollecting(null);
+              setQuote(null);
+            }
+          }}
           onPay={(tenders: TenderDraft[]) => {
             const total = centsToDecimal(serverCents(quote.total_amount));
             void complete({
@@ -678,11 +774,12 @@ function TillRegister({
               total,
               body: {
                 sessionId,
-                cart: cartBody(cart),
+                cart: collecting?.cart ?? cartBody(cart),
                 tenders: tenderBody(tenders),
                 expectedTotal: total,
                 parkedId: cart.parkedId,
                 exchangeReturnId: cart.exchangeReturnId,
+                pickupId: collecting?.id,
               },
             });
           }}

@@ -1,0 +1,236 @@
+import { useDeferredValue, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Overlay } from '../../components';
+import { request } from '../../lib/api';
+import type { Row, Value } from '../../lib/api';
+import { text } from '../../lib/format';
+import { centsToDecimal } from '../accounting/cents';
+import { serverCents } from '../receivables/money';
+import { POS, qs, usePosRefresh } from './api';
+import type { Quote } from './api';
+import { cartBody } from './cart';
+import type { Cart } from './cart';
+import { Money, PosDialog, ReasonDialog, str } from './shared';
+
+export type SavedPickup = {
+  id: string;
+  number: string;
+  cart: ReturnType<typeof cartBody>;
+  quoted_total: Value;
+};
+
+type Booked = {
+  number: string;
+  advance_receipt: string | null;
+};
+
+export function BookPickup({
+  cart,
+  quote,
+  sessionId,
+  online,
+  onBooked,
+  onClose,
+}: {
+  cart: Cart;
+  quote: Quote;
+  sessionId: string;
+  online: boolean;
+  onBooked: (result: Booked) => void;
+  onClose: () => void;
+}) {
+  const [kind, setKind] = useState('RESERVATION');
+  const total = centsToDecimal(serverCents(quote.total_amount));
+  return (
+    <PosDialog
+      title="Book pickup"
+      submit="Save pickup order"
+      disabled={!online}
+      onClose={onClose}
+      run={async (form, key) => {
+        const result = await request<Booked>(
+          '/pos/pickups',
+          {
+            kind,
+            sessionId,
+            pickupAt: str(form, 'pickupAt'),
+            instructions: str(form, 'instructions'),
+            advance: str(form, 'advance') || '0',
+            expectedTotal: total,
+            cart: cartBody(cart),
+          },
+          key,
+        );
+        onBooked(result);
+      }}
+    >
+      <div>
+        <strong>{cart.customerName}</strong>
+        <p>
+          Order total <Money value={quote.total_amount} />
+        </p>
+      </div>
+      <label>
+        Order type
+        <select value={kind} onChange={(event) => setKind(event.target.value)}>
+          <option value="RESERVATION">Product reservation</option>
+          <option value="CAKE">Custom cake order</option>
+        </select>
+      </label>
+      <p className="pos-muted">
+        {kind === 'CAKE'
+          ? 'Add the design, inscription and any pickup instructions. The cake must be stocked before collection.'
+          : 'Available stock is held for this customer until collection or cancellation.'}
+      </p>
+      <label>
+        Pickup date and time (Sri Lanka)
+        <input name="pickupAt" type="datetime-local" required />
+      </label>
+      <label>
+        {kind === 'CAKE' ? 'Cake instructions' : 'Pickup notes'}
+        <textarea name="instructions" rows={3} maxLength={1000} required={kind === 'CAKE'} />
+      </label>
+      <label>
+        Cash advance received
+        <input name="advance" type="number" min="0" max={total} step="0.01" defaultValue="0" required />
+      </label>
+    </PosDialog>
+  );
+}
+
+const statuses: Record<string, string> = { OPEN: 'Open', COLLECTED: 'Collected', CANCELLED: 'Cancelled' };
+
+export function PickupOrders({
+  registerId,
+  sessionId,
+  canCollect,
+  online,
+  onCollect,
+  onClose,
+}: {
+  registerId: string;
+  sessionId: string;
+  canCollect: boolean;
+  online: boolean;
+  onCollect: (id: string) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [query, setQuery] = useState('');
+  const [openOnly, setOpenOnly] = useState(true);
+  const [cancel, setCancel] = useState<Row | null>(null);
+  const [reviewing, setReviewing] = useState('');
+  const [error, setError] = useState('');
+  const refresh = usePosRefresh();
+  const search = useDeferredValue(query.trim());
+  const pickups = useQuery({
+    queryKey: [POS, 'pickups', registerId, openOnly, search],
+    queryFn: ({ signal }) =>
+      request<{ items: Row[] }>(
+        '/pos/pickups' + qs({ registerId, openOnly: String(openOnly), q: search }),
+        undefined,
+        undefined,
+        { signal },
+      ),
+    enabled: online,
+  });
+
+  if (cancel)
+    return (
+      <ReasonDialog
+        title={'Cancel pickup ' + text(cancel.number)}
+        subtitle="Reserved stock is released. Any cash advance becomes available as customer credit."
+        submit="Cancel pickup order"
+        onClose={() => setCancel(null)}
+        run={async (reason, key) => {
+          await request(
+            '/pos/pickups/' + encodeURIComponent(cancel.id) + '/cancel',
+            { sessionId, reason },
+            key,
+          );
+          await refresh();
+        }}
+      />
+    );
+
+  async function review(id: string) {
+    setReviewing(id);
+    setError('');
+    try {
+      await onCollect(id);
+    } catch (problem) {
+      setError((problem as Error).message);
+      setReviewing('');
+    }
+  }
+
+  return (
+    <Overlay title="Pickup orders" wide onClose={() => !reviewing && onClose()}>
+      <div className="pos-form">
+        <label>
+          Find by pickup number or customer
+          <input value={query} onChange={(event) => setQuery(event.target.value)} maxLength={100} />
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={!openOnly}
+            onChange={(event) => setOpenOnly(!event.target.checked)}
+          />
+          Include collected and cancelled orders
+        </label>
+        {!canCollect && (
+          <p className="pos-muted">Finish or clear the current sale before collecting a pickup.</p>
+        )}
+        {!online && <p role="status">Reconnect to load or collect pickups.</p>}
+        {online && pickups.isPending && <p role="status">Loading pickup orders…</p>}
+        {pickups.data?.items.length === 0 && <p className="pos-muted">No matching pickup orders.</p>}
+        {(error || pickups.error) && (
+          <p className="form-error" role="alert">
+            {error || pickups.error?.message}
+          </p>
+        )}
+        {pickups.data?.items.map((order) => (
+          <section className="pos-cart-line" key={order.id} aria-label={'Pickup ' + text(order.number)}>
+            <div>
+              <strong>
+                {text(order.number)} · {text(order.customer)}
+              </strong>
+              <p className="pos-muted">
+                {order.kind === 'CAKE' ? 'Custom cake' : 'Product reservation'} ·{' '}
+                {text(order.pickup_at).replace('T', ' ')} · {statuses[text(order.status)]}
+              </p>
+              {order.instructions && <p>{text(order.instructions)}</p>}
+              <p>
+                Booked <Money value={order.quoted_total} /> · Advance <Money value={order.advance_amount} />
+              </p>
+              {order.advance_receipt && (
+                <p className="pos-muted">Advance receipt {text(order.advance_receipt)}</p>
+              )}
+              {order.sale_number && <p className="pos-muted">Sale receipt {text(order.sale_number)}</p>}
+              {order.status === 'OPEN' && (
+                <div className="pos-actions">
+                  <button
+                    type="button"
+                    className="button primary"
+                    disabled={!online || !canCollect || !sessionId || !!reviewing}
+                    onClick={() => void review(order.id)}
+                  >
+                    {reviewing === order.id ? 'Loading…' : 'Review collection'}
+                  </button>
+                  <button
+                    type="button"
+                    className="button secondary"
+                    disabled={!online || !sessionId || !!reviewing}
+                    onClick={() => setCancel(order)}
+                  >
+                    Cancel pickup
+                  </button>
+                </div>
+              )}
+            </div>
+          </section>
+        ))}
+      </div>
+    </Overlay>
+  );
+}

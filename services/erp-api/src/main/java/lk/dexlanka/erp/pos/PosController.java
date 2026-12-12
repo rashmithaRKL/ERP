@@ -97,8 +97,12 @@ class PosController {
     // ------------------------------------------------------------------ checkout
 
     @PostMapping("/registers/{id}/quote")
-    Map<String, Object> quote(Authentication a, @PathVariable String id, @Valid @RequestBody PosCommands.Cart c) {
-        return sales.quote(Actor.of(a), id, c);
+    Map<String, Object> quote(
+            Authentication a,
+            @PathVariable String id,
+            @Valid @RequestBody PosCommands.Cart c,
+            @RequestParam(required = false) String pickupId) {
+        return sales.quote(Actor.of(a), id, c, pickupId);
     }
 
     @PostMapping("/sales")
