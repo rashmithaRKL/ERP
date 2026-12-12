@@ -1,0 +1,177 @@
+{
+  "formatVersion": 1,
+  "code": "plastics-packaging",
+  "name": "Plastics and packaging starter",
+  "version": "1.1.0",
+  "description": "Generic starter set for a plastics converter: blow and injection moulding, printing and labelling, and cartons. Template resins, components and containers with draft BOMs and routings, final and incoming quality checks, preventive maintenance per machine type, scrap reasons, a few expense accounts and approval defaults.",
+  "disclaimer": "Generic, fictional starter content. Review every value (costs, times, limits and intervals) before use. No brand, supplier or regulatory claims are made.",
+  "codePrefix": "PKG-PL-",
+  "units": [
+    { "code": "ctn", "name": "Carton", "kind": "PACKAGE", "decimals": 0 },
+    { "code": "kpc", "name": "Thousand pieces", "kind": "COUNT", "decimals": 3, "ratio": 1000 }
+  ],
+  "categories": [
+    { "name": "PKG Plastics - Resins and polymers", "description": "Virgin and recycled polymer resins" },
+    { "name": "PKG Plastics - Masterbatch and inks", "description": "Colour masterbatch, additives and printing inks" },
+    { "name": "PKG Plastics - Labels and cartons", "description": "Labels, shipper cartons and pallet wrap" },
+    { "name": "PKG Plastics - Moulded components", "description": "Preforms, caps and other intermediates" },
+    { "name": "PKG Plastics - Finished containers", "description": "Bottles and containers ready to ship" },
+    { "name": "PKG Plastics - Maintenance consumables", "description": "Mould care and machine spares" }
+  ],
+  "items": [
+    { "code": "PKG-PL-RM-HDPE", "name": "HDPE blow-moulding resin (generic)", "type": "RAW_MATERIAL", "unit": "kg", "category": "PKG Plastics - Resins and polymers", "standardCost": 395 },
+    { "code": "PKG-PL-RM-PP", "name": "PP injection-moulding resin (generic)", "type": "RAW_MATERIAL", "unit": "kg", "category": "PKG Plastics - Resins and polymers", "standardCost": 380 },
+    { "code": "PKG-PL-RM-PET", "name": "PET bottle-grade resin (generic)", "type": "RAW_MATERIAL", "unit": "kg", "category": "PKG Plastics - Resins and polymers", "standardCost": 410 },
+    { "code": "PKG-PL-RM-PCR", "name": "Post-consumer recycled HDPE flake (generic)", "type": "RAW_MATERIAL", "unit": "kg", "category": "PKG Plastics - Resins and polymers", "standardCost": 240, "description": "Added in 1.1.0 for blends with virgin resin." },
+    { "code": "PKG-PL-RM-MB-WHT", "name": "White masterbatch (generic)", "type": "RAW_MATERIAL", "unit": "kg", "category": "PKG Plastics - Masterbatch and inks", "standardCost": 1250 },
+    { "code": "PKG-PL-RM-INK", "name": "Flexographic ink, process black (generic)", "type": "RAW_MATERIAL", "unit": "kg", "category": "PKG Plastics - Masterbatch and inks", "standardCost": 2800 },
+    { "code": "PKG-PL-PK-LBL", "name": "Self-adhesive label for 1 L container (blank)", "type": "PACKAGING", "unit": "pcs", "category": "PKG Plastics - Labels and cartons", "standardCost": 3.5 },
+    { "code": "PKG-PL-PK-CTN", "name": "Corrugated shipper carton (generic)", "type": "PACKAGING", "unit": "pcs", "category": "PKG Plastics - Labels and cartons", "standardCost": 85 },
+    { "code": "PKG-PL-PK-WRAP", "name": "Pallet stretch film (generic)", "type": "PACKAGING", "unit": "kg", "category": "PKG Plastics - Labels and cartons", "standardCost": 650 },
+    { "code": "PKG-PL-SF-PRF", "name": "PET preform 28 g (starter)", "type": "SEMI_FINISHED", "unit": "pcs", "category": "PKG Plastics - Moulded components", "standardCost": 14 },
+    { "code": "PKG-PL-SF-CAP", "name": "PP screw cap 38 mm (starter)", "type": "SEMI_FINISHED", "unit": "pcs", "category": "PKG Plastics - Moulded components", "standardCost": 2.2 },
+    { "code": "PKG-PL-FG-JAR1L", "name": "HDPE container 1 L, labelled (starter)", "type": "FINISHED_GOOD", "unit": "pcs", "category": "PKG Plastics - Finished containers", "standardCost": 48 },
+    { "code": "PKG-PL-FG-BTL500", "name": "PET bottle 500 ml (starter)", "type": "FINISHED_GOOD", "unit": "pcs", "category": "PKG Plastics - Finished containers", "standardCost": 21 },
+    { "code": "PKG-PL-SP-MREL", "name": "Mould release spray (generic)", "type": "SPARE_PART", "unit": "pcs", "category": "PKG Plastics - Maintenance consumables", "standardCost": 1450 },
+    { "code": "PKG-PL-SP-HEATER", "name": "Barrel heater band (generic)", "type": "SPARE_PART", "unit": "pcs", "category": "PKG Plastics - Maintenance consumables", "standardCost": 6800 }
+  ],
+  "workCenterTypes": [
+    { "type": "BLOW_MOULDING", "kind": "Blow moulding", "name": "Blow moulding machine (starter)", "code": "PKG-PL-WC-BM", "hourlyRate": 2000 },
+    { "type": "INJECTION_MOULDING", "kind": "Injection moulding", "name": "Injection moulding machine (starter)", "code": "PKG-PL-WC-IM", "hourlyRate": 1800 },
+    { "type": "PRINTING", "kind": "Printing and labelling", "name": "Print and label station (starter)", "code": "PKG-PL-WC-PR", "hourlyRate": 900 },
+    { "type": "PACKING", "kind": "Packaging", "name": "Packing line (starter)", "code": "PKG-PL-WC-PK", "hourlyRate": 800 }
+  ],
+  "boms": [
+    {
+      "product": "PKG-PL-SF-PRF", "revision": "R01", "outputQuantity": 1000, "yieldFactor": 0.98,
+      "lines": [ { "item": "PKG-PL-RM-PET", "quantity": 28.5 } ]
+    },
+    {
+      "product": "PKG-PL-SF-CAP", "revision": "R01", "outputQuantity": 1000, "yieldFactor": 0.97,
+      "lines": [ { "item": "PKG-PL-RM-PP", "quantity": 2.1 }, { "item": "PKG-PL-RM-MB-WHT", "quantity": 0.04 } ]
+    },
+    {
+      "product": "PKG-PL-FG-JAR1L", "revision": "R01", "outputQuantity": 12, "yieldFactor": 0.98,
+      "lines": [
+        { "item": "PKG-PL-RM-HDPE", "quantity": 0.78 },
+        { "item": "PKG-PL-RM-MB-WHT", "quantity": 0.016 },
+        { "item": "PKG-PL-PK-LBL", "quantity": 12 },
+        { "item": "PKG-PL-SF-CAP", "quantity": 12 },
+        { "item": "PKG-PL-PK-CTN", "quantity": 1 }
+      ]
+    },
+    {
+      "product": "PKG-PL-FG-BTL500", "revision": "R01", "outputQuantity": 24, "yieldFactor": 0.99,
+      "lines": [ { "item": "PKG-PL-SF-PRF", "quantity": 24 }, { "item": "PKG-PL-PK-CTN", "quantity": 1 } ]
+    }
+  ],
+  "routings": [
+    {
+      "product": "PKG-PL-SF-PRF", "revision": "R01", "notes": "Starter cycle times for a generic multi-cavity tool.",
+      "operations": [
+        { "seq": 10, "name": "Preform injection moulding", "workCenterType": "INJECTION_MOULDING", "setupMinutes": 60, "runMinutesPerUnit": 0.008, "crewSize": 1, "inspectionPoint": true, "instructions": "Dry the resin before moulding; check the first shots for short shots and weight." }
+      ]
+    },
+    {
+      "product": "PKG-PL-SF-CAP", "revision": "R01",
+      "operations": [
+        { "seq": 10, "name": "Cap injection moulding", "workCenterType": "INJECTION_MOULDING", "setupMinutes": 45, "runMinutesPerUnit": 0.004, "crewSize": 1 }
+      ]
+    },
+    {
+      "product": "PKG-PL-FG-JAR1L", "revision": "R01",
+      "operations": [
+        { "seq": 10, "name": "Extrusion blow moulding", "workCenterType": "BLOW_MOULDING", "setupMinutes": 45, "runMinutesPerUnit": 0.05, "crewSize": 1 },
+        { "seq": 20, "name": "Label application", "workCenterType": "PRINTING", "setupMinutes": 20, "runMinutesPerUnit": 0.02, "crewSize": 1 },
+        { "seq": 30, "name": "Cap and pack into cartons", "workCenterType": "PACKING", "setupMinutes": 10, "runMinutesPerUnit": 0.015, "crewSize": 1, "inspectionPoint": true }
+      ]
+    },
+    {
+      "product": "PKG-PL-FG-BTL500", "revision": "R01",
+      "operations": [
+        { "seq": 10, "name": "Stretch blow moulding", "workCenterType": "BLOW_MOULDING", "setupMinutes": 30, "runMinutesPerUnit": 0.01, "crewSize": 1 },
+        { "seq": 20, "name": "Pack into cartons", "workCenterType": "PACKING", "setupMinutes": 10, "runMinutesPerUnit": 0.005, "crewSize": 1, "inspectionPoint": true }
+      ]
+    }
+  ],
+  "qualityPlans": [
+    {
+      "code": "PKG-PL-QP-RESIN-IN", "name": "Starter incoming check - resins", "category": "PKG Plastics - Resins and polymers", "inspectionType": "INCOMING",
+      "notes": "Starter limits for a generic grade; replace them with your supplier's data sheet values.",
+      "characteristics": [
+        { "name": "Melt flow index", "kind": "VARIABLE", "unit": "g/10 min", "nominal": 0.35, "lowerLimit": 0.25, "upperLimit": 0.45, "sampleSize": 1, "critical": false, "method": "Melt flow tester" },
+        { "name": "Moisture content", "kind": "VARIABLE", "unit": "%", "upperLimit": 0.2, "sampleSize": 1, "critical": false, "method": "Moisture analyser" },
+        { "name": "Contamination check", "kind": "ATTRIBUTE", "sampleSize": 5, "critical": true, "defectCode": "PKG-PL-BLACK", "method": "Visual check of a spread sample" }
+      ]
+    },
+    {
+      "code": "PKG-PL-QP-PRF-FINAL", "name": "Starter final check - PET preform", "item": "PKG-PL-SF-PRF", "inspectionType": "FINAL",
+      "characteristics": [
+        { "name": "Preform weight", "kind": "VARIABLE", "unit": "g", "nominal": 28, "lowerLimit": 27.5, "upperLimit": 28.5, "sampleSize": 5, "critical": false, "defectCode": "PKG-PL-SHORT", "method": "Balance" },
+        { "name": "Visual - no short shots", "kind": "ATTRIBUTE", "sampleSize": 20, "critical": true, "defectCode": "PKG-PL-SHORT" }
+      ]
+    },
+    {
+      "code": "PKG-PL-QP-JAR-FINAL", "name": "Starter final check - 1 L container", "item": "PKG-PL-FG-JAR1L", "inspectionType": "FINAL",
+      "characteristics": [
+        { "name": "Wall thickness", "kind": "VARIABLE", "unit": "mm", "nominal": 0.6, "lowerLimit": 0.5, "upperLimit": 0.8, "sampleSize": 5, "critical": true, "defectCode": "PKG-PL-THIN", "method": "Calliper at shoulder, mid-wall and base" },
+        { "name": "Container weight", "kind": "VARIABLE", "unit": "g", "nominal": 65, "lowerLimit": 63, "upperLimit": 67, "sampleSize": 5, "critical": false, "method": "Balance" },
+        { "name": "Leak test", "kind": "ATTRIBUTE", "sampleSize": 20, "critical": true, "defectCode": "PKG-PL-LEAK", "method": "Pressure decay or water immersion" },
+        { "name": "Label position and print legibility", "kind": "ATTRIBUTE", "sampleSize": 10, "critical": false, "defectCode": "PKG-PL-PRINT" }
+      ]
+    },
+    {
+      "code": "PKG-PL-QP-CAP-FINAL", "name": "Starter final check - 38 mm cap", "item": "PKG-PL-SF-CAP", "inspectionType": "FINAL",
+      "characteristics": [
+        { "name": "Cap outer diameter", "kind": "VARIABLE", "unit": "mm", "nominal": 38, "lowerLimit": 37.8, "upperLimit": 38.2, "sampleSize": 5, "critical": false, "defectCode": "PKG-PL-WARP", "method": "Calliper" },
+        { "name": "Thread fully formed", "kind": "ATTRIBUTE", "sampleSize": 20, "critical": true, "defectCode": "PKG-PL-SHORT" }
+      ]
+    }
+  ],
+  "maintenancePlans": [
+    {
+      "code": "PKG-PL-PM-BM-W", "workCenterType": "BLOW_MOULDING", "title": "Weekly blow-moulding checks (starter)",
+      "checklist": ["Check head heaters and thermocouples", "Inspect mould cooling lines for leaks", "Clean and lubricate mould guide pins", "Check blow air pressure and filters"],
+      "intervalDays": 7, "estimatedHours": 1.5, "priority": "NORMAL", "firstDueInDays": 7
+    },
+    {
+      "code": "PKG-PL-PM-IM-M", "workCenterType": "INJECTION_MOULDING", "title": "Monthly injection-moulding service (starter)",
+      "checklist": ["Check hydraulic oil level and temperature", "Inspect screw, barrel and heater bands", "Lubricate the clamp tie bars", "Verify safety gate interlocks"],
+      "intervalDays": 30, "intervalHours": 500, "estimatedHours": 4, "priority": "HIGH", "firstDueInDays": 14
+    },
+    {
+      "code": "PKG-PL-PM-PR-W", "workCenterType": "PRINTING", "title": "Weekly print and label station cleaning (starter)",
+      "checklist": ["Clean anilox rollers and doctor blades", "Check ink viscosity", "Inspect label applicator rollers"],
+      "intervalDays": 7, "estimatedHours": 1, "priority": "NORMAL", "firstDueInDays": 7
+    },
+    {
+      "code": "PKG-PL-PM-PK-M", "workCenterType": "PACKING", "title": "Monthly packing line check (starter)",
+      "checklist": ["Check carton erector glue and folding", "Inspect conveyor belts and guides", "Test emergency stops"],
+      "intervalDays": 30, "estimatedHours": 1.5, "priority": "NORMAL", "firstDueInDays": 30
+    }
+  ],
+  "reasonCodes": [
+    { "code": "PKG-PL-SHORT", "name": "Short shot", "description": "Incomplete fill of the mould cavity" },
+    { "code": "PKG-PL-FLASH", "name": "Flash", "description": "Excess material at the parting line" },
+    { "code": "PKG-PL-THIN", "name": "Thin wall", "description": "Wall thickness below the limit" },
+    { "code": "PKG-PL-LEAK", "name": "Leaker", "description": "Container fails the leak test" },
+    { "code": "PKG-PL-BLACK", "name": "Black specks or contamination", "description": "Foreign particles in the resin or part" },
+    { "code": "PKG-PL-PRINT", "name": "Print or label defect", "description": "Misregistered print or misplaced label" },
+    { "code": "PKG-PL-WARP", "name": "Warpage", "description": "Part distorted after ejection or cooling" }
+  ],
+  "downtimeReasons": [
+    { "code": "PKG-PL-DT-MOULD", "name": "Mould or tool change", "category": "CHANGEOVER" },
+    { "code": "PKG-PL-DT-COLOUR", "name": "Colour change and purge", "category": "CHANGEOVER" },
+    { "code": "PKG-PL-DT-RESIN", "name": "Resin not dried or not available", "category": "MATERIAL_SHORTAGE" },
+    { "code": "PKG-PL-DT-HEATER", "name": "Heater or temperature fault", "category": "BREAKDOWN" }
+  ],
+  "accounts": [
+    { "code": "PKG-PL-TOOLING-UPKEEP", "name": "Mould and tooling upkeep", "type": "EXPENSE", "parent": "EXPENSES", "description": "Starter account: mould repairs, polishing and tool spares" },
+    { "code": "PKG-PL-ENERGY", "name": "Machine energy", "type": "EXPENSE", "parent": "EXPENSES", "description": "Starter account: electricity for moulding machines" },
+    { "code": "PKG-PL-REGRIND-SALES", "name": "Regrind and scrap sales", "type": "INCOME", "parent": "INCOME", "description": "Starter account: sale of regrind and scrap plastic" }
+  ],
+  "approvalPolicies": [
+    { "documentType": "PURCHASE_ORDER", "approvalRequired": true, "amountThreshold": 250000, "approverRoles": ["PLANNER"] },
+    { "documentType": "STOCK_ADJUSTMENT", "approvalRequired": true, "amountThreshold": 25000, "approverRoles": ["PLANNER", "QUALITY"] }
+  ]
+}

@@ -80,9 +80,7 @@ class PosController {
 
     @GetMapping("/customers")
     Map<String, Object> customers(
-            Authentication a,
-            @RequestParam(required = false) String q,
-            @RequestParam(defaultValue = "20") int limit) {
+            Authentication a, @RequestParam(required = false) String q, @RequestParam(defaultValue = "20") int limit) {
         return query.customers(Actor.of(a), q, limit);
     }
 

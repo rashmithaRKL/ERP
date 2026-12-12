@@ -40,6 +40,8 @@ export const SOURCE_LABELS: Record<string, string> = {
   SYSTEM: 'System posting',
   MANUAL: 'Manual journal',
   REVERSAL: 'Reversal',
+  // V79: a year-end closing journal (income and expense balances into retained earnings).
+  CLOSING: 'Year-end closing',
 };
 
 /** One row of `GET /accounting/accounts`: tree order, own and roll-up (`total_*`) figures up to `asOf`. */

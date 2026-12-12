@@ -994,6 +994,191 @@ include drafts, uninvoiced deliveries, GRNI, unapplied advances and accounts awa
 `/admin/periods` commands remain available. The `period_close` state section exposes previous-month counts to FINANCE
 and ADMIN when the period has entries.
 
+### Year-end close and annual statements (`/accounting/year-end/*`, V79)
+
+All requests require FINANCE or ADMIN (FINANCE module); `{year}` is the calendar year a fiscal year starts in
+(1900–2999, else 400), so with an April start `2025` is fiscal year `2025/26`.
+
+| Method and path | Inputs and result |
+| --- | --- |
+| `GET /accounting/year-end/years` | `today`, `current` (key), `settings` (`startMonth`, `startMonthName`, `default` 4, `changeable`, `lockedBy`), `items` newest first (`key`, `label`, `start`, `end`, `status` OPEN/CLOSING/CLOSED/REOPENED, `current`, `ended`, `daysSinceEnd`, `entries`, `overdue` (ended over 60 days ago with postings, not closed), `draft`, `latestClosed`, `closedAt`/`closedBy`, `reopenedAt`, `reopenReason`, latest `closing`) and `latestClosed`. |
+| `GET /accounting/year-end/years/{year}` | The year with `status`, `draft`, the close checklist `checks` (`code`, `title`, `detail`, `status` OK/BLOCKING, `count`, `amount`, `link` {`path`, `label`}: YEAR_ENDED, EARLIER_YEARS, MONTHS_CLOSED, JOURNALS_PENDING, WRITE_OFFS_PENDING, REFUNDS_PENDING, PAYMENTS_PENDING, TRIAL_BALANCE, ACCOUNTS_POSTABLE), `summary`, `reasons` ("title: detail"), close and reopen details, the active `closing`, `history` (every closing journal, newest first) and `actions` (`canPrepare`, `canApprove`, `canCancel`, `canReopen`, each with the reason when not). |
+| `GET /accounting/year-end/years/{year}/preview` | Closing journal lines (`line_no`, `account`, `name`, `account_type`, `balance`, `debit`, `credit`; income then expenses by code, retained earnings last, zero balances skipped, exact decimals) and `totals` (`income`, `expense`, `profit`, `debit`, `credit`, `lines`): the stored lines once `prepared` (`number`, `closingStatus`), otherwise computed now. |
+| `GET /accounting/year-end/years/{year}/statements?zero=` | Annual statements with the previous year as comparative: `statements` (`profit_or_loss` without closing journals, `financial_position`, `cash_flows` by the indirect method; lines `kind` section/account/group/subtotal/total/note, `label`, `code`, `depth`, `amount`, `compare`, working-capital lines with their `accounts`), `changesInEquity` (`columns`, `years` with opening/profit/other/closing rows), `reconciliations` (FINANCIAL_POSITION, PROFIT, EQUITY, CASH_LEDGER, CASH_BOOK; OK or WARNING), `warnings`, `balanced`, `draft` and `draftLabel` ("Draft — year not closed" while the year is not CLOSED), `basis` ("Prepared for review — not certified"). |
+| `GET /accounting/year-end/years/{year}/statements/export?zero=` | The same as CSV (`annual-statements-2025-26.csv`, UTF-8 with BOM); records `FINANCIAL_STATEMENT_EXPORTED`. |
+| `GET /accounting/year-end/cash-flow-categories` | Asset, liability and equity accounts with `category` (as set, null = automatic), `effective` and `automatic`; `categories` names CASH, OPERATING, NON_CASH, INVESTING, FINANCING. |
+| `POST /accounting/year-end/settings` | `startMonth` 1–12. 409 while any year is CLOSING or CLOSED. Audit `FISCAL_YEAR_START_CHANGED`. |
+| `POST /accounting/year-end/years/{year}/prepare` | Optional `note` (≤ 400). 409 with `reasons` while a check is blocking, or when the year is closing or closed. Stores the closing journal (`YE-2025-26`, `-2`… after a cancellation or reopening) and its lines; the year becomes CLOSING. Audit `FISCAL_YEAR_CLOSE_PREPARED`. |
+| `POST /accounting/year-end/years/{year}/approve` | No body. Another FINANCE/ADMIN user than the preparer (409 "A different authorized person must approve this document"); re-checks the checklist and that the ledger still gives the stored lines (409 "…changed since closing journal … was prepared; cancel it and prepare a new one"); posts the journal (source CLOSING) on the year's last day; the year becomes CLOSED. Audit `FISCAL_YEAR_CLOSED`. |
+| `POST /accounting/year-end/years/{year}/cancel` | `reason` (5–400). Cancels the prepared journal; the year returns to OPEN (or REOPENED). Audit `FISCAL_YEAR_CLOSE_CANCELLED`. |
+| `POST /accounting/year-end/years/{year}/reopen` | ADMIN only; `reason` (5–400). Only a CLOSED year with no later year closed or being closed. Reverses the closing journal on the same date (source REVERSAL); the year becomes REOPENED. Audit `FISCAL_YEAR_REOPENED`. |
+| `POST /accounting/year-end/accounts/{id}/cash-flow` | `category` AUTO (clears), CASH, OPERATING, NON_CASH, INVESTING or FINANCING; 409 for income and expense accounts, 404 for another workspace's account. Audit `ACCOUNT_CASH_FLOW_CATEGORY_SET`. |
+
+Writes require CSRF and an idempotency key; a retry with the same key returns the first result. Every write records an
+audit entry and an outbox event of the same type. **Year lock:** the shared posting guard (`Store`, and the
+`journal_entries_open_period` trigger) refuses any journal entry dated in a CLOSED year with 409 "The fiscal year
+2025/26 is closed; no posting can be dated 2026-03-28", whichever feature posts it; reopening a period that lies in a
+closed year is refused. A closing entry (and its reversal) must be dated on a fiscal year's last day and is exempt from
+the period lock only. `POST /accounting/entries/{id}/reverse` refuses a closing entry (reopen its year instead), and
+its `can_reverse` is false. The `year_end` state section (order 5900; FINANCE and ADMIN) has `start_month`, `overdue`
+years (`key`, `label`, `start`, `end`, `days`), `awaiting_approval`, `awaiting_my_approval` and `awaiting` (those the
+viewer may approve).
+
+### Bank reconciliation (`/banking/*`, V80)
+
+FINANCE and ADMIN only (other roles 403; reopening ADMIN only); part of the FINANCE plan module; warehouse-scoped
+accounts get `WAREHOUSE_SCOPE_REQUIRED`. Every POST takes an `Idempotency-Key` (a retry answers the stored response)
+and is audited; another workspace's ids answer 404. Amounts are signed from the bank account's point of view
+(positive = money into the account). Writes are never queued by the browser write queue (V43).
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/banking/accounts` | Registered bank accounts: `bank_name, account_last4, currency, opening_date, opening_balance, active, account_code/name, last_reconciled, open_reconciliation(_id), open_status, unmatched_lines, statement_to, book_balance (today), days_since_reconciled, stale (> 35 days)` |
+| GET | `/banking/eligible-accounts?asOf=` | Ledger accounts that may be registered (BANK and the postable asset accounts of its group, not CASH, not yet registered) with their balance, and the workspace `currency` |
+| GET | `/banking/accounts/{id}` | One account: `bankName, accountLast4, accountCode, accountName, currency, openingDate, openingBalance, active, glAccountId, importTemplate, lastReconciled, hasFinalised, today` (today's figures, as below) |
+| POST | `/banking/accounts` | `{glAccountId, bankName, accountNumber ([0-9 -]{4,40}; only the last four digits are stored), openingDate (not future), openingBalance}`. Audited `BANK_ACCOUNT_REGISTERED` |
+| POST | `/banking/accounts/{id}` | `{bankName, accountNumber?, openingDate, openingBalance, active}`; the opening is fixed once a reconciliation was finalised or matched lines are on or before the new date (409). Audited `BANK_ACCOUNT_UPDATED` |
+| POST | `/banking/accounts/{id}/imports/preview` | Validation only (nothing stored): the body of an import; returns `{ok, total, importable, skipped, skippedByReason {ZERO, DUPLICATE, BEFORE_OPENING, RECONCILED}, errors, warnings, periodFrom, periodTo, openingBalance, closingBalance, balanceSource (NONE, RUNNING, DECLARED), rows}`; an ended trial still answers it: it is on the read-only POST list of the entitlement check; the import itself is refused with `SUBSCRIPTION_EXPIRED`. |
+| POST | `/banking/accounts/{id}/imports` | `{fileName, mapping {skipRows 0–50, dateFormat (yyyy-MM-dd, dd/MM/yyyy, MM/dd/yyyy, d/M/yyyy, M/d/yyyy, dd-MM-yyyy, dd.MM.yyyy, yyyy/MM/dd, dd MMM yyyy, dd-MMM-yyyy), dateColumn, descriptionColumn?, referenceColumn?, amountMode SIGNED \| DEBIT_CREDIT, amountColumn? \| debitColumn? + creditColumn?, balanceColumn?, decimalSeparator . \| ,}, rows (1–5,000 rows of cells), openingBalance?, closingBalance?, saveTemplate}`. Refused (409) on any row error (date, amount, both debit and credit, future date), a running balance that does not follow or declared balances that do not agree, or nothing new to import; duplicates (same date, amount, reference and description, counted) are skipped and reported. Audited `BANK_STATEMENT_IMPORTED`; returns `{id, number (BSI-…), imported, skipped, duplicates, periodFrom, periodTo, warnings}` |
+| GET | `/banking/accounts/{id}/imports?limit=&before=` | Imports, newest first, keyset-paged, with matched and journalled line counts |
+| GET | `/banking/imports/{id}` | One import with its mapping and report |
+| POST | `/banking/imports/{id}/delete` | `{reason}`: removes its lines while none is matched or journalled (409 otherwise); the import stays as DELETED. Audited `BANK_STATEMENT_IMPORT_DELETED` |
+| GET | `/banking/accounts/{id}/statement-lines?status=unmatched\|matched\|all&from=&to=&q=&limit=&before=` | Statement lines in date order, keyset-paged, with match (kind, rule, score, cleared date, `locked_by` reconciliation), `matched_to` documents and journal; `totals {lines, unmatched, unmatched_amount}` |
+| GET | `/banking/accounts/{id}/candidates?status=&from=&to=&q=&limit=&before=` | The bank account's ledger lines after the opening date with their source document (receipt, payment, refund, manual journal), party and match |
+| GET | `/banking/accounts/{id}/suggestions?days=5` | Auto-match suggestions (nothing stored): one-to-one, exact amount and either a document reference (≥ 4 characters) found in the statement text (`AMOUNT_REFERENCE`, score 90–100) or a date within `days` (0–30; `AMOUNT_DATE`, score 70 − 2 × days). Deterministic: best score, then nearest date, then statement and ledger order; `alternatives` counts equally good candidates. Each has an `explanation` |
+| POST | `/banking/accounts/{id}/matches` | `{groups: [{statementLineIds, ledgerLineIds, kind MANUAL \| SUGGESTED, rule?, score?}] (1–200)}`: each group one line on one side, sums exactly equal, lines of this account, unmatched and after the opening date; refused while a reconciliation awaits approval. Audited `BANK_LINES_MATCHED`; returns `{matches}` |
+| POST | `/banking/matches/{id}/unmatch` | Undoes a match unless a finalised reconciliation locks it or one awaits approval (409). Audited `BANK_LINES_UNMATCHED` |
+| POST | `/banking/statement-lines/{id}/journal` | `{kind CHARGE \| INTEREST \| OTHER, account? (OTHER), postingDate? (default the line date), narration?}`: creates and submits a manual journal (Dr BANK_CHARGES / Cr bank, Dr bank / Cr INTEREST_INCOME, or the given account) under the `MANUAL_JOURNAL` approval policy in an open period; the line is matched (kind JOURNAL, audited `BANK_LINE_MATCHED_BY_JOURNAL`) when the journal posts and freed when it is cancelled. Audited `BANK_JOURNAL_CREATED`; returns `{journalId, number, status, matched}` |
+| GET | `/banking/accounts/{id}/reconciliations?limit=&before=` | Reconciliations, newest end date first |
+| POST | `/banking/accounts/{id}/reconciliations` | `{endDate (after the opening and the last finalised end date, not future), statementBalance?}`: one in progress per account. Audited `BANK_RECONCILIATION_CREATED` |
+| GET | `/banking/reconciliations/{id}` | `{reconciliation, account, company, figures {endDate, bookBalance, statementBalance, statementBalanceSource (DECLARED, RUNNING_BALANCE, STATEMENT_CLOSING, STATEMENT_LINES), statementLinesBalance, outstandingDeposits, unpresentedPayments, unrecordedItems, adjustedBank, adjustedBook, difference, openingDifference, statementGap}, frozen, deposits, payments, unrecorded, adjustments, locked, can {edit, finalise, delete, approve, return, reopen}}` — live while open, the frozen snapshot once finalised. Difference = (statement + outstanding deposits − unpresented payments) − (book + unrecorded items) |
+| GET | `/banking/reconciliations/{id}/export` | The report as CSV (audited `BANK_RECONCILIATION_EXPORTED`) |
+| POST | `/banking/reconciliations/{id}` | `{endDate, statementBalance?}` while OPEN. Audited `BANK_RECONCILIATION_UPDATED` |
+| POST | `/banking/reconciliations/{id}/finalise` | OPEN with a zero difference → FINALISED (items frozen, matches cleared by the end date locked; audited `BANK_RECONCILIATION_FINALISED`), or → PENDING_APPROVAL when the finaliser recorded posted adjustment journals in its period (`BANK_RECONCILIATION_SUBMITTED`) |
+| POST | `/banking/reconciliations/{id}/approve` | PENDING_APPROVAL → FINALISED by a different FINANCE/ADMIN who recorded no adjustment in it (409 otherwise). Audited `BANK_RECONCILIATION_APPROVED` |
+| POST | `/banking/reconciliations/{id}/return` | `{reason}`: PENDING_APPROVAL → OPEN. Audited `BANK_RECONCILIATION_RETURNED` |
+| POST | `/banking/reconciliations/{id}/delete` | An OPEN reconciliation never finalised. Audited `BANK_RECONCILIATION_DELETED` |
+| POST | `/banking/reconciliations/{id}/reopen` | ADMIN, `{reason}`: the latest FINALISED one (none in progress) → OPEN, version + 1, matches unlocked (earlier versions' items kept). Audited `BANK_RECONCILIATION_REOPENED` |
+
+Locks: the database refuses unmatching, deleting or changing a match, its statement lines or ledger links while a
+finalised reconciliation holds them, and refuses reversing a journal entry (`POST /accounting/entries/{id}/reverse`)
+or a customer receipt, supplier payment or refund whose bank line is locked (409 naming the reconciliation).
+
+```json
+{"fileName":"lcb-november.csv","mapping":{"skipRows":1,"dateFormat":"dd/MM/yyyy","dateColumn":0,"descriptionColumn":1,
+ "referenceColumn":2,"amountMode":"DEBIT_CREDIT","amountColumn":null,"debitColumn":3,"creditColumn":4,"balanceColumn":5,
+ "decimalSeparator":"."},"rows":[["Txn date","Narration","Cheque/Ref","Withdrawals","Deposits","Balance"],
+ ["03/11/2026","CEFT CREDIT CEYLON BEVERAGES","RCT-2026-AB12CD","","15,000.00","265,000.00"]],
+ "openingBalance":"250000.00","closingBalance":null,"saveTemplate":true}
+```
+
+`/api/state` key `banking` (ADMIN and FINANCE, order 6000, FINANCE module): `{accounts, stale_days (35), stale_count,
+stale (up to five active accounts not reconciled for more than 35 days since the last finalised end date or the opening
+date: id, bank_name, account_last4, account_code, since, days), unmatched_lines, unmatched (up to five accounts),
+awaiting_approval, awaiting_my_approval, awaiting (reconciliations the viewer may approve)}`.
+
+### Standard costs and variances (`/costing/*`, V81)
+
+Standard cost versions per item, work-center standard rates and overhead, and the variance analysis of manufacturing
+orders against them, in the core module (every plan). **ADMIN, FINANCE and PLANNER** read and act; **VIEWER** reads.
+Every other role gets 403, a warehouse-scoped session 403 `WAREHOUSE_SCOPE_REQUIRED`, and a record of another tenant
+404. Commands need an `Idempotency-Key`; a retry with the same key and body returns the first result. Amounts per
+good unit carry up to 12 decimals; order amounts 6. Variances are a read model: nothing is posted and actual costing
+is unchanged.
+
+| Method | Path | Purpose / allowed roles (ADMIN also allowed) |
+|---|---|---|
+| GET | `/costing/standards?status=&itemId=&q=&limit=&before=` | Versions newest first, keyset-paged: `{items:[{id, number, item_id, sku, item_name, kind, status, effective_from, bom_revision, routing_revision, lot_size, scrap_pct, price_source, material_cost, labour_cost, overhead_cost, unit_cost, warning_count, created_by_name, approved_by_name, …}], next, counts:{DRAFT, APPROVED, …}}`; FINANCE/PLANNER/VIEWER |
+| GET | `/costing/standards/{id}` | One version with `warnings`, `lines` (MATERIAL: `item_id, sku, quantity, price, price_source` STANDARD/ROLLUP/ITEM_STANDARD, `source_number`; SETUP/RUN: `operation_seq, operation_name, machine_code, minutes, rate, overhead_basis, overhead_rate, overhead_per_hour`; each `cost_per_unit, overhead_per_unit`) and `history` (the item's versions) |
+| POST | `/costing/standards` | `{itemId, kind MANUFACTURED\|PURCHASED, effectiveFrom, bomId?, routingId?, lotSize?, scrapPct?, priceSource?, unitCost?, notes?}` drafts and computes a version. MANUFACTURED: a finished or semi-finished item, an approved BOM revision of it (default its latest), an approved routing of it (default the current one; none = material only), lot size (default the BOM output) and expected scrap (0 ≤ x < 100). PURCHASED: `priceSource` MANUAL with `unitCost`, or LAST_PURCHASE / AVERAGE (409 when there is none). One draft per item (409). Audited `STANDARD_COST_CREATED`; FINANCE/PLANNER |
+| POST | `/costing/standards/{id}` | Same body: edits and recomputes a draft (item and kind fixed; 409 once approved). `STANDARD_COST_UPDATED` |
+| POST | `/costing/standards/{id}/approve` | Puts a draft in effect: its effective date must be on or after the latest approved version's (409); that version becomes SUPERSEDED. Independent approval is not required. `STANDARD_COST_APPROVED` |
+| POST | `/costing/standards/{id}/cancel` | `{reason?}` cancels a draft. `STANDARD_COST_CANCELLED` |
+| GET | `/costing/items?type=&coverage=missing&q=&limit=&after=` | Items with the standard in effect today (`standard_id, standard_number, unit_cost, effective_from`), a pending draft (`draft_id`) and `has_bom`; `coverage=missing` lists those without a standard in effect; keyset by SKU (`after` or `before` = `next`) |
+| GET | `/costing/proposal?itemId=` | What a new version starts from: `{item, kind, boms, default_bom_id, default_lot_size, routings, current_routing_id, in_effect, item_standard_cost, last_purchase_price, average_cost}` |
+| GET | `/costing/work-centers` | `{items:[{id, code, name, hourly_rate, standard_rate, rate, overhead_basis, overhead_rate, overhead_per_hour, updated_at, updated_by_name}]}` |
+| POST | `/costing/work-centers/{machineId}` | `{standardRate? (null = hourly cost), overheadBasis NONE\|HOUR\|PERCENT, overheadRate?}` (a rate with NONE or above 1,000 % is 409). New and recomputed drafts use it; approved versions keep their rates. `COSTING_RATES_UPDATED`; FINANCE/PLANNER |
+| GET | `/costing/variances/orders?from=&to=&productId=&workCenterId=&type=&scope=&unfavourable=&minPct=&limit=&before=` | The order variance register: orders with output, latest output first, keyset-paged. `from`/`to` are months `yyyy-MM` of the last output; `scope` completed (default: QUALITY_REVIEW, COMPLETED, CLOSED), in_progress (labelled `partial`) or all; `type` keeps orders with a non-zero variance of that type. Rows: `{id, number, product_id, sku, product, status, partial, quantity, good_qty, scrap_qty, machine_id, work_center, start_date, completed_on, material_cost, conversion_cost, actual_cost, has_standard, standard_id, standard_number, standard_effective_from, standard_unit_cost, standard_cost, variance, variance_pct, favourable, timed, by_type, unexplained}` |
+| GET | `/costing/variances/orders/export?…` | The register for the same filters as CSV (at most 5,000 orders; text cells guarded against formula injection). Audited `COST_VARIANCES_EXPORTED` |
+| GET | `/costing/variances/orders/{id}` | One order: the row above plus `analysis` (NO_OUTPUT, NO_STANDARD, PARTIAL, COMPLETE), `materials` (per component: actual and standard quantity and price, price, usage, substitution and yield variances), `operations` (per operation: work center, rate, overhead, standard and actual setup/run minutes, rate, efficiency, overhead, lot size and yield variances) and `lines` (every non-zero driver `{type, work_center_id, key, label, amount}`) |
+| GET | `/costing/variances/rollup?groupBy=month\|product\|workCenter\|type&from=&to=&productId=&workCenterId=&scope=` | Totals per group over a period (default the last 6 months, at most 24): `{group_by, from, to, items:[{key, label, orders, standard, actual, variance, variance_pct, favourable, by_type, top_drivers:[{type, label, amount, orders}]}], totals, no_standard_orders, truncated}`. Groups add up to `totals`, and `totals` equal the register's sums of `standard_cost` and `variance` (orders without a standard are counted apart). Per work center, material lines belong to the order's work center and operation lines to the one that logged most minutes |
+
+Variance types (positive = unfavourable, cost above standard; G good, S scrap, Ga = G + S, q standard quantity per
+good unit before scrap, p standard price, R standard rate per hour, h overhead per hour):
+
+- `MATERIAL_PRICE` = actual issue cost − issued quantity × p; `MATERIAL_USAGE` = (issued − q × Ga) × p;
+  `SUBSTITUTION` = issued quantity of a component the standard does not contain × its own standard price (its whole
+  cost without one);
+- `LABOUR_RATE` = booked conversion cost − logged minutes at standard rates (per operation by its share; the whole
+  conversion when nothing was logged); `SETUP_EFFICIENCY` = (setup minutes − standard setup) × R ÷ 60;
+  `RUN_EFFICIENCY` = (run minutes − run minutes per unit × Ga) × R ÷ 60. An order without time logs takes the standard
+  minutes for its output, so its efficiency is zero;
+- `OVERHEAD_EFFICIENCY` = (logged − standard minutes) × h ÷ 60; `OVERHEAD_SPENDING` = − logged minutes × h ÷ 60
+  (actual costing books no overhead);
+- `LOT_SIZE` = one setup at standard − G × the setup cost per unit; `YIELD` = standard cost of the gross output − G ×
+  the standard unit cost (material and run), positive when more was scrapped than the standard expects;
+- `UNEXPLAINED` = (actual − standard) − the drivers at full precision: zero in normal cases. The drivers are rounded to
+  6 decimals and that rounding is added to the largest one, so the lines add up exactly to actual − standard.
+
+`/state` key `costing` (order 6100; ADMIN, FINANCE, PLANNER and VIEWER): `{month, threshold_pct (app.costing.attention-threshold-pct,
+default 5), completed_orders, without_standard, unfavourable_orders, unfavourable (≤ 5, largest % first: id, number, sku,
+product, variance, variance_pct, completed_on), items_without_standard (finished/semi-finished items with an approved
+BOM and no standard in effect today), drafts}`.
+
+```json
+{"itemId":"bottle","kind":"MANUFACTURED","effectiveFrom":"2026-12-01","lotSize":"9000","scrapPct":"0.5","notes":""}
+```
+
+### Workforce and HR basics (`/workforce/*`, V82)
+
+WORKFORCE plan module (403 `MODULE_NOT_ENTITLED` otherwise). Supervisors = ADMIN, HR, PLANNER; HR = ADMIN, HR; rates =
+ADMIN, FINANCE; payroll = ADMIN, HR, FINANCE. Every user linked to an employee reads and writes their own time and
+leave. Writes take `Idempotency-Key` and CSRF like every command and are audited; they are never queued offline.
+Dates are ISO dates, weeks are the Monday (`week`), times are local Asia/Colombo date-times. Lists are keyset-paged
+(`limit` 1–200, `before` = the previous page's `next`).
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/workforce/me` | `{employee (own record with balances) \| null, open_entry, requests (own leave)}` |
+| GET | `/workforce/settings` | `{dailyOvertimeMinutes, weeklyOvertimeMinutes, leaveWeekdays}` |
+| GET | `/workforce/employees?q=&status=&department=&limit=&before=` | Employees (`status`: `current` default, ACTIVE, ON_LEAVE, LEFT, `all`) with skills and today's availability; personal fields only for ADMIN/HR and the employee (`personal: true`); `departments`, `total` |
+| GET | `/workforce/employees/{id}` | One employee; personal fields and leave `balances` for ADMIN/HR and the employee |
+| GET | `/workforce/linkable-users` | HR: active users without an employee record |
+| GET | `/workforce/rosters?week=&machineId=` | `{week_start, days, rows (employee, skills, days with shift/off/holiday and leave), gaps, work_centers (with calendar and required crew), calendars, shifts}` |
+| GET | `/workforce/attendance?employeeId=&from=&to=&limit=&before=` | Supervisors, or own entries: entries with source, corrections, voids and the week's timesheet status |
+| GET | `/workforce/timesheets?week=&status=&limit=&before=` | Supervisors: totals per employee for the week (`status`: all, SUBMITTED, APPROVED, RETURNED, NONE), `counts` |
+| GET | `/workforce/timesheets/awaiting?limit=` | Submitted timesheets the viewer may approve |
+| GET | `/workforce/timesheets/{employeeId}?week=` | `{employee, week_start, days (rostered, attended, productive, idle, overtime minutes, leave), totals, timesheet, settings, can_approve}` |
+| GET | `/workforce/leave/types` | Leave types |
+| GET | `/workforce/leave/requests?status=&employeeId=&limit=&before=` | Supervisors (or own): requests with `can_decide`, `can_cancel`; `pending` |
+| GET | `/workforce/leave/balances?employeeId=&year=` | Allowance, approved, pending and remaining days per type |
+| GET | `/workforce/rates?employeeId=&limit=&before=` | ADMIN/FINANCE: labour rates, `current` flag, `grades` |
+| GET | `/workforce/labour-cost?from=&to=` | ADMIN/FINANCE: per work center and week attended and productive hours and cost, `unrated_hours`; totals with `idle_cost` (≤ 13 weeks) |
+| GET | `/workforce/payroll?from=&to=` | ADMIN/HR/FINANCE: per employee rostered, attended, normal and overtime hours, `leave_days` by type code, `absence_days`, `approved_weeks` of `weeks` (≤ 62 days) |
+| GET | `/workforce/payroll/export?from=&to=` | The same as CSV; first line `# Payroll preparation data — no statutory deductions calculated …`; cells starting with `= + - @` are prefixed with `'`; audited `PAYROLL_PREPARATION_EXPORTED` |
+| POST | `/workforce/employees`, `/workforce/employees/{id}` | HR: `{number, name, department, position, employmentType, grade?, hireDate, endDate?, status, phone?, userId?}` (no national ID, bank, salary or birth date fields exist) |
+| POST | `/workforce/employees/{id}/skills`, `/skills/remove` | Supervisors: `{skillId, level (1–5)}` / `{skillId}` |
+| POST | `/workforce/rates` | ADMIN/FINANCE: `{employeeId? \| grade? (exactly one), hourlyRate, effectiveFrom, note?}` (append-only) |
+| POST | `/workforce/settings` | HR: `{dailyOvertimeMinutes, weeklyOvertimeMinutes, leaveWeekdays}` |
+| POST | `/workforce/rosters` | Supervisors: `{employeeId, weekStart, machineId, patternId, calendarId?, weekdays?}` (replaces the employee's assignment for that week; the pattern must belong to the work center's calendar) |
+| POST | `/workforce/rosters/copy` | Supervisors: `{fromWeek, toWeek}`; employees already rostered in `toWeek` keep theirs |
+| POST | `/workforce/rosters/{id}/remove`, `/workforce/roster-exceptions/{id}/remove` | Supervisors |
+| POST | `/workforce/roster-exceptions` | Supervisors: `{employeeId, day, kind (OFF \| SHIFT), machineId?, patternId?, reason}` |
+| POST | `/workforce/attendance/clock-in` | `{employeeId? (supervisors; default own), at?, note?}`; 409 when already clocked in or not linked to an employee |
+| POST | `/workforce/attendance/{id}/clock-out` | `{at?, breakMinutes}` |
+| POST | `/workforce/attendance` | Supervisors: `{employeeId, clockIn, clockOut, breakMinutes, note?}`; overlaps refused |
+| POST | `/workforce/attendance/{id}/correct` | Supervisors: `{clockIn, clockOut, breakMinutes, reason}` or `{voidEntry: true, reason}`: a new entry replaces the original (kept); 409 in an approved week |
+| POST | `/workforce/timesheets/submit` | The employee or a supervisor: `{employeeId?, weekStart}` |
+| POST | `/workforce/timesheets/{id}/approve`, `/return` | A supervisor who is not the employee: `{note}` (return needs one) |
+| POST | `/workforce/leave/types`, `/workforce/leave/types/{id}` | HR: `{code, name, yearlyDays (half days), paid, active}` |
+| POST | `/workforce/leave/allowances` | HR: `{employeeId, leaveTypeId, year, days, note?}` (not below the used days) |
+| POST | `/workforce/leave/requests` | Own (`employeeId` null) or supervisors for an employee: `{employeeId?, leaveTypeId, startDate, endDate, startHalf, endHalf, reason?}`; overlapping or over-balance requests refused |
+| POST | `/workforce/leave/requests/{id}/approve`, `/reject` | A supervisor who neither requested it nor is the employee: `{note}` (reject needs one) |
+| POST | `/workforce/leave/requests/{id}/cancel` | The employee, the requester or a supervisor; approved leave only before it starts |
+
+`/api/state` key `workforce` (ADMIN, HR, PLANNER; order 6200): `{timesheets_awaiting, timesheets_awaiting_my_approval,
+timesheets, leave_awaiting, leave_awaiting_my_approval, leave, week_start, roster_gaps, gaps}`.
+
 ### Ledger, period-close and credit controls (EP-1c, V69)
 
 Built on the EP-1 branch. Commands need an `Idempotency-Key`; 409 bodies are problem details.
@@ -1135,3 +1320,61 @@ two-step code, forced password change, two-step set-up), then the warehouse scop
 last the licence read-only check. A scoped session therefore receives `WAREHOUSE_SCOPE_REQUIRED` for a company-wide or
 unentitled route, and `SUBSCRIPTION_EXPIRED` or `LICENCE_READ_ONLY` for a count write in its scope. Its `GET /auth/me`
 carries both `warehouseScoped` and `entitlements`.
+
+### Industry starter packages (`/admin/industry-packages/*`, V83)
+
+ADMIN only (other roles 403). Package contents are read-only files shipped with the server; every read is
+a GET, so preview and history keep working in read-only mode.
+
+- `GET /admin/industry-packages` returns `{items, sections}`. Each item carries `code`, `name`, `version`
+  (latest), `description`, `disclaimer`, `codePrefix`, `sha256`, `contents` (entries per section),
+  `versions` (newest first, each with `version`, `sha256`, `contents`), `lastApplied` (this workspace's
+  latest apply or null) and `updateAvailable`. `sections` lists the section codes and labels in apply order:
+  `UNITS`, `CATEGORIES`, `ITEMS`, `WORK_CENTERS`, `REASON_CODES`, `BOMS`, `ROUTINGS`, `QUALITY_PLANS`,
+  `MAINTENANCE_PLANS`, `ACCOUNTS`, `APPROVAL_POLICIES`.
+- `GET /admin/industry-packages/{code}/versions/{version}` returns the header, `contents` and the full
+  `definition`. An unknown package or version returns 404.
+- `GET /admin/industry-packages/{code}/versions/{version}/preview?sections=ITEMS,BOMS&workCenters=BLOW_MOULDING:<machine id>,PRINTING:NEW&exclude=ITEMS:PKG-PL-RM-HDPE`
+  classifies every template entry for this workspace without changing anything. All three parameters are
+  optional and comma-separated. Leaving out `sections` selects every section. `workCenters` overrides the
+  suggested mapping: the suggestion uses a work center with the template code, then one of the same kind, and
+  otherwise `NEW`. Another workspace's machine returns 404. The response contains:
+  - `package`, `readOnly` and `disclaimer`;
+  - `sections` (`section`, `label`, `module`, `entitled`, `selected`, `total`, `counts`);
+  - `workCenters` (`type`, `kind`, `name`, `code`, `mapping`, `machine_id`, `machine_label`) and `machines`;
+  - `entries` (`section`, `key` = `SECTION:code`, `code`, `name`, `detail`, `status`, `reason`,
+    `existing_id`, `existing_label`);
+  - `totals`, `blockers`, `canApply` and `history` (earlier applies of this package).
+
+  The `status` of an entry is one of:
+  - `CREATE`;
+  - `EXISTS`: matched by code, or by name for categories, product and revision for BOMs and routings, and
+    built-in categories for downtime reasons;
+  - `CONFLICT`: same code but a different item type, unit, unit kind or account type;
+  - `EXCLUDED`;
+  - `UNAVAILABLE`: it depends on a conflict, an exclusion or an unselected section;
+  - `NOT_SELECTED`;
+  - `NOT_ENTITLED`: the section's module is not in the workspace's plan.
+
+  Conflicts, read-only mode and "nothing to add" are reported in `blockers`.
+- `POST /admin/industry-packages/{code}/versions/{version}/apply` requires an `Idempotency-Key` and the
+  body `{"sections": [...], "workCenters": {"TYPE": "<machine id>|NEW"}, "exclude": ["SECTION:code"]}`. All
+  fields are optional and use the same meaning as the preview. The server plans again under the tenant lock
+  and refuses the apply with 409 when a blocker remains (the detail names it). Then it creates every `CREATE`
+  entry in one transaction through the normal commands, and records the application and an
+  `INDUSTRY_PACKAGE_APPLIED` audit event.
+  - BOMs and routings are created as DRAFT and never approved.
+  - An approval policy is set only when the workspace has never stored one for that document.
+  - An error rolls everything back.
+  - The response is `{id, number, package, version, created, skipped, drafts, counts, objects}`.
+  - Read-only workspaces receive 403 `LICENCE_READ_ONLY` or `SUBSCRIPTION_EXPIRED`.
+- `GET /admin/industry-packages/applications?limit=25&before=<id>&package=<code>` returns `{items, next}`,
+  newest first. Each item carries `id`, `number`, `package_code`, `package_version`, `package_name`, `sections`,
+  `created_count`, `skipped_count`, `source`, `applied_by_name`, `applied_at` and `drafts_waiting`.
+- `GET /admin/industry-packages/applications/{id}` returns the application with `options`, `counts`, `skipped`
+  and `objects`. Each object carries `seq`, `section`, `template_code`, `object_kind`, `object_id`, `label`,
+  `created_status` and `current_status`. Another workspace's application returns 404.
+
+`GET /state` key `industry_packages` (order 6300, ADMIN and PLANNER): `{boms, routings, applications,
+waiting_drafts, drafts}`. These count the draft BOMs and routings created by a package that are still drafts.
+`drafts` holds up to five, each with `kind`, `id`, `label`, `package_name`, `package_version` and `applied_at`.

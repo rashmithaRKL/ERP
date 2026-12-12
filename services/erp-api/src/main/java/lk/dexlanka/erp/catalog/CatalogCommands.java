@@ -30,7 +30,7 @@ public final class CatalogCommands {
             @NotBlank @Size(min = 16, max = 128) String password,
 
             @NotBlank
-            @Pattern(regexp = "ADMIN|PLANNER|WAREHOUSE|OPERATOR|QUALITY|SALES|VIEWER|MAINTENANCE|FINANCE|CASHIER")
+            @Pattern(regexp = "ADMIN|PLANNER|WAREHOUSE|OPERATOR|QUALITY|SALES|VIEWER|MAINTENANCE|FINANCE|HR|CASHIER")
             String role) {}
 
     public record BomLine(

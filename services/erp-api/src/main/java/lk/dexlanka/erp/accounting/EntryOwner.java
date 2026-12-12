@@ -19,6 +19,11 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
  * journal, which stays reversible. The reference only <em>names</em> the owning document of older postings that store
  * no entry link (V1–V23); when nothing matches, the message falls back to "the operational document" with the
  * reference.
+ *
+ * <p>V79: a year-end closing journal (source {@code CLOSING}) belongs to its year-end close ({@code
+ * fiscal_year_closings.entry_id}); only reopening the fiscal year reverses it. V80 charge and interest journals created
+ * from bank statement lines are manual journals and stay reversible like any other, unless their bank lines are in a
+ * finalised reconciliation (refused by the database trigger {@code journal_entries_bank_reconciled}).
  */
 final class EntryOwner {
     private EntryOwner() {}
@@ -46,6 +51,8 @@ final class EntryOwner {
             UNION ALL SELECT 'supplier refund ' || number FROM supplier_refunds
                 WHERE tenant_id=:t AND (entry_id=:e OR reversal_entry_id=:e)
             UNION ALL SELECT 'supplier write-off ' || number FROM supplier_write_offs
+                WHERE tenant_id=:t AND (entry_id=:e OR reversal_entry_id=:e)
+            UNION ALL SELECT 'year-end close ' || number FROM fiscal_year_closings
                 WHERE tenant_id=:t AND (entry_id=:e OR reversal_entry_id=:e)
             LIMIT 1""";
 

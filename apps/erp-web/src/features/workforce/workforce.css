@@ -1,0 +1,249 @@
+/* Workforce (V82): pages/WorkforcePage.tsx and features/workforce/*. Built on the shared tokens in styles.css (light and
+   dark); every selector here is scoped to wf- names. */
+
+.wf-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 22px 8px;
+}
+.wf-spacer {
+  flex: 1 1 auto;
+}
+.wf-actions h3 {
+  margin: 0;
+}
+.wf-toolbar select,
+.wf-toolbar input {
+  height: 34px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 5px;
+  padding: 0 9px;
+  font-size: 13px;
+  min-width: 0;
+}
+.wf-week {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--heading);
+}
+.wf-week strong {
+  min-width: 150px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.wf-note {
+  margin: 0 22px 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.wf-section {
+  padding: 6px 22px 16px;
+}
+.wf-section h3 {
+  font-size: 14px;
+  margin: 10px 0 8px;
+  color: var(--heading);
+}
+
+/* Roster grid: scrolls sideways inside its own container (never the page), first column sticky. */
+.wf-grid-scroll {
+  overflow-x: auto;
+  margin: 0 22px 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  max-width: calc(100% - 44px);
+}
+.wf-grid {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  min-width: 860px;
+  font-size: 12.5px;
+}
+.wf-grid th,
+.wf-grid td {
+  border-bottom: 1px solid var(--border);
+  padding: 7px 8px;
+  text-align: left;
+  vertical-align: top;
+}
+.wf-grid thead th {
+  background: var(--surface);
+  color: var(--table-head);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.wf-grid th[scope='row'] {
+  position: sticky;
+  left: 0;
+  background: var(--surface);
+  z-index: 1;
+  min-width: 150px;
+  font-weight: 600;
+}
+.wf-grid thead th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+}
+.wf-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 92px;
+}
+.wf-cell .wf-shift {
+  color: var(--heading);
+}
+.wf-cell .wf-off {
+  color: var(--muted);
+  font-style: italic;
+}
+.wf-cell .wf-leave {
+  color: var(--tone-amber);
+  font-weight: 600;
+}
+.wf-cell .wf-changed::after {
+  content: ' (changed)';
+  color: var(--muted);
+  font-weight: 400;
+}
+.wf-grid button.link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.wf-grid button.link:focus-visible,
+.wf-days button:focus-visible {
+  outline: 2px solid var(--tone-blue);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+.wf-skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* Gaps and summary chips: text first, colour second. */
+.wf-gaps {
+  margin: 0 22px 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  background: var(--soft);
+  border-radius: 6px;
+  font-size: 13px;
+}
+.wf-gaps ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.wf-gap-label {
+  color: var(--tone-red);
+  font-weight: 600;
+}
+
+/* Timesheet days and totals */
+.wf-days {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.wf-days th,
+.wf-days td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.wf-days th:first-child,
+.wf-days td:first-child,
+.wf-days td.wf-left {
+  text-align: left;
+}
+.wf-days tfoot td {
+  font-weight: 600;
+  color: var(--heading);
+}
+.wf-days-scroll {
+  overflow-x: auto;
+  margin: 0 0 12px;
+}
+.wf-days-scroll .wf-days {
+  min-width: 640px;
+}
+.wf-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px 16px;
+  margin: 0 0 14px;
+  font-size: 13px;
+}
+.wf-facts span {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.wf-facts strong {
+  color: var(--heading);
+  font-variant-numeric: tabular-nums;
+}
+.wf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 4px 0 12px;
+}
+.wf-clock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 22px;
+}
+.wf-clock strong {
+  font-size: 15px;
+  color: var(--heading);
+}
+.wf-private {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 0 0 10px;
+}
+
+@media (max-width: 640px) {
+  .wf-toolbar {
+    padding: 12px 14px 6px;
+  }
+  .wf-grid-scroll {
+    margin: 0 14px 12px;
+    max-width: calc(100% - 28px);
+  }
+  .wf-gaps,
+  .wf-note {
+    margin-left: 14px;
+    margin-right: 14px;
+  }
+  .wf-section,
+  .wf-clock {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .wf-week strong {
+    min-width: 0;
+  }
+}

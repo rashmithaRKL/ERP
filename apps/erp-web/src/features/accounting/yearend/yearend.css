@@ -1,0 +1,164 @@
+/* V79 Accounting → Year-end. Colours come from the theme tokens, so dark mode follows automatically. */
+
+.ye-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-self: end;
+}
+
+.ye-settings {
+  margin: 0 18px 12px;
+}
+
+.ye-years {
+  padding: 0 18px 12px;
+  min-width: 0;
+}
+
+.ye-badges,
+.ye-actions,
+.ye-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.ye-actions {
+  gap: 8px 16px;
+}
+
+.ye-action .muted {
+  max-width: 46ch;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.ye-heading {
+  flex-wrap: wrap;
+}
+
+.ye-drawer {
+  display: grid;
+  gap: 16px;
+  padding: 4px 0 12px;
+  min-width: 0;
+}
+
+.ye-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px 16px;
+  margin: 0;
+}
+
+.ye-facts dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ye-facts dd {
+  margin: 2px 0 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.ye-lines {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ye-table th[scope='row'] {
+  font-weight: 500;
+  text-align: left;
+}
+
+.ye-table td,
+.ye-table th {
+  padding: 8px 12px;
+}
+
+.ye-line-section th {
+  padding-top: 14px;
+  font-weight: 650;
+  color: var(--heading);
+}
+
+.ye-line-total th,
+.ye-line-total td {
+  font-weight: 700;
+}
+
+.ye-line-note th {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.ye-line-member th,
+.ye-line-member td {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ye-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  line-height: 1.5;
+}
+
+.ye-confirm input {
+  margin-top: 3px;
+}
+
+.ye-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-inline-start: 3px solid #b58636;
+  border-radius: 8px;
+  background: var(--soft);
+}
+
+.ye-warning ul {
+  margin: 0;
+  padding-inline-start: 18px;
+}
+
+.ye-statement-head {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+
+.ye-statement-block {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+.ye-statements section {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .ye-settings {
+    margin-inline: 16px;
+  }
+
+  .ye-years {
+    padding-inline: 0;
+  }
+
+  .ye-table td,
+  .ye-table th {
+    padding: 7px 8px;
+  }
+}

@@ -1,6 +1,6 @@
 # Implemented data model
 
-Migrations: `V1__manufacturing_core.sql`, `V2__approved_bom_integrity.sql`, `V3__sales_documents_partners_returns.sql`, `V4__item_master.sql` (item master; see below), `V5__inventory_operations.sql` (inventory operations, below), `V6__procurement_documents.sql` (procurement documents, below), `V7__multi_level_bom_planning.sql` (multi-level BOMs and parent/child orders, below), `V8__administration.sql` (administration, below), `V9__integration.sql` (integration, below), `V10__routings_shifts_skills_operations.sql` (routings, shift calendars, skills and operations, below), `V11__maintenance_downtime.sql` (maintenance and downtime, below), `V12__quality_management.sql` (quality management, below), `V13__finite_capacity_scheduling.sql` (finite-capacity scheduling, below), `V14__genealogy_recalls.sql` (genealogy and recalls, below), `V15__oee_utilization.sql` (OEE and utilization snapshots, below), `V16__phase2_integration.sql` (Phase 2 integration, below), `V17__mfa_credentials.sql` (two-step sign-in, below), `V24__general_ledger.sql` (general ledger, below), `V25__taxes.sql` (taxes, below), `V26__receivables.sql` (receivables, below), `V27__payables.sql` (payables, below), `V28__financial_statements_period_close.sql` (financial statements and period close, below), `V29__finance_integration.sql` (finance integration, below), `V30__operations_analytics.sql` (operations indexes, below), `V33__telemetry_observations.sql` (local telemetry, below), `V34__telemetry_work_center_history.sql` (work-center telemetry index, below), `V36__licensing.sql` (licensing, below), `V37__site_warehouse_access.sql` (sites and warehouse access, below), `V41__statutory_tax.sql` (statutory tax and withholding, below), `V42__provisioning_subscriptions.sql` (provisioning and subscriptions, below), `V46__receivables_refunds_write_offs.sql` (customer settlements, below), `V47__dunning.sql` (dunning, below), `V48__payables_settlement.sql` (supplier settlements, below), `V68__enterprise_audit_signin.sql` (audit trail attribution and sign-in protection, EP-1b, below), `V69__ledger_close_credit_controls.sql` (ledger, close and credit controls, below; EP-1c, built on branch), `V70__recall_holds_bom_maker_checker.sql` (EP-1d recall holds and BOM maker-checker, below). Primary IDs are UUID strings except readable demonstration master IDs. Every tenant-owned table carries `tenant_id`; references use owner/id composites where operational records cross domains. Tenant-scoped document/SKU/lot/BOM revision uniqueness prevents duplicates.
+Migrations: `V1__manufacturing_core.sql`, `V2__approved_bom_integrity.sql`, `V3__sales_documents_partners_returns.sql`, `V4__item_master.sql` (item master; see below), `V5__inventory_operations.sql` (inventory operations, below), `V6__procurement_documents.sql` (procurement documents, below), `V7__multi_level_bom_planning.sql` (multi-level BOMs and parent/child orders, below), `V8__administration.sql` (administration, below), `V9__integration.sql` (integration, below), `V10__routings_shifts_skills_operations.sql` (routings, shift calendars, skills and operations, below), `V11__maintenance_downtime.sql` (maintenance and downtime, below), `V12__quality_management.sql` (quality management, below), `V13__finite_capacity_scheduling.sql` (finite-capacity scheduling, below), `V14__genealogy_recalls.sql` (genealogy and recalls, below), `V15__oee_utilization.sql` (OEE and utilization snapshots, below), `V16__phase2_integration.sql` (Phase 2 integration, below), `V17__mfa_credentials.sql` (two-step sign-in, below), `V24__general_ledger.sql` (general ledger, below), `V25__taxes.sql` (taxes, below), `V26__receivables.sql` (receivables, below), `V27__payables.sql` (payables, below), `V28__financial_statements_period_close.sql` (financial statements and period close, below), `V29__finance_integration.sql` (finance integration, below), `V30__operations_analytics.sql` (operations indexes, below), `V33__telemetry_observations.sql` (local telemetry, below), `V34__telemetry_work_center_history.sql` (work-center telemetry index, below), `V36__licensing.sql` (licensing, below), `V37__site_warehouse_access.sql` (sites and warehouse access, below), `V41__statutory_tax.sql` (statutory tax and withholding, below), `V42__provisioning_subscriptions.sql` (provisioning and subscriptions, below), `V46__receivables_refunds_write_offs.sql` (customer settlements, below), `V47__dunning.sql` (dunning, below), `V48__payables_settlement.sql` (supplier settlements, below), `V68__enterprise_audit_signin.sql` (audit trail attribution and sign-in protection, EP-1b, below), `V69__ledger_close_credit_controls.sql` (ledger, close and credit controls, below; EP-1c, built on branch), `V70__recall_holds_bom_maker_checker.sql` (EP-1d recall holds and BOM maker-checker, below), `V79__year_end_close.sql` (year-end close, below), `V80__bank_reconciliation.sql` (bank reconciliation, below), `V81__costing_variances.sql` (standard costs and variances, below), `V82__workforce_hr.sql` (workforce and HR basics, below), `V83__industry_starter_packages.sql` (industry starter packages, below). Primary IDs are UUID strings except readable demonstration master IDs. Every tenant-owned table carries `tenant_id`; references use owner/id composites where operational records cross domains. Tenant-scoped document/SKU/lot/BOM revision uniqueness prevents duplicates.
 
 ```mermaid
 erDiagram
@@ -849,6 +849,169 @@ erDiagram
   below zero) run only for rows with an invoice; rows without one must belong to the supplier of their payment or
   debit note; payments and debit notes are still never consumed beyond their amount.
 - The tax register and input tax are not touched by refunds or write-offs.
+
+## Year-end close (`V79__year_end_close.sql`, built as V49)
+
+- `journal_entries.source` gains `CLOSING` (a year-end closing entry). `journal_entry_open_period()` is replaced: an
+  entry dated in a CLOSED fiscal year is refused ("The fiscal year … is closed; no posting can be dated …"), whatever
+  its source; a CLOSING entry, and a REVERSAL of one, must be dated on the `end_date` of a fiscal year of the tenant
+  and is exempt from the period lock only; every other entry keeps the period check. The same rules run in Java in
+  the shared posting guard (`Store#openYear`, called by `Store#openPeriod`).
+- A system equity account `RETAINED_EARNINGS` (under `EQUITY`) for every tenant (backfilled; new tenants through the
+  `tenant_year_end_accounts` trigger and `seed_year_end_accounts()`).
+- `gl_accounts.cash_flow_category` (nullable: automatic) `CASH`, `OPERATING`, `NON_CASH`, `INVESTING` or `FINANCING`;
+  read by the statement of cash flows.
+- `fiscal_year_settings` (`tenant_id` key, `start_month` 1–12, `updated_by/at`); no row means April. The
+  `protect_fiscal_year_settings` trigger forbids deletes and refuses a new start month while any fiscal year of the
+  tenant is CLOSING or CLOSED.
+- `fiscal_years` (`label`, `start_date` on a month's first day, `end_date` = start + 1 year − 1 day, unique per tenant
+  by start and by end; `status` OPEN, CLOSING, CLOSED or REOPENED; `closed_by/at`; `reopened_by/at` and
+  `reopen_reason` 5–400): rows are created when a year is first prepared. The `protect_fiscal_year` trigger forbids
+  deletes, keeps the identity and dates, allows only OPEN/REOPENED → CLOSING → OPEN/REOPENED/CLOSED and CLOSED →
+  REOPENED, and requires a PENDING closing for CLOSING and a POSTED one for CLOSED.
+- `fiscal_year_closings` (`number` unique per tenant, `closing_date`, `retained_earnings_account`, `income_total`,
+  `expense_total`, `profit`, `line_count`, `total_debit` = `total_credit`, `checks` (the checklist as prepared),
+  `note` ≤ 400, `prepared_by/at`, `approved_by/at` (a `CHECK` keeps the approver apart from the preparer), `entry_id`,
+  cancel and reversal fields with reasons and `reversal_entry_id`): PENDING → POSTED or CANCELLED, POSTED → REVERSED;
+  a partial unique index allows one PENDING or POSTED closing per fiscal year; the `protect_fiscal_year_closing`
+  trigger keeps the prepared fields and forbids every other transition and deletes.
+- `fiscal_year_closing_lines` (`line_no`, `account`, `account_type` INCOME/EXPENSE/EQUITY, `balance`, `debit`,
+  `credit`): the lines as prepared, immutable (`reject_history_mutation()`).
+- `financial_periods_closed_year` (before update of `closed`) refuses reopening a period that overlaps a CLOSED
+  fiscal year ("reopen the fiscal year first").
+
+## Bank reconciliation (`V80__bank_reconciliation.sql`, built as V50)
+
+- Two system accounts for every tenant (backfilled; new tenants through the `tenant_seed_bank_reconciliation_accounts`
+  trigger): `BANK_CHARGES` (EXPENSE, under `EXPENSES`) and `INTEREST_INCOME` (INCOME, under `INCOME`).
+  `journal_lines` gains `UNIQUE (tenant_id, id)` for composite foreign keys.
+- `bank_accounts`: one per ledger account (`gl_account_id`, unique per tenant), `bank_name`, `account_last4` (four
+  digits; the full number is never stored), `currency` (the workspace currency), `opening_date`, `opening_balance`,
+  `active`, `import_template` (the saved column mapping). The `bank_account_guard` trigger forbids deletes and a
+  change of ledger account, and fixes the opening once a reconciliation was finalised.
+- `bank_statement_imports` (`BSI-…`): `file_name`, `period_from/to`, `line_count`, `skipped_count`,
+  `total_amount`, `opening/closing_balance`, `balance_source` (NONE, RUNNING, DECLARED), `mapping` and `report`
+  (skipped rows and warnings) as JSON; IMPORTED → DELETED with `deleted_by/at` and `delete_reason`.
+- `bank_statement_lines`: `import_id`, `line_no`, `row_no` (row in the file), `txn_date`, `description`,
+  `reference`, `amount` (signed, never zero), `running_balance`, `fingerprint` (SHA-256 of date, amount, reference
+  and description, for duplicates), `match_id`, `journal_id` (the manual journal recorded from it). Content is
+  immutable; a line is deleted or its match changed only while no finalised reconciliation locks it.
+- `bank_matches`: `kind` MANUAL, SUGGESTED or JOURNAL, `rule`, `score` (0–100), `amount`, `cleared_on` (the latest
+  date in the group), `reconciliation_id` (set when a finalised reconciliation locks it), `created_by`; and
+  `bank_match_ledger_lines` (primary key `(tenant_id, journal_line_id)`: a ledger line is matched once; composite
+  foreign key to `journal_lines`). Guards forbid deleting or re-pointing a locked match and keep amount and date.
+- `bank_reconciliations` (`REC-…`): `end_date`, `status` OPEN → PENDING_APPROVAL → FINALISED (reopened to OPEN with
+  `version` + 1), `declared_balance`, the frozen figures (`statement_balance`, `book_balance`,
+  `outstanding_deposits`, `unpresented_payments`, `unrecorded_items`, `difference`), submit/approval/return/reopen
+  fields. CHECKs: the approver is not the submitter; FINALISED needs `difference = 0`. Partial unique indexes allow one
+  reconciliation in progress per account and one per account and end date. The guard trigger deletes only OPEN rows
+  and lets a FINALISED one change only by a reopen.
+- `bank_reconciliation_items`: the immutable snapshot of each finalised version (OUTSTANDING_DEPOSIT,
+  UNPRESENTED_PAYMENT, UNRECORDED_ITEM with date, document, description, amount and the ledger or statement line).
+- Reversal locks: a `BEFORE INSERT` trigger on `journal_entries` refuses a reversal of an entry with a locked bank
+  line, and `BEFORE UPDATE OF reversal_entry_id` triggers refuse reversing a customer receipt, supplier payment or
+  customer/supplier refund whose bank line is locked.
+- `bank_match_posted_journal()` (`AFTER UPDATE OF status` on `manual_journals`): when a journal recorded from a
+  statement line posts, it creates the JOURNAL match (score 100) for its bank lines and writes the audit event
+  `BANK_LINE_MATCHED_BY_JOURNAL`; when it is cancelled, the line is freed.
+
+## Standard costs and variances (`V81__costing_variances.sql`, built as V51)
+
+Standard cost versions per item and the work-center standard rates they are computed with. Variances are a read
+model computed on request from the manufacturing orders, the stock ledger and operation time logs; nothing is stored
+for them and nothing is posted, so actual costing (V1/V7 `material_cost`, `conversion_cost`, WIP allocation and
+journals) is unchanged.
+
+```mermaid
+erDiagram
+    ITEMS ||--o{ STANDARD_COST_VERSIONS : "versions"
+    STANDARD_COST_VERSIONS ||--|{ STANDARD_COST_LINES : "breakdown"
+    STANDARD_COST_VERSIONS }o--o| BOMS : "approved revision"
+    STANDARD_COST_VERSIONS }o--o| ROUTINGS : "approved routing"
+    STANDARD_COST_LINES }o--o| STANDARD_COST_VERSIONS : "component standard used"
+    MACHINES ||--o| COSTING_WORK_CENTER_RATES : "standard rate, overhead"
+```
+
+- `costing_work_center_rates` (PK tenant + machine): optional `standard_rate` per hour (null = the machine's
+  `hourly_rate`), `overhead_basis` NONE / HOUR (rupees per work-center hour) / PERCENT (of the labour/machine
+  cost, at most 1,000 %) and `overhead_rate`, `updated_by`/`updated_at`. Changing rates affects new and recomputed
+  drafts only.
+- `standard_cost_versions` (`SC-…`): `item_id`, `kind` MANUFACTURED (with `bom_id`/`bom_revision`, optional
+  `routing_id`/`routing_revision`, `lot_size` = good units one setup is spread over, `scrap_pct` expected on top of the
+  BOM yield, 0 ≤ x < 100) or PURCHASED (`price_source` MANUAL, LAST_PURCHASE or AVERAGE), `effective_from`, per good
+  unit `material_cost`, `labour_cost`, `overhead_cost` and `unit_cost` (`numeric(28,12)`), `warnings` (jsonb list,
+  e.g. a component priced from the item master), `notes`; lifecycle DRAFT → APPROVED → SUPERSEDED, or DRAFT →
+  CANCELLED, with who/when columns enforced by CHECKs. One draft per item (`standard_cost_versions_one_draft`).
+  Approval needs an effective date on or after the latest approved version's and supersedes the earlier approved
+  version (`superseded_by`). `protect_standard_cost_version`: never deleted, identity fixed, SUPERSEDED and
+  CANCELLED rows frozen, an APPROVED row may only become SUPERSEDED.
+- `standard_cost_lines` (per version, `line_no`): `element` MATERIAL (`item_id`, `quantity` per good unit, `price`,
+  `price_source` STANDARD / ROLLUP / ITEM_STANDARD and `source_version_id` of the component standard used) or SETUP /
+  RUN (operation `operation_seq`/`operation_name`, `machine_id`, `minutes` per lot or per unit, `rate`,
+  `overhead_basis`, `overhead_rate`, `overhead_per_hour`), with `cost_per_unit` and `overhead_per_unit`.
+  `protect_standard_cost_line`: lines change only while their version is a draft, so an approved breakdown is
+  immutable.
+- Computation, with y = 1 − scrap % / 100: material = Σ BOM quantity ÷ (output × yield) × price ÷ y; setup per unit =
+  setup minutes × rate ÷ 60 ÷ lot size; run per unit = run minutes × rate ÷ 60 ÷ y; overhead the same with the overhead
+  per hour (HOUR: the rate; PERCENT: rate × % ÷ 100). A component's price is its approved standard in effect on the
+  effective date, else a roll-up of its own latest approved BOM and current routing (depth ≤ 8, cycle-safe), else
+  `items.standard_cost` (with a warning).
+- The standard of an order is the APPROVED or SUPERSEDED version of its product with the latest `effective_from` on or
+  before the order's start date (`started_at` in Asia/Colombo, else `created_at`), ties by `approved_at`.
+- Indexes for the read model: `stock_ledger_reference_reason` (tenant, reference, reason: an order's material issues)
+  and `production_actuals_order_created` (an order's last output, the register order and month).
+
+## Workforce and HR basics (`V82__workforce_hr.sql`, built as V52)
+
+Minimal personal data by design: no national ID numbers, bank details, salary or date of birth are stored anywhere.
+Rosters only read the V10 calendars, so the V13 scheduler and V15 OEE planned time are unchanged. Nothing posts to the
+ledger.
+
+- `users.role` also allows `HR`; `subscription_plans.modules` also allows `WORKFORCE`, and the system STANDARD plan
+  gains it (other plans only when edited).
+- `workforce_settings` (one row per tenant, created on first write): `daily_overtime_minutes` (default 480),
+  `weekly_overtime_minutes` (default 2,700) and `leave_weekdays` (ISO weekday bit mask; default Monday–Saturday).
+- `employees`: number (unique per tenant), name, department, position, employment type (FULL_TIME, PART_TIME,
+  CONTRACT, TEMPORARY), grade, hire/end date, status (ACTIVE, ON_LEAVE, LEFT), phone, optional `user_id` (one employee
+  per user, partial unique index).
+- `employee_skills`: V10 skills with a level 1–5 per employee (the linked user's `user_skills` count as well).
+- `roster_assignments`: employee × ISO week (`week_start` a Monday) × work center × shift pattern of that work
+  center's calendar, with an optional weekday mask; one assignment per employee and week.
+- `roster_exceptions`: one per employee and day: OFF or a different SHIFT (work center + pattern), with a reason.
+- `attendance_entries`: clock-in/clock-out, unpaid break minutes, `work_date` (business date of the clock-in),
+  source (SELF, SUPERVISOR, CORRECTION), `corrects_id` (a correction or void replaces exactly one entry, unique),
+  `voided`; one open entry per employee (partial unique index). `attendance_entry_guard` forbids deletes and any
+  change of a closed entry; an open entry may only be clocked out.
+- `timesheets`: employee × week, status SUBMITTED, APPROVED or RETURNED, minute totals snapshotted on submit and
+  approval, submitter and decider; `timesheet_guard` forbids deletes and freezes APPROVED weeks.
+- `leave_types` (code, name, `yearly_days` in half days, paid, active; Annual 14, Casual 7, Sick 7 and No pay 0
+  seeded per tenant by `tenant_default_leave_types`), `leave_allowances` (employee × type × year override),
+  `leave_requests` (`LV-…` number, dates within one year, `start_half`/`end_half`, `days`, PENDING → APPROVED,
+  REJECTED or CANCELLED; `decided_by <> requested_by`; `leave_request_guard` keeps the facts and freezes closed
+  requests).
+- `labour_rates`: hourly rate per employee *or* grade from `effective_from` (unique per subject and date),
+  append-only (`labour_rates_immutable`); the latest rate on or before a day applies, an employee rate before the grade
+  rate.
+
+## Industry starter packages (`V83__industry_starter_packages.sql`, built as V53)
+
+- The package contents are not stored in the database. They are read-only, versioned JSON files on the class path
+  (`industry-packages/index.json`, `industry-packages/<code>/<version>.json`), validated at startup. Applying a package
+  creates ordinary records (units, item categories, items, machines, defect codes, BOMs, routings, inspection plans,
+  maintenance plans, chart accounts, approval policies) through the existing commands, so their own tables, triggers
+  and audit events apply unchanged.
+- `industry_package_applications` (`IPK-…`, unique per tenant): `package_code`, `package_version` (semantic version),
+  `package_name`, `content_sha256` of the applied file, `sections` (text array), `options` (work-center mapping and
+  exclusions, jsonb), `counts` per section and status (jsonb), `skipped` entries with their reason (jsonb),
+  `created_count` (at least 1), `skipped_count`, `source` ADMINISTRATION or PROVISIONING, `applied_by` (users),
+  `applied_by_name`, `applied_at`. Indexed by (tenant, applied_at desc, id desc) and (tenant, package_code,
+  applied_at desc).
+- `industry_package_objects`: one row per created record: `application_id` (composite tenant foreign key), `seq`,
+  `section`, `template_code`, `object_kind` (UNIT, ITEM_CATEGORY, ITEM, WORK_CENTER, DEFECT_CODE, BOM, ROUTING,
+  INSPECTION_PLAN, MAINTENANCE_PLAN, GL_ACCOUNT, APPROVAL_POLICY), `object_id`, `label`, `created_status` (DRAFT for
+  BOMs and routings and only for them, by a CHECK). Indexed by (tenant, object_kind, object_id) for the
+  waiting-drafts count.
+- Both tables are append-only history: the `reject_history_mutation()` trigger forbids updates and deletes.
 
 ## Audit trail attribution and sign-in protection (`V68__enterprise_audit_signin.sql`, EP-1b)
 

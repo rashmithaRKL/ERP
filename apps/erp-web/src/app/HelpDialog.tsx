@@ -94,6 +94,14 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           offline key, never from the browser.
         </p>
         <p>
+          Industry starter packages (administrators): Administration → Industry packages offers ready-made
+          templates for plastics and packaging, and for food and beverage. The preview lists what would be
+          created, what already exists and any conflicts; choose the sections, map work-center types to your
+          own work centers and exclude conflicts before applying. Nothing is overwritten, BOMs and routings
+          arrive as drafts for review, and the bell reminds planners of drafts still waiting. The food quality
+          checks are starter checks to be reviewed by your food-safety lead, not a certified HACCP plan.
+        </p>
+        <p>
           Accounting (finance and administrators): every posting lands in a chart of accounts with asset,
           liability, equity, income and expense accounts, header accounts and balances as of any date. Manual
           journals (accruals, reclassifications, corrections) balance to the cent, post on their own posting
@@ -103,6 +111,30 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           loss and Balance sheet show comparisons and open the ledger for the selected dates. Cash book shows
           receipts, payments and running balances. Period close lists reconciliation checks and sign-offs
           required to close.
+        </p>
+        <p>
+          Year-end: under Accounting → Year-end, a fiscal year (April to March unless changed in
+          Administration → Accounting periods) closes once its twelve months are closed from the period-close
+          checklist, no journal, write-off, refund or payment run dated in it is pending and the trial balance
+          balances. One finance user prepares the closing journal, which moves every income and expense
+          balance into retained earnings on the year&apos;s last day; another approves it, which posts it and
+          locks the year. Only an administrator can reopen the most recent closed year, with a reason; its
+          closing journal is reversed. Annual statements (profit or loss, financial position, changes in
+          equity and cash flows) show the previous year beside the selected one, print and export to CSV; they
+          are prepared for review, not certified, and a year that is not closed is marked as a draft.
+          Cash-flow categories of balance-sheet accounts can be changed there too.
+        </p>
+        <p>
+          Bank reconciliation (finance users and administrators): register a bank ledger account with its bank
+          name, the last four digits of the account number and an opening reconciled balance; import a
+          statement CSV (your browser reads the file, you map the date, description, reference, amount or
+          debit/credit and balance columns once and can save the mapping); duplicates are skipped and running
+          balances checked. Confirm suggested matches (same amount with the reference found, or within a few
+          days), match one line to several by hand when the amounts add up exactly, and record bank charges,
+          interest or other items as manual journals under the journal approval policy; the line matches
+          itself when the journal posts. A reconciliation finalises at a zero difference and locks its matched
+          lines against reversal; a second person approves when the finaliser recorded adjustment journals,
+          and only an administrator reopens it.
         </p>
         <p>
           Taxes: finance users and administrators keep tax codes with stacked (optionally compound) components
@@ -164,11 +196,32 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           it posts on submit. Input tax is not changed. Write off small remainders in bulk from the Write-offs
           tab; advances open over 60 days appear in the attention center.
         </p>
+        <p>
+          Costing (planners and finance act; viewers read): standard cost versions per finished or
+          semi-finished item are computed from an approved BOM and routing (material at standard prices, setup
+          and run minutes at the work-center standard rate, overhead per hour or as a percentage, and expected
+          scrap), approved with an effective date and kept unchanged; purchased materials get standard prices
+          entered or proposed from the last purchase or the average cost. Each manufacturing order with output
+          is compared with the standard in effect when it started: material price and usage, substitutions,
+          labour rate, setup and run efficiency, overhead, lot size and yield, adding up exactly to actual
+          minus standard cost of the good output. Variances are a report only; nothing is posted.
+        </p>
+        <p>
+          Workforce (HR keeps employee records; planners and HR roster and approve; finance keeps labour
+          rates): employees carry only what HR needs (no national ID, bank details, salary or date of birth),
+          and only HR, administrators and the employee see personal fields. Weekly rosters place people on the
+          work center shift calendars and show skills, leave and crew gaps where routings need a crew; they
+          never change scheduling or OEE. Everyone linked to an employee clocks in and out under My time &amp;
+          leave, submits the week and requests leave (half days count). Corrections are new audited entries,
+          never edits. A supervisor who is not the employee approves timesheets and leave. Labour cost
+          compares attended and productive hours × rate per work center and week, and the payroll export
+          prepares hours, overtime, leave and absences without statutory deductions.
+        </p>
         <h3>What remains on the roadmap</h3>
         <p>
-          Financial statements, personnel workflows, machine telemetry, extended onboarding, cloud
-          synchronization, signed Windows installation, SaaS billing and AI services. The repository documents
-          acceptance criteria and readiness gaps.
+          Financial statements, advanced personnel workflows (payroll calculation), machine telemetry,
+          extended onboarding, cloud synchronization, signed Windows installation, SaaS billing and AI
+          services. The repository documents acceptance criteria and readiness gaps.
         </p>
         <div className="help-callout">
           <ShieldCheck size={18} />

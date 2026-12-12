@@ -372,3 +372,42 @@ describe('the shared attention model', () => {
     });
   });
 });
+
+describe('year-end attention (V79)', () => {
+  const finance = { id: 'u-fin', role: 'FINANCE' };
+  const yearEnd = {
+    start_month: 4,
+    overdue: [{ key: 2024, label: '2024/25', start: '2024-04-01', end: '2025-03-31', days: 605 }],
+    awaiting_approval: 1,
+    awaiting_my_approval: 1,
+    awaiting: [
+      {
+        key: 2025,
+        label: '2025/26',
+        number: 'YE-2025-26',
+        prepared_at: '2026-11-20T10:00:00Z',
+        prepared_by_name: 'Sanduni',
+      },
+    ],
+  };
+
+  it('flags overdue fiscal years and closing journals awaiting the viewer, linking to the year', () => {
+    const a = buildAttention(input(state({ year_end: yearEnd }), { user: finance }));
+    const overdue = a.groups.find((g) => g.key === 'year-end-overdue');
+    expect(overdue?.count).toBe(1);
+    expect(overdue?.items[0].title).toBe('Fiscal year 2024/25 ended 605 days ago and is not closed');
+    expect(overdue?.path).toBe('/accounting?tab=year-end&year=2024');
+    const approval = a.groups.find((g) => g.key === 'year-end-approval');
+    expect(approval?.title).toBe('1 closing journal awaits your approval');
+    expect(approval?.items[0].title).toBe('Closing journal awaiting your approval');
+    expect(approval?.items[0].path).toBe('/accounting?tab=year-end&year=2025');
+  });
+
+  it('shows nothing when no year is overdue and nothing awaits the viewer', () => {
+    const quiet = { ...yearEnd, overdue: [], awaiting_my_approval: 0, awaiting: [] };
+    expect(buildAttention(input(state({ year_end: quiet }), { user: finance })).caughtUp).toBe(true);
+    expect(
+      buildAttention(input(state({ year_end: yearEnd }), { user: finance, canOpen: () => false })).caughtUp,
+    ).toBe(true);
+  });
+});

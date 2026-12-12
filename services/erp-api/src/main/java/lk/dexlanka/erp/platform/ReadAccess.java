@@ -36,6 +36,7 @@ public final class ReadAccess {
             "VIEWER",
             "MAINTENANCE",
             "FINANCE",
+            "HR",
             "CASHIER");
 
     /** Every signed-in workspace role, the V84 CASHIER included (sign-in, the workspace shell, item lookups). */
@@ -67,6 +68,10 @@ public final class ReadAccess {
     public static final Set<String> ACCOUNTING_PAGE = roles("FINANCE");
     public static final Set<String> RECEIVABLES_PAGE = roles("FINANCE", "SALES");
     public static final Set<String> PAYABLES_PAGE = roles("FINANCE", "PLANNER", "WAREHOUSE");
+    /** V81 Standard costs & variances: planners and finance maintain standards, viewers read the variances. */
+    public static final Set<String> COSTING_PAGE = roles("FINANCE", "PLANNER", "VIEWER");
+    /** V82 Workforce supervisors (every role opens the page for its own time and leave). */
+    public static final Set<String> WORKFORCE_SUPERVISORS = roles("HR", "PLANNER");
     /** V84 point of sale: the till (CASHIER, SALES), sessions and receipts (a cashier: own), setup and reports. */
     public static final Set<String> POS_PAGE = roles("SALES", "FINANCE", "CASHIER");
     /** Administration tabs other than Organization (every role opens Organization, which reads /api/state only). */
@@ -123,8 +128,11 @@ public final class ReadAccess {
             rule(roles("SALES", "FINANCE"), "Point of sale → setup and reports", "/api/pos/**"),
             // Administration (ADMIN) and the accounting periods FINANCE closes from Accounting.
             rule(union(ADMINISTRATION, ACCOUNTING_PAGE), "Accounting → Periods", "/api/admin/periods"),
+            rule(ADMINISTRATION, "Administration → Industry packages (V83)", "/api/admin/industry-packages/**"),
             rule(ADMINISTRATION, "Administration", "/api/admin/**", "/api/licence"),
+            rule(ACCOUNTING_PAGE, "Accounting → Year-end (V79)", "/api/accounting/year-end/**"),
             rule(ACCOUNTING_PAGE, "Accounting", "/api/accounting/**"),
+            rule(ACCOUNTING_PAGE, "Accounting → Bank reconciliation (V80)", "/api/banking/**"),
             // Taxes: profiles and estimates on the order pages, statutory reports for FINANCE.
             rule(PAYABLES_PAGE, "Payables → payment withholding", "/api/tax/withholding/payments/*"),
             rule(
@@ -233,6 +241,27 @@ public final class ReadAccess {
                     "/api/telemetry/observations"),
             rule(MAINTENANCE_PAGE, "Maintenance", "/api/maintenance/**"),
             rule(REPORTS_PAGE, "Costs & reports", "/api/reports/**"),
+            // V81: the Costing page; the manufacturing order drawer's variance section shows for the same roles.
+            rule(COSTING_PAGE, "Standard costs & variances", "/api/costing/**"),
+            // V82 Workforce: every role opens the page for its own time and leave (the services limit other
+            // employees' records to supervisors and HR); these tabs are gated by role on the page and in the services.
+            rule(
+                    WORKFORCE_SUPERVISORS,
+                    "Workforce → Timesheets (supervisors)",
+                    "/api/workforce/timesheets",
+                    "/api/workforce/timesheets/awaiting"),
+            rule(roles("HR"), "Workforce → Employees (link a user account)", "/api/workforce/linkable-users"),
+            rule(
+                    roles("FINANCE"),
+                    "Workforce → Labour rates, Labour cost",
+                    "/api/workforce/rates",
+                    "/api/workforce/labour-cost"),
+            rule(
+                    roles("HR", "FINANCE"),
+                    "Workforce → Payroll preparation",
+                    "/api/workforce/payroll",
+                    "/api/workforce/payroll/export"),
+            rule(EVERY_ROLE, "Workforce (own time and leave, rosters, employee directory)", "/api/workforce/**"),
             rule(ANALYTICS_PAGE, "Operations analytics", "/api/analytics/**"),
             rule(FORECASTS_PAGE, "Demand forecasts", "/api/forecasting/**"));
 
@@ -278,6 +307,12 @@ public final class ReadAccess {
             Map.entry("receivables_settlement", ACCOUNTING_PAGE),
             Map.entry("dunning", ACCOUNTING_PAGE),
             Map.entry("payables_settlement", ACCOUNTING_PAGE),
+            Map.entry("year_end", ACCOUNTING_PAGE),
+            Map.entry("banking", ACCOUNTING_PAGE),
+            Map.entry("costing", COSTING_PAGE),
+            Map.entry("workforce", WORKFORCE_SUPERVISORS),
+            // Administration → Industry packages applies; planners review the BOM and routing drafts it creates.
+            Map.entry("industry_packages", roles("PLANNER")),
             Map.entry("pos", roles("SALES", "FINANCE")));
 
     /** Hidden sections that the web app types as required arrays: an empty array keeps shared pages working. */
@@ -329,6 +364,7 @@ public final class ReadAccess {
         pages.put("/accounting", ACCOUNTING_PAGE);
         pages.put("/receivables", RECEIVABLES_PAGE);
         pages.put("/payables", PAYABLES_PAGE);
+        pages.put("/costing", COSTING_PAGE);
         pages.put("/pos", POS_PAGE);
         return Map.copyOf(pages);
     }
