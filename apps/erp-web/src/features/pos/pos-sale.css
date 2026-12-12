@@ -357,7 +357,7 @@ p.pos-sale-more { cursor: default; }
 }
 /* Phones: the workspace's bottom tab bar is fixed over the viewport's foot, so the pay bar sticks just above it. */
 @media (max-width: 599px), (horizontal-viewport-segments: 2) {
-  .adaptive-workspace .pos-sale-mobilebar { bottom: calc(var(--erp-tab-height) + var(--erp-safe-bottom) + 8px); }
+  .adaptive-workspace .pos-shell:not([data-fullscreen]) .pos-sale-mobilebar { bottom: calc(var(--erp-tab-height) + var(--erp-safe-bottom) + 8px); }
 }
 @media (max-width: 520px) {
   .pos-sale-search { padding: 8px; }

@@ -190,7 +190,11 @@
 
 /* Phone and narrow tablet portrait: the navigation becomes a scrolling strip and the page scrolls */
 @container pos-shell (max-width: 640px) {
-  .pos-frame { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; grid-template-areas: 'top' 'nav' 'main'; height: auto; }
+  /* clip, not hidden: a hidden frame would be the sticky pay bar's scroll container and keep it at the foot of the sale */
+  .pos-frame {
+    grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; grid-template-areas: 'top' 'nav' 'main'; height: auto;
+    overflow: clip;
+  }
   .pos-shell[data-fullscreen] .pos-frame { height: 100dvh; grid-template-rows: auto auto minmax(0, 1fr); }
   .pos-term-nav { flex-direction: row; align-items: stretch; gap: 4px; overflow-x: auto; overflow-y: hidden; padding: 6px; }
   .pos-term-card, .pos-term-foot, .pos-term-group { display: none; }
