@@ -14,6 +14,7 @@ import { OPERATOR_PATH } from './session';
 /** Where a demo persona starts: the scoped inventory (V37), the operator console (V42) or the overview. */
 function personaHome(role: string) {
   if (role === 'scoped') return '/inventory';
+  if (role === 'cashier') return '/pos';
   return role === 'platform' ? OPERATOR_PATH : '/';
 }
 

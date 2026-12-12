@@ -26,12 +26,14 @@ export type WorkspaceSummary = {
   yieldPct: number;
 };
 
-export function summarize(data: State | undefined): WorkspaceSummary {
-  const active = data?.orders.filter(isActive) || [];
-  const shortages = data?.mrp.filter((m) => num(m.shortage) > 0) || [];
-  const pendingQc = data?.inspections.filter((i) => i.status === 'PENDING') || [];
-  const output = num(data?.metrics.output);
-  const scrap = num(data?.metrics.scrap);
+export function summarize(
+  data: Partial<Pick<State, 'orders' | 'mrp' | 'inspections' | 'metrics'>> | undefined,
+): WorkspaceSummary {
+  const active = data?.orders?.filter(isActive) ?? [];
+  const shortages = data?.mrp?.filter((m) => num(m.shortage) > 0) ?? [];
+  const pendingQc = data?.inspections?.filter((i) => i.status === 'PENDING') ?? [];
+  const output = num(data?.metrics?.output);
+  const scrap = num(data?.metrics?.scrap);
   const yieldPct = output + scrap ? (output / (output + scrap)) * 100 : 0;
   return { active, shortages, pendingQc, output, scrap, yieldPct };
 }

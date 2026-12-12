@@ -338,7 +338,7 @@ export default function WorkspaceShell({
               >
                 {dark ? <Sun size={18} /> : <Moon size={18} />}
               </button>
-              <NotificationButton onOpen={() => setNotifications(true)} />
+              {!cashier && <NotificationButton onOpen={() => setNotifications(true)} />}
               <button className="avatar" aria-label={t('shell.openProfile')} onClick={() => setProfile(true)}>
                 {user.name
                   .split(' ')
@@ -412,13 +412,13 @@ export default function WorkspaceShell({
                   <div className="context-left">
                     <div className="plant-selector">
                       <Factory size={15} />
-                      <span>{text(data?.factories[0]?.name) || 'Factory'}</span>
+                      <span>{text(data?.factories?.[0]?.name) || text(user.tenant.name)}</span>
                       <span className="plant-tag">LK</span>
                     </div>
                     <span className="context-separator" />
                     <span className="context-location">
                       <MapPin size={13} />
-                      {text(data?.factories[0]?.location)}
+                      {text(data?.factories?.[0]?.location)}
                     </span>
                   </div>
                   <div className="context-right">
