@@ -668,3 +668,10 @@ Brave, demo personas (Claude lead):
 
 Not checked in the browser: printing (the browser print dialog blocks automation), the manager PIN override, returns
 and session close; they are covered by `PosOverrideTest`, `PosReturnTest` and `PosSessionTest`.
+
+## V88 POS scale labels, 12 December 2026
+
+- The full API suite at `f42ce65` ran 869 tests with zero failures and one Windows-only skip. All 268 web tests passed along with typecheck, build, Prettier and Spotless.
+- A disposable demo database upgraded from V87 to V88. The three existing POS receipt identifiers, numbers and totals matched before and after migration.
+- Brave posted a cash sale in the isolated ERP demo. The till printed the receipt number `FC-000004` on screen and showed Rs. 68.00 change for a Rs. 32.00 sale paid with Rs. 100.00.
+- The cashier scan API resolved demo label `2012345003750` to bananas at `0.375 kg` and Rs. 480.00 per kg. The POS checkout regression verifies the amount charged, stock issued, and the precedence of exact product barcodes.

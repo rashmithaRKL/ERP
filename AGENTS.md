@@ -40,6 +40,7 @@ If you find that the work you intended is already reserved, choose something els
 | V72–V75 | Claude Code (EP-2 session) | reserved 11 December 2026 | EP-2 organization model from `docs/enterprise-upgrade/09-development-roadmap.md`: company layer and memberships (V72), site-correct stock flows (V73), site/department/cost-center scope (V74), numbering series (V75). Note: V49–V54 claims are below V71 and must be renumbered above the highest delivered migration before they are built (Flyway `outOfOrder=false`) |
 | V84 | Claude Code lead with a Codex handoff | delivered 12 December 2026 (854 backend / 268 web tests; Brave-checked as cashier and admin) | point of sale: registers, cashier sessions, checkout, payments, receipts, returns, stock and ledger postings (package `pos`, page `/pos`, CASHIER role, POS plan module). Keep the slot reserved until release verification and merge. |
 | V85–V87 (built as V76–V78) | Codex | renumbered by the Claude lead 12 December 2026 on branch `phase4-v85-v87`; merged to `main` right after V84 on 12 December 2026 | EP-3c audit and sign-in truncation guards (V85), EP-4a durable background jobs (V86), EP-4a outbox relay (V87). A database that applied V76–V78 from the Codex branches must be recreated |
+| V88 | Codex | delivered 12 December 2026 | configurable weight labels in Products and priced weighed scans at the POS till. Tested V87 upgrade and receipt preservation. |
 
 ## Today's plan — Thursday 11 December 2026 (Claude Code lead session)
 
@@ -50,7 +51,7 @@ Claude is doing the following. **Codex and other sessions: do not start, rebuild
    their endpoints and the HR role.
 2. **V84 point of sale** (package `pos`, page `/pos`): delivered 12 December 2026 (Claude, with a Codex handoff for the
    workspace wiring). Codex V76–V78 merged right after it as V85–V87. Open POS follow-ups: warehouse-scoped users at the
-   till, GS1 variable-measure barcodes, persisted PIN attempt limits, offline queued sales, promotions/loyalty/gift cards.
+   till, additional GS1 variable-measure label layouts, persisted PIN attempt limits, offline queued sales, promotions/loyalty/gift cards.
 
 Areas Claude edits heavily — **avoid changing these until they are marked delivered here**: packages `accounting`
 (year-end), `banking`, `costing`, `workforce`, `industry`, `pos`; the role lists (`ReadAccess.ROLES`,
