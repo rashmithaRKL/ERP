@@ -3,8 +3,7 @@ import { AnimatePresence } from 'motion/react';
 import { ChevronLeft, ChevronRight, LoaderCircle, Pencil, Plus, ScanBarcode, Search } from 'lucide-react';
 import { useWorkspace } from '../app/workspace';
 import { Badge, Empty, Panel, Table } from '../components';
-import { request } from '../lib/api';
-import type { Row } from '../lib/api';
+import type { RequestError, Row } from '../lib/api';
 import { fmt, money, num, text } from '../lib/format';
 import { Tabs } from '../motion/motion';
 import { FamilyDrawer } from '../features/products/FamilyDrawer';
@@ -15,6 +14,7 @@ import { createCategory, createFamily, createUnit, editCategory, editUnit } from
 import {
   itemTypePlural,
   itemTypes,
+  readItemBarcode,
   useCategories,
   useFamilies,
   useItemMasterSync,
@@ -60,19 +60,15 @@ export default function ProductsPage() {
     const code = search.trim();
     if (!code || /\s/.test(code)) return;
     try {
-      const hit = await request<{
-        barcode: string;
-        unit: string;
-        baseQuantity: number;
-        baseUnit: string;
-        item: Row;
-      }>(`/items/by-barcode?code=${encodeURIComponent(code)}`);
+      const hit = await readItemBarcode(code);
       setItemId(hit.item.id);
+      const conversion = hit.unit !== hit.baseUnit && hit.baseQuantity != null;
       notify(
-        `Barcode ${hit.barcode}: 1 ${hit.unit}${hit.unit !== hit.baseUnit ? ` = ${fmt(hit.baseQuantity, 6)} ${hit.baseUnit}` : ''} of ${text(hit.item.sku)}`,
+        `Barcode ${hit.barcode}: ${fmt(hit.quantity ?? 1, 6)} ${hit.unit}${conversion ? ` = ${fmt(hit.baseQuantity, 6)} ${hit.baseUnit}` : ''} of ${text(hit.item.sku)}`,
       );
-    } catch {
-      /* Not a barcode: the list already shows the text search results. */
+    } catch (error) {
+      const problem = error as RequestError;
+      if (problem.status === 409) notify(problem.message);
     }
   }
 

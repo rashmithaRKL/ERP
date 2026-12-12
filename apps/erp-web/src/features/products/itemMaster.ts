@@ -74,6 +74,7 @@ export type ItemDetail = {
   units: UnitChoice[];
   conversions: Row[];
   barcodes: Row[];
+  scaleLabel?: { prefix: string; unit_code: string; decimal_places: number } | null;
   variants: Family | null;
   stock: { warehouses: Row[]; lots: Row[] };
   whereUsed: Row[];
@@ -85,6 +86,18 @@ export type ItemDetail = {
 /** `GET /api/item-templates/{id}` */
 export type FamilyDetail = { template: Row & { attributes: Attribute[] }; variants: VariantRow[] };
 export type FamilyRow = Row & { attributes: Attribute[] };
+
+export function readItemBarcode(code: string) {
+  return request<{
+    barcode: string;
+    unit: string;
+    baseQuantity: number | null;
+    baseUnit: string;
+    item: Row;
+    quantity?: number;
+    barcodeType?: 'SCALE_WEIGHT';
+  }>(`/items/by-barcode?code=${encodeURIComponent(code)}`);
+}
 
 export const itemKeys = {
   all: ['items'] as const,

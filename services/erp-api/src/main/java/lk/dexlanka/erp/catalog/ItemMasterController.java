@@ -26,18 +26,21 @@ class ItemMasterController {
     private final UnitService units;
     private final CategoryService categories;
     private final VariantService variants;
+    private final ScaleLabels scaleLabels;
 
     ItemMasterController(
             ItemQuery query,
             ItemService items,
             UnitService units,
             CategoryService categories,
-            VariantService variants) {
+            VariantService variants,
+            ScaleLabels scaleLabels) {
         this.query = query;
         this.items = items;
         this.units = units;
         this.categories = categories;
         this.variants = variants;
+        this.scaleLabels = scaleLabels;
     }
 
     // ------------------------------------------------------------------ items: reads
@@ -141,6 +144,21 @@ class ItemMasterController {
             @PathVariable String barcodeId,
             @RequestHeader("Idempotency-Key") String k) {
         return items.removeBarcode(Actor.of(a), id, barcodeId, k);
+    }
+
+    @PostMapping("/items/{id}/scale-label")
+    Map<String, Object> saveScaleLabel(
+            Authentication a,
+            @PathVariable String id,
+            @Valid @RequestBody ScaleLabels.Setting setting,
+            @RequestHeader("Idempotency-Key") String key) {
+        return scaleLabels.save(Actor.of(a), id, setting, key);
+    }
+
+    @PostMapping("/items/{id}/scale-label/remove")
+    Map<String, Object> removeScaleLabel(
+            Authentication a, @PathVariable String id, @RequestHeader("Idempotency-Key") String key) {
+        return scaleLabels.remove(Actor.of(a), id, key);
     }
 
     // ------------------------------------------------------------------ units

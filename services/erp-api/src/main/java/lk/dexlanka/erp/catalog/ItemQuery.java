@@ -58,12 +58,14 @@ public class ItemQuery {
     private final UnitService units;
     private final ItemService items;
     private final VariantService variants;
+    private final ScaleLabels scaleLabels;
 
-    ItemQuery(Store s, UnitService units, ItemService items, VariantService variants) {
+    ItemQuery(Store s, UnitService units, ItemService items, VariantService variants, ScaleLabels scaleLabels) {
         this.s = s;
         this.units = units;
         this.items = items;
         this.variants = variants;
+        this.scaleLabels = scaleLabels;
     }
 
     // ------------------------------------------------------------------ item list
@@ -174,6 +176,7 @@ public class ItemQuery {
                 WHERE c.tenant_id=? AND c.item_id=?
                 ORDER BY c.factor,c.unit_code""", t, id));
         result.put("barcodes", barcodes(a, id, str(item, "uom")));
+        result.put("scaleLabel", scaleLabels.setting(a, id));
         result.put("variants", family(a, item));
         result.put("stock", stock(a, id));
         result.put("whereUsed", s.list("""
@@ -331,23 +334,30 @@ public class ItemQuery {
 
     /** The item and quantity one scan of {@code code} represents (404 when no item of the tenant has it). */
     public Map<String, Object> barcode(Actor a, String code) {
+        String barcode = code == null ? "" : code.trim();
         var rows = s.list(
-                "SELECT b.id,b.barcode,b.unit_code,b.item_id FROM item_barcodes b WHERE b.tenant_id=? AND b.barcode=?",
-                a.tenant(),
-                code == null ? "" : code.trim());
-        if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No item has barcode " + code);
-        var b = rows.getFirst();
+                "SELECT unit_code,item_id FROM item_barcodes WHERE tenant_id=? AND barcode=?", a.tenant(), barcode);
+        var weighed = rows.isEmpty() ? scaleLabels.resolve(a, barcode) : null;
+        if (rows.isEmpty() && weighed == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No item has barcode " + code);
+        }
+        String itemId = weighed == null ? str(rows.getFirst(), "item_id") : weighed.itemId();
+        String scanUnit = weighed == null ? (String) rows.getFirst().get("unit_code") : weighed.unit();
         var item = s.one(
                 "SELECT " + COLUMNS + " FROM items i " + JOINS + STOCK + " WHERE i.tenant_id=? AND i.id=?",
                 a.tenant(),
-                b.get("item_id"));
-        String unit = b.get("unit_code") == null ? str(item, "uom") : str(b, "unit_code");
+                itemId);
+        String unit = scanUnit == null ? str(item, "uom") : scanUnit;
         var result = new LinkedHashMap<String, Object>();
-        result.put("barcode", b.get("barcode"));
+        result.put("barcode", barcode);
         result.put("unit", unit);
-        result.put("baseQuantity", scanQuantity(a, str(item, "id"), unit));
+        result.put("baseQuantity", weighed == null ? scanQuantity(a, itemId, unit) : weighed.quantity());
         result.put("baseUnit", item.get("uom"));
         result.put("item", item);
+        if (weighed != null) {
+            result.put("quantity", weighed.quantity());
+            result.put("barcodeType", "SCALE_WEIGHT");
+        }
         return result;
     }
 
