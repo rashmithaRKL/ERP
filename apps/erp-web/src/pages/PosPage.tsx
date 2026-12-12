@@ -2,28 +2,19 @@ import { useTabParam } from '../app/urlState';
 import { useWorkspace } from '../app/workspace';
 import { Empty, Panel } from '../components';
 import { Tabs } from '../motion/motion';
-import { BACK_OFFICE, READERS, TILL_ROLES } from '../features/pos/api';
-import { PosHistory, PosReports } from '../features/pos/PosHistory';
-import { PosSetup } from '../features/pos/PosSetup';
+import { POS_VIEWS, posViews } from '../features/pos/api';
+import { PosHistory, PosReceipts, PosReports } from '../features/pos/PosHistory';
+import { PosPriceBook, PosRegisters } from '../features/pos/PosSetup';
 import TillView from '../features/pos/TillView';
 import '../features/pos/pos.css';
 
-const labels = {
-  till: 'Till',
-  sessions: 'Sessions',
-  sales: 'Receipts',
-  returns: 'Returns',
-  reports: 'Reports',
-  setup: 'Registers & payment methods',
-};
-type View = keyof typeof labels;
-
+/**
+ * V84 point of sale. A CASHIER sees the till and their own receipts; SALES (and ADMIN) also manage sessions, the
+ * price book, registers and reports; FINANCE reads everything but the till.
+ */
 export default function PosPage() {
   const { can } = useWorkspace();
-  const tabs: View[] = [];
-  if (can(...TILL_ROLES)) tabs.push('till');
-  if (can(...READERS)) tabs.push('sessions', 'sales', 'returns');
-  if (can(...BACK_OFFICE)) tabs.push('reports', 'setup');
+  const tabs = posViews(can);
   const [tab, setTab] = useTabParam(tabs, tabs[0] ?? 'till');
   if (!tabs.length)
     return (
@@ -36,7 +27,7 @@ export default function PosPage() {
     <Panel>
       <Tabs
         label="Point of sale views"
-        items={tabs.map((value) => ({ value, label: labels[value] }))}
+        items={tabs.map((value) => ({ value, label: POS_VIEWS[value] }))}
         value={tab}
         onChange={setTab}
       />
@@ -45,9 +36,11 @@ export default function PosPage() {
           <TillView />
         </div>
       )}
-      {(tab === 'sessions' || tab === 'sales' || tab === 'returns') && <PosHistory key={tab} kind={tab} />}
+      {tab === 'sessions' && <PosHistory kind="sessions" />}
+      {tab === 'receipts' && <PosReceipts />}
+      {tab === 'prices' && <PosPriceBook />}
+      {tab === 'setup' && <PosRegisters />}
       {tab === 'reports' && <PosReports />}
-      {tab === 'setup' && <PosSetup />}
     </Panel>
   );
 }

@@ -5,9 +5,9 @@ import { useWorkspace } from '../../app/workspace';
 import { Overlay } from '../../components';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
-import { text } from '../../lib/format';
+import { money, text } from '../../lib/format';
 import { printHtml } from '../receivables/statement';
-import { MANAGERS, POS, qs, usePosRefresh } from './api';
+import { MANAGERS, OVERRIDE_LABELS, POS, qs, usePosRefresh } from './api';
 import type { Rec, Receipt, ReturnReceipt, SessionReport } from './api';
 import { receiptHtml, returnReceiptHtml } from './receipt';
 import { Money, ReasonDialog, StatusBadge, Variance } from './shared';
@@ -156,6 +156,34 @@ export function PosHistory({ kind }: { kind: History }) {
   );
 }
 
+/** Receipts tab: sale receipts and return receipts (a CASHIER: their own). */
+export function PosReceipts() {
+  const [kind, setKind] = useState<'sales' | 'returns'>('sales');
+  return (
+    <>
+      <div className="pos-toolbar pos-pane-body" role="group" aria-label="Receipt type">
+        <button
+          type="button"
+          className={`button ${kind === 'sales' ? 'primary' : 'secondary'}`}
+          aria-pressed={kind === 'sales'}
+          onClick={() => setKind('sales')}
+        >
+          Sales
+        </button>
+        <button
+          type="button"
+          className={`button ${kind === 'returns' ? 'primary' : 'secondary'}`}
+          aria-pressed={kind === 'returns'}
+          onClick={() => setKind('returns')}
+        >
+          Returns and voids
+        </button>
+      </div>
+      <PosHistory key={kind} kind={kind} />
+    </>
+  );
+}
+
 function HistoryDetail({ kind, id, onClose }: { kind: History; id: string; onClose: () => void }) {
   const { can } = useWorkspace();
   const refresh = usePosRefresh();
@@ -190,65 +218,9 @@ function HistoryDetail({ kind, id, onClose }: { kind: History; id: string; onClo
       <div className="pos-pane-body">
         {detail.isPending && <p role="status">Loading record…</p>}
         {detail.isError && <p role="alert">{detail.error.message}</p>}
-        {report && (
-          <>
-            <h3>{report.kind} report</h3>
-            <dl className="pos-totals">
-              <dt>Status</dt>
-              <dd>
-                <StatusBadge kind="session" value={report.session.status} />
-              </dd>
-              <dt>Opening cash</dt>
-              <dd>
-                <Money value={report.session.opening_float} />
-              </dd>
-              <dt>Expected cash</dt>
-              <dd>
-                {report.blind ? (
-                  'Available after close'
-                ) : (
-                  <Money value={report.expected_cash ?? report.session.expected_cash} />
-                )}
-              </dd>
-              {!report.blind && (
-                <>
-                  <dt>Counted cash</dt>
-                  <dd>
-                    <Money value={report.session.counted_cash} />
-                  </dd>
-                  <dt>Over / short</dt>
-                  <dd>
-                    <Variance value={report.session.variance} />
-                  </dd>
-                </>
-              )}
-            </dl>
-            {report.methods && (
-              <PosTable
-                rows={report.methods}
-                columns={[['Payment method', 'name'], moneyColumn('Expected', 'expected')]}
-              />
-            )}
-          </>
-        )}
-        {(sale || returned) && (
-          <>
-            <PosTable
-              rows={(sale ?? returned)!.lines}
-              columns={[
-                ['Item', 'description'],
-                ['Quantity', 'quantity'],
-                moneyColumn('Total', 'gross_amount'),
-              ]}
-            />
-            <div className="pos-totals">
-              <span>Total</span>
-              <b>
-                <Money value={sale?.sale.total_amount ?? returned?.return.total_amount} />
-              </b>
-            </div>
-          </>
-        )}
+        {report && <SessionReportView report={report} />}
+        {sale && <SaleDetail receipt={sale} />}
+        {returned && <ReturnDetail receipt={returned} />}
       </div>
       <div className="dialog-footer">
         <button className="button secondary" onClick={onClose}>
@@ -274,18 +246,246 @@ function HistoryDetail({ kind, id, onClose }: { kind: History; id: string; onClo
   );
 }
 
+function Facts({ rows }: { rows: [string, ReactNode][] }) {
+  return (
+    <dl className="pos-facts">
+      {rows.map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function SaleDetail({ receipt }: { receipt: Receipt }) {
+  const s = receipt.sale;
+  return (
+    <>
+      <Facts
+        rows={[
+          ['Status', <StatusBadge key="status" kind="sale" value={s.status} />],
+          ['Business date', text(s.business_date)],
+          ['Register', text(s.register_name)],
+          ['Session', text(s.session_number)],
+          ['Cashier', text(s.cashier)],
+          ['Customer', text(s.customer_name)],
+          ...(s.invoice_number ? [['Invoice', text(s.invoice_number)] as [string, ReactNode]] : []),
+          ...(s.status === 'VOIDED' ? [['Voided by', text(s.voided_by_name)] as [string, ReactNode]] : []),
+        ]}
+      />
+      <PosTable
+        rows={receipt.lines}
+        columns={[
+          ['Item', 'description'],
+          ['Quantity', 'quantity', (row) => `${text(row.quantity)} ${text(row.unit)}`],
+          ['Returned', 'returned_quantity'],
+          ['Tax code', 'tax_code'],
+          moneyColumn('Total', 'gross_amount'),
+          ...('cost_amount' in (receipt.lines[0] ?? {}) ? [moneyColumn('Cost', 'cost_amount')] : []),
+        ]}
+      />
+      <h4>Payments</h4>
+      <PosTable
+        rows={receipt.tenders}
+        columns={[
+          ['Method', 'name'],
+          moneyColumn('Amount', 'amount'),
+          moneyColumn('Tendered', 'tendered'),
+          ['Reference', 'reference'],
+          moneyColumn('Refunded', 'refunded_amount'),
+        ]}
+      />
+      <div className="pos-totals">
+        <span>Tax</span>
+        <b>
+          <Money value={s.tax_amount} />
+        </b>
+        <span>Change given</span>
+        <b>
+          <Money value={s.change_amount} dash={false} />
+        </b>
+        <span className="pos-grand">Total</span>
+        <b className="pos-grand">
+          <Money value={s.total_amount} />
+        </b>
+      </div>
+      {receipt.returns.length > 0 && (
+        <>
+          <h4>Returns against this receipt</h4>
+          <PosTable
+            rows={receipt.returns}
+            columns={[
+              ['Return', 'number'],
+              ['Kind', 'kind', (row) => (row.kind === 'POST_VOID' ? 'Void' : 'Return')],
+              moneyColumn('Total', 'total_amount'),
+            ]}
+          />
+        </>
+      )}
+    </>
+  );
+}
+
+function ReturnDetail({ receipt }: { receipt: ReturnReceipt }) {
+  const r = receipt.return;
+  return (
+    <>
+      <Facts
+        rows={[
+          ['Kind', r.kind === 'POST_VOID' ? 'Void of a receipt' : 'Return'],
+          ['Business date', text(r.business_date)],
+          ['Register', text(r.register_name)],
+          ['Original receipt', text(r.sale_number) || 'No receipt'],
+          ['Customer', text(r.customer_name) || 'Walk-in customer'],
+          ['Recorded by', text(r.created_by_name)],
+          ['Reason', text(r.reason)],
+        ]}
+      />
+      <PosTable
+        rows={receipt.lines}
+        columns={[
+          ['Item', 'description'],
+          ['Quantity', 'quantity', (row) => `${text(row.quantity)} ${text(row.unit)}`],
+          ['Stock', 'restock', (row) => RESTOCK[text(row.restock)] ?? text(row.restock)],
+          moneyColumn('Total', 'gross_amount'),
+        ]}
+      />
+      <h4>Refunds</h4>
+      <PosTable
+        rows={receipt.refunds}
+        columns={[
+          ['Method', 'name'],
+          moneyColumn('Amount', 'amount'),
+          ['Reference', 'reference'],
+          ['Customer receipt', 'receipt_number'],
+        ]}
+      />
+      <div className="pos-totals">
+        <span className="pos-grand">Total refunded</span>
+        <b className="pos-grand">
+          <Money value={r.total_amount} />
+        </b>
+      </div>
+    </>
+  );
+}
+
+const RESTOCK: Record<string, string> = {
+  ORIGINAL_LOT: 'Back to the original lot',
+  QUARANTINE: 'Quarantine',
+  NONE: 'Not stocked',
+};
+
+/** The X report of an open session or the Z report of a counted one (blind for the cashier while open). */
+export function SessionReportView({ report }: { report: SessionReport }) {
+  const s = report.session;
+  return (
+    <>
+      <h3>
+        {report.kind === 'X' ? 'X report (session still open)' : 'Z report'} · {text(s.business_date)}
+      </h3>
+      <Facts
+        rows={[
+          ['Status', <StatusBadge key="status" kind="session" value={s.status} />],
+          ['Cashier', text(s.cashier)],
+          ['Opening cash', <Money key="float" value={s.opening_float} />],
+          [
+            'Expected cash',
+            report.blind ? (
+              'Shown after the blind count'
+            ) : (
+              <Money key="expected" value={report.expected_cash ?? s.expected_cash} />
+            ),
+          ],
+          ...(report.kind === 'Z'
+            ? ([
+                ['Counted cash', <Money key="counted" value={s.counted_cash} />],
+                ['Over / short', <Variance key="variance" value={s.variance} />],
+              ] as [string, ReactNode][])
+            : []),
+          ...(s.review_note ? [['Review note', text(s.review_note)] as [string, ReactNode]] : []),
+        ]}
+      />
+      <h4>Activity</h4>
+      <Facts
+        rows={[
+          ['Receipts', text(report.sales.completed)],
+          ['Sales', <Money key="sales" value={report.sales.total_amount} />],
+          ['Discounts', <Money key="disc" value={report.sales.discount_total} dash={false} />],
+          ['Tax', <Money key="tax" value={report.sales.tax_amount} dash={false} />],
+          ['Returns', `${text(report.returns.returns)} · ${moneyText(report.returns.returned_amount)}`],
+          ['Voided receipts', `${text(report.sales.voided)} · ${moneyText(report.sales.voided_amount)}`],
+          ['Line and cart voids', `${text(report.voids?.events)} · ${moneyText(report.voids?.amount)}`],
+          ['Cash in', <Money key="in" value={report.cash.cash_in} dash={false} />],
+          ['Cash out', <Money key="out" value={report.cash.cash_out} dash={false} />],
+          ['Drawer opened without a sale', text(report.cash.no_sales)],
+          ['Parked sales', text(report.parked)],
+          ...('cost_amount' in report.sales
+            ? ([['Cost of sales', <Money key="cost" value={report.sales.cost_amount} />]] as [
+                string,
+                ReactNode,
+              ][])
+            : []),
+        ]}
+      />
+      {report.methods && report.methods.length > 0 && (
+        <>
+          <h4>Payment methods</h4>
+          <PosTable
+            rows={report.methods}
+            columns={[
+              ['Method', 'name'],
+              moneyColumn('Taken', 'taken'),
+              moneyColumn('Refunded', 'refunded'),
+              moneyColumn('Net', 'net'),
+              moneyColumn('Expected', 'expected'),
+              moneyColumn('Counted', 'counted'),
+              ['Over / short', 'variance', (row) => <Variance value={row.variance} />],
+            ]}
+          />
+        </>
+      )}
+      {report.tax && report.tax.length > 0 && (
+        <>
+          <h4>Tax</h4>
+          <PosTable
+            rows={report.tax}
+            columns={[
+              ['Tax code', 'code'],
+              moneyColumn('Net', 'net_amount'),
+              moneyColumn('Tax', 'tax_amount'),
+            ]}
+          />
+        </>
+      )}
+      {report.overrides && report.overrides.length > 0 && (
+        <>
+          <h4>Manager approvals</h4>
+          <PosTable
+            rows={report.overrides}
+            columns={[
+              ['Approval', 'action', (row) => OVERRIDE_LABELS[text(row.action)] ?? text(row.action)],
+              ['Used', 'used'],
+            ]}
+          />
+        </>
+      )}
+    </>
+  );
+}
+
+const moneyText = (value: unknown) => (value === null || value === undefined ? '—' : money(value));
+
 export function PosReports() {
   const [range, setRange] = useState({ from: '', to: '' });
   const result = useQuery({
     queryKey: [POS, 'reports', range],
     queryFn: ({ signal }) =>
-      request<{ days: Rec[]; methods: Rec[]; cashiers: Rec[] }>(
-        '/pos/reports/summary' + qs(range),
-        undefined,
-        undefined,
-        { signal },
-      ),
+      request<PosReport>('/pos/reports/summary' + qs(range), undefined, undefined, { signal }),
   });
+  const cost = !!result.data?.days.some((row) => 'margin_amount' in row);
   return (
     <section className="pos-pane-body">
       <div className="pos-toolbar">
@@ -315,6 +515,9 @@ export function PosReports() {
       {result.isError && <p role="alert">{result.error.message}</p>}
       {result.data && (
         <>
+          <p className="pos-muted">
+            {result.data.from} to {result.data.to} (the last seven days unless you choose dates).
+          </p>
           <h3>Sales by day and register</h3>
           <PosTable
             rows={result.data.days}
@@ -323,8 +526,11 @@ export function PosReports() {
               ['Register', 'register_code'],
               ['Receipts', 'receipts'],
               moneyColumn('Sales', 'sales_amount'),
+              moneyColumn('Discounts', 'discount_total'),
+              moneyColumn('Tax', 'tax_amount'),
               moneyColumn('Returns', 'returns_amount'),
               moneyColumn('Net sales', 'net_sales'),
+              ...(cost ? [moneyColumn('Cost', 'cost_amount'), moneyColumn('Margin', 'margin_amount')] : []),
             ]}
           />
           <h3>Payments</h3>
@@ -343,12 +549,49 @@ export function PosReports() {
             columns={[
               ['Cashier', 'cashier'],
               ['Receipts', 'receipts'],
-              ['Voids', 'voided'],
+              ['Voided receipts', 'voided'],
               moneyColumn('Sales', 'total_amount'),
             ]}
           />
+          <h3>Sessions and over / short</h3>
+          <PosTable
+            rows={result.data.sessions}
+            columns={[
+              ['Session', 'number'],
+              ['Business date', 'business_date'],
+              ['Register', 'register_code'],
+              ['Cashier', 'cashier'],
+              ['Status', 'status', (row) => <StatusBadge value={row.status} kind="session" />],
+              moneyColumn('Expected cash', 'expected_cash'),
+              moneyColumn('Counted cash', 'counted_cash'),
+              ['Over / short', 'variance', (row) => <Variance value={row.variance} />],
+            ]}
+          />
+          <h3>Manager approvals and voids</h3>
+          <PosTable
+            rows={result.data.overrides}
+            columns={[
+              ['Approval', 'action', (row) => OVERRIDE_LABELS[text(row.action)] ?? text(row.action)],
+              ['Used', 'used'],
+              moneyColumn('Amount', 'amount'),
+            ]}
+          />
+          <p>
+            Line and cart voids: {text(result.data.voids.events)} · {moneyText(result.data.voids.amount)}
+          </p>
         </>
       )}
     </section>
   );
 }
+
+type PosReport = {
+  from: string;
+  to: string;
+  days: Rec[];
+  methods: Rec[];
+  cashiers: Rec[];
+  sessions: Rec[];
+  overrides: Rec[];
+  voids: Rec;
+};

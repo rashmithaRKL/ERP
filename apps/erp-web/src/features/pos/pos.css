@@ -88,6 +88,12 @@
 .pos-totals span { color: var(--muted); }
 .pos-totals b { text-align: right; font-variant-numeric: tabular-nums; color: var(--heading); font-weight: 600; }
 .pos-totals .pos-grand { font-size: 22px; color: var(--heading); font-weight: 700; }
+.pos-facts { margin: 0 0 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 16px; }
+.pos-facts div { min-width: 0; }
+.pos-facts dt { font-size: 12px; color: var(--muted); }
+.pos-facts dd { margin: 2px 0 0; color: var(--heading); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pos-keys-hint { font-size: 12px; color: var(--muted); }
+.pos-keys-hint kbd { padding: 0 4px; border: 1px solid var(--border); border-radius: 4px; font: inherit; }
 .pos-notice { margin: 0 14px 10px; padding: 8px 10px; border-radius: 7px; background: var(--soft); font-size: 12px; color: var(--text); }
 .pos-notice.warn { border: 1px solid var(--tone-amber); }
 .pos-notice.error { border: 1px solid var(--tone-red); color: var(--tone-red); }

@@ -54,6 +54,8 @@ export type State = {
   receivables?: ReceivablesSummary;
   /** V47 dunning attention (ADMIN and FINANCE only); the Collections tab of Receivables reads `GET /dunning/**`. */
   dunning?: DunningSummary;
+  /** V84 point-of-sale attention counts (ADMIN, SALES and FINANCE); the Point of sale page reads `GET /pos/**`. */
+  pos?: PosSummary;
   /** V27 payables attention counts (ADMIN and FINANCE only); the Payables page reads `GET /payables/**`. */
   payables?: PayablesSummary;
   /** V46 write-offs awaiting approval and refundable customer advances (ADMIN and FINANCE only). */
@@ -216,6 +218,19 @@ export type WorkforceSummary = {
  * first), active credit holds (and those whose customer has nothing overdue left, up to five), active blocks, open
  * disputes and the last issued run.
  */
+/**
+ * `pos` state key (V84): open till sessions, those still open from an earlier business date, sessions counted outside
+ * the register's threshold and waiting for a manager's review, parked carts, and today's receipts with their total.
+ */
+export type PosSummary = {
+  open_sessions: number;
+  stale_sessions: number;
+  review_sessions: number;
+  parked_sales: number;
+  receipts_today: number;
+  sales_today: Value;
+};
+
 export type DunningSummary = {
   as_of: string;
   due_customers: number;

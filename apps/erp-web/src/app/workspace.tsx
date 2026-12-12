@@ -26,6 +26,36 @@ export type WorkspaceSummary = {
   yieldPct: number;
 };
 
+/** The list sections every page may read from `/api/state`. */
+const LIST_SECTIONS = [
+  'factories',
+  'warehouses',
+  'partners',
+  'machines',
+  'items',
+  'orders',
+  'boms',
+  'bomLines',
+  'sales',
+  'purchases',
+  'lots',
+  'inspections',
+  'mrp',
+  'trend',
+] as const;
+
+/**
+ * V84: the API leaves out the sections a role may not read (a till-only CASHIER receives the company, sync and licence
+ * only). Missing list sections become empty lists and missing figures empty records, so the shell and shared widgets
+ * (search, export, summary) never read an absent section.
+ */
+export function withStateDefaults(state: Partial<State>): State {
+  const out: Record<string, unknown> = { ...state };
+  for (const key of LIST_SECTIONS) if (!Array.isArray(out[key])) out[key] = [];
+  for (const key of ['company', 'metrics', 'sync'] as const) if (!out[key]) out[key] = { id: key };
+  return out as State;
+}
+
 export function summarize(
   data: Partial<Pick<State, 'orders' | 'mrp' | 'inspections' | 'metrics'>> | undefined,
 ): WorkspaceSummary {
@@ -117,7 +147,7 @@ export function useWorkspaceState(user: User): Omit<Workspace, 'user'> {
       user.entitlements?.modules,
       user.entitlements?.readOnly,
     ],
-    queryFn: () => request<State>(`/state?days=${days}`),
+    queryFn: async () => withStateDefaults(await request<Partial<State>>(`/state?days=${days}`)),
   });
   const data = stateQuery.data;
   useEffect(() => {

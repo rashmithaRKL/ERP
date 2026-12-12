@@ -1,4 +1,4 @@
-import { useDeferredValue, useState } from 'react';
+import { useDeferredValue, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Search, Trash2 } from 'lucide-react';
@@ -12,7 +12,7 @@ import { centsToDecimal } from '../accounting/cents';
 import { serverCents } from '../receivables/money';
 import { printHtml } from '../receivables/statement';
 import { POS, lastRegister, qs, rememberRegister, usePosRefresh } from './api';
-import type { Quote, Receipt, Till } from './api';
+import type { Quote, Receipt, SessionReport, Till } from './api';
 import {
   addToCart,
   cartBody,
@@ -40,6 +40,7 @@ import {
 import type { PendingCompletion } from './offline';
 import { OverrideDialog } from './OverrideDialog';
 import { PayDialog } from './PayDialog';
+import { SessionReportView } from './PosHistory';
 import { receiptHtml } from './receipt';
 import { ReturnSale } from './ReturnSale';
 import { Money, PosDialog, ReasonDialog, str } from './shared';
@@ -126,6 +127,16 @@ function TillRegister({
   const [approval, setApproval] = useState<Requirement | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [voidDraft, setVoidDraft] = useState<CartLine | 'cart' | null>(null);
+  const [xReport, setXReport] = useState(false);
+  const [parkNow, setParkNow] = useState(false);
+  const searchInput = useRef<HTMLInputElement>(null);
+  // F2 search, F4 pay, F8 park, Esc clears the search: one window listener calling the latest handler.
+  const shortcuts = useRef<(event: KeyboardEvent) => void>(() => undefined);
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => shortcuts.current(event);
+    window.addEventListener('keydown', listener);
+    return () => window.removeEventListener('keydown', listener);
+  }, []);
   const sessionId = text(till.session?.id);
   const maySell = !!sessionId && till.session_is_mine === true;
   const locked = busy || !!pending;
@@ -232,6 +243,30 @@ function TillRegister({
   }
 
   const problem = cartProblem(cart);
+  const idle = !dialog && !paying && !approval && !voidDraft && !searchCustomers && !receipt && !xReport;
+  useEffect(() => {
+    shortcuts.current = keyboard;
+  });
+  const keyboard = (event: KeyboardEvent) => {
+    if (!idle || !maySell) return;
+    if (event.key === 'F2') {
+      event.preventDefault();
+      searchInput.current?.focus();
+      searchInput.current?.select();
+    } else if (event.key === 'F4') {
+      event.preventDefault();
+      void reviewPayment();
+    } else if (event.key === 'F8') {
+      event.preventDefault();
+      if (!locked && online) {
+        setParkNow(cart.lines.length > 0 && !cartProblem(cart) && !cart.parkedId);
+        setDialog('parked');
+      }
+    } else if (event.key === 'Escape' && query) {
+      event.preventDefault();
+      setQuery('');
+    }
+  };
   return (
     <>
       {!online && (
@@ -265,6 +300,11 @@ function TillRegister({
         {maySell && (
           <button className="button secondary" disabled={locked || !online} onClick={() => setDialog('cash')}>
             Drawer activity
+          </button>
+        )}
+        {maySell && (
+          <button className="button secondary" disabled={!online} onClick={() => setXReport(true)}>
+            X report
           </button>
         )}
         {maySell && (
@@ -344,9 +384,11 @@ function TillRegister({
               <form className="pos-search" onSubmit={scan}>
                 <Search size={16} aria-hidden="true" />
                 <input
+                  ref={searchInput}
                   className="pos-input"
                   aria-label="Search products or scan a barcode"
-                  placeholder="Search products or scan a barcode"
+                  aria-keyshortcuts="F2"
+                  placeholder="Search products or scan a barcode (F2)"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   disabled={locked}
@@ -504,7 +546,11 @@ function TillRegister({
               <button
                 className="button secondary"
                 disabled={locked || !online}
-                onClick={() => setDialog('parked')}
+                aria-keyshortcuts="F8"
+                onClick={() => {
+                  setParkNow(false);
+                  setDialog('parked');
+                }}
               >
                 Parked sales
               </button>
@@ -520,11 +566,15 @@ function TillRegister({
               <button
                 className="button primary pos-pay"
                 disabled={locked || !online || !!problem}
+                aria-keyshortcuts="F4"
                 onClick={() => void reviewPayment()}
               >
                 Review &amp; pay
               </button>
             </div>
+            <p className="pos-pane-body pos-keys-hint">
+              <kbd>F2</kbd> search · <kbd>F4</kbd> pay · <kbd>F8</kbd> park · <kbd>Esc</kbd> clear or close
+            </p>
           </section>
         </div>
       )}
@@ -695,8 +745,10 @@ function TillRegister({
           }
         />
       )}
+      {xReport && <XReport sessionId={sessionId} onClose={() => setXReport(false)} />}
       {dialog === 'parked' && (
         <ParkedSales
+          parkNow={parkNow}
           till={till}
           sessionId={sessionId}
           registerId={registerId}
@@ -706,5 +758,30 @@ function TillRegister({
         />
       )}
     </>
+  );
+}
+
+/** The X report of the cashier's open session (blind: no expected cash or tender totals before the count). */
+function XReport({ sessionId, onClose }: { sessionId: string; onClose: () => void }) {
+  const report = useQuery({
+    queryKey: [POS, 'sessions', sessionId],
+    queryFn: ({ signal }) =>
+      request<SessionReport>(`/pos/sessions/${encodeURIComponent(sessionId)}`, undefined, undefined, {
+        signal,
+      }),
+  });
+  return (
+    <Overlay wide title="X report" onClose={onClose}>
+      <div className="pos-pane-body">
+        {report.isPending && <p role="status">Loading report…</p>}
+        {report.isError && <p role="alert">{report.error.message}</p>}
+        {report.data && <SessionReportView report={report.data} />}
+      </div>
+      <div className="dialog-footer">
+        <button className="button secondary" onClick={onClose}>
+          Done
+        </button>
+      </div>
+    </Overlay>
   );
 }

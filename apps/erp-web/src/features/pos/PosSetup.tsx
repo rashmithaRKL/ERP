@@ -4,6 +4,7 @@ import { useWorkspace } from '../../app/workspace';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
 import { text } from '../../lib/format';
+import { useTaxCodes } from '../tax/api';
 import { METHOD_TYPES, MANAGERS, POS, qs, usePosRefresh } from './api';
 import { PosTable } from './PosHistory';
 import { flag, Money, opt, PosDialog, str } from './shared';
@@ -19,32 +20,22 @@ type SetupAction =
 
 const status = (row: Row) => (row.active ? 'Active' : 'Inactive');
 
-export function PosSetup() {
-  const { can } = useWorkspace();
-  const manage = can(...MANAGERS);
-  const [action, setAction] = useState<SetupAction | null>(null);
-  const [priceSearch, setPriceSearch] = useState('');
-  const [cursors, setCursors] = useState(['']);
-  const q = useDeferredValue(priceSearch.trim());
-  const before = cursors[cursors.length - 1];
-  const registers = useQuery({
+function useRegisters() {
+  return useQuery({
     queryKey: [POS, 'registers'],
     queryFn: () => request<Registers>('/pos/registers'),
   });
+}
+
+/** Registers & payment methods tab: registers with their cashiers, payment methods and the manager's PIN. */
+export function PosRegisters() {
+  const { can } = useWorkspace();
+  const manage = can(...MANAGERS);
+  const [action, setAction] = useState<SetupAction | null>(null);
+  const registers = useRegisters();
   const methods = useQuery({
     queryKey: [POS, 'payment-methods'],
     queryFn: () => request<Methods>('/pos/payment-methods'),
-  });
-  const prices = useQuery({
-    queryKey: [POS, 'prices', q, before],
-    queryFn: ({ signal }) =>
-      request<{ items: Row[]; next: string }>('/pos/prices' + qs({ q, before }), undefined, undefined, {
-        signal,
-      }),
-  });
-  const quickKeys = useQuery({
-    queryKey: [POS, 'quick-keys'],
-    queryFn: () => request<{ items: Row[] }>('/pos/quick-keys'),
   });
   return (
     <section className="pos-pane-body">
@@ -53,6 +44,9 @@ export function PosSetup() {
           <button className="button secondary" onClick={() => setAction({ type: 'pin' })}>
             Set supervisor PIN
           </button>
+          <span className="pos-muted">
+            Managers approve discounts, price overrides, voids and cash outs with it.
+          </span>
         </div>
       )}
       <h3>Registers</h3>
@@ -133,7 +127,62 @@ export function PosSetup() {
           ]}
         />
       )}
+      {action && manage && (
+        <SetupDialog
+          action={action}
+          registers={registers.data}
+          methods={methods.data}
+          onClose={() => setAction(null)}
+        />
+      )}
+    </section>
+  );
+}
+
+function effective(row: Row) {
+  const from = text(row.effective_from);
+  const to = text(row.effective_to);
+  const state = !row.active ? ' · ended' : row.current ? ' · current' : '';
+  return (to ? `${from} – ${to}` : `from ${from}`) + state;
+}
+
+function priceLabel(row: Row) {
+  if (row.open_price !== true) return <Money value={row.unit_price} />;
+  return (
+    <>
+      Open <Money value={row.min_price} /> – <Money value={row.max_price} />
+    </>
+  );
+}
+
+/** Price book & quick keys tab. */
+export function PosPriceBook() {
+  const { can } = useWorkspace();
+  const manage = can(...MANAGERS);
+  const [action, setAction] = useState<SetupAction | null>(null);
+  const [priceSearch, setPriceSearch] = useState('');
+  const [cursors, setCursors] = useState(['']);
+  const q = useDeferredValue(priceSearch.trim());
+  const before = cursors[cursors.length - 1];
+  const registers = useRegisters();
+  const prices = useQuery({
+    queryKey: [POS, 'prices', q, before],
+    queryFn: ({ signal }) =>
+      request<{ items: Row[]; next: string }>('/pos/prices' + qs({ q, before }), undefined, undefined, {
+        signal,
+      }),
+  });
+  const quickKeys = useQuery({
+    queryKey: [POS, 'quick-keys'],
+    queryFn: () => request<{ items: Row[] }>('/pos/quick-keys'),
+  });
+  return (
+    <section className="pos-pane-body">
       <h3>Price book</h3>
+      <p className="pos-muted">
+        Effective-dated prices per item unit or charge, for every register or one. Each entry carries the tax
+        code the till applies; open prices take the amount the cashier enters between the minimum and maximum.
+      </p>
       <div className="pos-toolbar">
         <label>
           Search prices{' '}
@@ -153,15 +202,17 @@ export function PosSetup() {
         )}
       </div>
       {prices.isError && <p role="alert">{prices.error.message}</p>}
+      {prices.isPending && <p role="status">Loading prices…</p>}
       {prices.data && (
         <PosTable
           rows={prices.data.items}
           columns={[
             ['Item or charge', 'name'],
             ['Unit', 'unit'],
-            ['Register', 'register_code'],
-            ['Effective from', 'effective_from'],
-            ['Price', 'unit_price', (row) => <Money value={row.unit_price} />],
+            ['Register', 'register_code', (row) => text(row.register_code) || 'All registers'],
+            ['Tax code', 'tax_code', (row) => text(row.tax_code) || 'Default'],
+            ['Effective', 'effective_from', (row) => effective(row as Row)],
+            ['Price', 'unit_price', (row) => priceLabel(row as Row)],
             [
               'Actions',
               'id',
@@ -205,7 +256,7 @@ export function PosSetup() {
             ['Label', 'label'],
             ['Category', 'category'],
             ['Position', 'position'],
-            ['Register', 'register_code'],
+            ['Register', 'register_code', (row) => text(row.register_code) || 'All registers'],
             [
               'Actions',
               'id',
@@ -223,12 +274,7 @@ export function PosSetup() {
         />
       )}
       {action && manage && (
-        <SetupDialog
-          action={action}
-          registers={registers.data}
-          methods={methods.data}
-          onClose={() => setAction(null)}
-        />
+        <SetupDialog action={action} registers={registers.data} onClose={() => setAction(null)} />
       )}
     </section>
   );
@@ -246,6 +292,7 @@ function SetupDialog({
   onClose: () => void;
 }) {
   const refresh = usePosRefresh();
+  const taxCodes = useTaxCodes(action.type === 'price');
   const [priceKind, setPriceKind] = useState('ITEM');
   const [methodType, setMethodType] = useState(
     action.type === 'method' ? text(action.row?.type) || 'CARD' : 'CARD',
@@ -530,6 +577,7 @@ function SetupDialog({
                   openPrice: flag(form, 'openPrice'),
                   minPrice: opt(form, 'minPrice'),
                   maxPrice: opt(form, 'maxPrice'),
+                  taxCodeId: opt(form, 'taxCodeId'),
                   effectiveFrom: str(form, 'effectiveFrom'),
                   effectiveTo: opt(form, 'effectiveTo'),
                 },
@@ -589,6 +637,22 @@ function SetupDialog({
             <label>
               Price <input name="price" type="number" step="0.01" min="0" required />
             </label>
+            <label>
+              Tax code{' '}
+              <select name="taxCodeId" defaultValue="">
+                <option value="">
+                  {priceKind === 'ITEM' ? 'Default: the item, then the workspace' : 'Default: the workspace'}
+                </option>
+                {(taxCodes.data?.items ?? [])
+                  .filter((code) => code.active !== false)
+                  .map((code) => (
+                    <option key={code.id} value={code.id}>
+                      {text(code.code)} · {text(code.name)}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            {taxCodes.isError && <p role="alert">{taxCodes.error.message}</p>}
             <label className="pos-check">
               <input type="checkbox" name="openPrice" /> Cashier enters price
             </label>

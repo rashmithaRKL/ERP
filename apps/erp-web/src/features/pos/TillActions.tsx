@@ -61,6 +61,7 @@ export function CloseSession({
 type ParkBody = Parameters<typeof cartFromBody>[0];
 
 export function ParkedSales({
+  parkNow = false,
   till,
   sessionId,
   registerId,
@@ -68,6 +69,8 @@ export function ParkedSales({
   onChange,
   onClose,
 }: {
+  /** F8: go straight to parking the current sale. */
+  parkNow?: boolean;
   till: Till;
   sessionId: string;
   registerId: string;
@@ -76,7 +79,7 @@ export function ParkedSales({
   onClose: () => void;
 }) {
   const [resumeId, setResumeId] = useState('');
-  const [park, setPark] = useState(false);
+  const [park, setPark] = useState(parkNow);
   const refresh = usePosRefresh();
   if (park)
     return (

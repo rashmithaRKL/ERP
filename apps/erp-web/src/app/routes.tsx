@@ -422,6 +422,8 @@ const tenantRoutes: PageRoute[] = [
     roles: ['ADMIN', 'SALES', 'FINANCE', 'CASHIER'],
     group: 'BUSINESS',
     page: PosPage,
+    description:
+      'Counter sales on registers: till sessions, receipts, returns, price book and daily reports.',
     exportRows: null,
   },
   {

@@ -16,6 +16,30 @@ export const MANAGERS = ['SALES'];
 
 export type Rec = Record<string, Value>;
 
+/** The Point of sale tabs, in order. */
+export const POS_VIEWS = {
+  till: 'Till',
+  sessions: 'Sessions',
+  receipts: 'Receipts',
+  prices: 'Price book & quick keys',
+  setup: 'Registers & payment methods',
+  reports: 'Reports',
+};
+export type PosView = keyof typeof POS_VIEWS;
+
+/**
+ * The tabs a role opens: a CASHIER the till and their own receipts; SALES (and ADMIN) everything; FINANCE everything
+ * but the till.
+ */
+export function posViews(can: (...roles: string[]) => boolean): PosView[] {
+  const views: PosView[] = [];
+  if (can(...TILL_ROLES)) views.push('till');
+  if (can(...BACK_OFFICE)) views.push('sessions');
+  if (can(...READERS)) views.push('receipts');
+  if (can(...BACK_OFFICE)) views.push('prices', 'setup', 'reports');
+  return views;
+}
+
 /** `GET /pos/till?registerId=`. */
 export type Till = {
   registers: Row[];
@@ -65,6 +89,9 @@ export type SessionReport = {
   sales: Rec;
   returns: Rec;
   cash: Rec;
+  voids?: Rec;
+  parked?: Value;
+  overrides?: Rec[];
   methods?: Rec[];
   expected_cash?: Value;
   tax?: Rec[];
@@ -85,6 +112,7 @@ export const OVERRIDE_LABELS: Record<string, string> = {
   VOID_SALE: 'Post-void of a receipt',
   RETURN_NO_RECEIPT: 'Return without a receipt',
   CASH_OUT: 'Cash out above the limit',
+  NO_SALE: 'Drawer opened without a sale',
 };
 
 export const SESSION_STATUS: Record<string, { label: string; tone: string }> = {

@@ -14,6 +14,7 @@ import {
   Network,
   Package,
   Scale,
+  ScanBarcode,
   ShieldAlert,
   ShoppingCart,
   Timer,
@@ -759,6 +760,40 @@ export function buildAttention({
       path: `/workforce?tab=rosters&machine=${encodeURIComponent(text(g.machine_id))}`,
     })),
     more: ['gap', 'gaps'],
+  });
+  // V84: till sessions counted outside the register threshold, and sessions left open from an earlier business date.
+  const pos = data.pos;
+  add({
+    key: 'pos-review',
+    tone: 'amber',
+    icon: ScanBarcode,
+    count: num(pos?.review_sessions),
+    title: plural(
+      num(pos?.review_sessions),
+      'till count awaits a manager review',
+      'till counts await a manager review',
+    ),
+    body: 'The counted cash differs from the expected amount by more than the register threshold.',
+    action: 'Open sessions',
+    path: '/pos?tab=sessions',
+    rows: [],
+    more: ['session to review', 'sessions to review'],
+  });
+  add({
+    key: 'pos-stale',
+    tone: 'blue',
+    icon: ScanBarcode,
+    count: num(pos?.stale_sessions),
+    title: plural(
+      num(pos?.stale_sessions),
+      'till session is still open from an earlier day',
+      'till sessions are still open from an earlier day',
+    ),
+    body: 'Close and count the session so its sales post to the right business date.',
+    action: 'Open sessions',
+    path: '/pos?tab=sessions',
+    rows: [],
+    more: ['open session', 'open sessions'],
   });
   // V27: supplier payments the viewer may approve (SUPPLIER_PAYMENT policy and independence, applied by the server),
   // and open supplier invoices past their due date.
