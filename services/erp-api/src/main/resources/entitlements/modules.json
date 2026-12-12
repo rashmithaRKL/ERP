@@ -180,6 +180,22 @@
       ],
       "except": [],
       "state": []
+    },
+    {
+      "code": "POS",
+      "label": "Point of sale",
+      "description": "Counter sales at registers: price book and quick keys, till sessions with blind close and over/short, split tenders, on-account and store-credit sales, returns, post-voids, supervisor overrides, printed receipts and sales reports.",
+      "core": false,
+      "pages": [
+        "/pos"
+      ],
+      "api": [
+        "/api/pos/**"
+      ],
+      "except": [],
+      "state": [
+        "pos"
+      ]
     }
   ]
 }

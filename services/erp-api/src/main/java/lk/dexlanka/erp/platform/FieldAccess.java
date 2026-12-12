@@ -43,14 +43,14 @@ public final class FieldAccess {
      * Who sees each group. ADMIN, FINANCE and PLANNER see all of them. WAREHOUSE sees stock values (its Inventory
      * page shows the valuation tab, value-thresholded adjustments and transfer values, and purchase orders it raises
      * default to the standard cost), purchase prices (it opens Purchasing and Payables) and sales prices (its Sales
-     * page dispatch dialog shows the net unit price). SALES sees sales prices. OPERATOR, QUALITY, MAINTENANCE and VIEWER
+     * page dispatch dialog shows the net unit price). SALES and the V84 CASHIER see sales prices. OPERATOR, QUALITY, MAINTENANCE and VIEWER
      * see none.
      */
     static final Map<Group, Set<String>> ROLES = Map.of(
             Group.COST, Set.of("ADMIN", "FINANCE", "PLANNER"),
             Group.STOCK_VALUE, Set.of("ADMIN", "FINANCE", "PLANNER", "WAREHOUSE"),
             Group.PURCHASE_PRICE, Set.of("ADMIN", "FINANCE", "PLANNER", "WAREHOUSE"),
-            Group.SALES_PRICE, Set.of("ADMIN", "FINANCE", "PLANNER", "SALES", "WAREHOUSE"));
+            Group.SALES_PRICE, Set.of("ADMIN", "FINANCE", "PLANNER", "SALES", "WAREHOUSE", "CASHIER"));
 
     /** Field names that carry a group wherever they appear. */
     static final Map<String, Group> FIELDS = Map.ofEntries(
@@ -77,6 +77,7 @@ public final class FieldAccess {
             Map.entry("reworkInputValue", Group.COST),
             Map.entry("postProductionScrapValue", Group.COST),
             Map.entry("cost_amount", Group.COST),
+            Map.entry("margin_amount", Group.COST),
             Map.entry("singleLevelCost", Group.COST),
             // inventory value
             Map.entry("standard_cost", Group.STOCK_VALUE),

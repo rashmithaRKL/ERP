@@ -114,9 +114,11 @@ class PosPricing {
             m.put("tax_amount", tax);
             m.put("total_amount", total);
             m.put("overrides", overrides.stream().map(Requirement::toMap).toList());
-            m.put("tax_codes", taxResult.codes().stream()
-                    .map(c -> Map.of("code", c.code(), "base", c.base(), "tax", c.tax()))
-                    .toList());
+            m.put(
+                    "tax_codes",
+                    taxResult.codes().stream()
+                            .map(c -> Map.of("code", c.code(), "base", c.base(), "tax", c.tax()))
+                            .toList());
             return m;
         }
     }
@@ -143,7 +145,7 @@ class PosPricing {
     Map<String, Object> customer(Actor a, String customerId) {
         if (blank(customerId)) return null;
         var c = s.one(
-                "SELECT id,name,type,active,credit_limit,payment_days FROM partners WHERE tenant_id=? AND id=?",
+                "SELECT id,name,type,active,payment_days FROM partners WHERE tenant_id=? AND id=?",
                 a.tenant(),
                 customerId);
         require(str(c, "type").equals("CUSTOMER"), c.get("name") + " is not a customer");
@@ -241,7 +243,8 @@ class PosPricing {
                     l.discountPct() == null || l.discountAmount() == null,
                     "Line " + no + ": give a discount as a percentage or an amount, not both");
             BigDecimal discount = BigDecimal.ZERO;
-            if (l.discountPct() != null) discount = round2(gross.multiply(l.discountPct()).divide(HUNDRED));
+            if (l.discountPct() != null)
+                discount = round2(gross.multiply(l.discountPct()).divide(HUNDRED));
             if (l.discountAmount() != null) discount = round2(l.discountAmount());
             require(discount.compareTo(gross) <= 0, "Line " + no + ": the discount is more than the line");
             if (discount.signum() > 0 && discount.multiply(HUNDRED).compareTo(gross.multiply(maxPct)) > 0)
@@ -280,7 +283,8 @@ class PosPricing {
                 cart.saleDiscountPct() == null || cart.saleDiscountAmount() == null,
                 "Give the sale discount as a percentage or an amount, not both");
         BigDecimal saleDiscount = BigDecimal.ZERO;
-        if (cart.saleDiscountPct() != null) saleDiscount = round2(left.multiply(cart.saleDiscountPct()).divide(HUNDRED));
+        if (cart.saleDiscountPct() != null)
+            saleDiscount = round2(left.multiply(cart.saleDiscountPct()).divide(HUNDRED));
         if (cart.saleDiscountAmount() != null) saleDiscount = round2(cart.saleDiscountAmount());
         require(saleDiscount.compareTo(left) <= 0, "The sale discount is more than the sale");
         if (saleDiscount.signum() > 0 && saleDiscount.multiply(HUNDRED).compareTo(left.multiply(maxPct)) > 0)
@@ -290,15 +294,18 @@ class PosPricing {
                     saleDiscount,
                     "sale discount of " + saleDiscount + " is above "
                             + maxPct.stripTrailingZeros().toPlainString() + " %"));
-        var shares = spread(saleDiscount, drafts.stream()
-                .map(d -> ((BigDecimal) d[15]).subtract((BigDecimal) d[14]))
-                .toList());
+        var shares = spread(
+                saleDiscount,
+                drafts.stream()
+                        .map(d -> ((BigDecimal) d[15]).subtract((BigDecimal) d[14]))
+                        .toList());
 
         var inputs = new ArrayList<TaxService.LineInput>();
         var amounts = new ArrayList<BigDecimal>();
         for (int i = 0; i < drafts.size(); i++) {
             var d = drafts.get(i);
-            BigDecimal amount = ((BigDecimal) d[15]).subtract((BigDecimal) d[14]).subtract(shares.get(i));
+            BigDecimal amount =
+                    ((BigDecimal) d[15]).subtract((BigDecimal) d[14]).subtract(shares.get(i));
             amounts.add(amount);
             inputs.add(new TaxService.LineInput(
                     (Integer) d[0], (String) d[2], BigDecimal.ONE, amount, null, (String) d[16]));
@@ -306,11 +313,7 @@ class PosPricing {
         var result = taxes.calculate(
                 a,
                 new TaxService.Document(
-                        "OUTPUT",
-                        date,
-                        customer == null ? null : str(customer, "id"),
-                        inclusive,
-                        List.copyOf(inputs)));
+                        "OUTPUT", date, customer == null ? null : str(customer, "id"), inclusive, List.copyOf(inputs)));
         var byNo = new HashMap<Integer, TaxService.LineTax>();
         for (var lt : result.lines()) byNo.put(lt.lineNo(), lt);
         var lines = new ArrayList<PricedLine>();
@@ -352,8 +355,7 @@ class PosPricing {
             net = net.add(l.net());
             tax = tax.add(l.tax());
         }
-        return new Priced(
-                customer, inclusive, lines, subtotal, discounts, net, tax, net.add(tax), overrides, result);
+        return new Priced(customer, inclusive, lines, subtotal, discounts, net, tax, net.add(tax), overrides, result);
     }
 
     /** {@code total} spread over {@code weights} in proportion, cumulatively rounded to the cent (shares sum to it). */

@@ -27,10 +27,26 @@ import org.springframework.web.util.pattern.PathPatternParser;
  */
 public final class ReadAccess {
     public static final List<String> ROLES = List.of(
-            "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE");
+            "ADMIN",
+            "PLANNER",
+            "WAREHOUSE",
+            "OPERATOR",
+            "QUALITY",
+            "SALES",
+            "VIEWER",
+            "MAINTENANCE",
+            "FINANCE",
+            "CASHIER");
 
-    /** Every workspace role (pages without {@code roles} in the web registry). */
-    public static final Set<String> EVERY_ROLE = Set.copyOf(ROLES);
+    /** Every signed-in workspace role, the V84 CASHIER included (sign-in, the workspace shell, item lookups). */
+    public static final Set<String> SIGNED_IN = Set.copyOf(ROLES);
+
+    /**
+     * Every back-office workspace role (pages without {@code roles} in the web registry). The V84 CASHIER is not one: a
+     * cashier opens only the point of sale.
+     */
+    public static final Set<String> EVERY_ROLE =
+            ROLES.stream().filter(r -> !r.equals("CASHIER")).collect(java.util.stream.Collectors.toUnmodifiableSet());
 
     /** No workspace role (the platform operator console). */
     public static final Set<String> NO_ROLE = Set.of();
@@ -51,6 +67,8 @@ public final class ReadAccess {
     public static final Set<String> ACCOUNTING_PAGE = roles("FINANCE");
     public static final Set<String> RECEIVABLES_PAGE = roles("FINANCE", "SALES");
     public static final Set<String> PAYABLES_PAGE = roles("FINANCE", "PLANNER", "WAREHOUSE");
+    /** V84 point of sale: the till (CASHIER, SALES), sessions and receipts (a cashier: own), setup and reports. */
+    public static final Set<String> POS_PAGE = roles("SALES", "FINANCE", "CASHIER");
     /** Administration tabs other than Organization (every role opens Organization, which reads /api/state only). */
     public static final Set<String> ADMINISTRATION = roles();
 
@@ -72,12 +90,34 @@ public final class ReadAccess {
     /** The endpoint table, in match order. */
     public static final List<Rule> RULES = List.of(
             // Sign-in and the session (also answered for signed-out clients; SecurityConfig decides who may call).
-            rule(EVERY_ROLE, "sign-in and session", "/api/health", "/api/auth/**"),
+            rule(SIGNED_IN, "sign-in and session", "/api/health", "/api/auth/**"),
             // The platform operator console never serves workspace users (EntitlementInterceptor answers
             // OPERATOR_ONLY).
             rule(NO_ROLE, "operator console", "/api/operator/**"),
             // The workspace shell on every page.
-            rule(EVERY_ROLE, "workspace shell", "/api/state", "/api/assistant/**", "/api/approval-policies"),
+            rule(SIGNED_IN, "workspace shell", "/api/state", "/api/assistant/**", "/api/approval-policies"),
+            // V84 point of sale: the till for the roles that sell; sessions, receipts and returns for every POS role
+            // (a CASHIER: their own, enforced in PosQuery); setup lists and reports for the back office.
+            rule(
+                    roles("SALES", "CASHIER"),
+                    "Point of sale → Till",
+                    "/api/pos/till",
+                    "/api/pos/catalog",
+                    "/api/pos/scan",
+                    "/api/pos/approvers",
+                    "/api/pos/lookup"),
+            rule(
+                    POS_PAGE,
+                    "Point of sale → Sessions, Receipts (cashier: own)",
+                    "/api/pos/sessions",
+                    "/api/pos/sessions/*",
+                    "/api/pos/sessions/*/activity",
+                    "/api/pos/sales",
+                    "/api/pos/sales/*",
+                    "/api/pos/returns",
+                    "/api/pos/returns/*",
+                    "/api/pos/export/sales"),
+            rule(roles("SALES", "FINANCE"), "Point of sale → setup and reports", "/api/pos/**"),
             // Administration (ADMIN) and the accounting periods FINANCE closes from Accounting.
             rule(union(ADMINISTRATION, ACCOUNTING_PAGE), "Accounting → Periods", "/api/admin/periods"),
             rule(ADMINISTRATION, "Administration", "/api/admin/**", "/api/licence"),
@@ -125,8 +165,8 @@ public final class ReadAccess {
                     "partner pickers on order, invoice, payment and recall forms",
                     "/api/lookups/partners"),
             rule(
-                    EVERY_ROLE,
-                    "item pickers and filters (Inventory, Quality, order and BOM editors)",
+                    SIGNED_IN,
+                    "item pickers and filters (Inventory, Quality, order and BOM editors, the till)",
                     "/api/lookups/items"),
             // Products; order editors convert units, Inventory and Quality filter by category.
             rule(
@@ -198,7 +238,7 @@ public final class ReadAccess {
      * types as a required array get an empty array instead ({@link #STATE_PLACEHOLDERS}).
      */
     public static final Map<String, Set<String>> STATE = Map.ofEntries(
-            Map.entry("company", EVERY_ROLE),
+            Map.entry("company", SIGNED_IN),
             Map.entry("factories", EVERY_ROLE),
             Map.entry("warehouses", EVERY_ROLE),
             Map.entry("partners", EVERY_ROLE), // Traceability → open recall, order and invoice editors
@@ -216,7 +256,7 @@ public final class ReadAccess {
             Map.entry("inspections", EVERY_ROLE),
             Map.entry("trend", EVERY_ROLE),
             Map.entry("metrics", EVERY_ROLE),
-            Map.entry("sync", EVERY_ROLE),
+            Map.entry("sync", SIGNED_IN),
             Map.entry("financial", REPORTS_PAGE),
             Map.entry("maintenance", EVERY_ROLE),
             Map.entry("qualityAlerts", EVERY_ROLE),
@@ -224,7 +264,7 @@ public final class ReadAccess {
             Map.entry("recalls", EVERY_ROLE),
             Map.entry("performance", EVERY_ROLE),
             Map.entry("backups", ADMINISTRATION),
-            Map.entry("licence", EVERY_ROLE),
+            Map.entry("licence", SIGNED_IN),
             Map.entry("site_access", ADMINISTRATION),
             Map.entry("accounting", ACCOUNTING_PAGE),
             Map.entry("receivables", RECEIVABLES_PAGE),
@@ -234,7 +274,8 @@ public final class ReadAccess {
             Map.entry("subscription", ADMINISTRATION),
             Map.entry("receivables_settlement", ACCOUNTING_PAGE),
             Map.entry("dunning", ACCOUNTING_PAGE),
-            Map.entry("payables_settlement", ACCOUNTING_PAGE));
+            Map.entry("payables_settlement", ACCOUNTING_PAGE),
+            Map.entry("pos", roles("SALES", "FINANCE")));
 
     /** Hidden sections that the web app types as required arrays: an empty array keeps shared pages working. */
     public static final Set<String> STATE_PLACEHOLDERS = Set.of("sales", "purchases", "mrp", "boms", "bomLines");
@@ -285,6 +326,7 @@ public final class ReadAccess {
         pages.put("/accounting", ACCOUNTING_PAGE);
         pages.put("/receivables", RECEIVABLES_PAGE);
         pages.put("/payables", PAYABLES_PAGE);
+        pages.put("/pos", POS_PAGE);
         return Map.copyOf(pages);
     }
 

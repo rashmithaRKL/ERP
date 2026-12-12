@@ -51,7 +51,8 @@ public class PosSessionService {
 
     /** An active, postable ASSET account other than the till cash (where a float comes from or cash goes to). */
     private void cashAccount(Actor a, String code, String what) {
-        var rows = s.list("SELECT type,postable,active FROM gl_accounts WHERE tenant_id=? AND code=?", a.tenant(), code);
+        var rows =
+                s.list("SELECT type,postable,active FROM gl_accounts WHERE tenant_id=? AND code=?", a.tenant(), code);
         require(!rows.isEmpty(), what + " " + code + " is not in the chart of accounts");
         var acc = rows.getFirst();
         require(
@@ -86,10 +87,10 @@ public class PosSessionService {
             String source = blank(c.floatSource()) ? "CASH" : c.floatSource();
             cashAccount(a, source, "Float source");
             long no = s.db().queryForObject(
-                    "UPDATE pos_registers SET last_session_no=last_session_no+1 WHERE tenant_id=? AND id=? RETURNING last_session_no",
-                    Long.class,
-                    a.tenant(),
-                    c.registerId());
+                            "UPDATE pos_registers SET last_session_no=last_session_no+1 WHERE tenant_id=? AND id=? RETURNING last_session_no",
+                            Long.class,
+                            a.tenant(),
+                            c.registerId());
             String number = register.get("code") + "-S" + String.format("%05d", no);
             BigDecimal opening = PosOverrideService.cents(c.openingFloat());
             String entry = null;
@@ -100,20 +101,10 @@ public class PosSessionService {
                 entry = ledger.post(a, number, "Opening float of till session " + number, date, p);
             }
             String id = id();
-            s.db().update(
-                            """
+            s.db().update("""
                             INSERT INTO pos_sessions(id,tenant_id,number,register_id,cashier_id,business_date,opening_float,
                                                      float_source,open_entry_id)
-                            VALUES(?,?,?,?,?,?,?,?,?)""",
-                            id,
-                            a.tenant(),
-                            number,
-                            c.registerId(),
-                            a.id(),
-                            date,
-                            opening,
-                            source,
-                            entry);
+                            VALUES(?,?,?,?,?,?,?,?,?)""", id, a.tenant(), number, c.registerId(), a.id(), date, opening, source, entry);
             s.audit(
                     a,
                     "POS_SESSION_OPENED",
@@ -148,7 +139,9 @@ public class PosSessionService {
                 require(amount.signum() == 0, "A no-sale drawer opening has no amount");
                 require(blank(c.account()), "A no-sale drawer opening has no account");
             } else {
-                require(amount.signum() > 0, "Enter the amount of cash " + (c.kind().equals("IN") ? "in" : "out"));
+                require(
+                        amount.signum() > 0,
+                        "Enter the amount of cash " + (c.kind().equals("IN") ? "in" : "out"));
                 account = blank(c.account()) ? "CASH" : c.account();
                 cashAccount(a, account, "Account");
                 var p = PosLedger.postings();
@@ -237,18 +230,18 @@ public class PosSessionService {
     BigDecimal expected(Actor a, Map<String, Object> session, Map<String, Object> method) {
         if (str(method, "type").equals("CASH")) return ledger.drawer(a, str(session, "id"));
         return dec(s.db().queryForObject(
-                """
+                        """
                 SELECT COALESCE((SELECT SUM(t.amount) FROM pos_sale_tenders t JOIN pos_sales p ON p.tenant_id=t.tenant_id AND p.id=t.sale_id
                                  WHERE p.tenant_id=? AND p.session_id=? AND t.method_id=?),0)
                      - COALESCE((SELECT SUM(f.amount) FROM pos_refunds f JOIN pos_returns r ON r.tenant_id=f.tenant_id AND r.id=f.return_id
                                  WHERE r.tenant_id=? AND r.session_id=? AND f.method_id=?),0)""",
-                BigDecimal.class,
-                a.tenant(),
-                session.get("id"),
-                method.get("id"),
-                a.tenant(),
-                session.get("id"),
-                method.get("id")));
+                        BigDecimal.class,
+                        a.tenant(),
+                        session.get("id"),
+                        method.get("id"),
+                        a.tenant(),
+                        session.get("id"),
+                        method.get("id")));
     }
 
     @Transactional
@@ -328,17 +321,19 @@ public class PosSessionService {
                             entry,
                             a.tenant(),
                             sessionId);
-            s.audit(
-                    a,
-                    review ? "POS_SESSION_REVIEW" : "POS_SESSION_CLOSED",
-                    str(session, "number"),
-                    "Counted " + rs(countedCash) + " · expected " + rs(expectedCash) + " · "
-                            + (variance.signum() == 0
-                                    ? "balanced"
-                                    : (variance.signum() > 0 ? "over " : "short ") + rs(variance.abs()))
-                            + (review ? " · above the threshold, waiting for a manager's review" : ""),
-                    "POS_SESSION",
-                    sessionId);
+            String counted = "Counted " + rs(countedCash) + " · expected " + rs(expectedCash) + " · "
+                    + (variance.signum() == 0
+                            ? "balanced"
+                            : (variance.signum() > 0 ? "over " : "short ") + rs(variance.abs()));
+            if (review)
+                s.audit(
+                        a,
+                        "POS_SESSION_REVIEW",
+                        str(session, "number"),
+                        counted + " · above the threshold, waiting for a manager's review",
+                        "POS_SESSION",
+                        sessionId);
+            else s.audit(a, "POS_SESSION_CLOSED", str(session, "number"), counted, "POS_SESSION", sessionId);
             var out = new LinkedHashMap<String, Object>();
             out.put("id", sessionId);
             out.put("number", session.get("number"));
@@ -358,9 +353,12 @@ public class PosSessionService {
             var probe = access.session(a, sessionId, false);
             var register = access.register(a, str(probe, "register_id"), true);
             var session = access.session(a, sessionId, true);
-            require(str(session, "status").equals("REVIEW"), "Session " + session.get("number") + " is not waiting for review");
             require(
-                    !(Boolean.TRUE.equals(register.get("second_person_override")) && a.id().equals(session.get("cashier_id"))),
+                    str(session, "status").equals("REVIEW"),
+                    "Session " + session.get("number") + " is not waiting for review");
+            require(
+                    !(Boolean.TRUE.equals(register.get("second_person_override"))
+                            && a.id().equals(session.get("cashier_id"))),
                     "Another manager must review your own session");
             BigDecimal expected = dec(session.get("expected_cash"));
             BigDecimal counted = dec(session.get("counted_cash"));
@@ -380,15 +378,9 @@ public class PosSessionService {
                                 sessionId);
             }
             String entry = postClose(a, session, expected, counted, str(session, "cash_destination"));
-            s.db().update(
-                            """
+            s.db().update("""
                             UPDATE pos_sessions SET status='CLOSED',closed_at=now(),close_entry_id=?,reviewed_by=?,reviewed_at=now(),
-                                review_note=? WHERE tenant_id=? AND id=?""",
-                            entry,
-                            a.id(),
-                            c.note().strip(),
-                            a.tenant(),
-                            sessionId);
+                                review_note=? WHERE tenant_id=? AND id=?""", entry, a.id(), c.note().strip(), a.tenant(), sessionId);
             BigDecimal variance = counted.subtract(expected);
             s.audit(
                     a,
@@ -444,24 +436,22 @@ public class PosSessionService {
         var out = new LinkedHashMap<String, Object>();
         out.put("kind", open ? "X" : "Z");
         out.put("blind", blind);
-        var head = new LinkedHashMap<String, Object>(s.one(
-                """
+        var head = new LinkedHashMap<String, Object>(s.one("""
                 SELECT x.id,x.number,x.status,x.business_date::text AS business_date,x.opening_float,x.opened_at,
                        x.counted_at,x.closed_at,x.close_note,x.review_note,x.reviewed_at,x.expected_cash,x.counted_cash,
                        x.variance,x.cash_destination,u.name AS cashier,cb.name AS counted_by_name,rb.name AS reviewed_by_name
                 FROM pos_sessions x JOIN users u ON u.id=x.cashier_id
                 LEFT JOIN users cb ON cb.id=x.counted_by LEFT JOIN users rb ON rb.id=x.reviewed_by
-                WHERE x.tenant_id=? AND x.id=?""",
-                t,
-                sessionId));
+                WHERE x.tenant_id=? AND x.id=?""", t, sessionId));
         if (blind) {
             head.remove("expected_cash");
             head.remove("variance");
         }
         out.put("session", head);
-        out.put("register", Map.of("id", register.get("id"), "code", register.get("code"), "name", register.get("name")));
-        out.put("sales", s.one(
-                """
+        out.put(
+                "register",
+                Map.of("id", register.get("id"), "code", register.get("code"), "name", register.get("name")));
+        out.put("sales", s.one("""
                 SELECT COUNT(*) FILTER (WHERE status='COMPLETED') AS completed,COUNT(*) FILTER (WHERE status='VOIDED') AS voided,
                        COALESCE(SUM(total_amount) FILTER (WHERE status='COMPLETED'),0) AS total_amount,
                        COALESCE(SUM(net_amount) FILTER (WHERE status='COMPLETED'),0) AS net_amount,
@@ -469,39 +459,37 @@ public class PosSessionService {
                        COALESCE(SUM(discount_total) FILTER (WHERE status='COMPLETED'),0) AS discount_total,
                        COALESCE(SUM(cost_amount) FILTER (WHERE status='COMPLETED'),0) AS cost_amount,
                        COALESCE(SUM(total_amount) FILTER (WHERE status='VOIDED'),0) AS voided_amount
-                FROM pos_sales WHERE tenant_id=? AND session_id=?""",
-                t,
-                sessionId));
-        out.put("returns", s.one(
-                """
+                FROM pos_sales WHERE tenant_id=? AND session_id=?""", t, sessionId));
+        out.put("returns", s.one("""
                 SELECT COUNT(*) FILTER (WHERE kind='RETURN') AS returns,COALESCE(SUM(total_amount) FILTER (WHERE kind='RETURN'),0) AS returned_amount,
                        COUNT(*) FILTER (WHERE kind='POST_VOID') AS post_voids
-                FROM pos_returns WHERE tenant_id=? AND session_id=?""",
-                t,
-                sessionId));
-        out.put("cash", s.one(
-                """
+                FROM pos_returns WHERE tenant_id=? AND session_id=?""", t, sessionId));
+        out.put("cash", s.one("""
                 SELECT COALESCE(SUM(amount) FILTER (WHERE kind='IN'),0) AS cash_in,COALESCE(SUM(amount) FILTER (WHERE kind='OUT'),0) AS cash_out,
                        COUNT(*) FILTER (WHERE kind='NO_SALE') AS no_sales
-                FROM pos_cash_movements WHERE tenant_id=? AND session_id=?""",
-                t,
-                sessionId));
-        out.put("voids", s.one(
-                "SELECT COUNT(*) AS events,COALESCE(SUM(amount),0) AS amount FROM pos_void_events WHERE tenant_id=? AND session_id=?",
-                t,
-                sessionId));
-        out.put("parked", s.one(
-                "SELECT COUNT(*) AS parked FROM pos_parked_sales WHERE tenant_id=? AND session_id=? AND status='PARKED'",
-                t,
-                sessionId).get("parked"));
-        out.put("overrides", s.list(
-                "SELECT action,COUNT(*) AS used FROM pos_overrides WHERE tenant_id=? AND session_id=? AND status='USED' GROUP BY action ORDER BY action",
-                t,
-                sessionId));
+                FROM pos_cash_movements WHERE tenant_id=? AND session_id=?""", t, sessionId));
+        out.put(
+                "voids",
+                s.one(
+                        "SELECT COUNT(*) AS events,COALESCE(SUM(amount),0) AS amount FROM pos_void_events WHERE tenant_id=? AND session_id=?",
+                        t,
+                        sessionId));
+        out.put(
+                "parked",
+                s.one(
+                                "SELECT COUNT(*) AS parked FROM pos_parked_sales WHERE tenant_id=? AND session_id=? AND status='PARKED'",
+                                t,
+                                sessionId)
+                        .get("parked"));
+        out.put(
+                "overrides",
+                s.list(
+                        "SELECT action,COUNT(*) AS used FROM pos_overrides WHERE tenant_id=? AND session_id=? AND status='USED' GROUP BY action ORDER BY action",
+                        t,
+                        sessionId));
         if (!blind) {
             var methods = new ArrayList<Map<String, Object>>();
-            for (var m : s.list(
-                    """
+            for (var m : s.list("""
                     SELECT m.id,m.code,m.name,m.type,
                            COALESCE((SELECT SUM(t.amount) FROM pos_sale_tenders t JOIN pos_sales p ON p.tenant_id=t.tenant_id AND p.id=t.sale_id
                                      WHERE p.tenant_id=m.tenant_id AND p.session_id=? AND t.method_id=m.id),0) AS taken,
@@ -510,20 +498,16 @@ public class PosSessionService {
                            c.expected,c.counted,c.variance
                     FROM pos_payment_methods m
                     LEFT JOIN pos_session_counts c ON c.tenant_id=m.tenant_id AND c.method_id=m.id AND c.session_id=?
-                    WHERE m.tenant_id=? ORDER BY m.sort_order,m.code""",
-                    sessionId,
-                    sessionId,
-                    sessionId,
-                    t)) {
+                    WHERE m.tenant_id=? ORDER BY m.sort_order,m.code""", sessionId, sessionId, sessionId, t)) {
                 var row = new LinkedHashMap<String, Object>(m);
                 row.put("net", dec(m.get("taken")).subtract(dec(m.get("refunded"))));
-                if (dec(m.get("taken")).signum() != 0 || dec(m.get("refunded")).signum() != 0 || m.get("counted") != null)
-                    methods.add(row);
+                if (dec(m.get("taken")).signum() != 0
+                        || dec(m.get("refunded")).signum() != 0
+                        || m.get("counted") != null) methods.add(row);
             }
             out.put("methods", methods);
             out.put("expected_cash", open ? ledger.drawer(a, sessionId) : session.get("expected_cash"));
-            out.put("tax", s.list(
-                    """
+            out.put("tax", s.list("""
                     SELECT COALESCE(c.code,'Untaxed') AS code,SUM(x.net) AS net_amount,SUM(x.tax) AS tax_amount FROM (
                       SELECT l.tax_code_id,l.net_amount AS net,l.tax_amount AS tax FROM pos_sale_lines l
                       JOIN pos_sales p ON p.tenant_id=l.tenant_id AND p.id=l.sale_id WHERE p.tenant_id=? AND p.session_id=?
@@ -531,21 +515,12 @@ public class PosSessionService {
                       SELECT l.tax_code_id,-l.net_amount,-l.tax_amount FROM pos_return_lines l
                       JOIN pos_returns r ON r.tenant_id=l.tenant_id AND r.id=l.return_id WHERE r.tenant_id=? AND r.session_id=?) x
                     LEFT JOIN tax_codes c ON c.tenant_id=? AND c.id=x.tax_code_id
-                    GROUP BY c.code ORDER BY c.code""",
-                    t,
-                    sessionId,
-                    t,
-                    sessionId,
-                    t));
+                    GROUP BY c.code ORDER BY c.code""", t, sessionId, t, sessionId, t));
         }
-        if (!open)
-            out.put("counts", s.list(
-                    """
+        if (!open) out.put("counts", s.list("""
                     SELECT m.code,m.name,c.method_type,c.expected,c.counted,c.variance,c.denominations
                     FROM pos_session_counts c JOIN pos_payment_methods m ON m.tenant_id=c.tenant_id AND m.id=c.method_id
-                    WHERE c.tenant_id=? AND c.session_id=? ORDER BY m.sort_order,m.code""",
-                    t,
-                    sessionId));
+                    WHERE c.tenant_id=? AND c.session_id=? ORDER BY m.sort_order,m.code""", t, sessionId));
         return out;
     }
 }

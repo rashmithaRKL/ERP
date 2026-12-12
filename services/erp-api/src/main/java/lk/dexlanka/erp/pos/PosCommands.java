@@ -29,7 +29,9 @@ public final class PosCommands {
 
     /** Creates or edits a register. {@code code} and {@code receiptPrefix} are fixed once created. */
     public record Register(
-            @NotBlank @Pattern(regexp = "^[A-Z0-9][A-Z0-9-]{0,19}$") String code,
+            @NotBlank @Pattern(regexp = "^[A-Z0-9][A-Z0-9-]{0,19}$")
+            String code,
+
             @NotBlank @Size(max = 80) String name,
             @NotBlank @Size(max = 80) String warehouseId,
             @NotBlank @Pattern(regexp = "^[A-Z0-9]{1,8}$") String receiptPrefix,
@@ -42,17 +44,27 @@ public final class PosCommands {
             BigDecimal maxDiscountPct,
 
             Boolean secondPersonOverride,
-            @DecimalMin("0") @Digits(integer = 12, fraction = 2) BigDecimal varianceThreshold,
-            @DecimalMin("0") @Digits(integer = 12, fraction = 2) BigDecimal cashOutLimit,
+
+            @DecimalMin("0") @Digits(integer = 12, fraction = 2)
+            BigDecimal varianceThreshold,
+
+            @DecimalMin("0") @Digits(integer = 12, fraction = 2)
+            BigDecimal cashOutLimit,
+
             Boolean active) {}
 
     /** Replaces the cashiers assigned to a register (CASHIER users sell only on their registers). */
     public record Cashiers(@NotNull @Size(max = 200) List<@NotBlank @Size(max = 80) String> userIds) {}
 
     public record PaymentMethod(
-            @NotBlank @Pattern(regexp = "^[A-Z][A-Z0-9_]{1,19}$") String code,
+            @NotBlank @Pattern(regexp = "^[A-Z][A-Z0-9_]{1,19}$")
+            String code,
+
             @NotBlank @Size(max = 60) String name,
-            @NotBlank @Pattern(regexp = "^(CASH|CARD|BANK|ON_ACCOUNT|STORE_CREDIT)$") String type,
+
+            @NotBlank @Pattern(regexp = "^(CASH|CARD|BANK|ON_ACCOUNT|STORE_CREDIT)$")
+            String type,
+
             @Pattern(regexp = ACCOUNT) String account,
             Boolean referenceRequired,
             Boolean active,
@@ -69,10 +81,18 @@ public final class PosCommands {
             @Pattern(regexp = "^[A-Z][A-Z0-9_]{1,19}$") String chargeCode,
             @Size(max = 80) String name,
             @Size(max = 80) String registerId,
-            @NotNull @DecimalMin("0") @Digits(integer = 12, fraction = 2) BigDecimal price,
+
+            @NotNull @DecimalMin("0") @Digits(integer = 12, fraction = 2)
+            BigDecimal price,
+
             Boolean openPrice,
-            @DecimalMin("0") @Digits(integer = 12, fraction = 2) BigDecimal minPrice,
-            @DecimalMin("0") @Digits(integer = 12, fraction = 2) BigDecimal maxPrice,
+
+            @DecimalMin("0") @Digits(integer = 12, fraction = 2)
+            BigDecimal minPrice,
+
+            @DecimalMin("0") @Digits(integer = 12, fraction = 2)
+            BigDecimal maxPrice,
+
             @Size(max = 80) String taxCodeId,
             @Pattern(regexp = ACCOUNT) String incomeAccount,
             @NotBlank @Pattern(regexp = DATE) String effectiveFrom,
@@ -91,7 +111,8 @@ public final class PosCommands {
             @Pattern(regexp = "^[A-Z][A-Z0-9_]{1,19}$") String chargeCode) {}
 
     /** The signed-in manager's own supervisor PIN: 6 to 12 digits. Never logged; {@link #toString} hides it. */
-    public record Pin(@NotBlank @Pattern(regexp = "^[0-9]{6,12}$") String pin) {
+    public record Pin(
+            @NotBlank @Pattern(regexp = "^[0-9]{6,12}$") String pin) {
         @Override
         public String toString() {
             return "Pin[pin=******]";
@@ -102,25 +123,37 @@ public final class PosCommands {
 
     public record OpenSession(
             @NotBlank @Size(max = 80) String registerId,
-            @NotNull @DecimalMin("0") @Digits(integer = 12, fraction = 2) BigDecimal openingFloat,
+
+            @NotNull @DecimalMin("0") @Digits(integer = 12, fraction = 2)
+            BigDecimal openingFloat,
+
             @Pattern(regexp = ACCOUNT) String floatSource) {}
 
     /** Cash in or out of the drawer (IN/OUT, with the counter account), or a no-sale drawer opening (NO_SALE). */
     public record CashMovement(
-            @NotBlank @Pattern(regexp = "^(IN|OUT|NO_SALE)$") String kind,
-            @NotNull @DecimalMin("0") @Digits(integer = 12, fraction = 2) BigDecimal amount,
+            @NotBlank @Pattern(regexp = "^(IN|OUT|NO_SALE)$")
+            String kind,
+
+            @NotNull @DecimalMin("0") @Digits(integer = 12, fraction = 2)
+            BigDecimal amount,
+
             @Pattern(regexp = ACCOUNT) String account,
             @NotBlank @Size(min = 3, max = 200) String reason,
             @Size(max = 80) String overrideId) {}
 
     public record Denomination(
-            @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 9, fraction = 2) BigDecimal value,
+            @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 9, fraction = 2)
+            BigDecimal value,
+
             @NotNull @Min(0) @Max(100000) Integer count) {}
 
     /** The blind count of one payment method; cash may list denominations (their sum must equal {@code counted}). */
     public record Count(
             @NotBlank @Size(max = 80) String methodId,
-            @NotNull @DecimalMin("0") @Digits(integer = 12, fraction = 2) BigDecimal counted,
+
+            @NotNull @DecimalMin("0") @Digits(integer = 12, fraction = 2)
+            BigDecimal counted,
+
             @Size(max = 40) List<@Valid Denomination> denominations) {}
 
     /** Blind close: the counts are submitted before the expected amounts are shown. */
@@ -132,7 +165,9 @@ public final class PosCommands {
     /** A manager's review of a session counted outside the threshold; an optional recount replaces the cash count. */
     public record ReviewSession(
             @NotBlank @Size(min = 3, max = 400) String note,
-            @DecimalMin("0") @Digits(integer = 12, fraction = 2) BigDecimal recountedCash) {}
+
+            @DecimalMin("0") @Digits(integer = 12, fraction = 2)
+            BigDecimal recountedCash) {}
 
     // ------------------------------------------------------------------ cart, overrides, completion
 
@@ -148,20 +183,33 @@ public final class PosCommands {
             @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 12, fraction = 6)
             BigDecimal quantity,
 
-            @DecimalMin("0") @Digits(integer = 12, fraction = 2) BigDecimal unitPrice,
-            @DecimalMin("0") @DecimalMax("100") @Digits(integer = 3, fraction = 2) BigDecimal discountPct,
-            @DecimalMin("0") @Digits(integer = 12, fraction = 2) BigDecimal discountAmount) {}
+            @DecimalMin("0") @Digits(integer = 12, fraction = 2)
+            BigDecimal unitPrice,
+
+            @DecimalMin("0") @DecimalMax("100") @Digits(integer = 3, fraction = 2)
+            BigDecimal discountPct,
+
+            @DecimalMin("0") @Digits(integer = 12, fraction = 2)
+            BigDecimal discountAmount) {}
 
     public record Cart(
             @Size(max = 80) String customerId,
             @NotEmpty @Size(max = 200) List<@Valid Line> lines,
-            @DecimalMin("0") @DecimalMax("100") @Digits(integer = 3, fraction = 2) BigDecimal saleDiscountPct,
-            @DecimalMin("0") @Digits(integer = 12, fraction = 2) BigDecimal saleDiscountAmount,
+
+            @DecimalMin("0") @DecimalMax("100") @Digits(integer = 3, fraction = 2)
+            BigDecimal saleDiscountPct,
+
+            @DecimalMin("0") @Digits(integer = 12, fraction = 2)
+            BigDecimal saleDiscountAmount,
+
             @Size(max = 20) List<@NotBlank @Size(max = 80) String> overrideIds) {}
 
     public record Tender(
             @NotBlank @Size(max = 80) String methodId,
-            @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 12, fraction = 2) BigDecimal amount,
+
+            @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 12, fraction = 2)
+            BigDecimal amount,
+
             @Size(max = 80) String reference,
             @Pattern(regexp = "^[0-9]{4}$") String cardLast4,
             @Pattern(regexp = "^[A-Za-z0-9]{1,12}$") String approvalCode) {}
@@ -174,7 +222,10 @@ public final class PosCommands {
             @NotBlank @Size(max = 80) String sessionId,
             @NotNull @Valid Cart cart,
             @NotEmpty @Size(max = 10) List<@Valid Tender> tenders,
-            @NotNull @DecimalMin("0") @Digits(integer = 12, fraction = 2) BigDecimal expectedTotal,
+
+            @NotNull @DecimalMin("0") @Digits(integer = 12, fraction = 2)
+            BigDecimal expectedTotal,
+
             @Size(max = 80) String parkedId,
             @Size(max = 80) String exchangeReturnId) {}
 
@@ -190,8 +241,13 @@ public final class PosCommands {
             @NotBlank @Size(max = 80) String sessionId,
             @NotBlank @Pattern(regexp = "^(LINE|CART)$") String kind,
             @NotBlank @Size(max = 200) String description,
-            @DecimalMin("0") @Digits(integer = 12, fraction = 6) BigDecimal quantity,
-            @NotNull @DecimalMin("0") @Digits(integer = 12, fraction = 2) BigDecimal amount,
+
+            @DecimalMin("0") @Digits(integer = 12, fraction = 6)
+            BigDecimal quantity,
+
+            @NotNull @DecimalMin("0") @Digits(integer = 12, fraction = 2)
+            BigDecimal amount,
+
             @NotBlank @Size(min = 3, max = 200) String reason) {}
 
     /**
@@ -200,17 +256,21 @@ public final class PosCommands {
      */
     public record OverrideRequest(
             @NotBlank @Size(max = 80) String registerId,
+
             @NotBlank @Pattern(regexp = "^(DISCOUNT|PRICE_OVERRIDE|VOID_SALE|RETURN_NO_RECEIPT|CASH_OUT)$")
             String action,
 
             @NotBlank @Size(max = 120) String subject,
-            @NotNull @DecimalMin("0") @Digits(integer = 12, fraction = 2) BigDecimal amount,
+
+            @NotNull @DecimalMin("0") @Digits(integer = 12, fraction = 2)
+            BigDecimal amount,
+
             @NotBlank @Size(max = 80) String approverId,
             @NotBlank @Pattern(regexp = "^[0-9]{6,12}$") String pin) {
         @Override
         public String toString() {
-            return "OverrideRequest[registerId=" + registerId + ", action=" + action + ", subject=" + subject + ", amount="
-                    + amount + ", approverId=" + approverId + ", pin=******]";
+            return "OverrideRequest[registerId=" + registerId + ", action=" + action + ", subject=" + subject
+                    + ", amount=" + amount + ", approverId=" + approverId + ", pin=******]";
         }
     }
 
@@ -230,13 +290,18 @@ public final class PosCommands {
             @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 12, fraction = 6)
             BigDecimal quantity,
 
-            @DecimalMin("0") @Digits(integer = 12, fraction = 2) BigDecimal unitPrice,
+            @DecimalMin("0") @Digits(integer = 12, fraction = 2)
+            BigDecimal unitPrice,
+
             @Pattern(regexp = "^(ORIGINAL_LOT|QUARANTINE)$") String restock) {}
 
     /** How the refund is paid: a payment method and amount (CARD/BANK need the original tender of the receipt). */
     public record Refund(
             @NotBlank @Size(max = 80) String methodId,
-            @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 12, fraction = 2) BigDecimal amount,
+
+            @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 12, fraction = 2)
+            BigDecimal amount,
+
             @Size(max = 80) String reference) {}
 
     public record Return(

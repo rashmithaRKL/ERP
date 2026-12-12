@@ -117,7 +117,8 @@ public class PosSaleService {
                 var problem = ProblemDetail.forStatusAndDetail(
                         HttpStatus.CONFLICT,
                         "Prices changed: the total is now " + PosSessionService.rs(total) + ", not "
-                                + PosSessionService.rs(c.expectedTotal()) + ". Check the cart and take the payment again.");
+                                + PosSessionService.rs(c.expectedTotal())
+                                + ". Check the cart and take the payment again.");
                 problem.setProperty("code", "PRICES_CHANGED");
                 problem.setProperty("total", total);
                 throw new ErrorResponseException(HttpStatus.CONFLICT, problem, null);
@@ -163,17 +164,14 @@ public class PosSaleService {
                                 + PosSessionService.rs(due) + " due");
                 change = cashTendered.subtract(due);
                 plans.add(new TenderPlan(cashMethod, cashTender, due, cashTendered));
-            } else
-                require(
-                        due.signum() == 0,
-                        "The payments are " + PosSessionService.rs(due) + " short of the total");
+            } else require(due.signum() == 0, "The payments are " + PosSessionService.rs(due) + " short of the total");
 
             // The receipt number: the next of the locked register's gap-free counter.
             long no = s.db().queryForObject(
-                    "UPDATE pos_registers SET last_receipt_no=last_receipt_no+1 WHERE tenant_id=? AND id=? RETURNING last_receipt_no",
-                    Long.class,
-                    a.tenant(),
-                    registerId);
+                            "UPDATE pos_registers SET last_receipt_no=last_receipt_no+1 WHERE tenant_id=? AND id=? RETURNING last_receipt_no",
+                            Long.class,
+                            a.tenant(),
+                            registerId);
             String number = register.get("receipt_prefix") + "-" + String.format("%06d", no);
             overrides.consume(a, registerId, c.cart().overrideIds(), priced.overrides(), number);
 
@@ -196,20 +194,13 @@ public class PosSaleService {
             // Stock: item lines in (item, line) order, FEFO/FIFO within the item.
             var issues = new HashMap<Integer, List<PosLedger.Issue>>();
             var costs = new HashMap<Integer, BigDecimal>();
-            var stockLines = new ArrayList<>(priced.lines().stream()
-                    .filter(l -> l.kind().equals("ITEM"))
-                    .toList());
+            var stockLines = new ArrayList<>(
+                    priced.lines().stream().filter(l -> l.kind().equals("ITEM")).toList());
             stockLines.sort(Comparator.comparing(PosPricing.PricedLine::itemId)
                     .thenComparingInt(PosPricing.PricedLine::lineNo));
             for (var l : stockLines) {
                 var lineIssues = ledger.issue(
-                        a,
-                        l.itemId(),
-                        l.sku(),
-                        str(register, "warehouse_id"),
-                        l.baseQuantity(),
-                        date,
-                        number);
+                        a, l.itemId(), l.sku(), str(register, "warehouse_id"), l.baseQuantity(), date, number);
                 issues.put(l.lineNo(), lineIssues);
                 BigDecimal cost = BigDecimal.ZERO;
                 for (var i : lineIssues) cost = cost.add(i.cost());
@@ -224,7 +215,8 @@ public class PosSaleService {
             BigDecimal costTotal = BigDecimal.ZERO;
             for (var l : priced.lines()) {
                 PosLedger.add(p, l.incomeAccount(), l.net().negate());
-                if (l.tax().signum() != 0) PosLedger.add(p, taxAccounts.get(l.lineNo()), l.tax().negate());
+                if (l.tax().signum() != 0)
+                    PosLedger.add(p, taxAccounts.get(l.lineNo()), l.tax().negate());
                 BigDecimal cost = costs.getOrDefault(l.lineNo(), BigDecimal.ZERO);
                 if (cost.signum() > 0) {
                     PosLedger.add(p, PosLedger.COGS, cost);
@@ -250,8 +242,7 @@ public class PosSaleService {
 
             String parked = null;
             if (!blank(c.parkedId())) {
-                var pk = s.one(
-                        "SELECT * FROM pos_parked_sales WHERE tenant_id=? AND id=?", a.tenant(), c.parkedId());
+                var pk = s.one("SELECT * FROM pos_parked_sales WHERE tenant_id=? AND id=?", a.tenant(), c.parkedId());
                 require(
                         str(pk, "status").equals("RESUMED") && registerId.equals(pk.get("register_id")),
                         "That parked sale was not resumed on this register");
@@ -428,7 +419,8 @@ public class PosSaleService {
             BigDecimal codeGross = gross.get(codes.get(i));
             BigDecimal t = codeGross.signum() == 0
                     ? BigDecimal.ZERO
-                    : PosPricing.round2(tax.get(codes.get(i)).multiply(g).divide(codeGross, 12, java.math.RoundingMode.HALF_UP));
+                    : PosPricing.round2(
+                            tax.get(codes.get(i)).multiply(g).divide(codeGross, 12, java.math.RoundingMode.HALF_UP));
             out.add(new PosReceivables.Share(codes.get(i).isEmpty() ? null : codes.get(i), g.subtract(t), t));
         }
         return out;
@@ -442,8 +434,8 @@ public class PosSaleService {
         return s.once(a, key, "pos-park:" + c.sessionId(), c, () -> {
             var session = access.openSession(a, c.sessionId());
             var register = access.register(a, str(session, "register_id"), false);
-            var priced = pricing.price(
-                    a, register, LocalDate.parse(String.valueOf(session.get("business_date"))), c.cart());
+            var priced =
+                    pricing.price(a, register, LocalDate.parse(String.valueOf(session.get("business_date"))), c.cart());
             String id = id();
             s.db().update(
                             """
@@ -462,7 +454,8 @@ public class PosSaleService {
                     a,
                     "POS_SALE_PARKED",
                     str(session, "number"),
-                    PosSessionService.rs(priced.total()) + " · " + c.cart().lines().size() + " lines"
+                    PosSessionService.rs(priced.total()) + " · "
+                            + c.cart().lines().size() + " lines"
                             + (blank(c.note()) ? "" : " · " + c.note().strip()),
                     "POS_PARKED_SALE",
                     id);
@@ -491,7 +484,13 @@ public class PosSaleService {
                             a.id(),
                             a.tenant(),
                             id);
-            s.audit(a, "POS_SALE_RESUMED", str(pk, "note").isEmpty() ? id : str(pk, "note"), "Parked sale resumed", "POS_PARKED_SALE", id);
+            s.audit(
+                    a,
+                    "POS_SALE_RESUMED",
+                    str(pk, "note").isEmpty() ? id : str(pk, "note"),
+                    "Parked sale resumed",
+                    "POS_PARKED_SALE",
+                    id);
             var out = new LinkedHashMap<String, Object>();
             out.put("id", id);
             out.put("note", pk.get("note"));
@@ -516,7 +515,8 @@ public class PosSaleService {
                     a,
                     "POS_PARKED_CANCELLED",
                     str(pk, "note").isEmpty() ? id : str(pk, "note"),
-                    PosSessionService.rs(dec(pk.get("total_amount"))) + " · " + c.reason().strip(),
+                    PosSessionService.rs(dec(pk.get("total_amount"))) + " · "
+                            + c.reason().strip(),
                     "POS_PARKED_SALE",
                     id);
             return Map.of("id", id, "status", "CANCELLED");
@@ -549,8 +549,9 @@ public class PosSaleService {
                     a,
                     "POS_VOID_RECORDED",
                     str(session, "number"),
-                    (c.kind().equals("LINE") ? "Line voided: " : "Cart cancelled: ") + c.description().strip() + " · "
-                            + PosSessionService.rs(c.amount()) + " · " + c.reason().strip(),
+                    (c.kind().equals("LINE") ? "Line voided: " : "Cart cancelled: ")
+                            + c.description().strip() + " · " + PosSessionService.rs(c.amount()) + " · "
+                            + c.reason().strip(),
                     "POS_SESSION",
                     c.sessionId());
             return Map.of("id", id);
@@ -571,7 +572,10 @@ public class PosSaleService {
                     a,
                     "POS_RECEIPT_REPRINTED",
                     str(sale, "number"),
-                    "Copy printed" + (c == null || blank(c.reason()) ? "" : " · " + c.reason().strip()),
+                    "Copy printed"
+                            + (c == null || blank(c.reason())
+                                    ? ""
+                                    : " · " + c.reason().strip()),
                     "POS_SALE",
                     saleId);
             return query.receipt(a, saleId, true);

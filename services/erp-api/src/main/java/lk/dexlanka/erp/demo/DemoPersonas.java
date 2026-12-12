@@ -25,6 +25,9 @@ public final class DemoPersonas {
     /** V24: the accountant, created by {@code accounting.AccountingDemoSeed} (also in an existing demo database). */
     public static final Actor FINANCE =
             new Actor("demo-finance", TENANT, "demo.finance@dexlanka.test", "Sanduni Rajapaksa", "FINANCE");
+    /** V84: the till cashier, created by {@code pos.PosDemoSeed} (also in an existing demo database). */
+    public static final Actor CASHIER =
+            new Actor("demo-cashier", TENANT, "demo.cashier@dexlanka.test", "Ishara Gunawardena", "CASHIER");
 
     private DemoPersonas() {}
 }

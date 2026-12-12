@@ -66,17 +66,17 @@ public class PosOverrideService {
     @Transactional
     public Map<String, Object> setPin(Actor a, PosCommands.Pin c, String key) {
         a.allow(PosAccess.MANAGERS);
-        require(!c.pin().chars().allMatch(ch -> ch == c.pin().charAt(0)), "Choose a PIN that is not one repeated digit");
-        require(!"0123456789".contains(c.pin()) && !"9876543210".contains(c.pin()), "Choose a PIN that is not a sequence");
+        require(
+                !c.pin().chars().allMatch(ch -> ch == c.pin().charAt(0)),
+                "Choose a PIN that is not one repeated digit");
+        require(
+                !"0123456789".contains(c.pin()) && !"9876543210".contains(c.pin()),
+                "Choose a PIN that is not a sequence");
         // The idempotency body is a constant: the PIN must not reach the stored payload hash.
         return s.once(a, key, "pos-pin:" + a.id(), Map.of("pin", "set"), () -> {
-            s.db().update(
-                            """
+            s.db().update("""
                             INSERT INTO pos_manager_pins(tenant_id,user_id,pin_hash) VALUES(?,?,?)
-                            ON CONFLICT (tenant_id,user_id) DO UPDATE SET pin_hash=EXCLUDED.pin_hash,set_at=now()""",
-                            a.tenant(),
-                            a.id(),
-                            passwords.encode(c.pin()));
+                            ON CONFLICT (tenant_id,user_id) DO UPDATE SET pin_hash=EXCLUDED.pin_hash,set_at=now()""", a.tenant(), a.id(), passwords.encode(c.pin()));
             attempts.succeeded(a.tenant() + ":" + a.id());
             s.audit(a, "POS_PIN_SET", a.email(), "Supervisor PIN set", "USER", a.id());
             return Map.of("pinSet", true);
@@ -89,11 +89,9 @@ public class PosOverrideService {
         a.allow(PosAccess.TILL);
         var register = access.register(a, registerId, false);
         boolean second = Boolean.TRUE.equals(register.get("second_person_override"));
-        var rows = s.list(
-                """
+        var rows = s.list("""
                 SELECT u.id,u.name,u.role FROM pos_manager_pins p JOIN users u ON u.id=p.user_id AND u.tenant_id=p.tenant_id
-                WHERE p.tenant_id=? AND u.active AND u.role IN ('ADMIN','SALES') ORDER BY u.name,u.id""",
-                a.tenant());
+                WHERE p.tenant_id=? AND u.active AND u.role IN ('ADMIN','SALES') ORDER BY u.name,u.id""", a.tenant());
         var out = new ArrayList<Map<String, Object>>();
         for (var r : rows) if (!(second && a.id().equals(r.get("id")))) out.add(r);
         return Map.of("items", out, "secondPerson", second, "pinSet", hasPin(a));
@@ -121,8 +119,7 @@ public class PosOverrideService {
                     "SELECT u.id,u.name,u.role,u.active,p.pin_hash FROM users u LEFT JOIN pos_manager_pins p ON p.tenant_id=u.tenant_id AND p.user_id=u.id WHERE u.tenant_id=? AND u.id=?",
                     a.tenant(),
                     c.approverId());
-            if (approverRows.isEmpty())
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Approver not found");
+            if (approverRows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Approver not found");
             var approver = approverRows.getFirst();
             String limitKey = a.tenant() + ":" + c.approverId();
             attempts.check(limitKey);
@@ -161,8 +158,8 @@ public class PosOverrideService {
                     a,
                     "POS_OVERRIDE_GRANTED",
                     str(register, "code"),
-                    label(c.action()) + " · " + c.subject() + " · Rs. " + cents(c.amount()).toPlainString()
-                            + " approved by " + approver.get("name"),
+                    label(c.action()) + " · " + c.subject() + " · Rs. "
+                            + cents(c.amount()).toPlainString() + " approved by " + approver.get("name"),
                     "POS_OVERRIDE",
                     id);
             var out = new LinkedHashMap<String, Object>();
@@ -188,10 +185,10 @@ public class PosOverrideService {
         if (provided != null && !provided.isEmpty())
             candidates.addAll(s.list(
                     """
-                    SELECT * FROM pos_overrides WHERE tenant_id=? AND id = ANY(?) AND register_id=? AND requested_by=?
+                    SELECT * FROM pos_overrides WHERE tenant_id=? AND id = ANY(?::text[]) AND register_id=? AND requested_by=?
                       AND status='GRANTED' AND expires_at>now() ORDER BY granted_at,id FOR UPDATE""",
                     a.tenant(),
-                    provided.toArray(String[]::new),
+                    new org.springframework.jdbc.support.SqlArrayValue("text", provided.toArray(String[]::new)),
                     registerId,
                     a.id()));
         var used = new HashSet<String>();
@@ -231,7 +228,8 @@ public class PosOverrideService {
                 "A supervisor override is required: " + first.reason()
                         + (missing.size() > 1 ? " (and " + (missing.size() - 1) + " more)" : ""));
         problem.setProperty("code", "OVERRIDE_REQUIRED");
-        problem.setProperty("overrides", missing.stream().map(Requirement::toMap).toList());
+        problem.setProperty(
+                "overrides", missing.stream().map(Requirement::toMap).toList());
         return new ErrorResponseException(HttpStatus.CONFLICT, problem, null);
     }
 

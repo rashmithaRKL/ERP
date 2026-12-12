@@ -37,14 +37,9 @@ public final class PosReceivables {
 
     /** The customer's unapplied receipt advances dated on or before {@code date}. */
     public static BigDecimal advances(Store s, Actor a, String customerId, LocalDate date) {
-        return dec(s.db().queryForObject(
-                        """
+        return dec(s.db().queryForObject("""
                         SELECT COALESCE(SUM(unallocated_amount),0) FROM customer_receipts
-                        WHERE tenant_id=? AND customer_id=? AND status='POSTED' AND receipt_date<=?""",
-                        BigDecimal.class,
-                        a.tenant(),
-                        customerId,
-                        date));
+                        WHERE tenant_id=? AND customer_id=? AND status='POSTED' AND receipt_date<=?""", BigDecimal.class, a.tenant(), customerId, date));
     }
 
     /**
@@ -131,14 +126,10 @@ public final class PosReceivables {
     public static void applyAdvances(
             Store s, Actor a, String customerId, String invoiceId, BigDecimal amount, LocalDate date, String entryId) {
         BigDecimal left = amount;
-        for (var r : s.list(
-                """
+        for (var r : s.list("""
                 SELECT id,number,unallocated_amount FROM customer_receipts
                 WHERE tenant_id=? AND customer_id=? AND status='POSTED' AND unallocated_amount>0 AND receipt_date<=?
-                ORDER BY receipt_date,created_at,id FOR UPDATE""",
-                a.tenant(),
-                customerId,
-                date)) {
+                ORDER BY receipt_date,created_at,id FOR UPDATE""", a.tenant(), customerId, date)) {
             if (left.signum() <= 0) break;
             BigDecimal take = left.min(dec(r.get("unallocated_amount")));
             allocate(s, a, str(r, "id"), invoiceId, take, date, entryId);
@@ -192,26 +183,18 @@ public final class PosReceivables {
 
     /** The open amount of an invoice still owed (zero once settled or credited). */
     public static BigDecimal open(Store s, Actor a, String invoiceId) {
-        var inv = s.one("SELECT status,open_amount FROM customer_invoices WHERE tenant_id=? AND id=?", a.tenant(), invoiceId);
+        var inv = s.one(
+                "SELECT status,open_amount FROM customer_invoices WHERE tenant_id=? AND id=?", a.tenant(), invoiceId);
         return ReceivablesRules.OPEN.contains(str(inv, "status")) ? dec(inv.get("open_amount")) : BigDecimal.ZERO;
     }
 
     private static void allocate(
             Store s, Actor a, String receiptId, String invoiceId, BigDecimal amount, LocalDate date, String entryId) {
         s.one("SELECT id FROM customer_invoices WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), invoiceId);
-        s.db().update(
-                        """
+        s.db().update("""
                         INSERT INTO customer_receipt_allocations(id,tenant_id,receipt_id,invoice_id,kind,amount,allocated_on,
                                                                  entry_id,created_by)
-                        VALUES(?,?,?,?,'ADVANCE',?,?,?,?)""",
-                        id(),
-                        a.tenant(),
-                        receiptId,
-                        invoiceId,
-                        amount,
-                        date,
-                        entryId,
-                        a.id());
+                        VALUES(?,?,?,?,'ADVANCE',?,?,?,?)""", id(), a.tenant(), receiptId, invoiceId, amount, date, entryId, a.id());
         s.db().update(
                         "UPDATE customer_receipts SET allocated_amount=allocated_amount+? WHERE tenant_id=? AND id=?",
                         amount,

@@ -205,21 +205,10 @@ public class PosSetupService {
                             d[2])
                     .isEmpty();
             if (exists) continue;
-            s.db().update(
-                            """
+            s.db().update("""
                             INSERT INTO pos_payment_methods(id,tenant_id,code,name,type,account,reference_required,sort_order,
                                                             created_by,updated_by)
-                            VALUES(?,?,?,?,?,?,?,?,?,?)""",
-                            id(),
-                            a.tenant(),
-                            d[0],
-                            d[1],
-                            d[2],
-                            d[3],
-                            d[4],
-                            d[5],
-                            a.id(),
-                            a.id());
+                            VALUES(?,?,?,?,?,?,?,?,?,?)""", id(), a.tenant(), d[0], d[1], d[2], d[3], d[4], d[5], a.id(), a.id());
         }
     }
 
@@ -324,7 +313,9 @@ public class PosSetupService {
             String label;
             if (item) {
                 require(!blank(c.itemId()), "Choose the item");
-                require(blank(c.chargeCode()) && blank(c.incomeAccount()), "An item price has no charge code or income account");
+                require(
+                        blank(c.chargeCode()) && blank(c.incomeAccount()),
+                        "An item price has no charge code or income account");
                 var it = s.one("SELECT id,sku,uom FROM items WHERE tenant_id=? AND id=?", a.tenant(), c.itemId());
                 unit = blank(c.unit()) ? str(it, "uom") : c.unit().strip();
                 units.factor(a, c.itemId(), unit);
@@ -351,7 +342,9 @@ public class PosSetupService {
             boolean open = Boolean.TRUE.equals(c.openPrice());
             require(
                     open == (c.minPrice() != null && c.maxPrice() != null),
-                    open ? "An open price needs a minimum and a maximum" : "Only an open price has a minimum and maximum");
+                    open
+                            ? "An open price needs a minimum and a maximum"
+                            : "Only an open price has a minimum and maximum");
             if (open)
                 require(
                         c.minPrice().compareTo(c.maxPrice()) <= 0
@@ -472,7 +465,13 @@ public class PosSetupService {
                             unit,
                             item ? null : c.chargeCode(),
                             a.id());
-            s.audit(a, "POS_QUICK_KEY_SAVED", c.label().strip(), c.category().strip() + " #" + c.position(), "POS_QUICK_KEY", id);
+            s.audit(
+                    a,
+                    "POS_QUICK_KEY_SAVED",
+                    c.label().strip(),
+                    c.category().strip() + " #" + c.position(),
+                    "POS_QUICK_KEY",
+                    id);
             return Map.of("id", id);
         });
     }

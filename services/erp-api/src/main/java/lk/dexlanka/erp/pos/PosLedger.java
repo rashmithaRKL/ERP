@@ -79,20 +79,14 @@ class PosLedger {
             BigDecimal quantity,
             LocalDate date,
             String reference) {
-        var lots = s.list(
-                """
+        var lots = s.list("""
                 SELECT l.id,l.number,b.quantity-b.reserved AS available FROM lots l
                 JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
                 WHERE l.tenant_id=? AND l.item_id=? AND l.warehouse_id=? AND l.status='RELEASED'
-                  AND (l.expiry_date IS NULL OR l.expiry_date>=?) AND b.quantity-b.reserved>0 AND """
-                        + RecallHolds.free("l") + """
+                  AND (l.expiry_date IS NULL OR l.expiry_date>=?) AND b.quantity-b.reserved>0 AND """ + RecallHolds.free("l") + """
 
                 ORDER BY l.expiry_date NULLS LAST,l.created_at,l.id
-                FOR UPDATE OF b""",
-                a.tenant(),
-                itemId,
-                warehouseId,
-                date);
+                FOR UPDATE OF b""", a.tenant(), itemId, warehouseId, date);
         BigDecimal free = BigDecimal.ZERO;
         for (var l : lots) free = free.add(dec(l.get("available")));
         require(
@@ -124,9 +118,7 @@ class PosLedger {
     String restockQuarantine(
             Actor a, String itemId, String warehouseId, BigDecimal quantity, BigDecimal cost, String reference) {
         String lot = id();
-        BigDecimal unitCost = quantity.signum() == 0
-                ? BigDecimal.ZERO
-                : cost.divide(quantity, 6, RoundingMode.HALF_UP);
+        BigDecimal unitCost = quantity.signum() == 0 ? BigDecimal.ZERO : cost.divide(quantity, 6, RoundingMode.HALF_UP);
         s.db().update(
                         "INSERT INTO lots(id,tenant_id,number,item_id,warehouse_id,status,source_type,source_id,unit_cost) VALUES(?,?,?,?,?,'QUARANTINE','POS_RETURN',?,?)",
                         lot,
@@ -151,7 +143,14 @@ class PosLedger {
      */
     BigDecimal drawer(Actor a, String sessionId) {
         return dec(s.db().queryForObject(
-                DRAWER_SQL, BigDecimal.class, sessionId, sessionId, sessionId, sessionId, a.tenant(), sessionId));
+                        DRAWER_SQL,
+                        BigDecimal.class,
+                        sessionId,
+                        sessionId,
+                        sessionId,
+                        sessionId,
+                        a.tenant(),
+                        sessionId));
     }
 
     static final String DRAWER_SQL = """
