@@ -939,7 +939,7 @@
     },
     "/auth/config": {
       "get": {
-        "summary": "Demo mode and release metadata",
+        "summary": "Demo mode, publicDemo flag and release metadata",
         "security": [],
         "responses": {
           "200": {
@@ -964,7 +964,7 @@
         "summary": "Authenticated user and organization",
         "responses": {
           "200": {
-            "description": "Current principal and organization, with mustChangePassword, lastLoginAt and passwordChangedAt; V17: mfaEnabled, mfaEnabledAt, mfaRequired, recoveryCodesLeft, mfaPending (the code step of this sign-in is due) and mfaSetupRequired (an administrator must set up two-step sign-in). V37 adds warehouseScoped for sessions restricted to assigned warehouses. Tenant users include kind TENANT and subscription entitlements (V42). A platform operator has kind OPERATOR and role PLATFORM_OPERATOR."
+            "description": "Current principal and organization, with mustChangePassword, lastLoginAt and passwordChangedAt; V17: mfaEnabled, mfaEnabledAt, mfaRequired, recoveryCodesLeft, mfaPending (the code step of this sign-in is due) and mfaSetupRequired (an administrator must set up two-step sign-in). V37 adds warehouseScoped for sessions restricted to assigned warehouses. Tenant users include kind TENANT and subscription entitlements (V42), workspace branding and the publicDemo flag (V96). A platform operator has kind OPERATOR and role PLATFORM_OPERATOR."
           },
           "401": {
             "description": "No session"
@@ -1041,7 +1041,7 @@
     },
     "/auth/demo": {
       "post": {
-        "summary": "Explicit demo profile only; unavailable in production",
+        "summary": "Sample persona sign-in for the local or hosted demo",
         "security": [],
         "parameters": [
           {
@@ -1060,18 +1060,22 @@
                 "quality",
                 "maintenance",
                 "finance",
+                "hr",
+                "cashier",
                 "scoped",
                 "platform",
                 "trial"
-              ],
-              "default": "admin"
+              ]
             },
-            "description": "Demo persona: a role of the demo workspace, scoped (V37 warehouse-scoped persona), platform (V42 demo platform operator) or trial (V42 trial workspace administrator)."
+            "description": "Local demo defaults to admin. The hosted demo defaults to planner and allows planner, warehouse, operator, quality, maintenance, finance and cashier."
           }
         ],
         "responses": {
           "200": {
             "description": "Fictional demo session"
+          },
+          "403": {
+            "description": "Persona unavailable in the hosted demo"
           },
           "404": {
             "description": "Demo disabled"
