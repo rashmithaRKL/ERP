@@ -180,6 +180,7 @@ export function useWorkspaceState(user: User): Omit<Workspace, 'user'> {
     setBusy(true);
     setActionError('');
     try {
+      if (user.publicDemo) throw new Error('The public demo uses read-only sample data.');
       if (user.entitlements?.readOnly) throw new Error(TRIAL_READ_ONLY_HINT);
       await request(url, body);
       await refresh();

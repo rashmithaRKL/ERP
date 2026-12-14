@@ -84,8 +84,9 @@ export function ProfileDialog({
           <>
             <h3>Explore the demo</h3>
             <p className="muted">
-              Demo-only role switching. Use a different planner or administrator to approve an order you
-              created.
+              {user.publicDemo
+                ? 'Choose a role to explore its workspace.'
+                : 'Demo-only role switching. Use a different planner or administrator to approve an order you created.'}
             </p>
             <div className="role-options">
               {[
@@ -101,16 +102,20 @@ export function ProfileDialog({
                 { role: 'cashier', name: 'Ishara Gunawardena', title: 'Cashier' },
                 { role: 'platform', name: 'Platform operator', title: 'Workspace provisioning' },
                 { role: 'trial', name: 'Trial workspace', title: 'Trial workspace administrator' },
-              ].map((r) => (
-                <button key={r.role} disabled={pending} onClick={() => void openSession(r.role)}>
-                  <Users size={17} />
-                  <span>
-                    <strong>{r.name}</strong>
-                    <small>{r.title}</small>
-                  </span>
-                  {demoRole === r.role && <Check size={17} />}
-                </button>
-              ))}
+              ]
+                .filter(
+                  (r) => !user.publicDemo || !['admin', 'platform', 'trial', 'hr', 'scoped'].includes(r.role),
+                )
+                .map((r) => (
+                  <button key={r.role} disabled={pending} onClick={() => void openSession(r.role)}>
+                    <Users size={17} />
+                    <span>
+                      <strong>{r.name}</strong>
+                      <small>{r.title}</small>
+                    </span>
+                    {demoRole === r.role && <Check size={17} />}
+                  </button>
+                ))}
             </div>
           </>
         )}
@@ -120,14 +125,18 @@ export function ProfileDialog({
           </div>
         )}
         <div className="profile-actions">
-          <button className="button secondary" disabled={pending} onClick={onChangePassword}>
-            <KeyRound size={15} />
-            Change password
-          </button>
-          <button className="button secondary" disabled={pending} onClick={onTwoStep}>
-            <ShieldCheck size={15} />
-            Two-step sign-in{user.mfaEnabled ? ' · on' : ''}
-          </button>
+          {!user.publicDemo && (
+            <>
+              <button className="button secondary" disabled={pending} onClick={onChangePassword}>
+                <KeyRound size={15} />
+                Change password
+              </button>
+              <button className="button secondary" disabled={pending} onClick={onTwoStep}>
+                <ShieldCheck size={15} />
+                Two-step sign-in{user.mfaEnabled ? ' · on' : ''}
+              </button>
+            </>
+          )}
           <button className="button secondary" disabled={pending} onClick={() => void openSession()}>
             {pending ? <LoaderCircle className="spin" size={15} /> : <LogOut size={15} />}
             {demo ? 'Restart demo session' : 'Sign out'}

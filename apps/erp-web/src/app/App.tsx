@@ -5,6 +5,7 @@ import { LoaderCircle, TriangleAlert } from 'lucide-react';
 import { Empty } from '../components';
 import { ForcePasswordChange } from '../features/admin/ForcePasswordChange';
 import { MfaChallenge, MfaSetupRequired } from '../features/admin/TwoStep';
+import { accentForeground } from '../features/branding/branding';
 import { OfflineQueueProvider } from '../features/offline/OfflineQueueProvider';
 import { invalidateRoutingData } from '../features/routings/api';
 import { request, session, SESSION_CHANGED, token } from '../lib/api';
@@ -53,6 +54,19 @@ export default function App() {
     refetchOnWindowFocus: true,
   });
   const user = userQuery.data;
+  const accent = user && user.kind !== 'OPERATOR' ? user.branding?.accentColor : null;
+  useEffect(() => {
+    if (!accent || !/^#[0-9a-f]{6}$/i.test(accent)) return;
+    const root = document.documentElement;
+    root.dataset.workspaceAccent = '';
+    root.style.setProperty('--workspace-accent', accent);
+    root.style.setProperty('--workspace-on-accent', accentForeground(accent));
+    return () => {
+      delete root.dataset.workspaceAccent;
+      root.style.removeProperty('--workspace-accent');
+      root.style.removeProperty('--workspace-on-accent');
+    };
+  }, [accent]);
   const recheck = () => qc.invalidateQueries({ queryKey: ['user'] });
 
   useEffect(() => {

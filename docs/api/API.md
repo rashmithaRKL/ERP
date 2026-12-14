@@ -1302,7 +1302,7 @@ All commands below require CSRF and an idempotency key. Lists return `{rows,next
 | Method | Path | Contract |
 | --- | --- | --- |
 | GET | `/operator/workspaces` | Paged workspace metadata, current plan, seat usage and trial end. |
-| POST | `/operator/workspaces` | `{name,currency,taxRegime,planCode,adminName,adminEmail,trialEndsOn?,location?}` provisions a workspace. The temporary administrator password is shown once. |
+| POST | `/operator/workspaces` | `{name,currency,taxRegime,planCode,adminName,adminEmail,trialEndsOn?,location?,industryPackage?}` provisions a workspace. The temporary administrator password is shown once. |
 | GET | `/operator/workspaces/{id}` | Workspace details, plan assignment history and first-administrator handoff metadata. |
 | POST | `/operator/workspaces/{id}/suspend`, `/reactivate` | `{reason}` changes status. Suspension revokes all workspace sessions. |
 | POST | `/operator/workspaces/{id}/resend-password` | `{reason}` reissues the original administrator's temporary password before they have claimed it. The operator receives the password once and delivers it securely. |
@@ -1321,6 +1321,21 @@ two-step code, forced password change, two-step set-up), then the warehouse scop
 last the licence read-only check. A scoped session therefore receives `WAREHOUSE_SCOPE_REQUIRED` for a company-wide or
 unentitled route, and `SUBSCRIPTION_EXPIRED` or `LICENCE_READ_ONLY` for a count write in its scope. Its `GET /auth/me`
 carries both `warehouseScoped` and `entitlements`.
+
+### Workspace onboarding and appearance (V96)
+
+`GET /auth/me` includes a workspace's `branding` object with nullable `accentColor` and `logo`. It also exposes
+`publicDemo` in the hosted demo. The hosted profile permits sample role sign-in and sign-out and refuses other
+unsafe HTTP methods with 403 `DEMO_READ_ONLY`.
+
+| Method | Route | Use |
+|---|---|---|
+| GET | `/operator/industry-packages` | Lists available starter packages for the operator's provisioning form. |
+| GET, POST | `/operator/workspaces/{id}/branding` | Platform operator reads or saves the selected workspace's appearance. |
+| POST | `/admin/workspace-branding` | Workspace administrator saves appearance for their authenticated workspace. |
+
+Branding commands take an `Idempotency-Key` and a JSON object with `accentColor` (six-digit hex) and `logo`
+(PNG or JPEG data URI, up to 192 KB and 1024 × 1024 pixels). Set either value to null to restore its default.
 
 ### Point of sale (`/pos/*`, V84)
 

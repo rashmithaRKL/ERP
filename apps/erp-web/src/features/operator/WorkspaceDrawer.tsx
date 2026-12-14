@@ -3,6 +3,8 @@ import { Badge, Empty, Overlay, Table } from '../../components';
 import type { FormSpec } from '../../components';
 import { request } from '../../lib/api';
 import { text } from '../../lib/format';
+import { BrandingForm } from '../branding/BrandingForm';
+import type { WorkspaceAppearance } from '../branding/branding';
 import { useLocale } from '../i18n/LocaleProvider';
 import { formatLocaleDate } from '../i18n/locale';
 import { QueryState } from '../inventory/shared';
@@ -27,6 +29,12 @@ export function WorkspaceDrawer({
   const detail = useQuery({
     queryKey: [...operatorKey, 'workspace', id],
     queryFn: () => request<WorkspaceDetail>(workspacePath(id)),
+  });
+  const brandingPath = `${workspacePath(id)}/branding`;
+  const branding = useQuery({
+    queryKey: [...operatorKey, 'branding', id],
+    queryFn: () => request<WorkspaceAppearance>(brandingPath),
+    enabled: detail.isSuccess,
   });
   const workspace = detail.data;
   const admin = workspace?.firstAdmin;
@@ -96,6 +104,22 @@ export function WorkspaceDrawer({
                 ) : (
                   <p className="muted">No first administrator is recorded for this workspace.</p>
                 )}
+              </section>
+              <section className="platform-stack" aria-label="Workspace appearance">
+                <h3>Workspace appearance</h3>
+                <QueryState
+                  pending={branding.isPending}
+                  error={branding.error}
+                  retry={() => void branding.refetch()}
+                >
+                  {branding.data && (
+                    <BrandingForm
+                      appearance={branding.data}
+                      endpoint={brandingPath}
+                      onSaved={() => branding.refetch()}
+                    />
+                  )}
+                </QueryState>
               </section>
               <section className="platform-stack" aria-label="Subscription history">
                 <h3>Subscription history</h3>

@@ -9,6 +9,7 @@ import java.util.Currency;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import lk.dexlanka.erp.industry.IndustryPackageService;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Operator;
 import lk.dexlanka.erp.platform.Passwords;
@@ -31,12 +32,19 @@ public class ProvisioningService {
     private final TenantSetup tenants;
     private final PasswordEncoder passwords;
     private final PlatformAudit audit;
+    private final IndustryPackageService industry;
 
-    ProvisioningService(Store s, TenantSetup tenants, PasswordEncoder passwords, PlatformAudit audit) {
+    ProvisioningService(
+            Store s,
+            TenantSetup tenants,
+            PasswordEncoder passwords,
+            PlatformAudit audit,
+            IndustryPackageService industry) {
         this.s = s;
         this.tenants = tenants;
         this.passwords = passwords;
         this.audit = audit;
+        this.industry = industry;
     }
 
     /** The actor of tenant audit entries written by an operator command: shown as the service provider. */
@@ -123,6 +131,8 @@ public class ProvisioningService {
                             adminName,
                             passwords.encode(temporary));
             s.db().update("UPDATE tenants SET first_admin_id=? WHERE id=?", admin, tenant);
+            if (c.industryPackage() != null)
+                industry.applyForProvisioning(tenant, admin, c.industryPackage(), null, null, key);
             String detail = "Plan " + plan.get("name") + (trial == null ? "" : ", trial until " + trial)
                     + "; first administrator " + email + " (temporary password, must be changed at the first sign-in)";
             var tenantActor = tenantActor(op, tenant);

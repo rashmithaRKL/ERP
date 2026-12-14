@@ -3,6 +3,7 @@ package lk.dexlanka.erp.operator;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.industry.IndustryPackageQuery;
 import lk.dexlanka.erp.platform.Operator;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -22,11 +23,23 @@ class OperatorController {
     private final ProvisioningService provisioning;
     private final WorkspaceSubscriptions subscriptions;
     private final OperatorQuery query;
+    private final IndustryPackageQuery industry;
 
-    OperatorController(ProvisioningService provisioning, WorkspaceSubscriptions subscriptions, OperatorQuery query) {
+    OperatorController(
+            ProvisioningService provisioning,
+            WorkspaceSubscriptions subscriptions,
+            OperatorQuery query,
+            IndustryPackageQuery industry) {
         this.provisioning = provisioning;
         this.subscriptions = subscriptions;
         this.query = query;
+        this.industry = industry;
+    }
+
+    @GetMapping("/industry-packages")
+    List<Map<String, Object>> industryPackages(Authentication auth) {
+        Operator.of(auth);
+        return industry.provisioningPackages();
     }
 
     @GetMapping("/workspaces")

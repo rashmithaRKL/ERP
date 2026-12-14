@@ -26,6 +26,7 @@ import {
   X,
 } from 'lucide-react';
 import { FormDialog } from '../components';
+import { WorkspaceBrand } from '../features/branding/WorkspaceBrand';
 import { AssistantChat } from '../features/assistant/AssistantChat';
 import { ChangePasswordDialog } from '../features/admin/ChangePasswordDialog';
 import { TwoStepDialog } from '../features/admin/TwoStep';
@@ -166,7 +167,9 @@ export default function WorkspaceShell({
   }
   const action = included && hasModule(user, current?.action?.module) ? current?.action : undefined;
   // V36/V42: business writes are refused while the licence or an ended trial makes the workspace read-only.
-  const blocked = writeBlock(data?.licence, user.entitlements);
+  const blocked = user.publicDemo
+    ? 'The public demo uses read-only sample data.'
+    : writeBlock(data?.licence, user.entitlements);
 
   return (
     <WorkspaceProvider value={ws}>
@@ -182,13 +185,7 @@ export default function WorkspaceShell({
             onFocus={preloadLink}
           >
             <NavLink to={cashier ? '/pos' : '/'} className="brand-wrap">
-              <img src="/favicon.svg" alt="" />
-              <div>
-                <div className="brand">
-                  <span>Dex</span>Lanka<span className="pro-label">PRO</span>
-                </div>
-                <div className="brand-caption">MANUFACTURING, CONNECTED.</div>
-              </div>
+              <WorkspaceBrand user={user} caption />
             </NavLink>
             {!cashier && (
               <button className="workspace-switch" onClick={() => navigate('/settings')}>
@@ -302,7 +299,7 @@ export default function WorkspaceShell({
         <div className="main-shell">
           <header className="topbar">
             <div className="breadcrumbs">
-              <img className="adaptive-brand" src="/favicon.svg" alt="" />
+              <img className="adaptive-brand" src={user.branding?.logo || '/favicon.svg'} alt="" />
               <Factory size={16} />
               <span>{t('shell.workspace')}</span>
               <ChevronRight size={13} />
@@ -351,6 +348,12 @@ export default function WorkspaceShell({
             </div>
           </header>
           <main id="main-content" tabIndex={-1} className={compactPos ? 'pos-workspace-main' : undefined}>
+            {user.publicDemo && (
+              <div className="demo-ribbon hosted-demo-notice">
+                <strong>Public demo</strong>
+                <span>Read-only sample data</span>
+              </div>
+            )}
             <LicenceBanner licence={data?.licence} role={user.role} />
             <TrialBanner entitlements={user.entitlements} role={user.role} />
             <AnimatePresence mode="wait" initial={false}>
@@ -404,7 +407,7 @@ export default function WorkspaceShell({
                         )}
                       </div>
                     </div>
-                    {user.tenant.demo && (
+                    {user.tenant.demo && !user.publicDemo && (
                       <div className="demo-ribbon">
                         <span>
                           <Sparkles size={13} />

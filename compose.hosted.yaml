@@ -1,0 +1,70 @@
+# Combine with compose.yaml for a public demo and private client workspaces on two hostnames.
+services:
+  api:
+    environment:
+      PLATFORM_OPERATOR_EMAIL: ${PLATFORM_OPERATOR_EMAIL:?Set the private platform operator email}
+      PLATFORM_OPERATOR_PASSWORD: ${PLATFORM_OPERATOR_PASSWORD:?Set a unique platform operator password}
+  demo-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: dexlanka_demo
+      POSTGRES_USER: dexlanka_demo
+      POSTGRES_PASSWORD: ${DEMO_DATABASE_PASSWORD:?Set a separate demo database password}
+      TZ: Asia/Colombo
+    volumes:
+      - demo-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dexlanka_demo -d dexlanka_demo"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks:
+      - demo-private
+    restart: unless-stopped
+  demo-api:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.api
+    environment:
+      SPRING_PROFILES_ACTIVE: hosted-demo
+      DATABASE_URL: jdbc:postgresql://demo-db:5432/dexlanka_demo
+      DATABASE_USER: dexlanka_demo
+      DATABASE_PASSWORD: ${DEMO_DATABASE_PASSWORD:?Set a separate demo database password}
+      MFA_ENCRYPTION_KEY: ${DEMO_MFA_ENCRYPTION_KEY:?Generate a separate demo encryption key}
+      TZ: Asia/Colombo
+    depends_on:
+      demo-db:
+        condition: service_healthy
+    networks:
+      demo-private:
+        aliases:
+          - api
+    restart: unless-stopped
+  demo-web:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.web
+    depends_on:
+      - demo-api
+    networks:
+      - demo-private
+      - demo-ingress
+    restart: unless-stopped
+  gateway:
+    environment:
+      DEMO_DOMAIN: ${DEMO_DOMAIN:?Set a public demo hostname different from DOMAIN}
+    volumes:
+      - ./infrastructure/docker/Caddyfile.hosted:/etc/caddy/Caddyfile:ro
+    depends_on:
+      demo-web:
+        condition: service_started
+    networks:
+      - default
+      - demo-ingress
+networks:
+  demo-private:
+    internal: true
+  demo-ingress:
+    internal: true
+volumes:
+  demo-postgres-data:

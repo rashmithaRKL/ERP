@@ -7,11 +7,13 @@ import lk.dexlanka.erp.platform.Store;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
+@Profile("!hosted-demo")
 @ConditionalOnProperty(name = "app.demo", havingValue = "true")
 @Order(DemoSeed.ORDER + 420)
 class ProvisioningDemoSeed implements ApplicationRunner {
@@ -62,7 +64,8 @@ class ProvisioningDemoSeed implements ApplicationRunner {
                         "Kavini Jayawardena",
                         "demo.trial@dexlanka.test",
                         null,
-                        "Galle, Sri Lanka"),
+                        "Galle, Sri Lanka",
+                        null),
                 "demo-v42-workspace");
         if (workspace.get("temporaryPassword") != null) {
             // This fictional persona switches through the demo route. No password is published.

@@ -17884,6 +17884,147 @@
         }
       }
     },
+    "/operator/industry-packages": {
+      "get": {
+        "summary": "List industry packages available during workspace provisioning (V96, platform operator)",
+        "responses": {
+          "200": {
+            "description": "Available industry starter packages"
+          }
+        }
+      }
+    },
+    "/operator/workspaces/{id}/branding": {
+      "get": {
+        "summary": "Read the selected workspace appearance (V96, platform operator)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Workspace appearance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accentColor": {
+                      "type": "string",
+                      "nullable": true,
+                      "pattern": "^#[0-9a-fA-F]{6}$"
+                    },
+                    "logo": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "PNG or JPEG data URI, up to 192 KB and 1024 by 1024 pixels."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Update the selected workspace appearance (V96, platform operator)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "accentColor": {
+                    "type": "string",
+                    "nullable": true,
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "logo": {
+                    "type": "string",
+                    "nullable": true,
+                    "description": "PNG or JPEG data URI, up to 192 KB and 1024 by 1024 pixels."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Workspace appearance saved"
+          },
+          "403": {
+            "description": "Insufficient access"
+          }
+        }
+      }
+    },
+    "/admin/workspace-branding": {
+      "post": {
+        "summary": "Save appearance for the signed-in workspace (V96, ADMIN)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "accentColor": {
+                    "type": "string",
+                    "nullable": true,
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "logo": {
+                    "type": "string",
+                    "nullable": true,
+                    "description": "PNG or JPEG data URI, up to 192 KB and 1024 by 1024 pixels."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Workspace appearance saved"
+          },
+          "403": {
+            "description": "Insufficient access"
+          }
+        }
+      }
+    },
     "/operator/workspaces": {
       "get": {
         "summary": "List workspace metadata (V42, platform operator)",
@@ -17962,6 +18103,10 @@
                   },
                   "location": {
                     "type": "string"
+                  },
+                  "industryPackage": {
+                    "type": "string",
+                    "description": "Optional industry starter package code applied to the new workspace."
                   }
                 }
               }
