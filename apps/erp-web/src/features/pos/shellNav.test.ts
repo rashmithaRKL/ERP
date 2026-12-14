@@ -8,8 +8,8 @@ const as =
     role === 'ADMIN' || roles.includes(role);
 const keys = (role: string) => posNavItems(posViews(as(role))).map((item) => item.key);
 
-describe('POS terminal navigation per role (V90)', () => {
-  it('gives a cashier the terminal items in the mock order and no back office', () => {
+describe('POS workspace tabs per role', () => {
+  it('gives a cashier the sale and history tabs', () => {
     expect(keys('CASHIER')).toEqual([
       'sale',
       'parked',
@@ -19,7 +19,6 @@ describe('POS terminal navigation per role (V90)', () => {
       'return',
       'shift',
     ]);
-    expect(posNavItems(posViews(as('CASHIER'))).every((item) => item.group === 'terminal')).toBe(true);
   });
 
   it('adds the back-office views for sales managers and administrators', () => {
@@ -38,8 +37,6 @@ describe('POS terminal navigation per role (V90)', () => {
     ];
     expect(keys('SALES')).toEqual(all);
     expect(keys('ADMIN')).toEqual(all);
-    const office = posNavItems(posViews(as('SALES'))).filter((item) => item.group === 'office');
-    expect(office.map((item) => item.key)).toEqual(['sessions', 'prices', 'setup', 'reports']);
   });
 
   it('gives finance receipts and the back office but nothing that needs the till', () => {
@@ -51,11 +48,11 @@ describe('POS terminal navigation per role (V90)', () => {
   });
 });
 
-describe('POS terminal routing (V90)', () => {
+describe('POS workspace routing', () => {
   const items = posNavItems(posViews(as('SALES')));
   const item = (key: string) => items.find((entry) => entry.key === key)!;
 
-  it('opens till dialogs through ?panel= over New sale and full views through ?tab=', () => {
+  it('opens cashier sections through ?panel= and back-office views through ?tab=', () => {
     expect(navChange(item('sale'), 'till')).toEqual({ tab: null, panel: null });
     expect(navChange(item('parked'), 'till')).toEqual({ tab: null, panel: 'parked' });
     expect(navChange(item('pickups'), 'till')).toEqual({ tab: null, panel: 'pickups' });

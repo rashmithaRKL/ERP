@@ -7,7 +7,8 @@ import { useWorkspace } from '../../app/workspace';
 import { Overlay } from '../../components';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
-import { fmt, text } from '../../lib/format';
+import { text } from '../../lib/format';
+import { Tabs } from '../../motion/motion';
 import { posMoney } from './money';
 import { printHtml } from '../receivables/statement';
 import { MANAGERS, OVERRIDE_LABELS, POS, qs, SESSION_POLL_MS, usePosRefresh, useRegisters } from './api';
@@ -109,14 +110,7 @@ export function PosSessions() {
   const [params] = useUrlParams();
   const filter = sessionFilter(params.get('shiftFilter'));
   const registerId = params.get('shiftRegister') || undefined;
-  return (
-    <PosHistory
-      key={`${filter}:${registerId ?? ''}`}
-      kind="sessions"
-      sessionStatus={filter}
-      registerId={registerId}
-    />
-  );
+  return <PosHistory kind="sessions" sessionStatus={filter} registerId={registerId} />;
 }
 
 export function PosHistory({
@@ -131,6 +125,13 @@ export function PosHistory({
   const [filter, setFilter] = useState('');
   const [cursors, setCursors] = useState(['']);
   const [selected, setSelected] = useState('');
+  const scope = `${sessionStatus ?? ''}:${registerId ?? ''}`;
+  const [previousScope, setPreviousScope] = useState(scope);
+  if (scope !== previousScope) {
+    setPreviousScope(scope);
+    setCursors(['']);
+    setSelected('');
+  }
   const search = useDeferredValue(filter.trim());
   const canSearch = kind !== 'sessions';
   const before = cursors[cursors.length - 1];
@@ -173,11 +174,10 @@ export function PosHistory({
       )}
       {canSearch && (
         <div className="pos-toolbar">
-          <label className="pos-search-field">
+          <label className="search-input pos-receipt-search">
             <Search size={16} aria-hidden="true" />
             <span className="sr-only">Search by receipt number</span>
             <input
-              className="pos-input"
               type="search"
               placeholder="Search by receipt number"
               value={filter}
@@ -247,21 +247,17 @@ function SessionFilters({
   const options = registers.data?.items ?? [];
   return (
     <>
-      <div className="pos-toolbar">
-        <div className="pos-segment pos-session-filters" role="group" aria-label="Shift status">
-          {SESSION_FILTERS.map((key) => (
-            <button
-              type="button"
-              key={key}
-              aria-pressed={filter === key}
-              onClick={() => update({ shiftFilter: key })}
-            >
-              {FILTER_LABELS[key]}
-              {counts && key !== 'all' && ` (${fmt(counts[key])})`}
-            </button>
-          ))}
-        </div>
-      </div>
+      <Tabs
+        compact
+        label="Shift status"
+        items={SESSION_FILTERS.map((key) => ({
+          value: key,
+          label: FILTER_LABELS[key],
+          count: key === 'all' || !counts ? undefined : counts[key],
+        }))}
+        value={filter}
+        onChange={(key) => update({ shiftFilter: key })}
+      />
       <div className="pos-toolbar">
         <label className="pos-register-filter">
           Register
@@ -297,16 +293,16 @@ export function PosReceipts() {
   const [kind, setKind] = useState<'sales' | 'returns'>('sales');
   return (
     <>
-      <div className="pos-pane-body">
-        <div className="pos-segment" role="group" aria-label="Receipt type">
-          <button type="button" aria-pressed={kind === 'sales'} onClick={() => setKind('sales')}>
-            Sales
-          </button>
-          <button type="button" aria-pressed={kind === 'returns'} onClick={() => setKind('returns')}>
-            Returns and voids
-          </button>
-        </div>
-      </div>
+      <Tabs
+        compact
+        label="Receipt type"
+        items={[
+          { value: 'sales', label: 'Sales' },
+          { value: 'returns', label: 'Returns and voids' },
+        ]}
+        value={kind}
+        onChange={(value) => setKind(value === 'returns' ? 'returns' : 'sales')}
+      />
       <PosHistory key={kind} kind={kind} />
     </>
   );

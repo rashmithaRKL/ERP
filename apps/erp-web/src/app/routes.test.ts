@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { findRoute, routes } from './routes';
 
-describe('terminal pages', () => {
-  it('runs only the point of sale as a full-height terminal page', () => {
-    expect(routes.filter((route) => route.terminal).map((route) => route.path)).toEqual(['/pos']);
-    expect(findRoute('/pos')?.terminal).toBe(true);
+describe('workspace pages', () => {
+  it('includes Point of sale among Business pages for the authorized roles', () => {
+    expect(routes.filter((route) => route.group === 'BUSINESS').map((route) => route.path)).toContain('/pos');
+    expect(findRoute('/pos')).toMatchObject({
+      label: 'Point of sale',
+      roles: ['ADMIN', 'SALES', 'FINANCE', 'CASHIER'],
+    });
   });
 });

@@ -47,8 +47,8 @@ const ALL = '';
 
 /**
  * The product side of the sale screen (V90): the scan / search field, category chips (All = the register's priced
- * catalog, then the manager's quick-key categories) and a touch grid of product cards. Items have no photo, so each
- * card shows a placeholder tile with the item's initials; stock is the register warehouse's available quantity.
+ * catalog, then the manager's quick-key categories) and a touch grid of product cards. Stock is the register
+ * warehouse's available quantity.
  */
 export function SaleCatalog({
   registerId,
@@ -103,8 +103,8 @@ export function SaleCatalog({
   return (
     <section className="pos-sale-main" aria-label="Products">
       <form className="pos-sale-search" onSubmit={onScan} role="search">
-        <label className="pos-sale-search-field">
-          <ScanBarcode size={17} aria-hidden="true" />
+        <label className="search-input pos-sale-search-field">
+          <Search size={16} aria-hidden="true" />
           <span className="sr-only">Scan a barcode or search products by name or SKU</span>
           <input
             ref={inputRef}
@@ -117,11 +117,10 @@ export function SaleCatalog({
             onChange={(event) => onQuery(event.target.value)}
             disabled={locked}
           />
-          <Search size={16} aria-hidden="true" />
         </label>
         <button
           type="submit"
-          className="pos-sale-scan"
+          className="button secondary pos-sale-scan"
           disabled={locked || !online || !query.trim()}
           title="Look up the typed or scanned barcode (Enter)"
         >
@@ -250,12 +249,14 @@ function ProductCard({
   const count = available === undefined || available === null ? null : Number(available);
   return (
     <button type="button" className="pos-card" disabled={disabled} onClick={onAdd}>
-      <span className="pos-card-thumb" aria-hidden="true">
-        {initials(name)}
-      </span>
-      <span className="pos-card-name">
-        <span className="sr-only">Add </span>
-        {name}
+      <span className="pos-card-title">
+        <span className="pos-card-thumb" aria-hidden="true">
+          {initials(name)}
+        </span>
+        <span className="pos-card-name">
+          <span className="sr-only">Add </span>
+          {name}
+        </span>
       </span>
       <span className="pos-card-sku">
         {sku && `SKU: ${sku}`}

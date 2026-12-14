@@ -193,3 +193,57 @@
   .pos-return-line select { grid-column: 1 / -1; }
   .pos-keys { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Point of sale uses the same page panel and tab strips as the other workspace modules. */
+.pos-workspace { container: pos-workspace / inline-size; overflow: clip; }
+.pos-workspace > .pos-register-toolbar { margin: 0; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+.pos-register-toolbar { color: var(--muted); font-size: 13px; }
+.pos-register-toolbar strong { color: var(--heading); }
+.pos-register-filter { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pos-receipt-search { width: min(360px, 100%); }
+.pos-workspace-section { padding: 0 14px; }
+.pos-config-card { margin: 12px 0 0; }
+.pos-config-head { flex-wrap: wrap; gap: 8px 12px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+.pos-config-head h3 { margin: 0; font-size: 13px; }
+.pos-config-head p { flex-basis: 100%; color: var(--muted); font-size: 12px; }
+.pos-config-head .pos-spacer { flex: 1; }
+.pos-config-card > :is(.pos-muted, [role='status'], [role='alert'], .pos-toolbar) { margin: 10px 14px; }
+
+.pos-dialog-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.pos-dialog-filters > label:first-child { flex: 1 1 240px; }
+.pos-orders, .pos-tiles { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pos-order { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--soft); }
+.pos-order-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.pos-order-top strong { color: var(--heading); font-size: 13px; }
+.pos-order-top .badge { font-size: 11px; }
+.pos-order-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); font-size: 12px; }
+.pos-order-money { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--text); }
+.pos-order-money b { color: var(--heading); font-variant-numeric: tabular-nums; }
+.pos-order-note { padding: 8px 10px; border-left: 3px solid var(--red); border-radius: 4px; background: var(--surface); font-size: 12px; white-space: pre-wrap; }
+.pos-order .pos-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 0 0; }
+.pos-tile {
+  display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; width: 100%; min-height: 52px;
+  padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--soft); color: var(--text); text-align: left;
+}
+.pos-tile:not(:disabled):hover, .pos-tile:focus-visible { border-color: var(--red); }
+.pos-tile-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 9px; background: var(--surface); color: var(--red); }
+.pos-tile strong { display: block; overflow: hidden; color: var(--heading); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.pos-tile small { display: block; color: var(--muted); font-size: 11px; }
+.pos-tile .pos-amount { color: var(--heading); font-size: 13px; font-weight: 700; }
+.pos-shift-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; }
+.pos-shift-facts div { padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--soft); }
+.pos-shift-facts dt { color: var(--muted); font-size: 11px; }
+.pos-shift-facts dd { margin: 2px 0 0; color: var(--heading); font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pos-shift-actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+.pos-shift-actions .button { justify-content: flex-start; min-height: 44px; font-size: 13px; }
+
+.pos-done { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 14px 16px; border-radius: 10px; background: #2582691c; color: var(--tone-green); font-weight: 650; }
+.pos-done strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+.pos-form .pos-receipt-input { min-height: 44px; font-size: 16px; letter-spacing: 0.04em; }
+
+@container pos-workspace (max-width: 640px) {
+  .pos-shift-facts { grid-template-columns: minmax(0, 1fr); }
+}
+@media (pointer: coarse) {
+  .pos-workspace .pos-toolbar select, .pos-workspace .pos-register-toolbar .button { min-height: 44px; }
+}

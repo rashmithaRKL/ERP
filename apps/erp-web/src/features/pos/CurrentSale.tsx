@@ -360,7 +360,7 @@ export function CurrentSale({
         )}
         <button
           type="button"
-          className="pos-sale-review"
+          className="button primary pos-sale-review"
           disabled={!canPay}
           aria-keyshortcuts="F4"
           onClick={onReview}
@@ -381,7 +381,12 @@ export function CurrentSale({
           {lines} {lines === 1 ? 'item' : 'items'}
           <strong>{posCents(shownTotal)}</strong>
         </span>
-        <button type="button" className="pos-sale-review" disabled={!canPay} onClick={onReview}>
+        <button
+          type="button"
+          className="button primary pos-sale-review"
+          disabled={!canPay}
+          onClick={onReview}
+        >
           <ShoppingCart size={16} aria-hidden="true" /> Review &amp; Pay
         </button>
       </div>

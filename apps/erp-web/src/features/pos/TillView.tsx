@@ -44,7 +44,6 @@ import { PayDialog } from './PayDialog';
 import { BookPickup, PickupOrders } from './PickupOrders';
 import type { PickupKind, SavedPickup } from './PickupOrders';
 import { PosHistory, SessionReportView } from './PosHistory';
-import { PosViewFrame } from './PosShell';
 import { posPanel } from './shellNav';
 import { receiptHtml } from './receipt';
 import { ReturnSale } from './ReturnSale';
@@ -58,7 +57,7 @@ import { CashMovement, CloseSession, MyShift, ParkedSales } from './TillActions'
 import './pos-sale.css';
 
 export default function TillView() {
-  const [registerId, selectRegister] = useRegisterChoice();
+  const [registerId] = useRegisterChoice();
   const till = useTillQuery(registerId);
   if (till.isError && !till.data) return <Empty title="Could not load the till" body={till.error.message} />;
   if (!till.data) return <p role="status">Loading registers…</p>;
@@ -70,7 +69,7 @@ export default function TillView() {
       />
     );
   const id = till.data.register.id;
-  return <TillRegister key={id} till={till.data} registerId={id} changeRegister={selectRegister} />;
+  return <TillRegister key={id} till={till.data} registerId={id} />;
 }
 
 type Dialog = 'open' | 'close' | 'cash' | 'book' | 'weight' | PanelDialog;
@@ -85,15 +84,7 @@ function useSettled<T>(value: T, delay: number): T {
   return settled;
 }
 
-function TillRegister({
-  till,
-  registerId,
-  changeRegister,
-}: {
-  till: Till;
-  registerId: string;
-  changeRegister: (id: string) => void;
-}) {
+function TillRegister({ till, registerId }: { till: Till; registerId: string }) {
   const { user, notify } = useWorkspace();
   const refresh = usePosRefresh();
   const online = useOnline();
@@ -409,7 +400,7 @@ function TillRegister({
   return (
     <>
       {panel && (
-        <PosViewFrame view={panel}>
+        <section className="pos-workspace-section">
           {notices}
           {panelOpen === 'parked' && (
             <ParkedSales
@@ -469,7 +460,7 @@ function TillRegister({
               <PosHistory kind="sessions" registerId={registerId} />
             </>
           )}
-        </PosViewFrame>
+        </section>
       )}
       {!panel && !maySell && (
         <div className="pos-sale-idle">
@@ -484,20 +475,8 @@ function TillRegister({
               }
             />
           )}
-          <div className="pos-sale-idle-actions">
-            {till.registers.length > 1 && (
-              <label>
-                Counter
-                <select value={registerId} disabled={locked} onChange={(e) => changeRegister(e.target.value)}>
-                  {till.registers.map((register) => (
-                    <option key={register.id} value={register.id}>
-                      {text(register.name)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {!till.session && (
+          {!till.session && (
+            <div className="pos-sale-idle-actions">
               <button
                 className="button primary"
                 disabled={locked || !online}
@@ -505,8 +484,8 @@ function TillRegister({
               >
                 Open session
               </button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       )}
       {!panel && maySell && (

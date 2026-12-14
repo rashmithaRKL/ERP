@@ -33,8 +33,8 @@ export function PosRegisters() {
   return (
     <section className="pos-pane-body">
       {manage && (
-        <div className="pos-card">
-          <header className="pos-card-head">
+        <div className="panel pos-config-card">
+          <header className="panel-heading pos-config-head">
             <h3>Supervisor PIN</h3>
             <span className="pos-spacer" />
             <button className="button secondary" onClick={() => setAction({ type: 'pin' })}>
@@ -44,8 +44,8 @@ export function PosRegisters() {
           </header>
         </div>
       )}
-      <div className="pos-card">
-        <header className="pos-card-head">
+      <div className="panel pos-config-card">
+        <header className="panel-heading pos-config-head">
           <h3>Registers</h3>
           <span className="pos-spacer" />
           {manage && registers.data && (
@@ -96,8 +96,8 @@ export function PosRegisters() {
           />
         )}
       </div>
-      <div className="pos-card">
-        <header className="pos-card-head">
+      <div className="panel pos-config-card">
+        <header className="panel-heading pos-config-head">
           <h3>Payment methods</h3>
           <span className="pos-spacer" />
           {manage && methods.data && (
@@ -183,8 +183,8 @@ export function PosPriceBook() {
   });
   return (
     <section className="pos-pane-body">
-      <div className="pos-card">
-        <header className="pos-card-head">
+      <div className="panel pos-config-card">
+        <header className="panel-heading pos-config-head">
           <h3>Price book</h3>
           <span className="pos-spacer" />
           {manage && registers.data && (
@@ -256,8 +256,8 @@ export function PosPriceBook() {
           )}
         </div>
       </div>
-      <div className="pos-card">
-        <header className="pos-card-head">
+      <div className="panel pos-config-card">
+        <header className="panel-heading pos-config-head">
           <h3>Quick keys</h3>
           <span className="pos-spacer" />
           {manage && registers.data && (

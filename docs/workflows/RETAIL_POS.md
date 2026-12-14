@@ -38,13 +38,15 @@ Add products to the till cart, choose a named customer and select **Book pickup*
 
 At collection, open **Pickup orders** from an empty cart. The till shows the payable balance after applying the advance and shows both totals if pricing changed. Collection uses the normal cashier receipt and stock posting. Cancellation releases reservations and makes any remaining advance available as customer credit or for refund by Finance.
 
-## Terminal layout (V90)
+## Point of sale workspace (V93)
 
-The till runs inside a terminal shell. Left navigation items that are till dialogs open through the URL parameter
-`panel=parked|pickups|reservations|return|shift` and clear it on close; Receipts and the back-office views stay `tab=`
-views, so existing links such as `/pos?tab=sessions` still work. The top bar's counter selector and the till share one
-register choice (`usePosTerminalStatus()` in `features/pos/terminalStatus.ts`), locked while a payment is in progress.
-Payment tiles appear only for the register's configured methods; Split appears with more than one method.
+Open **Business → Point of sale** from the ERP navigation. The page uses the same tab strip as Inventory and Accounting.
+Cashier tabs include New sale, Parked bills, Cake orders, Reservations, Receipts, Returns and My shift. The available
+back-office tabs depend on the signed-in role. The existing `/pos?panel=parked` and `/pos?tab=sessions` links still
+open their respective tabs.
+
+Use the register selector above checkout to switch registers. It stays locked during payment confirmation. Payment
+tiles follow the register's configured methods, and Split appears when more than one method is available.
 
 ## Supervisor shift review (V92)
 
