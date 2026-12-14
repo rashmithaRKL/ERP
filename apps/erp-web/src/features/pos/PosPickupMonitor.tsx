@@ -150,7 +150,21 @@ export function PosPickupMonitor() {
               rows={monitor.data.items}
               onRow={setSelected}
               columns={[
-                { label: 'Pickup', render: (row) => <strong>{text(row.number)}</strong> },
+                {
+                  label: 'Pickup',
+                  render: (row) => (
+                    <button
+                      type="button"
+                      className="text-button order-number"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setSelected(row);
+                      }}
+                    >
+                      {text(row.number)}
+                    </button>
+                  ),
+                },
                 { label: 'Scheduled', render: pickupTime },
                 { label: 'Register', render: (row) => text(row.register_name) },
                 { label: 'Customer', render: (row) => text(row.customer) },
