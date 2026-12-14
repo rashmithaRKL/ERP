@@ -14,12 +14,12 @@ describe('point-of-sale tabs per role (V84)', () => {
   });
 
   it('gives sales managers and administrators every tab', () => {
-    const all = ['till', 'sessions', 'receipts', 'prices', 'setup', 'reports'];
+    const all = ['till', 'sessions', 'pickup-monitor', 'receipts', 'prices', 'setup', 'reports'];
     expect(posViews(as('SALES'))).toEqual(all);
     expect(posViews(as('ADMIN'))).toEqual(all);
   });
 
-  it('gives finance every tab but the till', () => {
+  it('gives finance sessions, receipts, configuration and reports', () => {
     expect(posViews(as('FINANCE'))).toEqual(['sessions', 'receipts', 'prices', 'setup', 'reports']);
   });
 

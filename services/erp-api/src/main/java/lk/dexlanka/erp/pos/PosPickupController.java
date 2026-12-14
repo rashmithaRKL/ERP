@@ -22,6 +22,18 @@ class PosPickupController {
         this.pickups = pickups;
     }
 
+    @GetMapping("/monitor")
+    Map<String, Object> monitor(
+            Authentication a,
+            @RequestParam(defaultValue = "OPEN") String status,
+            @RequestParam(defaultValue = "") String registerId,
+            @RequestParam(defaultValue = "") String kind,
+            @RequestParam(defaultValue = "") String q,
+            @RequestParam(defaultValue = "") String after,
+            @RequestParam(defaultValue = "30") int limit) {
+        return pickups.monitor(Actor.of(a), status, registerId, kind, q, after, limit);
+    }
+
     @GetMapping
     Map<String, Object> list(
             Authentication a,

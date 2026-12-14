@@ -6,6 +6,7 @@ import { PosReceipts, PosReports, PosSessions } from '../features/pos/PosHistory
 import { PosRegisterToolbar } from '../features/pos/PosRegisterToolbar';
 import { PosPriceBook, PosRegisters } from '../features/pos/PosSetup';
 import { PosNavigation } from '../features/pos/PosNavigation';
+import { PosPickupMonitor } from '../features/pos/PosPickupMonitor';
 import TillView from '../features/pos/TillView';
 import '../features/pos/pos.css';
 
@@ -36,6 +37,7 @@ export default function PosPage() {
       )}
       {view === 'receipts' && <PosReceipts />}
       {view === 'sessions' && <PosSessions />}
+      {view === 'pickup-monitor' && <PosPickupMonitor />}
       {view === 'prices' && <PosPriceBook />}
       {view === 'setup' && <PosRegisters />}
       {view === 'reports' && <PosReports />}

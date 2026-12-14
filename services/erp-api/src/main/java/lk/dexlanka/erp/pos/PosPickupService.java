@@ -12,12 +12,14 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.platform.WarehouseScope;
 import lk.dexlanka.erp.receivables.PosReceivables;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -33,6 +35,7 @@ class PosPickupService {
     private final PosLedger ledger;
     private final PosOverrideService overrides;
     private final ObjectMapper json;
+    private final WarehouseScope warehouseScope;
 
     PosPickupService(
             Store s,
@@ -40,13 +43,15 @@ class PosPickupService {
             PosPricing pricing,
             PosLedger ledger,
             PosOverrideService overrides,
-            ObjectMapper json) {
+            ObjectMapper json,
+            WarehouseScope warehouseScope) {
         this.s = s;
         this.access = access;
         this.pricing = pricing;
         this.ledger = ledger;
         this.overrides = overrides;
         this.json = json;
+        this.warehouseScope = warehouseScope;
     }
 
     record Pickup(String id, String number, PosCommands.Cart cart, String advanceReceiptId, BigDecimal advance) {}
@@ -82,6 +87,94 @@ class PosPickupService {
                         orderKind,
                         "%" + term + "%",
                         "%" + term + "%"));
+    }
+
+    /** The manager's schedule. Cashiers continue to use their register's booking and collection list. */
+    @Transactional(readOnly = true)
+    public Map<String, Object> monitor(
+            Actor a, String status, String registerId, String kind, String query, String after, int limit) {
+        a.allow(PosAccess.MANAGERS);
+        require(
+                List.of("OPEN", "TODAY", "OVERDUE", "COLLECTED", "CANCELLED", "ALL")
+                        .contains(status),
+                "Choose a pickup status from the monitor");
+        require(List.of("", "CAKE", "RESERVATION").contains(kind), "Choose cakes or reservations");
+        String term = query.strip();
+        require(term.length() <= 100, "Search using up to 100 characters");
+        require(limit >= 1 && limit <= 100, "Choose a page size between 1 and 100");
+        var now = LocalDateTime.now(Store.BUSINESS_ZONE);
+        var start = now.toLocalDate().atStartOfDay();
+        var end = start.plusDays(1);
+        var from = new StringBuilder("""
+                FROM pos_pickup_orders p
+                JOIN pos_registers r ON r.tenant_id=p.tenant_id AND r.id=p.register_id
+                JOIN partners c ON c.tenant_id=p.tenant_id AND c.id=p.customer_id
+                WHERE p.tenant_id=?
+                """);
+        var args = new ArrayList<Object>();
+        args.add(a.tenant());
+        var scope = warehouseScope.snapshot(a);
+        if (scope.restricted()) {
+            from.append(" AND p.warehouse_id=ANY(?::text[]) AND r.warehouse_id=ANY(?::text[])");
+            args.add(scope.warehouseIds());
+            args.add(scope.warehouseIds());
+        }
+        if (!registerId.isBlank()) {
+            from.append(" AND p.register_id=?");
+            args.add(registerId);
+        }
+        if (!kind.isBlank()) {
+            from.append(" AND p.kind=?");
+            args.add(kind);
+        }
+        if (!term.isEmpty()) {
+            from.append(" AND (p.number ILIKE ? OR c.name ILIKE ?)");
+            args.add("%" + term + "%");
+            args.add("%" + term + "%");
+        }
+        var countArgs = new ArrayList<Object>(List.of(start, end, now));
+        countArgs.addAll(args);
+        var counts = s.one("""
+                SELECT COUNT(*) AS open,
+                       COUNT(*) FILTER (WHERE p.pickup_at>=? AND p.pickup_at<?) AS today,
+                       COUNT(*) FILTER (WHERE p.pickup_at<?) AS overdue
+                """ + from + " AND p.status='OPEN'", countArgs.toArray());
+        if (!after.isBlank()) {
+            var cursorArgs = new ArrayList<>(args);
+            cursorArgs.add(after);
+            var cursor = s.list("SELECT p.pickup_at " + from + " AND p.id=?", cursorArgs.toArray());
+            if (cursor.isEmpty()) return Map.of("items", List.of(), "next", "", "counts", counts);
+            from.append(" AND (p.pickup_at,p.id)>(?,?)");
+            args.add(cursor.getFirst().get("pickup_at"));
+            args.add(after);
+        }
+        switch (status) {
+            case "TODAY" -> {
+                from.append(" AND p.status='OPEN' AND p.pickup_at>=? AND p.pickup_at<?");
+                args.add(start);
+                args.add(end);
+            }
+            case "OVERDUE" -> {
+                from.append(" AND p.status='OPEN' AND p.pickup_at<?");
+                args.add(now);
+            }
+            case "ALL" -> {}
+            default -> {
+                from.append(" AND p.status=?");
+                args.add(status);
+            }
+        }
+        args.addFirst(now);
+        args.add(limit + 1);
+        var rows = s.list("""
+                SELECT p.id,p.number,p.kind,p.status,TO_CHAR(p.pickup_at,'YYYY-MM-DD"T"HH24:MI') AS pickup_at,
+                       (p.status='OPEN' AND p.pickup_at<?) AS overdue,
+                       r.name AS register_name,c.name AS customer,p.quoted_total,p.advance_amount,
+                       p.instructions,p.cancellation_reason
+                """ + from + " ORDER BY p.pickup_at,p.id LIMIT ?", args.toArray());
+        var items = rows.size() > limit ? rows.subList(0, limit) : rows;
+        return Map.of(
+                "items", items, "next", rows.size() > limit ? items.getLast().get("id") : "", "counts", counts);
     }
 
     @Transactional

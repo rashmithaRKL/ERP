@@ -31,6 +31,7 @@ describe('POS workspace tabs per role', () => {
       'return',
       'shift',
       'sessions',
+      'pickup-monitor',
       'prices',
       'setup',
       'reports',
@@ -61,6 +62,7 @@ describe('POS workspace routing', () => {
     expect(navChange(item('shift'), 'till')).toEqual({ tab: null, panel: 'shift' });
     expect(navChange(item('receipts'), 'till')).toEqual({ tab: 'receipts', panel: null });
     expect(navChange(item('sessions'), 'till')).toEqual({ tab: 'sessions', panel: null });
+    expect(navChange(item('pickup-monitor'), 'till')).toEqual({ tab: 'pickup-monitor', panel: null });
   });
 
   it('drops the tab parameter for the role default view', () => {

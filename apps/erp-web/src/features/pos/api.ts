@@ -32,6 +32,7 @@ export function useRegisters() {
 export const POS_VIEWS = {
   till: 'Till',
   sessions: 'Sessions',
+  'pickup-monitor': 'Pickup monitor',
   receipts: 'Receipts',
   prices: 'Price book & quick keys',
   setup: 'Registers & payment methods',
@@ -40,13 +41,14 @@ export const POS_VIEWS = {
 export type PosView = keyof typeof POS_VIEWS;
 
 /**
- * The tabs a role opens: a CASHIER the till and their own receipts; SALES (and ADMIN) everything; FINANCE everything
- * but the till.
+ * The tabs a role opens: CASHIER the till and their own receipts; SALES and ADMIN the full POS; FINANCE the reports,
+ * receipts, sessions and register configuration reads.
  */
 export function posViews(can: (...roles: string[]) => boolean): PosView[] {
   const views: PosView[] = [];
   if (can(...TILL_ROLES)) views.push('till');
   if (can(...BACK_OFFICE)) views.push('sessions');
+  if (can(...MANAGERS)) views.push('pickup-monitor');
   if (can(...READERS)) views.push('receipts');
   if (can(...BACK_OFFICE)) views.push('prices', 'setup', 'reports');
   return views;

@@ -61,6 +61,13 @@ amount if you recounted the drawer. Approving closes the shift. Its Z report is 
 count, the reviewer and the note. Finance can read the reports. A manager’s own shift goes to another reviewer when
 the register requires a second person.
 
+## Supervisor pickup monitor (V95)
+
+Open **Point of sale → Pickup monitor** as a POS manager or administrator to see scheduled cake orders and reservations
+across your registers. Filter by register and order type, or search by pickup number or customer. **Due today** uses
+Sri Lanka business time. **Overdue** shows orders still open after their pickup time. Select an order to see its
+booking notes, advance and booked balance. Staff collect and cancel pickups from their existing register workflow.
+
 ## Store devices and demo checkout (V94)
 
 - **Scanner**. Configure the scanner to type the barcode and send Enter. In **New sale**, click the barcode icon or press F2 to focus the scan field. Keep UPC or EAN output in the same form as the saved item barcode. Scale labels use the register's existing variable-weight workflow.

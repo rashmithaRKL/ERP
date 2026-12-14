@@ -1,6 +1,7 @@
 package lk.dexlanka.erp.pos;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
@@ -152,6 +153,69 @@ class PosPickupTest extends PosTestSupport {
         var receipt = ok(cashier, "/api/pos/sales", prepaid);
         assertThat(list(receipt, "tenders")).hasSize(1);
         assertThat(dec(sale(receipt).get("change_amount"))).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void monitorFiltersAndPagesAcrossRegistersForManagersOnly() throws Exception {
+        String second = str(ok(manager, "/api/pos/registers", registerCommand("R2", "R2", true)), "id");
+        String secondShift = open(manager, second);
+        String customer = customer();
+        var cake = ok(cashier, PICKUPS, booking("CAKE", "0", "30", cart(customer, line(bottle, "1"))));
+        lot(cap, "5", "2", null);
+        var reservation = ok(
+                manager,
+                PICKUPS,
+                new PosCommands.BookPickup(
+                        secondShift,
+                        "RESERVATION",
+                        Store.today().plusDays(1) + "T14:00",
+                        "",
+                        bd("0"),
+                        bd("5"),
+                        cart(customer, line(cap, "1"))));
+        String cakeId = str(cake, "id");
+        String reservationId = str(reservation, "id");
+        update(
+                "UPDATE pos_pickup_orders SET pickup_at=? WHERE id=?",
+                Store.today().minusDays(1).atTime(10, 0),
+                cakeId);
+        update(
+                "UPDATE pos_pickup_orders SET pickup_at=? WHERE id=?",
+                Store.today().atTime(21, 0),
+                reservationId);
+
+        String monitor = PICKUPS + "/monitor";
+        query(cashier, monitor).andExpect(status().isForbidden());
+        query(finance, monitor).andExpect(status().isForbidden());
+        query(manager, monitor + "?status=OVERDUE")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value(cakeId))
+                .andExpect(jsonPath("$.items[0].overdue").value(true))
+                .andExpect(jsonPath("$.counts.open").value(2))
+                .andExpect(jsonPath("$.counts.today").value(1));
+        query(manager, monitor + "?status=TODAY&kind=RESERVATION&registerId=" + second)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value(reservationId))
+                .andExpect(jsonPath("$.counts.open").value(1));
+        query(manager, monitor + "?limit=1&q=" + cake.get("number"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value(cakeId))
+                .andExpect(jsonPath("$.next").value(""));
+        query(manager, monitor + "?limit=1")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.next").value(cakeId));
+        query(manager, monitor + "?limit=1&after=" + cakeId)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value(reservationId))
+                .andExpect(jsonPath("$.next").value(""));
+        ok(
+                manager,
+                PICKUPS + "/" + reservationId + "/cancel",
+                new PosCommands.CancelPickup(secondShift, "Demo cancellation"));
+        query(admin, monitor + "?status=CANCELLED")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].cancellation_reason").value("Demo cancellation"))
+                .andExpect(jsonPath("$.items[0].overdue").value(false));
     }
 
     private PosCommands.BookPickup booking(String kind, String advance, String total, PosCommands.Cart cart) {

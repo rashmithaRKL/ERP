@@ -26853,6 +26853,28 @@
         }
       }
     },
+    "/pos/pickups/monitor": {
+      "get": {
+        "summary": "Manager-only pickup schedule across authorized registers (V95)",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {"type": "string", "enum": ["OPEN", "TODAY", "OVERDUE", "COLLECTED", "CANCELLED", "ALL"], "default": "OPEN"}
+          },
+          {"name": "registerId", "in": "query", "schema": {"type": "string"}},
+          {"name": "kind", "in": "query", "schema": {"type": "string", "enum": ["CAKE", "RESERVATION"]}},
+          {"name": "q", "in": "query", "schema": {"type": "string", "maxLength": 100}},
+          {"name": "after", "in": "query", "description": "Cursor from next", "schema": {"type": "string"}},
+          {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 30}}
+        ],
+        "responses": {
+          "200": {"description": "`{items, next, counts: {open, today, overdue}}` in Sri Lanka business time"},
+          "403": {"description": "POS manager access required (ADMIN or SALES)"},
+          "409": {"description": "Invalid search, status, type or page size"}
+        }
+      }
+    },
     "/pos/pickups/{id}": {
       "get": {
         "summary": "Load the saved cart for an open pickup",
