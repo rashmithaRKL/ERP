@@ -376,20 +376,22 @@ export function CurrentSale({
           <kbd>F2</kbd> search · <kbd>F4</kbd> pay · <kbd>F8</kbd> park · <kbd>Esc</kbd> clear
         </p>
       </div>
-      <div className="pos-sale-mobilebar">
-        <span>
-          {lines} {lines === 1 ? 'item' : 'items'}
-          <strong>{posCents(shownTotal)}</strong>
-        </span>
-        <button
-          type="button"
-          className="button primary pos-sale-review"
-          disabled={!canPay}
-          onClick={onReview}
-        >
-          <ShoppingCart size={16} aria-hidden="true" /> Review &amp; Pay
-        </button>
-      </div>
+      {lines > 0 && (
+        <div className="pos-sale-mobilebar">
+          <span>
+            {lines} {lines === 1 ? 'item' : 'items'}
+            <strong>{posCents(shownTotal)}</strong>
+          </span>
+          <button
+            type="button"
+            className="button primary pos-sale-review"
+            disabled={!canPay}
+            onClick={onReview}
+          >
+            <ShoppingCart size={16} aria-hidden="true" /> Review &amp; Pay
+          </button>
+        </div>
+      )}
     </>
   );
 }

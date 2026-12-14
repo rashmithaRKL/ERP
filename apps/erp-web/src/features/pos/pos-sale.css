@@ -304,10 +304,7 @@ p.pos-sale-more { cursor: default; }
   .pos-card-add { width: 40px; height: 40px; }
 }
 @container pos-workspace (max-width: 730px) {
-  .pos-sale {
-    grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: 'notes' 'main' 'cart' 'pay';
-    block-size: auto; min-block-size: 0;
-  }
+  .pos-sale { display: block; }
   .pos-sale-main { margin-bottom: 14px; }
   .pos-sale-grid-wrap { max-height: 58dvh; }
   .pos-sale-cart { max-block-size: none; overflow: visible; }
@@ -321,9 +318,15 @@ p.pos-sale-more { cursor: default; }
   .pos-sale-mobilebar strong { color: var(--pos-accent); font-size: 16px; font-variant-numeric: tabular-nums; }
   .pos-sale-mobilebar .pos-sale-review { flex: 1; min-height: 44px; font-size: 14px; }
 }
-/* Phones: the workspace's bottom tab bar is fixed over the viewport's foot, so the pay bar sticks just above it. */
+/* Keep the payment shortcut above the ERP navigation even before the cashier scrolls to the cart. */
 @media (max-width: 599px), (horizontal-viewport-segments: 2) {
-  .adaptive-workspace .pos-sale-mobilebar { bottom: calc(var(--erp-tab-height) + var(--erp-safe-bottom) + 8px); }
+  .pos-sale:has(.pos-sale-mobilebar) { padding-block-end: 84px; }
+  .adaptive-workspace .pos-sale-mobilebar {
+    position: fixed; margin: 0; z-index: 35;
+    inset-inline: max(12px, var(--erp-safe-start)) max(12px, var(--erp-safe-end));
+    bottom: calc(var(--erp-tab-height) + var(--erp-safe-bottom) + 8px);
+    padding-block: 8px;
+  }
 }
 @media (max-width: 520px) {
   .pos-sale-chips { padding: 8px; }
