@@ -278,12 +278,18 @@ public class PosQuery {
         var w = registerScope(a, "r");
         if (PosAccess.cashier(a)) w.and("x.cashier_id=?", a.id());
         if (!blank(registerId)) w.and("x.register_id=?", registerId);
+        var today = Store.today();
+        var countArgs = new ArrayList<Object>(w.args);
+        countArgs.addFirst(a.tenant());
         var counts = s.one(
                 "SELECT COUNT(*) FILTER (WHERE x.status='OPEN') AS open,COUNT(*) FILTER (WHERE x.status='REVIEW') AS review,"
-                        + "COUNT(*) FILTER (WHERE x.status='CLOSED') AS closed FROM pos_sessions x JOIN pos_registers r ON r.tenant_id=x.tenant_id AND r.id=x.register_id WHERE x.tenant_id=?"
+                        + "COUNT(*) FILTER (WHERE x.status='CLOSED') AS closed,"
+                        + "COUNT(*) FILTER (WHERE x.status='OPEN' AND x.business_date<?) AS stale "
+                        + "FROM pos_sessions x JOIN pos_registers r ON r.tenant_id=x.tenant_id AND r.id=x.register_id WHERE x.tenant_id=?"
                         + w.sql,
-                prepend(a.tenant(), w.args));
-        if (!blank(status) && !status.equals("all")) w.and("x.status=?", status.toUpperCase());
+                prepend(today, countArgs));
+        if ("stale".equalsIgnoreCase(status)) w.and("x.status='OPEN' AND x.business_date<?", today);
+        else if (!blank(status) && !"all".equalsIgnoreCase(status)) w.and("x.status=?", status.toUpperCase());
         if (!blank(before))
             w.and(
                     "(x.opened_at,x.id) < (SELECT y.opened_at,y.id FROM pos_sessions y WHERE y.tenant_id=x.tenant_id AND y.id=?)",

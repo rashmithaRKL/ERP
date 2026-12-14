@@ -1,5 +1,6 @@
 package lk.dexlanka.erp.pos;
 
+import static lk.dexlanka.erp.platform.Store.str;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -121,6 +122,13 @@ class PosSessionTest extends PosTestSupport {
         assertThat(closed.get("status")).isEqualTo("REVIEW");
         assertThat(closed.get("close_entry_id")).isNull();
         assertThat(balance("POS_CASH")).isEqualByComparingTo("5000.00");
+        assertThat(list(get(manager, "/api/pos/sessions?status=review&registerId=" + register), "items"))
+                .extracting(row -> row.get("id"))
+                .containsExactly(session);
+        query(manager, "/api/pos/sessions/" + session)
+                .andExpect(jsonPath("$.can_review").value(true));
+        query(finance, "/api/pos/sessions/" + session)
+                .andExpect(jsonPath("$.can_review").value(false));
         command(cashier, "/api/pos/sessions/" + session + "/review", new PosCommands.ReviewSession("Looks fine", null))
                 .andExpect(status().isForbidden());
         var reviewed = ok(
@@ -131,6 +139,10 @@ class PosSessionTest extends PosTestSupport {
         assertThat(dec(reviewed.get("variance"))).isEqualByComparingTo("-10.00");
         assertThat(balance("POS_CASH")).isZero();
         assertThat(balance("CASH_OVER_SHORT")).isEqualByComparingTo("10.00");
+        assertThat(list(get(manager, "/api/pos/sessions?status=review"), "items"))
+                .isEmpty();
+        query(manager, "/api/pos/sessions/" + session)
+                .andExpect(jsonPath("$.can_review").value(false));
 
         // A manager's own session in review needs another manager.
         String own = open(manager, register);
@@ -139,12 +151,37 @@ class PosSessionTest extends PosTestSupport {
                 "/api/pos/sessions/" + own + "/close",
                 new PosCommands.CloseSession(
                         List.of(new PosCommands.Count(methods.get("CASH"), bd("100"), null)), null, null));
+        query(manager, "/api/pos/sessions/" + own)
+                .andExpect(jsonPath("$.can_review").value(false));
+        query(admin, "/api/pos/sessions/" + own)
+                .andExpect(jsonPath("$.can_review").value(true));
         command(manager, "/api/pos/sessions/" + own + "/review", new PosCommands.ReviewSession("Mine", null))
                 .andExpect(status().isConflict());
         assertThat(ok(admin, "/api/pos/sessions/" + own + "/review", new PosCommands.ReviewSession("Checked", null))
                         .get("status"))
                 .isEqualTo("CLOSED");
         trialBalanceBalances();
+    }
+
+    @Test
+    void monitorFiltersEarlierShiftsWithoutExposingAnotherCashiersShift() throws Exception {
+        String second = str(ok(manager, "/api/pos/registers", registerCommand("R2", "R2", true)), "id");
+        String older = id();
+        update("""
+                INSERT INTO pos_sessions(id,tenant_id,number,register_id,cashier_id,business_date,opening_float)
+                VALUES(?,?,'R2-S00001',?,?,?,0)""", older, t.id(), second, manager.id(), Store.today().minusDays(1));
+
+        var result = get(manager, "/api/pos/sessions?status=stale");
+        assertThat(list(result, "items")).extracting(row -> row.get("id")).containsExactly(older);
+        query(manager, "/api/pos/sessions?status=stale")
+                .andExpect(jsonPath("$.counts.open").value(2))
+                .andExpect(jsonPath("$.counts.stale").value(1));
+        query(manager, "/api/pos/sessions?status=stale&registerId=" + register)
+                .andExpect(jsonPath("$.items").isEmpty())
+                .andExpect(jsonPath("$.counts.stale").value(0));
+        query(cashier, "/api/pos/sessions?status=stale")
+                .andExpect(jsonPath("$.items").isEmpty())
+                .andExpect(jsonPath("$.counts.stale").value(0));
     }
 
     @Test

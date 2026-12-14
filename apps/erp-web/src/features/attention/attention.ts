@@ -774,8 +774,8 @@ export function buildAttention({
       'till counts await a manager review',
     ),
     body: 'The counted cash differs from the expected amount by more than the register threshold.',
-    action: 'Open sessions',
-    path: '/pos?tab=sessions',
+    action: 'Open cash-count review',
+    path: '/pos?tab=sessions&shiftFilter=review',
     rows: [],
     more: ['session to review', 'sessions to review'],
   });
@@ -790,8 +790,8 @@ export function buildAttention({
       'till sessions are still open from an earlier day',
     ),
     body: 'Close and count the session so its sales post to the right business date.',
-    action: 'Open sessions',
-    path: '/pos?tab=sessions',
+    action: 'Open earlier shifts',
+    path: '/pos?tab=sessions&shiftFilter=stale',
     rows: [],
     more: ['open session', 'open sessions'],
   });

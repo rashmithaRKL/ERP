@@ -25833,13 +25833,13 @@
     },
     "/pos/sessions": {
       "get": {
-        "summary": "Till sessions with over/short, keyset-paged (V84)",
+        "summary": "Till sessions with sales, cash counts and status totals, keyset-paged (V84, V92)",
         "parameters": [
           {
             "name": "status",
             "in": "query",
             "required": false,
-            "description": "OPEN, REVIEW or CLOSED",
+            "description": "Open, review, closed, stale (open from an earlier business date), or all (default)",
             "schema": {
               "type": "string"
             }
@@ -25857,7 +25857,7 @@
             "name": "limit",
             "in": "query",
             "required": false,
-            "description": "1–200 (default 50)",
+            "description": "1–200 (default 25)",
             "schema": {
               "type": "integer"
             }
@@ -25874,7 +25874,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`{items, next}`"
+            "description": "`{items, next, counts: {open, review, closed, stale}}` with counts scoped to the caller and register filter"
           },
           "403": {
             "description": "Role denied (ADMIN/SALES/FINANCE/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
@@ -25922,7 +25922,7 @@
     },
     "/pos/sessions/{id}": {
       "get": {
-        "summary": "X report (open) or Z report (counted) of a session; blind for a cashier while open (V84)",
+        "summary": "X report (open) or Z report (counted) of a session with can_review; blind for a cashier while open (V84, V92)",
         "parameters": [
           {
             "name": "id",

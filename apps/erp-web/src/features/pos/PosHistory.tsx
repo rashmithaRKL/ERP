@@ -7,18 +7,36 @@ import { useWorkspace } from '../../app/workspace';
 import { Overlay } from '../../components';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
-import { text } from '../../lib/format';
+import { fmt, text } from '../../lib/format';
 import { posMoney } from './money';
 import { printHtml } from '../receivables/statement';
-import { MANAGERS, OVERRIDE_LABELS, POS, qs, usePosRefresh } from './api';
+import { MANAGERS, OVERRIDE_LABELS, POS, qs, usePosRefresh, useRegisters } from './api';
 import type { Rec, Receipt, ReturnReceipt, SessionReport } from './api';
 import { receiptHtml, returnReceiptHtml } from './receipt';
-import { Money, ReasonDialog, StatusBadge, Variance } from './shared';
+import { SESSION_FILTERS, sessionFilter } from './shellNav';
+import type { SessionFilter } from './shellNav';
+import { Money, opt, PosDialog, ReasonDialog, StatusBadge, str, Variance } from './shared';
 
 type History = 'sessions' | 'sales' | 'returns';
-type ListResult = { items: Row[]; next: string };
+type ListResult = { items: Row[]; next: string; counts?: Record<Exclude<SessionFilter, 'all'>, number> };
 type Column = [label: string, key: string, render?: (row: Rec) => ReactNode];
 const moneyColumn = (label: string, key: string): Column => [label, key, (row) => <Money value={row[key]} />];
+const SESSION_POLL_MS = 15_000;
+const FILTER_LABELS: Record<SessionFilter, string> = {
+  open: 'Open',
+  review: 'Needs review',
+  stale: 'Open from earlier day',
+  closed: 'Closed',
+  all: 'All shifts',
+};
+const sessionColumns: Column[] = [
+  ['Session', 'number'],
+  ['Business date', 'business_date'],
+  ['Register', 'register_code'],
+  ['Cashier', 'cashier'],
+  ['Status', 'status', (row) => <StatusBadge value={row.status} kind="session" />],
+];
+const varianceColumn: Column = ['Over / short', 'variance', (row) => <Variance value={row.variance} />];
 
 export function PosTable({
   rows,
@@ -69,14 +87,7 @@ export function PosTable({
 }
 
 const columns: Record<History, Column[]> = {
-  sessions: [
-    ['Session', 'number'],
-    ['Business date', 'business_date'],
-    ['Register', 'register_code'],
-    ['Cashier', 'cashier'],
-    ['Status', 'status', (row) => <StatusBadge value={row.status} kind="session" />],
-    ['Over / short', 'variance', (row) => <Variance value={row.variance} />],
-  ],
+  sessions: [...sessionColumns, varianceColumn],
   sales: [
     ['Receipt', 'number'],
     ['Business date', 'business_date'],
@@ -94,7 +105,30 @@ const columns: Record<History, Column[]> = {
   ],
 };
 
-export function PosHistory({ kind, registerId }: { kind: History; registerId?: string }) {
+/** The back-office session queue. Keep filters in the URL for direct links from Attention. */
+export function PosSessions() {
+  const [params] = useUrlParams();
+  const filter = sessionFilter(params.get('shiftFilter'));
+  const registerId = params.get('shiftRegister') || undefined;
+  return (
+    <PosHistory
+      key={`${filter}:${registerId ?? ''}`}
+      kind="sessions"
+      sessionStatus={filter}
+      registerId={registerId}
+    />
+  );
+}
+
+export function PosHistory({
+  kind,
+  registerId,
+  sessionStatus,
+}: {
+  kind: History;
+  registerId?: string;
+  sessionStatus?: SessionFilter;
+}) {
   const [filter, setFilter] = useState('');
   const [cursors, setCursors] = useState(['']);
   const [selected, setSelected] = useState('');
@@ -102,19 +136,43 @@ export function PosHistory({ kind, registerId }: { kind: History; registerId?: s
   const canSearch = kind !== 'sessions';
   const before = cursors[cursors.length - 1];
   const result = useQuery({
-    queryKey: [POS, kind, search, before, registerId],
+    queryKey: [POS, kind, search, before, registerId, sessionStatus],
     queryFn: ({ signal }) =>
       request<ListResult>(
-        `/pos/${kind}` + qs({ q: canSearch ? search : undefined, before, registerId }),
+        `/pos/${kind}` + qs({ q: canSearch ? search : undefined, before, registerId, status: sessionStatus }),
         undefined,
         undefined,
         { signal },
       ),
+    refetchInterval: sessionStatus ? SESSION_POLL_MS : false,
   });
+  const tableColumns: Column[] = sessionStatus
+    ? [
+        ...sessionColumns,
+        ['Receipts', 'sales'],
+        moneyColumn('Sales total', 'total_amount'),
+        ...(sessionStatus === 'open' || sessionStatus === 'stale'
+          ? []
+          : [
+              moneyColumn('Expected cash', 'expected_cash'),
+              moneyColumn('Counted cash', 'counted_cash'),
+              varianceColumn,
+            ]),
+      ]
+    : columns[kind];
   return (
     <section className="pos-pane-body">
-      <div className="pos-toolbar">
-        {canSearch && (
+      {sessionStatus && (
+        <SessionFilters
+          filter={sessionStatus}
+          registerId={registerId}
+          counts={result.data?.counts}
+          fetching={result.isFetching}
+          refresh={() => void result.refetch()}
+        />
+      )}
+      {canSearch && (
+        <div className="pos-toolbar">
           <label className="pos-search-field">
             <Search size={16} aria-hidden="true" />
             <span className="sr-only">Search by receipt number</span>
@@ -129,17 +187,17 @@ export function PosHistory({ kind, registerId }: { kind: History; registerId?: s
               }}
             />
           </label>
-        )}
-        <span className="pos-spacer" />
-        {kind === 'sales' && (
-          <a className="button secondary" href={'/api/pos/export/sales' + qs({ q: search })}>
-            Export receipts
-          </a>
-        )}
-      </div>
+          <span className="pos-spacer" />
+          {kind === 'sales' && (
+            <a className="button secondary" href={'/api/pos/export/sales' + qs({ q: search })}>
+              Export receipts
+            </a>
+          )}
+        </div>
+      )}
       {result.isPending && <p role="status">Loading records…</p>}
       {result.isError && <p role="alert">{result.error.message}</p>}
-      {result.data && <PosTable rows={result.data.items} columns={columns[kind]} onOpen={setSelected} />}
+      {result.data && <PosTable rows={result.data.items} columns={tableColumns} onOpen={setSelected} />}
       {(cursors.length > 1 || result.data?.next) && (
         <div className="pos-toolbar">
           <button
@@ -158,8 +216,79 @@ export function PosHistory({ kind, registerId }: { kind: History; registerId?: s
           </button>
         </div>
       )}
-      {selected && <HistoryDetail key={selected} kind={kind} id={selected} onClose={() => setSelected('')} />}
+      {selected && (
+        <HistoryDetail
+          key={selected}
+          kind={kind}
+          id={selected}
+          live={!!sessionStatus}
+          onClose={() => setSelected('')}
+        />
+      )}
     </section>
+  );
+}
+
+function SessionFilters({
+  filter,
+  registerId,
+  counts,
+  fetching,
+  refresh,
+}: {
+  filter: SessionFilter;
+  registerId?: string;
+  counts?: ListResult['counts'];
+  fetching: boolean;
+  refresh: () => void;
+}) {
+  const [, update] = useUrlParams();
+  const registers = useRegisters();
+  const options = registers.data?.items ?? [];
+  return (
+    <>
+      <div className="pos-toolbar">
+        <div className="pos-segment pos-session-filters" role="group" aria-label="Shift status">
+          {SESSION_FILTERS.map((key) => (
+            <button
+              type="button"
+              key={key}
+              aria-pressed={filter === key}
+              onClick={() => update({ shiftFilter: key })}
+            >
+              {FILTER_LABELS[key]}
+              {counts && key !== 'all' && ` (${fmt(counts[key])})`}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="pos-toolbar">
+        <label className="pos-register-filter">
+          Register
+          <select
+            value={registerId ?? ''}
+            onChange={(event) => update({ shiftRegister: event.target.value })}
+          >
+            <option value="">All registers</option>
+            {registerId && !options.some((option) => option.id === registerId) && (
+              <option value={registerId}>
+                {registers.isPending ? 'Loading register…' : 'Unavailable register'}
+              </option>
+            )}
+            {options.map((option) => (
+              <option key={text(option.id)} value={text(option.id)}>
+                {text(option.name)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <span className="pos-spacer" />
+        {registers.isError && <span role="alert">Register filters could not be loaded.</span>}
+        <button type="button" className="button secondary small" disabled={fetching} onClick={refresh}>
+          Refresh shifts
+        </button>
+      </div>
+    </>
   );
 }
 
@@ -183,7 +312,17 @@ export function PosReceipts() {
   );
 }
 
-function HistoryDetail({ kind, id, onClose }: { kind: History; id: string; onClose: () => void }) {
+function HistoryDetail({
+  kind,
+  id,
+  live,
+  onClose,
+}: {
+  kind: History;
+  id: string;
+  live: boolean;
+  onClose: () => void;
+}) {
   const { can } = useWorkspace();
   const [, updateParams] = useUrlParams();
   const refresh = usePosRefresh();
@@ -193,25 +332,54 @@ function HistoryDetail({ kind, id, onClose }: { kind: History; id: string; onClo
     queryKey: [POS, kind, id],
     queryFn: ({ signal }) =>
       request<SessionReport | Receipt | ReturnReceipt>(path, undefined, undefined, { signal }),
+    refetchInterval: ({ state: { data } }) =>
+      live && data && 'session' in data && data.session.status !== 'CLOSED' ? SESSION_POLL_MS : false,
   });
-  if (action)
-    return (
-      <ReasonDialog
-        title={action === 'review' ? 'Approve session count' : 'Reprint receipt'}
-        submit={action === 'review' ? 'Approve count' : 'Print copy'}
-        optional={action === 'reprint'}
-        onClose={() => setAction(null)}
-        run={async (reason, key) => {
-          if (action === 'review') await request(path + '/review', { note: reason }, key);
-          else printHtml(receiptHtml(await request<Receipt>(path + '/reprint', { reason }, key)));
-          void refresh();
-        }}
-      />
-    );
   const data = detail.data;
   const sale = data && 'sale' in data ? data : undefined;
   const returned = data && 'return' in data ? data : undefined;
   const report = data && 'session' in data ? data : undefined;
+  if (action === 'review')
+    return (
+      <PosDialog
+        title="Review cash count"
+        subtitle="Approving this count closes the shift. Enter a new amount only if you recounted the drawer."
+        submit="Approve and close shift"
+        onClose={() => setAction(null)}
+        run={async (form, key) => {
+          await request(path + '/review', { note: str(form, 'note'), recountedCash: opt(form, 'cash') }, key);
+          await refresh();
+        }}
+      >
+        <Facts
+          rows={[
+            ['Expected cash', <Money key="expected" value={report?.session.expected_cash} />],
+            ['Cashier count', <Money key="counted" value={report?.session.counted_cash} />],
+          ]}
+        />
+        <label>
+          Recounted cash (optional)
+          <input name="cash" type="number" min="0" max="999999999999.99" step="0.01" />
+        </label>
+        <label>
+          Review note
+          <textarea name="note" required minLength={3} maxLength={400} rows={3} />
+        </label>
+      </PosDialog>
+    );
+  if (action === 'reprint')
+    return (
+      <ReasonDialog
+        title="Reprint receipt"
+        submit="Print copy"
+        optional
+        onClose={() => setAction(null)}
+        run={async (reason, key) => {
+          printHtml(receiptHtml(await request<Receipt>(path + '/reprint', { reason }, key)));
+          void refresh();
+        }}
+      />
+    );
   const number = text(sale?.sale.number ?? returned?.return.number ?? report?.session.number);
   return (
     <Overlay wide title={number || 'POS record'} onClose={onClose}>
@@ -219,6 +387,9 @@ function HistoryDetail({ kind, id, onClose }: { kind: History; id: string; onClo
         {detail.isPending && <p role="status">Loading record…</p>}
         {detail.isError && <p role="alert">{detail.error.message}</p>}
         {report && <SessionReportView report={report} />}
+        {report?.session.status === 'REVIEW' && can(...MANAGERS) && !report.can_review && (
+          <p className="pos-muted">Another manager must review your shift.</p>
+        )}
         {sale && <SaleDetail receipt={sale} />}
         {returned && <ReturnDetail receipt={returned} />}
       </div>
@@ -247,7 +418,7 @@ function HistoryDetail({ kind, id, onClose }: { kind: History; id: string; onClo
             Print return copy
           </button>
         )}
-        {report?.session.status === 'REVIEW' && can(...MANAGERS) && (
+        {report?.can_review && (
           <button className="button primary" onClick={() => setAction('review')}>
             Review count
           </button>
@@ -417,6 +588,11 @@ export function SessionReportView({ report }: { report: SessionReport }) {
               ] as [string, ReactNode][])
             : []),
           ...(s.review_note ? [['Review note', text(s.review_note)] as [string, ReactNode]] : []),
+          ...(s.close_note ? [['Count note', text(s.close_note)] as [string, ReactNode]] : []),
+          ...(s.counted_by_name
+            ? [['Count submitted by', text(s.counted_by_name)] as [string, ReactNode]]
+            : []),
+          ...(s.reviewed_by_name ? [['Reviewed by', text(s.reviewed_by_name)] as [string, ReactNode]] : []),
         ]}
       />
       <h4>Activity</h4>

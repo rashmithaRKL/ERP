@@ -6,12 +6,11 @@ import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
 import { text } from '../../lib/format';
 import { useTaxCodes } from '../tax/api';
-import { METHOD_TYPES, MANAGERS, POS, qs, usePosRefresh } from './api';
+import { METHOD_TYPES, MANAGERS, POS, qs, usePosRefresh, useRegisters } from './api';
+import type { Register, Registers } from './api';
 import { PosTable } from './PosHistory';
 import { flag, Money, opt, PosDialog, str } from './shared';
 
-type Register = Row & { cashiers: Row[] };
-type Registers = { items: Register[]; users: Row[]; warehouses: Row[] };
 type Methods = { items: Row[]; accounts: { code: string; name: string }[] };
 type SetupAction =
   | { type: 'register' | 'method'; row?: Row }
@@ -20,13 +19,6 @@ type SetupAction =
   | { type: 'price' | 'quick-key' | 'pin' };
 
 const status = (row: Row) => (row.active ? 'Active' : 'Inactive');
-
-function useRegisters() {
-  return useQuery({
-    queryKey: [POS, 'registers'],
-    queryFn: () => request<Registers>('/pos/registers'),
-  });
-}
 
 /** Registers & payment methods tab: registers with their cashiers, payment methods and the manager's PIN. */
 export function PosRegisters() {

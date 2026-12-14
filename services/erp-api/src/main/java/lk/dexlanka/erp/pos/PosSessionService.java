@@ -363,10 +363,7 @@ public class PosSessionService {
             require(
                     str(session, "status").equals("REVIEW"),
                     "Session " + session.get("number") + " is not waiting for review");
-            require(
-                    !(Boolean.TRUE.equals(register.get("second_person_override"))
-                            && a.id().equals(session.get("cashier_id"))),
-                    "Another manager must review your own session");
+            require(!needsAnotherReviewer(a, register, session), "Another manager must review your own session");
             BigDecimal expected = dec(session.get("expected_cash"));
             BigDecimal counted = dec(session.get("counted_cash"));
             if (c.recountedCash() != null) {
@@ -411,6 +408,10 @@ public class PosSessionService {
         });
     }
 
+    private static boolean needsAnotherReviewer(Actor a, Map<String, Object> register, Map<String, Object> session) {
+        return Boolean.TRUE.equals(register.get("second_person_override")) && a.id().equals(session.get("cashier_id"));
+    }
+
     /**
      * Posts the close of a counted session: Dr the cash destination the counted cash, Dr (short) or Cr (over)
      * CASH_OVER_SHORT the difference, Cr POS_CASH what the drawer should hold. Null when there is nothing to post.
@@ -443,6 +444,11 @@ public class PosSessionService {
         var out = new LinkedHashMap<String, Object>();
         out.put("kind", open ? "X" : "Z");
         out.put("blind", blind);
+        out.put(
+                "can_review",
+                "REVIEW".equals(session.get("status"))
+                        && PosAccess.manager(a)
+                        && !needsAnotherReviewer(a, register, session));
         var head = new LinkedHashMap<String, Object>(s.one("""
                 SELECT x.id,x.number,x.status,x.business_date::text AS business_date,x.opening_float,x.opened_at,
                        x.counted_at,x.closed_at,x.close_note,x.review_note,x.reviewed_at,x.expected_cash,x.counted_cash,

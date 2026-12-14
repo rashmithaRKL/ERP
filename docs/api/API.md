@@ -1359,8 +1359,8 @@ warehouses (V37) gets 403 `WAREHOUSE_SCOPE_REQUIRED` on every POS call.
 | POST | `/pos/sessions/{id}/cash` | `{kind (IN | OUT | NO_SALE), amount, account? (default CASH; never POS_CASH), reason,\| OUT \| NO_SALE), amount, account?, reason, overrideId? (CASH_OUT above the register's limit)}` |
 | POST | `/pos/sessions/{id}/close` | Blind count `{counts [{methodId, counted, denominations? [{value, count}]}], cashDestination?, note?}` → `{status (CLOSED \| REVIEW), expected_cash, counted_cash, variance, close_entry_id}` |
 | POST | `/pos/sessions/{id}/review` | Managers (not of their own session under the second-person rule): `{note, recountedCash?}` closes a session in REVIEW |
-| GET | `/pos/sessions?status=&registerId=&limit=&before=` | Sessions with over/short |
-| GET | `/pos/sessions/{id}` | X report (open) or Z report (counted): `{kind, blind, session, register, sales, returns, cash, voids, parked, overrides, methods?, expected_cash?, tax?, counts?}`; `blind` (a CASHIER's own open session) leaves out the expected cash, methods and tax |
+| GET | `/pos/sessions?status=&registerId=&limit=&before=` | Paged sessions with sale counts, totals and over/short. Status accepts `open`, `review`, `closed`, `stale` (open on an earlier business date) or `all`. `{items, next, counts: {open, review, closed, stale}}` uses the caller's scope and register filter for every count. |
+| GET | `/pos/sessions/{id}` | X report (open) or Z report (counted): `{kind, blind, can_review, session, register, sales, returns, cash, voids, parked, overrides, methods?, expected_cash?, tax?, counts?}`. `can_review` reflects manager access and the register's second-person rule. A cashier's own open report leaves out the expected cash, methods and tax. |
 | GET | `/pos/sessions/{id}/activity` | Cash movements and receipts of a session |
 | GET | `/pos/sales?status=&registerId=&q=&from=&to=&limit=&before=`, `/pos/sales/{id}` | Receipts; detail as `/pos/lookup` |
 | GET | `/pos/export/sales?status=&registerId=&q=&from=&to=` | Receipts CSV |

@@ -4,7 +4,7 @@ import { useWorkspace } from '../app/workspace';
 import { Empty } from '../components';
 import { posViews } from '../features/pos/api';
 import type { PosView } from '../features/pos/api';
-import { PosHistory, PosReceipts, PosReports } from '../features/pos/PosHistory';
+import { PosReceipts, PosReports, PosSessions } from '../features/pos/PosHistory';
 import { PosShell, PosViewFrame } from '../features/pos/PosShell';
 import { PosPriceBook, PosRegisters } from '../features/pos/PosSetup';
 import { navChange, posPanel } from '../features/pos/shellNav';
@@ -37,13 +37,20 @@ export default function PosPage() {
       views={views}
       tab={view}
       panel={view === 'till' ? posPanel(params.get('panel')) : null}
-      onNavigate={(item) => update({ ...navChange(item, fallback), receipt: null })}
+      onNavigate={(item, shiftFilter) =>
+        update({
+          ...navChange(item, fallback),
+          receipt: null,
+          shiftFilter,
+          shiftRegister: null,
+        })
+      }
       onRegisterChange={() => setRegister((n) => n + 1)}
     >
       {view === 'till' && <TillView key={register} />}
       {view !== 'till' && (
         <PosViewFrame key={view} view={view}>
-          {view === 'sessions' && <PosHistory kind="sessions" />}
+          {view === 'sessions' && <PosSessions />}
           {view === 'receipts' && <PosReceipts />}
           {view === 'prices' && <PosPriceBook />}
           {view === 'setup' && <PosRegisters />}

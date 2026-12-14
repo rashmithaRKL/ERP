@@ -74,8 +74,12 @@ describe('point-of-sale attention (V84)', () => {
   it('lists counts to review and sessions left open from an earlier day', () => {
     const groups = attention(summary({ review_sessions: 2, stale_sessions: 1, open_sessions: 3 }));
     expect(groups.map((g) => [g.key, g.title, g.path])).toEqual([
-      ['pos-review', '2 till counts await a manager review', '/pos?tab=sessions'],
-      ['pos-stale', '1 till session is still open from an earlier day', '/pos?tab=sessions'],
+      ['pos-review', '2 till counts await a manager review', '/pos?tab=sessions&shiftFilter=review'],
+      [
+        'pos-stale',
+        '1 till session is still open from an earlier day',
+        '/pos?tab=sessions&shiftFilter=stale',
+      ],
     ]);
   });
 

@@ -6,6 +6,13 @@ import type { PosView } from './api';
 export const POS_PANELS = ['parked', 'pickups', 'reservations', 'return', 'shift'] as const;
 export type PosPanel = (typeof POS_PANELS)[number];
 
+export const SESSION_FILTERS = ['open', 'review', 'stale', 'closed', 'all'] as const;
+export type SessionFilter = (typeof SESSION_FILTERS)[number];
+
+export function sessionFilter(raw: string | null): SessionFilter {
+  return SESSION_FILTERS.find((filter) => filter === raw) ?? 'open';
+}
+
 export type PosNavKey = 'sale' | PosPanel | Exclude<PosView, 'till'>;
 
 export type PosNavItem = {

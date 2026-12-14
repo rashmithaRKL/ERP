@@ -113,6 +113,8 @@
   min-height: 30px; padding: 0 12px; border-radius: 5px; color: var(--text); font-size: 12px; font-weight: 600;
 }
 .pos-segment button[aria-pressed='true'] { background: var(--heading); color: var(--surface); }
+.pos-session-filters { flex-wrap: wrap; }
+.pos-register-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .pos-search-field { position: relative; display: inline-flex; align-items: center; min-width: min(360px, 100%); }
 .pos-search-field > svg { position: absolute; left: 12px; color: var(--muted); pointer-events: none; }
 .pos-search-field input { width: 100%; padding-left: 38px !important; }

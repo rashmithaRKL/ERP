@@ -1,4 +1,5 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { request } from '../../lib/api';
 import type { Row, Value } from '../../lib/api';
 import type { Requirement } from './cart';
 
@@ -15,6 +16,15 @@ export const BACK_OFFICE = ['SALES', 'FINANCE'];
 export const MANAGERS = ['SALES'];
 
 export type Rec = Record<string, Value>;
+export type Register = Row & { cashiers: Row[] };
+export type Registers = { items: Register[]; users: Row[]; warehouses: Row[] };
+
+export function useRegisters() {
+  return useQuery({
+    queryKey: [POS, 'registers'],
+    queryFn: ({ signal }) => request<Registers>('/pos/registers', undefined, undefined, { signal }),
+  });
+}
 
 /** The Point of sale tabs, in order. */
 export const POS_VIEWS = {
@@ -88,6 +98,7 @@ export type ReturnReceipt = { return: Rec; lines: Rec[]; refunds: Rec[] };
 export type SessionReport = {
   kind: 'X' | 'Z';
   blind: boolean;
+  can_review: boolean;
   session: Rec;
   sales: Rec;
   returns: Rec;

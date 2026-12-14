@@ -51,6 +51,7 @@ Release 0.1.0, 29 October 2026; Phase 1 commercial core (V3–V9) and Phase 2 ad
 | POS scale labels (V88) | ADMIN or PLANNER configure a prefix and weight precision for a mass-based item in Products. Cashiers scan the printed EAN-13 label at the till to sell the decoded quantity using the register’s price book. The checkout test verifies the sale, stock movement and precedence of exact barcodes. |
 | Cashier pickup orders (V89) | A cashier books a named customer’s reservation or custom cake with a pickup date and time. Reservations hold available lots, and cash advances post to the drawer and remain tied to that order. Collection uses the current quote and existing POS payment flow. Cancellation releases stock and makes the advance available for Finance refund or customer credit. |
 | Cashier terminal sections and history (V91) | Parked bills, cake orders, reservations, receipts, returns and My shift open inside the terminal. Cashiers read their own receipts and shift history. Corrections post separately through a PIN-approved refund or void. Open pickup cancellations also require cashier approval. |
+| POS shift monitoring and review (V92) | Back-office Sessions refreshes every 15 seconds while visible. Filter by register or status, inspect X and Z reports, and review cash differences. Authorized managers can accept the count or enter a recount with a note. Finance has read-only access. |
 
 ## Statutory tax and withholding (V41)
 

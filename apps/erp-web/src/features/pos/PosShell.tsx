@@ -31,7 +31,7 @@ import { OFFLINE_QUEUE_SESSION_ENDING, OFFLINE_QUEUE_SESSION_RESUMED } from '../
 import { version } from '../../../package.json';
 import type { PosView } from './api';
 import { activeNavKey, posNavItems } from './shellNav';
-import type { PosNavItem, PosNavKey, PosPanel } from './shellNav';
+import type { PosNavItem, PosNavKey, PosPanel, SessionFilter } from './shellNav';
 import { usePosTerminalStatus } from './terminalStatus';
 import './pos-shell.css';
 
@@ -71,7 +71,7 @@ export function PosShell({
   views: PosView[];
   tab: PosView;
   panel: PosPanel | null;
-  onNavigate: (item: PosNavItem) => void;
+  onNavigate: (item: PosNavItem, shiftFilter?: SessionFilter) => void;
   /** Called after the counter selector chose another register. */
   onRegisterChange: () => void;
   children: ReactNode;
@@ -84,7 +84,9 @@ export function PosShell({
   const active = activeNavKey(tab, panel);
   const till = views.includes('till');
   const sessions = items.find((item) => item.key === 'sessions');
-  const exceptions = num(data?.pos?.review_sessions) + num(data?.pos?.stale_sessions);
+  const reviews = num(data?.pos?.review_sessions);
+  const stale = num(data?.pos?.stale_sessions);
+  const exceptions = reviews + stale;
   const canFullscreen = typeof document !== 'undefined' && document.fullscreenEnabled === true;
 
   useEffect(() => {
@@ -187,7 +189,7 @@ export function PosShell({
                   : 'No till sessions to review'
               }
               title="Till sessions to review or close"
-              onClick={() => onNavigate(sessions)}
+              onClick={() => onNavigate(sessions, reviews ? 'review' : stale ? 'stale' : 'open')}
             >
               <Bell size={17} aria-hidden="true" />
               {exceptions > 0 && (
@@ -234,10 +236,7 @@ const VIEW_COPY: Record<Exclude<PosView, 'till'> | PosPanel, [title: string, lea
   return: ['Returns', 'Find a receipt to request a refund or void.'],
   shift: ['My shift', 'Current drawer, cash movements and read-only shift history.'],
   receipts: ['Receipts', 'Sale and return receipts. Open a record to view its details or print a copy.'],
-  sessions: [
-    'Sessions',
-    'Register sessions and their counts: open, waiting for a manager review and closed.',
-  ],
+  sessions: ['Sessions', 'Monitor open registers, review cash counts and view X and Z reports.'],
   prices: [
     'Price book & quick keys',
     'The prices the till charges per register and the quick keys it shows.',
