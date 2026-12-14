@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   Bell,
   CakeSlice,
@@ -29,7 +30,8 @@ import { request } from '../../lib/api';
 import { num } from '../../lib/format';
 import { OFFLINE_QUEUE_SESSION_ENDING, OFFLINE_QUEUE_SESSION_RESUMED } from '../offline/OfflineQueueProvider';
 import { version } from '../../../package.json';
-import type { PosView } from './api';
+import { POS, SESSION_POLL_MS } from './api';
+import type { PosView, SessionCounts } from './api';
 import { activeNavKey, posNavItems } from './shellNav';
 import type { PosNavItem, PosNavKey, PosPanel, SessionFilter } from './shellNav';
 import { usePosTerminalStatus } from './terminalStatus';
@@ -84,8 +86,15 @@ export function PosShell({
   const active = activeNavKey(tab, panel);
   const till = views.includes('till');
   const sessions = items.find((item) => item.key === 'sessions');
-  const reviews = num(data?.pos?.review_sessions);
-  const stale = num(data?.pos?.stale_sessions);
+  const shiftAlerts = useQuery({
+    queryKey: [POS, 'session-alerts'],
+    queryFn: ({ signal }) =>
+      request<{ counts: SessionCounts }>('/pos/sessions?limit=1', undefined, undefined, { signal }),
+    enabled: !!sessions,
+    refetchInterval: SESSION_POLL_MS,
+  });
+  const reviews = shiftAlerts.data?.counts.review ?? num(data?.pos?.review_sessions);
+  const stale = shiftAlerts.data?.counts.stale ?? num(data?.pos?.stale_sessions);
   const exceptions = reviews + stale;
   const canFullscreen = typeof document !== 'undefined' && document.fullscreenEnabled === true;
 

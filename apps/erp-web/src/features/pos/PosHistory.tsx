@@ -10,22 +10,21 @@ import type { Row } from '../../lib/api';
 import { fmt, text } from '../../lib/format';
 import { posMoney } from './money';
 import { printHtml } from '../receivables/statement';
-import { MANAGERS, OVERRIDE_LABELS, POS, qs, usePosRefresh, useRegisters } from './api';
-import type { Rec, Receipt, ReturnReceipt, SessionReport } from './api';
+import { MANAGERS, OVERRIDE_LABELS, POS, qs, SESSION_POLL_MS, usePosRefresh, useRegisters } from './api';
+import type { Rec, Receipt, ReturnReceipt, SessionCounts, SessionReport } from './api';
 import { receiptHtml, returnReceiptHtml } from './receipt';
 import { SESSION_FILTERS, sessionFilter } from './shellNav';
 import type { SessionFilter } from './shellNav';
 import { Money, opt, PosDialog, ReasonDialog, StatusBadge, str, Variance } from './shared';
 
 type History = 'sessions' | 'sales' | 'returns';
-type ListResult = { items: Row[]; next: string; counts?: Record<Exclude<SessionFilter, 'all'>, number> };
+type ListResult = { items: Row[]; next: string; counts?: SessionCounts };
 type Column = [label: string, key: string, render?: (row: Rec) => ReactNode];
 const moneyColumn = (label: string, key: string): Column => [label, key, (row) => <Money value={row[key]} />];
-const SESSION_POLL_MS = 15_000;
 const FILTER_LABELS: Record<SessionFilter, string> = {
   open: 'Open',
   review: 'Needs review',
-  stale: 'Open from earlier day',
+  stale: 'Open from an earlier day',
   closed: 'Closed',
   all: 'All shifts',
 };
@@ -139,7 +138,8 @@ export function PosHistory({
     queryKey: [POS, kind, search, before, registerId, sessionStatus],
     queryFn: ({ signal }) =>
       request<ListResult>(
-        `/pos/${kind}` + qs({ q: canSearch ? search : undefined, before, registerId, status: sessionStatus }),
+        `/pos/${kind}` +
+          qs({ q: canSearch ? search : undefined, before, registerId, status: sessionStatus?.toUpperCase() }),
         undefined,
         undefined,
         { signal },

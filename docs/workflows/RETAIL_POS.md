@@ -45,3 +45,15 @@ The till runs inside a terminal shell. Left navigation items that are till dialo
 views, so existing links such as `/pos?tab=sessions` still work. The top bar's counter selector and the till share one
 register choice (`usePosTerminalStatus()` in `features/pos/terminalStatus.ts`), locked while a payment is in progress.
 Payment tiles appear only for the register's configured methods; Split appears with more than one method.
+
+## Supervisor shift review (V92)
+
+Open **Point of sale → Sessions** as a POS manager or administrator. **Open** shows the current cashier, receipt count
+and sales total for each register. Filter by register, or choose **Open from an earlier day** to find shifts still open
+from a previous business date. Select a session number to open its X report. This view refreshes while visible.
+
+When a cashier’s blind count exceeds the register’s variance threshold, open **Needs review** and select the session to
+check the expected cash, the submitted count and the difference. Choose **Review count**, add a note, and enter a new
+amount if you recounted the drawer. Approving closes the shift. Its Z report is available under **Closed**, with the
+count, the reviewer and the note. Finance can read the reports. A manager’s own shift goes to another reviewer when
+the register requires a second person.

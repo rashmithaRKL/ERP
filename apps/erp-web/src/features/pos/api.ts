@@ -5,6 +5,7 @@ import type { Requirement } from './cart';
 
 /** Query-key prefix of every point-of-sale read (V84). Writes invalidate it and the workspace `state`. */
 export const POS = 'pos';
+export const SESSION_POLL_MS = 15_000;
 
 /** Who rings up sales (ADMIN always). */
 export const TILL_ROLES = ['SALES', 'CASHIER'];
@@ -16,6 +17,7 @@ export const BACK_OFFICE = ['SALES', 'FINANCE'];
 export const MANAGERS = ['SALES'];
 
 export type Rec = Record<string, Value>;
+export type SessionCounts = { open: number; review: number; closed: number; stale: number };
 export type Register = Row & { cashiers: Row[] };
 export type Registers = { items: Register[]; users: Row[]; warehouses: Row[] };
 
