@@ -45,6 +45,7 @@ If you find that the work you intended is already reserved, choose something els
 | V90 | Claude Code | delivered 12 December 2026 (296 web tests; browser walkthrough done, fixes in 3336835) | POS terminal UI redesign (frontend only), built on V89 |
 | V91 | Codex | delivered 12 December 2026 (873 API tests, one skipped; 296 web tests; Brave walkthrough) | cashier terminal sections, read-only receipt and shift history, and PIN approval for cashier refunds and pickup cancellations |
 | V92 | Codex | delivered 14 December 2026 (874 API tests, one skipped; 296 web tests; Brave walkthrough) | live register monitoring and POS cash-count review, with X and Z reports and manager recounts |
+| V93 | Codex | delivered 14 December 2026 (874 API tests, one skipped; 296 web tests; Brave desktop and phone emulation) | POS inside the normal ERP workspace, with shared navigation, tabs and responsive checkout |
 
 ## Today's plan — Thursday 11 December 2026 (Claude Code lead session)
 

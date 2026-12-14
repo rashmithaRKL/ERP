@@ -1,5 +1,16 @@
 # Verification record
 
+## POS workspace integration (V93) — 14 December 2026
+
+The full API suite ran 874 tests with zero failures or errors and one skip. All 296 web tests, type checking, the
+production build, Spotless and Prettier passed. The database requires no V93 migration.
+
+Brave showed Point of sale alongside the other Business links, with the standard page heading, context and tabs.
+A Finance-only session showed the review queue under Sessions. A cashier opened a demo register, added a product,
+opened a receipt and used Request correction to open Returns with that receipt already selected. New sale restored
+the draft cart, and payment review showed Rs. 32.00. The iPhone SE 375 × 667 emulation showed the dark workspace
+with the payment shortcut fully above the bottom navigation.
+
 ## POS shift monitoring and cash-count review (V92) — 14 December 2026
 
 On macOS the full API suite ran 874 tests with zero failures or errors and one skip. All 296 web tests, the production
