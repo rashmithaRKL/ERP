@@ -1,5 +1,15 @@
 # Verification record
 
+## POS pickup monitoring (V95) — 14 December 2026
+
+The API suite ran 875 tests with zero failures or errors and one skip. All 298 web tests, type checking, the production
+build, Prettier and Spotless passed.
+
+In Brave, the pickup monitor showed cake orders and a reservation at Front counter and Bakery counter. The Due today
+tab listed both pickups scheduled for today, and Overdue listed the cake order whose booking time had passed. The order
+opened with its booking notes and advance. Integration tests covered register, type and search filters, paging,
+cancellation history and access rules. V95 uses the existing database schema.
+
 ## Compact POS and store devices (V94) — 14 December 2026
 
 Claude verified Codex's V94 branch after Codex reached its usage limit. The full API suite ran 874 tests with zero
