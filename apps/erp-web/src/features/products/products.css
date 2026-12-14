@@ -101,6 +101,7 @@
 .conversion-check { margin-top: 18px; max-width: 360px; }
 .factor-cell { font-variant-numeric: tabular-nums; }
 .barcode-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; letter-spacing: .3px; }
+.product-barcode-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 
 /* UnitQuantityInput */
 .unit-quantity-control { display: grid; grid-template-columns: minmax(0, 1fr) 92px; gap: 8px; }

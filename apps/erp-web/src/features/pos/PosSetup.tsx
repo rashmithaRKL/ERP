@@ -6,9 +6,11 @@ import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
 import { text } from '../../lib/format';
 import { useTaxCodes } from '../tax/api';
+import { printHtml } from '../receivables/statement';
 import { METHOD_TYPES, MANAGERS, POS, qs, usePosRefresh, useRegisters } from './api';
 import type { Register, Registers } from './api';
 import { PosTable } from './PosHistory';
+import { receiptPrinterTestHtml } from './receipt';
 import { flag, Money, opt, PosDialog, str } from './shared';
 
 type Methods = { items: Row[]; accounts: { code: string; name: string }[] };
@@ -88,6 +90,12 @@ export function PosRegisters() {
                         }}
                       >
                         Assign cashiers
+                      </button>{' '}
+                      <button
+                        className="button secondary small"
+                        onClick={() => printHtml(receiptPrinterTestHtml(row.name, row.receipt_width))}
+                      >
+                        Test receipt printer
                       </button>
                     </>
                   ),

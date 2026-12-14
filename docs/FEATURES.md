@@ -53,6 +53,7 @@ Release 0.1.0, 29 October 2026; Phase 1 commercial core (V3–V9) and Phase 2 ad
 | Cashier terminal sections and history (V91) | Parked bills, cake orders, reservations, receipts, returns and My shift open inside the terminal. Cashiers read their own receipts and shift history. Corrections post separately through a PIN-approved refund or void. Open pickup cancellations also require cashier approval. |
 | POS shift monitoring and review (V92) | Back-office Sessions refreshes every 15 seconds while visible. Filter by register or status, inspect X and Z reports, and review cash differences. Authorized managers can accept the count or enter a recount with a note. Finance has read-only access. |
 | POS workspace integration (V93) | Point of sale opens under Business with the shared ERP navigation, page heading and tabs. Cashiers and back-office users see their own POS sections. The checkout grid fits the workspace and stacks on smaller screens. |
+| Compact POS and shop devices (V94) | POS sections sit in the ERP sidebar, with a section picker on smaller screens. Products supports internal barcode generation and roll labels. POS supports keyboard scanners, printer previews, terminal confirmation and audited drawer slips. Demo tenants can simulate card acceptance and drawer opening. |
 
 ## Statutory tax and withholding (V41)
 

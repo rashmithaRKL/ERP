@@ -1,15 +1,18 @@
 import { useState } from 'react';
 import { Banknote, ChartColumn, Layers, LogOut, CirclePause } from 'lucide-react';
+import { useWorkspace } from '../../app/workspace';
 import { Overlay } from '../../components';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
 import { text } from '../../lib/format';
 import { serverCents } from '../receivables/money';
+import { printHtml } from '../receivables/statement';
 import { usePosRefresh } from './api';
 import type { Till } from './api';
 import { cartBody, cartFromBody, cartProblem, emptyCart } from './cart';
 import type { Approval, Cart } from './cart';
 import { OverrideDialog } from './OverrideDialog';
+import { drawerTicketHtml } from './receipt';
 import { Money, PosDialog, str } from './shared';
 
 export function CloseSession({
@@ -273,7 +276,7 @@ export function MyShift({
         <div className="pos-shift-actions">
           <button className="button secondary" disabled={!online} onClick={onCashMovement}>
             <Banknote size={18} aria-hidden="true" />
-            Cash in / cash out
+            Drawer activity
           </button>
           <button className="button secondary" disabled={!online} onClick={onXReport}>
             <ChartColumn size={18} aria-hidden="true" />X report
@@ -300,21 +303,60 @@ export function MyShift({
 export function CashMovement({
   sessionId,
   registerId,
+  registerName,
+  receiptWidth,
   limit,
   onClose,
   onDone,
 }: {
   sessionId: string;
   registerId: string;
+  registerName: unknown;
+  receiptWidth: unknown;
   limit: unknown;
   onClose: () => void;
   onDone: () => void;
 }) {
+  const { user } = useWorkspace();
   const [kind, setKind] = useState('IN');
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
   const [asking, setAsking] = useState(false);
   const [approval, setApproval] = useState<Approval | null>(null);
+  const [drawerRecord, setDrawerRecord] = useState('');
+  const [simulated, setSimulated] = useState(false);
+  if (drawerRecord) {
+    return (
+      <Overlay title="Drawer activity recorded" subtitle={drawerRecord} onClose={onClose}>
+        <div className="pos-form">
+          <p>To open a printer-connected drawer, print the slip using your drawer-enabled printer profile.</p>
+          {simulated && <p role="status">Simulated drawer opening</p>}
+        </div>
+        <div className="dialog-footer">
+          <button type="button" className="button secondary" onClick={onClose}>
+            Done
+          </button>
+          {user.tenant.demo && (
+            <button
+              type="button"
+              className="button secondary"
+              disabled={simulated}
+              onClick={() => setSimulated(true)}
+            >
+              Open demo drawer
+            </button>
+          )}
+          <button
+            type="button"
+            className="button primary"
+            onClick={() => printHtml(drawerTicketHtml(registerName, receiptWidth, drawerRecord))}
+          >
+            Print drawer slip
+          </button>
+        </div>
+      </Overlay>
+    );
+  }
   if (asking)
     return (
       <OverrideDialog
@@ -340,7 +382,7 @@ export function CashMovement({
           setAsking(true);
           return;
         }
-        await request(
+        const recorded = await request<{ number: string }>(
           `/pos/sessions/${encodeURIComponent(sessionId)}/cash`,
           {
             kind,
@@ -351,7 +393,8 @@ export function CashMovement({
           key,
         );
         onDone();
-        onClose();
+        if (kind === 'NO_SALE') setDrawerRecord(recorded.number);
+        else onClose();
       }}
     >
       <label>

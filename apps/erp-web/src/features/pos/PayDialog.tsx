@@ -1,14 +1,18 @@
 import { useState } from 'react';
 import { LoaderCircle, Trash2, WifiOff } from 'lucide-react';
+import { useWorkspace } from '../../app/workspace';
 import { Overlay } from '../../components';
 import type { Row } from '../../lib/api';
 import { text } from '../../lib/format';
-import { centsToDecimal } from '../accounting/cents';
+import { newRequestKey } from '../../lib/idempotency';
+import { centsToDecimal, toCents } from '../accounting/cents';
 import { posCents } from './money';
 import { checkTenders, lineKey, proposeAmount, quickCash } from './cart';
 import type { MethodType, TenderDraft } from './cart';
 import type { Quote } from './api';
 import type { PayPreset } from './sale';
+
+type CheckoutTender = TenderDraft & { terminalApproval?: 'manual' | 'demo' };
 
 /**
  * Split tenders (V84): card, bank/QR, on account and store credit first, one cash line for the rest with change. The
@@ -41,7 +45,9 @@ export function PayDialog({
   onPay: (tenders: TenderDraft[]) => void;
   onClose: () => void;
 }) {
-  const [tenders, setTenders] = useState<TenderDraft[]>(() => {
+  const { user } = useWorkspace();
+  const demo = user.tenant.demo === true;
+  const [tenders, setTenders] = useState<CheckoutTender[]>(() => {
     if (total <= 0n) return [];
     if (preset === 'split') return [];
     const chosen = preset && methods.find((m) => m.id === preset.methodId);
@@ -52,8 +58,22 @@ export function PayDialog({
   const check = checkTenders(total, tenders, named, storeCredit);
   const paidByAdvance = pickup != null && total === 0n;
   const problem = paidByAdvance ? '' : check.problem;
-  const update = (key: string, changes: Partial<TenderDraft>) =>
-    setTenders((all) => all.map((t) => (t.key === key ? { ...t, ...changes } : t)));
+  const unconfirmedCard = tenders.some((t) => t.type === 'CARD' && !t.terminalApproval);
+  const update = (key: string, changes: Partial<CheckoutTender>) =>
+    setTenders((all) =>
+      all.map((t) => {
+        if (t.key !== key) return t;
+        if (changes.amount !== undefined && changes.amount !== t.amount) {
+          return {
+            ...t,
+            ...changes,
+            terminalApproval: undefined,
+            ...(t.terminalApproval === 'demo' ? { reference: '', approvalCode: '' } : {}),
+          };
+        }
+        return { ...t, ...changes };
+      }),
+    );
   function add(method: Row) {
     setTenders((all) => {
       // Cash is one line, proposed for what is still due.
@@ -177,6 +197,56 @@ export function PayDialog({
                       onChange={(e) => update(t.key, { approvalCode: e.target.value })}
                       disabled={pending}
                     />
+                    <div className="pos-card-terminal">
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={!!t.terminalApproval}
+                          onChange={(event) =>
+                            update(
+                              t.key,
+                              event.target.checked
+                                ? { terminalApproval: 'manual' }
+                                : {
+                                    terminalApproval: undefined,
+                                    ...(t.terminalApproval === 'demo'
+                                      ? { reference: '', approvalCode: '' }
+                                      : {}),
+                                  },
+                            )
+                          }
+                          disabled={pending}
+                        />
+                        Terminal approved {posCents(toCents(t.amount) ?? 0n)}
+                      </label>
+                      {demo && (
+                        <button
+                          type="button"
+                          className="button secondary small"
+                          disabled={
+                            pending ||
+                            !online ||
+                            !!t.terminalApproval ||
+                            (toCents(t.amount) ?? 0n) <= 0n ||
+                            (toCents(t.amount) ?? 0n) > total
+                          }
+                          onClick={() =>
+                            update(t.key, {
+                              terminalApproval: 'demo',
+                              reference: `DEMO-${newRequestKey().slice(0, 8).toUpperCase()}`,
+                              approvalCode: 'DEMO',
+                            })
+                          }
+                        >
+                          Approve on demo terminal
+                        </button>
+                      )}
+                      <p>
+                        {t.terminalApproval === 'demo'
+                          ? 'Simulated card approval'
+                          : 'Use the card machine first, then confirm the approved amount here.'}
+                      </p>
+                    </div>
                   </>
                 )}
               </div>
@@ -190,7 +260,15 @@ export function PayDialog({
         </p>
       )}
       <div className="pos-change">
-        <span>{check.change > 0n ? 'Change to give' : due > 0n ? 'Still to pay' : 'Paid in full'}</span>
+        <span>
+          {unconfirmedCard
+            ? 'Awaiting card approval'
+            : check.change > 0n
+              ? 'Change to give'
+              : due > 0n
+                ? 'Still to pay'
+                : 'Paid in full'}
+        </span>
         <strong>{posCents(check.change > 0n ? check.change : due)}</strong>
       </div>
       {!online && (
@@ -211,7 +289,7 @@ export function PayDialog({
         <button
           type="button"
           className="button primary"
-          disabled={pending || !online || !!problem}
+          disabled={pending || !online || !!problem || unconfirmedCard}
           onClick={() => onPay(tenders)}
         >
           {pending && <LoaderCircle className="spin" size={15} />}

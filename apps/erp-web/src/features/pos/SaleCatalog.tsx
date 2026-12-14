@@ -115,14 +115,19 @@ export function SaleCatalog({
             placeholder="Scan barcode or search by name / SKU (F2)"
             value={query}
             onChange={(event) => onQuery(event.target.value)}
-            disabled={locked}
+            readOnly={locked}
           />
         </label>
         <button
           type="submit"
           className="button secondary pos-sale-scan"
-          disabled={locked || !online || !query.trim()}
-          title="Look up the typed or scanned barcode (Enter)"
+          disabled={locked || !online}
+          onClick={(event) => {
+            if (query.trim()) return;
+            event.preventDefault();
+            inputRef.current?.focus();
+          }}
+          title="Scan or look up a barcode"
         >
           <ScanBarcode size={17} aria-hidden="true" />
           <span className="sr-only">Look up barcode</span>

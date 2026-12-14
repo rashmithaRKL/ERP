@@ -113,6 +113,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
   const [tileChoice, setTileChoice] = useState<TileKey | null>(null);
   const [cashReceived, setCashReceived] = useState('');
   const searchInput = useRef<HTMLInputElement>(null);
+  const scanning = useRef(false);
   // F2 search, F4 pay, F8 park, Esc clears the search: one window listener calling the latest handler.
   const shortcuts = useRef<(event: KeyboardEvent) => void>(() => undefined);
   useEffect(() => {
@@ -188,7 +189,8 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
   async function scan(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const code = query.trim();
-    if (locked || !online || !code) return;
+    if (locked || scanning.current || !online || !code) return;
+    scanning.current = true;
     setBusy(true);
     setError('');
     try {
@@ -198,7 +200,9 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
     } catch (err) {
       setError((err as Error).message);
     } finally {
+      scanning.current = false;
       setBusy(false);
+      searchInput.current?.focus();
     }
   }
 
@@ -809,6 +813,8 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
         <CashMovement
           sessionId={sessionId}
           registerId={registerId}
+          registerName={till.register?.name}
+          receiptWidth={till.register?.receipt_width}
           limit={till.register?.cash_out_limit}
           onClose={closeDialog}
           onDone={() => {

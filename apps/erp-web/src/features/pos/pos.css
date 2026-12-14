@@ -124,6 +124,10 @@
 .pos-tender input.amount { text-align: right; font-variant-numeric: tabular-nums; }
 .pos-tender-extra { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .pos-tender-extra input { min-height: 38px; font-size: 13px; }
+.pos-card-terminal { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pos-card-terminal label { display: flex; align-items: center; gap: 6px; }
+.pos-card-terminal label input { width: 18px; height: 18px; min-height: 0; }
+.pos-card-terminal p { flex-basis: 100%; color: var(--muted); font-size: 12px; }
 .pos-quick { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
 .pos-quick button { min-height: 40px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; font-variant-numeric: tabular-nums; }
 .pos-change { display: flex; justify-content: space-between; padding: 10px 22px; font-size: 15px; }

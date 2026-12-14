@@ -40,9 +40,10 @@ At collection, open **Pickup orders** from an empty cart. The till shows the pay
 
 ## Point of sale workspace (V93)
 
-Open **Business → Point of sale** from the ERP navigation. The page uses the same tab strip as Inventory and Accounting.
-Cashier tabs include New sale, Parked bills, Cake orders, Reservations, Receipts, Returns and My shift. The available
-back-office tabs depend on the signed-in role. The existing `/pos?panel=parked` and `/pos?tab=sessions` links still
+Open **Business → Point of sale** from the ERP navigation. POS sections are listed under Point of sale in the left
+sidebar. On a narrow screen, select a section from the picker above the register. Cashier sections include New sale,
+Parked bills, Cake orders, Reservations, Receipts, Returns and My shift. The available back-office sections depend
+on the signed-in role. The existing `/pos?panel=parked` and `/pos?tab=sessions` links still
 open their respective tabs.
 
 Use the register selector above checkout to switch registers. It stays locked during payment confirmation. Payment
@@ -59,3 +60,11 @@ check the expected cash, the submitted count and the difference. Choose **Review
 amount if you recounted the drawer. Approving closes the shift. Its Z report is available under **Closed**, with the
 count, the reviewer and the note. Finance can read the reports. A manager’s own shift goes to another reviewer when
 the register requires a second person.
+
+## Store devices and demo checkout (V94)
+
+- **Scanner**. Configure the scanner to type the barcode and send Enter. In **New sale**, click the barcode icon or press F2 to focus the scan field. Keep UPC or EAN output in the same form as the saved item barcode. Scale labels use the register's existing variable-weight workflow.
+- **Product labels**. In **Products → Barcodes**, generate an internal barcode or enter a supplier barcode. Save it against the selling unit, then choose **Print label**. Select the physical label stock and copy count, then use actual size in the printer dialog. Internal codes use Code 128. Valid UPC and EAN codes use their retail formats. [JsBarcode formats](https://github.com/lindell/JsBarcode#supported-barcodes)
+- **Card terminal**. For a live sale, enter the card amount on the shop terminal and confirm the amount in POS after the terminal approves it. Record the terminal reference where configured. In the demo workspace, use **Approve on demo terminal**. The ERP records a simulated approval.
+- **Receipt printer**. Configure the register for its 58 mm or 80 mm roll. Use **Test receipt printer** under **Registers & payments**, then choose the actual printer and paper stock in the print dialog. Use **Print receipt** after a sale or open a copy from **Receipts**. [Browser print settings](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Media_queries/Printing)
+- **Cash drawer**. In **My shift → Drawer activity**, record a no-sale opening and give a reason. Use **Open demo drawer** to simulate it. On a supported printer-connected drawer, choose **Print drawer slip** and select the printer profile configured to open the drawer on printing. Keep a separate profile for receipt copies when those should print with the drawer closed. [Epson driver example](https://files.support.epson.com/pdf/pos/bulk/apd6_printer_en_revc.pdf#page=15)

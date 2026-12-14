@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react';
+import { Fragment, Suspense, useEffect, useState } from 'react';
 import type { SyntheticEvent } from 'react';
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
@@ -33,6 +33,7 @@ import BomDialog from '../features/boms/BomDialog';
 import { LicenceBanner } from '../features/licensing/LicenceBanner';
 import { useLocale } from '../features/i18n/LocaleProvider';
 import { formatLocaleNumber } from '../features/i18n/locale';
+import { PosNavigation } from '../features/pos/PosNavigation';
 import { OrderDrawer } from '../features/manufacturing/OrderDrawer';
 import { canNavigate, hasModule } from '../features/subscription/modules';
 import { NotIncluded, TrialBanner } from '../features/subscription/SubscriptionNotices';
@@ -102,6 +103,7 @@ export default function WorkspaceShell({
   const title = current?.label ?? 'Overview';
   // V42: pages of modules outside the workspace's plan are hidden from navigation and show a notice instead.
   const included = hasModule(user, current?.module);
+  const compactPos = path === '/pos' && included;
   const visibleItems = navItems.filter((route) => canNavigate(user, route));
   const quick = quickDestinations(visibleItems, user.role);
   const favoriteItems = visibleItems.filter((route) => favorites.includes(route.path));
@@ -218,38 +220,40 @@ export default function WorkspaceShell({
                 <div className="nav-group" key={group}>
                   <div className="nav-group-label">{t(`nav.${group}`)}</div>
                   {items.map((n) => (
-                    <NavLink
-                      key={n.path}
-                      to={n.path}
-                      end
-                      className={({ isActive }) => `nav-item ${isActive ? 'selected' : ''}`}
-                    >
-                      {({ isActive }) => (
-                        <>
-                          {isActive && (
-                            <motion.span
-                              className="nav-selection"
-                              layoutId="active-navigation"
-                              transition={spring}
-                            />
-                          )}
-                          <n.icon size={17} strokeWidth={1.65} />
-                          <span className="nav-label" lang="en-LK">
-                            {n.label}
-                          </span>
-                          {n.path === '/manufacturing' && !!active.length && (
-                            <span className="nav-count">{formatLocaleNumber(locale, active.length)}</span>
-                          )}
-                          {n.path === '/planning' && !!shortages.length && (
-                            <span
-                              className="nav-alert"
-                              role="img"
-                              aria-label={t('shell.materialShortages')}
-                            />
-                          )}
-                        </>
-                      )}
-                    </NavLink>
+                    <Fragment key={n.path}>
+                      <NavLink
+                        to={n.path}
+                        end
+                        className={({ isActive }) => `nav-item ${isActive ? 'selected' : ''}`}
+                      >
+                        {({ isActive }) => (
+                          <>
+                            {isActive && (
+                              <motion.span
+                                className="nav-selection"
+                                layoutId="active-navigation"
+                                transition={spring}
+                              />
+                            )}
+                            <n.icon size={17} strokeWidth={1.65} />
+                            <span className="nav-label" lang="en-LK">
+                              {n.label}
+                            </span>
+                            {n.path === '/manufacturing' && !!active.length && (
+                              <span className="nav-count">{formatLocaleNumber(locale, active.length)}</span>
+                            )}
+                            {n.path === '/planning' && !!shortages.length && (
+                              <span
+                                className="nav-alert"
+                                role="img"
+                                aria-label={t('shell.materialShortages')}
+                              />
+                            )}
+                          </>
+                        )}
+                      </NavLink>
+                      {compactPos && n.path === '/pos' && <PosNavigation />}
+                    </Fragment>
                   ))}
                 </div>
               ))}
@@ -346,113 +350,124 @@ export default function WorkspaceShell({
               </button>
             </div>
           </header>
-          <main id="main-content" tabIndex={-1}>
+          <main id="main-content" tabIndex={-1} className={compactPos ? 'pos-workspace-main' : undefined}>
             <LicenceBanner licence={data?.licence} role={user.role} />
             <TrialBanner entitlements={user.entitlements} role={user.role} />
             <AnimatePresence mode="wait" initial={false}>
               <PageTransition key={path}>
-                <div className="page-heading">
-                  <div>
-                    <div className="eyebrow">
-                      <span className="eyebrow-line" />
-                      {current?.eyebrow ?? text(data?.company.name || user.tenant.name).toUpperCase()}
+                {compactPos ? (
+                  <h1 className="sr-only">{title}</h1>
+                ) : (
+                  <>
+                    <div className="page-heading">
+                      <div>
+                        <div className="eyebrow">
+                          <span className="eyebrow-line" />
+                          {current?.eyebrow ?? text(data?.company.name || user.tenant.name).toUpperCase()}
+                        </div>
+                        <h1>
+                          <span lang="en-LK">{current?.heading ?? title}</span>
+                          {included && (
+                            <button
+                              className={`favorite-button ${favorites.includes(path) ? 'is-favorite' : ''}`}
+                              aria-label={t('shell.toggleFavorite')}
+                              onClick={() => ws.toggleFavorite(path)}
+                            >
+                              <Star size={17} />
+                            </button>
+                          )}
+                        </h1>
+                        <p lang="en-LK">
+                          {current?.description || 'Manage your factory operations in one place.'}
+                        </p>
+                      </div>
+                      <div className="page-actions">
+                        {included && exportRows && (
+                          <button
+                            className="button secondary export-button"
+                            onClick={() => void exportPage()}
+                          >
+                            <ArrowDownToLine size={15} />
+                            {partialExport ? t('shell.exportSnapshot') : t('shell.export')}
+                          </button>
+                        )}
+                        {action && ws.can(...action.roles) && (
+                          <button
+                            className="button primary"
+                            disabled={!!blocked}
+                            title={blocked}
+                            onClick={() => action.run(ws)}
+                          >
+                            <Plus size={16} />
+                            {action.label}
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <h1>
-                      <span lang="en-LK">{current?.heading ?? title}</span>
-                      {included && (
-                        <button
-                          className={`favorite-button ${favorites.includes(path) ? 'is-favorite' : ''}`}
-                          aria-label={t('shell.toggleFavorite')}
-                          onClick={() => ws.toggleFavorite(path)}
-                        >
-                          <Star size={17} />
+                    {user.tenant.demo && (
+                      <div className="demo-ribbon">
+                        <span>
+                          <Sparkles size={13} />
+                          <strong>{t('shell.demoWorkspace')}</strong>
+                          <span className="ribbon-detail">{t('shell.viewingSampleData')}</span>
+                        </span>
+                        <button onClick={() => setHelp(true)}>
+                          {t('shell.aboutWorkspace')}
+                          <ArrowUpRight size={12} />
                         </button>
-                      )}
-                    </h1>
-                    <p lang="en-LK">
-                      {current?.description || 'Manage your factory operations in one place.'}
-                    </p>
-                  </div>
-                  <div className="page-actions">
-                    {included && exportRows && (
-                      <button className="button secondary export-button" onClick={() => void exportPage()}>
-                        <ArrowDownToLine size={15} />
-                        {partialExport ? t('shell.exportSnapshot') : t('shell.export')}
-                      </button>
+                      </div>
                     )}
-                    {action && ws.can(...action.roles) && (
-                      <button
-                        className="button primary"
-                        disabled={!!blocked}
-                        title={blocked}
-                        onClick={() => action.run(ws)}
-                      >
-                        <Plus size={16} />
-                        {action.label}
-                      </button>
-                    )}
-                  </div>
-                </div>
-                {user.tenant.demo && (
-                  <div className="demo-ribbon">
-                    <span>
-                      <Sparkles size={13} />
-                      <strong>{t('shell.demoWorkspace')}</strong>
-                      <span className="ribbon-detail">{t('shell.viewingSampleData')}</span>
-                    </span>
-                    <button onClick={() => setHelp(true)}>
-                      {t('shell.aboutWorkspace')}
-                      <ArrowUpRight size={12} />
-                    </button>
-                  </div>
+                    <div className="context-bar">
+                      <div className="context-left">
+                        <div className="plant-selector">
+                          <Factory size={15} />
+                          <span>{text(data?.factories?.[0]?.name) || text(user.tenant.name)}</span>
+                          <span className="plant-tag">LK</span>
+                        </div>
+                        <span className="context-separator" />
+                        <span className="context-location">
+                          <MapPin size={13} />
+                          {text(data?.factories?.[0]?.location)}
+                        </span>
+                      </div>
+                      <div className="context-right">
+                        <span className="connection-state">
+                          <i className={stateQuery.isError ? 'red-dot' : ''} />
+                          {t(
+                            stateQuery.isError ? 'shell.connectionInterrupted' : 'shell.localServerConnected',
+                          )}
+                        </span>
+                        <button
+                          className="icon-button"
+                          title={t('shell.refreshData')}
+                          aria-label={t('shell.refreshData')}
+                          onClick={() => {
+                            // V42: the plan and trial live on the session, so refresh it with the workspace data.
+                            void qc.invalidateQueries({ queryKey: ['user'] });
+                            void stateQuery.refetch();
+                          }}
+                        >
+                          <RefreshCw size={14} className={stateQuery.isFetching ? 'spin' : ''} />
+                        </button>
+                        <div className="period-selector">
+                          <CalendarDays size={14} />
+                          <select
+                            aria-label={t('shell.reportingPeriod')}
+                            value={ws.days}
+                            onChange={(e) => ws.setDays(Number(e.target.value))}
+                          >
+                            {[7, 14, 30, 90].map((days) => (
+                              <option key={days} value={days}>
+                                {t('shell.lastDays').replace('{days}', formatLocaleNumber(locale, days))}
+                              </option>
+                            ))}
+                          </select>
+                          <ChevronDown size={12} />
+                        </div>
+                      </div>
+                    </div>
+                  </>
                 )}
-                <div className="context-bar">
-                  <div className="context-left">
-                    <div className="plant-selector">
-                      <Factory size={15} />
-                      <span>{text(data?.factories?.[0]?.name) || text(user.tenant.name)}</span>
-                      <span className="plant-tag">LK</span>
-                    </div>
-                    <span className="context-separator" />
-                    <span className="context-location">
-                      <MapPin size={13} />
-                      {text(data?.factories?.[0]?.location)}
-                    </span>
-                  </div>
-                  <div className="context-right">
-                    <span className="connection-state">
-                      <i className={stateQuery.isError ? 'red-dot' : ''} />
-                      {t(stateQuery.isError ? 'shell.connectionInterrupted' : 'shell.localServerConnected')}
-                    </span>
-                    <button
-                      className="icon-button"
-                      title={t('shell.refreshData')}
-                      aria-label={t('shell.refreshData')}
-                      onClick={() => {
-                        // V42: the plan and trial live on the session, so refresh it with the workspace data.
-                        void qc.invalidateQueries({ queryKey: ['user'] });
-                        void stateQuery.refetch();
-                      }}
-                    >
-                      <RefreshCw size={14} className={stateQuery.isFetching ? 'spin' : ''} />
-                    </button>
-                    <div className="period-selector">
-                      <CalendarDays size={14} />
-                      <select
-                        aria-label={t('shell.reportingPeriod')}
-                        value={ws.days}
-                        onChange={(e) => ws.setDays(Number(e.target.value))}
-                      >
-                        {[7, 14, 30, 90].map((days) => (
-                          <option key={days} value={days}>
-                            {t('shell.lastDays').replace('{days}', formatLocaleNumber(locale, days))}
-                          </option>
-                        ))}
-                      </select>
-                      <ChevronDown size={12} />
-                    </div>
-                  </div>
-                </div>
                 {included && stateQuery.isPending && <PageSkeleton />}
                 {included && stateQuery.isError && (
                   <div className="error-panel">

@@ -223,14 +223,19 @@ export async function editConversion(workspace: Workspace, detail: ItemDetail, e
   });
 }
 
-export function addBarcode({ openForm }: Workspace, detail: ItemDetail) {
+export function addBarcode({ openForm }: Workspace, detail: ItemDetail, generated?: string) {
   const item = detail.item;
   openForm({
-    title: 'Add barcode',
+    title: generated ? 'Generate internal barcode' : 'Add barcode',
     description: `Barcodes are unique across your organization. A barcode can scan as one ${text(item.uom)} or as one of the item's alternate units (a carton barcode = one box).`,
     submit: 'Add barcode',
     fields: [
-      { name: 'barcode', label: 'Barcode', hint: 'EAN/UPC/GTIN or an internal code, no spaces' },
+      {
+        name: 'barcode',
+        label: 'Barcode',
+        hint: 'EAN/UPC/GTIN or an internal code, no spaces',
+        defaultValue: generated,
+      },
       selectField(
         'unit',
         'One scan equals',

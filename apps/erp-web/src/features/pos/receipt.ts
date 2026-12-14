@@ -40,7 +40,7 @@ export const paperWidth = (value: unknown) => (text(value) === '58' ? 58 : 80);
 function page(title: string, width: number, body: string) {
   const font = width === 58 ? 10 : 12;
   return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>
-@page { size: ${width}mm auto; margin: 3mm; }
+@page { margin: 3mm; }
 * { box-sizing: border-box; }
 body { margin: 0; width: ${width - 6}mm; font: ${font}px/1.35 'Courier New', ui-monospace, monospace; color: #000; }
 .center { text-align: center; }
@@ -58,6 +58,25 @@ small { display: block; }
 
 function header(company: unknown, register: unknown, headerText: unknown) {
   return `<div class="center"><div class="big">${escapeHtml(company)}</div>${lines(headerText)}<div>${escapeHtml(register)}</div></div>`;
+}
+
+export function receiptPrinterTestHtml(register: unknown, receiptWidth: unknown): string {
+  const width = paperWidth(receiptWidth);
+  return page(
+    'POS printer test',
+    width,
+    `${header('Receipt printer test', register, '')}
+<div class="rule"></div><div>Paper setting: ${width} mm</div><div>DexLanka PRO ERP</div>`,
+  );
+}
+
+export function drawerTicketHtml(register: unknown, receiptWidth: unknown, number: string): string {
+  return page(
+    'Cash drawer slip',
+    paperWidth(receiptWidth),
+    `${header('Cash drawer slip', register, '')}
+<div class="rule"></div><div>Drawer activity ${escapeHtml(number)}</div><div>No sale</div>`,
+  );
 }
 
 function totalsRow(label: string, value: unknown, cls = '') {

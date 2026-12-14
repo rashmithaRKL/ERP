@@ -10,6 +10,7 @@ import {
   Plus,
   Power,
   PowerOff,
+  Printer,
   Ruler,
   Trash2,
 } from 'lucide-react';
@@ -24,6 +25,8 @@ import { auditLabel } from '../audit/auditLabel';
 import { hasModule } from '../subscription/modules';
 import { canOpenForecasts, forecastItemLink } from '../forecasting/url';
 import { addBarcode, editConversion, editItem } from './forms';
+import { newInternalBarcode } from './barcodeLabels';
+import { ProductLabelDialog } from './ProductLabelDialog';
 import { ItemTypeBadge } from './ItemTypeBadge';
 import { useItemDetail, useItemMovements } from './itemMaster';
 import type { ItemDetail } from './itemMaster';
@@ -453,15 +456,23 @@ function Barcodes({ data, editable }: { data: ItemDetail; editable: boolean }) {
   const workspace = useWorkspace();
   const { busy, mutate } = workspace;
   const item = data.item;
+  const [label, setLabel] = useState<Row | null>(null);
   return (
     <div className="drawer-section">
       <h3>
         <span>Barcodes</span>
         {editable && (
-          <button className="button secondary small" onClick={() => addBarcode(workspace, data)}>
-            <Plus size={13} />
-            Add barcode
-          </button>
+          <span className="product-barcode-actions">
+            <button className="button secondary small" onClick={() => addBarcode(workspace, data)}>
+              <Plus size={13} /> Add barcode
+            </button>
+            <button
+              className="button secondary small"
+              onClick={() => addBarcode(workspace, data, newInternalBarcode())}
+            >
+              Generate barcode
+            </button>
+          </span>
         )}
       </h3>
       <div className="panel-inline">
@@ -481,6 +492,18 @@ function Barcodes({ data, editable }: { data: ItemDetail; editable: boolean }) {
                   : `1 ${text(item.uom)}`,
             },
             { label: 'Added', render: (r) => date(r.created_at) },
+            {
+              label: 'Label',
+              render: (r) => (
+                <button
+                  className="button secondary small"
+                  aria-label={`Print label for ${text(r.barcode)}`}
+                  onClick={() => setLabel(r)}
+                >
+                  <Printer size={14} /> Print label
+                </button>
+              ),
+            },
             ...(editable
               ? [
                   {
@@ -501,6 +524,17 @@ function Barcodes({ data, editable }: { data: ItemDetail; editable: boolean }) {
           ]}
         />
       </div>
+      {label && (
+        <ProductLabelDialog
+          label={{
+            barcode: text(label.barcode),
+            name: text(item.name),
+            sku: text(item.sku),
+            unit: text(label.unit_code || item.uom),
+          }}
+          onClose={() => setLabel(null)}
+        />
+      )}
     </div>
   );
 }

@@ -48,13 +48,13 @@ describe('till receipts (V84)', () => {
     const original = receiptHtml(receipt(false, '80'));
     expect(original).not.toContain('COPY');
     expect(original).toContain('Dex &lt;Demo&gt; Plastics');
-    expect(original).toContain('size: 80mm auto');
+    expect(original).toContain('width: 74mm');
     expect(original).toContain('1,200.00');
     expect(original).toContain('Change');
     expect(original).toContain('Tax included');
     const copy = receiptHtml(receipt(true, '58'));
     expect(copy.match(/class="copy">COPY/g)).toHaveLength(2);
-    expect(copy).toContain('size: 58mm auto');
+    expect(copy).toContain('width: 52mm');
     expect(paperWidth('x')).toBe(80);
   });
 
