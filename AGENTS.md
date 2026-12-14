@@ -46,6 +46,7 @@ If you find that the work you intended is already reserved, choose something els
 | V91 | Codex | delivered 12 December 2026 (873 API tests, one skipped; 296 web tests; Brave walkthrough) | cashier terminal sections, read-only receipt and shift history, and PIN approval for cashier refunds and pickup cancellations |
 | V92 | Codex | delivered 14 December 2026 (874 API tests, one skipped; 296 web tests; Brave walkthrough) | live register monitoring and POS cash-count review, with X and Z reports and manager recounts |
 | V93 | Codex | delivered 14 December 2026 (874 API tests, one skipped; 296 web tests; Brave desktop and phone emulation) | POS inside the normal ERP workspace, with shared navigation, tabs and responsive checkout |
+| V94 | Codex (verified by Claude) | delivered 14 December 2026 (874 API tests, one skipped; 298 web tests; Brave desktop and phone) | Compact POS sections in the ERP sidebar, product barcode labels, card-terminal confirmation, printer-driven drawer slips and demo device simulation |
 
 ## Today's plan — Thursday 11 December 2026 (Claude Code lead session)
 

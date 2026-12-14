@@ -1,5 +1,19 @@
 # Verification record
 
+## Compact POS and store devices (V94) — 14 December 2026
+
+Claude verified Codex's V94 branch after Codex reached its usage limit. The full API suite ran 874 tests with zero
+failures or errors and one skip. All 298 web tests, type checking, the production build, Spotless and Prettier
+passed. V94 changes no backend code and needs no migration. It adds the `jsbarcode` 3.12.3 web dependency.
+
+Brave on the isolated demo showed the POS sections under Point of sale in the sidebar at 1440 × 900 and the section
+picker at 390 × 844, with no horizontal overflow at either width. A cashier added a product, chose Card and opened
+payment review. Complete sale stayed blocked while the card was awaiting approval. After Approve on demo terminal it
+showed a simulated approval, and the sale completed as receipt FC-000006. In My shift, Drawer activity recorded a no-sale
+opening as PCM-2026-086BE3, and Open demo drawer showed the simulated opening. An admin opened Products → 500ml plastic
+bottle → Barcodes → Print label and saw the label stock and copies dialog. No console errors or failed API calls.
+Printing to physical receipt, label and drawer hardware was not exercised.
+
 ## POS workspace integration (V93) — 14 December 2026
 
 The full API suite ran 874 tests with zero failures or errors and one skip. All 296 web tests, type checking, the
