@@ -1,5 +1,16 @@
 # Verification record
 
+## POS shift monitoring and cash-count review (V92) — 14 December 2026
+
+On macOS the full API suite ran 874 tests with zero failures or errors and one skip. All 296 web tests, the production
+build, type checking, Spotless and Prettier passed.
+
+In an isolated Brave demo, the supervisor opened an X report and filtered the live review queue to Front counter.
+A demo cashier submitted a blind count of Rs. 4,000 against expected cash of Rs. 5,000. The queue updated without a
+reload. The supervisor entered Rs. 4,990 after recounting and approved with a note. The shift left the review queue
+and its closed Z report preserved the note and the Rs. 10 shortage. Finance could read a pending report, and the
+API returned 403 when that role tried to approve it.
+
 ## Cashier terminal and history approvals (V91) — 12 December 2026
 
 On macOS, the API suite ran 873 tests with zero failures or errors and one skip. All 296 web tests, type checking, the
