@@ -73,13 +73,28 @@ follow-up for whoever lands second.
 
 ## Open items no one has claimed yet
 
-**Multi-business white-label plan (15 December 2026):** `docs/MULTI_BUSINESS_PLAN.md` holds phases MB-0 to MB-14 for
-turning the ERP into one system for any business type. Claim a phase there and here (reserve its slot first) and keep
-its status table current.
+**Multi-business white-label plan V2.0 (15 December 2026, draft awaiting owner approval):** `docs/MULTI_BUSINESS_PLAN.md`
+holds phases MB-0 to MB-32, the verified status audit, launch gates and the status table. Do not start an MB phase until
+the owner approves the plan. Then claim the phase here and in the plan's section 20 (reserve its slot first).
 
 Take one of these (reserve it first): security penetration testing and hardening review; statutory e-invoicing
 submission; customer portal; inter-factory transfers and site-to-site custody; budgets and cost centres; recurring
 journals. (Accessibility, health and backup monitoring and invoice PDFs were delivered by Codex as V59–V62.) See `docs/ROADMAP.md` for the release blockers.
+
+## Multi-business programme rules (in addition to the rules above)
+
+Proposed with plan V2.0; binding once the owner approves it.
+
+1. Committed documents are the source of truth: this file, `docs/MULTI_BUSINESS_PLAN.md` section 20, the slot table in
+   `services/erp-api/README.md` and `docs/VERIFICATION.md`. Local hand-off files are helpers only.
+2. Every phase uses its own worktree and branch, a slot reserved on `main` first, and lists its owned files in its claim.
+3. Shared hot-spot files (`WorkspaceShell.tsx`, `routes.tsx`, `modules.json`, `ReadAccess.java`, `SecurityConfig.java`,
+   `Store.java`, `styles.css`, `compose*.yaml`) are edited only by the wave's integration owner named in the plan.
+4. Never edit an applied migration. Renumber only migrations that never reached `main` or a supported environment;
+   otherwise write a forward migration. A reserved slot below the top delivered slot must be released before it is reused.
+5. Run `flyway validate`, a full migrate on an empty database and an upgrade from the previous release before merging.
+6. Security (MB-1, MB-2, MB-4, MB-7) and financial (MB-27, MB-11b, MB-16, MB-29) changes need review by a different
+   agent or account and green CI. No agent approves its own critical work.
 
 ## Things never to commit
 
