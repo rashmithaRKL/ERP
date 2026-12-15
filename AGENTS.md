@@ -73,6 +73,10 @@ follow-up for whoever lands second.
 
 ## Open items no one has claimed yet
 
+**Multi-business white-label plan (15 December 2026):** `docs/MULTI_BUSINESS_PLAN.md` holds phases MB-0 to MB-14 for
+turning the ERP into one system for any business type. Claim a phase there and here (reserve its slot first) and keep
+its status table current.
+
 Take one of these (reserve it first): security penetration testing and hardening review; statutory e-invoicing
 submission; customer portal; inter-factory transfers and site-to-site custody; budgets and cost centres; recurring
 journals. (Accessibility, health and backup monitoring and invoice PDFs were delivered by Codex as V59–V62.) See `docs/ROADMAP.md` for the release blockers.
