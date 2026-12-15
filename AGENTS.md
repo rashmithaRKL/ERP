@@ -73,8 +73,10 @@ follow-up for whoever lands second.
 
 ## Open items no one has claimed yet
 
-**Multi-business white-label plan V2.0 (15 December 2026, draft awaiting owner approval):** `docs/MULTI_BUSINESS_PLAN.md`
-holds phases MB-0 to MB-32, the verified status audit, launch gates and the status table. Do not start an MB phase until
+**Multi-business white-label plan V2.1 (15 December 2026, draft awaiting owner approval):** `docs/MULTI_BUSINESS_PLAN.md`
+holds phases MB-0 to MB-32, the verified status audit, release scope (R1 = retail/grocery), launch gates and the
+per-subphase status table (section 20, the authoritative dependency list). The first item after approval is MB-0g
+(operator credential hotfix). Do not start an MB phase until
 the owner approves the plan. Then claim the phase here and in the plan's section 20 (reserve its slot first).
 
 Take one of these (reserve it first): security penetration testing and hardening review; statutory e-invoicing
@@ -83,7 +85,7 @@ journals. (Accessibility, health and backup monitoring and invoice PDFs were del
 
 ## Multi-business programme rules (in addition to the rules above)
 
-Proposed with plan V2.0; binding once the owner approves it.
+Proposed with plan V2.1; binding once the owner approves it.
 
 1. Committed documents are the source of truth: this file, `docs/MULTI_BUSINESS_PLAN.md` section 20, the slot table in
    `services/erp-api/README.md` and `docs/VERIFICATION.md`. Local hand-off files are helpers only.
@@ -94,7 +96,12 @@ Proposed with plan V2.0; binding once the owner approves it.
    otherwise write a forward migration. A reserved slot below the top delivered slot must be released before it is reused.
 5. Run `flyway validate`, a full migrate on an empty database and an upgrade from the previous release before merging.
 6. Security (MB-1, MB-2, MB-4, MB-7) and financial (MB-27, MB-11b, MB-16, MB-29) changes need review by a different
-   agent or account and green CI. No agent approves its own critical work.
+   agent or account and green CI. No agent approves its own critical work. Production launch additionally needs the
+   independent human security and accounting reviews in plan section 17; AI review alone is not enough.
+7. Contract first: a phase with API and UI work merges its API contract (`docs/api/`) before dependent screens start.
+8. Before renumbering any reserved migration, record the supported-environment Flyway check from plan section 13 rule 3.
+   Git history alone is not proof that a migration was never applied.
+9. Whoever changes a phase's state updates the plan's section 20 row in the same commit.
 
 ## Things never to commit
 
