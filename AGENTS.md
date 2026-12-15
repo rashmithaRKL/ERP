@@ -48,6 +48,8 @@ If you find that the work you intended is already reserved, choose something els
 | V93 | Codex | delivered 14 December 2026 (874 API tests, one skipped; 296 web tests; Brave desktop and phone emulation) | POS inside the normal ERP workspace, with shared navigation, tabs and responsive checkout |
 | V94 | Codex (verified by Claude) | delivered 14 December 2026 (874 API tests, one skipped; 298 web tests; Brave desktop and phone) | Compact POS sections in the ERP sidebar, product barcode labels, card-terminal confirmation, printer-driven drawer slips and demo device simulation |
 | V95 | Codex | delivered 14 December 2026 (875 API tests, one skipped; 298 web tests; Brave walkthrough) | Read-only pickup monitor for POS managers and administrators, with cake orders and reservations across registers |
+| V96 | Codex (verification and delivery by Claude, MB-0a) | in progress 15 December 2026 | hosted demo, workspace accent colour and logo, provisioning with an industry package (`phase5-v96`) |
+| V97 | Claude Code (MB-0g) | reserved 15 December 2026 | operator credential hotfix: activation tokens instead of plaintext temporary passwords (`operator/` package, operator web console); builds on V96; review by a different agent/account required |
 
 ## Today's plan — Thursday 11 December 2026 (Claude Code lead session)
 
@@ -73,11 +75,10 @@ follow-up for whoever lands second.
 
 ## Open items no one has claimed yet
 
-**Multi-business white-label plan V2.1 (15 December 2026, draft awaiting owner approval):** `docs/MULTI_BUSINESS_PLAN.md`
+**Multi-business white-label plan V2.2 (architecture approved by the owner 15 December 2026, D1):** `docs/MULTI_BUSINESS_PLAN.md`
 holds phases MB-0 to MB-32, the verified status audit, release scope (R1 = retail/grocery), launch gates and the
 per-subphase status table (section 20, the authoritative dependency list). The first item after approval is MB-0g
-(operator credential hotfix). Do not start an MB phase until
-the owner approves the plan. Then claim the phase here and in the plan's section 20 (reserve its slot first).
+(operator credential hotfix). Claim the phase here and in the plan's section 20 (reserve its slot first).
 
 Take one of these (reserve it first): security penetration testing and hardening review; statutory e-invoicing
 submission; customer portal; inter-factory transfers and site-to-site custody; budgets and cost centres; recurring
@@ -85,7 +86,7 @@ journals. (Accessibility, health and backup monitoring and invoice PDFs were del
 
 ## Multi-business programme rules (in addition to the rules above)
 
-Proposed with plan V2.1; binding once the owner approves it.
+Binding since the owner approved the plan on 15 December 2026.
 
 1. Committed documents are the source of truth: this file, `docs/MULTI_BUSINESS_PLAN.md` section 20, the slot table in
    `services/erp-api/README.md` and `docs/VERIFICATION.md`. Local hand-off files are helpers only.
@@ -102,6 +103,9 @@ Proposed with plan V2.1; binding once the owner approves it.
 8. Before renumbering any reserved migration, record the supported-environment Flyway check from plan section 13 rule 3.
    Git history alone is not proof that a migration was never applied.
 9. Whoever changes a phase's state updates the plan's section 20 row in the same commit.
+10. A subphase starts only when every dependency in its section 20 row is Merged, regardless of wave or agent.
+11. Unresolved critical security vulnerabilities, tenant-isolation failures and financial-integrity defects block
+    production deployment without exception.
 
 ## Things never to commit
 

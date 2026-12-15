@@ -1,9 +1,9 @@
-# DexLanka multi-business white-label ERP — master plan V2.1
+# DexLanka multi-business white-label ERP — master plan V2.2
 
 | | |
 |---|---|
 | Version | **2.1** (final planning corrections to V2.0 `c18cbbf`; V1.0 was `164be0b`), 15 December 2026 |
-| Status | **Draft for owner review — no phase may start until the owner approves this plan (section 21, D1)** |
+| Status | **Architecture and direction approved by the owner on 15 December 2026 (D1, V2.2 corrections applied). Other owner decisions remain open (section 21)** |
 | Audit base | `main` at `c18cbbf` (application code identical to `87f2b3c`), `upstream/phase5-v96` at `12cb902`, `phase2-ep2` at `6232684` |
 | Shared by | Claude Code account A, Claude Code account B, Codex |
 | Rules | `AGENTS.md` (claims, slot reservation, merge order, programme rules) applies to every phase in this plan |
@@ -18,6 +18,21 @@ data, and with financial and stock records that a real business can rely on ever
 **Release order (section 12).** **R1** = first commercial release: platform foundations + **general retail and
 grocery** as the first complete profile, with existing manufacturing preserved. **R2** = electronics/phone shops and
 repairs. **R3** = cafés, restaurants and bakeries. Everything else is the long-term enterprise roadmap (R4+).
+
+### What changed in V2.2 (owner's approval corrections, 15 December 2026)
+
+1. **Dependency completion is enforced per subphase**, regardless of wave or agent: a subphase may start only when every
+   dependency in its section 20 row is at least *Merged*, and may merge only after them (§12.2 rule, AGENTS.md rule 10).
+2. **Legally required document templates are in R1** (MB-11d: fixed tax-invoice, credit/debit-note and receipt layouts with
+   protected mandatory fields); the **advanced template editor** moves to new subphase MB-11f in R4.
+3. **Payments in R1:** if integrated QR/card payments are offered (D13), the required provider adapter (MB-20c) is in R1;
+   otherwise R1 is restricted to **verified manual payment processing** (cash, manually confirmed card with approval code and
+   terminal batch reconciliation, QR/bank transfer confirmed by reference) through the MB-27d lifecycle.
+4. **No exceptions:** unresolved critical security vulnerabilities, tenant isolation failures and financial integrity
+   defects block production deployment; they cannot be risk-accepted (§17).
+5. **Role templates vs configurable roles resolved:** in R1, profile role templates (MB-5a) are named bundles of
+   **built-in roles + scopes + sensitive-permission grants** from the MB-7a catalogue, so MB-5 does not depend on custom
+   roles (MB-7b). When MB-7b lands, the same templates are materialized as editable custom roles by a profile upgrade.
 
 ### What changed in V2.1 (owner's 25 corrections)
 
@@ -486,7 +501,10 @@ Migration numbers are reserved only when a phase starts (section 13).
   5. Legally required records (invoices, credit notes, tax records, payroll records) are never hidden from authorized
      users and never removed, regardless of capability or subscription state.
   6. Re-enabling restores full use with no data loss. Plan downgrades and suspensions follow the same rules (MB-12a).
-- **Depends on:** MB-11a (settings store), MB-7a (permission catalogue for role templates), MB-3a (theme defaults);
+- **Role templates (V2.2):** in R1 a template = built-in role + scopes + sensitive-permission grants from the MB-7a catalogue;
+  after MB-7b the next profile upgrade materializes templates as editable custom roles (preview shown, existing
+  assignments kept).
+- **Depends on:** MB-11a (settings store), MB-7a + MB-7d (catalogue and sensitive permissions for role templates), MB-3a (theme defaults);
   MB-5f also MB-6a, MB-6e, MB-10a.
 - **Acceptance:** creating a "Grocery" workspace yields retail menus, words, roles, POS and starter data with factory
   modules hidden; disabling a capability with open obligations is refused or enters wind-down; re-applying a profile
@@ -541,7 +559,7 @@ Migration numbers are reserved only when a phase starts (section 13).
   MB-29**; offline selling is built only on top of a stable online POS.
 - **Subphases:** **MB-10a** control fixes: refund method tied to original tender (`PosReturnService.java:599`),
   quantity reductions logged as voids (`CurrentSale.tsx:165-181`), supervisor rules for voids and no-sale, PIN lockout
-  persisted and audited · **MB-10b** QR payments, wholesale/customer prices, cash drops, cashier switch UI, image grid,
+  persisted and audited · **MB-10b** QR payments (manual reference verification unless an MB-20c adapter is in R1 per D13), wholesale/customer prices, cash drops, cashier switch UI, image grid,
   quotation conversion (when MB-17 quotations exist) · **MB-10c** promotions (R1 if D23), gift cards/vouchers and
   loyalty (R2) · **MB-10d** hardware adapter layer and **tested compatibility matrix** for the pilot's devices ·
   **MB-10e** receipt recovery: a printer failure never repeats or cancels a posted sale.
@@ -552,9 +570,10 @@ Migration numbers are reserved only when a phase starts (section 13).
 - **Subphases:** **MB-11a** typed settings store with documented defaults, precedence (platform → profile → workspace →
   company → branch → register → user), validation and version history — **delivered before MB-5 (correction 5)** ·
   **MB-11b** gap-free numbering series per company, document type, branch and fiscal year (was EP-2c) — P0 for tax
-  invoices · **MB-11c** custom fields · **MB-11d** safe document/e-mail/receipt templates with allow-listed fields and
-  protected legal fields · **MB-11e** saved views, filters, columns, widgets, menu order.
-- **Depends on:** MB-28a (MB-11a, company level); MB-11a + MB-28a (MB-11b); MB-7d (MB-11c); MB-11a (MB-11d, MB-11e).
+  invoices · **MB-11c** custom fields · **MB-11d** (R1) legally required document templates: fixed tax-invoice, credit/debit-note,
+  receipt and statement layouts with workspace/company details and logo, protected mandatory fields, per-register receipt
+  header/footer · **MB-11f** (R4) advanced template editor for documents, e-mails and receipts with allow-listed fields · **MB-11e** saved views, filters, columns, widgets, menu order.
+- **Depends on:** MB-28a (MB-11a, company level); MB-11a + MB-28a (MB-11b); MB-7d (MB-11c); MB-11a + MB-11b + MB-27b + MB-3a (MB-11d); MB-11a (MB-11e); MB-11d (MB-11f).
 - **Acceptance:** concurrent invoice posting yields gap-free numbers; a template cannot remove mandatory tax-invoice
   fields; custom fields respect permissions in UI, API and exports.
 
@@ -616,7 +635,7 @@ White-label storefront, catalogue, cart, click-and-collect, online payments (MB-
   invitation, verification, password reset, security alerts), per-workspace sender name, platform sender domain with
   SPF/DKIM/DMARC, bounce/complaint handling, rate limits, local mail catcher for development, delivery log without
   message secrets. Depends on MB-1e and MB-14a.
-- **MB-20b** SMS/WhatsApp adapter (provider per D14) · **MB-20c** payment adapters (hosted/tokenized only, no card data or
+- **MB-20b** SMS/WhatsApp adapter (provider per D14) · **MB-20c** payment adapters — **R1 only if integrated QR/card payments are offered (D13)**, otherwise R4 — (hosted/tokenized only, no card data or
   CVV stored; uses MB-27d states) · **MB-20d** versioned public API and signed webhooks (deduplicated, bounded retries) ·
   **MB-20e** banks, delivery, hardware integrations.
 
@@ -834,7 +853,7 @@ existing manufacturing feature preserved (the full existing test suite and the m
 
 | R1 includes | R1 excludes (later releases) |
 |---|---|
-| MB-0 all · MB-1 a–g + MB-1d · MB-2 a–g (MB-2h optional) · MB-3 a–e · MB-4 a–e · MB-5 a–f (retail/grocery) · MB-6 a, c, d, e, g · MB-7 a, c, d, f (b, e if time) · MB-10 a, b, d, e (+ promotions if D23) · MB-11 a, b · MB-12 a–d · MB-14 a–d · MB-20a · MB-23 a, b · MB-26 · MB-27 a–h · MB-28 a–c · MB-30a (mandatory) + MB-30b · MB-31 a, b · MB-32 | **R2 electronics and repairs:** MB-6b serial/IMEI/warranty, MB-8 repairs, MB-29 offline POS (unless D22), MB-10c gift cards/loyalty, MB-20b SMS. **R3 food:** MB-9. **R4+ enterprise roadmap:** MB-6f valuation methods, MB-11c–e, MB-15 workflow engine, MB-16 advanced finance, MB-17 CRM, MB-18 payroll, MB-19 e-commerce, MB-20c–e, MB-21 mobile, MB-22 BI, MB-24 AI, MB-25 industries, MB-30 optional part |
+| MB-0 all · MB-1 a–g + MB-1d · MB-2 a–g (MB-2h optional) · MB-3 a–e · MB-4 a–e · MB-5 a–f (retail/grocery) · MB-6 a, c, d, e, g · MB-7 a, c, d, f (b, e if time) · MB-11d legal templates · MB-20c if D13 integrated · MB-10 a, b, d, e (+ promotions if D23) · MB-11 a, b · MB-12 a–d · MB-14 a–d · MB-20a · MB-23 a, b · MB-26 · MB-27 a–h · MB-28 a–c · MB-30a (mandatory) + MB-30b · MB-31 a, b · MB-32 | **R2 electronics and repairs:** MB-6b serial/IMEI/warranty, MB-8 repairs, MB-29 offline POS (unless D22), MB-10c gift cards/loyalty, MB-20b SMS. **R3 food:** MB-9. **R4+ enterprise roadmap:** MB-6f valuation methods, MB-11c, MB-11e, MB-11f advanced editor, MB-15 workflow engine, MB-16 advanced finance, MB-17 CRM, MB-18 payroll, MB-19 e-commerce, MB-20c–e, MB-21 mobile, MB-22 BI, MB-24 AI, MB-25 industries, MB-30 optional part |
 
 ### 12.2 Waves
 
@@ -847,13 +866,14 @@ Every row depends only on rows in earlier waves or earlier in the same agent's c
 | 0 | **MB-0g** credential hotfix; MB-0a V96; MB-0e branch archive (after D21) | MB-0b EP-2 slot release (after env check) | MB-0c CI web tests; MB-0d ADRs; MB-0f ownership | MB-0 acceptance |
 | 1 | MB-1a → MB-1b → MB-1c → MB-1e → MB-1g; MB-14a | MB-27a, b, c, f, g, h; MB-28a → MB-28b | MB-7a catalogue + API contract; MB-10a; MB-10e; MB-1f; MB-32a drafts | RLS on; integrity tests green; contracts merged |
 | 2 | MB-20a; MB-2d → MB-2e; MB-4a → MB-4b, 4c; MB-14d; MB-31a | MB-2a → MB-1d; MB-11a → MB-11b; MB-27d; MB-28c | MB-7c, MB-7d (backend with Claude A review); MB-3a → MB-3b; MB-10d hardware matrix | Hosts, persons, files, numbering, mail live on staging |
-| 3 | MB-2b; MB-2c; MB-2g; MB-12a → MB-12b; MB-31b; MB-14b, MB-14c | MB-6a → MB-6d, 6e; MB-6c; MB-27e; MB-23a | MB-7f UI; MB-3c, 3d, 3e; MB-5a (schema reviewed by Claude A) | Provision → brand → configure works end to end |
+| 3 | MB-2b; MB-2c; MB-2g; MB-12a → MB-12b; MB-31b; MB-14b, MB-14c | MB-6a → MB-6d, 6e; MB-6c; MB-27e; MB-23a | MB-7f UI; MB-3c, 3d, 3e; MB-11d legal templates; MB-5a (schema reviewed by Claude A) | Provision → brand → configure works end to end |
 | 4 | MB-2f; MB-12c, 12d; MB-4d, 4e; MB-30b; MB-2h (optional) | MB-6g → MB-10b; MB-10c promotions (if D23); MB-23b; MB-30a; MB-7b → MB-7e (if time, else R2) | MB-5b, 5c, 5d, 5e, **5f retail/grocery profile**; full E2E and white-label checklist | Complete retail/grocery profile on staging |
 | 5 | Launch gates (§17): external human pen test support, restore drill | Accountant review support, pilot data migration and reconciliation | Training material, user/admin guides | §17 signed → pilot |
 | 6 (R2) | MB-20b SMS; MB-29 (offline) | MB-6b, MB-8 repairs | R2 UI, MB-10c gift cards/loyalty | R2 profile launch gates |
 | 7 (R3+) | MB-20c–e, MB-22 infra | MB-9, MB-16, MB-18 | MB-9 UI, MB-17, MB-19, MB-21 | per release |
 
-Rules: one profile is delivered complete before the next starts; MB-14 and MB-26 run in every wave; security and
+Rules: **a subphase starts only when every dependency in its §20 row is Merged, even if both are in the same wave or
+assigned to the same agent; a wave can therefore finish late but never out of order**; one profile is delivered complete before the next starts; MB-14 and MB-26 run in every wave; security and
 financial work is reviewed by a different agent before merge and by humans before launch (§17).
 
 ## 13. Migration coordination rules
@@ -993,12 +1013,17 @@ evidence link and the name of the person who signed it:
 13. Incident response and support responsibilities documented and assigned (MB-32).
 14. Customer training completed.
 15. **Independent human security review (correction 14):** a penetration test and configuration review by a qualified
-    person or firm who did not build the system, with all critical and high findings fixed or formally accepted by the owner.
+    person or firm who did not build the system, with all critical and high findings fixed; only medium or lower findings may be formally accepted by the owner.
 16. **Independent human accounting review:** a qualified accountant (Sri Lanka) reviews posting rules, tax calculation,
     invoice and credit-note formats, reconciliation reports and the pilot's opening balances.
 17. **Owner approval recorded.**
 
 AI-agent review (Claude or Codex) is required during development but **does not satisfy gates 15 and 16**.
+
+**No-exception rule (V2.2):** any unresolved critical security vulnerability, any failing tenant-isolation test or
+known cross-tenant defect, and any open financial-integrity defect (unbalanced or duplicate posting, stock/ledger
+mismatch, numbering gap in a legal series, reconciliation error) blocks production deployment. These cannot be
+waived, risk-accepted or deferred by anyone, including the owner; the only resolution is a verified fix.
 
 Pilot: one customer, the complete retail/grocery profile, synthetic demo data kept separate, a 4-week stabilization
 period with daily reconciliation before the next customer. No placeholder functions, simulated payments (the V94 demo
@@ -1048,8 +1073,8 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 
 | ID | Release | Pri | Status | Depends on | Agent | Slot | Branch | Owned files | Reviewer | Evidence | Blockers | Prod-eligible | Done |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| MB-0g | R1 | P0 | Planned | D1 | Codex | — | — | `operator/`, `ProvisioningService.java`, operator web | Claude A | — | — | no | — |
-| MB-0a | R1 | P0 | In progress | — | Codex | V96 (reserved) | `phase5-v96` | V96 files (hosted demo, branding) | Claude B | — | owner review of V96 | no | — |
+| MB-0g | R1 | P0 | Reserved | D1 | Claude (lead session) | V97 (reserved) | `phase0-v97` | `operator/`, `ProvisioningService.java`, operator web | Claude A | — | — | no | — |
+| MB-0a | R1 | P0 | In progress (Claude verifying Codex's branch) | — | Codex → Claude | V96 (reserved) | `phase5-v96` | V96 files (hosted demo, branding) | Claude B | — | owner review of V96 | no | — |
 | MB-0b | R1 | P0 | Planned | D1, D25 | Claude A (EP-2 owner) | — | — | slot table | Codex | — | env check §13.3 not done | no | — |
 | MB-0c | R1 | P0 | Planned | D1 | Claude B | — | — | `.github/workflows/` | Codex | — | — | no | — |
 | MB-0d | R1 | P0 | Planned | D1 | Claude B | — | — | `docs/enterprise-upgrade/15-architecture-decisions.md` | Codex | — | — | no | — |
@@ -1080,7 +1105,7 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-4c | R1 | P0 | Planned | MB-4a | Codex | — | — | signed links, audit | Claude A | — | — | no | — |
 | MB-4d | R1 | P1 | Planned | MB-4a, MB-31a | Codex | — | — | retention, backup | Claude A | — | — | no | — |
 | MB-4e | R1 | P1 | Planned | MB-4a, MB-0a | Codex | — | — | logo migration | Claude B | — | — | no | — |
-| MB-5a | R1 | P1 | Planned | MB-11a, MB-7a, MB-3a | Claude B | — | — | profile schema (`industry/`) | Claude A | — | — | no | — |
+| MB-5a | R1 | P1 | Planned | MB-11a, MB-7a, MB-7d, MB-3a | Claude B | — | — | profile schema (`industry/`) | Claude A | — | — | no | — |
 | MB-5b | R1 | P1 | Planned | MB-5a | Claude B | — | — | capability switches, disable rules | Claude A | — | — | no | — |
 | MB-5c | R1 | P1 | Planned | MB-5a | Claude B | — | — | apply/preview/rollback | Claude A | — | — | no | — |
 | MB-5d | R1 | P1 | Planned | MB-5a | Claude B | — | — | i18n catalogue | Codex | — | — | no | — |
@@ -1109,7 +1134,8 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-11a | R1 | P0 | Planned | MB-28a | Claude A | — | — | settings store | Codex | — | — | no | — |
 | MB-11b | R1 | P0 | Planned | MB-11a, MB-28a | Claude A | — | — | numbering series | Codex + human (gate 16) | — | — | no | — |
 | MB-11c | R4 | P2 | Planned | MB-7d | Claude A | — | — | custom fields | Codex | — | — | no | — |
-| MB-11d | R4 | P2 | Planned | MB-11a | Claude B | — | — | templates | Claude A | — | — | no | — |
+| MB-11d | R1 | P0 | Planned | MB-11a, MB-11b, MB-27b, MB-3a | Claude B | — | — | legal document templates | Claude A + human (gate 16) | — | — | no | — |
+| MB-11f | R4 | P2 | Planned | MB-11d | Claude B | — | — | advanced template editor | Claude A | — | — | no | — |
 | MB-11e | R4 | P2 | Planned | MB-11a | Claude B | — | — | saved views | Codex | — | — | no | — |
 | MB-12a | R1 | P0 | Planned | MB-1c | Codex | — | — | lifecycle states, read-only mode | Claude A | — | — | no | — |
 | MB-12b | R1 | P0 | Planned | MB-12a, MB-7a | Codex | — | — | support access | Claude A + human | — | — | no | — |
@@ -1126,7 +1152,7 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-19 | R4 | P3 | Planned | MB-20c, MB-6g | — | — | — | e-commerce | — | — | — | no | — |
 | MB-20a | R1 | P0 | Planned | MB-1e, MB-14a | Codex | — | — | mail adapter, outbox consumer | Claude A | — | D14 (SMTP provider) | no | — |
 | MB-20b | R2 | P1 | Planned | MB-20a | Codex | — | — | SMS/WhatsApp | Claude A | — | D14 | no | — |
-| MB-20c | R4 | P2 | Planned | MB-27d | Codex | — | — | payment gateways | Claude A + human | — | D13 | no | — |
+| MB-20c | R1 if D13 integrated, else R4 | P0/P2 | Planned | MB-27d | Codex | — | — | payment gateways | Claude A + human | — | D13 | no | — |
 | MB-20d | R4 | P2 | Planned | MB-7a | Codex | — | — | public API, webhooks | Claude A | — | — | no | — |
 | MB-20e | R4 | P3 | Planned | MB-20d | Codex | — | — | bank/delivery/hardware | Claude A | — | — | no | — |
 | MB-21 | R4 | P2 | Planned | MB-29 | — | — | — | mobile operations | — | — | — | no | — |
@@ -1148,7 +1174,7 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-28b | R1 | P0 | Planned | MB-28a | Claude A | — | — | branches, departments, cost centres | Codex | — | — | no | — |
 | MB-28c | R1 | P1 | Planned | MB-28a | Claude A | — | — | site-correct stock, transfers | Codex | — | — | no | — |
 | MB-29 | R2 (R1 if D22) | P1 | Planned | MB-10a, MB-10b, MB-2f, MB-6c, MB-27d | Codex | — | — | offline POS | Claude A + human | — | D15, D22 | no | — |
-| MB-30a | R1 | P0 | Planned | MB-11b, MB-27b | Claude A | — | — | tax invoice compliance | human accountant/lawyer | — | D19 | no | — |
+| MB-30a | R1 | P0 | Planned | MB-11b, MB-11d, MB-27b | Claude A | — | — | tax invoice compliance | human accountant/lawyer | — | D19 | no | — |
 | MB-30b | R1 | P0 | Planned | MB-12c | Codex | — | — | privacy obligations | human lawyer | — | D16, D19 | no | — |
 | MB-30c | R4 | P2 | Planned | MB-5d | Claude B | — | — | Tamil, formats | — | — | — | no | — |
 | MB-31a | R1 | P0 | Planned | MB-14a | Codex | — | — | WAL/PITR, off-site | Claude A | — | D9, D10 | no | — |
@@ -1160,12 +1186,12 @@ recorded, reviewer approval recorded in the claim row, and the row's evidence co
 
 ## 21. Owner decisions
 
-**Approved so far:** none. V1.0 questions Q1–Q7 and all V2.0 decisions are still open; everything below is a
-recommendation until the owner marks it approved here (with date).
+**Approved so far:** D1 only (15 December 2026). Every other row stays a recommendation or open question until the
+owner explicitly confirms it here (with date).
 
 | # | Decision | Recommended default | Status | Blocks |
 |---|---|---|---|---|
-| D1 | Approve this V2.1 plan | — | **Pending** | everything |
+| D1 | Approve the master plan architecture and development direction | — | **Approved 15 December 2026** (V2.1 with the V2.2 corrections) | — |
 | D2 | Hosting model | Cloud-first shared SaaS + on-prem with the same code | Recommended | MB-14a |
 | D3 | Addresses | Subdomain for every workspace; verified custom domains optional (R1 optional) | Recommended | MB-2d, MB-2h |
 | D4 | Identity | Global person identity with per-workspace accounts (§5 transition) | Recommended | MB-2a |
