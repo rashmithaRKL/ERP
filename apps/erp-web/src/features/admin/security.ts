@@ -1,7 +1,15 @@
 /** EP-1b: labels for the sign-in history and the audit trail's before/after values. */
 
 export type SignInEvent =
-  'SIGN_IN_SUCCEEDED' | 'SIGN_IN_FAILED' | 'MFA_FAILED' | 'ACCOUNT_LOCKED' | 'SIGN_IN_BLOCKED';
+  | 'SIGN_IN_SUCCEEDED'
+  | 'SIGN_IN_FAILED'
+  | 'MFA_FAILED'
+  | 'ACCOUNT_LOCKED'
+  | 'SIGN_IN_BLOCKED'
+  | 'ACTIVATION_ISSUED'
+  | 'ACTIVATION_SUCCEEDED'
+  | 'ACTIVATION_FAILED'
+  | 'ACTIVATION_BLOCKED';
 
 export const SIGN_IN_EVENTS: { value: SignInEvent; label: string; tone: 'green' | 'amber' | 'red' }[] = [
   { value: 'SIGN_IN_SUCCEEDED', label: 'Signed in', tone: 'green' },
@@ -9,6 +17,10 @@ export const SIGN_IN_EVENTS: { value: SignInEvent; label: string; tone: 'green' 
   { value: 'MFA_FAILED', label: 'Wrong two-step code', tone: 'amber' },
   { value: 'ACCOUNT_LOCKED', label: 'Account locked', tone: 'red' },
   { value: 'SIGN_IN_BLOCKED', label: 'Refused while locked', tone: 'red' },
+  { value: 'ACTIVATION_ISSUED', label: 'Activation link issued', tone: 'green' },
+  { value: 'ACTIVATION_SUCCEEDED', label: 'Account activated', tone: 'green' },
+  { value: 'ACTIVATION_FAILED', label: 'Activation link refused', tone: 'amber' },
+  { value: 'ACTIVATION_BLOCKED', label: 'Activation refused (too many attempts)', tone: 'red' },
 ];
 
 export function signInEvent(code: unknown) {
