@@ -2,7 +2,6 @@ package lk.dexlanka.erp.platform;
 
 import static lk.dexlanka.erp.platform.Store.require;
 
-import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -176,9 +175,6 @@ public class OperatorMfaService {
             var u = lock(op);
             checkPassword(op, u, c.currentPassword());
             Passwords.requireAcceptable(c.newPassword(), op.email());
-            require(
-                    c.newPassword().getBytes(StandardCharsets.UTF_8).length <= 72,
-                    "Use a password of at most 72 UTF-8 bytes");
             require(
                     !passwords.matches(c.newPassword(), u.get("password_hash").toString()),
                     "Choose a password that is different from your current one");

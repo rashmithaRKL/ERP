@@ -597,13 +597,34 @@ shown again; issue a new one instead). Hand-over:
   example a phone message when the welcome note goes by e-mail. Do not paste it into tickets, chats or shared notes.
 - It expires 24 hours after it is issued and works once. Issuing a new link stops the earlier one at once, so issue a
   new link whenever one may have reached the wrong person, has expired or was lost; give a reason, which is audited.
-- The administrator opens the link, chooses a password of 16 to 128 characters and then signs in with their e-mail
-  address; administrators of real workspaces set up two-step sign-in at that first sign-in. After that the console
-  can no longer issue links for the account: a forgotten password is reset by another administrator of the workspace.
+- The administrator opens the link, chooses a password of 16 to 128 characters and at most 72 UTF-8 bytes (a
+  passphrase with accented or non-Latin letters reaches 72 bytes sooner than 72 characters; a longer one is refused
+  with a message) and then signs in with their e-mail address; administrators of real workspaces set up two-step
+  sign-in at that first sign-in. After that the console can no longer issue links for the account: a forgotten
+  password is reset by another administrator of the workspace.
+- Suspending a workspace revokes its open activation links in the same step, and the suspension entry in the audit
+  says how many; a link does not work again after reactivation, so issue a new one then.
 - The link's token sits after `#` in the address, so it never reaches the web server's or proxy's access logs. Only a
-  hash is kept in the database. Each issue, use and refused attempt is in the platform audit, the workspace's audit
-  trail and its **Sign-in activity**. Ten invalid links from one address within 15 minutes pause activation from that
-  address for 15 minutes (`ACTIVATION_MAX_FAILURES`, `ACTIVATION_WINDOW_MINUTES`; defaults 10 and 15).
+  hash is kept in the database. Issuing a link and its use are in the platform audit, the workspace's audit trail and
+  its **Sign-in activity** (`ACTIVATION_ISSUED`, `ACTIVATION_SUCCEEDED`). A refused attempt is **not** in the platform
+  audit: it is a security event (`ACTIVATION_FAILED`, the reason in its detail), the same table as Sign-in activity.
+  When the link belongs to a workspace's administrator (used, expired, replaced, or the account no longer eligible) the
+  workspace's administrators see it under **Sign-in activity**. A link that matches no account (unknown or malformed)
+  and an address block (`ACTIVATION_BLOCKED`) belong to no workspace, so no console lists them: they are in the
+  `security_events` table and the API log.
+- Limits against guessing, both per client address (the address behind a trusted proxy, `TRUSTED_PROXIES`):
+  - **Ten invalid links within 15 minutes** (`ACTIVATION_MAX_FAILURES`, `ACTIVATION_WINDOW_MINUTES`; defaults 10 and
+    15) block the address. The window slides: the block ends when the oldest of those failures is 15 minutes old, so
+    it lasts up to 15 minutes, not a fixed 15 minutes from the last attempt. While an address is blocked, a link that
+    is unknown, expired, used or revoked is answered with 429 and `Retry-After` and nothing is recorded; a link that
+    is valid and eligible still works, so one person behind a shared or forged address cannot keep the real
+    administrator from activating. The block is recorded once, as `ACTIVATION_BLOCKED`, when the address reaches the
+    limit, not for each refused request. Failures are kept in the database (`activation_attempts`), so the limit
+    holds across restarts and several API processes; rows older than the window are deleted whenever a new failure is
+    recorded, and an address holds at most the limit's number of rows.
+  - **30 requests a minute** (`ACTIVATION_MAX_REQUESTS_PER_MINUTE`, default 30; per API process, in memory) to the
+    two activation routes together, valid links included. Over it the request is answered with 429 and `Retry-After`
+    before anything is read or written, so a flood cannot grow the security events. Waiting a minute is enough.
 - E-mail delivery of the link straight to the administrator, so that the operator never sees it, comes with MB-20a.
 
 Workspaces provisioned before V97 whose administrator has not yet replaced the temporary password keep it until they do;

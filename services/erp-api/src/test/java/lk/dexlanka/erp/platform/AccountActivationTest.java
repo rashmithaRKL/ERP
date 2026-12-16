@@ -2,6 +2,7 @@ package lk.dexlanka.erp.platform;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -271,11 +272,14 @@ class AccountActivationTest extends IntegrationTestBase {
                         b.get("id")))
                 .isZero();
 
-        // A link stops working while its workspace is suspended or the account is no longer eligible.
+        // A link stops working while its workspace is suspended, and stays dead after reactivation: the operator
+        // issues a new one. The account must also still be eligible.
         String tenantB = str(b, "id");
         command(operator, OPERATOR + "/" + tenantB + "/suspend", REASON).andExpect(status().isOk());
         invalid(check(tokenB, address()));
         command(operator, OPERATOR + "/" + tenantB + "/reactivate", REASON).andExpect(status().isOk());
+        invalid(check(tokenB, address()));
+        tokenB = token(json(command(operator, link(tenantB), REASON).andExpect(status().isOk())));
         check(tokenB, address()).andExpect(status().isOk());
         createUser(tenantB, "ADMIN"); // the last-administrator rule needs another administrator first
         update("UPDATE users SET active=false WHERE id=?", b.get("adminId"));
@@ -289,7 +293,7 @@ class AccountActivationTest extends IntegrationTestBase {
         var created = provision(operatorSession());
         String token = token(created);
         String attacker = address();
-        var start = Instant.now();
+        var start = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
         limit.clock(() -> start);
         var bodies = new ArrayList<Map<String, Object>>();
         bodies.add(Map.of("token", AccountActivation.newToken()));
@@ -313,22 +317,218 @@ class AccountActivationTest extends IntegrationTestBase {
                         "SELECT count(*) FROM security_events WHERE event='ACTIVATION_FAILED' AND kind='UNKNOWN' AND ip=?",
                         attacker))
                 .isEqualTo(limit.maxFailures());
+        // The failure that reached the limit blocked the address: one ACTIVATION_BLOCKED event, recorded once.
+        assertThat(blocked(attacker)).isEqualTo(1);
+        assertThat(rows("SELECT detail FROM security_events WHERE event='ACTIVATION_BLOCKED' AND ip=?", attacker))
+                .extracting(r -> r.get("detail"))
+                .singleElement()
+                .asString()
+                .startsWith("Address blocked after 10 invalid activation links within 15 min");
 
-        // Even the right link waits, from that address only.
-        check(token, attacker)
-                .andExpect(status().isTooManyRequests())
-                .andExpect(header().exists("Retry-After"))
-                .andExpect(jsonPath("$.detail").value("Too many invalid activation links. Try again in 15 minutes."));
-        activate(token, PASSWORD, attacker).andExpect(status().isTooManyRequests());
-        assertThat(count("SELECT count(*) FROM security_events WHERE event='ACTIVATION_BLOCKED' AND ip=?", attacker))
-                .isEqualTo(2);
+        // From then on an unusable link waits, from that address only, and nothing is written for it.
+        for (int i = 0; i < 4; i++)
+            check(AccountActivation.newToken(), attacker)
+                    .andExpect(status().isTooManyRequests())
+                    .andExpect(header().string("Retry-After", "900"))
+                    .andExpect(
+                            jsonPath("$.detail").value("Too many invalid activation links. Try again in 15 minutes."))
+                    .andExpect(jsonPath("$.code").doesNotExist());
+        activate(AccountActivation.newToken(), PASSWORD, attacker).andExpect(status().isTooManyRequests());
+        check(token + "x", attacker).andExpect(status().isTooManyRequests());
+        assertThat(blocked(attacker)).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM security_events WHERE ip=?", attacker))
+                .isEqualTo(limit.maxFailures() + 1);
+        assertThat(count("SELECT count(*) FROM activation_attempts WHERE ip=?", attacker))
+                .isEqualTo(limit.maxFailures());
         assertThat(row("SELECT must_change_password FROM users WHERE id=?", created.get("adminId")))
                 .containsEntry("must_change_password", true);
+        invalid(check(AccountActivation.newToken(), address()));
+
+        // The window slides: once the oldest failure is 15 minutes old the address may try again; the old failures
+        // are deleted and only the new one is kept.
+        limit.clock(() -> start.plus(limit.window()).plusSeconds(1));
+        invalid(check(AccountActivation.newToken(), attacker));
+        assertThat(count("SELECT count(*) FROM activation_attempts WHERE ip=?", attacker))
+                .isEqualTo(1);
+        assertThat(blocked(attacker)).isEqualTo(1);
+    }
+
+    @Test
+    void aValidLinkStillWorksFromAnAddressOverTheLimit() throws Exception {
+        var created = provision(operatorSession());
+        String token = token(created);
+        String shared = address();
+        for (int i = 0; i < limit.maxFailures(); i++) invalid(check(AccountActivation.newToken(), shared));
+        check(AccountActivation.newToken(), shared).andExpect(status().isTooManyRequests());
+        activate(AccountActivation.newToken(), PASSWORD, shared).andExpect(status().isTooManyRequests());
+
+        // The real administrator behind the same address is not locked out.
+        check(token, shared)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(created.get("adminEmail")));
+        activate(token, "too-short", shared).andExpect(status().isConflict());
+        activate(token, PASSWORD, shared).andExpect(status().isNoContent());
+        assertThat(passwords.matches(
+                        PASSWORD,
+                        str(
+                                row("SELECT password_hash FROM users WHERE id=?", created.get("adminId")),
+                                "password_hash")))
+                .isTrue();
+
+        // Once used, the link is an unusable one like any other: the blocked address waits again.
+        check(token, shared).andExpect(status().isTooManyRequests());
+        activate(token, PASSWORD, shared).andExpect(status().isTooManyRequests());
+        assertThat(blocked(shared)).isEqualTo(1);
+        assertThat(count(
+                        "SELECT count(*) FROM security_events WHERE tenant_id=? AND event='ACTIVATION_SUCCEEDED'",
+                        created.get("id")))
+                .isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM activation_attempts WHERE ip=?", shared))
+                .isEqualTo(limit.maxFailures());
+    }
+
+    @Test
+    void anInvalidLinkFromAnAddressUnderTheLimitIsStill400WithOneFailureRecorded() throws Exception {
+        String quiet = address();
+        for (int i = 0; i < limit.maxFailures() - 1; i++) invalid(check(AccountActivation.newToken(), quiet));
+        assertThat(blocked(quiet)).isZero();
+        invalid(activate(AccountActivation.newToken(), PASSWORD, quiet));
+        assertThat(blocked(quiet)).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM activation_attempts WHERE ip=?", quiet))
+                .isEqualTo(limit.maxFailures());
+    }
+
+    @Test
+    void theInMemoryLimitAnswers429WithoutTouchingTheDatabase() throws Exception {
+        var created = provision(operatorSession());
+        String token = token(created);
+        String flood = address();
+        for (int i = 0; i < ActivationRateLimit.DEFAULT_PER_MINUTE; i++)
+            check(token, flood).andExpect(status().isOk()); // reads only
+        long events = count("SELECT count(*) FROM security_events WHERE ip=?", flood);
+        long attempts = count("SELECT count(*) FROM activation_attempts WHERE ip=?", flood);
+        long everyEvent = count("SELECT count(*) FROM security_events");
+        long everyAttempt = count("SELECT count(*) FROM activation_attempts");
+        assertThat(events).isZero();
+        assertThat(attempts).isZero();
+
+        // Both routes share the bucket, valid and invalid links alike; nothing reaches the controller.
+        var refused = new ArrayList<ResultActions>();
+        refused.add(check(token, flood));
+        refused.add(check(AccountActivation.newToken(), flood));
+        refused.add(activate(token, PASSWORD, flood));
+        refused.add(activate(AccountActivation.newToken(), PASSWORD, flood));
+        refused.add(mvc.perform(activationRequest("/api/auth/activation/check", Map.of("token", "garbage"), flood)));
+        for (var result : refused) {
+            result.andExpect(status().isTooManyRequests())
+                    .andExpect(header().string("Retry-After", matchesPattern("([1-9]|[1-5][0-9]|60)")))
+                    .andExpect(header().string("Content-Type", startsWith("application/problem+json")))
+                    .andExpect(jsonPath("$.status").value(429))
+                    .andExpect(jsonPath("$.detail").value("Too many activation requests. Try again in a minute."))
+                    .andExpect(jsonPath("$.message").value("Too many activation requests. Try again in a minute."))
+                    .andExpect(jsonPath("$.email").doesNotExist());
+        }
+        assertThat(count("SELECT count(*) FROM security_events")).isEqualTo(everyEvent);
+        assertThat(count("SELECT count(*) FROM activation_attempts")).isEqualTo(everyAttempt);
+        assertThat(row(
+                        "SELECT used_at FROM account_activation_tokens WHERE token_hash=?",
+                        AccountActivation.hash(token)))
+                .containsEntry("used_at", null);
+
+        // Other addresses are unaffected, and so are the routes of the sign-in.
+        check(token, address()).andExpect(status().isOk());
+        loginAttempt(str(created, "adminEmail"), "any-password-at-all-123").andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void theInMemoryLimitIsASlidingWindowPerAddressAcrossBothRoutes() throws Exception {
+        long[] now = {1_000_000L};
+        var filter = new ActivationRateLimit(3);
+        filter.clock(() -> now[0]);
+        assertThat(filter.admit("a")).isZero();
+        now[0] += 10_000;
+        assertThat(filter.admit("a")).isZero();
+        now[0] += 10_000;
+        assertThat(filter.admit("a")).isZero();
+        assertThat(filter.admit("b")).isZero();
+        now[0] += 1;
+        // 20 s in: the first of the three leaves the window 40 s from now. A refusal is not counted.
+        assertThat(filter.admit("a")).isEqualTo(39_999);
+        assertThat(filter.admit("a")).isEqualTo(39_999);
+        now[0] += 39_999;
+        assertThat(filter.admit("a")).isZero();
+        assertThat(filter.admit("a")).isPositive();
+
+        var other = new ActivationRateLimit(1);
+        assertThat(filtered(other, "POST", ActivationRateLimit.CHECK, "192.0.2.7"))
+                .isEqualTo(200);
+        assertThat(filtered(other, "POST", ActivationRateLimit.ACTIVATE, "192.0.2.7"))
+                .isEqualTo(429);
+        assertThat(filtered(other, "POST", ActivationRateLimit.CHECK, "192.0.2.8"))
+                .isEqualTo(200);
+        // Other routes and methods are never counted.
+        assertThat(filtered(other, "GET", ActivationRateLimit.CHECK, "192.0.2.7"))
+                .isEqualTo(200);
+        assertThat(filtered(other, "POST", "/api/auth/login", "192.0.2.7")).isEqualTo(200);
+    }
+
+    @Test
+    void suspendingAWorkspaceRevokesItsOpenLinksSoTheyStayDeadAfterReactivation() throws Exception {
+        var operator = operatorSession();
+        var created = provision(operator);
+        String tenant = str(created, "id");
+        String token = token(created);
         check(token, address()).andExpect(status().isOk());
 
-        // The window slides: once the oldest failure is 15 minutes old the address may try again.
-        limit.clock(() -> start.plus(limit.window()).plusSeconds(1));
-        activate(token, PASSWORD, attacker).andExpect(status().isNoContent());
+        command(operator, OPERATOR + "/" + tenant + "/suspend", REASON).andExpect(status().isOk());
+        assertThat(row(
+                        "SELECT revoked_at,used_at FROM account_activation_tokens WHERE token_hash=?",
+                        AccountActivation.hash(token)))
+                .extractingByKey("revoked_at")
+                .isNotNull();
+        String detail =
+                "Customer lost the first link. 1 open activation link revoked; issue a new one after reactivation";
+        assertThat(rows(
+                        "SELECT detail FROM platform_audit_events WHERE workspace_id=? AND action='WORKSPACE_SUSPENDED'",
+                        tenant))
+                .extracting(r -> r.get("detail"))
+                .containsExactly(detail);
+        assertThat(rows("SELECT detail FROM audit_events WHERE tenant_id=? AND action='WORKSPACE_SUSPENDED'", tenant))
+                .extracting(r -> r.get("detail"))
+                .containsExactly(detail);
+
+        command(operator, OPERATOR + "/" + tenant + "/reactivate", REASON).andExpect(status().isOk());
+        invalid(check(token, address()));
+        invalid(activate(token, PASSWORD, address()));
+        assertThat(row("SELECT must_change_password FROM users WHERE id=?", created.get("adminId")))
+                .containsEntry("must_change_password", true);
+
+        // The operator issues a new link, which works and is never affected by the earlier suspension.
+        String fresh = token(json(command(operator, link(tenant), REASON).andExpect(status().isOk())));
+        activate(fresh, PASSWORD, address()).andExpect(status().isNoContent());
+
+        // Nothing is open any more, so a later suspension has nothing to revoke and says nothing about links.
+        command(operator, OPERATOR + "/" + tenant + "/suspend", Map.of("reason", "Second suspension"))
+                .andExpect(status().isOk());
+        assertThat(rows(
+                        "SELECT detail FROM platform_audit_events WHERE workspace_id=? AND action='WORKSPACE_SUSPENDED' ORDER BY seq",
+                        tenant))
+                .extracting(r -> r.get("detail"))
+                .containsExactly(detail, "Second suspension");
+    }
+
+    @Test
+    void suspendingOneWorkspaceLeavesAnotherWorkspacesLinksAlone() throws Exception {
+        var operator = operatorSession();
+        var a = provision(operator);
+        var b = provision(operator);
+        command(operator, OPERATOR + "/" + str(a, "id") + "/suspend", REASON).andExpect(status().isOk());
+        invalid(check(token(a), address()));
+        check(token(b), address()).andExpect(status().isOk());
+        assertThat(count(
+                        "SELECT count(*) FROM account_activation_tokens WHERE tenant_id=? AND revoked_at IS NOT NULL",
+                        b.get("id")))
+                .isZero();
     }
 
     @Test
@@ -470,6 +670,19 @@ class AccountActivationTest extends IntegrationTestBase {
                 .with(remote(address()))
                 .param("email", email)
                 .param("password", password));
+    }
+
+    private static int filtered(ActivationRateLimit filter, String method, String uri, String address)
+            throws Exception {
+        var request = new org.springframework.mock.web.MockHttpServletRequest(method, uri);
+        request.setRemoteAddr(address);
+        var response = new org.springframework.mock.web.MockHttpServletResponse();
+        filter.doFilter(request, response, new org.springframework.mock.web.MockFilterChain());
+        return response.getStatus();
+    }
+
+    private long blocked(String address) {
+        return count("SELECT count(*) FROM security_events WHERE event='ACTIVATION_BLOCKED' AND ip=?", address);
     }
 
     private boolean rejects(String sql) {
