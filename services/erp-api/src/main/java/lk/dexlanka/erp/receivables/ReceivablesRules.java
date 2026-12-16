@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Supplier;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import org.springframework.http.HttpStatus;
@@ -76,6 +77,28 @@ final class ReceivablesRules {
 
     static String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value.strip();
+    }
+
+    /** Candidates tried before {@link #number} gives up. */
+    static final int NUMBER_ATTEMPTS = 20;
+
+    /**
+     * MB-27c: a document number such as {@code INV-2026-1A2B3C} that {@code table} does not hold yet. {@link
+     * Store#number} draws 6 random hex characters, so a busy workspace meets a repeat within a year; the {@code
+     * UNIQUE (tenant_id, number)} key would then refuse the whole command. The caller holds the tenant lock ({@link
+     * Store#once}), so the check cannot race another command of the workspace.
+     */
+    static String number(Store s, Actor a, String prefix, String table) {
+        return number(s, a, table, () -> s.number(a, prefix));
+    }
+
+    static String number(Store s, Actor a, String table, Supplier<String> candidates) {
+        for (int attempt = 0; attempt < NUMBER_ATTEMPTS; attempt++) {
+            String candidate = candidates.get();
+            if (s.list("SELECT 1 FROM " + table + " WHERE tenant_id=? AND number=?", a.tenant(), candidate)
+                    .isEmpty()) return candidate;
+        }
+        throw new IllegalStateException("Could not allocate a unique document number in " + table);
     }
 
     /** The tenant's customer {@code id} (404 for another tenant's partner or a supplier). */

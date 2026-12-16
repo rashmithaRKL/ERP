@@ -23,7 +23,13 @@ class CustomerRefundTest extends ReceivablesFixture {
 
     SettlementCommands.Refund refund(String receiptId, LocalDate date, String amount) {
         return new SettlementCommands.Refund(
-                receiptId, date.toString(), bd(amount), "BANK_TRANSFER", null, "RF-1", "Customer asked for it back");
+                receiptId,
+                date.toString(),
+                bd(amount),
+                "BANK_TRANSFER",
+                null,
+                "RF-" + id().substring(0, 8),
+                "Customer asked for it back");
     }
 
     /** A posted 1,180.00 invoice paid by a 2,000.00 receipt two days ago: 820.00 is left as an advance. */
@@ -258,5 +264,38 @@ class CustomerRefundTest extends ReceivablesFixture {
                 .andExpect(status().isNotFound());
         command(stranger, REFUNDS, refund(rct, today, "1")).andExpect(status().isNotFound());
         assertThat((List<?>) json(query(stranger, REFUNDS)).get("items")).isEmpty();
+    }
+
+    /** MB-27c (V98): our transfer reference or cheque number is paid out once per account and method. */
+    @Test
+    void aRefundReferenceIsPaidOutOncePerAccountAndMethod() throws Exception {
+        String rct = receiptWithAdvance();
+        command(
+                        finance,
+                        REFUNDS,
+                        new SettlementCommands.Refund(
+                                rct, today.toString(), bd("100"), "BANK_TRANSFER", null, "OUT-77", "First"))
+                .andExpect(status().isOk());
+        command(
+                        finance,
+                        REFUNDS,
+                        new SettlementCommands.Refund(
+                                rct, today.toString(), bd("50"), "BANK_TRANSFER", null, " out-77", "Again"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("DUPLICATE_REFERENCE"));
+        command(
+                        finance,
+                        REFUNDS,
+                        new SettlementCommands.Refund(
+                                rct, today.toString(), bd("50"), "CHEQUE", null, "OUT-77", "Cheque"))
+                .andExpect(status().isOk());
+        command(
+                        finance,
+                        REFUNDS,
+                        new SettlementCommands.Refund(
+                                rct, today.toString(), bd("50"), "CASH", "CASH", "OUT-77", "Cash"))
+                .andExpect(status().isOk());
+        assertThat(advance(rct)).isEqualByComparingTo("620");
+        assertThat(journalImbalance()).isZero();
     }
 }

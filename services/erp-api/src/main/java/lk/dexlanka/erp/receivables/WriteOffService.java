@@ -492,7 +492,7 @@ public class WriteOffService {
                         VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
                         id,
                         a.tenant(),
-                        s.number(a, "WO"),
+                        ReceivablesRules.number(s, a, "WO", "customer_write_offs"),
                         inv.get("id"),
                         inv.get("customer_id"),
                         kind,

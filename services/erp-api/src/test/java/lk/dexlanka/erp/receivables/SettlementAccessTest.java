@@ -26,7 +26,7 @@ class SettlementAccessTest extends ReceivablesFixture {
 
     SettlementCommands.Refund refund(String receiptId, String amount) {
         return new SettlementCommands.Refund(
-                receiptId, today.toString(), bd(amount), "BANK_TRANSFER", null, "RF-1", null);
+                receiptId, today.toString(), bd(amount), "BANK_TRANSFER", null, "RF-" + id().substring(0, 8), null);
     }
 
     SettlementCommands.WriteOff writeOff(String invoiceId, String amount) {

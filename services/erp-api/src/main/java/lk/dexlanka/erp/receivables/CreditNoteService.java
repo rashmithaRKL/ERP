@@ -191,7 +191,7 @@ public class CreditNoteService {
                             + rs(open) + ")");
 
             String id = id();
-            String number = s.number(a, "CN");
+            String number = ReceivablesRules.number(s, a, "CN", "customer_credit_notes");
             var postings = ReceivablesRules.postings();
             BigDecimal revenue;
             BigDecimal arAmount;

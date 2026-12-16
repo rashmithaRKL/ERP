@@ -246,7 +246,14 @@ class ReceiptTest extends ReceivablesFixture {
 
     ReceivablesCommands.Receipt receipt(String amount, List<ReceivablesCommands.Allocation> allocations) {
         return new ReceivablesCommands.Receipt(
-                customer, today.toString(), bd(amount), "BANK_TRANSFER", null, "REF", "", allocations);
+                customer,
+                today.toString(),
+                bd(amount),
+                "BANK_TRANSFER",
+                null,
+                "REF-" + id().substring(0, 8),
+                "",
+                allocations);
     }
 
     ReceivablesCommands.Receipt receipt(String amount, String account) {
