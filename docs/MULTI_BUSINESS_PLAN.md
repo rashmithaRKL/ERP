@@ -1126,7 +1126,7 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-7f | R1 | P1 | Planned | MB-7a, MB-7c | Claude B | — | — | role admin UI | Codex | — | — | no | — |
 | MB-8 | R2 | P1 | Planned | MB-6b, MB-4b, MB-7c, MB-20b | Claude A | — | — | repairs module | Codex | — | — | no | — |
 | MB-9 | R3 | P1 | Planned | MB-6a, MB-10b, MB-27d | Claude A | — | — | food service | Codex | — | — | no | — |
-| MB-10a | R1 | P0 | In progress 16 Dec 2026 | — | Claude (Opus agents) | V99 (reserved) | `phase10-v99` | `pos/` returns, voids, overrides | Claude A + human (gate 16) | — | — | no | — |
+| MB-10a | R1 | P0 | Built 16 Dec 2026 as two halves, awaiting combine + review (pushed `phase10-v99-api` @ `fd20dc5`, `phase10-v99-web` @ `e0b9d54`) | — | Claude (Opus agents) | V99 (reserved) | `phase10-v99` | `pos/` returns, voids, overrides | Claude A + human (gate 16) | API 907 tests (api branch); web 350 tests (web branch) | combine, full gates, independent review | no | — |
 | MB-10b | R1 | P1 | Planned | MB-6e, MB-6g, MB-27d | Claude A | — | — | QR, prices, cash drops, image grid | Claude B | — | — | no | — |
 | MB-10c | R1 (promotions) / R2 | P1 | Planned | MB-10a, MB-27d | Claude A | — | — | promotions, gift cards, loyalty | Codex | — | D23 | no | — |
 | MB-10d | R1 | P1 | Planned | MB-10a | Claude B | — | — | hardware adapters, matrix | Codex | — | pilot hardware list | no | — |
@@ -1162,9 +1162,9 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-24 | R4 | P3 | Planned | MB-7d, MB-22 | — | — | — | AI | — | — | privacy policy | no | — |
 | MB-25 | R4 | P3 | Planned | MB-5c | — | — | — | industry packs | — | — | demand | no | — |
 | MB-26 | all | P0 | Planned (continuous) | — | all | — | — | tests in every phase | — | — | — | no | — |
-| MB-27a | R1 | P0 | In progress 16 Dec 2026 | — | Claude (Opus agents) | V98 (reserved) | `phase27-v98` | TRUNCATE guard migration | Codex | — | — | no | — |
+| MB-27a | R1 | P0 | Built 16 Dec 2026, awaiting independent financial review (pushed `phase27-v98` @ `ce05685`) | — | Claude (Opus agents) | V98 (reserved) | `phase27-v98` | TRUNCATE guard migration | Codex | API 917 tests, 0 failures, 1 skip on branch | independent financial review not yet done (reviewer stopped by usage limit) | no | — |
 | MB-27b | R1 | P0 | Planned | — | Claude A | — | — | document snapshots | Codex + human | — | — | no | — |
-| MB-27c | R1 | P0 | In progress 16 Dec 2026 | — | Claude (Opus agents) | V98 (reserved) | `phase27-v98` | unique references | Codex | — | — | no | — |
+| MB-27c | R1 | P0 | Built 16 Dec 2026, awaiting independent financial review (pushed `phase27-v98` @ `ce05685`) | — | Claude (Opus agents) | V98 (reserved) | `phase27-v98` | unique references | Codex | API 917 tests, 0 failures, 1 skip on branch | independent financial review not yet done (reviewer stopped by usage limit) | no | — |
 | MB-27d | R1 | P0 | Planned | MB-27c | Claude A | — | — | payment lifecycle, settlement | Codex + human (gate 16) | — | D13 | no | — |
 | MB-27e | R1 | P1 | Planned | MB-14a | Claude A | — | — | lock benchmark (+ granular locks if justified) | Codex | — | — | no | — |
 | MB-27f | R1 | P0 | Planned | — | Claude A | — | — | reconciliation report | Codex + human | — | — | no | — |
