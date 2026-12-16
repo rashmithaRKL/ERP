@@ -21,6 +21,7 @@ import type { Quote } from './api';
 import { updateLine } from './cart';
 import type { Cart, CartLine, Requirement } from './cart';
 import { posCents, posMoney } from './money';
+import { quantityCommit } from './controls';
 import { cashChange, initials, stepQuantity, withSaleDiscount } from './sale';
 import type { DiscountMode, SaleEstimate, TenderTile, TileKey } from './sale';
 
@@ -54,6 +55,7 @@ export function CurrentSale({
   onCashReceived,
   onChange,
   onVoid,
+  onReduce,
   onCustomer,
   onReview,
 }: {
@@ -75,6 +77,8 @@ export function CurrentSale({
   onCashReceived: (value: string) => void;
   onChange: (cart: Cart) => void;
   onVoid: (target: CartLine | 'cart') => void;
+  /** V99: a committed quantity below the line's quantity, to be logged as a void before the cart changes. */
+  onReduce: (line: CartLine, quantity: string) => void;
   onCustomer: () => void;
   onReview: () => void;
 }) {
@@ -82,6 +86,23 @@ export function CurrentSale({
   // A resumed or restored cart keeps the discount kind it was saved with.
   const mode: DiscountMode = cart.saleDiscountAmount ? 'AMOUNT' : cart.saleDiscountPct ? 'PCT' : chosenMode;
   const [open, setOpen] = useState<string | null>(null);
+  // Typed quantities are drafts until Enter or leaving the field, so a mistyped digit is never a reduction.
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const dropDraft = (key: string) =>
+    setDrafts((current) => {
+      const rest = { ...current };
+      delete rest[key];
+      return rest;
+    });
+  function commit(line: CartLine) {
+    const typed = drafts[line.key];
+    dropDraft(line.key);
+    if (typed === undefined) return;
+    const next = quantityCommit(line.quantity, typed);
+    if (next.kind === 'REMOVE') onVoid(line);
+    else if (next.kind === 'REDUCE') onReduce(line, next.quantity);
+    else if (next.kind === 'INCREASE') onChange(updateLine(cart, line.key, { quantity: next.quantity }));
+  }
   const total = quote ? serverCents(quote.total_amount) : null;
   const shownTotal = total ?? estimate.total;
   const cash = cashChange(total, cashReceived);
@@ -165,19 +186,30 @@ export function CurrentSale({
                   <button
                     type="button"
                     aria-label={`One less ${line.description}`}
-                    disabled={locked || !less}
-                    onClick={() => less && onChange(updateLine(cart, line.key, { quantity: less }))}
+                    disabled={locked || !less || !online}
+                    title={online ? undefined : 'Reconnect to lower a quantity'}
+                    onClick={() => less && onReduce(line, less)}
                   >
                     <Minus size={16} aria-hidden="true" />
                   </button>
                   <input
                     aria-label={`Quantity for ${line.description}`}
+                    aria-describedby="pos-sale-qty-hint"
                     inputMode="decimal"
-                    value={line.quantity}
+                    enterKeyHint="done"
+                    value={drafts[line.key] ?? line.quantity}
                     disabled={locked}
-                    onChange={(event) =>
-                      onChange(updateLine(cart, line.key, { quantity: event.target.value }))
-                    }
+                    onChange={(event) => setDrafts({ ...drafts, [line.key]: event.target.value })}
+                    onBlur={() => commit(line)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        commit(line);
+                      } else if (event.key === 'Escape' && drafts[line.key] !== undefined) {
+                        event.stopPropagation();
+                        dropDraft(line.key);
+                      }
+                    }}
                   />
                   <button
                     type="button"
@@ -236,6 +268,11 @@ export function CurrentSale({
             );
           })}
         </ul>
+        {lines > 0 && (
+          <p id="pos-sale-qty-hint" className="sr-only">
+            Lowering a quantity is logged as a void with a reason.
+          </p>
+        )}
         {lines > 0 && (
           <dl className="pos-sale-sums">
             <dt>

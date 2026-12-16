@@ -19,12 +19,11 @@ import {
   cartBody,
   cartProblem,
   emptyCart,
-  fromMicros,
   keepApprovals,
   missingApprovals,
   removeLine,
   tenderBody,
-  validQuantity,
+  updateLine,
 } from './cart';
 import type { Cart, CartLine, Entry, Requirement, TenderDraft } from './cart';
 import { CurrentSale } from './CurrentSale';
@@ -51,9 +50,12 @@ import { estimateSale, panelDialog, payPreset, tenderTiles, toEntry } from './sa
 import type { PanelDialog, TileKey } from './sale';
 import { SaleCatalog } from './SaleCatalog';
 import { WeightSale } from './SaleDialogs';
-import { Money, PosDialog, ReasonDialog, str } from './shared';
+import { Money, PosDialog, str } from './shared';
 import { setRegisterLocked, useRegisterChoice, useTillQuery } from './terminalStatus';
 import { CashMovement, CloseSession, MyShift, ParkedSales } from './TillActions';
+import { noSaleNeedsApproval, quantityReduction, voidLimit } from './controls';
+import type { VoidDraft } from './controls';
+import { VoidDialog } from './VoidDialog';
 import './pos-sale.css';
 
 export default function TillView() {
@@ -107,7 +109,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
   const [approval, setApproval] = useState<Requirement | null>(null);
   const [approvalOnly, setApprovalOnly] = useState(false);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
-  const [voidDraft, setVoidDraft] = useState<CartLine | 'cart' | null>(null);
+  const [voidDraft, setVoidDraft] = useState<VoidDraft | null>(null);
   const [xReport, setXReport] = useState(false);
   const [parkNow, setParkNow] = useState(false);
   const [tileChoice, setTileChoice] = useState<TileKey | null>(null);
@@ -180,6 +182,21 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
     setQuote(null);
     setError('');
     if (!next.lines.length) setCashReceived('');
+  }
+
+  /** A line's value now: the live quote's amount when it prices this cart, else the estimate. */
+  function lineCents(line: CartLine): bigint {
+    const index = cart.lines.indexOf(line);
+    const quoted = shownQuote?.lines[index]?.gross_amount;
+    return quoted != null ? serverCents(quoted) : (estimate.lines[index] ?? 0n);
+  }
+
+  /** The value a void removes (sent as `amount`). */
+  function voidAmount(draft: VoidDraft): string {
+    if (draft.kind === 'CART')
+      return centsToDecimal(shownQuote ? serverCents(shownQuote.total_amount) : estimate.subtotal);
+    if (draft.kind === 'LINE') return centsToDecimal(lineCents(draft.line));
+    return quantityReduction(draft.line.quantity, draft.quantity, lineCents(draft.line))?.amount ?? '0.00';
   }
 
   function add(entry: Entry, quantity?: string) {
@@ -573,7 +590,13 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
             cashReceived={cashReceived}
             onCashReceived={setCashReceived}
             onChange={change}
-            onVoid={setVoidDraft}
+            onVoid={(target) =>
+              setVoidDraft(target === 'cart' ? { kind: 'CART' } : { kind: 'LINE', line: target })
+            }
+            onReduce={(line, quantity) => {
+              if (!online) setError('Reconnect to lower a quantity: every reduction is logged as a void.');
+              else setVoidDraft({ kind: 'QUANTITY', line, quantity });
+            }}
             onCustomer={() => setSearchCustomers(true)}
             onReview={() => void reviewPayment()}
           />
@@ -648,35 +671,21 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
         </Overlay>
       )}
       {voidDraft && (
-        <ReasonDialog
-          title={voidDraft === 'cart' ? 'Cancel current sale' : `Remove ${voidDraft.description}`}
-          submit={voidDraft === 'cart' ? 'Cancel sale' : 'Remove item'}
+        <VoidDialog
+          draft={voidDraft}
+          sessionId={sessionId}
+          registerId={registerId}
+          amount={voidAmount(voidDraft)}
+          limit={voidLimit(till.register)}
           onClose={() => setVoidDraft(null)}
-          run={async (reason, key) => {
-            const line = voidDraft === 'cart' ? null : voidDraft;
-            const lines = line ? [line] : cart.lines;
-            const estimated = lines.reduce((total, row) => {
-              const quantity = validQuantity(row.quantity) ?? 0n;
-              const unitPrice = serverCents(row.unitPrice ?? row.listPrice);
-              return total + (quantity * unitPrice + 500000n) / 1000000n;
-            }, 0n);
-            const amount = line
-              ? shownQuote?.lines[cart.lines.indexOf(line)]?.gross_amount
-              : shownQuote?.total_amount;
-            const quantity = line && validQuantity(line.quantity);
-            await request(
-              '/pos/voids',
-              {
-                sessionId,
-                kind: line ? 'LINE' : 'CART',
-                description: (line?.description || 'Current sale').slice(0, 200),
-                quantity: quantity ? fromMicros(quantity) : null,
-                amount: centsToDecimal(amount == null ? estimated : serverCents(amount)),
-                reason,
-              },
-              key,
+          onDone={() => {
+            change(
+              voidDraft.kind === 'CART'
+                ? emptyCart()
+                : voidDraft.kind === 'LINE'
+                  ? removeLine(cart, voidDraft.line.key)
+                  : updateLine(cart, voidDraft.line.key, { quantity: voidDraft.quantity }),
             );
-            change(line ? removeLine(cart, line.key) : emptyCart());
             void refresh();
           }}
         />
@@ -816,6 +825,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
           registerName={till.register?.name}
           receiptWidth={till.register?.receipt_width}
           limit={till.register?.cash_out_limit}
+          noSaleApproval={noSaleNeedsApproval(till.register)}
           onClose={closeDialog}
           onDone={() => {
             void refresh();
