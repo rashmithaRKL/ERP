@@ -1,0 +1,49 @@
+/* V97 public /activate page; the layout reuses the sign-in page (.login-page). */
+.activation-page .login-form > h2:focus {
+  outline: none;
+}
+
+.activation-page .login-form > .button {
+  margin-top: 24px;
+  width: 100%;
+}
+
+.activation-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--secondary);
+}
+
+.activation-details {
+  display: grid;
+  gap: 8px;
+  margin: 20px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--soft);
+  font-size: 13px;
+}
+
+.activation-details > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.activation-details dt {
+  color: var(--muted);
+}
+
+.activation-details dd {
+  margin: 0;
+  font-weight: 650;
+  color: var(--heading);
+  overflow-wrap: anywhere;
+}
+
+.activation-page .login-form > .form-error {
+  margin-top: 16px;
+}

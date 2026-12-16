@@ -84,6 +84,11 @@ principal, workspace, role or warehouse scope clears cached queries from the pre
 subscription details are under **Administration → Subscription**. A trial expiry can make the workspace
 read-only independently of the signed licence.
 
+The public V97 activation page `/activate` (`pages/ActivationPage.tsx`, `features/activation/`) is the one path
+`App` renders before and without a session: it does not read `/api/auth/me`, so opening an activation link never
+starts a demo session. The token arrives in the fragment (`/activate#token=…`), is kept only in memory and is removed
+from the address bar with `history.replaceState` on first render; a reload therefore shows the invalid-link message.
+
 ## Warehouse-scoped inventory (V37)
 
 The session gate uses `/api/auth/me` → `warehouseScoped` to choose the workspace after sign-in requirements
