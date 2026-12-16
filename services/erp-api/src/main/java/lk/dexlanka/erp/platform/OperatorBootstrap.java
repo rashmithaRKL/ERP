@@ -56,7 +56,7 @@ class OperatorBootstrap implements ApplicationRunner {
                 || !email.matches("[^@\\s]+@[^@\\s]+")
                 || password.length() < Passwords.MIN_LENGTH
                 || password.length() > Passwords.MAX_LENGTH
-                || password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72
+                || password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > Passwords.MAX_BYTES
                 || password.strip().equalsIgnoreCase(email)) {
             throw new IllegalStateException(
                     "Set PLATFORM_OPERATOR_EMAIL and a PLATFORM_OPERATOR_PASSWORD of at least 16 characters and at most 72 UTF-8 bytes");

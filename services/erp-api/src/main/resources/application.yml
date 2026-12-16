@@ -61,10 +61,14 @@ app:
       window-minutes: ${SIGN_IN_WINDOW_MINUTES:15}
       lock-minutes: ${SIGN_IN_LOCK_MINUTES:15}
     activation:
-      # V97: invalid activation links per client address, stored in the database: this many within the window refuse
-      # every activation request from that address until the oldest failure leaves the window.
+      # V97: invalid activation links per client address, stored in the database: this many within the window block
+      # the address until the oldest failure leaves the window. A blocked address gets 429 for a link that is not
+      # usable; a valid, eligible link still works.
       max-failures: ${ACTIVATION_MAX_FAILURES:10}
       window-minutes: ${ACTIVATION_WINDOW_MINUTES:15}
+      # Requests per client address per minute (per process) to the two public activation routes together, valid
+      # links included; over it the request is answered with 429 before anything is read or written.
+      max-requests-per-minute: ${ACTIVATION_MAX_REQUESTS_PER_MINUTE:30}
 logging:
   pattern:
     # EP-1b: every log line carries the request's correlation id (X-Request-Id), empty outside a request.

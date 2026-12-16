@@ -6,6 +6,7 @@ import static lk.dexlanka.erp.platform.Store.str;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import lk.dexlanka.erp.platform.AccountActivation;
 import lk.dexlanka.erp.platform.ModuleCatalog;
 import lk.dexlanka.erp.platform.Operator;
 import lk.dexlanka.erp.platform.PlatformAudit;
@@ -18,11 +19,13 @@ class WorkspaceSubscriptions {
     private final Store s;
     private final ModuleCatalog catalog;
     private final PlatformAudit audit;
+    private final AccountActivation activations;
 
-    WorkspaceSubscriptions(Store s, ModuleCatalog catalog, PlatformAudit audit) {
+    WorkspaceSubscriptions(Store s, ModuleCatalog catalog, PlatformAudit audit, AccountActivation activations) {
         this.s = s;
         this.catalog = catalog;
         this.audit = audit;
+        this.activations = activations;
     }
 
     @Transactional
@@ -34,12 +37,19 @@ class WorkspaceSubscriptions {
             require(!status.equals(workspace.get("status")), "This workspace already has that status");
             require(body.reason().strip().length() >= 5, "Enter a reason of at least five characters");
             s.db().update("UPDATE tenants SET status=?,status_changed_at=now() WHERE id=?", status, id);
+            String detail = body.reason().strip();
             if ("SUSPENDED".equals(status)) {
                 // Old sessions remain revoked after reactivation, including sessions that made no request during
                 // suspension.
                 s.db().update("UPDATE users SET session_version=session_version+1 WHERE tenant_id=?", id);
+                // V97: an activation link that was open must not work again once the workspace is reactivated; the
+                // operator issues a new one.
+                int links = activations.revokeOpenInWorkspace(id);
+                if (links > 0)
+                    detail += ". " + links + " open activation link" + (links == 1 ? "" : "s")
+                            + " revoked; issue a new one after reactivation";
             }
-            record(op, workspace, action, body.reason().strip());
+            record(op, workspace, action, detail);
             return Map.of("id", id, "status", status);
         });
     }

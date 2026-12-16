@@ -9,8 +9,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * EP-1b: the sign-in history ({@code security_events}): successful sign-ins, wrong passwords, wrong two-step codes,
- * account lockouts and attempts refused while locked; V97 adds activation links issued, used, refused and blocked (a
- * refused link that matches no account is recorded as an {@code UNKNOWN} account). A row names the account as it was entered, the client address
+ * account lockouts and attempts refused while locked; V97 adds activation links issued, used and refused, and addresses
+ * blocked after repeated invalid links (a refused link that matches no account is recorded as an {@code UNKNOWN}
+ * account). A row names the account as it was entered, the client address
  * behind a trusted proxy, the user agent and the request's correlation id; never a password or code. Rows of a
  * workspace user's account carry its tenant, so that workspace's administrators can list them
  * ({@code admin.SecurityEventQuery}).
@@ -32,7 +33,7 @@ public class SecurityEvents {
     public static final String ACTIVATION_SUCCEEDED = "ACTIVATION_SUCCEEDED";
     /** V97: an unknown, expired, used or revoked activation link, or one whose account is no longer eligible. */
     public static final String ACTIVATION_FAILED = "ACTIVATION_FAILED";
-    /** V97: an activation request refused after repeated failures from its address ({@link ActivationAttemptLimit}). */
+    /** V97: an address blocked after repeated invalid links; recorded once, when it reaches the limit ({@link ActivationAttemptLimit}). */
     public static final String ACTIVATION_BLOCKED = "ACTIVATION_BLOCKED";
 
     static final int ACCOUNT_MAX = 320;

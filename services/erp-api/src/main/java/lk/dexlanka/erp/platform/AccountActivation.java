@@ -1,10 +1,8 @@
 package lk.dexlanka.erp.platform;
 
-import static lk.dexlanka.erp.platform.Store.require;
 import static lk.dexlanka.erp.platform.Store.str;
 
 import jakarta.servlet.http.HttpServletRequest;
-import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -39,6 +37,9 @@ import org.springframework.web.server.ResponseStatusException;
  *       tokens whose account is no longer eligible (workspace suspended, not the first administrator any more, password
  *       already claimed, deactivated, not ADMIN, no forced password change), all answer the same 400 {@code
  *       ACTIVATION_INVALID}, count towards {@link ActivationAttemptLimit} and are recorded as {@code ACTIVATION_FAILED}.
+ *       The token is looked up first: a valid, eligible one is never refused for its address's earlier failures, while
+ *       an unusable one from an address already over the limit gets 429 and nothing is recorded. Both routes also sit
+ *       behind the in-memory {@link ActivationRateLimit}.
  *   <li>Activation sets the password under the {@link Passwords} rule (and bcrypt's 72-byte limit) with the shared
  *       encoder, clears {@code must_change_password} (the V42 trigger then marks {@code first_admin_password_claimed}),
  *       increments {@code session_version} and marks the token used, in one transaction. It does not sign anyone in:
@@ -163,9 +164,18 @@ public class AccountActivation {
                         userId);
     }
 
+    /**
+     * Revokes every link of the workspace that could still be used; returns how many. A suspended workspace's links
+     * must not come back to life when it is reactivated. Joins the caller's transaction.
+     */
+    public int revokeOpenInWorkspace(String tenant) {
+        return s.db().update(
+                        "UPDATE account_activation_tokens SET revoked_at=now() WHERE tenant_id=? AND used_at IS NULL AND revoked_at IS NULL AND expires_at>now()",
+                        tenant);
+    }
+
     /** {@code {email, workspaceName, expiresAt}} of a usable link; 400 {@code ACTIVATION_INVALID} otherwise. */
     public Map<String, Object> check(String token, HttpServletRequest req) {
-        limit.check(req);
         var found = find(token, false);
         if (!found.valid()) throw refuse(found, req);
         var r = found.row();
@@ -181,7 +191,6 @@ public class AccountActivation {
      * {@link Passwords} rule is a 409 that leaves the link usable.
      */
     public void activate(String token, String password, HttpServletRequest req) {
-        limit.check(req);
         var refused = tx.execute(status -> {
             var found = find(token, true);
             if (!found.valid()) return found;
@@ -221,13 +230,12 @@ public class AccountActivation {
     }
 
     /**
-     * The {@link Passwords} rule plus bcrypt's 72-byte limit: 409 problem+json whose {@code detail} names the rule, with
+     * The {@link Passwords} rule (including bcrypt's 72-byte limit): 409 problem+json whose {@code detail} names the rule, with
      * the same text in {@code message} for clients that read that field.
      */
     private static void requireAcceptable(String password, String email) {
         try {
             Passwords.requireAcceptable(password, email);
-            require(password.getBytes(StandardCharsets.UTF_8).length <= 72, "Use a password of at most 72 UTF-8 bytes");
         } catch (ResponseStatusException e) {
             var problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getReason());
             problem.setProperty("message", e.getReason());
@@ -275,9 +283,14 @@ public class AccountActivation {
         return new Found(r, problem);
     }
 
-    /** Counts the failure, records {@code ACTIVATION_FAILED} and builds the 400 {@code ACTIVATION_INVALID} answer. */
+    /**
+     * The answer to a token that cannot be used, after the lookup. An address over {@link ActivationAttemptLimit} gets
+     * 429 and nothing is written; otherwise the failure is counted, recorded as {@code ACTIVATION_FAILED} and the 400
+     * {@code ACTIVATION_INVALID} answer is built.
+     */
     private ErrorResponseException refuse(Found found, HttpServletRequest req) {
-        limit.failed(req);
+        var left = limit.blockedFor(req);
+        if (!left.isZero()) return limit.refusal(left);
         var r = found.row();
         if (r == null)
             events.record(
@@ -290,6 +303,7 @@ public class AccountActivation {
                     str(r, "email"),
                     found.problem(),
                     req);
+        limit.failed(req);
         var problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, INVALID_DETAIL);
         problem.setProperty("code", INVALID);
         return new ErrorResponseException(HttpStatus.BAD_REQUEST, problem, null);
