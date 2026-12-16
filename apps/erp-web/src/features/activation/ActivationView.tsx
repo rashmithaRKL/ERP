@@ -1,9 +1,9 @@
-import type { FormEvent, Ref } from 'react';
+import type { FormEvent, MouseEvent, Ref } from 'react';
 import { ArrowRight, CircleCheck, KeyRound, LinkIcon, LoaderCircle, TriangleAlert } from 'lucide-react';
 import { PASSWORD_MIN } from '../admin/api';
 import { PasswordFields } from '../admin/PasswordFields';
 import type { Locale } from '../i18n/locale';
-import { formatExpiry, RATE_LIMITED_MESSAGE } from './activation';
+import { formatExpiry, RATE_LIMITED_MESSAGE, SESSION_EXPIRED_MESSAGE } from './activation';
 import type { ActivationPhase } from './activation';
 
 /** The `/activate` screen for each phase; `ActivationPage` owns the token, the requests and focus. */
@@ -15,6 +15,7 @@ export function ActivationView({
   headingRef,
   onSubmit,
   onRetry,
+  onSignIn,
 }: {
   phase: ActivationPhase;
   locale: Locale;
@@ -23,6 +24,7 @@ export function ActivationView({
   headingRef?: Ref<HTMLHeadingElement>;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onRetry: () => void;
+  onSignIn?: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
   const heading = (text: string) => (
     <h2 ref={headingRef} tabIndex={-1}>
@@ -30,7 +32,7 @@ export function ActivationView({
     </h2>
   );
   const signIn = (
-    <a className="button primary" href="/">
+    <a className="button primary" href="/" onClick={onSignIn}>
       Go to sign-in
       <ArrowRight size={16} aria-hidden="true" />
     </a>
@@ -67,6 +69,15 @@ export function ActivationView({
         </>
       );
       break;
+    case 'session-expired':
+      body = (
+        <>
+          <TriangleAlert size={30} aria-hidden="true" />
+          {heading('This page could not renew its session')}
+          <p>{SESSION_EXPIRED_MESSAGE}</p>
+        </>
+      );
+      break;
     case 'unavailable':
       body = (
         <>
@@ -89,6 +100,7 @@ export function ActivationView({
           <p>
             Your password is set for {phase.details.email}. Sign in to open {phase.details.workspaceName}.
           </p>
+          <p>If this browser is signed in to another account, it will be signed out first.</p>
           {signIn}
         </>
       );
