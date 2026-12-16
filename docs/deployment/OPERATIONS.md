@@ -254,6 +254,29 @@ All user administration is in **Administration → Users** (ADMIN only) and is a
 
 **Administration → Approval policies** configures, per document type, whether a second person must approve, above which value, and which roles besides ADMIN may approve. The person who created a document can never approve it, including administrators. In this release the policy is in effect for stock adjustments and cycle-count variances (the Inventory page's threshold chip edits the same policy); manufacturing and purchase order approval keep their fixed rule (always, a different planner or administrator) until the integration release, and the page says so.
 
+## Point-of-sale register controls (V99)
+
+Each register (**Point of sale → Registers & payments**) has two loss-prevention settings, changed by ADMIN or SALES
+and audited with their before and after values:
+
+- **Void approval amount** (empty = never): removing a cart line, reducing a line's quantity or cancelling a whole cart
+  worth this amount or more needs a manager's PIN approval at the till. New and upgraded registers start empty.
+- **No-sale needs approval** (on by default): opening the drawer without a sale needs a manager's PIN approval.
+  **Upgrading to V99 turns this on for every existing register.** Before the upgrade, make sure each shop has at least
+  one active manager (ADMIN or SALES) with a supervisor PIN (*Set supervisor PIN* on the same page), or cashiers
+  cannot open the drawer without a sale until one is set. Turn the setting off per register if the business accepts
+  unapproved no-sales.
+
+Cash refunds against a receipt are limited to the cash that receipt kept (its cash after change, less cash already
+refunded against it). Refunding more cash, for example for a card sale, needs a manager's approval of the tender
+change. Card, bank and account refunds still go back to the receipt's own payments.
+
+Supervisor PINs: five wrong PINs for one manager within 15 minutes stop that manager's approvals (HTTP 429) until the
+oldest wrong PIN is 15 minutes old. The count is kept in the database, so it holds across API restarts and every API
+instance. Each counted wrong PIN appears in **Administration → Sign-in activity** as *Supervisor PIN refused* on the
+manager's account, and reaching the limit once as *Supervisor PIN locked*; the PIN itself is never recorded. A manager
+who signs in and sets a new PIN clears their own count. The limits are fixed (no setting).
+
 ## Imports
 
 **Administration → Imports** (ADMIN only) loads items, customers/suppliers and opening stock from CSV files.
