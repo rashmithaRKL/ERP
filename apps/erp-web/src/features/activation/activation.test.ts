@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { request } from '../../lib/api';
+import { request, token } from '../../lib/api';
 import type { RequestError } from '../../lib/api';
 import {
   activationUrl,
@@ -15,6 +15,7 @@ import type { ActivationDetails } from './activation';
 vi.mock('../../lib/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/api')>()),
   request: vi.fn(),
+  token: vi.fn(),
 }));
 
 const details: ActivationDetails = {
@@ -86,7 +87,10 @@ describe('activation link for the operator', () => {
 });
 
 describe('activation requests', () => {
-  beforeEach(() => vi.mocked(request).mockReset());
+  beforeEach(() => {
+    vi.mocked(request).mockReset();
+    vi.mocked(token).mockReset();
+  });
 
   it('checks the token without a session refresh and returns the details', async () => {
     vi.mocked(request).mockResolvedValueOnce(details);
@@ -141,5 +145,37 @@ describe('activation requests', () => {
     });
     vi.mocked(request).mockRejectedValueOnce(failure(429, undefined, 'Too many requests'));
     expect(await submitActivation('tok', 'x'.repeat(16))).toEqual({ kind: 'rate-limited' });
+  });
+
+  it('renews the session token and retries a check refused with a bare 403', async () => {
+    vi.mocked(request).mockRejectedValueOnce(failure(403)).mockResolvedValueOnce(details);
+    const outcome = await checkActivation('tok');
+    expect(outcome).toEqual({ kind: 'ready', details });
+    expect(token).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it('renews the session token and retries a submission refused with a bare 403', async () => {
+    vi.mocked(request).mockRejectedValueOnce(failure(403)).mockResolvedValueOnce(undefined);
+    expect(await submitActivation('tok', 'x'.repeat(16))).toEqual({ kind: 'done' });
+    expect(token).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it('after a repeated 403 asks to reopen the original link instead of calling it invalid', async () => {
+    vi.mocked(request).mockRejectedValue(failure(403));
+    const check = await checkActivation('tok');
+    expect(check).toEqual({ kind: 'session-expired' });
+    expect(phaseAfterCheck(check)).toEqual({ name: 'session-expired' });
+    const submit = await submitActivation('tok', 'x'.repeat(16));
+    expect(submit).toMatchObject({ kind: 'rejected' });
+    expect((submit as { message: string }).message).toContain('reopen the original link');
+    expect(request).toHaveBeenCalledTimes(4);
+  });
+
+  it('does not retry a 403 that carries ACTIVATION_INVALID', async () => {
+    vi.mocked(request).mockRejectedValueOnce(failure(403, 'ACTIVATION_INVALID'));
+    expect(await checkActivation('tok')).toEqual({ kind: 'invalid' });
+    expect(token).not.toHaveBeenCalled();
   });
 });

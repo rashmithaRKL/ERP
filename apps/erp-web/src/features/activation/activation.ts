@@ -1,4 +1,4 @@
-import { request } from '../../lib/api';
+import { request, token as refreshCsrfToken } from '../../lib/api';
 import type { RequestError } from '../../lib/api';
 import type { Locale } from '../i18n/locale';
 
@@ -15,6 +15,9 @@ const TOKEN_MAX = 512;
 export type Activation = { path: string; expiresAt: string };
 /** `POST /api/auth/activation/check`. */
 export type ActivationDetails = { email: string; workspaceName: string; expiresAt: string };
+
+export const SESSION_EXPIRED_MESSAGE =
+  'Your browser session expired while this page was open, and it could not be renewed. The activation link may still work: reopen the original link from your message to try again.';
 
 export const RATE_LIMITED_MESSAGE =
   'Too many attempts from this browser. Wait a few minutes, then open the activation link again.';
@@ -60,26 +63,43 @@ export function formatExpiry(locale: Locale, iso: string, timeZone?: string): st
   return date.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone });
 }
 
-function problem(error: unknown): 'invalid' | 'rate-limited' | null {
+function problem(error: unknown): 'invalid' | 'rate-limited' | 'session-expired' | null {
   const { status, code } = (error ?? {}) as RequestError;
   if (status === 429) return 'rate-limited';
   if (code === ACTIVATION_INVALID) return 'invalid';
+  if (status === 403) return 'session-expired';
   return null;
+}
+
+/** A 403 without a code is an expired CSRF token (30-minute idle session): renew it and repeat the call once. */
+async function retryExpiredToken<T>(call: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  try {
+    return await call();
+  } catch (error) {
+    if (signal?.aborted || problem(error) !== 'session-expired') throw error;
+    await refreshCsrfToken(signal);
+    return call();
+  }
 }
 
 export type CheckOutcome =
   | { kind: 'ready'; details: ActivationDetails }
   | { kind: 'invalid' }
   | { kind: 'rate-limited' }
+  | { kind: 'session-expired' }
   | { kind: 'error'; message: string };
 
 /** Looks the link up without using it. Aborting rethrows, so a cancelled check changes nothing. */
 export async function checkActivation(token: string, signal?: AbortSignal): Promise<CheckOutcome> {
   try {
-    const details = await request<ActivationDetails>('/auth/activation/check', { token }, undefined, {
+    const details = await retryExpiredToken(
+      () =>
+        request<ActivationDetails>('/auth/activation/check', { token }, undefined, {
+          signal,
+          refreshSessionOnError: false,
+        }),
       signal,
-      refreshSessionOnError: false,
-    });
+    );
     return { kind: 'ready', details };
   } catch (error) {
     if (signal?.aborted) throw error;
@@ -95,6 +115,7 @@ export type ActivationPhase =
   | { name: 'done'; details: ActivationDetails }
   | { name: 'invalid' }
   | { name: 'rate-limited' }
+  | { name: 'session-expired' }
   | { name: 'unavailable'; message: string };
 
 export function phaseAfterCheck(outcome: CheckOutcome): ActivationPhase {
@@ -114,10 +135,13 @@ export type SubmitOutcome =
 /** Sets the password and uses the link. A refused password (policy) leaves the link usable. */
 export async function submitActivation(token: string, password: string): Promise<SubmitOutcome> {
   try {
-    await request<void>('/auth/activation', { token, password }, undefined, { refreshSessionOnError: false });
+    await retryExpiredToken(() =>
+      request<void>('/auth/activation', { token, password }, undefined, { refreshSessionOnError: false }),
+    );
     return { kind: 'done' };
   } catch (error) {
     const kind = problem(error);
+    if (kind === 'session-expired') return { kind: 'rejected', message: SESSION_EXPIRED_MESSAGE };
     return kind ? { kind } : { kind: 'rejected', message: (error as Error).message };
   }
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { FormEvent, MouseEvent } from 'react';
+import { request } from '../lib/api';
 import { newPasswordProblem } from '../features/admin/PasswordFields';
 import {
   checkActivation,
@@ -68,6 +69,16 @@ export default function ActivationPage() {
     }
   }
 
+  async function signIn(event: MouseEvent<HTMLAnchorElement>) {
+    event.preventDefault();
+    try {
+      await request('/auth/logout', {}, undefined, { refreshSessionOnError: false });
+    } catch {
+      // Not signed in, or the session is already gone: continue to sign-in.
+    }
+    window.location.assign('/');
+  }
+
   return (
     <ActivationView
       phase={phase}
@@ -76,6 +87,7 @@ export default function ActivationPage() {
       error={error}
       headingRef={heading}
       onSubmit={(event) => void submit(event)}
+      onSignIn={(event) => void signIn(event)}
       onRetry={() => setAttempt((count) => count + 1)}
     />
   );
