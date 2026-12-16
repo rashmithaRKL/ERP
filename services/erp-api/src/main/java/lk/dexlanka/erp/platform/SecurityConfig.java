@@ -79,7 +79,8 @@ class SecurityConfig {
             PlatformAudit audit,
             SignInProtection signIns,
             SecurityEvents events,
-            @Value("${app.demo:false}") boolean demo)
+            @Value("${app.demo:false}") boolean demo,
+            @Value("${app.hosted-demo:false}") boolean hostedDemo)
             throws Exception {
         http.authorizeHttpRequests(
                         a -> a.requestMatchers("/api/auth/csrf", "/api/auth/config", "/api/auth/demo", "/api/health")
@@ -186,6 +187,8 @@ class SecurityConfig {
                         }))
                 .headers(h ->
                         h.contentSecurityPolicy(c -> c.policyDirectives("default-src 'none'; frame-ancestors 'none'")));
+        if (hostedDemo)
+            http.addFilterBefore(new HostedDemo.ReadOnlyFilter(), UsernamePasswordAuthenticationFilter.class);
         http.addFilterBefore(new LoginRateLimit(signIns), UsernamePasswordAuthenticationFilter.class);
         http.addFilterBefore(new SessionGuard(store.db(), policy, demo), AuthorizationFilter.class);
         return http.build();

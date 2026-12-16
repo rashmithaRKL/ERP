@@ -1,0 +1,13 @@
+app:
+  demo: true
+  hosted-demo: true
+  assistant:
+    enabled: false
+  licensing:
+    enforce: false
+    trust-dev-keys: false
+server:
+  servlet:
+    session:
+      cookie:
+        secure: true

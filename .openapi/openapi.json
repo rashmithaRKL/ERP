@@ -939,7 +939,7 @@
     },
     "/auth/config": {
       "get": {
-        "summary": "Demo mode and release metadata",
+        "summary": "Demo mode, publicDemo flag and release metadata",
         "security": [],
         "responses": {
           "200": {
@@ -964,7 +964,7 @@
         "summary": "Authenticated user and organization",
         "responses": {
           "200": {
-            "description": "Current principal and organization, with mustChangePassword, lastLoginAt and passwordChangedAt; V17: mfaEnabled, mfaEnabledAt, mfaRequired, recoveryCodesLeft, mfaPending (the code step of this sign-in is due) and mfaSetupRequired (an administrator must set up two-step sign-in). V37 adds warehouseScoped for sessions restricted to assigned warehouses. Tenant users include kind TENANT and subscription entitlements (V42). A platform operator has kind OPERATOR and role PLATFORM_OPERATOR."
+            "description": "Current principal and organization, with mustChangePassword, lastLoginAt and passwordChangedAt; V17: mfaEnabled, mfaEnabledAt, mfaRequired, recoveryCodesLeft, mfaPending (the code step of this sign-in is due) and mfaSetupRequired (an administrator must set up two-step sign-in). V37 adds warehouseScoped for sessions restricted to assigned warehouses. Tenant users include kind TENANT and subscription entitlements (V42), workspace branding and the publicDemo flag (V96). A platform operator has kind OPERATOR and role PLATFORM_OPERATOR."
           },
           "401": {
             "description": "No session"
@@ -1041,7 +1041,7 @@
     },
     "/auth/demo": {
       "post": {
-        "summary": "Explicit demo profile only; unavailable in production",
+        "summary": "Sample persona sign-in for the local or hosted demo",
         "security": [],
         "parameters": [
           {
@@ -1060,18 +1060,22 @@
                 "quality",
                 "maintenance",
                 "finance",
+                "hr",
+                "cashier",
                 "scoped",
                 "platform",
                 "trial"
-              ],
-              "default": "admin"
+              ]
             },
-            "description": "Demo persona: a role of the demo workspace, scoped (V37 warehouse-scoped persona), platform (V42 demo platform operator) or trial (V42 trial workspace administrator)."
+            "description": "Local demo defaults to admin. The hosted demo defaults to planner and allows planner, warehouse, operator, quality, maintenance, finance and cashier."
           }
         ],
         "responses": {
           "200": {
             "description": "Fictional demo session"
+          },
+          "403": {
+            "description": "Persona unavailable in the hosted demo"
           },
           "404": {
             "description": "Demo disabled"
@@ -17884,6 +17888,147 @@
         }
       }
     },
+    "/operator/industry-packages": {
+      "get": {
+        "summary": "List industry packages available during workspace provisioning (V96, platform operator)",
+        "responses": {
+          "200": {
+            "description": "Available industry starter packages"
+          }
+        }
+      }
+    },
+    "/operator/workspaces/{id}/branding": {
+      "get": {
+        "summary": "Read the selected workspace appearance (V96, platform operator)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Workspace appearance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accentColor": {
+                      "type": "string",
+                      "nullable": true,
+                      "pattern": "^#[0-9a-fA-F]{6}$"
+                    },
+                    "logo": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "PNG or JPEG data URI, up to 192 KB and 1024 by 1024 pixels."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Update the selected workspace appearance (V96, platform operator)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "accentColor": {
+                    "type": "string",
+                    "nullable": true,
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "logo": {
+                    "type": "string",
+                    "nullable": true,
+                    "description": "PNG or JPEG data URI, up to 192 KB and 1024 by 1024 pixels."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Workspace appearance saved"
+          },
+          "403": {
+            "description": "Insufficient access"
+          }
+        }
+      }
+    },
+    "/admin/workspace-branding": {
+      "post": {
+        "summary": "Save appearance for the signed-in workspace (V96, ADMIN)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "accentColor": {
+                    "type": "string",
+                    "nullable": true,
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "logo": {
+                    "type": "string",
+                    "nullable": true,
+                    "description": "PNG or JPEG data URI, up to 192 KB and 1024 by 1024 pixels."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Workspace appearance saved"
+          },
+          "403": {
+            "description": "Insufficient access"
+          }
+        }
+      }
+    },
     "/operator/workspaces": {
       "get": {
         "summary": "List workspace metadata (V42, platform operator)",
@@ -17962,6 +18107,10 @@
                   },
                   "location": {
                     "type": "string"
+                  },
+                  "industryPackage": {
+                    "type": "string",
+                    "description": "Optional industry starter package code applied to the new workspace."
                   }
                 }
               }

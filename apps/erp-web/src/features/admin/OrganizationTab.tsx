@@ -1,13 +1,18 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { ArrowUpRight, Factory, Wifi } from 'lucide-react';
 import { useStateData, useWorkspace } from '../../app/workspace';
 import { Badge, Panel } from '../../components';
 import { fmt, labelState, text } from '../../lib/format';
 import { MotionSettings } from '../../motion/motion';
 import { useLocale } from '../i18n/LocaleProvider';
+import { BrandingForm } from '../branding/BrandingForm';
+import { defaultAppearance } from '../branding/branding';
+import { writeBlock } from '../subscription/subscription';
 import { localeNames, locales, resolveLocale } from '../i18n/locale';
 
 /** Organization settings, connectivity and the motion preference (everyone sees it; ADMIN edits). */
 export function OrganizationTab() {
+  const qc = useQueryClient();
   const { can, postForm, user } = useWorkspace();
   const data = useStateData();
   const { locale, setLocale, t } = useLocale();
@@ -54,7 +59,7 @@ export function OrganizationTab() {
               </span>
               <div>
                 <strong>{text(data.company.name)}</strong>
-                <p>Plastics & packaging manufacturing</p>
+
                 <Badge value={data.company.demo ? 'DEMO' : 'PRODUCTION'} />
               </div>
             </div>
@@ -64,7 +69,7 @@ export function OrganizationTab() {
               <dt>Location</dt>
               <dd>{text(data.factories[0]?.location)}</dd>
               <dt>Base currency</dt>
-              <dd>{text(data.company.currency)} · Sri Lankan rupee</dd>
+              <dd>{text(data.company.currency)}</dd>
               <dt>Deployment</dt>
               <dd>Local server · PostgreSQL</dd>
               <dt>Current role</dt>
@@ -115,6 +120,18 @@ export function OrganizationTab() {
           </div>
         </Panel>
       </div>
+      {can() && (
+        <Panel title="Workspace appearance">
+          <div className="settings-body">
+            <BrandingForm
+              appearance={user.branding ?? defaultAppearance}
+              endpoint="/admin/workspace-branding"
+              blocked={writeBlock(data.licence, user.entitlements)}
+              onSaved={() => qc.invalidateQueries({ queryKey: ['user'] })}
+            />
+          </div>
+        </Panel>
+      )}
       <MotionSettings />
     </>
   );

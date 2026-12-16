@@ -54,13 +54,26 @@ const planField = (plans: Plan[]) =>
     plans.filter((plan) => plan.active).map((plan) => ({ value: plan.code, label: plan.name })),
   );
 
-export function provisionForm(plans: Plan[], issued: (credential: AdminCredential) => void) {
+export type StarterPackage = { code: string; name: string };
+
+export function provisionForm(
+  plans: Plan[],
+  packages: StarterPackage[],
+  issued: (credential: AdminCredential) => void,
+) {
   const fields: Field[] = [
     { name: 'name', label: 'Organization name' },
     { name: 'location', label: 'Site location', optional: true },
     { name: 'currency', label: 'Currency code', defaultValue: 'LKR', hint: 'Enter an ISO currency code.' },
     { name: 'taxRegime', label: 'Tax regime code', defaultValue: 'LK' },
     planField(plans),
+    {
+      name: 'industryPackage',
+      label: 'Industry starter package',
+      optional: true,
+      options: packages.map((item) => ({ value: item.code, label: item.name })),
+      hint: 'Prefills selected industry records and workflows. Leave empty to start with the standard workspace.',
+    },
     trialEnd,
     { name: 'adminName', label: 'First administrator’s name' },
     { name: 'adminEmail', label: 'First administrator’s email', type: 'email' },
@@ -78,6 +91,7 @@ export function provisionForm(plans: Plan[], issued: (credential: AdminCredentia
           taxRegime: values.taxRegime.trim().toUpperCase(),
           trialEndsOn: values.trialEndsOn || undefined,
           location: values.location.trim() || undefined,
+          industryPackage: values.industryPackage || undefined,
         },
         key,
       );

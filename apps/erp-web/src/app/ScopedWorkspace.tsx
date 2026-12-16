@@ -1,3 +1,4 @@
+import { WorkspaceBrand } from '../features/branding/WorkspaceBrand';
 import { useEffect, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { AnimatePresence } from 'motion/react';
@@ -72,10 +73,7 @@ export default function ScopedWorkspace({
       </a>
       <header className="topbar scoped-topbar">
         <div className="brand-wrap">
-          <img src="/favicon.svg" alt="" />
-          <div className="brand">
-            <span>Dex</span>Lanka<span className="pro-label">PRO</span>
-          </div>
+          <WorkspaceBrand user={user} />
         </div>
         <div className="topbar-right">
           <OfflineOutbox />

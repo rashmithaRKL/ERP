@@ -41,7 +41,9 @@ class AuthController {
     private final Entitlements entitlements;
     private final PlatformAudit audit;
     private final SecurityEvents events;
+    private final WorkspaceBranding branding;
     private final boolean demo;
+    private final boolean hostedDemo;
 
     /** Demo persona switch: the role parameter and the persona's sign-in email (V42 adds the operator and trial admin). */
     static final Map<String, String> DEMO_PERSONAS = demoPersonas();
@@ -55,7 +57,9 @@ class AuthController {
             Entitlements entitlements,
             PlatformAudit audit,
             SecurityEvents events,
-            @Value("${app.demo:false}") boolean demo) {
+            WorkspaceBranding branding,
+            @Value("${app.demo:false}") boolean demo,
+            @Value("${app.hosted-demo:false}") boolean hostedDemo) {
         this.s = s;
         this.users = users;
         this.passwords = passwords;
@@ -64,7 +68,9 @@ class AuthController {
         this.entitlements = entitlements;
         this.audit = audit;
         this.events = events;
+        this.branding = branding;
         this.demo = demo;
+        this.hostedDemo = hostedDemo;
     }
 
     private static Map<String, String> demoPersonas() {
@@ -89,7 +95,7 @@ class AuthController {
     @WarehouseScopedRoute
     @GetMapping("/api/auth/config")
     Map<String, Object> config() {
-        return Map.of("demo", demo, "version", "0.1.0");
+        return Map.of("demo", demo, "publicDemo", hostedDemo, "version", "0.1.0");
     }
 
     @WarehouseScopedRoute
@@ -120,6 +126,8 @@ class AuthController {
         result.put("role", a.role());
         result.put("kind", "TENANT");
         result.put("tenant", s.one("SELECT id,name,currency,demo FROM tenants WHERE id=?", a.tenant()));
+        result.put("branding", branding.read(a.tenant()));
+        result.put("publicDemo", hostedDemo);
         result.put("entitlements", entitlements.describe(a.tenant(), "ADMIN".equals(a.role())));
         result.put("mustChangePassword", Boolean.TRUE.equals(account.get("must_change_password")));
         result.put("warehouseScoped", Boolean.TRUE.equals(account.get("warehouse_scoped")));
@@ -205,13 +213,20 @@ class AuthController {
     @WarehouseScopedRoute
     @PostMapping("/api/auth/demo")
     Map<String, Object> demo(
-            HttpServletRequest req, HttpServletResponse res, @RequestParam(defaultValue = "admin") String role) {
+            HttpServletRequest req, HttpServletResponse res, @RequestParam(required = false) String role) {
         if (!demo) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        if (role == null) role = hostedDemo ? HostedDemo.DEFAULT_ROLE : "admin";
+        if (hostedDemo && !HostedDemo.ROLES.contains(role))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This role is unavailable in the public demo");
         String email = DEMO_PERSONAS.get(role);
         if (email == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown demo role");
         UserDetails u;
         try {
             u = users.loadUserByUsername(email);
+            if (hostedDemo
+                    && !(u instanceof ErpUser guest
+                            && DemoPersonas.TENANT.equals(guest.actor().tenant())))
+                throw new UsernameNotFoundException("Demo persona unavailable");
             if ("scoped".equals(role)
                     && !(u instanceof ErpUser scoped
                             && DemoPersonas.TENANT.equals(scoped.actor().tenant())

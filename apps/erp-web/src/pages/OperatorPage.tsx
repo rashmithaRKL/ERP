@@ -1,3 +1,4 @@
+import type { StarterPackage } from '../features/operator/api';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence } from 'motion/react';
@@ -59,6 +60,11 @@ export default function OperatorPage({
     queryKey: [...operatorKey, 'plans'],
     queryFn: () => request<Plan[]>('/operator/plans'),
     enabled: tab !== 'audit',
+  });
+  const packages = useQuery({
+    queryKey: [...operatorKey, 'industry-packages'],
+    queryFn: () => request<StarterPackage[]>('/operator/industry-packages'),
+    enabled: tab === 'workspaces',
   });
   const availablePlans = plans.data ?? [];
   const refresh = () => void qc.invalidateQueries({ queryKey: operatorKey });
@@ -164,10 +170,10 @@ export default function OperatorPage({
         {tab === 'workspaces' && (
           <Workspaces
             onOpen={setWorkspaceId}
-            onProvision={() => setForm(provisionForm(availablePlans, setCredential))}
-            canProvision={availablePlans.some((item) => item.active)}
-            plansError={plans.error}
-            retryPlans={() => void plans.refetch()}
+            onProvision={() => setForm(provisionForm(availablePlans, packages.data ?? [], setCredential))}
+            canProvision={packages.isSuccess && availablePlans.some((item) => item.active)}
+            plansError={plans.error || packages.error}
+            retryPlans={() => void Promise.all([plans.refetch(), packages.refetch()])}
           />
         )}
         {tab === 'plans' && (

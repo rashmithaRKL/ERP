@@ -1074,10 +1074,10 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | ID | Release | Pri | Status | Depends on | Agent | Slot | Branch | Owned files | Reviewer | Evidence | Blockers | Prod-eligible | Done |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | MB-0g | R1 | P0 | Reserved | D1 | Claude (lead session) | V97 (reserved) | `phase0-v97` | `operator/`, `ProvisioningService.java`, operator web | Claude A | — | — | no | — |
-| MB-0a | R1 | P0 | In progress (Claude verifying Codex's branch) | — | Codex → Claude | V96 (reserved) | `phase5-v96` | V96 files (hosted demo, branding) | Claude B | — | owner review of V96 | no | — |
+| MB-0a | R1 | P0 | Merged 16 Dec 2026 (local main; push pending owner approval) | — | Codex → Claude | V96 | `phase5-v96` | V96 files (hosted demo, branding) | Claude (lead review) | `docs/VERIFICATION.md` V96 section | client stack still uses DB superuser (fixed by MB-1b; blocks production) | no | 16 Dec 2026 |
 | MB-0b | R1 | P0 | Planned | D1, D25 | Claude A (EP-2 owner) | — | — | slot table | Codex | — | env check §13.3 not done | no | — |
-| MB-0c | R1 | P0 | Planned | D1 | Claude B | — | — | `.github/workflows/` | Codex | — | — | no | — |
-| MB-0d | R1 | P0 | Planned | D1 | Claude B | — | — | `docs/enterprise-upgrade/15-architecture-decisions.md` | Codex | — | — | no | — |
+| MB-0c | R1 | P0 | Merged 16 Dec 2026 (local main; push pending owner approval) | D1 | Claude (Sonnet helper) | — | `phase0-ci` | `.github/workflows/` | Claude lead | CI now runs web format, web tests and chunk check; first GitHub run pending push | — | n/a | 16 Dec 2026 |
+| MB-0d | R1 | P0 | Merged 16 Dec 2026 (local main; push pending owner approval) | D1 | Claude (Sonnet helper) | — | `phase0-adrs` | `docs/enterprise-upgrade/15-architecture-decisions.md` | Claude lead | ADR-E9 to ADR-E22 = MB-ADR-01 to 14 | — | n/a | 16 Dec 2026 |
 | MB-0e | R1 | P2 | Planned | D21 | Codex | — | — | branches only | owner | — | owner confirmation | no | — |
 | MB-0f | R1 | P0 | Planned | D1 | Claude B | — | — | `AGENTS.md` | Codex | — | — | no | — |
 | MB-1a | R1 | P0 | Planned | MB-0d | Codex | — | — | `docs/database/TABLE_CLASSES.md`, CI check | Claude A | — | — | no | — |

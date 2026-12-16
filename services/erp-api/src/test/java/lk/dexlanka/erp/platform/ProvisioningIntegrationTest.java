@@ -175,6 +175,44 @@ class ProvisioningIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
+    void provisionedIndustryAndBrandingStayInTheClientsWorkspace() throws Exception {
+        var operator = operatorSession(createOperator("unused"));
+        read(operator, PREFIX + "/industry-packages")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.code=='food-beverage')]").isNotEmpty());
+        var body = new java.util.LinkedHashMap<>(provisionBody("STANDARD"));
+        body.put("industryPackage", "food-beverage");
+        var provisioned = json(command(operator, PREFIX + "/workspaces", body).andExpect(status().isOk()));
+        String tenant = str(provisioned, "id");
+        assertThat(row("SELECT package_code,source FROM industry_package_applications WHERE tenant_id=?", tenant))
+                .containsEntry("package_code", "food-beverage")
+                .containsEntry("source", "PROVISIONING");
+
+        String branding = PREFIX + "/workspaces/" + tenant + "/branding";
+        var png = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(
+                new java.awt.image.BufferedImage(4, 4, java.awt.image.BufferedImage.TYPE_INT_RGB), "png", png);
+        String logo = "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(png.toByteArray());
+        command(operator, branding, Map.of("accentColor", "#168A80", "logo", logo))
+                .andExpect(status().isOk());
+        var client = createUser(tenant, "PLANNER");
+        var other = createUser(createTenant().id(), "ADMIN");
+        query(client, "/api/auth/me")
+                .andExpect(jsonPath("$.branding.accentColor").value("#168a80"))
+                .andExpect(jsonPath("$.branding.logo").value(logo));
+        query(other, "/api/auth/me")
+                .andExpect(jsonPath("$.branding.accentColor").isEmpty());
+        query(other, branding).andExpect(status().isForbidden());
+        command(client, "/api/admin/workspace-branding", Map.of()).andExpect(status().isForbidden());
+        command(operator, branding, Map.of("logo", "data:image/svg+xml;base64,PHN2Zy8+"))
+                .andExpect(status().isConflict());
+        read(operator, branding).andExpect(jsonPath("$.accentColor").value("#168a80"));
+        var clientAdmin = createUser(tenant, "ADMIN");
+        command(clientAdmin, "/api/admin/workspace-branding", Map.of()).andExpect(status().isOk());
+        query(client, "/api/auth/me").andExpect(jsonPath("$.branding.logo").isEmpty());
+    }
+
+    @Test
     void suspendBlocksSignInAndRevokesBothCheckedAndUncheckedSessions() throws Exception {
         var admin = createUser(createTenant().id(), "ADMIN", PASSWORD);
         var checked = login(admin.email(), PASSWORD);

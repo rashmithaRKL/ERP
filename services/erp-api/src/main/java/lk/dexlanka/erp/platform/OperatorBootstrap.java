@@ -5,6 +5,7 @@ import lk.dexlanka.erp.demo.DemoSeed;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
@@ -12,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Creates the optional first operator after the tenant bootstrap. A login still requires two-step sign-in. */
 @Component
+@Profile("!hosted-demo")
 @Order(DemoSeed.ORDER + 1)
 class OperatorBootstrap implements ApplicationRunner {
     static final String DEMO_ID = "demo-platform-operator";

@@ -74,6 +74,10 @@ metadata, plan and seat usage. Tenant administrators see the current plan, inclu
 state and seats in **Administration**. Trials restrict writes after their end date. Plans apply
 to available modules and seat counts alongside tenant roles and signed licences.
 
+Hosted deployments can serve a public read-only demo on a separate database and hostname alongside private client
+workspaces. Operators can apply a starter package at provisioning and set each workspace's logo and accent.
+Client administrators can manage their workspace appearance under **Administration → Organization**.
+
 ## Site and warehouse access (V37)
 
 Administrators can review the company's sites and warehouses, update site details, and choose

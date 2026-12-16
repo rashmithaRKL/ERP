@@ -1,5 +1,6 @@
 package lk.dexlanka.erp.operator;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -39,7 +40,10 @@ public final class OperatorCommands {
             @NotBlank @Size(max = 160) String adminName,
             @NotBlank @Email @Size(max = 254) String adminEmail,
             @Pattern(regexp = DATE) String trialEndsOn,
-            @Size(max = 160) String location) {}
+            @Size(max = 160) String location,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Pattern(regexp = "[a-z0-9-]{1,80}")
+            String industryPackage) {}
 
     /** Suspend or reactivate a workspace; the reason is kept in both audit logs. */
     public record StatusChange(

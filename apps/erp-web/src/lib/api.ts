@@ -1,3 +1,4 @@
+import type { WorkspaceAppearance } from '../features/branding/branding';
 import { newRequestKey } from './idempotency';
 
 export type Value = string | number | boolean | null;
@@ -392,6 +393,8 @@ export type User = Account & {
   kind?: 'TENANT';
   role: string;
   tenant: Row;
+  branding?: WorkspaceAppearance;
+  publicDemo?: boolean;
   /** V37: this account uses the warehouse-scoped inventory workspace. */
   warehouseScoped?: boolean;
   entitlements?: SubscriptionEntitlements;

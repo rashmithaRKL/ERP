@@ -751,3 +751,18 @@ and session close; they are covered by `PosOverrideTest`, `PosReturnTest` and `P
   cashier (in `app/lazyPage.tsx`) is fixed with a regression test. After the fixes: 56 files / 296 web tests, all
   gates green, console clean for all three personas.
 - Not checked in the browser: completing a sale end to end, pickup and return dialogs, and the fullscreen button.
+
+## V96 hosted demo and workspace branding (MB-0a), 16 December 2026
+
+Built by Codex on `phase5-v96` (`12cb902`); verified and merged by Claude.
+
+- Gates on `12cb902`: Spotless, typecheck, web format and build passed; web 57 files / 298 tests passed; API 877 tests with
+  one failure (`AuditLabelCoverageTest`: `WORKSPACE_BRANDING_CHANGED` had no label) and one skip. Fixed in `165b5c6`
+  (label added); the test passes.
+- Lead review: the public demo runs on its own database, API and internal networks and refuses to start if that database
+  holds private workspaces or operators; it is read-only (`DEMO_READ_ONLY`) except demo sign-in and sign-out. Logo
+  validation decodes PNG/JPEG with size and dimension limits.
+- Known, not blocking this merge: the private client stack still connects as the database superuser (MB-1b blocks
+  production); the logo data URL travels with every session-info response (performance follow-up).
+- Not checked: no browser walkthrough of the hosted compose stack; no deployment.
+

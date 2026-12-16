@@ -21,6 +21,42 @@ Prerequisites: Docker Engine/Compose, reachable DNS name and ports 80/443, prote
 7. Run the workflow acceptance cases, reconciliation and recovery drill before loading real operations.
 8. Sign in as the bootstrap administrator and change its password from the profile menu (**Change password**); move the bootstrap credentials into your approved custody process. At that first sign-in the administrator must also set up two-step sign-in (an authenticator app, V17) and store the ten recovery codes safely. Email-based recovery still requires completion before privileged commercial deployment.
 
+## Hosted public demo and private client workspaces (V96)
+
+Use two DNS names on the same Docker host. For example, point `demo.example.com` and `app.example.com` to the
+host and set them as `DEMO_DOMAIN` and `DOMAIN`. Caddy serves the sample workspace and private ERP on separate
+HTTPS origins. Each has its own API and PostgreSQL volume. The demo API has its own internal network and accepts
+read-only requests from sample personas. It starts with fresh sample records, refuses password sign-in and privileged
+demo personas, and refuses to start against a database containing private tenants or platform operator accounts.
+
+1. Copy the variable names in `.env.example` into an ignored `.env` or use the host's secret store. Follow the
+   Docker setup above for the private service. Set a separate `DEMO_DATABASE_PASSWORD` and
+   `DEMO_MFA_ENCRYPTION_KEY`. Set `PLATFORM_OPERATOR_EMAIL` and `PLATFORM_OPERATOR_PASSWORD` to a dedicated
+   platform operator account with a different email and password from the private bootstrap administrator.
+2. On the chosen host run the following commands from the repository root. Both DNS names must reach the gateway
+   over ports 80 and 443 for automatic HTTPS.
+
+   ```sh
+   docker compose -f compose.yaml -f compose.hosted.yaml config --quiet
+   docker compose -f compose.yaml -f compose.hosted.yaml up --build -d
+   ```
+
+3. Check `/api/health` on both HTTPS origins. On the demo, confirm the public sample workspace opens and the profile
+   offers sample roles. On the private origin, confirm the sign-in screen appears and a workspace session cannot open
+   the platform console. Test backups and TLS on the host before admitting client data.
+4. Sign in at the private origin with the platform account and set up two-step sign-in. Open **Workspaces → Provision
+   workspace**. Set the company name, site, currency, tax regime, plan and initial administrator. Select an industry
+   starter package if it fits the client. The package applies its starter data as part of workspace creation.
+5. Open that workspace in the operator console and save its logo and accent under **Workspace appearance**. A client
+   administrator can also manage appearance under **Administration → Organization**. Branding appears after sign-in.
+6. Give the client the private URL, their email and their one-time password through a private channel. The client sets
+   their own password and enrolls two-step sign-in, then adds employees under **Administration → Users**. Use separate
+   workspaces for separate clients; staff of the same client share that workspace's brand and business records.
+
+Industry packages contain predefined records such as items, routings and quality plans. Configure warehouse and
+register settings, approval policies, and optional modules to suit the client. Client workspaces follow the private
+service's configured licensing and subscription rules. Arrange production licences before the evaluation expires.
+
 ## Health checks and alerts (V60)
 
 `GET /api/health` is an anonymous readiness check. It returns HTTP 200 with

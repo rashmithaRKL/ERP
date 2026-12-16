@@ -28,6 +28,13 @@ public class IndustryPackageQuery {
         this.planner = planner;
     }
 
+    /** Available packages for an operator creating a new workspace. Contains no workspace data. */
+    public List<Map<String, Object>> provisioningPackages() {
+        return catalog.codes().stream()
+                .map(code -> PackageViews.header(catalog.latest(code).orElseThrow()))
+                .toList();
+    }
+
     /** Every package with its versions (newest first), contents per section and this workspace's last apply. */
     public Map<String, Object> packages(Actor a) {
         a.allow();

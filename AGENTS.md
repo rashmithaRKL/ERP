@@ -48,7 +48,7 @@ If you find that the work you intended is already reserved, choose something els
 | V93 | Codex | delivered 14 December 2026 (874 API tests, one skipped; 296 web tests; Brave desktop and phone emulation) | POS inside the normal ERP workspace, with shared navigation, tabs and responsive checkout |
 | V94 | Codex (verified by Claude) | delivered 14 December 2026 (874 API tests, one skipped; 298 web tests; Brave desktop and phone) | Compact POS sections in the ERP sidebar, product barcode labels, card-terminal confirmation, printer-driven drawer slips and demo device simulation |
 | V95 | Codex | delivered 14 December 2026 (875 API tests, one skipped; 298 web tests; Brave walkthrough) | Read-only pickup monitor for POS managers and administrators, with cake orders and reservations across registers |
-| V96 | Codex (verification and delivery by Claude, MB-0a) | in progress 15 December 2026 | hosted demo, workspace accent colour and logo, provisioning with an industry package (`phase5-v96`) |
+| V96 | Codex (verified and delivered by Claude, MB-0a) | delivered 16 December 2026 (877 API tests with one skip after the audit-label fix; 298 web tests; independent review) | hosted demo, workspace accent colour and logo, provisioning with an industry package |
 | V97 | Claude Code (MB-0g) | reserved 15 December 2026 | operator credential hotfix: activation tokens instead of plaintext temporary passwords (`operator/` package, operator web console); builds on V96; review by a different agent/account required |
 
 ## Today's plan — Thursday 11 December 2026 (Claude Code lead session)
