@@ -26,8 +26,8 @@ import org.springframework.web.server.ResponseStatusException;
  * Supervisor overrides (V84). A manager (ADMIN or SALES with a PIN set) approves one action on one register, bound to
  * its subject and amount, by entering their PIN at the till. The PIN (6 to 12 digits) is stored only as a bcrypt hash;
  * it never enters a log, an audit row, an idempotency record or a response. Wrong PINs count against the approver
- * ({@link PinAttempts}: 5 per 15 minutes, then 429; V99: kept in the database and written as security events). When the register requires a second person, an approver cannot
- * approve their own request. A grant is valid for {@value #VALID_MINUTES} minutes and is consumed once, by the command
+ * ({@link PinAttempts}: 5 per 15 minutes, then 429; V99: kept in the database and written as security events). When
+ * the register requires a second person, an approver cannot approve their own request. A grant is valid for {@value #VALID_MINUTES} minutes and is consumed once, by the command
  * that needs exactly that action, subject and amount (requested by the same user).
  */
 @Service

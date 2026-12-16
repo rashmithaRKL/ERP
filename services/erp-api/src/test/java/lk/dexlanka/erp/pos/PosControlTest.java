@@ -136,6 +136,8 @@ class PosControlTest extends PosTestSupport {
         var tender = map(quote, "tender_approval");
         assertThat(tender).containsEntry("action", "REFUND_TENDER_CHANGE").containsEntry("subject", saleId);
         assertThat(dec(tender.get("amount"))).isEqualByComparingTo("50.00");
+        // The quoted refunds never change what the receipt correction's approval is bound to.
+        assertThat(map(quote, "approval")).isEqualTo(map(quoteReturn(saleId, two, null), "approval"));
         // Without refund lines the quote assumes the whole total in cash; a card refund needs no tender approval.
         assertThat(dec(map(quoteReturn(saleId, two, null), "tender_approval").get("amount")))
                 .isEqualByComparingTo("50.00");
