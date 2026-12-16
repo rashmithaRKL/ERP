@@ -1527,3 +1527,22 @@ Additive changes; every existing request stays valid unless a register setting b
    by all API instances) and written as security events `POS_PIN_FAILED` and `POS_PIN_LOCKED`. The response stays
    429 as today.
 
+As built (V99 backend), additive to the contract above:
+
+- `POST /pos/returns/quote` also accepts optional `refunds` (`[{methodId, amount, reference?}]`, the same shape as on
+  `POST /pos/returns`, at most 10). `tender_approval` (`{action: REFUND_TENDER_CHANGE, subject: <sale id>, amount,
+  reason}`) is then sized from the cash among those refunds: the cash above `cash_refundable`. Without `refunds` the
+  quote assumes the whole total is refunded in cash. `cash_refundable` is null for a return without a receipt (no
+  cap besides the drawer). The refunds never change the `approval` subject (`RETURN_WITH_RECEIPT` binds the lines
+  only), and the quote still writes nothing.
+- `POST /pos/returns` accepts `tenderOverrideId`. When both approvals are missing, one 409 `OVERRIDE_REQUIRED` lists
+  both in `overrides` (the receipt correction first). Every V99 refusal (`VOID_LINE`, `NO_SALE`,
+  `REFUND_TENDER_CHANGE`) carries `overrides` with `action`, `subject`, `amount` and `reason`.
+- An approval is not tied to an `Idempotency-Key`: a refused void, no-sale or return is retried with the approval
+  under a new key. A `LINE` or `QUANTITY` void without a positive `quantity` is a 400.
+- `POST /pos/voids` answers `{id, override_id}`. `GET /pos/sessions/{id}/activity` adds `approved_by_name` to
+  `voids` and `movements` (null without an approval). `POST /pos/registers/{id}` with `voidApprovalAmount` null or
+  left out clears the threshold; `noSaleRequiresApproval` left out keeps the current value.
+- Wrong PINs are counted against the approver per workspace; a correct PIN or a newly set PIN clears the count. The
+  security events are listed in `GET /admin/security-events` (`event=POS_PIN_FAILED|POS_PIN_LOCKED`); `summary`
+  counts `POS_PIN_FAILED` in `failures` and `POS_PIN_LOCKED` in `lockouts`.
