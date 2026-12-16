@@ -34,7 +34,9 @@ import org.springframework.transaction.annotation.Transactional;
  *       price); goods always go to quarantine at the item's standard cost.
  *   <li>Refunds: cash from the drawer (never more than it holds), the original card or bank tender (never more than
  *       it paid less earlier refunds), the customer's account (an advance applied to the receipt's open invoice) or
- *       store credit (a new advance of a named customer). They add up to the return total.
+ *       store credit (a new advance of a named customer). They add up to the return total. V99: cash refunded against
+ *       a receipt beyond the cash it kept (its cash tenders after change, less the cash already refunded against it)
+ *       needs a REFUND_TENDER_CHANGE approval for the sale and the cash above that limit.
  *   <li>Post-void: a receipt of the same open session, nothing returned yet, a VOID_SALE override; everything is
  *       reversed exactly to the original tenders, accounts and lots, and the receipt is marked VOIDED.
  * </ul>
@@ -125,13 +127,68 @@ public class PosReturnService {
             TaxService.Result taxes,
             BigDecimal total) {}
 
+    /**
+     * The return's total and the approvals it needs: {@code approval} (no receipt, or a cashier's refund against a
+     * receipt) and, V99, {@code cash_refundable} (what may still be refunded in cash against the receipt without an
+     * approval; null without a receipt) with {@code tender_approval} when the cash of the quoted {@code refunds} (the
+     * whole total when none are given) goes above it, for exactly the cash above it.
+     */
     @Transactional
     public Map<String, Object> quote(Actor a, PosCommands.ReturnQuote c) {
         a.allow(PosAccess.TILL);
         var priced = priceReturn(a, c, false);
-        var approval = approval(a, c, priced);
-        if (approval == null) return Map.of("total_amount", priced.total(), "approval_required", false);
-        return Map.of("total_amount", priced.total(), "approval_required", true, "approval", approval);
+        var approval = approval(a, c.linesOnly(), priced);
+        var out = new LinkedHashMap<String, Object>();
+        out.put("total_amount", priced.total());
+        out.put("approval_required", approval != null);
+        if (approval != null) out.put("approval", approval);
+        BigDecimal refundable = priced.sale() == null ? null : cashRefundable(a, priced.sale());
+        out.put("cash_refundable", refundable);
+        var tender = refundable == null
+                ? null
+                : tenderApproval(
+                        priced.sale(), c.refunds() == null ? priced.total() : cashIn(a, c.refunds()), refundable);
+        if (tender != null) out.put("tender_approval", tender);
+        return out;
+    }
+
+    /**
+     * The cash a receipt can still refund without an approval: its cash tenders as settled (after change) less the
+     * cash already refunded by its returns, never below zero.
+     */
+    BigDecimal cashRefundable(Actor a, Map<String, Object> sale) {
+        BigDecimal kept = dec(s.db().queryForObject(
+                        "SELECT COALESCE(SUM(amount),0) FROM pos_sale_tenders WHERE tenant_id=? AND sale_id=? AND type='CASH'",
+                        BigDecimal.class,
+                        a.tenant(),
+                        sale.get("id")));
+        BigDecimal refunded = dec(s.db().queryForObject("""
+                        SELECT COALESCE(SUM(f.amount),0) FROM pos_refunds f
+                        JOIN pos_returns r ON r.tenant_id=f.tenant_id AND r.id=f.return_id
+                        WHERE f.tenant_id=? AND r.sale_id=? AND f.type='CASH'""", BigDecimal.class, a.tenant(), sale.get("id")));
+        return PosOverrideService.cents(kept.subtract(refunded).max(BigDecimal.ZERO));
+    }
+
+    /** The REFUND_TENDER_CHANGE approval a cash refund of {@code cash} needs against the receipt, or null. */
+    private static Requirement tenderApproval(Map<String, Object> sale, BigDecimal cash, BigDecimal refundable) {
+        if (cash.compareTo(refundable) <= 0) return null;
+        return new Requirement(
+                "REFUND_TENDER_CHANGE",
+                str(sale, "id"),
+                cash.subtract(refundable),
+                "a cash refund of " + PosSessionService.rs(cash) + " is more than the "
+                        + PosSessionService.rs(refundable) + " receipt " + sale.get("number")
+                        + " can still refund in cash");
+    }
+
+    /** The cash among a return's refund lines (their methods' type), before the refunds are resolved. */
+    private BigDecimal cashIn(Actor a, List<PosCommands.Refund> refunds) {
+        BigDecimal cash = BigDecimal.ZERO;
+        for (var r : refunds) {
+            var m = s.one("SELECT type FROM pos_payment_methods WHERE tenant_id=? AND id=?", a.tenant(), r.methodId());
+            if (str(m, "type").equals("CASH")) cash = cash.add(PosOverrideService.cents(r.amount()));
+        }
+        return cash;
     }
 
     private Requirement approval(Actor a, PosCommands.ReturnQuote command, PricedReturn priced) {
@@ -178,17 +235,24 @@ public class PosReturnService {
             var priced = priceReturn(a, draft, true);
             String number = nextNumber(a, priced.register());
             BigDecimal total = priced.total();
-            String override = null;
-            var required = approval(a, draft, priced);
-            if (required != null) {
-                var used = overrides.consume(
-                        a,
-                        str(priced.register(), "id"),
-                        blank(c.overrideId()) ? List.of() : List.of(c.overrideId()),
-                        List.of(required),
-                        number);
-                override = used.getFirst();
+            // Both approvals are checked together, so one refusal lists everything still missing.
+            var required = new ArrayList<Requirement>();
+            var provided = new ArrayList<String>();
+            var approval = approval(a, draft, priced);
+            if (approval != null) {
+                required.add(approval);
+                if (!blank(c.overrideId())) provided.add(c.overrideId());
             }
+            var tender = priced.sale() == null
+                    ? null
+                    : tenderApproval(priced.sale(), cashIn(a, c.refunds()), cashRefundable(a, priced.sale()));
+            if (tender != null) {
+                required.add(tender);
+                if (!blank(c.tenderOverrideId())) provided.add(c.tenderOverrideId());
+            }
+            var used = overrides.consume(a, str(priced.register(), "id"), provided, required, number);
+            String override = approval == null ? null : used.getFirst();
+            String tenderOverride = tender == null ? null : used.getLast();
             var refunds = refunds(a, c.refunds(), priced.sale(), priced.customerId(), total, c.sessionId());
             return post(
                     a,
@@ -200,6 +264,7 @@ public class PosReturnService {
                     number,
                     c.reason().strip(),
                     override,
+                    tenderOverride,
                     priced.lines(),
                     priced.taxes(),
                     refunds,
@@ -316,6 +381,7 @@ public class PosReturnService {
                     number,
                     c.reason().strip(),
                     used.getFirst(),
+                    null,
                     drafts,
                     result,
                     refunds,
@@ -659,6 +725,7 @@ public class PosReturnService {
             String number,
             String reason,
             String overrideId,
+            String tenderOverrideId,
             List<Draft> drafts,
             TaxService.Result result,
             List<RefundPlan> refunds,
@@ -715,8 +782,9 @@ public class PosReturnService {
         s.db().update(
                         """
                         INSERT INTO pos_returns(id,tenant_id,register_id,session_id,return_no,number,kind,sale_id,business_date,
-                            customer_id,reason,override_id,net_amount,tax_amount,total_amount,cost_amount,entry_id,created_by)
-                        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                            customer_id,reason,override_id,tender_override_id,net_amount,tax_amount,total_amount,cost_amount,
+                            entry_id,created_by)
+                        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                         id,
                         a.tenant(),
                         register.get("id"),
@@ -729,6 +797,7 @@ public class PosReturnService {
                         customerId,
                         reason,
                         overrideId,
+                        tenderOverrideId,
                         net,
                         tax,
                         net.add(tax),
@@ -840,7 +909,8 @@ public class PosReturnService {
                     number,
                     PosSessionService.rs(net.add(tax)) + " · " + drafts.size() + " line"
                             + (drafts.size() == 1 ? "" : "s")
-                            + (sale == null ? " · without a receipt" : " · receipt " + sale.get("number")) + " · "
+                            + (sale == null ? " · without a receipt" : " · receipt " + sale.get("number"))
+                            + (tenderOverrideId == null ? "" : " · cash above the receipt's cash approved") + " · "
                             + reason,
                     "POS_RETURN",
                     id);

@@ -11,7 +11,8 @@ import org.springframework.stereotype.Component;
  * EP-1b: the sign-in history ({@code security_events}): successful sign-ins, wrong passwords, wrong two-step codes,
  * account lockouts and attempts refused while locked; V97 adds activation links issued, used and refused, and addresses
  * blocked after repeated invalid links (a refused link that matches no account is recorded as an {@code UNKNOWN}
- * account). A row names the account as it was entered, the client address
+ * account); V99 adds supervisor PINs refused at a till and approvers locked out of approving. A row names the account as
+ * it was entered, the client address
  * behind a trusted proxy, the user agent and the request's correlation id; never a password or code. Rows of a
  * workspace user's account carry its tenant, so that workspace's administrators can list them
  * ({@code admin.SecurityEventQuery}).
@@ -35,6 +36,10 @@ public class SecurityEvents {
     public static final String ACTIVATION_FAILED = "ACTIVATION_FAILED";
     /** V97: an address blocked after repeated invalid links; recorded once, when it reaches the limit ({@link ActivationAttemptLimit}). */
     public static final String ACTIVATION_BLOCKED = "ACTIVATION_BLOCKED";
+    /** V99: a supervisor PIN was not accepted at a till; recorded for the approver's account ({@code pos.PinAttempts}). */
+    public static final String POS_PIN_FAILED = "POS_PIN_FAILED";
+    /** V99: an approver reached the wrong-PIN limit; recorded once, when the limit is reached. */
+    public static final String POS_PIN_LOCKED = "POS_PIN_LOCKED";
 
     static final int ACCOUNT_MAX = 320;
     private static final Logger log = LoggerFactory.getLogger(SecurityEvents.class);

@@ -30,7 +30,11 @@ public final class PosCommands {
 
     // ------------------------------------------------------------------ setup (ADMIN, SALES)
 
-    /** Creates or edits a register. {@code code} and {@code receiptPrefix} are fixed once created. */
+    /**
+     * Creates or edits a register. {@code code} and {@code receiptPrefix} are fixed once created. V99: {@code
+     * voidApprovalAmount} (null = voids never need an approval, also on an edit) and {@code noSaleRequiresApproval}
+     * (null = true on create, unchanged on an edit); both are left out of the idempotency hash when null.
+     */
     public record Register(
             @NotBlank @Pattern(regexp = "^[A-Z0-9][A-Z0-9-]{0,19}$")
             String code,
@@ -54,7 +58,45 @@ public final class PosCommands {
             @DecimalMin("0") @Digits(integer = 12, fraction = 2)
             BigDecimal cashOutLimit,
 
-            Boolean active) {}
+            Boolean active,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @DecimalMin("0") @Digits(integer = 12, fraction = 2)
+            BigDecimal voidApprovalAmount,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean noSaleRequiresApproval) {
+        /** The V84 shape: no void approvals ({@code voidApprovalAmount} null) and the default no-sale rule. */
+        public Register(
+                String code,
+                String name,
+                String warehouseId,
+                String receiptPrefix,
+                String receiptWidth,
+                String headerText,
+                String footerText,
+                Boolean pricesIncludeTax,
+                BigDecimal maxDiscountPct,
+                Boolean secondPersonOverride,
+                BigDecimal varianceThreshold,
+                BigDecimal cashOutLimit,
+                Boolean active) {
+            this(
+                    code,
+                    name,
+                    warehouseId,
+                    receiptPrefix,
+                    receiptWidth,
+                    headerText,
+                    footerText,
+                    pricesIncludeTax,
+                    maxDiscountPct,
+                    secondPersonOverride,
+                    varianceThreshold,
+                    cashOutLimit,
+                    active,
+                    null,
+                    null);
+        }
+    }
 
     /** Replaces the cashiers assigned to a register (CASHIER users sell only on their registers). */
     public record Cashiers(@NotNull @Size(max = 200) List<@NotBlank @Size(max = 80) String> userIds) {}
@@ -132,7 +174,11 @@ public final class PosCommands {
 
             @Pattern(regexp = ACCOUNT) String floatSource) {}
 
-    /** Cash in or out of the drawer (IN/OUT, with the counter account), or a no-sale drawer opening (NO_SALE). */
+    /**
+     * Cash in or out of the drawer (IN/OUT, with the counter account), or a no-sale drawer opening (NO_SALE).
+     * {@code overrideId}: a CASH_OUT approval above the register's cash-out limit or (V99) a NO_SALE approval (subject
+     * NO_SALE, amount 0) when the register requires one for a no-sale.
+     */
     public record CashMovement(
             @NotBlank @Pattern(regexp = "^(IN|OUT|NO_SALE)$")
             String kind,
@@ -286,10 +332,18 @@ public final class PosCommands {
 
     public record Cancel(@NotBlank @Size(min = 3, max = 200) String reason) {}
 
-    /** A line removed from the cart, or a cart abandoned, before payment (loss-prevention history). */
+    /**
+     * A line removed from the cart (LINE), a line's quantity reduced (QUANTITY, V99) or a cart abandoned (CART), before
+     * payment (loss-prevention history). {@code quantity} is the units removed (required for LINE and QUANTITY),
+     * {@code amount} the value removed. V99: {@code overrideId} is a VOID_LINE approval (subject VOID, amount =
+     * {@code amount}), required when the register's void approval amount is set and {@code amount} reaches it.
+     */
     public record VoidEvent(
             @NotBlank @Size(max = 80) String sessionId,
-            @NotBlank @Pattern(regexp = "^(LINE|CART)$") String kind,
+
+            @NotBlank @Pattern(regexp = "^(LINE|QUANTITY|CART)$")
+            String kind,
+
             @NotBlank @Size(max = 200) String description,
 
             @DecimalMin("0") @Digits(integer = 12, fraction = 6)
@@ -298,7 +352,26 @@ public final class PosCommands {
             @NotNull @DecimalMin("0") @Digits(integer = 12, fraction = 2)
             BigDecimal amount,
 
-            @NotBlank @Size(min = 3, max = 200) String reason) {}
+            @NotBlank @Size(min = 3, max = 200) String reason,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Size(max = 80)
+            String overrideId) {
+        public VoidEvent(
+                String sessionId,
+                String kind,
+                String description,
+                BigDecimal quantity,
+                BigDecimal amount,
+                String reason) {
+            this(sessionId, kind, description, quantity, amount, reason, null);
+        }
+
+        @JsonIgnore
+        @AssertTrue(message = "Enter the quantity removed from the line")
+        public boolean isQuantityGiven() {
+            return !"LINE".equals(kind) && !"QUANTITY".equals(kind) || quantity != null && quantity.signum() > 0;
+        }
+    }
 
     /**
      * A supervisor approval for one action on a register, bound to its subject and amount (as the quote or the action
@@ -310,7 +383,7 @@ public final class PosCommands {
             @NotBlank
             @Pattern(
                     regexp =
-                            "^(DISCOUNT|PRICE_OVERRIDE|VOID_SALE|RETURN_NO_RECEIPT|RETURN_WITH_RECEIPT|CANCEL_PICKUP|CASH_OUT)$")
+                            "^(DISCOUNT|PRICE_OVERRIDE|VOID_SALE|RETURN_NO_RECEIPT|RETURN_WITH_RECEIPT|CANCEL_PICKUP|CASH_OUT|VOID_LINE|NO_SALE|REFUND_TENDER_CHANGE)$")
             String action,
 
             @NotBlank @Size(max = 120) String subject,
@@ -357,6 +430,11 @@ public final class PosCommands {
 
             @Size(max = 80) String reference) {}
 
+    /**
+     * A return. {@code overrideId}: the RETURN_NO_RECEIPT or RETURN_WITH_RECEIPT approval the quote asks for. V99:
+     * {@code tenderOverrideId}, a REFUND_TENDER_CHANGE approval (subject = the sale id, amount = the cash refunded above
+     * what the receipt kept in cash), needed when the cash refunded against a receipt is more than that.
+     */
     public record Return(
             @NotBlank @Size(max = 80) String sessionId,
             @Size(max = 80) String saleId,
@@ -364,13 +442,45 @@ public final class PosCommands {
             @NotBlank @Size(min = 3, max = 200) String reason,
             @Size(max = 80) String overrideId,
             @NotEmpty @Size(max = 200) List<@Valid ReturnLine> lines,
-            @NotEmpty @Size(max = 10) List<@Valid Refund> refunds) {}
+            @NotEmpty @Size(max = 10) List<@Valid Refund> refunds,
 
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Size(max = 80)
+            String tenderOverrideId) {
+        public Return(
+                String sessionId,
+                String saleId,
+                String customerId,
+                String reason,
+                String overrideId,
+                List<ReturnLine> lines,
+                List<Refund> refunds) {
+            this(sessionId, saleId, customerId, reason, overrideId, lines, refunds, null);
+        }
+    }
+
+    /**
+     * Prices a return before the refund is chosen. V99: the optional {@code refunds} the cashier is about to submit
+     * size the quote's {@code tender_approval} (the cash above what the receipt can still refund in cash); without
+     * them the quote assumes the whole total is refunded in cash. They are left out of the RETURN_WITH_RECEIPT approval's
+     * subject, which binds only the lines.
+     */
     public record ReturnQuote(
             @NotBlank @Size(max = 80) String sessionId,
             @Size(max = 80) String saleId,
             @Size(max = 80) String customerId,
-            @NotEmpty @Size(max = 200) List<@Valid ReturnLine> lines) {}
+            @NotEmpty @Size(max = 200) List<@Valid ReturnLine> lines,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Size(max = 10)
+            List<@Valid Refund> refunds) {
+        public ReturnQuote(String sessionId, String saleId, String customerId, List<ReturnLine> lines) {
+            this(sessionId, saleId, customerId, lines, null);
+        }
+
+        /** The quote without refunds: what a receipt correction's approval is bound to. */
+        ReturnQuote linesOnly() {
+            return refunds == null ? this : new ReturnQuote(sessionId, saleId, customerId, lines);
+        }
+    }
 
     /** Post-voids a receipt of the same open session: everything reversed to the original tenders and lots. */
     public record PostVoid(

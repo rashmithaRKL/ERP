@@ -26,7 +26,7 @@ import org.springframework.web.server.ResponseStatusException;
  * Supervisor overrides (V84). A manager (ADMIN or SALES with a PIN set) approves one action on one register, bound to
  * its subject and amount, by entering their PIN at the till. The PIN (6 to 12 digits) is stored only as a bcrypt hash;
  * it never enters a log, an audit row, an idempotency record or a response. Wrong PINs count against the approver
- * ({@link PinAttempts}: 5 per 15 minutes, then 429). When the register requires a second person, an approver cannot
+ * ({@link PinAttempts}: 5 per 15 minutes, then 429; V99: kept in the database and written as security events). When the register requires a second person, an approver cannot
  * approve their own request. A grant is valid for {@value #VALID_MINUTES} minutes and is consumed once, by the command
  * that needs exactly that action, subject and amount (requested by the same user).
  */
@@ -77,7 +77,7 @@ public class PosOverrideService {
             s.db().update("""
                             INSERT INTO pos_manager_pins(tenant_id,user_id,pin_hash) VALUES(?,?,?)
                             ON CONFLICT (tenant_id,user_id) DO UPDATE SET pin_hash=EXCLUDED.pin_hash,set_at=now()""", a.tenant(), a.id(), passwords.encode(c.pin()));
-            attempts.succeeded(a.tenant() + ":" + a.id());
+            attempts.succeeded(a.tenant(), a.id());
             s.audit(a, "POS_PIN_SET", a.email(), "Supervisor PIN set", "USER", a.id());
             return Map.of("pinSet", true);
         });
@@ -116,21 +116,20 @@ public class PosOverrideService {
         return s.once(a, key, "pos-override", body, () -> {
             var register = access.sellingRegister(a, c.registerId(), false);
             var approverRows = s.list(
-                    "SELECT u.id,u.name,u.role,u.active,p.pin_hash FROM users u LEFT JOIN pos_manager_pins p ON p.tenant_id=u.tenant_id AND p.user_id=u.id WHERE u.tenant_id=? AND u.id=?",
+                    "SELECT u.id,u.name,u.email,u.role,u.active,p.pin_hash FROM users u LEFT JOIN pos_manager_pins p ON p.tenant_id=u.tenant_id AND p.user_id=u.id WHERE u.tenant_id=? AND u.id=?",
                     a.tenant(),
                     c.approverId());
             if (approverRows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Approver not found");
             var approver = approverRows.getFirst();
-            String limitKey = a.tenant() + ":" + c.approverId();
-            attempts.check(limitKey);
+            attempts.check(a.tenant(), c.approverId());
             boolean eligible = Boolean.TRUE.equals(approver.get("active"))
                     && List.of("ADMIN", "SALES").contains(str(approver, "role"))
                     && approver.get("pin_hash") != null;
             if (!eligible || !passwords.matches(c.pin(), str(approver, "pin_hash"))) {
-                attempts.failed(limitKey);
+                attempts.failed(a, approver, register, c.action());
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The supervisor PIN was not accepted");
             }
-            attempts.succeeded(limitKey);
+            attempts.succeeded(a.tenant(), c.approverId());
             require(
                     !(Boolean.TRUE.equals(register.get("second_person_override")) && a.id().equals(c.approverId())),
                     "This register needs a second person: another manager must approve");
@@ -242,6 +241,9 @@ public class PosOverrideService {
             case "RETURN_WITH_RECEIPT" -> "Cashier receipt correction";
             case "CANCEL_PICKUP" -> "Cancel pickup order";
             case "CASH_OUT" -> "Cash out above the limit";
+            case "VOID_LINE" -> "Void above the limit";
+            case "NO_SALE" -> "No-sale";
+            case "REFUND_TENDER_CHANGE" -> "Cash refund above the cash taken";
             default -> action;
         };
     }

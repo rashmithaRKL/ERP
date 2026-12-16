@@ -567,16 +567,41 @@ public class PosSaleService {
 
     // ------------------------------------------------------------------ void events and reprints
 
+    /**
+     * Logs a removed line, a reduced quantity (V99) or an abandoned cart. V99: when the register's {@code
+     * void_approval_amount} is set and the amount removed reaches it, the void consumes a VOID_LINE approval (subject
+     * VOID, the amount) or answers 409 OVERRIDE_REQUIRED.
+     */
     @Transactional
     public Map<String, Object> voidEvent(Actor a, PosCommands.VoidEvent c, String key) {
         a.allow(PosAccess.TILL);
         return s.once(a, key, "pos-void-event:" + c.sessionId(), c, () -> {
             var session = access.openSession(a, c.sessionId());
+            var register = access.register(a, str(session, "register_id"), false);
+            BigDecimal amount = cents(c.amount());
+            String override = null;
+            BigDecimal threshold =
+                    register.get("void_approval_amount") == null ? null : dec(register.get("void_approval_amount"));
+            if (threshold != null && amount.compareTo(threshold) >= 0)
+                override = overrides
+                        .consume(
+                                a,
+                                str(register, "id"),
+                                blank(c.overrideId()) ? List.of() : List.of(c.overrideId()),
+                                List.of(new PosOverrideService.Requirement(
+                                        "VOID_LINE",
+                                        "VOID",
+                                        amount,
+                                        "a void of " + PosSessionService.rs(amount) + " reaches the register limit of "
+                                                + PosSessionService.rs(threshold))),
+                                str(session, "number"))
+                        .getFirst();
             String id = id();
             s.db().update(
                             """
-                            INSERT INTO pos_void_events(id,tenant_id,register_id,session_id,kind,description,quantity,amount,reason,created_by)
-                            VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                            INSERT INTO pos_void_events(id,tenant_id,register_id,session_id,kind,description,quantity,amount,reason,
+                                                        override_id,created_by)
+                            VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
                             id,
                             a.tenant(),
                             session.get("register_id"),
@@ -584,19 +609,29 @@ public class PosSaleService {
                             c.kind(),
                             c.description().strip(),
                             c.quantity() == null ? BigDecimal.ZERO : c.quantity(),
-                            cents(c.amount()),
+                            amount,
                             c.reason().strip(),
+                            override,
                             a.id());
             s.audit(
                     a,
                     "POS_VOID_RECORDED",
                     str(session, "number"),
-                    (c.kind().equals("LINE") ? "Line voided: " : "Cart cancelled: ")
-                            + c.description().strip() + " · " + PosSessionService.rs(c.amount()) + " · "
-                            + c.reason().strip(),
+                    switch (c.kind()) {
+                                case "LINE" -> "Line voided: ";
+                                case "QUANTITY" ->
+                                    "Quantity reduced by "
+                                            + c.quantity().stripTrailingZeros().toPlainString() + ": ";
+                                default -> "Cart cancelled: ";
+                            }
+                            + c.description().strip() + " · " + PosSessionService.rs(amount) + " · "
+                            + c.reason().strip() + (override == null ? "" : " · approved"),
                     "POS_SESSION",
                     c.sessionId());
-            return Map.of("id", id);
+            var out = new LinkedHashMap<String, Object>();
+            out.put("id", id);
+            out.put("override_id", override);
+            return out;
         });
     }
 

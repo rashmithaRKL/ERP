@@ -21,7 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Till sessions (V84). A cashier opens a session on a register with an opening float (Dr POS_CASH / Cr the float
  * source, CASH by default) for today's business date (refused in a closed period); every document of the session posts
- * on that date. Cash in and out move money between the drawer and another account; a no-sale opening is recorded. The
+ * on that date. Cash in and out move money between the drawer and another account; a no-sale opening is recorded (V99:
+ * with a manager's NO_SALE approval unless the register's {@code no_sale_requires_approval} is off). The
  * blind close takes the counts before showing what was expected: within the register's variance threshold the session
  * closes and posts (Dr the cash destination the counted cash, Dr/Cr CASH_OVER_SHORT the difference, Cr POS_CASH what
  * was expected); outside it the session waits for a manager's review (a second person when the register requires one),
@@ -145,6 +146,20 @@ public class PosSessionService {
             if (c.kind().equals("NO_SALE")) {
                 require(amount.signum() == 0, "A no-sale drawer opening has no amount");
                 require(blank(c.account()), "A no-sale drawer opening has no account");
+                if (Boolean.TRUE.equals(register.get("no_sale_requires_approval")))
+                    override = overrides
+                            .consume(
+                                    a,
+                                    str(register, "id"),
+                                    blank(c.overrideId()) ? List.of() : List.of(c.overrideId()),
+                                    List.of(new Requirement(
+                                            "NO_SALE",
+                                            "NO_SALE",
+                                            BigDecimal.ZERO,
+                                            "register " + register.get("code")
+                                                    + " needs a manager's approval to open the drawer without a sale")),
+                                    number)
+                            .getFirst();
             } else {
                 require(
                         amount.signum() > 0,
