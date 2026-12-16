@@ -60,6 +60,11 @@ app:
       max-failures: ${SIGN_IN_MAX_FAILURES:5}
       window-minutes: ${SIGN_IN_WINDOW_MINUTES:15}
       lock-minutes: ${SIGN_IN_LOCK_MINUTES:15}
+    activation:
+      # V97: invalid activation links per client address, stored in the database: this many within the window refuse
+      # every activation request from that address until the oldest failure leaves the window.
+      max-failures: ${ACTIVATION_MAX_FAILURES:10}
+      window-minutes: ${ACTIVATION_WINDOW_MINUTES:15}
 logging:
   pattern:
     # EP-1b: every log line carries the request's correlation id (X-Request-Id), empty outside a request.

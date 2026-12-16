@@ -49,9 +49,10 @@ demo personas, and refuses to start against a database containing private tenant
    starter package if it fits the client. The package applies its starter data as part of workspace creation.
 5. Open that workspace in the operator console and save its logo and accent under **Workspace appearance**. A client
    administrator can also manage appearance under **Administration → Organization**. Branding appears after sign-in.
-6. Give the client the private URL, their email and their one-time password through a private channel. The client sets
-   their own password and enrolls two-step sign-in, then adds employees under **Administration → Users**. Use separate
-   workspaces for separate clients; staff of the same client share that workspace's brand and business records.
+6. Give the client's administrator the activation link shown after provisioning through a separate, private channel
+   (see *First-administrator activation links* below). The administrator opens it, sets their own password, signs in
+   and enrolls two-step sign-in, then adds employees under **Administration → Users**. Use separate workspaces for
+   separate clients; staff of the same client share that workspace's brand and business records.
 
 Industry packages contain predefined records such as items, routings and quality plans. Configure warehouse and
 register settings, approval policies, and optional modules to suit the client. Client workspaces follow the private
@@ -586,9 +587,27 @@ the operator can sign in and has stored the recovery codes securely. The operato
 an authenticator and use two-step sign-in. Keep the existing workspace administrator bootstrap
 settings for the initial tenant. An operator cannot use a tenant address.
 
-The operator console displays a new workspace administrator's temporary credential once. Transfer
-it through your approved secure channel. The first administrator must change it. Credential
-reissue is available until the original administrator claims their account.
+### First-administrator activation links (V97)
+
+The console never shows a password. Provisioning a workspace, or **Issue new activation link** on a workspace whose
+administrator has not set a password yet, shows a single-use activation link once (it is not stored and cannot be
+shown again; issue a new one instead). Hand-over:
+
+- Send the link to the customer's administrator through a channel separate from anything else you send them, for
+  example a phone message when the welcome note goes by e-mail. Do not paste it into tickets, chats or shared notes.
+- It expires 24 hours after it is issued and works once. Issuing a new link stops the earlier one at once, so issue a
+  new link whenever one may have reached the wrong person, has expired or was lost; give a reason, which is audited.
+- The administrator opens the link, chooses a password of 16 to 128 characters and then signs in with their e-mail
+  address; administrators of real workspaces set up two-step sign-in at that first sign-in. After that the console
+  can no longer issue links for the account: a forgotten password is reset by another administrator of the workspace.
+- The link's token sits after `#` in the address, so it never reaches the web server's or proxy's access logs. Only a
+  hash is kept in the database. Each issue, use and refused attempt is in the platform audit, the workspace's audit
+  trail and its **Sign-in activity**. Ten invalid links from one address within 15 minutes pause activation from that
+  address for 15 minutes (`ACTIVATION_MAX_FAILURES`, `ACTIVATION_WINDOW_MINUTES`; defaults 10 and 15).
+- E-mail delivery of the link straight to the administrator, so that the operator never sees it, comes with MB-20a.
+
+Workspaces provisioned before V97 whose administrator has not yet replaced the temporary password keep it until they do;
+issuing an activation link for such an administrator ends that password and their sessions.
 
 ## Industry starter packages: adding or updating a version (V83)
 

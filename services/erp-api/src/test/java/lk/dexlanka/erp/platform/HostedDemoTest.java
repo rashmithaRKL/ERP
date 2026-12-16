@@ -35,6 +35,11 @@ class HostedDemoTest extends IntegrationTestBase {
         mvc.perform(post("/api/auth/login").with(csrf()))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("DEMO_READ_ONLY"));
+        // V97: the public demo has no private workspace to activate.
+        for (String path : new String[] {"/api/auth/activation/check", "/api/auth/activation"})
+            mvc.perform(post(path).with(csrf()).contentType("application/json").content("{\"token\":\"x\"}"))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("DEMO_READ_ONLY"));
         mvc.perform(post("/api/auth/logout").session(session).with(csrf())).andExpect(status().isNoContent());
         assertThat(count("SELECT COUNT(*) FROM tenants")).isEqualTo(1);
         assertThat(count("SELECT COUNT(*) FROM platform_operators")).isZero();

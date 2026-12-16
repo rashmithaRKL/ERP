@@ -4,7 +4,7 @@ Base: `/api`, same origin. Machine-readable OpenAPI: `.openapi/openapi.json` in 
 
 Authentication uses an HTTP-only session cookie. Fetch `GET /auth/csrf` to receive `{token,headerName}` and attach that header on every unsafe request, including login/logout. Form login is `POST /auth/login` with URL-encoded `email` and `password`; it answers `{authenticated:true, mfaRequired, mustChangePassword}` and records the account's last sign-in. V17: when the account has two-step sign-in on, `mfaRequired` is `true`, the last sign-in is not yet recorded and the session waits for the code step (see Two-step sign-in below). Only active accounts can sign in. Refresh the CSRF token after login/logout. `GET /auth/me` returns the authenticated identity and organization plus `mustChangePassword`, `lastLoginAt` and `passwordChangedAt`; V17 adds `mfaEnabled`, `mfaEnabledAt`, `mfaRequired` (the policy requires two-step sign-in for this account), `recoveryCodesLeft` (0 when off), `mfaPending` (the code step of this sign-in is still due) and `mfaSetupRequired` (a password session of an account the policy requires to use two-step sign-in, without it set up). The explicit demo profile additionally supports `POST /auth/demo?role=admin|planner|warehouse|operator|quality|maintenance|finance|scoped|platform|trial` (V24 adds `finance`; V37 `scoped`, the warehouse-scoped persona; V42 `platform`, the demo platform operator, and `trial`, the trial workspace administrator); this returns 404 outside demo (409 when an administrator deactivated that persona).
 
-Every authenticated request is revalidated against the account (`platform.SessionGuard`): a deactivated account, or a session older than the account's last password reset/change, is signed out (401 on that request); a role or name change made by an administrator applies to the user's next request. While `mustChangePassword` is true (after an administrator reset, and for accounts created through `POST /users`), every route except `/auth/me`, `/auth/csrf`, `/auth/config`, `/auth/logout`, `/auth/password` and `/health` answers 403 `{"message":"Change your temporary password to continue","code":"PASSWORD_CHANGE_REQUIRED"}`. V17 adds two more gates, checked before (`MFA_REQUIRED`) and after (`MFA_SETUP_REQUIRED`) the password-change gate; see Two-step sign-in.
+Every authenticated request is revalidated against the account (`platform.SessionGuard`): a deactivated account, or a session older than the account's last password reset/change, is signed out (401 on that request); a role or name change made by an administrator applies to the user's next request. While `mustChangePassword` is true (after an administrator reset, and for accounts created through `POST /users`), every route except `/auth/me`, `/auth/csrf`, `/auth/config`, `/auth/logout`, `/auth/password`, `/health` and the public V97 activation routes answers 403 `{"message":"Change your temporary password to continue","code":"PASSWORD_CHANGE_REQUIRED"}`. V17 adds two more gates, checked before (`MFA_REQUIRED`) and after (`MFA_SETUP_REQUIRED`) the password-change gate; see Two-step sign-in.
 
 **Read access (EP-1a).** Every `GET` under `/api` has an explicit role allow-list in `platform.ReadAccess`, derived from the pages each role can open in the web app (`roles` in `routes.tsx`) and the reads those pages make; ADMIN reads everything except the operator console. A read outside the list, and a `GET` endpoint without any rule (deny by default), answers 403 `{"message":"Your role cannot view this information"}` before the controller runs (after the subscription and warehouse-scope checks). Domain services keep their own, sometimes narrower, checks. Reads one page makes for another page's records stay open to that page's roles: `/purchases/orders/{id}` for the Payables roles (invoice matching), `/items/{id}/units` and `/items/{id}/convert` for the Sales and Purchasing roles, `/item-categories`, `/skills/mine`, `/schedule/next`, `/schedule/orders/{id}`, `/performance/oee`, `/maintenance/machines/**`, `/maintenance/work-orders/{id}` and `/telemetry/observations` for every role (work-center and order drawers), `/tax/codes` and `/tax/settings` for every page that edits a taxed document, `/sales/credit/customers/{id}` for the Receivables roles (the statement's credit panel) while `/sales/credit-policy` is read on Administration (ADMIN). **Cost and value fields** (`platform.FieldAccess`; the proposed table is in `docs/FEATURES.md`, Role access matrix) are left out of every JSON response, `/state` and the assistant included, for roles that may not see them: the key is absent, not zero. `/state` sections follow `ReadAccess.STATE`: a section outside the role's pages is left out, except `sales`, `purchases`, `mrp`, `boms` and `bomLines`, which stay as empty lists so older clients keep working.
 
@@ -321,7 +321,7 @@ reached again is listed once more as `repeated` and not expanded). At most 2,000
 | GET | `/admin/audit?actor&action&q&from&to&limit&before` | Audit trail, newest first (keyset on `created_at, id`); `actor` and `action` exact, `q` matches reference or detail, `from`/`to` inclusive Asia/Colombo dates. EP-1b (V68): optional exact filters `actorId`, `entityType`, `entityId`; rows add `actor_id, actor_email, actor_name` (the user's current name), `entity_type, entity_id, changes` (`{before, after}` with only the changed fields, `before` null for a created record), `request_id, ip, user_agent`. All are null on rows written before V68 |
 | GET | `/admin/audit/facets` | `{actors, actions}` for the filter pickers; EP-1b adds `people` (`[{id, name, email}]`, users with audit entries) for `actorId` |
 | GET | `/admin/audit/export?actor&action&q&from&to` | The same filter as a streamed CSV (UTF-8 with BOM, at most 50,000 rows; header `X-Export-Truncated`); formula-like cells are prefixed with `'`; the export is audited `AUDIT_EXPORTED`. EP-1b appends the columns `Actor email, Actor id, Record type, Record id, Changes, Client address, User agent, Request id` (empty for older rows) and accepts `actorId`, `entityType`, `entityId` |
-| GET | `/admin/security-events?event&q&from&to&limit&before` | EP-1b (V68), ADMIN only: the workspace's sign-in history, newest first (keyset on `created_at, id`). `event` is one of `SIGN_IN_SUCCEEDED`, `SIGN_IN_FAILED`, `MFA_FAILED`, `ACCOUNT_LOCKED`, `SIGN_IN_BLOCKED` (anything else → 409); `q` matches the account or the user's name; `from`/`to` inclusive Asia/Colombo dates. Rows: `id, created_at, event, account, user_id, user_name, detail, ip, user_agent, request_id`; `summary` = `{failures, lockouts, blocked}` of the last 24 hours. Sign-in names that match no account, and platform operator events, are not listed. No password or code is recorded |
+| GET | `/admin/security-events?event&q&from&to&limit&before` | EP-1b (V68), ADMIN only: the workspace's sign-in history, newest first (keyset on `created_at, id`). `event` is one of `SIGN_IN_SUCCEEDED`, `SIGN_IN_FAILED`, `MFA_FAILED`, `ACCOUNT_LOCKED`, `SIGN_IN_BLOCKED` and (V97) `ACTIVATION_ISSUED`, `ACTIVATION_SUCCEEDED`, `ACTIVATION_FAILED`, `ACTIVATION_BLOCKED` (anything else → 409); `q` matches the account or the user's name; `from`/`to` inclusive Asia/Colombo dates. Rows: `id, created_at, event, account, user_id, user_name, detail, ip, user_agent, request_id`; `summary` = `{failures, lockouts, blocked}` of the last 24 hours (V97: failures include `ACTIVATION_FAILED`, blocked includes `ACTIVATION_BLOCKED`). Sign-in names that match no account, and platform operator events, are not listed. No password or code is recorded |
 | GET | `/admin/periods` | `{items, today, latestClosed, postingBlocked}`; items: `end_date, start_date, closed, closed_by, closed_at, reopened_by, reopened_at, reopen_reason, journal_entries, journal_total` |
 | POST | `/admin/periods/close` | `{endDate}`: closes the period ending then; periods close in date order, never after today, a reopened earlier period first; EP-1c: 409 (`reasons`, `failingChecks`) while a blocking period-close check fails, unless an approved close override covers it (the result then adds `overrideId`); audited `PERIOD_CLOSED` |
 | POST | `/admin/periods/reopen` | `{reason}` (10–400 characters): reopens the most recently closed period; audited `PERIOD_REOPENED` |
@@ -1302,10 +1302,10 @@ All commands below require CSRF and an idempotency key. Lists return `{rows,next
 | Method | Path | Contract |
 | --- | --- | --- |
 | GET | `/operator/workspaces` | Paged workspace metadata, current plan, seat usage and trial end. |
-| POST | `/operator/workspaces` | `{name,currency,taxRegime,planCode,adminName,adminEmail,trialEndsOn?,location?,industryPackage?}` provisions a workspace. The temporary administrator password is shown once. |
+| POST | `/operator/workspaces` | `{name,currency,taxRegime,planCode,adminName,adminEmail,trialEndsOn?,location?,industryPackage?}` provisions a workspace. Answers `{id,name,planCode,trialEndsOn,adminId,adminEmail,activation}` with `Cache-Control: no-store`; `activation` is the first administrator's single-use link `{path,expiresAt}` (V97; `null` on an identical replay). No password is ever returned. |
 | GET | `/operator/workspaces/{id}` | Workspace details, plan assignment history and first-administrator handoff metadata. |
 | POST | `/operator/workspaces/{id}/suspend`, `/reactivate` | `{reason}` changes status. Suspension revokes all workspace sessions. |
-| POST | `/operator/workspaces/{id}/resend-password` | `{reason}` reissues the original administrator's temporary password before they have claimed it. The operator receives the password once and delivers it securely. |
+| POST | `/operator/workspaces/{id}/activation-link` | V97, replaces `resend-password`: `{reason}` issues a new activation link for the original administrator before they have set their own password (`firstAdmin.canResendPassword` in the workspace detail). Answers `{id,adminId,adminEmail,activation}`; see below. |
 | POST | `/operator/workspaces/{id}/change-plan` | `{planCode,effectiveFrom,trialEndsOn?,reason}` appends a dated assignment. |
 | GET, POST | `/operator/plans` | List plans or save `{code,name,modules,seatLimit?,trialDays?,active}`. |
 | GET | `/operator/audit` | Paged platform audit, including operator access to workspace metadata. |
@@ -1336,6 +1336,53 @@ unsafe HTTP methods with 403 `DEMO_READ_ONLY`.
 
 Branding commands take an `Idempotency-Key` and a JSON object with `accentColor` (six-digit hex) and `logo`
 (PNG or JPEG data URI, up to 192 KB and 1024 × 1024 pixels). Set either value to null to restore its default.
+
+### First-administrator activation links (MB-0g, V97)
+
+No API response contains a password, a password hash or a reusable secret. A provisioned workspace's first
+administrator starts with an unusable password and `mustChangePassword: true`; they choose their own password with a
+single-use activation link that the operator hands over through a separate channel (e-mail delivery follows with
+MB-20a).
+
+**Operator side.** `POST /operator/workspaces` and `POST /operator/workspaces/{id}/activation-link` (both with
+`Idempotency-Key`, `Cache-Control: no-store`) return `activation: {path, expiresAt}`: `path` is
+`/activate#token=<token>` (prefix it with the web origin), `expiresAt` an ISO-8601 instant 24 hours after issue. The
+token (256 random bits, base64url, 43 characters) sits in the URL fragment, so it never reaches a server access log.
+Only its SHA-256 is stored (`account_activation_tokens`); the idempotency record keeps no link, so an identical replay
+answers `activation: null` (issue a new link instead). Issuing a link revokes the administrator's earlier unused
+links. The activation-link command has the V42 resend eligibility (workspace `ACTIVE`, first administrator active,
+`ADMIN`, still `mustChangePassword` and not claimed; 409 otherwise), and also replaces a pre-V97 temporary password with
+an unusable one and ends the administrator's sessions. `POST /operator/workspaces/{id}/resend-password` no longer
+exists (404).
+
+**Administrator side.** Two public routes, no sign-in needed. Send the CSRF header from `GET /auth/csrf` like any
+other unsafe request; an `Idempotency-Key` header is accepted and ignored. The token goes in the JSON body only. They
+are served whatever the browser's current session (also during the two-step, set-up and forced password-change gates,
+and for operator sessions) and never sign anyone in or change that session. The hosted public demo refuses them
+(403 `DEMO_READ_ONLY`).
+
+| Method | Path | Contract |
+|---|---|---|
+| POST | `/auth/activation/check` | `{token}` → 200 `{email, workspaceName, expiresAt}` (`Cache-Control: no-store`) |
+| POST | `/auth/activation` | `{token, password}` → 204. Sets the password with the shared encoder, clears `mustChangePassword`, marks the first administrator's password claimed (V42 trigger), increments `session_version` and marks the link used, in one transaction. The administrator then signs in through `POST /auth/login`, where the two-step sign-in policy applies (an administrator of a real workspace sets it up first) |
+
+Errors (all `application/problem+json` with `requestId`):
+
+| Case | Status | Body |
+|---|---|---|
+| Unknown, malformed, expired, used, replaced or revoked link, or an account no longer eligible (workspace suspended, password already set, deactivated, no longer ADMIN) | 400 | `{"code":"ACTIVATION_INVALID","detail":"This activation link is invalid, has expired or was already used. Ask your service provider for a new link.",…}`: the same body in every case, naming no account |
+| Password breaks the rule (16–128 characters, not the email address, at most 72 UTF-8 bytes) | 409 | the rule in `detail` and the same text in `message`; the link stays usable |
+| Missing or over 1,024-character password | 400 | Bean Validation problem, no `code` |
+| 10 invalid links from one client address within 15 minutes | 429 | `detail` "Too many invalid activation links. Try again in N minutes." and `Retry-After` (seconds); every activation request from that address waits, valid ones included, until the oldest failure is 15 minutes old. Kept in the database (`activation_attempts`), per address behind a trusted proxy; `app.security.activation.max-failures` / `window-minutes` |
+| Missing or expired CSRF token | 403 | `{"message":"Access denied or session token expired. Refresh and try again."}` |
+
+**Records.** Workspace audit: `WORKSPACE_PROVISIONED`, `WORKSPACE_ADMIN_ACTIVATION_LINK_ISSUED` (with the operator's
+reason) and `PASSWORD_CHANGED` by the administrator on activation. Platform audit: the same issue actions and
+`WORKSPACE_ADMIN_ACTIVATED`. Sign-in history (`security_events`, listed under Administration → Sign-in activity and
+filterable by `event`): `ACTIVATION_ISSUED`, `ACTIVATION_SUCCEEDED`, `ACTIVATION_FAILED` (the internal reason in
+`detail`; a link matching no account is recorded without a workspace) and `ACTIVATION_BLOCKED`. The workspace-admin
+reset of another user's password (`POST /admin/users/{id}/reset-password`) is unchanged and still returns a one-time
+`temporaryPassword`.
 
 ### Point of sale (`/pos/*`, V84)
 

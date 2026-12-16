@@ -82,11 +82,16 @@ class SecurityConfig {
             @Value("${app.demo:false}") boolean demo,
             @Value("${app.hosted-demo:false}") boolean hostedDemo)
             throws Exception {
-        http.authorizeHttpRequests(
-                        a -> a.requestMatchers("/api/auth/csrf", "/api/auth/config", "/api/auth/demo", "/api/health")
-                                .permitAll()
-                                .anyRequest()
-                                .authenticated())
+        http.authorizeHttpRequests(a -> a.requestMatchers(
+                                "/api/auth/csrf",
+                                "/api/auth/config",
+                                "/api/auth/demo",
+                                "/api/auth/activation",
+                                "/api/auth/activation/check",
+                                "/api/health")
+                        .permitAll()
+                        .anyRequest()
+                        .authenticated())
                 .csrf(c -> c.csrfTokenRepository(new HttpSessionCsrfTokenRepository()))
                 .sessionManagement(s -> s.sessionFixation(f -> f.changeSessionId()))
                 .formLogin(f -> f.loginProcessingUrl("/api/auth/login")

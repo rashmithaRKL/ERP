@@ -42,6 +42,8 @@ class WarehouseAccessEnforcement implements HandlerInterceptor, WebMvcConfigurer
     private static final Set<String> POST = Set.of(
             "/api/auth/password",
             "/api/auth/demo",
+            "/api/auth/activation",
+            "/api/auth/activation/check",
             "/api/auth/mfa/setup",
             "/api/auth/mfa/enable",
             "/api/auth/mfa/verify",

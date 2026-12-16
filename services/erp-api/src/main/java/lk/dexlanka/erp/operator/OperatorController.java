@@ -92,15 +92,16 @@ class OperatorController {
         return subscriptions.changePlan(Operator.of(auth), id, body, key);
     }
 
-    @PostMapping("/workspaces/{id}/resend-password")
-    ResponseEntity<Map<String, Object>> resendPassword(
+    /** V97 (MB-0g): a new first-administrator activation link, replacing the V42 resend-password command. */
+    @PostMapping("/workspaces/{id}/activation-link")
+    ResponseEntity<Map<String, Object>> activationLink(
             Authentication auth,
             @PathVariable String id,
             @Valid @RequestBody OperatorCommands.StatusChange body,
             @RequestHeader("Idempotency-Key") String key) {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
-                .body(provisioning.resendPassword(Operator.of(auth), id, body, key));
+                .body(provisioning.activationLink(Operator.of(auth), id, body, key));
     }
 
     @GetMapping("/plans")
