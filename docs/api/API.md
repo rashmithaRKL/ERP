@@ -1503,3 +1503,27 @@ waiting_drafts, drafts}`. These count the draft BOMs and routings created by a p
 ### Cashier receipt corrections (V91)
 
 A return quote supplies an `approval` requirement when the cashier needs a refund against a receipt. Approve that exact action, subject and amount at `POST /pos/overrides`. Send the granted ID as `overrideId` with the return. The server consumes it once and keeps the original posted receipt in history. Voids still use the existing approval and reversal flow.
+
+## MB-10a contract (V99, POS control fixes) — agreed 16 December 2026, contract first
+
+Additive changes; every existing request stays valid unless a register setting below requires an approval.
+
+1. `POST /pos/overrides` `action` also accepts `VOID_LINE`, `NO_SALE` and `REFUND_TENDER_CHANGE`.
+2. `POST /pos/voids` `kind` also accepts `QUANTITY`: a quantity reduction on a cart line (`quantity` = units removed,
+   required for `LINE` and `QUANTITY`; `amount` = value removed). New optional `overrideId`: an approval for action
+   `VOID_LINE`, subject `VOID`, amount = `amount`. It is required when the register's `void_approval_amount` is set and
+   `amount` is at or above it (any kind, `CART` included); otherwise 409 `OVERRIDE_REQUIRED` with `overrides`.
+3. `POST /pos/sessions/{id}/cash` with `kind` `NO_SALE` requires `overrideId` (action `NO_SALE`, subject `NO_SALE`,
+   amount 0) when the register's `no_sale_requires_approval` is true; otherwise 409 `OVERRIDE_REQUIRED`.
+4. Registers: `POST /pos/registers` and `POST /pos/registers/{id}` accept `voidApprovalAmount` (decimal ≥ 0 or null =
+   never) and `noSaleRequiresApproval` (boolean). `GET /pos/till` and `GET /pos/registers` return
+   `void_approval_amount` and `no_sale_requires_approval`. Defaults for new and existing registers: `null` and `true`.
+5. Returns against a receipt: the cash refunded may not exceed the cash the sale actually kept (cash tenders minus
+   change, minus cash already refunded). Above that, the return needs `tenderOverrideId` (action
+   `REFUND_TENDER_CHANGE`, subject = the sale ID, amount = the cash above the limit). `POST /pos/returns/quote` returns
+   `cash_refundable` and, when needed, a second requirement `tender_approval` in the same shape as `approval`.
+   Card, bank and on-account refunds keep going back to the sale's own tenders.
+6. Supervisor PIN failures are stored in the database (5 per approver per 15 minutes, survives restarts and is shared
+   by all API instances) and written as security events `POS_PIN_FAILED` and `POS_PIN_LOCKED`. The response stays
+   429 as today.
+

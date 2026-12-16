@@ -50,6 +50,8 @@ If you find that the work you intended is already reserved, choose something els
 | V95 | Codex | delivered 14 December 2026 (875 API tests, one skipped; 298 web tests; Brave walkthrough) | Read-only pickup monitor for POS managers and administrators, with cake orders and reservations across registers |
 | V96 | Codex (verified and delivered by Claude, MB-0a) | delivered 16 December 2026 (877 API tests with one skip after the audit-label fix; 298 web tests; independent review) | hosted demo, workspace accent colour and logo, provisioning with an industry package |
 | V97 | Claude Code (MB-0g) | delivered 16 December 2026 (898 API tests with one skip; 331 web tests; independent security review, findings fixed) | operator credential hotfix: activation links instead of plaintext temporary passwords |
+| V98 | Claude Code (MB-27a, MB-27c) | reserved 16 December 2026 | TRUNCATE guards and unique external references (`phase27-v98`); owned: new migration, `finance/`, `inventory/` posting guards, receipt/bank reference checks; financial review by a different agent required |
+| V99 | Claude Code (MB-10a) | reserved 16 December 2026 | POS control fixes (`phase10-v99`); owned: `pos/` backend, `apps/erp-web/src/features/pos/`; contract in `docs/api/API.md` "MB-10a contract" |
 
 ## Today's plan — Thursday 11 December 2026 (Claude Code lead session)
 
@@ -106,6 +108,10 @@ Binding since the owner approved the plan on 15 December 2026.
 10. A subphase starts only when every dependency in its section 20 row is Merged, regardless of wave or agent.
 11. Unresolved critical security vulnerabilities, tenant-isolation failures and financial-integrity defects block
     production deployment without exception.
+12. **Wave 1 integration owner (MB-0f, 16 December 2026): the Claude lead session.** It alone edits the hot-spot files in
+    rule 3, merges branches into `main` in slot order, runs the gates and updates plan section 20. Codex and the second
+    Claude account send hot-spot changes as a patch or a note in `.claude/codex-handoff.md`. When the lead session is
+    unavailable, the next agent to take over names itself here before editing a hot-spot file.
 
 ## Things never to commit
 

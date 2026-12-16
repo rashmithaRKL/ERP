@@ -1079,7 +1079,7 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-0c | R1 | P0 | Merged 16 Dec 2026 (local main; push pending owner approval) | D1 | Claude (Sonnet helper) | — | `phase0-ci` | `.github/workflows/` | Claude lead | CI now runs web format, web tests and chunk check; first GitHub run pending push | — | n/a | 16 Dec 2026 |
 | MB-0d | R1 | P0 | Merged 16 Dec 2026 (local main; push pending owner approval) | D1 | Claude (Sonnet helper) | — | `phase0-adrs` | `docs/enterprise-upgrade/15-architecture-decisions.md` | Claude lead | ADR-E9 to ADR-E22 = MB-ADR-01 to 14 | — | n/a | 16 Dec 2026 |
 | MB-0e | R1 | P2 | Planned | D21 | Codex | — | — | branches only | owner | — | owner confirmation | no | — |
-| MB-0f | R1 | P0 | Planned | D1 | Claude B | — | — | `AGENTS.md` | Codex | — | — | no | — |
+| MB-0f | R1 | P0 | Merged 16 Dec 2026 | D1 | Claude (lead) | — | `main` | `AGENTS.md` | — | AGENTS.md rule 12: wave 1 integration owner = Claude lead session | — | n/a | 16 Dec 2026 |
 | MB-1a | R1 | P0 | Planned | MB-0d | Codex | — | — | `docs/database/TABLE_CLASSES.md`, CI check | Claude A | — | — | no | — |
 | MB-1b | R1 | P0 | Planned | MB-0a | Codex | — | — | `compose*.yaml`, `application*.yml`, deploy scripts | Claude A | — | — | no | — |
 | MB-1c | R1 | P0 | Planned | MB-1a, MB-1b | Codex | — | — | RLS migration, tenant-context component | Claude A + human (gate 15) | — | — | no | — |
@@ -1126,7 +1126,7 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-7f | R1 | P1 | Planned | MB-7a, MB-7c | Claude B | — | — | role admin UI | Codex | — | — | no | — |
 | MB-8 | R2 | P1 | Planned | MB-6b, MB-4b, MB-7c, MB-20b | Claude A | — | — | repairs module | Codex | — | — | no | — |
 | MB-9 | R3 | P1 | Planned | MB-6a, MB-10b, MB-27d | Claude A | — | — | food service | Codex | — | — | no | — |
-| MB-10a | R1 | P0 | Planned | — | Claude B | — | — | `pos/` returns, voids, overrides | Claude A + human (gate 16) | — | — | no | — |
+| MB-10a | R1 | P0 | In progress 16 Dec 2026 | — | Claude (Opus agents) | V99 (reserved) | `phase10-v99` | `pos/` returns, voids, overrides | Claude A + human (gate 16) | — | — | no | — |
 | MB-10b | R1 | P1 | Planned | MB-6e, MB-6g, MB-27d | Claude A | — | — | QR, prices, cash drops, image grid | Claude B | — | — | no | — |
 | MB-10c | R1 (promotions) / R2 | P1 | Planned | MB-10a, MB-27d | Claude A | — | — | promotions, gift cards, loyalty | Codex | — | D23 | no | — |
 | MB-10d | R1 | P1 | Planned | MB-10a | Claude B | — | — | hardware adapters, matrix | Codex | — | pilot hardware list | no | — |
@@ -1162,9 +1162,9 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-24 | R4 | P3 | Planned | MB-7d, MB-22 | — | — | — | AI | — | — | privacy policy | no | — |
 | MB-25 | R4 | P3 | Planned | MB-5c | — | — | — | industry packs | — | — | demand | no | — |
 | MB-26 | all | P0 | Planned (continuous) | — | all | — | — | tests in every phase | — | — | — | no | — |
-| MB-27a | R1 | P0 | Planned | — | Claude A | — | — | TRUNCATE guard migration | Codex | — | — | no | — |
+| MB-27a | R1 | P0 | In progress 16 Dec 2026 | — | Claude (Opus agents) | V98 (reserved) | `phase27-v98` | TRUNCATE guard migration | Codex | — | — | no | — |
 | MB-27b | R1 | P0 | Planned | — | Claude A | — | — | document snapshots | Codex + human | — | — | no | — |
-| MB-27c | R1 | P0 | Planned | — | Claude A | — | — | unique references | Codex | — | — | no | — |
+| MB-27c | R1 | P0 | In progress 16 Dec 2026 | — | Claude (Opus agents) | V98 (reserved) | `phase27-v98` | unique references | Codex | — | — | no | — |
 | MB-27d | R1 | P0 | Planned | MB-27c | Claude A | — | — | payment lifecycle, settlement | Codex + human (gate 16) | — | D13 | no | — |
 | MB-27e | R1 | P1 | Planned | MB-14a | Claude A | — | — | lock benchmark (+ granular locks if justified) | Codex | — | — | no | — |
 | MB-27f | R1 | P0 | Planned | — | Claude A | — | — | reconciliation report | Codex + human | — | — | no | — |
