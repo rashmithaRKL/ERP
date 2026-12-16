@@ -1,0 +1,331 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { request } from '../../lib/api';
+import { MotionProvider } from '../../motion/motion';
+import { OVERRIDE_LABELS } from './api';
+import type { CartLine } from './cart';
+import {
+  NO_SALE_REQUIREMENT,
+  nextReturnApproval,
+  noSaleNeedsApproval,
+  quantityCommit,
+  quantityReduction,
+  registerControls,
+  returnBody,
+  voidBody,
+  voidLimit,
+  voidRequirement,
+  withApproval,
+} from './controls';
+import type { Ask, ReturnQuote } from './controls';
+import { VoidDialog } from './VoidDialog';
+
+const line = (quantity: string): CartLine => ({
+  key: 'l1',
+  itemId: 'item-1',
+  chargeCode: null,
+  unit: 'pcs',
+  description: 'Tea bun',
+  sku: 'BUN',
+  quantity,
+  listPrice: '100.00',
+  unitPrice: null,
+  openPrice: false,
+  minPrice: null,
+  maxPrice: null,
+  discountPct: null,
+  discountAmount: null,
+});
+
+/** A fake API: the CSRF token, then one response per write, recording each write's body. */
+function fakeApi(...responses: { status: number; body: unknown }[]) {
+  const writes: { url: string; body: Record<string, unknown>; key: string }[] = [];
+  const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === '/api/auth/csrf')
+      return new Response(JSON.stringify({ headerName: 'X-CSRF', token: 't' }), { status: 200 });
+    const headers = init?.headers as Record<string, string>;
+    writes.push({ url, body: JSON.parse(String(init?.body)), key: headers['Idempotency-Key'] });
+    const next = responses.shift() ?? { status: 200, body: {} };
+    return new Response(JSON.stringify(next.body), { status: next.status });
+  });
+  vi.stubGlobal('fetch', fetch);
+  return writes;
+}
+
+const overrideRequired = {
+  status: 409,
+  body: { code: 'OVERRIDE_REQUIRED', message: 'A supervisor must approve this void.' },
+};
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('quantity reductions are voids (V99)', () => {
+  it('logs a reduction below the line quantity and lets an increase through', () => {
+    expect(quantityCommit('3', '2')).toEqual({ kind: 'REDUCE', quantity: '2' });
+    expect(quantityCommit('2', '3')).toEqual({ kind: 'INCREASE', quantity: '3' });
+    expect(quantityCommit('3', '3.000')).toEqual({ kind: 'NONE' });
+    expect(quantityCommit('3', '0')).toEqual({ kind: 'REMOVE' });
+    expect(quantityCommit('3', '')).toEqual({ kind: 'NONE' });
+    expect(quantityCommit('3', '1.2345678')).toEqual({ kind: 'NONE' });
+  });
+
+  it('measures every reduction from the committed quantity, so increasing back is free but lowering again logs again', () => {
+    let quantity = '3';
+    const voids: string[] = [];
+    for (const typed of ['2', '3', '2', '2.5']) {
+      const next = quantityCommit(quantity, typed);
+      if (next.kind === 'REDUCE') voids.push(quantityReduction(quantity, next.quantity, 0n)!.removed);
+      if (next.kind === 'REDUCE' || next.kind === 'INCREASE') quantity = next.quantity;
+    }
+    expect(voids).toEqual(['1', '1']);
+    expect(quantity).toBe('2.5');
+  });
+
+  it('values the units removed as their share of the line, rounded half up', () => {
+    expect(quantityReduction('3', '2', 30000n)).toEqual({ removed: '1', amount: '100.00' });
+    expect(quantityReduction('3', '1', 10000n)).toEqual({ removed: '2', amount: '66.67' });
+    expect(quantityReduction('1.5', '0.25', 15000n)).toEqual({ removed: '1.25', amount: '125.00' });
+    expect(quantityReduction('2', '3', 20000n)).toBeNull();
+  });
+
+  it('sends QUANTITY with the units removed, LINE with the whole line and CART for the sale', () => {
+    expect(
+      voidBody('s1', { kind: 'QUANTITY', line: line('3'), quantity: '1' }, '200.00', 'Scanned too many'),
+    ).toEqual({
+      sessionId: 's1',
+      kind: 'QUANTITY',
+      description: 'Tea bun',
+      quantity: '2',
+      amount: '200.00',
+      reason: 'Scanned too many',
+    });
+    expect(voidBody('s1', { kind: 'LINE', line: line('3') }, '300.00', 'Damaged item')).toMatchObject({
+      kind: 'LINE',
+      quantity: '3',
+    });
+    expect(voidBody('s1', { kind: 'CART' }, '900.00', 'Customer left')).toMatchObject({
+      kind: 'CART',
+      quantity: null,
+    });
+  });
+
+  it('shows what is removed and one-tap reasons in the void dialog', () => {
+    const html = renderToStaticMarkup(
+      <MotionProvider>
+        <VoidDialog
+          draft={{ kind: 'QUANTITY', line: line('3'), quantity: '1' }}
+          sessionId="s1"
+          registerId="r1"
+          amount="200.00"
+          limit="500.00"
+          onClose={() => {}}
+          onDone={() => {}}
+        />
+      </MotionProvider>,
+    );
+    expect(html).toContain('Lower Tea bun to 1');
+    expect(html).toContain('2 pcs removed');
+    expect(html).toContain('Rs. 200.00');
+    expect(html).toContain('Voids of Rs. 500.00 or more');
+    expect(html).toContain('<legend>Reason</legend>');
+    expect(html).toContain('Scanned too many');
+    expect(html).toContain('Keep item');
+  });
+});
+
+describe('void approval (V99)', () => {
+  it('asks for VOID_LINE after a 409, retries with overrideId and changes the cart only after the void is logged', async () => {
+    const writes = fakeApi(overrideRequired, { status: 200, body: { id: 'v1' } });
+    const body = voidBody('s1', { kind: 'LINE', line: line('3') }, '750.00', 'Damaged item');
+    const asked: unknown[] = [];
+    let cartChanged = false;
+    const ask: Ask = async (requirement) => {
+      asked.push(requirement);
+      expect(cartChanged).toBe(false);
+      return { id: 'ov-1', action: requirement.action, subject: requirement.subject, amount: '750.00' };
+    };
+    const sent = await withApproval(
+      (overrideId) =>
+        request(
+          '/pos/voids',
+          overrideId ? { ...body, overrideId } : body,
+          overrideId ? 'retry-key-1' : 'first-key-1',
+        ),
+      voidRequirement('750.00'),
+      ask,
+    );
+    if (sent) cartChanged = true;
+    expect(asked).toEqual([
+      expect.objectContaining({ action: 'VOID_LINE', subject: 'VOID', amount: '750.00' }),
+    ]);
+    expect(writes).toHaveLength(2);
+    expect(writes[0].body.overrideId).toBeUndefined();
+    expect(writes[1].body).toMatchObject({ kind: 'LINE', amount: '750.00', overrideId: 'ov-1' });
+    expect(writes[1].key).toBe('retry-key-1');
+    expect(cartChanged).toBe(true);
+  });
+
+  it('changes nothing when the supervisor approval is cancelled', async () => {
+    const writes = fakeApi(overrideRequired);
+    const sent = await withApproval(
+      (overrideId) => request('/pos/voids', { kind: 'CART', overrideId }, 'first-key-1'),
+      voidRequirement('900.00'),
+      async () => null,
+    );
+    expect(sent).toBeNull();
+    expect(writes).toHaveLength(1);
+  });
+
+  it('passes any other refusal through without asking', async () => {
+    fakeApi({ status: 409, body: { code: 'CONFLICT', message: 'The session is closed.' } });
+    const ask = vi.fn<Ask>();
+    await expect(
+      withApproval(() => request('/pos/voids', {}, 'first-key-1'), voidRequirement('1.00'), ask),
+    ).rejects.toThrow('The session is closed.');
+    expect(ask).not.toHaveBeenCalled();
+  });
+});
+
+describe('no-sale approval (V99)', () => {
+  const noSale = (upfront: boolean, ask: Ask) =>
+    withApproval(
+      (overrideId) =>
+        request(
+          '/pos/sessions/s1/cash',
+          { kind: 'NO_SALE', amount: '0', reason: 'Change for float', overrideId },
+          'no-sale-key',
+        ),
+      NO_SALE_REQUIREMENT,
+      ask,
+      upfront,
+    );
+
+  it('asks for NO_SALE before posting when the register requires it', async () => {
+    const writes = fakeApi({ status: 200, body: { number: 'NS-1' } });
+    const ask = vi.fn<Ask>(async (r) => {
+      expect(writes).toHaveLength(0);
+      return { id: 'ov-ns', action: r.action, subject: r.subject, amount: '0' };
+    });
+    const register = { no_sale_requires_approval: true };
+    const sent = await noSale(noSaleNeedsApproval(register), ask);
+    expect(ask).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'NO_SALE', subject: 'NO_SALE', amount: '0' }),
+    );
+    expect(writes).toHaveLength(1);
+    expect(writes[0].body.overrideId).toBe('ov-ns');
+    expect(sent?.result).toEqual({ number: 'NS-1' });
+  });
+
+  it('does not prompt when the register lets cashiers open the drawer', async () => {
+    const writes = fakeApi({ status: 200, body: { number: 'NS-2' } });
+    const ask = vi.fn<Ask>();
+    await noSale(noSaleNeedsApproval({ no_sale_requires_approval: false }), ask);
+    expect(ask).not.toHaveBeenCalled();
+    expect(writes[0].body.overrideId).toBeUndefined();
+  });
+
+  it('asks after a 409 when the setting changed since the till loaded', async () => {
+    const writes = fakeApi(overrideRequired, { status: 200, body: { number: 'NS-3' } });
+    const ask = vi.fn<Ask>(async (r) => ({
+      id: 'ov-late',
+      action: r.action,
+      subject: r.subject,
+      amount: '0',
+    }));
+    const sent = await noSale(false, ask);
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(writes.map((w) => w.body.overrideId)).toEqual([undefined, 'ov-late']);
+    expect(sent?.result).toEqual({ number: 'NS-3' });
+  });
+
+  it('treats a register without the setting as needing a supervisor (the default)', () => {
+    expect(noSaleNeedsApproval({})).toBe(true);
+    expect(noSaleNeedsApproval(null)).toBe(true);
+  });
+});
+
+describe('returns above the cash taken (V99)', () => {
+  const quote: ReturnQuote = {
+    total_amount: '1500.00',
+    cash_refundable: '1000.00',
+    approval: {
+      action: 'RETURN_WITH_RECEIPT',
+      subject: 'sale-1',
+      amount: '1500.00',
+      reason: 'Refund approval',
+    },
+    tender_approval: {
+      action: 'REFUND_TENDER_CHANGE',
+      subject: 'sale-1',
+      amount: '500.00',
+      reason: 'Cash above taken',
+    },
+  };
+  const granted = (id: string, amount: string) => ({ id, action: 'X', subject: 'sale-1', amount });
+
+  it('asks for the refund approval, then the second approval for the cash above the cash taken', () => {
+    expect(nextReturnApproval(quote, 'sale-1', null, null)?.slot).toBe('approval');
+    const second = nextReturnApproval(quote, 'sale-1', granted('ov-1', '1500.00'), null);
+    expect(second).toEqual({
+      slot: 'tender',
+      requirement: expect.objectContaining({
+        action: 'REFUND_TENDER_CHANGE',
+        subject: 'sale-1',
+        amount: '500.00',
+      }),
+    });
+    expect(
+      nextReturnApproval(quote, 'sale-1', granted('ov-1', '1500.00'), granted('ov-2', '500.00')),
+    ).toBeNull();
+  });
+
+  it('sends overrideId and tenderOverrideId with the refunds', () => {
+    const body = returnBody(
+      { sessionId: 's1', saleId: 'sale-1', reason: 'Wrong size', lines: [] },
+      [{ methodId: 'cash', amount: '1500.00', reference: null }],
+      granted('ov-1', '1500.00'),
+      granted('ov-2', '500.00'),
+    );
+    expect(body).toMatchObject({ overrideId: 'ov-1', tenderOverrideId: 'ov-2', saleId: 'sale-1' });
+    expect(body.refunds).toHaveLength(1);
+  });
+
+  it('asks only for the tender approval when the refund itself needs none, filling the contract action and subject', () => {
+    const only: ReturnQuote = { total_amount: '400.00', tender_approval: { amount: '150.00' } as never };
+    expect(nextReturnApproval(only, 'sale-9', null, null)).toEqual({
+      slot: 'tender',
+      requirement: expect.objectContaining({
+        action: 'REFUND_TENDER_CHANGE',
+        subject: 'sale-9',
+        amount: '150.00',
+      }),
+    });
+    expect(nextReturnApproval({ total_amount: '400.00' }, 'sale-9', null, null)).toBeNull();
+  });
+});
+
+describe('register control settings (V99)', () => {
+  it('maps the void approval amount and the no-sale switch', () => {
+    const form = new FormData();
+    form.set('voidApproval', ' 500.00 ');
+    form.set('noSaleApproval', 'on');
+    expect(registerControls(form)).toEqual({ voidApprovalAmount: '500.00', noSaleRequiresApproval: true });
+  });
+
+  it('sends null for an empty amount (never) and false for an unticked switch', () => {
+    const form = new FormData();
+    form.set('voidApproval', '');
+    expect(registerControls(form)).toEqual({ voidApprovalAmount: null, noSaleRequiresApproval: false });
+  });
+
+  it('reads the current values from the register row', () => {
+    expect(voidLimit({ void_approval_amount: 2500 })).toBe('2500.00');
+    expect(voidLimit({ void_approval_amount: null })).toBe('');
+  });
+
+  it('names the new approvals wherever approvals are listed', () => {
+    expect(OVERRIDE_LABELS.VOID_LINE).toBe('Line void');
+    expect(OVERRIDE_LABELS.NO_SALE).toBe('No-sale');
+    expect(OVERRIDE_LABELS.REFUND_TENDER_CHANGE).toBe('Cash refund above cash taken');
+  });
+});
