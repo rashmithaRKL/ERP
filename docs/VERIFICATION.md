@@ -766,3 +766,21 @@ Built by Codex on `phase5-v96` (`12cb902`); verified and merged by Claude.
   production); the logo data URL travels with every session-info response (performance follow-up).
 - Not checked: no browser walkthrough of the hosted compose stack; no deployment.
 
+## V97 operator credential hotfix (MB-0g), 16 December 2026
+
+Backend and web built in parallel on `phase0-v97-api` and `phase0-v97-web` from `phase5-v96`, combined on `phase0-v97`.
+
+- Behaviour: provisioning and "Issue new activation link" return a single-use `/activate#token=…` link (24 h, SHA-256
+  hash stored only, earlier links revoked, replay returns `activation: null`); no response contains a password or hash.
+  `resend-password` is gone (404). Public check/activate endpoints are CSRF-protected, non-enumerating, rate limited
+  (in-memory flood limit and a database limit that refuses only unusable links), refused in the hosted demo. Activation
+  sets the password, bumps `session_version`, and the two-step policy still applies at first sign-in.
+- Independent security review (separate agent): no critical or high findings. Fixed before merge: unbounded
+  `ACTIVATION_BLOCKED` writes (medium); valid links refused from a blocked address; suspension did not revoke open
+  links; expired CSRF token made a valid link look dead; pre-existing 500 for passwords over 72 bytes (now a 409 policy
+  error in password change, catalogue user creation, operator password change and activation).
+- Gates on `phase0-v97` (`d740fef`): Spotless, typecheck, web format, web 60 files / 331 tests, build without chunk
+  warning, API 898 tests, 0 failures, 1 skipped.
+- Not checked: no browser walkthrough of `/activate` or the operator console; no human security review (launch gate 15).
+- Open owner questions: void unclaimed pre-V97 temporary passwords; move the workspace-admin user reset to links too.
+

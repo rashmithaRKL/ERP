@@ -17,7 +17,8 @@ import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 
 /**
  * Session authentication (form login at {@code /api/auth/login}), CSRF on every unsafe method, JSON error bodies, the
- * login rate limit and per-request session revalidation ({@link SessionGuard}). Only active accounts can sign in; a
+ * login rate limit ({@link LoginRateLimit}), the V97 rate limit of the public activation routes ({@link
+ * ActivationRateLimit}) and per-request session revalidation ({@link SessionGuard}). Only active accounts can sign in; a
  * successful sign-in records {@code users.last_login_at} and reports {@code mustChangePassword}; with two-step sign-in
  * on (V17) it reports {@code mfaRequired} instead and the sign-in completes at {@code /api/auth/mfa/verify}. Every route except the
  * few {@code permitAll} ones requires a signed-in user; role checks happen in the domain services via
@@ -80,13 +81,20 @@ class SecurityConfig {
             SignInProtection signIns,
             SecurityEvents events,
             @Value("${app.demo:false}") boolean demo,
-            @Value("${app.hosted-demo:false}") boolean hostedDemo)
+            @Value("${app.hosted-demo:false}") boolean hostedDemo,
+            @Value("${app.security.activation.max-requests-per-minute:" + ActivationRateLimit.DEFAULT_PER_MINUTE + "}")
+                    int activationPerMinute)
             throws Exception {
-        http.authorizeHttpRequests(
-                        a -> a.requestMatchers("/api/auth/csrf", "/api/auth/config", "/api/auth/demo", "/api/health")
-                                .permitAll()
-                                .anyRequest()
-                                .authenticated())
+        http.authorizeHttpRequests(a -> a.requestMatchers(
+                                "/api/auth/csrf",
+                                "/api/auth/config",
+                                "/api/auth/demo",
+                                "/api/auth/activation",
+                                "/api/auth/activation/check",
+                                "/api/health")
+                        .permitAll()
+                        .anyRequest()
+                        .authenticated())
                 .csrf(c -> c.csrfTokenRepository(new HttpSessionCsrfTokenRepository()))
                 .sessionManagement(s -> s.sessionFixation(f -> f.changeSessionId()))
                 .formLogin(f -> f.loginProcessingUrl("/api/auth/login")
@@ -190,6 +198,7 @@ class SecurityConfig {
         if (hostedDemo)
             http.addFilterBefore(new HostedDemo.ReadOnlyFilter(), UsernamePasswordAuthenticationFilter.class);
         http.addFilterBefore(new LoginRateLimit(signIns), UsernamePasswordAuthenticationFilter.class);
+        http.addFilterBefore(new ActivationRateLimit(activationPerMinute), UsernamePasswordAuthenticationFilter.class);
         http.addFilterBefore(new SessionGuard(store.db(), policy, demo), AuthorizationFilter.class);
         return http.build();
     }

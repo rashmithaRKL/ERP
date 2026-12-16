@@ -102,21 +102,23 @@ class ProvisioningIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
-    void provisionSeedsTheWorkspaceOnceAndFirstAdminResendStopsPermanentlyAfterClaim() throws Exception {
+    void provisionSeedsTheWorkspaceOnceAndFirstAdminLinksStopPermanentlyAfterClaim() throws Exception {
         var session = operatorSession(createOperator("unused"));
         var body = provisionBody("STANDARD");
         String key = id();
         var created = json(
                 mvc.perform(commandRequest(PREFIX + "/workspaces", body, key).session(session))
-                        .andExpect(status().isOk()));
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.temporaryPassword").doesNotExist())
+                        .andExpect(jsonPath("$.activation.path").isString()));
         String tenant = str(created, "id");
         String adminId = str(created, "adminId");
         String adminEmail = str(created, "adminEmail");
-        String temporary = str(created, "temporaryPassword");
+        String token = token(created);
         mvc.perform(commandRequest(PREFIX + "/workspaces", body, key).session(session))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(tenant))
-                .andExpect(jsonPath("$.temporaryPassword").isEmpty());
+                .andExpect(jsonPath("$.activation").isEmpty());
         mvc.perform(commandRequest(PREFIX + "/workspaces", provisionBody("STANDARD"), key)
                         .session(session))
                 .andExpect(status().isConflict());
@@ -138,38 +140,53 @@ class ProvisioningIntegrationTest extends IntegrationTestBase {
         assertThat(str(
                         row("SELECT response::text FROM platform_idempotency_keys WHERE request_key=?", key),
                         "response"))
-                .doesNotContain(temporary);
+                .doesNotContain(token);
         var stranger = createUser(createTenant().id(), "ADMIN");
         command(stranger, "/api/admin/users/" + adminId + "/reset-password", Map.of())
                 .andExpect(status().isNotFound());
 
-        var firstLogin = login(adminEmail, temporary);
-        read(firstLogin, "/api/state")
+        // A workspace provisioned before V97 may still have an unclaimed temporary password: a new link replaces it
+        // and ends the sessions it opened.
+        update("UPDATE users SET password_hash=? WHERE id=?", passwords.encode("legacy-temporary-password"), adminId);
+        var legacy = login(adminEmail, "legacy-temporary-password");
+        read(legacy, "/api/state")
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("PASSWORD_CHANGE_REQUIRED"));
-        String resend = PREFIX + "/workspaces/" + tenant + "/resend-password";
-        String resendKey = id();
-        var resent = json(mvc.perform(commandRequest(resend, REASON, resendKey).session(session))
-                .andExpect(status().isOk()));
-        mvc.perform(commandRequest(resend, REASON, resendKey).session(session))
+        String link = PREFIX + "/workspaces/" + tenant + "/activation-link";
+        String linkKey = id();
+        var reissued = json(mvc.perform(commandRequest(link, REASON, linkKey).session(session))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.temporaryPassword").isEmpty());
-        read(firstLogin, "/api/auth/me").andExpect(status().isUnauthorized());
-        loginAttempt(adminEmail, temporary).andExpect(status().isUnauthorized());
-        String replacement = str(resent, "temporaryPassword");
-        var next = login(adminEmail, replacement);
-        command(next, "/api/auth/password", Map.of("currentPassword", replacement, "newPassword", PASSWORD))
-                .andExpect(status().isOk());
+                .andExpect(jsonPath("$.adminEmail").value(adminEmail))
+                .andExpect(jsonPath("$.temporaryPassword").doesNotExist()));
+        mvc.perform(commandRequest(link, REASON, linkKey).session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.activation").isEmpty());
+        read(legacy, "/api/auth/me").andExpect(status().isUnauthorized());
+        loginAttempt(adminEmail, "legacy-temporary-password").andExpect(status().isUnauthorized());
+        activation("/api/auth/activation/check", Map.of("token", token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ACTIVATION_INVALID"));
+        activation("/api/auth/activation", Map.of("token", token(reissued), "password", PASSWORD))
+                .andExpect(status().isNoContent());
+        read(login(adminEmail, PASSWORD), "/api/state").andExpect(status().isOk());
         var colleague = createUser(tenant, "ADMIN");
         command(colleague, "/api/admin/users/" + adminId + "/reset-password", Map.of())
                 .andExpect(status().isOk());
-        command(session, resend, REASON).andExpect(status().isConflict());
+        command(session, link, REASON).andExpect(status().isConflict());
         assertThat(count(
                         "SELECT count(*) FROM platform_audit_events WHERE workspace_id=? AND action='WORKSPACE_PROVISIONED'",
                         tenant))
                 .isEqualTo(1);
         assertThat(count(
-                        "SELECT count(*) FROM platform_audit_events WHERE workspace_id=? AND action='WORKSPACE_ADMIN_PASSWORD_REISSUED'",
+                        "SELECT count(*) FROM platform_audit_events WHERE workspace_id=? AND action='WORKSPACE_ADMIN_ACTIVATION_LINK_ISSUED'",
+                        tenant))
+                .isEqualTo(1);
+        assertThat(count(
+                        "SELECT count(*) FROM audit_events WHERE tenant_id=? AND action='WORKSPACE_ADMIN_ACTIVATION_LINK_ISSUED'",
+                        tenant))
+                .isEqualTo(1);
+        assertThat(count(
+                        "SELECT count(*) FROM platform_audit_events WHERE workspace_id=? AND action='WORKSPACE_ADMIN_ACTIVATED'",
                         tenant))
                 .isEqualTo(1);
     }
@@ -343,6 +360,23 @@ class ProvisioningIntegrationTest extends IntegrationTestBase {
 
     private ResultActions read(MockHttpSession session, String path) throws Exception {
         return mvc.perform(get(path).session(session));
+    }
+
+    /** A public activation call from its own client address (the failure limit is per address). */
+    private ResultActions activation(String path, Map<String, String> body) throws Exception {
+        var random = java.util.concurrent.ThreadLocalRandom.current();
+        String address = "10." + random.nextInt(256) + "." + random.nextInt(256) + "." + random.nextInt(1, 255);
+        return mvc.perform(commandRequest(path, body).with(request -> {
+            request.setRemoteAddr(address);
+            return request;
+        }));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static String token(Map<String, Object> response) {
+        String path = str((Map<String, Object>) response.get("activation"), "path");
+        assertThat(path).startsWith("/activate#token=");
+        return path.substring("/activate#token=".length());
     }
 
     private ResultActions loginAttempt(String email, String password) throws Exception {

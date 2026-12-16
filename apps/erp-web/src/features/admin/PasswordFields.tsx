@@ -3,6 +3,16 @@ import type { FormEvent, ReactNode } from 'react';
 import { request } from '../../lib/api';
 import { PASSWORD_MAX, PASSWORD_MIN, refreshToken } from './api';
 
+/** The first local rule a new password breaks (the server applies the same policy), or an empty string. */
+export function newPasswordProblem(password: string, confirmation: string, email: string): string {
+  if (password.length < PASSWORD_MIN)
+    return `Use at least ${PASSWORD_MIN} characters. A short sentence is easy to remember.`;
+  if (password !== confirmation) return 'The new passwords do not match.';
+  if (password.trim().toLowerCase() === email.trim().toLowerCase())
+    return 'Your password cannot be your email address.';
+  return '';
+}
+
 /**
  * Current / new / confirm password fields and the `POST /auth/password` call, shared by the profile dialog and the
  * forced change screen. `render` lays out the fields, the error and the pending state.
@@ -14,12 +24,9 @@ export function usePasswordChange(email: string, onChanged: () => void) {
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const values = Object.fromEntries(new FormData(e.currentTarget).entries()) as Record<string, string>;
-    setError('');
-    if (values.newPassword.length < PASSWORD_MIN)
-      return setError(`Use at least ${PASSWORD_MIN} characters. A short sentence is easy to remember.`);
-    if (values.newPassword !== values.confirmPassword) return setError('The new passwords do not match.');
-    if (values.newPassword.trim().toLowerCase() === email.toLowerCase())
-      return setError('Your password cannot be your email address.');
+    const problem = newPasswordProblem(values.newPassword, values.confirmPassword, email);
+    setError(problem);
+    if (problem) return;
     setPending(true);
     try {
       await request(
@@ -39,19 +46,22 @@ export function usePasswordChange(email: string, onChanged: () => void) {
   return { pending, error, submit };
 }
 
-export function PasswordFields({ currentLabel, children }: { currentLabel: string; children?: ReactNode }) {
+/** Without `currentLabel` (V97 activation) only the new and confirmation fields are shown. */
+export function PasswordFields({ currentLabel, children }: { currentLabel?: string; children?: ReactNode }) {
   return (
     <>
-      <label className="field">
-        <span>{currentLabel}</span>
-        <input
-          name="currentPassword"
-          type="password"
-          autoComplete="current-password"
-          required
-          maxLength={PASSWORD_MAX}
-        />
-      </label>
+      {currentLabel && (
+        <label className="field">
+          <span>{currentLabel}</span>
+          <input
+            name="currentPassword"
+            type="password"
+            autoComplete="current-password"
+            required
+            maxLength={PASSWORD_MAX}
+          />
+        </label>
+      )}
       <label className="field">
         <span>
           New password<small>{PASSWORD_MIN}+ characters</small>

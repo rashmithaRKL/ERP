@@ -29,7 +29,7 @@ public final class OperatorCommands {
 
     /**
      * A new customer workspace: the organization, its currency and tax regime, the plan and the first administrator,
-     * who receives a one-time temporary password. {@code trialEndsOn} overrides the plan's trial length (optional);
+     * who receives a single-use activation link (V97). {@code trialEndsOn} overrides the plan's trial length (optional);
      * {@code location} names the first plant's site (optional).
      */
     public record Provision(
@@ -45,7 +45,10 @@ public final class OperatorCommands {
             @JsonInclude(JsonInclude.Include.NON_NULL) @Pattern(regexp = "[a-z0-9-]{1,80}")
             String industryPackage) {}
 
-    /** Suspend or reactivate a workspace; the reason is kept in both audit logs. */
+    /**
+     * Suspend or reactivate a workspace, or (V97) issue a new first-administrator activation link; the reason is kept in
+     * the audit logs.
+     */
     public record StatusChange(
             @NotBlank @Size(min = 5, max = 400) String reason) {}
 

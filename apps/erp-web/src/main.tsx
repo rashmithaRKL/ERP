@@ -11,6 +11,7 @@ import './features/routings/routings.css';
 import './features/licensing/licensing.css';
 import './features/offline/offlineOutbox.css';
 import './features/operator/operator.css';
+import './features/activation/activation.css';
 import './features/subscription/subscription.css';
 import React from 'react';
 import ReactDOM from 'react-dom/client';

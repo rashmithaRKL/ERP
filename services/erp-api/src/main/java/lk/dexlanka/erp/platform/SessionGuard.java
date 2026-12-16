@@ -43,6 +43,10 @@ import org.springframework.web.filter.OncePerRequestFilter;
  *       workspace user calling the console answers 403 {@code OPERATOR_ONLY}.
  * </ul>
  *
+ * <p>V97: the public activation routes ({@code /api/auth/activation}, {@code /api/auth/activation/check}) are open in
+ * every gate and to operator sessions: they neither need nor change a session, so a browser that happens to be signed
+ * in elsewhere can still activate an account.
+ *
  * <p>A per-user version in the database (rather than an in-memory session registry) works across restarts and several
  * API processes. Added to the security filter chain by {@link SecurityConfig}; deliberately not a Spring bean.
  */
@@ -54,6 +58,8 @@ class SessionGuard extends OncePerRequestFilter {
             "/api/auth/me",
             "/api/auth/demo",
             "/api/auth/logout",
+            "/api/auth/activation",
+            "/api/auth/activation/check",
             "/api/auth/password");
 
     static final Set<String> OPEN_DURING_MFA = Set.of(
@@ -63,6 +69,8 @@ class SessionGuard extends OncePerRequestFilter {
             "/api/auth/me",
             "/api/auth/demo",
             "/api/auth/logout",
+            "/api/auth/activation",
+            "/api/auth/activation/check",
             "/api/auth/mfa/verify");
 
     static final Set<String> OPEN_DURING_MFA_SETUP = Set.of(
@@ -72,6 +80,8 @@ class SessionGuard extends OncePerRequestFilter {
             "/api/auth/me",
             "/api/auth/demo",
             "/api/auth/logout",
+            "/api/auth/activation",
+            "/api/auth/activation/check",
             "/api/auth/password",
             "/api/auth/mfa/setup",
             "/api/auth/mfa/enable");
@@ -84,6 +94,8 @@ class SessionGuard extends OncePerRequestFilter {
             "/api/auth/me",
             "/api/auth/demo",
             "/api/auth/logout",
+            "/api/auth/activation",
+            "/api/auth/activation/check",
             "/api/auth/password",
             "/api/auth/mfa",
             "/api/auth/mfa/setup",

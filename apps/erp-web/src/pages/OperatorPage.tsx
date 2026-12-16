@@ -13,9 +13,9 @@ import { formatLocaleDate } from '../features/i18n/locale';
 import { dateTime, QueryState } from '../features/inventory/shared';
 import { PageFooter, PageState, useCursorPage } from '../features/lists/cursorPage';
 import { operatorKey, provisionForm } from '../features/operator/api';
-import type { AdminCredential, Plan } from '../features/operator/api';
+import type { AdminActivation, Plan } from '../features/operator/api';
 import { PlanDialog } from '../features/operator/PlanDialog';
-import { TemporaryPassword } from '../features/operator/TemporaryPassword';
+import { ActivationLink } from '../features/operator/ActivationLink';
 import { WorkspaceDrawer } from '../features/operator/WorkspaceDrawer';
 import { moduleLabel } from '../features/subscription/modules';
 import { seatsLabel } from '../features/subscription/subscription';
@@ -52,7 +52,7 @@ export default function OperatorPage({
   const [plan, setPlan] = useState<Plan | null>();
   const [editPassword, setEditPassword] = useState(false);
   const [form, setForm] = useState<FormSpec>();
-  const [credential, setCredential] = useState<AdminCredential>();
+  const [access, setAccess] = useState<AdminActivation>();
   const [notice, setNotice] = useState('');
   const [accountPending, setAccountPending] = useState(false);
   const [accountError, setAccountError] = useState('');
@@ -170,7 +170,7 @@ export default function OperatorPage({
         {tab === 'workspaces' && (
           <Workspaces
             onOpen={setWorkspaceId}
-            onProvision={() => setForm(provisionForm(availablePlans, packages.data ?? [], setCredential))}
+            onProvision={() => setForm(provisionForm(availablePlans, packages.data ?? [], setAccess))}
             canProvision={packages.isSuccess && availablePlans.some((item) => item.active)}
             plansError={plans.error || packages.error}
             retryPlans={() => void Promise.all([plans.refetch(), packages.refetch()])}
@@ -254,7 +254,7 @@ export default function OperatorPage({
             id={workspaceId}
             plans={availablePlans}
             openForm={setForm}
-            issued={setCredential}
+            issued={setAccess}
             onClose={() => setWorkspaceId(undefined)}
           />
         )}
@@ -269,12 +269,8 @@ export default function OperatorPage({
             }}
           />
         )}
-        {credential && (
-          <TemporaryPassword
-            key="administrator-access"
-            credential={credential}
-            onClose={() => setCredential(undefined)}
-          />
+        {access && (
+          <ActivationLink key="administrator-access" access={access} onClose={() => setAccess(undefined)} />
         )}
         {plan !== undefined && (
           <PlanDialog

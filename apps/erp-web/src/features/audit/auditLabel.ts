@@ -155,6 +155,8 @@ const LABELS: Record<string, string> = {
   WORKSPACE_PLAN_CHANGED: 'Workspace plan changed',
   WORKSPACE_BRANDING_CHANGED: 'Workspace appearance changed',
   WORKSPACE_ADMIN_PASSWORD_REISSUED: 'Administrator temporary password reissued',
+  WORKSPACE_ADMIN_ACTIVATION_LINK_ISSUED: 'Administrator activation link issued',
+  WORKSPACE_ADMIN_ACTIVATED: 'Administrator account activated',
   OPERATOR_BOOTSTRAPPED: 'Platform operator initialized',
   OPERATOR_SIGNED_IN: 'Platform operator signed in',
   OPERATOR_SIGNED_OUT: 'Platform operator signed out',

@@ -2,6 +2,7 @@ package lk.dexlanka.erp.operator;
 
 import java.util.List;
 import lk.dexlanka.erp.demo.DemoSeed;
+import lk.dexlanka.erp.platform.AccountActivation;
 import lk.dexlanka.erp.platform.Operator;
 import lk.dexlanka.erp.platform.Store;
 import org.springframework.boot.ApplicationArguments;
@@ -20,11 +21,17 @@ class ProvisioningDemoSeed implements ApplicationRunner {
     private final Store s;
     private final WorkspaceSubscriptions subscriptions;
     private final ProvisioningService provisioning;
+    private final AccountActivation activations;
 
-    ProvisioningDemoSeed(Store s, WorkspaceSubscriptions subscriptions, ProvisioningService provisioning) {
+    ProvisioningDemoSeed(
+            Store s,
+            WorkspaceSubscriptions subscriptions,
+            ProvisioningService provisioning,
+            AccountActivation activations) {
         this.s = s;
         this.subscriptions = subscriptions;
         this.provisioning = provisioning;
+        this.activations = activations;
     }
 
     @Override
@@ -67,12 +74,12 @@ class ProvisioningDemoSeed implements ApplicationRunner {
                         "Galle, Sri Lanka",
                         null),
                 "demo-v42-workspace");
-        if (workspace.get("temporaryPassword") != null) {
-            // This fictional persona switches through the demo route. No password is published.
-            s.db().update(
-                            "UPDATE users SET must_change_password=false WHERE tenant_id=? AND id=?",
-                            workspace.get("id"),
-                            workspace.get("adminId"));
+        if (workspace.get("activation") != null) {
+            // This fictional persona switches through the demo route: it has no password and its link is withdrawn.
+            String tenant = Store.str(workspace, "id");
+            String admin = Store.str(workspace, "adminId");
+            s.db().update("UPDATE users SET must_change_password=false WHERE tenant_id=? AND id=?", tenant, admin);
+            activations.revokeOpen(tenant, admin);
         }
     }
 }

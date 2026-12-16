@@ -4790,6 +4790,168 @@
         }
       }
     },
+    "/auth/activation/check": {
+      "post": {
+        "summary": "V97: check a first-administrator activation link before showing the password form (public, CSRF)",
+        "description": "No session needed (any current session is left alone). Send the CSRF header from GET /auth/csrf. The token is read from the link's URL fragment and sent only in this JSON body. An Idempotency-Key header is accepted and ignored.",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "description": "The 43-character base64url token after `#token=`"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The link is usable",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "email",
+                    "workspaceName",
+                    "expiresAt"
+                  ],
+                  "properties": {
+                    "email": {
+                      "type": "string",
+                      "format": "email"
+                    },
+                    "workspaceName": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`ACTIVATION_INVALID` (application/problem+json): the link is unknown, malformed, expired, used, replaced or revoked, or its account is no longer eligible (workspace suspended, password already set, deactivated, not ADMIN). The body never says which, and names no account.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivationInvalid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing or expired CSRF token; `DEMO_READ_ONLY` in the hosted public demo"
+          },
+          "429": {
+            "description": "V97: 10 invalid links from this client address within 15 minutes; every activation request from it, valid or not, waits until the oldest failure is 15 minutes old (problem+json `detail`, `Retry-After` seconds). Kept in the database.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds until the address may try again"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/activation": {
+      "post": {
+        "summary": "V97: set the first administrator's password with an activation link (public, CSRF)",
+        "description": "Sets the password (16-128 characters, not the email address, at most 72 UTF-8 bytes), clears the forced password change, marks the first administrator's password as claimed, ends any session of the account and marks the link used, in one transaction. Signs nobody in: the administrator then signs in through POST /auth/login, where the two-step sign-in policy applies. A refused password leaves the link usable. Audited PASSWORD_CHANGED (workspace audit), WORKSPACE_ADMIN_ACTIVATED (platform audit) and ACTIVATION_SUCCEEDED (sign-in history). An Idempotency-Key header is accepted and ignored.",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token",
+                  "password"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string",
+                    "maxLength": 1024,
+                    "description": "Checked against the password rule by the service (409), not by the request schema"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Password set; the link no longer works",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "no-store"
+              }
+            }
+          },
+          "400": {
+            "description": "`ACTIVATION_INVALID` as for /auth/activation/check, or a missing or longer than 1,024-character password (validation problem without `code`)"
+          },
+          "403": {
+            "description": "Missing or expired CSRF token; `DEMO_READ_ONLY` in the hosted public demo"
+          },
+          "409": {
+            "description": "The password breaks the rule: application/problem+json with the rule in `detail` and the same text in `message` (\"Use a password of 16 to 128 characters\", \"Your password cannot be your email address\", \"Use a password of at most 72 UTF-8 bytes\")"
+          },
+          "429": {
+            "description": "V97: 10 invalid links from this client address within 15 minutes; every activation request from it, valid or not, waits until the oldest failure is 15 minutes old (problem+json `detail`, `Retry-After` seconds). Kept in the database.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds until the address may try again"
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/mfa/setup": {
       "post": {
         "summary": "V17: start a two-step sign-in set-up (any role); the secret is kept in this session until /auth/mfa/enable confirms it",
@@ -18119,13 +18281,71 @@
         },
         "responses": {
           "200": {
-            "description": "Workspace and one-time temporary password",
+            "description": "The workspace and its first administrator's activation link. No password or hash is ever returned (V97, MB-0g).",
             "headers": {
               "Cache-Control": {
                 "schema": {
                   "type": "string"
                 },
                 "description": "no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "name",
+                    "planCode",
+                    "trialEndsOn",
+                    "adminId",
+                    "adminEmail",
+                    "activation"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "planCode": {
+                      "type": "string"
+                    },
+                    "trialEndsOn": {
+                      "type": "string",
+                      "format": "date",
+                      "nullable": true
+                    },
+                    "adminId": {
+                      "type": "string"
+                    },
+                    "adminEmail": {
+                      "type": "string",
+                      "format": "email"
+                    },
+                    "activation": {
+                      "type": "object",
+                      "nullable": true,
+                      "description": "V97: the first administrator's single-use activation link, in this response only (null on an identical Idempotency-Key replay). Hand `path` (prefixed with the web origin) to the administrator through a separate channel; the token is in the URL fragment so it never reaches server logs. Valid for 24 hours, until used or until a newer link is issued.",
+                      "required": [
+                        "path",
+                        "expiresAt"
+                      ],
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "example": "/activate#token=<43-character base64url token>"
+                        },
+                        "expiresAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      }
+                    }
+                  }
+                }
               }
             }
           },
@@ -18256,9 +18476,10 @@
         }
       }
     },
-    "/operator/workspaces/{id}/resend-password": {
+    "/operator/workspaces/{id}/activation-link": {
       "post": {
-        "summary": "Reissue the unclaimed first-administrator password (V42, platform operator)",
+        "summary": "Issue a new first-administrator activation link (V97, platform operator; replaces V42 resend-password)",
+        "description": "Only while the workspace is active and its first administrator is active, ADMIN, still has to set a password and has not claimed it (409 otherwise). Revokes the administrator's earlier unused links, replaces any pre-V97 temporary password with an unusable one and ends the administrator's sessions. Audited WORKSPACE_ADMIN_ACTIVATION_LINK_ISSUED (workspace and platform audit) and ACTIVATION_ISSUED (sign-in history).",
         "parameters": [
           {
             "in": "path",
@@ -18297,7 +18518,7 @@
         },
         "responses": {
           "200": {
-            "description": "One-time temporary password",
+            "description": "The administrator reference and the new link (`activation: null` on an identical replay)",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -18305,10 +18526,60 @@
                 },
                 "description": "no-store"
               }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "adminId",
+                    "adminEmail",
+                    "activation"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "adminId": {
+                      "type": "string"
+                    },
+                    "adminEmail": {
+                      "type": "string",
+                      "format": "email"
+                    },
+                    "activation": {
+                      "type": "object",
+                      "nullable": true,
+                      "description": "V97: the first administrator's single-use activation link, in this response only (null on an identical Idempotency-Key replay). Hand `path` (prefixed with the web origin) to the administrator through a separate channel; the token is in the URL fragment so it never reaches server logs. Valid for 24 hours, until used or until a newer link is issued.",
+                      "required": [
+                        "path",
+                        "expiresAt"
+                      ],
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "example": "/activate#token=<43-character base64url token>"
+                        },
+                        "expiresAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
             }
           },
           "403": {
             "description": "Operator authentication or two-step sign-in required"
+          },
+          "404": {
+            "description": "No such workspace"
+          },
+          "409": {
+            "description": "Workspace suspended, no first administrator, already claimed or no longer eligible; reason shorter than 5 characters; Idempotency-Key reused for another request"
           }
         }
       }
@@ -27148,6 +27419,43 @@
       }
     },
     "schemas": {
+      "ActivationInvalid": {
+        "type": "object",
+        "description": "V97 problem+json for an unusable activation link",
+        "required": [
+          "status",
+          "detail",
+          "code"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "example": 400
+          },
+          "detail": {
+            "type": "string",
+            "example": "This activation link is invalid, has expired or was already used. Ask your service provider for a new link."
+          },
+          "instance": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "ACTIVATION_INVALID"
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          }
+        }
+      },
       "Manufacture": {
         "type": "object",
         "required": [
