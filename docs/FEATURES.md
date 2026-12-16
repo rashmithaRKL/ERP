@@ -78,6 +78,16 @@ Hosted deployments can serve a public read-only demo on a separate database and 
 workspaces. Operators can apply a starter package at provisioning and set each workspace's logo and accent.
 Client administrators can manage their workspace appearance under **Administration → Organization**.
 
+**Activation links replace temporary passwords (V97).** Provisioning a workspace, and **Issue new activation link** in
+the workspace drawer (with a reason), give the operator a single-use activation link for the first administrator instead
+of a temporary password. The console shows the link once, with a copy button and its expiry in local time; the operator
+hands it over through a separate channel. The link works once and expires after 24 hours, and issuing a new one ends
+the earlier link. A repeated request shows no link. The administrator opens the public `/activate` page, which removes
+the token from the address bar, shows the workspace and account, and sets their own password under the normal policy
+(16–128 characters, not the email address). Invalid, expired and used links get one generic message; repeated attempts
+are rate limited. No operator response or screen shows a password. Workspace administrators still reset other users'
+passwords from **Administration → Users**.
+
 ## Site and warehouse access (V37)
 
 Administrators can review the company's sites and warehouses, update site details, and choose

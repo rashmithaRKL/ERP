@@ -3,6 +3,7 @@ import type { Field } from '../../components';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
 import { today } from '../../lib/format';
+import type { Activation } from '../activation/activation';
 
 export type Plan = {
   code: string;
@@ -30,10 +31,19 @@ export type WorkspaceDetail = {
   history: Row[];
 };
 
-export type AdminCredential = {
+/**
+ * V97 (MB-0g): access for the first administrator is a single-use activation link, never a password. `activation` is
+ * null on an idempotent replay: the link was shown once and only its hash is stored, so a new link must be issued.
+ */
+export type AdminActivation = { adminEmail: string; activation: Activation | null };
+
+/** `POST /api/operator/workspaces`. */
+export type ProvisionedWorkspace = AdminActivation & {
   id: string;
-  adminEmail: string;
-  temporaryPassword: string | null;
+  name: string;
+  planCode: string;
+  trialEndsOn: string | null;
+  adminId: string;
 };
 
 export const operatorKey = ['platform-operator'] as const;
@@ -59,7 +69,7 @@ export type StarterPackage = { code: string; name: string };
 export function provisionForm(
   plans: Plan[],
   packages: StarterPackage[],
-  issued: (credential: AdminCredential) => void,
+  issued: (access: AdminActivation) => void,
 ) {
   const fields: Field[] = [
     { name: 'name', label: 'Organization name' },
@@ -83,7 +93,7 @@ export function provisionForm(
     submit: 'Create workspace',
     fields,
     run: async (values: Record<string, string>, key: string) => {
-      const credential = await request<AdminCredential>(
+      const workspace = await request<ProvisionedWorkspace>(
         '/operator/workspaces',
         {
           ...values,
@@ -95,7 +105,7 @@ export function provisionForm(
         },
         key,
       );
-      issued(credential);
+      issued(workspace);
     },
   };
 }
@@ -139,19 +149,20 @@ export function statusForm(workspace: WorkspaceDetail) {
   };
 }
 
-export function resendForm(workspace: WorkspaceDetail, issued: (credential: AdminCredential) => void) {
+/** `POST …/activation-link`: a new link for the first administrator; any earlier link stops working. */
+export function activationLinkForm(workspace: WorkspaceDetail, issued: (access: AdminActivation) => void) {
   return {
-    title: 'Reissue temporary password',
-    description: `Generate a new temporary password for ${workspace.firstAdmin?.email}.`,
+    title: 'Issue new activation link',
+    description: `Create a new activation link for ${workspace.firstAdmin?.email}. Any link issued earlier stops working immediately.`,
     fields: [reason],
-    submit: 'Reissue password',
+    submit: 'Issue new link',
     run: async (values: Record<string, string>, key: string) => {
-      const credential = await request<AdminCredential>(
-        `${workspacePath(workspace.id)}/resend-password`,
+      const access = await request<AdminActivation>(
+        `${workspacePath(workspace.id)}/activation-link`,
         { reason: values.reason.trim() },
         key,
       );
-      issued(credential);
+      issued(access);
     },
   };
 }

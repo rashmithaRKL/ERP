@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle, TriangleAlert } from 'lucide-react';
 import { Empty } from '../components';
+import { ACTIVATE_PATH } from '../features/activation/activation';
 import { ForcePasswordChange } from '../features/admin/ForcePasswordChange';
 import { MfaChallenge, MfaSetupRequired } from '../features/admin/TwoStep';
 import { accentForeground } from '../features/branding/branding';
@@ -17,6 +18,7 @@ import { OPERATOR_PATH, sessionScope, sessionSurface } from './session';
 const WorkspaceShell = lazy(() => import('./WorkspaceShell'));
 const ScopedWorkspace = lazy(() => import('./ScopedWorkspace'));
 const OperatorPage = lazy(() => import('../pages/OperatorPage'));
+const ActivationPage = lazy(() => import('../pages/ActivationPage'));
 
 function OpeningWorkspace() {
   return (
@@ -38,6 +40,8 @@ function OpeningWorkspace() {
 export default function App() {
   const qc = useQueryClient();
   const navigate = useNavigate();
+  // V97: the public activation link works with or without a session, and opening it must not start one.
+  const activating = useLocation().pathname === ACTIVATE_PATH;
   const [dark, setDark] = useState(() => localStorage.getItem('dex-theme') === 'dark');
   const [switching, setSwitching] = useState(false);
   const [rechecking, setRechecking] = useState(false);
@@ -52,6 +56,7 @@ export default function App() {
     },
     retry: false,
     refetchOnWindowFocus: true,
+    enabled: !activating,
   });
   const user = userQuery.data;
   const accent = user && user.kind !== 'OPERATOR' ? user.branding?.accentColor : null;
@@ -104,6 +109,14 @@ export default function App() {
     }
   }
 
+  if (activating)
+    return (
+      <PageErrorBoundary>
+        <Suspense fallback={<OpeningWorkspace />}>
+          <ActivationPage />
+        </Suspense>
+      </PageErrorBoundary>
+    );
   if (userQuery.isPending || switching || rechecking) return <OpeningWorkspace />;
   if (userQuery.isError && !user)
     return (

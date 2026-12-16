@@ -9,8 +9,8 @@ import { useLocale } from '../i18n/LocaleProvider';
 import { formatLocaleDate } from '../i18n/locale';
 import { QueryState } from '../inventory/shared';
 import { seatsLabel } from '../subscription/subscription';
-import { operatorKey, planChangeForm, resendForm, statusForm, workspacePath } from './api';
-import type { AdminCredential, Plan, WorkspaceDetail } from './api';
+import { activationLinkForm, operatorKey, planChangeForm, statusForm, workspacePath } from './api';
+import type { AdminActivation, Plan, WorkspaceDetail } from './api';
 
 export function WorkspaceDrawer({
   id,
@@ -22,7 +22,7 @@ export function WorkspaceDrawer({
   id: string;
   plans: Plan[];
   openForm: (form: FormSpec) => void;
-  issued: (credential: AdminCredential) => void;
+  issued: (access: AdminActivation) => void;
   onClose: () => void;
 }) {
   const { locale } = useLocale();
@@ -95,9 +95,9 @@ export function WorkspaceDrawer({
                     {admin.canResendPassword && (
                       <button
                         className="button secondary small"
-                        onClick={() => openForm(resendForm(workspace, issued))}
+                        onClick={() => openForm(activationLinkForm(workspace, issued))}
                       >
-                        Reissue temporary password
+                        Issue new activation link
                       </button>
                     )}
                   </div>

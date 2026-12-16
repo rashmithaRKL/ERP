@@ -97,6 +97,15 @@ describe('workspace session gate', () => {
     expect(html).not.toContain('No warehouses assigned');
   });
 
+  it.each([null, scopedUser])('opens the V97 activation page outside the session (%#)', async (user) => {
+    vi.stubGlobal('window', { location: { hash: '', pathname: '/activate', search: '' } });
+    const { html } = await renderSession(user, '/activate');
+    expect(html).toContain('This activation link cannot be used');
+    expect(html).not.toContain('Welcome to your workspace');
+    expect(html).not.toContain('No warehouses assigned');
+    expect(html).not.toContain('Company-wide workspace');
+  });
+
   it.each([
     ['mfaPending', 'Enter your code'],
     ['mustChangePassword', 'Set a new password'],
