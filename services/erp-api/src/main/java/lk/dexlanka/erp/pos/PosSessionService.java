@@ -151,10 +151,11 @@ public class PosSessionService {
                             .consume(
                                     a,
                                     str(register, "id"),
+                                    sessionId,
                                     blank(c.overrideId()) ? List.of() : List.of(c.overrideId()),
                                     List.of(new Requirement(
                                             "NO_SALE",
-                                            "NO_SALE",
+                                            sessionId + ":NO_SALE",
                                             BigDecimal.ZERO,
                                             "register " + register.get("code")
                                                     + " needs a manager's approval to open the drawer without a sale")),
@@ -179,6 +180,7 @@ public class PosSessionService {
                         var used = overrides.consume(
                                 a,
                                 str(register, "id"),
+                                sessionId,
                                 blank(c.overrideId()) ? List.of() : List.of(c.overrideId()),
                                 List.of(new Requirement(
                                         "CASH_OUT",

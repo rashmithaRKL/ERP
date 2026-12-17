@@ -27,20 +27,27 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Attempt limiting for supervisor PINs (V84, kept in the database since V99): at most {@value #MAX_FAILURES} wrong PINs
- * per approver within {@value #WINDOW_MINUTES} minutes; further attempts (even with the right PIN) are refused with
- * HTTP 429 until the oldest failure leaves the window. A correct PIN clears the approver's failures. The failures are
- * rows of {@code pos_pin_attempts}, so the limit holds across restarts and is shared by every API process.
+ * per approver and requester within {@value #WINDOW_MINUTES} minutes, and at most {@value #MAX_APPROVER_FAILURES} per
+ * approver across all requesters. Past either limit, attempts (even with the right PIN) are refused with HTTP 429 until
+ * the oldest counted failure leaves the window, so one till user's wrong PINs lock the manager out only for that user
+ * until the overall ceiling is reached. A correct PIN clears the failures of that requester with that approver; a newly
+ * set PIN or an administrator's unlock clears all of the approver's failures. The failures are rows of {@code
+ * pos_pin_attempts}, so the limits hold across restarts and are shared by every API process.
  *
  * <p>A wrong PIN rolls the approval request back (403), so its failure is recorded after that transaction has ended,
  * in its own transaction, under a transaction advisory lock per approver (as {@code SignInProtection} does for
  * sign-ins). Each recorded failure writes a {@code POS_PIN_FAILED} security event for the approver's account; the
- * failure that reaches the limit also writes one {@code POS_PIN_LOCKED}. Nothing is recorded while the approver is
- * already at the limit, so a refused request writes nothing and the table holds at most {@value #MAX_FAILURES} rows per
- * approver. The PIN is never stored or logged.
+ * failure that reaches a limit also writes one {@code POS_PIN_LOCKED}. Nothing is recorded past a limit, so a refused
+ * request writes nothing and the table holds at most {@value #MAX_APPROVER_FAILURES} rows per approver. The PIN is
+ * never stored or logged.
  */
 @Component
 class PinAttempts {
+    /** Wrong PINs per approver and requester within the window. */
     static final int MAX_FAILURES = 5;
+    /** Wrong PINs per approver within the window, across all requesters. */
+    static final int MAX_APPROVER_FAILURES = 20;
+
     static final long WINDOW_MINUTES = 15;
     private static final Duration WINDOW = Duration.ofMinutes(WINDOW_MINUTES);
     private static final Logger log = LoggerFactory.getLogger(PinAttempts.class);
@@ -57,12 +64,22 @@ class PinAttempts {
         this.separate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
-    /** 429 while the approver has {@link #MAX_FAILURES} failed attempts inside the window; writes nothing. */
-    void check(String tenant, String approverId) {
+    /**
+     * 429 while {@code requesterId} has {@link #MAX_FAILURES} failed attempts with the approver inside the window, or
+     * the approver has {@link #MAX_APPROVER_FAILURES} across all requesters; writes nothing.
+     */
+    void check(String tenant, String approverId, String requesterId) {
         Instant now = clock.get();
-        var row = window(tenant, approverId, now);
-        if (((Number) row.get("failures")).intValue() < MAX_FAILURES) return;
-        long minutes = minutes(remaining(now, ((Timestamp) row.get("oldest")).toInstant()));
+        var row = window(tenant, approverId, requesterId, now);
+        Instant until = null;
+        if (((Number) row.get("pair_failures")).intValue() >= MAX_FAILURES)
+            until = ((Timestamp) row.get("pair_oldest")).toInstant();
+        if (((Number) row.get("failures")).intValue() >= MAX_APPROVER_FAILURES) {
+            Instant all = ((Timestamp) row.get("oldest")).toInstant();
+            if (until == null || all.isAfter(until)) until = all;
+        }
+        if (until == null) return;
+        long minutes = minutes(remaining(now, until));
         throw new ResponseStatusException(
                 HttpStatus.TOO_MANY_REQUESTS,
                 "Too many incorrect supervisor PINs for this approver. Try again in " + minutes
@@ -85,7 +102,7 @@ class PinAttempts {
         String registerId = str(register, "id");
         String detail = "Supervisor PIN not accepted for " + PosOverrideService.label(action) + " on register "
                 + register.get("code") + ", requested by " + requester.name();
-        Runnable record = () -> record(owner, registerId, requester.id(), detail, req);
+        Runnable record = () -> record(owner, registerId, requester.id(), requester.name(), detail, req);
         if (TransactionSynchronizationManager.isSynchronizationActive())
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
@@ -96,7 +113,13 @@ class PinAttempts {
         else record.run();
     }
 
-    private void record(Actor owner, String registerId, String requesterId, String detail, HttpServletRequest req) {
+    private void record(
+            Actor owner,
+            String registerId,
+            String requesterId,
+            String requesterName,
+            String detail,
+            HttpServletRequest req) {
         try {
             separate.executeWithoutResult(status -> {
                 Instant now = clock.get();
@@ -109,9 +132,10 @@ class PinAttempts {
                                 owner.tenant(),
                                 owner.id(),
                                 Timestamp.from(now.minus(WINDOW)));
-                var row = window(owner.tenant(), owner.id(), now);
+                var row = window(owner.tenant(), owner.id(), requesterId, now);
+                int pair = ((Number) row.get("pair_failures")).intValue();
                 int failures = ((Number) row.get("failures")).intValue();
-                if (failures >= MAX_FAILURES) return;
+                if (pair >= MAX_FAILURES || failures >= MAX_APPROVER_FAILURES) return;
                 s.db().update(
                                 "INSERT INTO pos_pin_attempts(id,tenant_id,approver_id,register_id,requested_by,created_at) VALUES(?,?,?,?,?,?)",
                                 Store.id(),
@@ -121,14 +145,25 @@ class PinAttempts {
                                 requesterId,
                                 Timestamp.from(now));
                 events.record(SecurityEvents.POS_PIN_FAILED, owner, detail, req);
-                if (failures + 1 < MAX_FAILURES) return;
-                Instant oldest = failures == 0 ? now : ((Timestamp) row.get("oldest")).toInstant();
-                events.record(
-                        SecurityEvents.POS_PIN_LOCKED,
-                        owner,
-                        "Supervisor approvals locked after " + MAX_FAILURES + " wrong PINs within " + WINDOW_MINUTES
-                                + " min; refused for up to " + minutes(remaining(now, oldest)) + " min",
-                        req);
+                if (failures + 1 >= MAX_APPROVER_FAILURES) {
+                    Instant oldest = failures == 0 ? now : ((Timestamp) row.get("oldest")).toInstant();
+                    events.record(
+                            SecurityEvents.POS_PIN_LOCKED,
+                            owner,
+                            "Supervisor approvals locked for every requester after " + MAX_APPROVER_FAILURES
+                                    + " wrong PINs within " + WINDOW_MINUTES + " min; refused for up to "
+                                    + minutes(remaining(now, oldest)) + " min",
+                            req);
+                } else if (pair + 1 >= MAX_FAILURES) {
+                    Instant oldest = pair == 0 ? now : ((Timestamp) row.get("pair_oldest")).toInstant();
+                    events.record(
+                            SecurityEvents.POS_PIN_LOCKED,
+                            owner,
+                            "Supervisor approvals locked for requests by " + requesterName + " after " + MAX_FAILURES
+                                    + " wrong PINs within " + WINDOW_MINUTES + " min; refused for up to "
+                                    + minutes(remaining(now, oldest)) + " min",
+                            req);
+                }
             });
         } catch (DataAccessException | TransactionException e) {
             log.warn(
@@ -138,17 +173,37 @@ class PinAttempts {
         }
     }
 
-    /** A correct PIN (or a newly set PIN) clears the approver's failures, in the caller's transaction. */
-    void succeeded(String tenant, String approverId) {
-        s.db().update("DELETE FROM pos_pin_attempts WHERE tenant_id=? AND approver_id=?", tenant, approverId);
-    }
-
-    private Map<String, Object> window(String tenant, String approverId, Instant now) {
-        return s.list(
-                        "SELECT count(*) AS failures,min(created_at) AS oldest FROM pos_pin_attempts WHERE tenant_id=? AND approver_id=? AND created_at>?",
+    /** A correct PIN clears the failures of that requester with the approver, in the caller's transaction. */
+    void succeeded(String tenant, String approverId, String requesterId) {
+        s.db().update(
+                        "DELETE FROM pos_pin_attempts WHERE tenant_id=? AND approver_id=? AND requested_by=?",
                         tenant,
                         approverId,
-                        Timestamp.from(now.minus(WINDOW)))
+                        requesterId);
+    }
+
+    /**
+     * A newly set PIN or an administrator's unlock clears all of the approver's failures, in the caller's transaction;
+     * returns how many were still inside the window. No advisory lock: the caller holds the tenant row lock, which a
+     * failure being recorded needs too (its foreign key), so waiting for the approver's lock here could deadlock. A
+     * failure recorded right after the clear simply counts afresh.
+     */
+    int clear(String tenant, String approverId) {
+        int inWindow = s.db().update(
+                        "DELETE FROM pos_pin_attempts WHERE tenant_id=? AND approver_id=? AND created_at>?",
+                        tenant,
+                        approverId,
+                        Timestamp.from(clock.get().minus(WINDOW)));
+        s.db().update("DELETE FROM pos_pin_attempts WHERE tenant_id=? AND approver_id=?", tenant, approverId);
+        return inWindow;
+    }
+
+    private Map<String, Object> window(String tenant, String approverId, String requesterId, Instant now) {
+        return s.list("""
+                        SELECT count(*) AS failures,min(created_at) AS oldest,
+                               count(*) FILTER (WHERE requested_by=?) AS pair_failures,
+                               min(created_at) FILTER (WHERE requested_by=?) AS pair_oldest
+                        FROM pos_pin_attempts WHERE tenant_id=? AND approver_id=? AND created_at>?""", requesterId, requesterId, tenant, approverId, Timestamp.from(now.minus(WINDOW)))
                 .getFirst();
     }
 

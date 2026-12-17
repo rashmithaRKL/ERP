@@ -360,13 +360,14 @@ class PosCheckoutTest extends PosTestSupport {
         assertThat(sale(receipt).get("parked_id")).isEqualTo(parked);
 
         String other = str(ok(cashier, "/api/pos/parked", new PosCommands.Park(session, null, cart)), "id");
-        ok(cashier, "/api/pos/parked/" + other + "/cancel", new PosCommands.Cancel("Customer left"));
+        ok(cashier, "/api/pos/parked/" + other + "/cancel", new PosCommands.CancelParked("Customer left"));
         ok(
                 cashier,
                 "/api/pos/voids",
                 new PosCommands.VoidEvent(session, "LINE", "500ml bottle", bd("1"), bd("30.00"), "Scanned twice"));
+        // V99: the cancelled parked cart is logged as a whole-cart void too.
         assertThat(count("SELECT COUNT(*) FROM pos_void_events WHERE tenant_id=?", t.id()))
-                .isEqualTo(1);
+                .isEqualTo(2);
         assertThat(row("SELECT status FROM pos_parked_sales WHERE tenant_id=? AND id=?", t.id(), other)
                         .get("status"))
                 .isEqualTo("CANCELLED");

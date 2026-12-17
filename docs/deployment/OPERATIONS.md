@@ -259,23 +259,33 @@ All user administration is in **Administration → Users** (ADMIN only) and is a
 Each register (**Point of sale → Registers & payments**) has two loss-prevention settings, changed by ADMIN or SALES
 and audited with their before and after values:
 
-- **Void approval amount** (empty = never): removing a cart line, reducing a line's quantity or cancelling a whole cart
-  worth this amount or more needs a manager's PIN approval at the till. New and upgraded registers start empty.
+- **Void approval amount** (empty = never): once the voids of one cart line in a till session add up to this amount
+  or more, every further void of that line needs a manager's PIN approval at the till; for cancelling a whole cart,
+  everything already voided from that cart counts too. Splitting a void into smaller ones therefore does not avoid
+  the approval. Cancelling a parked sale counts as cancelling a cart of its total. New and upgraded registers start
+  empty. Saving a register from an older client that does not send the field keeps the current amount.
 - **No-sale needs approval** (on by default): opening the drawer without a sale needs a manager's PIN approval.
-  **Upgrading to V99 turns this on for every existing register.** Before the upgrade, make sure each shop has at least
-  one active manager (ADMIN or SALES) with a supervisor PIN (*Set supervisor PIN* on the same page), or cashiers
-  cannot open the drawer without a sale until one is set. Turn the setting off per register if the business accepts
-  unapproved no-sales.
+
+> **Release note (V99 upgrade): no-sale approval is switched on for every existing register.** A workspace where no
+> active manager (ADMIN or SALES) has a supervisor PIN must either have a manager set one (*Set supervisor PIN* on the
+> same page) or switch **No-sale needs approval** off for its registers; until then cashiers cannot open the drawer
+> without a sale. Check this before or right after the upgrade.
 
 Cash refunds against a receipt are limited to the cash that receipt kept (its cash after change, less cash already
 refunded against it). Refunding more cash, for example for a card sale, needs a manager's approval of the tender
 change. Card, bank and account refunds still go back to the receipt's own payments.
 
-Supervisor PINs: five wrong PINs for one manager within 15 minutes stop that manager's approvals (HTTP 429) until the
-oldest wrong PIN is 15 minutes old. The count is kept in the database, so it holds across API restarts and every API
-instance. Each counted wrong PIN appears in **Administration → Sign-in activity** as *Supervisor PIN refused* on the
-manager's account, and reaching the limit once as *Supervisor PIN locked*; the PIN itself is never recorded. A manager
-who signs in and sets a new PIN clears their own count. The limits are fixed (no setting).
+Supervisor PINs: five wrong PINs entered by one till user for one manager within 15 minutes stop that user's requests
+to that manager (HTTP 429) until the oldest of those wrong PINs is 15 minutes old; other till users can still ask the
+same manager. Twenty wrong PINs for one manager within 15 minutes, from any till users, stop all approvals by that
+manager the same way. A correct PIN clears the wrong PINs of that till user for that manager. Approvals are bound to
+the till session they were granted in. The counts are kept in the database, so they hold across API restarts and
+every API instance. Each counted wrong PIN appears in **Administration → Sign-in activity** as *Supervisor PIN refused*
+on the manager's account, and reaching a limit as *Supervisor PIN locked*; the PIN itself is never recorded. Choosing
+someone who cannot approve (no PIN, inactive, another role, unknown) is refused exactly like a wrong PIN and is not
+counted. A manager who signs in and sets a new PIN clears all of their own count, and an administrator can clear it
+with `POST /api/pos/approvers/{userId}/unlock` (audited as *Supervisor PIN lockout cleared*; no screen yet). The limits
+are fixed (no setting).
 
 ## Imports
 

@@ -144,7 +144,7 @@ class PosController {
     Map<String, Object> cancelParked(
             Authentication a,
             @PathVariable String id,
-            @Valid @RequestBody PosCommands.Cancel c,
+            @Valid @RequestBody PosCommands.CancelParked c,
             @RequestHeader("Idempotency-Key") String k) {
         return sales.cancelParked(Actor.of(a), id, c, k);
     }
@@ -161,6 +161,13 @@ class PosController {
             @Valid @RequestBody PosCommands.OverrideRequest c,
             @RequestHeader("Idempotency-Key") String k) {
         return overrides.grant(Actor.of(a), c, k);
+    }
+
+    /** ADMIN only (V99): clears an approver's wrong supervisor PINs, lifting a lockout before its window ends. */
+    @PostMapping("/approvers/{id}/unlock")
+    Map<String, Object> unlockApprover(
+            Authentication a, @PathVariable String id, @RequestHeader("Idempotency-Key") String k) {
+        return overrides.unlock(Actor.of(a), id, k);
     }
 
     @PostMapping("/pin")

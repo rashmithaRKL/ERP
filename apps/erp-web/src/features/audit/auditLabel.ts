@@ -412,6 +412,7 @@ const LABELS: Record<string, string> = {
   POS_QUICK_KEY_SAVED: 'Quick key saved',
   POS_QUICK_KEY_REMOVED: 'Quick key removed',
   POS_PIN_SET: 'Supervisor PIN set',
+  POS_PIN_UNLOCKED: 'Supervisor PIN lockout cleared',
   POS_OVERRIDE_GRANTED: 'Supervisor override granted',
   POS_SESSION_OPENED: 'Till session opened',
   POS_CASH_MOVED: 'Till cash in or out',

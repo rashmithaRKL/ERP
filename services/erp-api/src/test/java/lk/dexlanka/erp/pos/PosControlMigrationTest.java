@@ -87,6 +87,34 @@ class PosControlMigrationTest extends IntegrationTestBase {
                     "INSERT INTO " + q
                             + "pos_pin_attempts(id,tenant_id,approver_id,register_id,requested_by) VALUES('p1','t1','u1','r1','u2')");
             assertThat(count("SELECT COUNT(*) FROM " + q + "pos_pin_attempts")).isEqualTo(1);
+            assertThatThrownBy(() -> update("INSERT INTO " + q
+                            + "pos_pin_attempts(id,tenant_id,approver_id,register_id) VALUES('p2','t1','u1','r1')"))
+                    .hasMessageContaining("requested_by");
+
+            // Review fixes: void approvals bound to "<session>:<cart>:<line>", voids carry their cart and line.
+            String subject = "s1:" + "c".repeat(64) + ":" + "l".repeat(64);
+            update("INSERT INTO " + q
+                    + "pos_overrides(id,tenant_id,register_id,session_id,action,subject,amount,requested_by,approved_by,expires_at) "
+                    + "VALUES('o3','t1','r1','s1','VOID_LINE','" + subject
+                    + "',5,'u2','u1',now()+interval '15 minutes')");
+            assertThatThrownBy(() -> update("INSERT INTO " + q
+                            + "pos_overrides(id,tenant_id,register_id,action,subject,amount,requested_by,approved_by,expires_at) "
+                            + "VALUES('o4','t1','r1','VOID_LINE','" + "x".repeat(201)
+                            + "',5,'u2','u1',now()+interval '15 minutes')"))
+                    .hasMessageContaining("pos_overrides_subject_check");
+            update("INSERT INTO " + q
+                    + "pos_void_events(id,tenant_id,register_id,session_id,kind,description,quantity,amount,reason,cart_id,line_key,created_by) "
+                    + "VALUES('v5','t1','r1','s1','LINE','Bottle',1,30,'Scanned twice','cart-1','item:L_1*','u2')");
+            assertThatThrownBy(() -> update("INSERT INTO " + q
+                            + "pos_void_events(id,tenant_id,register_id,session_id,kind,description,quantity,amount,reason,cart_id,line_key,created_by) "
+                            + "VALUES('v6','t1','r1','s1','LINE','Bottle',1,30,'Scanned twice','cart 1','L1','u2')"))
+                    .hasMessageContaining("pos_void_events_cart_id_check");
+            assertThatThrownBy(() -> update("INSERT INTO " + q
+                            + "pos_void_events(id,tenant_id,register_id,session_id,kind,description,quantity,amount,reason,cart_id,line_key,created_by) "
+                            + "VALUES('v7','t1','r1','s1','LINE','Bottle',1,30,'Scanned twice','cart-1','"
+                            + "L".repeat(65)
+                            + "','u2')"))
+                    .hasMessageContaining("pos_void_events_line_key_check");
         } finally {
             update("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
             try (var files = Files.list(folder)) {

@@ -209,7 +209,7 @@ public class PosSaleService {
                             a.tenant(),
                             registerId);
             String number = register.get("receipt_prefix") + "-" + String.format("%06d", no);
-            overrides.consume(a, registerId, cart.overrideIds(), priced.overrides(), number);
+            overrides.consume(a, registerId, c.sessionId(), cart.overrideIds(), priced.overrides(), number);
 
             BigDecimal onAccount = BigDecimal.ZERO;
             BigDecimal storeCredit = BigDecimal.ZERO;
@@ -541,36 +541,97 @@ public class PosSaleService {
         });
     }
 
+    /**
+     * Cancels a parked cart. V99: logged as a CART void of the parked total in the actor's open session on the
+     * register; at or above the register's void approval amount it consumes a VOID_LINE approval (subject {@code
+     * <sessionId>:PARKED:<parkedId>}, the parked total) or answers 409 OVERRIDE_REQUIRED.
+     */
     @Transactional
-    public Map<String, Object> cancelParked(Actor a, String id, PosCommands.Cancel c, String key) {
+    public Map<String, Object> cancelParked(Actor a, String id, PosCommands.CancelParked c, String key) {
         a.allow(PosAccess.TILL);
         return s.once(a, key, "pos-park-cancel:" + id, c, () -> {
+            var probe = s.one("SELECT register_id FROM pos_parked_sales WHERE tenant_id=? AND id=?", a.tenant(), id);
+            access.sellingRegister(a, str(probe, "register_id"), false);
+            var open = s.list(
+                    "SELECT id FROM pos_sessions WHERE tenant_id=? AND register_id=? AND cashier_id=? AND status='OPEN'",
+                    a.tenant(),
+                    probe.get("register_id"),
+                    a.id());
+            require(!open.isEmpty(), "Open your session on this register to cancel the parked sale");
+            // The completion lock order: the register, the session, then the parked sale.
+            var session = access.openSession(a, str(open.getFirst(), "id"));
+            var register = access.register(a, str(session, "register_id"), false);
             var pk = s.one("SELECT * FROM pos_parked_sales WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
-            access.sellingRegister(a, str(pk, "register_id"), false);
             require(str(pk, "status").equals("PARKED"), "This parked sale was already resumed or cancelled");
+            BigDecimal total = cents(dec(pk.get("total_amount")));
+            String sessionId = str(session, "id");
+            String override = null;
+            BigDecimal threshold = threshold(register);
+            if (threshold != null && total.compareTo(threshold) >= 0)
+                override = overrides
+                        .consume(
+                                a,
+                                str(register, "id"),
+                                sessionId,
+                                blank(c.overrideId()) ? List.of() : List.of(c.overrideId()),
+                                List.of(new PosOverrideService.Requirement(
+                                        "VOID_LINE",
+                                        sessionId + ":PARKED:" + id,
+                                        total,
+                                        "cancelling a parked sale of " + PosSessionService.rs(total)
+                                                + " reaches the register limit of " + PosSessionService.rs(threshold))),
+                                str(session, "number"))
+                        .getFirst();
             s.db().update(
                             "UPDATE pos_parked_sales SET status='CANCELLED',closed_by=?,closed_at=now() WHERE tenant_id=? AND id=?",
                             a.id(),
                             a.tenant(),
                             id);
+            String note = str(pk, "note");
+            String voidId = id();
+            s.db().update(
+                            """
+                            INSERT INTO pos_void_events(id,tenant_id,register_id,session_id,kind,description,quantity,amount,reason,
+                                                        override_id,created_by)
+                            VALUES(?,?,?,?,'CART',?,0,?,?,?,?)""",
+                            voidId,
+                            a.tenant(),
+                            session.get("register_id"),
+                            sessionId,
+                            note.isEmpty() ? "Parked sale" : "Parked sale: " + note,
+                            total,
+                            c.reason().strip(),
+                            override,
+                            a.id());
             s.audit(
                     a,
                     "POS_PARKED_CANCELLED",
-                    str(pk, "note").isEmpty() ? id : str(pk, "note"),
-                    PosSessionService.rs(dec(pk.get("total_amount"))) + " · "
-                            + c.reason().strip(),
+                    note.isEmpty() ? id : note,
+                    PosSessionService.rs(total) + " · " + c.reason().strip() + (override == null ? "" : " · approved"),
                     "POS_PARKED_SALE",
                     id);
-            return Map.of("id", id, "status", "CANCELLED");
+            var out = new LinkedHashMap<String, Object>();
+            out.put("id", id);
+            out.put("status", "CANCELLED");
+            out.put("void_id", voidId);
+            out.put("override_id", override);
+            return out;
         });
     }
 
     // ------------------------------------------------------------------ void events and reprints
 
+    private static BigDecimal threshold(Map<String, Object> register) {
+        return register.get("void_approval_amount") == null ? null : dec(register.get("void_approval_amount"));
+    }
+
     /**
      * Logs a removed line, a reduced quantity (V99) or an abandoned cart. V99: when the register's {@code
-     * void_approval_amount} is set and the amount removed reaches it, the void consumes a VOID_LINE approval (subject
-     * VOID, the amount) or answers 409 OVERRIDE_REQUIRED.
+     * void_approval_amount} is set and the running total reaches it, the void consumes a VOID_LINE approval for its
+     * own amount or answers 409 OVERRIDE_REQUIRED. With a {@code cartId} the running total is every earlier void of the
+     * same line in the session plus this one (CART: everything voided from the cart), and the approval's subject is
+     * {@code <sessionId>:<cartId>:<lineKey>}; without one (older clients) it is this void alone, subject {@code
+     * <sessionId>:VOID}. The total is read under the register and session row locks {@code openSession} takes.
      */
     @Transactional
     public Map<String, Object> voidEvent(Actor a, PosCommands.VoidEvent c, String key) {
@@ -579,29 +640,58 @@ public class PosSaleService {
             var session = access.openSession(a, c.sessionId());
             var register = access.register(a, str(session, "register_id"), false);
             BigDecimal amount = cents(c.amount());
+            boolean wholeCart = c.kind().equals("CART");
+            String cartId = blank(c.cartId()) ? null : c.cartId();
+            String lineKey = cartId == null ? null : wholeCart ? "*" : c.lineKey();
             String override = null;
-            BigDecimal threshold =
-                    register.get("void_approval_amount") == null ? null : dec(register.get("void_approval_amount"));
-            if (threshold != null && amount.compareTo(threshold) >= 0)
-                override = overrides
-                        .consume(
-                                a,
-                                str(register, "id"),
-                                blank(c.overrideId()) ? List.of() : List.of(c.overrideId()),
-                                List.of(new PosOverrideService.Requirement(
-                                        "VOID_LINE",
-                                        "VOID",
-                                        amount,
-                                        "a void of " + PosSessionService.rs(amount) + " reaches the register limit of "
-                                                + PosSessionService.rs(threshold))),
-                                str(session, "number"))
-                        .getFirst();
+            BigDecimal threshold = threshold(register);
+            if (threshold != null) {
+                BigDecimal total = amount;
+                if (cartId != null) {
+                    BigDecimal earlier = wholeCart
+                            ? s.db().queryForObject(
+                                            "SELECT COALESCE(SUM(amount),0) FROM pos_void_events WHERE tenant_id=? AND session_id=? AND cart_id=?",
+                                            BigDecimal.class,
+                                            a.tenant(),
+                                            c.sessionId(),
+                                            cartId)
+                            : s.db().queryForObject(
+                                            "SELECT COALESCE(SUM(amount),0) FROM pos_void_events WHERE tenant_id=? AND session_id=? AND cart_id=? AND line_key=?",
+                                            BigDecimal.class,
+                                            a.tenant(),
+                                            c.sessionId(),
+                                            cartId,
+                                            lineKey);
+                    total = total.add(cents(earlier));
+                }
+                if (total.compareTo(threshold) >= 0)
+                    override = overrides
+                            .consume(
+                                    a,
+                                    str(register, "id"),
+                                    c.sessionId(),
+                                    blank(c.overrideId()) ? List.of() : List.of(c.overrideId()),
+                                    List.of(new PosOverrideService.Requirement(
+                                            "VOID_LINE",
+                                            cartId == null
+                                                    ? c.sessionId() + ":VOID"
+                                                    : c.sessionId() + ":" + cartId + ":" + lineKey,
+                                            amount,
+                                            (total.compareTo(amount) == 0
+                                                            ? "a void of " + PosSessionService.rs(amount) + " reaches"
+                                                            : "voids of " + PosSessionService.rs(total)
+                                                                    + (wholeCart ? " from this sale" : " on this line")
+                                                                    + " reach")
+                                                    + " the register limit of " + PosSessionService.rs(threshold))),
+                                    str(session, "number"))
+                            .getFirst();
+            }
             String id = id();
             s.db().update(
                             """
                             INSERT INTO pos_void_events(id,tenant_id,register_id,session_id,kind,description,quantity,amount,reason,
-                                                        override_id,created_by)
-                            VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                                                        override_id,cart_id,line_key,created_by)
+                            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                             id,
                             a.tenant(),
                             session.get("register_id"),
@@ -612,6 +702,8 @@ public class PosSaleService {
                             amount,
                             c.reason().strip(),
                             override,
+                            cartId,
+                            lineKey,
                             a.id());
             s.audit(
                     a,

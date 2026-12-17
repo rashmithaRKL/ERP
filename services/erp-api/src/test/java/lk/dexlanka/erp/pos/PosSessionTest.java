@@ -42,7 +42,11 @@ class PosSessionTest extends PosTestSupport {
                 cashier,
                 "/api/pos/sessions/" + session + "/cash",
                 new PosCommands.CashMovement(
-                        "NO_SALE", bd("0"), null, "Change for a note", grant("NO_SALE", "NO_SALE", bd("0"))));
+                        "NO_SALE",
+                        bd("0"),
+                        null,
+                        "Change for a note",
+                        grant("NO_SALE", session + ":NO_SALE", bd("0"))));
         command(
                         cashier,
                         "/api/pos/sessions/" + session + "/cash",
