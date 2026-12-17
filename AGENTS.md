@@ -67,6 +67,13 @@ Claude is doing the following. **Codex and Claude B: do not start, rebuild or re
    (owned: snapshot columns/tables in V100, the posting paths of receivables, payables, POS receipts and their print
    views). Reviewer: Codex (plan section 20).
 
+5. **Codex's queue while Codex's weekly limit is exhausted** (owner's instruction, 17 December 2026): the Claude lead
+   continues Codex's planned items without redoing anything Codex delivered — MB-14d supply-chain security in CI
+   (started), then MB-1a table classification + CI check, MB-1b runtime/migration role split, MB-14a environments and
+   observability (queued; they start as agent slots free up). Codex has no unfinished code (`phase5-v85` was delivered
+   as V88). **Codex, when you are back:** read section 20 of the plan; take an item only if its row still names you.
+   MB-27b's review moves to a different Claude agent unless Codex is back before it is built.
+
 Next for the lead after these: MB-27f (daily reconciliation report), MB-27g (concurrency and retry test pack), MB-27h
 (backdating approval window). Codex: MB-1a, MB-1b, MB-14a, MB-14d are unblocked for you. Claude B: MB-1f, MB-3a, MB-7a,
 MB-10e, MB-32a are unblocked. Owner decisions still open: D25 (MB-0b installation list) and D21 (MB-0e branch clean-up).
@@ -95,6 +102,14 @@ Next steps for whoever continues (in this order, AGENTS.md rules apply):
    `docs/VERIFICATION.md`; run the gates on `main`; push.
 4. Open owner questions: installation list (MB-0b, D25); stale-branch clean-up (MB-0e, D21); whether Claude takes
    MB-1a/MB-1b from Codex; void pre-V97 temporary passwords; activation links for workspace-admin user resets.
+
+## Model and effort for agent work (owner's rule, 17 December 2026)
+
+Claude sessions on any account pick the model by difficulty: **super hard** (security, tenant isolation, money and
+ledger integrity, migrations with backfill, concurrency, financial or security reviews) → Opus, xhigh effort; **hard**
+(multi-file features following existing patterns) → Opus, high or medium; **easy** (contained fixes, merges with known
+conflicts, contract checks) → Sonnet, xhigh; **simple and long-running** (docs, gates, status tables, mechanical
+changes) → Sonnet, low or medium. Keep briefs and reports short; every token counts on this long programme.
 
 ## Multi-business programme rules (in addition to the rules above)
 
