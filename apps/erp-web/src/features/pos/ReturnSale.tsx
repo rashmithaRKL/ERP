@@ -12,9 +12,9 @@ import { POS, qs, usePosRefresh } from './api';
 import type { Receipt, ReturnReceipt } from './api';
 import { lineKey, validQuantity } from './cart';
 import type { Approval, Requirement } from './cart';
-import { nextReturnApproval, returnBody } from './controls';
-import type { ReturnQuote } from './controls';
-import { OverrideDialog } from './OverrideDialog';
+import { pendingReturnApproval, quoteBody, submitReturn } from './controls';
+import type { Ask, ReturnQuote } from './controls';
+import { OverrideDialog, useAsk } from './OverrideDialog';
 import { returnReceiptHtml } from './receipt';
 import { Money, PosDialog, opt, str } from './shared';
 
@@ -54,10 +54,14 @@ export function ReturnSale({
   const [tenderApproval, setTenderApproval] = useState<Approval | null>(null);
   const [finished, setFinished] = useState<ReturnReceipt | null>(null);
   const [voiding, setVoiding] = useState(false);
-  const [approvalRequest, setApprovalRequest] = useState<{
-    requirement: Requirement;
-    slot: 'approval' | 'tender';
-  } | null>(null);
+  const [approvalRequest, setApprovalRequest] = useState<Requirement | null>(null);
+  const tenderAsk = useAsk(registerId);
+  // A granted cash approval is kept, so a refund refused for another reason is retried without asking again.
+  const askTender: Ask = async (requirement) => {
+    const granted = await tenderAsk.ask(requirement);
+    if (granted) setTenderApproval(granted);
+    return granted;
+  };
   const [selected, setSelected] = useState<{ key: string; product: Row }[]>([]);
   const [search, setSearch] = useState('');
   const q = useDeferredValue(search.trim());
@@ -114,11 +118,9 @@ export function ReturnSale({
     return (
       <OverrideDialog
         registerId={registerId}
-        requirement={approvalRequest.requirement}
+        requirement={approvalRequest}
         onClose={() => setApprovalRequest(null)}
-        onGranted={(granted) =>
-          (approvalRequest.slot === 'tender' ? setTenderApproval : setApproval)(granted)
-        }
+        onGranted={setApproval}
       />
     );
 
@@ -156,13 +158,10 @@ export function ReturnSale({
             className="button primary"
             onClick={() =>
               setApprovalRequest({
-                requirement: {
-                  action: 'VOID_SALE',
-                  subject: text(receipt.sale.number),
-                  amount: receipt.sale.total_amount,
-                  reason: 'Void the complete receipt',
-                },
-                slot: 'approval',
+                action: 'VOID_SALE',
+                subject: text(receipt.sale.number),
+                amount: receipt.sale.total_amount,
+                reason: 'Void the complete receipt',
               })
             }
           >
@@ -191,33 +190,18 @@ export function ReturnSale({
       setApproval(null);
       setTenderApproval(null);
     };
-    const needed = nextReturnApproval(draft.quote, draft.body.saleId, approval, tenderApproval);
-    if (needed) {
-      const both = !!draft.quote.approval && !!draft.quote.tender_approval;
+    const needed = pendingReturnApproval(draft.quote, approval);
+    if (needed)
       return (
-        <Overlay
-          title="Manager approval required"
-          subtitle={both ? `Approval ${needed.slot === 'approval' ? 1 : 2} of 2` : undefined}
-          onClose={closeDraft}
-        >
+        <Overlay title="Manager approval required" onClose={closeDraft}>
           <div className="pos-form">
             <p>
-              {text(needed.requirement.reason) ||
-                (needed.slot === 'tender'
-                  ? 'Cash refund above the cash the sale kept'
-                  : 'Refund approval')}{' '}
-              ·{' '}
-              <Money
-                value={needed.slot === 'tender' ? needed.requirement.amount : draft.quote.total_amount}
-              />
+              {text(needed.reason) || 'Refund approval'} · <Money value={draft.quote.total_amount} />
             </p>
             {cashRefundable != null && (
               <p className="pos-muted">
                 Cash refundable on this receipt: <Money value={cashRefundable} />
               </p>
-            )}
-            {approval && needed.slot === 'tender' && (
-              <p role="status">Refund approved. A second approval covers the cash above the cash taken.</p>
             )}
             <button className="button primary" autoFocus onClick={() => setApprovalRequest(needed)}>
               Request manager approval
@@ -225,63 +209,68 @@ export function ReturnSale({
           </div>
         </Overlay>
       );
-    }
     return (
-      <PosDialog
-        title="Refund payment"
-        submit="Record refund"
-        onClose={closeDraft}
-        closeOnSuccess={false}
-        disabled={!allowedMethods.size || total <= 0n}
-        run={async (form, key) => {
-          const refunds = [...allowedMethods.keys()].flatMap((methodId) => {
-            const amount = str(form, methodId);
-            const cents = amount ? toCents(amount) : 0n;
-            if (cents === null || cents < 0n) throw new Error('Enter a valid refund amount.');
-            return cents > 0n
-              ? [{ methodId, amount: centsToDecimal(cents), reference: opt(form, methodId + '-reference') }]
-              : [];
-          });
-          if (refunds.reduce((sum, refund) => sum + serverCents(refund.amount), 0n) !== total)
-            throw new Error('The refund amounts must add up to the return total.');
-          done(
-            await request<ReturnReceipt>(
-              '/pos/returns',
-              returnBody(draft.body, refunds, approval, tenderApproval),
-              key,
-            ),
-          );
-        }}
-      >
-        <strong>
-          Total refund · <Money value={draft.quote.total_amount} />
-        </strong>
-        {cashRefundable != null && (
-          <p className="pos-muted">
-            Cash refundable · <Money value={cashRefundable} dash={false} />
-            {tenderApproval
-              ? ' · approved above this'
-              : ' (the cash the sale kept, less cash already refunded)'}
-          </p>
-        )}
-        {[...allowedMethods.entries()].map(([id, name]) => (
-          <div className="pos-row" key={id}>
-            <label>
-              {name} amount{' '}
-              <input
-                name={id}
-                type="number"
-                step="0.01"
-                min="0"
-                defaultValue={allowedMethods.size === 1 ? centsToDecimal(total) : ''}
-              />
-            </label>
-            <label>
-              {name} reference <input name={id + '-reference'} maxLength={80} />
-            </label>
-          </div>
-        ))}
-      </PosDialog>
+      <>
+        <PosDialog
+          title="Refund payment"
+          submit="Record refund"
+          onClose={closeDraft}
+          closeOnSuccess={false}
+          disabled={!allowedMethods.size || total <= 0n}
+          run={async (form, key) => {
+            const refunds = [...allowedMethods.keys()].flatMap((methodId) => {
+              const amount = str(form, methodId);
+              const cents = amount ? toCents(amount) : 0n;
+              if (cents === null || cents < 0n) throw new Error('Enter a valid refund amount.');
+              return cents > 0n
+                ? [{ methodId, amount: centsToDecimal(cents), reference: opt(form, methodId + '-reference') }]
+                : [];
+            });
+            if (refunds.reduce((sum, refund) => sum + serverCents(refund.amount), 0n) !== total)
+              throw new Error('The refund amounts must add up to the return total.');
+            const sent = await submitReturn({
+              draft: draft.body,
+              refunds,
+              approval,
+              tenderApproval,
+              quote: (body) => request<ReturnQuote>('/pos/returns/quote', body),
+              post: (body) => request<ReturnReceipt>('/pos/returns', body, key),
+              ask: askTender,
+            });
+            if (sent) done(sent.result);
+          }}
+        >
+          <strong>
+            Total refund · <Money value={draft.quote.total_amount} />
+          </strong>
+          {cashRefundable != null && (
+            <p className="pos-muted">
+              Cash refundable · <Money value={cashRefundable} dash={false} />
+              {tenderApproval
+                ? ' · approved above this'
+                : ' (the cash the sale kept, less cash already refunded). More cash needs a supervisor.'}
+            </p>
+          )}
+          {[...allowedMethods.entries()].map(([id, name]) => (
+            <div className="pos-row" key={id}>
+              <label>
+                {name} amount{' '}
+                <input
+                  name={id}
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  defaultValue={allowedMethods.size === 1 ? centsToDecimal(total) : ''}
+                />
+              </label>
+              <label>
+                {name} reference <input name={id + '-reference'} maxLength={80} />
+              </label>
+            </div>
+          ))}
+        </PosDialog>
+        {tenderAsk.dialog}
+      </>
     );
   }
 
@@ -350,11 +339,7 @@ export function ReturnSale({
           reason: str(form, 'reason'),
           lines: returnLines,
         };
-        const quote = await request<ReturnQuote>('/pos/returns/quote', {
-          sessionId,
-          saleId: body.saleId,
-          lines: returnLines,
-        });
+        const quote = await request<ReturnQuote>('/pos/returns/quote', quoteBody(body));
         setDraft({ body, quote });
       }}
     >

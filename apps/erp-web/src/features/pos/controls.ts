@@ -1,7 +1,7 @@
 import { centsToDecimal } from '../accounting/cents';
 import { serverCents } from '../receivables/money';
 import type { RequestError } from '../../lib/api';
-import { fromMicros, toMicros, validQuantity } from './cart';
+import { fromMicros, missingApprovals, toMicros, validQuantity } from './cart';
 import type { Approval, CartLine, Requirement } from './cart';
 
 /**
@@ -154,6 +154,21 @@ export type ReturnQuote = {
   tender_approval?: Requirement | null;
 };
 
+/** A return before its refunds: what `POST /pos/returns/quote` prices and `POST /pos/returns` posts. */
+export type ReturnDraftBody = { sessionId: string; saleId?: string; lines: unknown[] };
+
+/** A refund line of `POST /pos/returns` (also accepted by the quote). */
+export type RefundLine = { methodId: string; amount: string; reference?: string | null };
+
+/**
+ * The `POST /pos/returns/quote` body. With `refunds` (V99 as built) the server sizes `tender_approval` from the cash
+ * among them; without, it assumes the whole total goes back in cash.
+ */
+export function quoteBody(draft: ReturnDraftBody, refunds?: RefundLine[]) {
+  const body = { sessionId: draft.sessionId, saleId: draft.saleId, lines: draft.lines };
+  return refunds ? { ...body, refunds } : body;
+}
+
 /** The quote's second requirement, completed with the contract's action and subject when the server leaves them out. */
 export function tenderRequirement(quote: ReturnQuote, saleId: string | undefined): Requirement | null {
   const required = quote.tender_approval;
@@ -167,20 +182,11 @@ export function tenderRequirement(quote: ReturnQuote, saleId: string | undefined
 }
 
 /**
- * The approval the return still needs, in order: the refund approval (`approval` → `overrideId`), then the cash above
- * the cash taken (`tender_approval` → `tenderOverrideId`). Null when both are covered.
+ * The refund approval (`approval` → `overrideId`) the return needs before the refund is chosen, or null. The cash
+ * above the cash taken is approved later, by {@link submitReturn}: it depends on the refund methods chosen.
  */
-export function nextReturnApproval(
-  quote: ReturnQuote,
-  saleId: string | undefined,
-  approval: Approval | null,
-  tenderApproval: Approval | null,
-): { requirement: Requirement; slot: 'approval' | 'tender' } | null {
-  if (quote.approval && !approval) return { requirement: quote.approval, slot: 'approval' };
-  const tender = tenderRequirement(quote, saleId);
-  if (tender && !tenderApproval) return { requirement: tender, slot: 'tender' };
-  return null;
-}
+export const pendingReturnApproval = (quote: ReturnQuote, approval: Approval | null) =>
+  quote.approval && !approval ? quote.approval : null;
 
 /** The `POST /pos/returns` body: the draft, the refunds and whichever approvals were granted. */
 export function returnBody<T extends object>(
@@ -190,6 +196,41 @@ export function returnBody<T extends object>(
   tenderApproval: Approval | null,
 ) {
   return { ...draft, overrideId: approval?.id, tenderOverrideId: tenderApproval?.id, refunds };
+}
+
+/**
+ * Posts a return with its refunds. Against a receipt the return is first quoted again with the chosen `refunds`, so
+ * the server sizes `tender_approval` from the cash actually refunded (card, bank and on-account refunds need none). A
+ * granted `tenderApproval` is reused when it still matches exactly; otherwise a supervisor is asked, and the return is
+ * posted with `tenderOverrideId`. Resolves to null when the cashier cancels that approval (nothing was posted).
+ */
+export async function submitReturn<T>({
+  draft,
+  refunds,
+  approval,
+  tenderApproval,
+  quote,
+  post,
+  ask,
+}: {
+  draft: ReturnDraftBody;
+  refunds: RefundLine[];
+  approval: Approval | null;
+  tenderApproval: Approval | null;
+  quote: (body: ReturnType<typeof quoteBody>) => Promise<ReturnQuote>;
+  post: (body: ReturnType<typeof returnBody>) => Promise<T>;
+  ask: Ask;
+}): Promise<{ result: T } | null> {
+  let tender: Approval | null = null;
+  if (draft.saleId) {
+    const required = tenderRequirement(await quote(quoteBody(draft, refunds)), draft.saleId);
+    if (required) {
+      const reusable = tenderApproval && !missingApprovals([required], [tenderApproval]).length;
+      tender = reusable ? tenderApproval : await ask(required);
+      if (!tender) return null;
+    }
+  }
+  return { result: await post(returnBody(draft, refunds, approval, tender)) };
 }
 
 /** The register control settings of the register form (`voidApprovalAmount` empty = never). */

@@ -6,12 +6,14 @@ import { OVERRIDE_LABELS } from './api';
 import type { CartLine } from './cart';
 import {
   NO_SALE_REQUIREMENT,
-  nextReturnApproval,
   noSaleNeedsApproval,
+  pendingReturnApproval,
   quantityCommit,
   quantityReduction,
   registerControls,
   returnBody,
+  submitReturn,
+  tenderRequirement,
   voidBody,
   voidLimit,
   voidRequirement,
@@ -245,62 +247,144 @@ describe('no-sale approval (V99)', () => {
 });
 
 describe('returns above the cash taken (V99)', () => {
-  const quote: ReturnQuote = {
-    total_amount: '1500.00',
-    cash_refundable: '1000.00',
-    approval: {
-      action: 'RETURN_WITH_RECEIPT',
-      subject: 'sale-1',
-      amount: '1500.00',
-      reason: 'Refund approval',
-    },
-    tender_approval: {
-      action: 'REFUND_TENDER_CHANGE',
-      subject: 'sale-1',
-      amount: '500.00',
-      reason: 'Cash above taken',
-    },
+  const approvalReq = {
+    action: 'RETURN_WITH_RECEIPT',
+    subject: 'sale-1',
+    amount: '1500.00',
+    reason: 'Refund approval',
   };
-  const granted = (id: string, amount: string) => ({ id, action: 'X', subject: 'sale-1', amount });
-
-  it('asks for the refund approval, then the second approval for the cash above the cash taken', () => {
-    expect(nextReturnApproval(quote, 'sale-1', null, null)?.slot).toBe('approval');
-    const second = nextReturnApproval(quote, 'sale-1', granted('ov-1', '1500.00'), null);
-    expect(second).toEqual({
-      slot: 'tender',
-      requirement: expect.objectContaining({
-        action: 'REFUND_TENDER_CHANGE',
-        subject: 'sale-1',
-        amount: '500.00',
-      }),
+  const tenderReq = (amount: string) => ({
+    action: 'REFUND_TENDER_CHANGE',
+    subject: 'sale-1',
+    amount,
+    reason: 'a cash refund is more than the receipt can still refund in cash',
+  });
+  const draft = { sessionId: 's1', saleId: 'sale-1', reason: 'Wrong size', lines: [{ saleLineId: 'l1' }] };
+  const granted = (id: string, action: string, amount: string) => ({ id, action, subject: 'sale-1', amount });
+  const submit = (
+    refunds: { methodId: string; amount: string }[],
+    ask: Ask,
+    tenderApproval: ReturnType<typeof granted> | null = null,
+  ) =>
+    submitReturn({
+      draft,
+      refunds,
+      approval: granted('ov-1', 'RETURN_WITH_RECEIPT', '1500.00'),
+      tenderApproval,
+      quote: (body) => request<ReturnQuote>('/pos/returns/quote', body),
+      post: (body) => request('/pos/returns', body, 'return-key-1'),
+      ask,
     });
+
+  it('asks only for the refund approval before the refund is chosen', () => {
+    // The first quote has no refunds, so the server assumes all cash; the cash approval waits for the real refunds.
+    const quote: ReturnQuote = {
+      total_amount: '1500.00',
+      cash_refundable: '1000.00',
+      approval: approvalReq,
+      tender_approval: tenderReq('500.00'),
+    };
+    expect(pendingReturnApproval(quote, null)).toEqual(approvalReq);
+    expect(pendingReturnApproval(quote, granted('ov-1', 'RETURN_WITH_RECEIPT', '1500.00'))).toBeNull();
     expect(
-      nextReturnApproval(quote, 'sale-1', granted('ov-1', '1500.00'), granted('ov-2', '500.00')),
+      pendingReturnApproval({ total_amount: '400.00', tender_approval: tenderReq('1.00') }, null),
     ).toBeNull();
+  });
+
+  it('quotes the chosen refunds again and asks for exactly the cash above the cash taken', async () => {
+    const writes = fakeApi(
+      {
+        status: 200,
+        body: { total_amount: '1500.00', cash_refundable: '1000.00', tender_approval: tenderReq('200.00') },
+      },
+      { status: 200, body: { return: { id: 'r1' } } },
+    );
+    const ask = vi.fn<Ask>(async (r) => granted('ov-2', r.action, '200.00'));
+    const refunds = [
+      { methodId: 'cash', amount: '1200.00' },
+      { methodId: 'card', amount: '300.00' },
+    ];
+    const sent = await submit(refunds, ask);
+    expect(writes[0]).toMatchObject({
+      url: '/api/pos/returns/quote',
+      body: { sessionId: 's1', saleId: 'sale-1', lines: [{ saleLineId: 'l1' }], refunds },
+    });
+    expect(writes[0].body.reason).toBeUndefined();
+    expect(ask).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'REFUND_TENDER_CHANGE', amount: '200.00' }),
+    );
+    expect(writes[1].body).toMatchObject({ overrideId: 'ov-1', tenderOverrideId: 'ov-2', refunds });
+    expect(sent?.result).toEqual({ return: { id: 'r1' } });
+  });
+
+  it('needs no cash approval when the refund goes back to the card', async () => {
+    const writes = fakeApi(
+      { status: 200, body: { total_amount: '1500.00', cash_refundable: '0.00' } },
+      { status: 200, body: { return: { id: 'r2' } } },
+    );
+    const ask = vi.fn<Ask>();
+    await submit([{ methodId: 'card', amount: '1500.00' }], ask);
+    expect(ask).not.toHaveBeenCalled();
+    expect(writes[1].body.tenderOverrideId).toBeUndefined();
+  });
+
+  it('reuses a granted cash approval that still matches, and asks again when the cash changed', async () => {
+    const ask = vi.fn<Ask>();
+    const writes = fakeApi(
+      { status: 200, body: { total_amount: '1500.00', tender_approval: tenderReq('500.00') } },
+      { status: 200, body: {} },
+    );
+    await submit(
+      [{ methodId: 'cash', amount: '1500.00' }],
+      ask,
+      granted('ov-2', 'REFUND_TENDER_CHANGE', '500.00'),
+    );
+    expect(ask).not.toHaveBeenCalled();
+    expect(writes[1].body.tenderOverrideId).toBe('ov-2');
+
+    fakeApi({ status: 200, body: { total_amount: '1500.00', tender_approval: tenderReq('300.00') } });
+    const cancel = vi.fn<Ask>(async () => null);
+    const sent = await submit(
+      [{ methodId: 'cash', amount: '1300.00' }],
+      cancel,
+      granted('ov-2', 'REFUND_TENDER_CHANGE', '500.00'),
+    );
+    expect(cancel).toHaveBeenCalledWith(expect.objectContaining({ amount: '300.00' }));
+    expect(sent).toBeNull();
+  });
+
+  it('posts a return without a receipt with no second quote', async () => {
+    const writes = fakeApi({ status: 200, body: {} });
+    await submitReturn({
+      draft: { sessionId: 's1', lines: [] },
+      refunds: [{ methodId: 'cash', amount: '100.00' }],
+      approval: null,
+      tenderApproval: null,
+      quote: (body) => request<ReturnQuote>('/pos/returns/quote', body),
+      post: (body) => request('/pos/returns', body, 'return-key-2'),
+      ask: vi.fn<Ask>(),
+    });
+    expect(writes.map((w) => w.url)).toEqual(['/api/pos/returns']);
+  });
+
+  it('fills the contract action and subject when the server leaves them out', () => {
+    expect(
+      tenderRequirement({ total_amount: '400.00', tender_approval: { amount: '150.00' } as never }, 'sale-9'),
+    ).toEqual(
+      expect.objectContaining({ action: 'REFUND_TENDER_CHANGE', subject: 'sale-9', amount: '150.00' }),
+    );
+    expect(tenderRequirement({ total_amount: '400.00' }, 'sale-9')).toBeNull();
   });
 
   it('sends overrideId and tenderOverrideId with the refunds', () => {
     const body = returnBody(
-      { sessionId: 's1', saleId: 'sale-1', reason: 'Wrong size', lines: [] },
+      draft,
       [{ methodId: 'cash', amount: '1500.00', reference: null }],
-      granted('ov-1', '1500.00'),
-      granted('ov-2', '500.00'),
+      granted('ov-1', 'RETURN_WITH_RECEIPT', '1500.00'),
+      granted('ov-2', 'REFUND_TENDER_CHANGE', '500.00'),
     );
     expect(body).toMatchObject({ overrideId: 'ov-1', tenderOverrideId: 'ov-2', saleId: 'sale-1' });
     expect(body.refunds).toHaveLength(1);
-  });
-
-  it('asks only for the tender approval when the refund itself needs none, filling the contract action and subject', () => {
-    const only: ReturnQuote = { total_amount: '400.00', tender_approval: { amount: '150.00' } as never };
-    expect(nextReturnApproval(only, 'sale-9', null, null)).toEqual({
-      slot: 'tender',
-      requirement: expect.objectContaining({
-        action: 'REFUND_TENDER_CHANGE',
-        subject: 'sale-9',
-        amount: '150.00',
-      }),
-    });
-    expect(nextReturnApproval({ total_amount: '400.00' }, 'sale-9', null, null)).toBeNull();
   });
 });
 
