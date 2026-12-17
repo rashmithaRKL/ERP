@@ -103,7 +103,7 @@ public class InvoiceService {
                     Boolean.TRUE.equals(x.customer().get("active")),
                     "Inactive customers cannot be used on new documents");
             String id = id();
-            String number = s.number(a, "INV");
+            String number = ReceivablesRules.number(s, a, "INV", "customer_invoices");
             s.db().update(
                             "INSERT INTO customer_invoices(id,tenant_id,number,customer_id,invoice_date,due_date,customer_reference,notes,created_by,updated_by) VALUES(?,?,?,?,?,?,?,?,?,?)",
                             id,

@@ -47,7 +47,7 @@
     <dependency>
       <groupId>org.postgresql</groupId>
       <artifactId>postgresql</artifactId>
-      <scope>runtime</scope>
+      <!-- Compile scope since V98: DuplicateReference reads the violated constraint from PSQLException. -->
     </dependency>
     <dependency>
       <!-- V71: Ask ERP report PDFs (LGPL 2.1+, on Apache PDFBox 3). -->

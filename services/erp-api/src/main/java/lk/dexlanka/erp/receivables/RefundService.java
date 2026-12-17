@@ -76,7 +76,7 @@ public class RefundService {
                     str(acc, "type").equals("ASSET") && !account.equals(AR),
                     "Refund from a bank, cash or other asset account (not " + account + ")");
             String id = id();
-            String number = s.number(a, "RFD");
+            String number = ReceivablesRules.number(s, a, "RFD", "customer_refunds");
             var postings = ReceivablesRules.postings();
             add(postings, ADVANCES, c.amount());
             add(postings, account, c.amount().negate());

@@ -62,7 +62,7 @@ public class ReceiptService {
             var applied = allocations(a, c.customerId(), date, c.amount(), c.allocations());
             BigDecimal allocated = total(applied);
             String id = id();
-            String number = s.number(a, "RCT");
+            String number = ReceivablesRules.number(s, a, "RCT", "customer_receipts");
             var postings = ReceivablesRules.postings();
             add(postings, account, c.amount());
             add(postings, AR, allocated.negate());

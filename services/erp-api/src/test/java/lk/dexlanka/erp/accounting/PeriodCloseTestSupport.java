@@ -217,7 +217,14 @@ abstract class PeriodCloseTestSupport extends AccountingTestSupport {
         receipts.record(
                 finance,
                 new ReceivablesCommands.Receipt(
-                        customer, date.toString(), bd(amount), "BANK_TRANSFER", null, "TT-1", "", List.of()),
+                        customer,
+                        date.toString(),
+                        bd(amount),
+                        "BANK_TRANSFER",
+                        null,
+                        "TT-" + id().substring(0, 8),
+                        "",
+                        List.of()),
                 id());
     }
 
@@ -227,7 +234,14 @@ abstract class PeriodCloseTestSupport extends AccountingTestSupport {
                 payments.create(
                         finance,
                         new PayablesCommands.Payment(
-                                supplier, date.toString(), bd(amount), "BANK_TRANSFER", null, "CHQ-1", "", List.of()),
+                                supplier,
+                                date.toString(),
+                                bd(amount),
+                                "BANK_TRANSFER",
+                                null,
+                                "TRF-" + id().substring(0, 8),
+                                "",
+                                List.of()),
                         id()),
                 "id");
     }

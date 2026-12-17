@@ -67,7 +67,7 @@ public final class PosReceivables {
         require(gross.signum() > 0, "Nothing to invoice");
         int days = customer.get("payment_days") == null ? 30 : ((Number) customer.get("payment_days")).intValue();
         String id = id();
-        String number = s.number(a, "INV");
+        String number = ReceivablesRules.number(s, a, "INV", "customer_invoices");
         s.db().update(
                         """
                         INSERT INTO customer_invoices(id,tenant_id,number,customer_id,status,invoice_date,due_date,
@@ -155,7 +155,7 @@ public final class PosReceivables {
                 """,
                         id,
                         a.tenant(),
-                        s.number(a, "RCT"),
+                        ReceivablesRules.number(s, a, "RCT", "customer_receipts"),
                         customerId,
                         date,
                         amount,
@@ -228,7 +228,7 @@ public final class PosReceivables {
                         VALUES(?,?,?,?,?,?,'OTHER','SALES_RETURNS',?,?,?,?)""",
                         id,
                         a.tenant(),
-                        s.number(a, "RCT"),
+                        ReceivablesRules.number(s, a, "RCT", "customer_receipts"),
                         customerId,
                         date,
                         amount,

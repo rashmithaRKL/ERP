@@ -50,7 +50,7 @@ If you find that the work you intended is already reserved, choose something els
 | V95 | Codex | delivered 14 December 2026 (875 API tests, one skipped; 298 web tests; Brave walkthrough) | Read-only pickup monitor for POS managers and administrators, with cake orders and reservations across registers |
 | V96 | Codex (verified and delivered by Claude, MB-0a) | delivered 16 December 2026 (877 API tests with one skip after the audit-label fix; 298 web tests; independent review) | hosted demo, workspace accent colour and logo, provisioning with an industry package |
 | V97 | Claude Code (MB-0g) | delivered 16 December 2026 (898 API tests with one skip; 331 web tests; independent security review, findings fixed) | operator credential hotfix: activation links instead of plaintext temporary passwords |
-| V98 | Claude Code (MB-27a, MB-27c) | built 16 December 2026, awaiting independent financial review | TRUNCATE guards on 61 posted tables and unique external references; branch `phase27-v98` (`ce05685`, pushed); API 917 tests, 0 failures |
+| V98 | Claude Code (MB-27a, MB-27c) | delivered 17 December 2026 (920 API tests with one skip; 331 web tests; independent financial review, findings fixed) | TRUNCATE guards on 85 posted and history tables, unique external references with grandfathered repeats recorded in the audit trail |
 | V99 | Claude Code (MB-10a) | built 16 December 2026, awaiting combine and review | POS control fixes; branches `phase10-v99-api` (`fd20dc5`) and `phase10-v99-web` (`e0b9d54`), both pushed; contract in `docs/api/API.md` "MB-10a contract" (backend deviations listed in the api branch's API.md "As built") |
 
 ## Today's plan — Thursday 11 December 2026 (Claude Code lead session)

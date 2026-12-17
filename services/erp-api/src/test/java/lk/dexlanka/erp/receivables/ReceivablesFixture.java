@@ -195,7 +195,14 @@ abstract class ReceivablesFixture extends IntegrationTestBase {
         return receipts.record(
                 finance,
                 new ReceivablesCommands.Receipt(
-                        customerId, date.toString(), bd(amount), "BANK_TRANSFER", null, "TT-1", "", allocations),
+                        customerId,
+                        date.toString(),
+                        bd(amount),
+                        "BANK_TRANSFER",
+                        null,
+                        "TT-" + id().substring(0, 8),
+                        "",
+                        allocations),
                 id());
     }
 

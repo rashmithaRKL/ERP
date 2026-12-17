@@ -196,7 +196,14 @@ abstract class PayablesFixture extends IntegrationTestBase {
     PayablesCommands.Payment payment(
             String supplierId, String date, String amount, PayablesCommands.Allocation... allocations) {
         return new PayablesCommands.Payment(
-                supplierId, date, bd(amount), "BANK_TRANSFER", null, "TRF-1", "", List.of(allocations));
+                supplierId,
+                date,
+                bd(amount),
+                "BANK_TRANSFER",
+                null,
+                "TRF-" + id().substring(0, 8),
+                "",
+                List.of(allocations));
     }
 
     /** Creates a draft as {@code creator}; returns its id. */
