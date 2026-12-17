@@ -86,18 +86,16 @@ Take one of these (reserve it first): security penetration testing and hardening
 submission; customer portal; inter-factory transfers and site-to-site custody; budgets and cost centres; recurring
 journals. (Accessibility, health and backup monitoring and invoice PDFs were delivered by Codex as V59–V62.) See `docs/ROADMAP.md` for the release blockers.
 
-## Hand-over, 16 December 2026 (Claude lead session stopped by its usage limit)
+## Hand-over, 17 December 2026
 
-Next steps for whoever continues (in this order, AGENTS.md rules apply):
-1. **V98 review:** independent financial review of `git diff e2c2c0e phase27-v98` (TRUNCATE guard coverage, the
-   duplicate pre-check that skips an index with a Flyway WARN, index scoping and false positives, concurrent duplicate
-   receipts give a clean 409 with full rollback, document-number retry). Fix findings on the branch, run all gates.
-2. **V99 combine:** create `phase10-v99` from `phase10-v99-api`, merge `phase10-v99-web`, check the web against the
-   backend's "As built" notes (quote `refunds` field; `LINE` voids now need a positive `quantity`), run all gates, then
-   an independent review of the combined branch.
-3. Merge in slot order on `main`: V98 then V99; mark rows delivered here, in the README slot table, plan section 20 and
-   `docs/VERIFICATION.md`; run the gates on `main`; push.
-4. Open owner questions: installation list (MB-0b, D25); stale-branch clean-up (MB-0e, D21); whether Claude takes
+Done: V98 (MB-27a, MB-27c) and V99 (MB-10a) reviewed independently, findings fixed, merged on `main`. Next free slot V100.
+
+Next steps for whoever continues (dependency order, AGENTS.md rules apply):
+1. Wave 1, no open dependencies: MB-1f, MB-7a, MB-10e, MB-14a, MB-27b, MB-27f, MB-27g, MB-27h, MB-32a; MB-1a and MB-1b
+   (assigned to Codex; Claude takes them only if the owner agrees). MB-27d follows MB-27c.
+2. Follow-ups recorded in `docs/VERIFICATION.md`: cross-table cheque numbers (MB-27f), bank/company scope of references
+   (MB-28a), two-request concurrency tests (MB-27g).
+3. Open owner questions: installation list (MB-0b, D25); stale-branch clean-up (MB-0e, D21); whether Claude takes
    MB-1a/MB-1b from Codex; void pre-V97 temporary passwords; activation links for workspace-admin user resets.
 
 ## Multi-business programme rules (in addition to the rules above)
