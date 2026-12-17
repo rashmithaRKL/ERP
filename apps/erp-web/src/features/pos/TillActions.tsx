@@ -1,17 +1,19 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Banknote, ChartColumn, Layers, LogOut, CirclePause } from 'lucide-react';
 import { useWorkspace } from '../../app/workspace';
 import { Overlay } from '../../components';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
 import { text } from '../../lib/format';
+import { newRequestKey } from '../../lib/idempotency';
 import { serverCents } from '../receivables/money';
 import { printHtml } from '../receivables/statement';
 import { usePosRefresh } from './api';
 import type { Till } from './api';
 import { cartBody, cartFromBody, cartProblem, emptyCart } from './cart';
 import type { Approval, Cart } from './cart';
-import { OverrideDialog } from './OverrideDialog';
+import { NO_SALE_REQUIREMENT, withApproval } from './controls';
+import { OverrideDialog, useAsk } from './OverrideDialog';
 import { drawerTicketHtml } from './receipt';
 import { Money, PosDialog, str } from './shared';
 
@@ -306,6 +308,7 @@ export function CashMovement({
   registerName,
   receiptWidth,
   limit,
+  noSaleApproval,
   onClose,
   onDone,
 }: {
@@ -314,10 +317,14 @@ export function CashMovement({
   registerName: unknown;
   receiptWidth: unknown;
   limit: unknown;
+  /** V99: the register's `no_sale_requires_approval`. */
+  noSaleApproval: boolean;
   onClose: () => void;
   onDone: () => void;
 }) {
   const { user } = useWorkspace();
+  const retryKey = useRef(newRequestKey());
+  const noSale = useAsk(registerId);
   const [kind, setKind] = useState('IN');
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
@@ -371,73 +378,90 @@ export function CashMovement({
         onClose={() => setAsking(false)}
       />
     );
+  async function record(key: string) {
+    const path = `/pos/sessions/${encodeURIComponent(sessionId)}/cash`;
+    if (kind !== 'NO_SALE')
+      return request<{ number: string }>(path, { kind, amount, reason, overrideId: approval?.id }, key);
+    const sent = await withApproval(
+      (overrideId) =>
+        request<{ number: string }>(
+          path,
+          { kind, amount: '0', reason, overrideId },
+          overrideId ? retryKey.current : key,
+        ),
+      NO_SALE_REQUIREMENT,
+      noSale.ask,
+      noSaleApproval,
+    );
+    return sent?.result ?? null;
+  }
   return (
-    <PosDialog
-      title="Drawer activity"
-      submit="Record activity"
-      onClose={onClose}
-      closeOnSuccess={false}
-      run={async (_form, key) => {
-        if (kind === 'OUT' && serverCents(amount) > serverCents(limit) && !approval) {
-          setAsking(true);
-          return;
-        }
-        const recorded = await request<{ number: string }>(
-          `/pos/sessions/${encodeURIComponent(sessionId)}/cash`,
-          {
-            kind,
-            amount: kind === 'NO_SALE' ? '0' : amount,
-            reason,
-            overrideId: approval?.id,
-          },
-          key,
-        );
-        onDone();
-        if (kind === 'NO_SALE') setDrawerRecord(recorded.number);
-        else onClose();
-      }}
-    >
-      <label>
-        Activity{' '}
-        <select
-          value={kind}
-          onChange={(event) => {
-            setKind(event.target.value);
-            setApproval(null);
-          }}
-        >
-          <option value="IN">Cash in</option>
-          <option value="OUT">Cash out</option>
-          <option value="NO_SALE">Open drawer without a sale</option>
-        </select>
-      </label>
-      {kind !== 'NO_SALE' && (
+    <>
+      <PosDialog
+        title="Drawer activity"
+        submit={kind === 'NO_SALE' && noSaleApproval ? 'Ask a supervisor' : 'Record activity'}
+        onClose={onClose}
+        closeOnSuccess={false}
+        run={async (_form, key) => {
+          if (kind === 'OUT' && serverCents(amount) > serverCents(limit) && !approval) {
+            setAsking(true);
+            return;
+          }
+          const recorded = await record(key);
+          if (!recorded) return;
+          onDone();
+          if (kind === 'NO_SALE') setDrawerRecord(recorded.number);
+          else onClose();
+        }}
+      >
         <label>
-          Amount{' '}
-          <input
-            type="number"
-            min="0.01"
-            step="0.01"
-            value={amount}
+          Activity{' '}
+          <select
+            value={kind}
             onChange={(event) => {
-              setAmount(event.target.value);
+              setKind(event.target.value);
               setApproval(null);
             }}
+          >
+            <option value="IN">Cash in</option>
+            <option value="OUT">Cash out</option>
+            <option value="NO_SALE">Open drawer without a sale</option>
+          </select>
+        </label>
+        {kind !== 'NO_SALE' && (
+          <label>
+            Amount{' '}
+            <input
+              type="number"
+              min="0.01"
+              step="0.01"
+              value={amount}
+              onChange={(event) => {
+                setAmount(event.target.value);
+                setApproval(null);
+              }}
+              required
+            />
+          </label>
+        )}
+        <label>
+          Reason{' '}
+          <input
+            minLength={3}
+            maxLength={200}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
             required
           />
         </label>
-      )}
-      <label>
-        Reason{' '}
-        <input
-          minLength={3}
-          maxLength={200}
-          value={reason}
-          onChange={(event) => setReason(event.target.value)}
-          required
-        />
-      </label>
-      {approval && <p>Manager approval recorded. Confirm to post the cash movement.</p>}
-    </PosDialog>
+        {kind === 'NO_SALE' && noSaleApproval && (
+          <p className="pos-muted">
+            This register needs a supervisor's approval to open the drawer without a sale.
+          </p>
+        )}
+        {approval && <p>Manager approval recorded. Confirm to post the cash movement.</p>}
+      </PosDialog>
+      {noSale.dialog}
+    </>
   );
 }

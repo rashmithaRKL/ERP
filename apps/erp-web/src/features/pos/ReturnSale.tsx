@@ -12,6 +12,8 @@ import { POS, qs, usePosRefresh } from './api';
 import type { Receipt, ReturnReceipt } from './api';
 import { lineKey, validQuantity } from './cart';
 import type { Approval, Requirement } from './cart';
+import { nextReturnApproval, returnBody } from './controls';
+import type { ReturnQuote } from './controls';
 import { OverrideDialog } from './OverrideDialog';
 import { returnReceiptHtml } from './receipt';
 import { Money, PosDialog, opt, str } from './shared';
@@ -26,7 +28,6 @@ type ReturnLine = {
   restock?: string | null;
 };
 type ReturnDraft = { sessionId: string; saleId?: string; reason: string; lines: ReturnLine[] };
-type ReturnQuote = { total_amount: string | number; approval?: Requirement };
 
 export function ReturnSale({
   sessionId,
@@ -50,9 +51,13 @@ export function ReturnSale({
   const [withoutReceipt, setWithoutReceipt] = useState(false);
   const [draft, setDraft] = useState<{ body: ReturnDraft; quote: ReturnQuote } | null>(null);
   const [approval, setApproval] = useState<Approval | null>(null);
+  const [tenderApproval, setTenderApproval] = useState<Approval | null>(null);
   const [finished, setFinished] = useState<ReturnReceipt | null>(null);
   const [voiding, setVoiding] = useState(false);
-  const [approvalRequest, setApprovalRequest] = useState<Requirement | null>(null);
+  const [approvalRequest, setApprovalRequest] = useState<{
+    requirement: Requirement;
+    slot: 'approval' | 'tender';
+  } | null>(null);
   const [selected, setSelected] = useState<{ key: string; product: Row }[]>([]);
   const [search, setSearch] = useState('');
   const q = useDeferredValue(search.trim());
@@ -109,9 +114,11 @@ export function ReturnSale({
     return (
       <OverrideDialog
         registerId={registerId}
-        requirement={approvalRequest}
+        requirement={approvalRequest.requirement}
         onClose={() => setApprovalRequest(null)}
-        onGranted={(granted) => setApproval(granted)}
+        onGranted={(granted) =>
+          (approvalRequest.slot === 'tender' ? setTenderApproval : setApproval)(granted)
+        }
       />
     );
 
@@ -149,10 +156,13 @@ export function ReturnSale({
             className="button primary"
             onClick={() =>
               setApprovalRequest({
-                action: 'VOID_SALE',
-                subject: text(receipt.sale.number),
-                amount: receipt.sale.total_amount,
-                reason: 'Void the complete receipt',
+                requirement: {
+                  action: 'VOID_SALE',
+                  subject: text(receipt.sale.number),
+                  amount: receipt.sale.total_amount,
+                  reason: 'Void the complete receipt',
+                },
+                slot: 'approval',
               })
             }
           >
@@ -175,28 +185,52 @@ export function ReturnSale({
     );
     for (const tender of receipt?.tenders ?? [])
       allowedMethods.set(text(tender.method_id), text(tender.name));
-    const required = draft.quote.approval;
-    if (required && !approval)
+    const cashRefundable = draft.quote.cash_refundable;
+    const closeDraft = () => {
+      setDraft(null);
+      setApproval(null);
+      setTenderApproval(null);
+    };
+    const needed = nextReturnApproval(draft.quote, draft.body.saleId, approval, tenderApproval);
+    if (needed) {
+      const both = !!draft.quote.approval && !!draft.quote.tender_approval;
       return (
-        <Overlay title="Manager approval required" onClose={() => setDraft(null)}>
+        <Overlay
+          title="Manager approval required"
+          subtitle={both ? `Approval ${needed.slot === 'approval' ? 1 : 2} of 2` : undefined}
+          onClose={closeDraft}
+        >
           <div className="pos-form">
             <p>
-              {required.reason} · <Money value={draft.quote.total_amount} />
+              {text(needed.requirement.reason) ||
+                (needed.slot === 'tender'
+                  ? 'Cash refund above the cash the sale kept'
+                  : 'Refund approval')}{' '}
+              ·{' '}
+              <Money
+                value={needed.slot === 'tender' ? needed.requirement.amount : draft.quote.total_amount}
+              />
             </p>
-            <button className="button primary" onClick={() => setApprovalRequest(required)}>
+            {cashRefundable != null && (
+              <p className="pos-muted">
+                Cash refundable on this receipt: <Money value={cashRefundable} />
+              </p>
+            )}
+            {approval && needed.slot === 'tender' && (
+              <p role="status">Refund approved. A second approval covers the cash above the cash taken.</p>
+            )}
+            <button className="button primary" autoFocus onClick={() => setApprovalRequest(needed)}>
               Request manager approval
             </button>
           </div>
         </Overlay>
       );
+    }
     return (
       <PosDialog
         title="Refund payment"
         submit="Record refund"
-        onClose={() => {
-          setDraft(null);
-          setApproval(null);
-        }}
+        onClose={closeDraft}
         closeOnSuccess={false}
         disabled={!allowedMethods.size || total <= 0n}
         run={async (form, key) => {
@@ -213,7 +247,7 @@ export function ReturnSale({
           done(
             await request<ReturnReceipt>(
               '/pos/returns',
-              { ...draft.body, overrideId: approval?.id, refunds },
+              returnBody(draft.body, refunds, approval, tenderApproval),
               key,
             ),
           );
@@ -222,6 +256,14 @@ export function ReturnSale({
         <strong>
           Total refund · <Money value={draft.quote.total_amount} />
         </strong>
+        {cashRefundable != null && (
+          <p className="pos-muted">
+            Cash refundable · <Money value={cashRefundable} dash={false} />
+            {tenderApproval
+              ? ' · approved above this'
+              : ' (the cash the sale kept, less cash already refunded)'}
+          </p>
+        )}
         {[...allowedMethods.entries()].map(([id, name]) => (
           <div className="pos-row" key={id}>
             <label>
