@@ -9,7 +9,9 @@ export type SignInEvent =
   | 'ACTIVATION_ISSUED'
   | 'ACTIVATION_SUCCEEDED'
   | 'ACTIVATION_FAILED'
-  | 'ACTIVATION_BLOCKED';
+  | 'ACTIVATION_BLOCKED'
+  | 'POS_PIN_FAILED'
+  | 'POS_PIN_LOCKED';
 
 export const SIGN_IN_EVENTS: { value: SignInEvent; label: string; tone: 'green' | 'amber' | 'red' }[] = [
   { value: 'SIGN_IN_SUCCEEDED', label: 'Signed in', tone: 'green' },
@@ -21,6 +23,8 @@ export const SIGN_IN_EVENTS: { value: SignInEvent; label: string; tone: 'green' 
   { value: 'ACTIVATION_SUCCEEDED', label: 'Account activated', tone: 'green' },
   { value: 'ACTIVATION_FAILED', label: 'Activation link refused', tone: 'amber' },
   { value: 'ACTIVATION_BLOCKED', label: 'Activation refused (too many attempts)', tone: 'red' },
+  { value: 'POS_PIN_FAILED', label: 'Supervisor PIN refused', tone: 'amber' },
+  { value: 'POS_PIN_LOCKED', label: 'Supervisor PIN locked', tone: 'red' },
 ];
 
 export function signInEvent(code: unknown) {

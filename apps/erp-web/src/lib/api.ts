@@ -414,7 +414,13 @@ export const LICENCE_CHANGED = 'dex:licence-changed';
  * Error thrown by `request`: the server message plus its `code` (e.g. `LICENCE_READ_ONLY`), HTTP status and (EP-1b)
  * the request id the server logged it under.
  */
-export type RequestError = Error & { code?: string; status?: number; requestId?: string };
+export type RequestError = Error & {
+  code?: string;
+  status?: number;
+  requestId?: string;
+  /** The problem body's extra fields (V99: an `OVERRIDE_REQUIRED` carries `action`, `subject` and `amount`). */
+  problem?: Record<string, unknown>;
+};
 /** Window event fired by `request` when the server signed this session out or requires a password change. */
 export const SESSION_CHANGED = 'dex:session-changed';
 let csrf: { token: string; headerName: string } | undefined;
@@ -488,6 +494,7 @@ export async function request<T>(
     );
     error.code = typeof err.code === 'string' ? err.code : undefined;
     error.status = res.status;
+    error.problem = err && typeof err === 'object' ? err : undefined;
     error.requestId = requestId || undefined;
     throw error;
   }

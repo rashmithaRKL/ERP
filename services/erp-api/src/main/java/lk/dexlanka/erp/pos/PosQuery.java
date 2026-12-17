@@ -113,7 +113,8 @@ public class PosQuery {
         var w = registerScope(a, "r");
         var registers = s.list(
                 "SELECT r.id,r.code,r.name,r.warehouse_id,w.name AS warehouse_name,r.receipt_width,r.prices_include_tax,r.max_discount_pct,"
-                        + "r.second_person_override,r.cash_out_limit,r.header_text,r.footer_text,r.receipt_prefix FROM pos_registers r "
+                        + "r.second_person_override,r.cash_out_limit,r.void_approval_amount,r.no_sale_requires_approval,"
+                        + "r.header_text,r.footer_text,r.receipt_prefix FROM pos_registers r "
                         + "JOIN warehouses w ON w.tenant_id=r.tenant_id AND w.id=r.warehouse_id WHERE r.tenant_id=? AND r.active"
                         + w.sql + " ORDER BY r.code",
                 prepend(a.tenant(), w.args));
@@ -312,8 +313,12 @@ public class PosQuery {
         access.session(a, sessionId, false);
         var out = new LinkedHashMap<String, Object>();
         out.put("movements", s.list("""
-                SELECT m.id,m.number,m.kind,m.amount,m.account,m.reason,m.created_at,u.name AS created_by_name
-                FROM pos_cash_movements m JOIN users u ON u.id=m.created_by WHERE m.tenant_id=? AND m.session_id=? ORDER BY m.created_at,m.id""", a.tenant(), sessionId));
+                SELECT m.id,m.number,m.kind,m.amount,m.account,m.reason,m.created_at,u.name AS created_by_name,
+                       ap.name AS approved_by_name
+                FROM pos_cash_movements m JOIN users u ON u.id=m.created_by
+                LEFT JOIN pos_overrides o ON o.tenant_id=m.tenant_id AND o.id=m.override_id
+                LEFT JOIN users ap ON ap.tenant_id=o.tenant_id AND ap.id=o.approved_by
+                WHERE m.tenant_id=? AND m.session_id=? ORDER BY m.created_at,m.id""", a.tenant(), sessionId));
         out.put("receipts", s.list("""
                 SELECT p.id,p.number,p.status,p.customer_name,p.total_amount,p.completed_at FROM pos_sales p
                 WHERE p.tenant_id=? AND p.session_id=? ORDER BY p.receipt_no""", a.tenant(), sessionId));
@@ -323,12 +328,12 @@ public class PosQuery {
                         "SELECT r.id,r.number,r.kind,r.total_amount,r.reason,r.created_at FROM pos_returns r WHERE r.tenant_id=? AND r.session_id=? ORDER BY r.return_no",
                         a.tenant(),
                         sessionId));
-        out.put(
-                "voids",
-                s.list(
-                        "SELECT v.kind,v.description,v.quantity,v.amount,v.reason,v.created_at FROM pos_void_events v WHERE v.tenant_id=? AND v.session_id=? ORDER BY v.created_at",
-                        a.tenant(),
-                        sessionId));
+        out.put("voids", s.list("""
+                SELECT v.kind,v.description,v.quantity,v.amount,v.reason,v.created_at,ap.name AS approved_by_name
+                FROM pos_void_events v
+                LEFT JOIN pos_overrides o ON o.tenant_id=v.tenant_id AND o.id=v.override_id
+                LEFT JOIN users ap ON ap.tenant_id=o.tenant_id AND ap.id=o.approved_by
+                WHERE v.tenant_id=? AND v.session_id=? ORDER BY v.created_at,v.id""", a.tenant(), sessionId));
         return out;
     }
 
@@ -527,7 +532,7 @@ public class PosQuery {
         var rows = s.list("""
                 SELECT r.id,r.code,r.name,r.warehouse_id,w.name AS warehouse_name,r.receipt_prefix,r.receipt_width,r.header_text,
                        r.footer_text,r.prices_include_tax,r.max_discount_pct,r.second_person_override,r.variance_threshold,
-                       r.cash_out_limit,r.active,r.last_receipt_no,
+                       r.cash_out_limit,r.void_approval_amount,r.no_sale_requires_approval,r.active,r.last_receipt_no,
                        (SELECT x.number FROM pos_sessions x WHERE x.tenant_id=r.tenant_id AND x.register_id=r.id AND x.status='OPEN') AS open_session
                 FROM pos_registers r JOIN warehouses w ON w.tenant_id=r.tenant_id AND w.id=r.warehouse_id
                 WHERE r.tenant_id=?""" + w.sql + " ORDER BY r.code", prepend(a.tenant(), w.args));

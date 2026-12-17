@@ -19,7 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * EP-1b: the workspace's sign-in history for administrators ({@code security_events} of its users): successful
  * sign-ins, wrong passwords, wrong two-step codes, lockouts and attempts refused while locked (V97: also activation
- * links issued, used and refused), newest first, with the time, account, client address, result and the request's
+ * links issued, used and refused; V99: supervisor PINs refused at a till and approvers locked out), newest first, with the time, account, client address, result and the request's
  * correlation id. Keyset-paged ({@code created_at DESC, id
  * DESC}); filters: {@code event}, {@code q} (the account), {@code from}/{@code to} (Asia/Colombo calendar days,
  * inclusive). Sign-in names that match no account and platform operators belong to no workspace and are not listed.
@@ -36,7 +36,9 @@ public class SecurityEventQuery {
             SecurityEvents.ACTIVATION_ISSUED,
             SecurityEvents.ACTIVATION_SUCCEEDED,
             SecurityEvents.ACTIVATION_FAILED,
-            SecurityEvents.ACTIVATION_BLOCKED);
+            SecurityEvents.ACTIVATION_BLOCKED,
+            SecurityEvents.POS_PIN_FAILED,
+            SecurityEvents.POS_PIN_LOCKED);
 
     private final Store s;
 
@@ -89,8 +91,8 @@ public class SecurityEventQuery {
                 limit + 1);
         var page = new LinkedHashMap<String, Object>(Queries.page(rows, limit));
         page.put("summary", s.one("""
-                        SELECT COUNT(*) FILTER (WHERE event IN ('SIGN_IN_FAILED','MFA_FAILED','ACTIVATION_FAILED')) AS failures,
-                               COUNT(*) FILTER (WHERE event='ACCOUNT_LOCKED') AS lockouts,
+                        SELECT COUNT(*) FILTER (WHERE event IN ('SIGN_IN_FAILED','MFA_FAILED','ACTIVATION_FAILED','POS_PIN_FAILED')) AS failures,
+                               COUNT(*) FILTER (WHERE event IN ('ACCOUNT_LOCKED','POS_PIN_LOCKED')) AS lockouts,
                                COUNT(*) FILTER (WHERE event IN ('SIGN_IN_BLOCKED','ACTIVATION_BLOCKED')) AS blocked
                         FROM security_events WHERE tenant_id=? AND created_at > now() - interval '24 hours'""", a.tenant()));
         return page;

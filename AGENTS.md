@@ -51,7 +51,7 @@ If you find that the work you intended is already reserved, choose something els
 | V96 | Codex (verified and delivered by Claude, MB-0a) | delivered 16 December 2026 (877 API tests with one skip after the audit-label fix; 298 web tests; independent review) | hosted demo, workspace accent colour and logo, provisioning with an industry package |
 | V97 | Claude Code (MB-0g) | delivered 16 December 2026 (898 API tests with one skip; 331 web tests; independent security review, findings fixed) | operator credential hotfix: activation links instead of plaintext temporary passwords |
 | V98 | Claude Code (MB-27a, MB-27c) | delivered 17 December 2026 (920 API tests with one skip; 331 web tests; independent financial review, findings fixed) | TRUNCATE guards on 85 posted and history tables, unique external references with grandfathered repeats recorded in the audit trail |
-| V99 | Claude Code (MB-10a) | built 16 December 2026, awaiting combine and review | POS control fixes; branches `phase10-v99-api` (`fd20dc5`) and `phase10-v99-web` (`e0b9d54`), both pushed; contract in `docs/api/API.md` "MB-10a contract" (backend deviations listed in the api branch's API.md "As built") |
+| V99 | Claude Code (MB-10a) | delivered 17 December 2026 (917 API tests with one skip; 358 web tests; independent review, findings fixed) | POS control fixes: cumulative void approvals per cart line, session-bound approvals, per-requester PIN limits with admin unlock, refund tender rules, register control settings |
 
 ## Today's plan — Thursday 11 December 2026 (Claude Code lead session)
 

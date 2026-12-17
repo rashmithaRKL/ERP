@@ -398,6 +398,7 @@ class PosPickupService {
                 overrides.consume(
                         a,
                         str(session, "register_id"),
+                        c.sessionId(),
                         c.overrideId() == null ? List.of() : List.of(c.overrideId()),
                         List.of(new PosOverrideService.Requirement(
                                 "CANCEL_PICKUP",

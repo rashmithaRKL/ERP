@@ -1528,3 +1528,58 @@ Additive changes; every existing request stays valid unless a register setting b
    by all API instances) and written as security events `POS_PIN_FAILED` and `POS_PIN_LOCKED`. The response stays
    429 as today.
 
+As built (V99 backend), additive to the contract above:
+
+- `POST /pos/returns/quote` also accepts optional `refunds` (`[{methodId, amount, reference?}]`, the same shape as on
+  `POST /pos/returns`, at most 10). `tender_approval` (`{action: REFUND_TENDER_CHANGE, subject: <sale id>, amount,
+  reason}`) is then sized from the cash among those refunds: the cash above `cash_refundable`. Without `refunds` the
+  quote assumes the whole total is refunded in cash. `cash_refundable` is null for a return without a receipt (no
+  cap besides the drawer). The refunds never change the `approval` subject (`RETURN_WITH_RECEIPT` binds the lines
+  only), and the quote still writes nothing.
+- `POST /pos/returns` accepts `tenderOverrideId`. When both approvals are missing, one 409 `OVERRIDE_REQUIRED` lists
+  both in `overrides` (the receipt correction first). Every V99 refusal (`VOID_LINE`, `NO_SALE`,
+  `REFUND_TENDER_CHANGE`) carries `overrides` with `action`, `subject`, `amount` and `reason`.
+- An approval is not tied to an `Idempotency-Key`: a refused void, no-sale or return is retried with the approval
+  under a new key. A `LINE` or `QUANTITY` void without a positive `quantity` is a 400.
+- `POST /pos/voids` answers `{id, override_id}`. `GET /pos/sessions/{id}/activity` adds `approved_by_name` to
+  `voids` and `movements` (null without an approval). `POST /pos/registers/{id}`: see the review fixes below for
+  `voidApprovalAmount`; `noSaleRequiresApproval` left out keeps the current value.
+- Wrong PINs are counted against the approver per workspace; a correct PIN or a newly set PIN clears the count. The
+  security events are listed in `GET /admin/security-events` (`event=POS_PIN_FAILED|POS_PIN_LOCKED`); `summary`
+  counts `POS_PIN_FAILED` in `failures` and `POS_PIN_LOCKED` in `lockouts`.
+
+Review fixes (17 December 2026, V99 still unmerged). Where they differ, they replace items 2, 3, 4 and 6 above.
+
+- **Void requests.** `POST /pos/voids` accepts optional `cartId` (the till's UUID for one cart, new after checkout or
+  a cancelled cart) and `lineKey` (stable per cart line; `"*"` for `CART`). Both are at most 64 characters matching
+  `[A-Za-z0-9:_*-]+`, and both are stored on the void event. With `cartId`, a `LINE` or `QUANTITY` void needs a
+  `lineKey` other than `"*"`, and a `CART` void takes `"*"` or no `lineKey` (stored as `"*"`). Anything else is 400.
+- **Cumulative threshold.** With `cartId`, the register's `void_approval_amount` is compared with the running total:
+  the `amount` of earlier voids in the same session with the same `cartId` and `lineKey`, plus this void. For `CART`
+  it is every earlier void in the session with that `cartId`, plus this one. Once the total reaches the threshold,
+  this void needs a `VOID_LINE` approval for **its own** `amount`, with subject `<sessionId>:<cartId>:<lineKey>` (for
+  `CART`, `<sessionId>:<cartId>:*`). Without `cartId` (older clients) each void is judged alone, with subject
+  `<sessionId>:VOID`. The total is read under the register and session row locks the command already takes.
+- **Approval binding.** The `NO_SALE` subject is `<sessionId>:NO_SALE`. Every approval is consumed only in the till
+  session it was granted in (`pos_overrides.session_id` = the command's session), in addition to the register,
+  requester, action, subject and amount.
+- **409 body.** `OVERRIDE_REQUIRED` keeps `overrides` (every missing approval) and also carries `action`, `subject` and
+  `amount` of the first missing approval at the top level. The till requests exactly those, then retries with
+  `overrideId` under a new `Idempotency-Key`.
+- **Register edits.** In `POST /pos/registers/{id}`, `voidApprovalAmount` left out keeps the current threshold. An
+  explicit JSON `null` clears it (voids never need an approval), and a number sets it. `POST /pos/registers` treats
+  left out and `null` alike (no threshold).
+- **Parked sales.** `POST /pos/parked/{id}/cancel` body `{reason, overrideId?}` needs the actor's own open session on
+  the parked sale's register (409 otherwise). It writes a `CART` void event of the parked total in that session. At or
+  above the threshold it needs a `VOID_LINE` approval with subject `<sessionId>:PARKED:<parkedId>` and amount = the
+  parked total. It answers `{id, status, void_id, override_id}`.
+- **Supervisor PINs.** Wrong PINs count per approver and requester: 5 in 15 minutes stops that requester's requests to
+  that approver. There is also a ceiling of 20 per approver in 15 minutes across all requesters. Both answer 429. A
+  correct PIN clears that requester's failures with that approver; setting a new PIN clears all of the approver's
+  failures. An approver who cannot approve (unknown id, another workspace, inactive, not ADMIN or SALES, no PIN) gets
+  the same 403 and `detail` as a wrong PIN, after a bcrypt comparison of the same cost. No attempt or security event
+  is recorded for them, and an unknown id is never a 404. `POST /pos/overrides` `subject` is now up to 200 characters.
+- **Admin unlock.** `POST /pos/approvers/{userId}/unlock` (ADMIN only, `Idempotency-Key`, no body) clears the user's
+  supervisor PIN failures, lifting both limits. It answers `{approverId, cleared}`, where `cleared` = the failures
+  still inside the window. It is audited as `POS_PIN_UNLOCKED`. A user outside the workspace answers 404, and other
+  roles get 403.

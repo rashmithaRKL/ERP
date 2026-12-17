@@ -844,3 +844,22 @@ it. V98 has not reached `main`, so `V98__truncate_guards_unique_references.sql` 
   restart; the grandfather query for POS bank tenders ran against an empty table only (the receipts and supplier
   payments paths ran with seeded repeats); the non-English `lc_messages` path is covered by a synthetic server error, not
   a localised server; no browser check of the audit label.
+
+## V99 POS control fixes (MB-10a), 17 December 2026
+
+Built as `phase10-v99-api` + `phase10-v99-web`, combined on `phase10-v99`; web aligned with the built backend (cash
+refund approval now re-quoted with the chosen refunds, so card refunds need none and part-cash approvals match to the cent).
+
+- Independent review (separate agent): no critical or high findings; refund caps, tender binding and two-till
+  serialisation verified. Fixed before merge: void threshold split across several voids (now a running total per cart
+  line and per cart via `cartId`/`lineKey`); supervisor PIN lockout usable as denial of service (now per requester and
+  approver with an overall ceiling and ADMIN unlock `POST /pos/approvers/{id}/unlock`); parked-sale cancel wrote no void
+  and skipped the threshold; wrong PINs recorded against ineligible users and 404/403 leak; approvals not bound to line
+  or session; a register edit without `voidApprovalAmount` cleared the threshold.
+- Gates on `phase10-v99` (`b007f73`): Spotless, typecheck, web format, web 61 files / 358 tests, build without chunk
+  warning, API 917 tests, 0 failures, 1 skipped.
+- Design limit: the cart lives in the browser, so a client that omits or rotates `cartId`/`lineKey` gets the per-void
+  check; the audit trail stays complete.
+- Release note: `no_sale_requires_approval` defaults to true; a workspace without a manager PIN must set one or switch
+  it off. Not checked: browser walkthrough of the till; human review (launch gates 15/16).
+

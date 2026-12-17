@@ -1126,7 +1126,7 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-7f | R1 | P1 | Planned | MB-7a, MB-7c | Claude B | — | — | role admin UI | Codex | — | — | no | — |
 | MB-8 | R2 | P1 | Planned | MB-6b, MB-4b, MB-7c, MB-20b | Claude A | — | — | repairs module | Codex | — | — | no | — |
 | MB-9 | R3 | P1 | Planned | MB-6a, MB-10b, MB-27d | Claude A | — | — | food service | Codex | — | — | no | — |
-| MB-10a | R1 | P0 | Built 16 Dec 2026 as two halves, awaiting combine + review (pushed `phase10-v99-api` @ `fd20dc5`, `phase10-v99-web` @ `e0b9d54`) | — | Claude (Opus agents) | V99 (reserved) | `phase10-v99` | `pos/` returns, voids, overrides | Claude A + human (gate 16) | API 907 tests (api branch); web 350 tests (web branch) | combine, full gates, independent review | no | — |
+| MB-10a | R1 | P0 | Merged 17 Dec 2026 | — | Claude (Opus agents; Opus/Sonnet fix agents) | V99 | `phase10-v99` | POS control services, `features/pos` | independent Claude review (human review at gate 15/16) | `docs/VERIFICATION.md` V99 section | release note: no-sale approval on by default | no | 17 Dec 2026 |
 | MB-10b | R1 | P1 | Planned | MB-6e, MB-6g, MB-27d | Claude A | — | — | QR, prices, cash drops, image grid | Claude B | — | — | no | — |
 | MB-10c | R1 (promotions) / R2 | P1 | Planned | MB-10a, MB-27d | Claude A | — | — | promotions, gift cards, loyalty | Codex | — | D23 | no | — |
 | MB-10d | R1 | P1 | Planned | MB-10a | Claude B | — | — | hardware adapters, matrix | Codex | — | pilot hardware list | no | — |

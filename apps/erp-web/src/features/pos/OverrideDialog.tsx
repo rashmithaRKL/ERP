@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ShieldCheck } from 'lucide-react';
 import { request } from '../../lib/api';
@@ -8,6 +9,7 @@ import { text } from '../../lib/format';
 import { posMoney } from './money';
 import { OVERRIDE_LABELS, POS } from './api';
 import type { Approval, Requirement } from './cart';
+import type { Ask } from './controls';
 import { PosDialog, str } from './shared';
 
 /**
@@ -105,4 +107,28 @@ export function OverrideDialog({
       </label>
     </PosDialog>
   );
+}
+
+/** Shows an OverrideDialog for each `ask` and resolves it with the approval, or null when the cashier cancels. */
+export function useAsk(registerId: string) {
+  const [asking, setAsking] = useState<{
+    requirement: Requirement;
+    resolve: (approval: Approval | null) => void;
+  } | null>(null);
+  const ask: Ask = (requirement) => new Promise((resolve) => setAsking({ requirement, resolve }));
+  const dialog = asking && (
+    <OverrideDialog
+      registerId={registerId}
+      requirement={asking.requirement}
+      onGranted={(approval) => {
+        asking.resolve(approval);
+        setAsking(null);
+      }}
+      onClose={() => {
+        asking.resolve(null);
+        setAsking(null);
+      }}
+    />
+  );
+  return { ask, dialog };
 }

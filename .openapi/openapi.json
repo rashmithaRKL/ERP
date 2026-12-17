@@ -24910,7 +24910,13 @@
                 "SIGN_IN_FAILED",
                 "MFA_FAILED",
                 "ACCOUNT_LOCKED",
-                "SIGN_IN_BLOCKED"
+                "SIGN_IN_BLOCKED",
+                "ACTIVATION_ISSUED",
+                "ACTIVATION_SUCCEEDED",
+                "ACTIVATION_FAILED",
+                "ACTIVATION_BLOCKED",
+                "POS_PIN_FAILED",
+                "POS_PIN_LOCKED"
               ]
             }
           },
@@ -24967,7 +24973,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`{items, next, summary}`; items: `id, created_at, event, account, user_id, user_name, detail, ip, user_agent, request_id`; `summary` = `{failures, lockouts, blocked}` of the last 24 hours"
+            "description": "`{items, next, summary}`; items: `id, created_at, event, account, user_id, user_name, detail, ip, user_agent, request_id`; `summary` = `{failures, lockouts, blocked}` of the last 24 hours (V99: `POS_PIN_FAILED` counts as a failure, `POS_PIN_LOCKED` as a lockout)"
           },
           "400": {
             "description": "Invalid date"
@@ -25358,7 +25364,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`{registers, register, session, session_is_mine, methods, quick_keys, parked, denominations, pin_set}`"
+            "description": "`{registers, register, session, session_is_mine, methods, quick_keys, parked, denominations, pin_set}`; V99: each register carries `void_approval_amount` (null = voids never need an approval) and `no_sale_requires_approval` (always present)"
           },
           "403": {
             "description": "Role denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
@@ -25980,7 +25986,7 @@
     },
     "/pos/voids": {
       "post": {
-        "summary": "Log a removed line or abandoned cart (V84)",
+        "summary": "Log a removed line, a reduced quantity or an abandoned cart (V84; V99 QUANTITY and VOID_LINE approvals)",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -25991,10 +25997,10 @@
         ],
         "responses": {
           "200": {
-            "description": "Committed result; retry with same key returns prior result"
+            "description": "`{id, override_id}`; retry with same key returns prior result"
           },
           "400": {
-            "description": "Invalid input"
+            "description": "Invalid input, or a LINE or QUANTITY void without a positive `quantity`"
           },
           "403": {
             "description": "Role/CSRF denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`), read-only licence or password change required"
@@ -26003,7 +26009,7 @@
             "description": "Record not found or unowned"
           },
           "409": {
-            "description": "No open session of the caller or idempotency conflict"
+            "description": "No open session of the caller, idempotency conflict, or `OVERRIDE_REQUIRED` with `overrides` (`VOID_LINE`, subject `VOID`, amount = `amount`) when the register's `void_approval_amount` is set and `amount` reaches it; retry with `overrideId` under a new key"
           }
         },
         "requestBody": {
@@ -26011,7 +26017,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "$ref": "#/components/schemas/PosVoidEvent"
               }
             }
           }
@@ -26020,7 +26026,7 @@
     },
     "/pos/overrides": {
       "post": {
-        "summary": "Grant a single-use supervisor approval with a PIN (V84; wrong PIN 403, too many 429)",
+        "summary": "Grant a single-use supervisor approval with a PIN (V84; wrong PIN 403, too many 429; V99: VOID_LINE, NO_SALE and REFUND_TENDER_CHANGE, failures kept in the database)",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -26031,19 +26037,22 @@
         ],
         "responses": {
           "200": {
-            "description": "Committed result; retry with same key returns prior result"
+            "description": "`{id, action, subject, amount, approvedBy, validMinutes}`; retry with same key returns prior result"
           },
           "400": {
             "description": "Invalid input"
           },
           "403": {
-            "description": "Role/CSRF denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`), read-only licence or password change required"
+            "description": "Wrong PIN (counted against the approver; security event `POS_PIN_FAILED`), role/CSRF denied (ADMIN/SALES/CASHIER), POS module not entitled (`MODULE_NOT_ENTITLED`), warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`), read-only licence or password change required"
           },
           "404": {
             "description": "Record not found or unowned"
           },
           "409": {
             "description": "Self-approval under the second-person rule or idempotency conflict"
+          },
+          "429": {
+            "description": "5 wrong PINs for this approver within 15 minutes (kept in the database, shared by every API instance; the failure that reaches the limit records `POS_PIN_LOCKED` once); refused even with the right PIN until the oldest failure is 15 minutes old"
           }
         },
         "requestBody": {
@@ -26051,7 +26060,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "$ref": "#/components/schemas/PosOverrideRequest"
               }
             }
           }
@@ -26149,7 +26158,7 @@
         }
       },
       "post": {
-        "summary": "Return goods with or without a receipt; refunds and one journal entry (V84)",
+        "summary": "Return goods with or without a receipt; refunds and one journal entry (V84; V99 cash refund cap)",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -26172,7 +26181,7 @@
             "description": "Record not found or unowned"
           },
           "409": {
-            "description": "More than sold minus returned, refunds not adding up, cash beyond the drawer, missing RETURN_NO_RECEIPT override or idempotency conflict"
+            "description": "More than sold minus returned, refunds not adding up, cash beyond the drawer, idempotency conflict, or `OVERRIDE_REQUIRED` with `overrides` listing every missing approval: `RETURN_NO_RECEIPT` / `RETURN_WITH_RECEIPT` (`overrideId`) and, V99, `REFUND_TENDER_CHANGE` (`tenderOverrideId`; subject = the sale id, amount = the cash refunded above what the receipt can still refund in cash)"
           }
         },
         "requestBody": {
@@ -26180,7 +26189,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "$ref": "#/components/schemas/PosReturn"
               }
             }
           }
@@ -26197,7 +26206,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Refund quote and any approval requirement for the requested correction."
+            "description": "`{total_amount, approval_required, approval?, cash_refundable, tender_approval?}`. `approval` and `tender_approval` are `{action, subject, amount, reason}`. V99: `cash_refundable` is the cash the receipt can still refund without an approval (its cash tenders after change less cash already refunded; null without a receipt); `tender_approval` (`REFUND_TENDER_CHANGE`, subject = the sale id) is present when the cash among the quoted `refunds` (the whole total when none are given) goes above it, for the cash above it"
           },
           "400": {
             "description": "Invalid input"
@@ -26217,7 +26226,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "$ref": "#/components/schemas/PosReturnQuote"
               }
             }
           }
@@ -26383,7 +26392,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`{movements, receipts, returns, voids}`"
+            "description": "`{movements, receipts, returns, voids}`; V99: `voids` include kind QUANTITY, and `voids` and `movements` carry `approved_by_name` (null without an approval)"
           },
           "403": {
             "description": "Role denied (ADMIN/SALES/FINANCE/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
@@ -26428,7 +26437,7 @@
             "description": "Record not found or unowned"
           },
           "409": {
-            "description": "Not the caller’s open session, missing CASH_OUT override, more than the drawer holds or idempotency conflict"
+            "description": "Not the caller’s open session, more than the drawer holds, idempotency conflict, or `OVERRIDE_REQUIRED` with `overrides`: `CASH_OUT` above the register's limit, or (V99) `NO_SALE` (subject `NO_SALE`, amount 0) when the register's `no_sale_requires_approval` is on"
           }
         },
         "requestBody": {
@@ -26436,7 +26445,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "$ref": "#/components/schemas/PosCashMovement"
               }
             }
           }
@@ -26607,7 +26616,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "`{items, users, warehouses}`"
+            "description": "`{items, users, warehouses}`; V99: items carry `void_approval_amount` and `no_sale_requires_approval`"
           },
           "403": {
             "description": "Role denied (ADMIN/SALES/FINANCE), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
@@ -26646,7 +26655,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "$ref": "#/components/schemas/PosRegister"
               }
             }
           }
@@ -26655,7 +26664,7 @@
     },
     "/pos/registers/{id}": {
       "post": {
-        "summary": "Edit a register (code and prefix never change) (V84)",
+        "summary": "Edit a register (code and prefix never change) (V84; V99: `voidApprovalAmount` null or left out clears it, `noSaleRequiresApproval` left out keeps it)",
         "parameters": [
           {
             "name": "id",
@@ -26695,7 +26704,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "$ref": "#/components/schemas/PosRegister"
               }
             }
           }
@@ -33679,6 +33688,427 @@
           "overrideId": {
             "type": "string",
             "description": "Required for cashier cancellation"
+          }
+        }
+      },
+      "PosRegister": {
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "warehouseId",
+          "receiptPrefix"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z0-9][A-Z0-9-]{0,19}$"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "warehouseId": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "receiptPrefix": {
+            "type": "string",
+            "pattern": "^[A-Z0-9]{1,8}$"
+          },
+          "receiptWidth": {
+            "type": "string",
+            "enum": [
+              "80",
+              "58"
+            ]
+          },
+          "headerText": {
+            "type": "string",
+            "maxLength": 400
+          },
+          "footerText": {
+            "type": "string",
+            "maxLength": 400
+          },
+          "pricesIncludeTax": {
+            "type": "boolean"
+          },
+          "maxDiscountPct": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "secondPersonOverride": {
+            "type": "boolean"
+          },
+          "varianceThreshold": {
+            "type": "number",
+            "minimum": 0,
+            "multipleOf": 0.01
+          },
+          "cashOutLimit": {
+            "type": "number",
+            "minimum": 0,
+            "multipleOf": 0.01
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "voidApprovalAmount": {
+            "type": "number",
+            "minimum": 0,
+            "multipleOf": 0.01,
+            "description": "V99: a void of this amount or more needs a VOID_LINE approval; null = never (an edit that leaves it out clears it)",
+            "nullable": true
+          },
+          "noSaleRequiresApproval": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "V99: a no-sale needs a NO_SALE approval; default true on create, unchanged on an edit when left out"
+          }
+        }
+      },
+      "PosVoidEvent": {
+        "type": "object",
+        "required": [
+          "sessionId",
+          "kind",
+          "description",
+          "amount",
+          "reason"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "LINE",
+              "QUANTITY",
+              "CART"
+            ],
+            "description": "QUANTITY (V99): a line's quantity reduced"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "quantity": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Units removed; required and positive for LINE and QUANTITY"
+          },
+          "amount": {
+            "type": "number",
+            "minimum": 0,
+            "multipleOf": 0.01,
+            "description": "Value removed"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 200
+          },
+          "overrideId": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "V99: VOID_LINE approval (subject VOID, amount = amount) when the register's void_approval_amount is set and amount reaches it"
+          }
+        }
+      },
+      "PosCashMovement": {
+        "type": "object",
+        "required": [
+          "kind",
+          "amount",
+          "reason"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "IN",
+              "OUT",
+              "NO_SALE"
+            ]
+          },
+          "amount": {
+            "type": "number",
+            "minimum": 0,
+            "multipleOf": 0.01,
+            "description": "0 for NO_SALE"
+          },
+          "account": {
+            "type": "string",
+            "description": "Counter account for IN/OUT (default CASH); none for NO_SALE"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 200
+          },
+          "overrideId": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "CASH_OUT approval above the cash-out limit, or (V99) NO_SALE approval (subject NO_SALE, amount 0) when the register requires one"
+          }
+        }
+      },
+      "PosOverrideRequest": {
+        "type": "object",
+        "required": [
+          "registerId",
+          "action",
+          "subject",
+          "amount",
+          "approverId",
+          "pin"
+        ],
+        "properties": {
+          "registerId": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "DISCOUNT",
+              "PRICE_OVERRIDE",
+              "VOID_SALE",
+              "RETURN_NO_RECEIPT",
+              "RETURN_WITH_RECEIPT",
+              "CANCEL_PICKUP",
+              "CASH_OUT",
+              "VOID_LINE",
+              "NO_SALE",
+              "REFUND_TENDER_CHANGE"
+            ]
+          },
+          "subject": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "amount": {
+            "type": "number",
+            "minimum": 0,
+            "multipleOf": 0.01
+          },
+          "approverId": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "pin": {
+            "type": "string",
+            "pattern": "^[0-9]{6,12}$",
+            "description": "Never stored, logged or echoed"
+          }
+        }
+      },
+      "PosReturnQuote": {
+        "type": "object",
+        "required": [
+          "sessionId",
+          "lines"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "saleId": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "customerId": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "lines": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "required": [
+                "quantity"
+              ],
+              "properties": {
+                "saleLineId": {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                "itemId": {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                "chargeCode": {
+                  "type": "string"
+                },
+                "unit": {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                "quantity": {
+                  "type": "number",
+                  "exclusiveMinimum": true,
+                  "minimum": 0
+                },
+                "unitPrice": {
+                  "type": "number",
+                  "minimum": 0,
+                  "multipleOf": 0.01
+                },
+                "restock": {
+                  "type": "string",
+                  "enum": [
+                    "ORIGINAL_LOT",
+                    "QUARANTINE"
+                  ]
+                }
+              }
+            }
+          },
+          "refunds": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "object",
+              "required": [
+                "methodId",
+                "amount"
+              ],
+              "properties": {
+                "methodId": {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                "amount": {
+                  "type": "number",
+                  "exclusiveMinimum": true,
+                  "minimum": 0,
+                  "multipleOf": 0.01
+                },
+                "reference": {
+                  "type": "string",
+                  "maxLength": 80
+                }
+              }
+            },
+            "description": "V99, optional: the refunds about to be submitted; size tender_approval (without them the whole total is assumed in cash)"
+          }
+        }
+      },
+      "PosReturn": {
+        "type": "object",
+        "required": [
+          "sessionId",
+          "reason",
+          "lines",
+          "refunds"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "saleId": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "customerId": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 200
+          },
+          "overrideId": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "RETURN_NO_RECEIPT or RETURN_WITH_RECEIPT approval"
+          },
+          "lines": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "required": [
+                "quantity"
+              ],
+              "properties": {
+                "saleLineId": {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                "itemId": {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                "chargeCode": {
+                  "type": "string"
+                },
+                "unit": {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                "quantity": {
+                  "type": "number",
+                  "exclusiveMinimum": true,
+                  "minimum": 0
+                },
+                "unitPrice": {
+                  "type": "number",
+                  "minimum": 0,
+                  "multipleOf": 0.01
+                },
+                "restock": {
+                  "type": "string",
+                  "enum": [
+                    "ORIGINAL_LOT",
+                    "QUARANTINE"
+                  ]
+                }
+              }
+            }
+          },
+          "refunds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "type": "object",
+              "required": [
+                "methodId",
+                "amount"
+              ],
+              "properties": {
+                "methodId": {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                "amount": {
+                  "type": "number",
+                  "exclusiveMinimum": true,
+                  "minimum": 0,
+                  "multipleOf": 0.01
+                },
+                "reference": {
+                  "type": "string",
+                  "maxLength": 80
+                }
+              }
+            }
+          },
+          "tenderOverrideId": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "V99: REFUND_TENDER_CHANGE approval (subject = saleId, amount = the cash above cash_refundable)"
           }
         }
       }

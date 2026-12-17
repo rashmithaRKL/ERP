@@ -132,7 +132,9 @@ export const OVERRIDE_LABELS: Record<string, string> = {
   RETURN_WITH_RECEIPT: 'Refund against a receipt',
   CANCEL_PICKUP: 'Cancel pickup order',
   CASH_OUT: 'Cash out above the limit',
-  NO_SALE: 'Drawer opened without a sale',
+  NO_SALE: 'No-sale',
+  VOID_LINE: 'Line void',
+  REFUND_TENDER_CHANGE: 'Cash refund above cash taken',
 };
 
 export const SESSION_STATUS: Record<string, { label: string; tone: string }> = {

@@ -9,6 +9,8 @@ import { useTaxCodes } from '../tax/api';
 import { printHtml } from '../receivables/statement';
 import { METHOD_TYPES, MANAGERS, POS, qs, usePosRefresh, useRegisters } from './api';
 import type { Register, Registers } from './api';
+import { noSaleNeedsApproval, registerControls, voidLimit } from './controls';
+import { posMoney } from './money';
 import { PosTable } from './PosHistory';
 import { receiptPrinterTestHtml } from './receipt';
 import { flag, Money, opt, PosDialog, str } from './shared';
@@ -21,6 +23,11 @@ type SetupAction =
   | { type: 'price' | 'quick-key' | 'pin' };
 
 const status = (row: Row) => (row.active ? 'Active' : 'Inactive');
+const voidApprovalLabel = (row: Row) => {
+  const limit = voidLimit(row);
+  return limit ? `From ${posMoney(limit)}` : 'Never';
+};
+const noSaleLabel = (row: Row) => (noSaleNeedsApproval(row) ? 'Supervisor' : 'Cashier');
 
 /** Registers & payment methods tab: registers with their cashiers, payment methods and the manager's PIN. */
 export function PosRegisters() {
@@ -69,6 +76,8 @@ export function PosRegisters() {
               ['Warehouse', 'warehouse_name'],
               ['Session', 'open_session'],
               ['Cashiers', 'cashiers'],
+              ['Void approval', 'void_approval_amount', (row) => voidApprovalLabel(row as Row)],
+              ['No-sale', 'no_sale_requires_approval', (row) => noSaleLabel(row as Row)],
               ['Status', 'active', (row) => status(row as Row)],
               [
                 'Actions',
@@ -351,6 +360,7 @@ function SetupDialog({
               secondPersonOverride: flag(form, 'second'),
               varianceThreshold: opt(form, 'variance'),
               cashOutLimit: opt(form, 'cashOut'),
+              ...registerControls(form),
               active: flag(form, 'active'),
             },
             key,
@@ -432,6 +442,21 @@ function SetupDialog({
               defaultValue={text(row?.cash_out_limit)}
             />
           </label>
+          <label>
+            Void approval from amount{' '}
+            <input
+              name="voidApproval"
+              type="number"
+              min="0"
+              step="0.01"
+              placeholder="Never"
+              aria-describedby="pos-void-approval-hint"
+              defaultValue={text(row?.void_approval_amount)}
+            />
+            <small id="pos-void-approval-hint">
+              Voids of this value or more need a supervisor. Empty = never.
+            </small>
+          </label>
         </div>
         <label>
           Receipt header <textarea name="header" maxLength={400} defaultValue={text(row?.header_text)} />
@@ -446,6 +471,14 @@ function SetupDialog({
         <label className="pos-check">
           <input type="checkbox" name="second" defaultChecked={row?.second_person_override === true} />{' '}
           Require a second person for approvals
+        </label>
+        <label className="pos-check">
+          <input
+            type="checkbox"
+            name="noSaleApproval"
+            defaultChecked={row?.no_sale_requires_approval !== false}
+          />{' '}
+          No-sale needs a supervisor
         </label>
         <label className="pos-check">
           <input type="checkbox" name="active" defaultChecked={row?.active !== false} /> Active
