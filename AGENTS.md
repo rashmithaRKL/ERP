@@ -52,28 +52,24 @@ If you find that the work you intended is already reserved, choose something els
 | V97 | Claude Code (MB-0g) | delivered 16 December 2026 (898 API tests with one skip; 331 web tests; independent security review, findings fixed) | operator credential hotfix: activation links instead of plaintext temporary passwords |
 | V98 | Claude Code (MB-27a, MB-27c) | built 16 December 2026, awaiting independent financial review | TRUNCATE guards on 61 posted tables and unique external references; branch `phase27-v98` (`ce05685`, pushed); API 917 tests, 0 failures |
 | V99 | Claude Code (MB-10a) | built 16 December 2026, awaiting combine and review | POS control fixes; branches `phase10-v99-api` (`fd20dc5`) and `phase10-v99-web` (`e0b9d54`), both pushed; contract in `docs/api/API.md` "MB-10a contract" (backend deviations listed in the api branch's API.md "As built") |
+| V100 | Claude Code lead (MB-27b) | reserved and in progress 17 December 2026 | party, price and tax snapshots on posted commercial documents; branch `phase27-v100` |
 
-## Today's plan — Thursday 11 December 2026 (Claude Code lead session)
+## Today's plan — Wednesday 17 December 2026 (Claude Code lead session, wave 1 integration owner)
 
-Claude is doing the following. **Codex and other sessions: do not start, rebuild or refactor any of it.**
+Claude is doing the following. **Codex and Claude B: do not start, rebuild or refactor any of it.**
 
-1. **V79–V83** (delivered 12 December 2026): the lead's year-end close, bank reconciliation, costing variances,
-   workforce/HR and industry starter packages (built as V49–V53, renumbered above V78), including EP-1 read rules for
-   their endpoints and the HR role.
-2. **V84 point of sale** (package `pos`, page `/pos`): delivered 12 December 2026 (Claude, with a Codex handoff for the
-   workspace wiring). Codex V76–V78 merged right after it as V85–V87. Open POS follow-ups: warehouse-scoped users at the
-   till, additional GS1 variable-measure label layouts, persisted PIN attempt limits, offline queued sales, promotions/loyalty/gift cards.
+1. **V98 independent financial review** (MB-27a/c, hand-over step 1): a separate Claude review agent that did not
+   build V98 reviews `git diff e2c2c0e phase27-v98`, fixes findings on `phase27-v98`, runs all gates.
+2. **V99 combine and review** (MB-10a, hand-over step 2): `phase10-v99` from `phase10-v99-api` + `phase10-v99-web`,
+   all gates, then an independent review of the combined branch.
+3. Merge V98 then V99 on `main` in slot order, mark them delivered (slot table, plan section 20, VERIFICATION), push.
+4. **MB-27b** party/price/tax snapshots on posted commercial documents — **V100 reserved**, branch `phase27-v100`
+   (owned: snapshot columns/tables in V100, the posting paths of receivables, payables, POS receipts and their print
+   views). Reviewer: Codex (plan section 20).
 
-Areas Claude edits heavily — **avoid changing these until they are marked delivered here**: packages `accounting`
-(year-end), `banking`, `costing`, `workforce`, `industry`, `pos`; the role lists (`ReadAccess.ROLES`,
-`FieldAccess`, the users role constraint), `entitlements/modules.json`, `RoleAccessMatrixTest`, the demo personas;
-`pages/AccountingPage.tsx`, `pages/AdministrationPage.tsx`, the new `/workforce`, `/costing` and `/pos` pages; slot
-rows V79–V84.
-
-Merge order: if V79–V83 reach `main` before V72–V78, the owners of the unmerged lower slots renumber above the highest
-row (rule above). V79–V83 landed first on 12 December 2026, so Codex's finished V76–V78 were renumbered to V85–V87 and merge after V84. EP-2 (V72–V75) must also renumber above the highest row before it merges. POS
-receipt numbers use a per-register counter until EP-2c (V75) numbering series land; moving POS onto a series is a
-follow-up for whoever lands second.
+Next for the lead after these: MB-27f (daily reconciliation report), MB-27g (concurrency and retry test pack), MB-27h
+(backdating approval window). Codex: MB-1a, MB-1b, MB-14a, MB-14d are unblocked for you. Claude B: MB-1f, MB-3a, MB-7a,
+MB-10e, MB-32a are unblocked. Owner decisions still open: D25 (MB-0b installation list) and D21 (MB-0e branch clean-up).
 
 ## Open items no one has claimed yet
 
