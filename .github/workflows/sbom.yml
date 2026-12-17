@@ -1,0 +1,64 @@
+name: SBOM
+# MB-14d software bill of materials (CycloneDX 1.6, JSON) for every release.
+# - Maven: the `sbom` profile of services/erp-api/pom.xml (a normal build never runs it).
+# - npm: @cyclonedx/cyclonedx-npm, run here only (production dependencies of apps/erp-web, from the lockfile install).
+# Both files are uploaded as the workflow artifact "sbom-<commit>" on main, on version tags and on releases (and on pull
+# requests that change dependencies, to prove the generators still work). Download it from the run's page; keep the
+# tag run's artifact with the release record.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  release:
+    types: [published]
+  pull_request:
+    paths:
+      - services/erp-api/pom.xml
+      - package.json
+      - package-lock.json
+      - apps/erp-web/package.json
+      - .github/workflows/sbom.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sbom:
+    name: SBOM (CycloneDX)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install npm dependencies from the lockfile
+        run: npm ci --no-audit --no-fund
+      - name: Maven SBOM (profile sbom, Maven wrapper)
+        run: ./mvnw -B -ntp -f services/erp-api/pom.xml -Psbom -DskipTests package
+      - name: npm SBOM
+        run: |
+          set -eu
+          mkdir -p sbom
+          npx --yes @cyclonedx/cyclonedx-npm@7.0.1 --omit dev --spec-version 1.6 --output-reproducible \
+            --of JSON --output-file sbom/dexlanka-erp-web.cdx.json
+      - name: Collect and summarise
+        run: |
+          set -eu
+          cp services/erp-api/target/dexlanka-erp-api.cdx.json sbom/
+          for f in sbom/*.cdx.json; do
+            count=$(node -e "console.log((JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8')).components || []).length)" "$f")
+            echo "$f: $count components" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-${{ github.sha }}
+          path: sbom/*.cdx.json
+          if-no-files-found: error
+          retention-days: 90
