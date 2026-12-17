@@ -250,7 +250,7 @@ public class PosReturnService {
                 required.add(tender);
                 if (!blank(c.tenderOverrideId())) provided.add(c.tenderOverrideId());
             }
-            var used = overrides.consume(a, str(priced.register(), "id"), provided, required, number);
+            var used = overrides.consume(a, str(priced.register(), "id"), c.sessionId(), provided, required, number);
             String override = approval == null ? null : used.getFirst();
             String tenderOverride = tender == null ? null : used.getLast();
             var refunds = refunds(a, c.refunds(), priced.sale(), priced.customerId(), total, c.sessionId());
@@ -297,6 +297,7 @@ public class PosReturnService {
             var used = overrides.consume(
                     a,
                     str(register, "id"),
+                    c.sessionId(),
                     List.of(c.overrideId()),
                     List.of(new Requirement(
                             "VOID_SALE",

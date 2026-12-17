@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import lk.dexlanka.erp.platform.SecurityEvents;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -74,7 +75,13 @@ class PosControlTest extends PosTestSupport {
                 tenderOverrideId);
     }
 
+    /** Saves the register with {@code voidApprovalAmount} (null = sent as JSON null, which clears it). */
     void registerControls(BigDecimal voidApprovalAmount, Boolean noSaleRequiresApproval) throws Exception {
+        saveRegister(Optional.ofNullable(voidApprovalAmount), noSaleRequiresApproval);
+    }
+
+    /** Saves the register; {@code voidApprovalAmount} null = left out of the request. */
+    void saveRegister(Optional<BigDecimal> voidApprovalAmount, Boolean noSaleRequiresApproval) throws Exception {
         var c = registerCommand("FC", "FC", true);
         ok(
                 manager,
@@ -280,9 +287,12 @@ class PosControlTest extends PosTestSupport {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("OVERRIDE_REQUIRED"))
                 .andExpect(jsonPath("$.overrides[0].action").value("VOID_LINE"))
-                .andExpect(jsonPath("$.overrides[0].subject").value("VOID"))
-                .andExpect(jsonPath("$.overrides[0].amount").value(500.0));
-        String approval = grant("VOID_LINE", "VOID", bd("500.00"));
+                .andExpect(jsonPath("$.overrides[0].subject").value(session + ":VOID"))
+                .andExpect(jsonPath("$.overrides[0].amount").value(500.0))
+                .andExpect(jsonPath("$.action").value("VOID_LINE"))
+                .andExpect(jsonPath("$.subject").value(session + ":VOID"))
+                .andExpect(jsonPath("$.amount").value(500.0));
+        String approval = grant("VOID_LINE", session + ":VOID", bd("500.00"));
         var logged = ok(cashier, "/api/pos/voids", voidOf("LINE", "2", "500.00", approval));
         assertThat(logged).containsEntry("override_id", approval);
         assertThat(row("SELECT override_id FROM pos_void_events WHERE tenant_id=? AND id=?", t.id(), logged.get("id")))
@@ -330,7 +340,10 @@ class PosControlTest extends PosTestSupport {
         command(cashier, "/api/pos/voids", voidOf("QUANTITY", "5", "150.00", null))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.overrides[0].action").value("VOID_LINE"));
-        ok(cashier, "/api/pos/voids", voidOf("QUANTITY", "5", "150.00", grant("VOID_LINE", "VOID", bd("150.00"))));
+        ok(
+                cashier,
+                "/api/pos/voids",
+                voidOf("QUANTITY", "5", "150.00", grant("VOID_LINE", session + ":VOID", bd("150.00"))));
 
         var voids = list(get(manager, "/api/pos/sessions/" + session + "/activity"), "voids");
         assertThat(voids).extracting(v -> v.get("kind")).containsExactly("QUANTITY", "QUANTITY");
@@ -352,16 +365,23 @@ class PosControlTest extends PosTestSupport {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("OVERRIDE_REQUIRED"))
                 .andExpect(jsonPath("$.overrides[0].action").value("NO_SALE"))
-                .andExpect(jsonPath("$.overrides[0].subject").value("NO_SALE"))
-                .andExpect(jsonPath("$.overrides[0].amount").value(0.0));
-        // A CASH_OUT approval does not open the drawer.
-        String wrongAction = grant("CASH_OUT", "NO_SALE", bd("0"));
+                .andExpect(jsonPath("$.overrides[0].subject").value(session + ":NO_SALE"))
+                .andExpect(jsonPath("$.overrides[0].amount").value(0.0))
+                .andExpect(jsonPath("$.subject").value(session + ":NO_SALE"));
+        // A CASH_OUT approval does not open the drawer, nor does the V99 subject without the session.
+        String wrongAction = grant("CASH_OUT", session + ":NO_SALE", bd("0"));
+        String unbound = grant("NO_SALE", "NO_SALE", bd("0"));
+        command(
+                        cashier,
+                        "/api/pos/sessions/" + session + "/cash",
+                        new PosCommands.CashMovement("NO_SALE", bd("0"), null, "Change for a note", unbound))
+                .andExpect(status().isConflict());
         command(
                         cashier,
                         "/api/pos/sessions/" + session + "/cash",
                         new PosCommands.CashMovement("NO_SALE", bd("0"), null, "Change for a note", wrongAction))
                 .andExpect(status().isConflict());
-        String approval = grant("NO_SALE", "NO_SALE", bd("0"));
+        String approval = grant("NO_SALE", session + ":NO_SALE", bd("0"));
         var done = ok(
                 cashier,
                 "/api/pos/sessions/" + session + "/cash",
@@ -417,7 +437,7 @@ class PosControlTest extends PosTestSupport {
 
         // A void approval is bound to the amount too.
         registerControls(bd("100"), null);
-        String voidApproval = grant("VOID_LINE", "VOID", bd("150.00"));
+        String voidApproval = grant("VOID_LINE", session + ":VOID", bd("150.00"));
         command(cashier, "/api/pos/voids", voidOf("LINE", "6", "180.00", voidApproval))
                 .andExpect(status().isConflict());
         ok(cashier, "/api/pos/voids", voidOf("LINE", "5", "150.00", voidApproval));
@@ -466,11 +486,11 @@ class PosControlTest extends PosTestSupport {
 
         // Another instance (a restart, another API process) sees the same lockout; it lifts when the window passes.
         var other = new PinAttempts(s, events, transactions);
-        assertThatThrownBy(() -> other.check(t.id(), manager.id()))
+        assertThatThrownBy(() -> other.check(t.id(), manager.id(), cashier.id()))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("Too many incorrect supervisor PINs");
         other.clock(() -> Instant.now().plusSeconds(PinAttempts.WINDOW_MINUTES * 60 + 1));
-        other.check(t.id(), manager.id());
+        other.check(t.id(), manager.id(), cashier.id());
         // Scoped per approver: another manager still approves.
         var second = createUser(t.id(), "SALES");
         ok(second, "/api/pos/pin", new PosCommands.Pin("731946"));
@@ -513,5 +533,138 @@ class PosControlTest extends PosTestSupport {
         assertThat(count("SELECT COUNT(*) FROM security_events WHERE tenant_id=? AND event='POS_PIN_LOCKED'", t.id()))
                 .isZero();
         grant("NO_SALE", "NO_SALE", bd("0"));
+    }
+
+    // ------------------------------------------------------------------ V99 review: PIN limits per requester
+
+    PosCommands.OverrideRequest noSaleBy(String approverId, String pin) {
+        return new PosCommands.OverrideRequest(register, "NO_SALE", session + ":NO_SALE", bd("0"), approverId, pin);
+    }
+
+    /** A cashier assigned to register FC (with the fixture's cashier and manager). */
+    lk.dexlanka.erp.platform.Actor tillUser(List<String> assigned) throws Exception {
+        var user = createUser(t.id(), "CASHIER");
+        var ids = new java.util.ArrayList<>(assigned);
+        ids.add(user.id());
+        ok(manager, "/api/pos/registers/" + register + "/cashiers", new PosCommands.Cashiers(ids));
+        assigned.add(user.id());
+        return user;
+    }
+
+    long pinFailures() {
+        return count("SELECT COUNT(*) FROM pos_pin_attempts WHERE tenant_id=?", t.id());
+    }
+
+    @Test
+    void oneRequestersWrongPinsDoNotLockTheManagerOutForOthers() throws Exception {
+        var assigned = new java.util.ArrayList<>(List.of(cashier.id(), manager.id()));
+        var colleague = tillUser(assigned);
+        for (int i = 0; i < PinAttempts.MAX_FAILURES; i++)
+            command(cashier, "/api/pos/overrides", noSaleBy(manager.id(), "902713"))
+                    .andExpect(status().isForbidden());
+        command(cashier, "/api/pos/overrides", noSaleBy(manager.id(), PIN)).andExpect(status().isTooManyRequests());
+
+        // The colleague still gets the manager's approval; their correct PIN clears only their own failures.
+        command(colleague, "/api/pos/overrides", noSaleBy(manager.id(), "902713"))
+                .andExpect(status().isForbidden());
+        assertThat(pinFailures()).isEqualTo(6);
+        ok(colleague, "/api/pos/overrides", noSaleBy(manager.id(), PIN));
+        assertThat(count(
+                        "SELECT COUNT(*) FROM pos_pin_attempts WHERE tenant_id=? AND approver_id=? AND requested_by=?",
+                        t.id(),
+                        manager.id(),
+                        cashier.id()))
+                .isEqualTo(5);
+        assertThat(pinFailures()).isEqualTo(5);
+        command(cashier, "/api/pos/overrides", noSaleBy(manager.id(), PIN)).andExpect(status().isTooManyRequests());
+        assertThat(count(
+                        "SELECT COUNT(*) FROM security_events WHERE tenant_id=? AND event='POS_PIN_LOCKED' AND detail LIKE ?",
+                        t.id(),
+                        "%requests by " + cashier.name() + "%"))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void anApproverHasAnOverallCeilingAcrossRequestersThatAnAdministratorCanClear() throws Exception {
+        var assigned = new java.util.ArrayList<>(List.of(cashier.id(), manager.id()));
+        var requesters = new java.util.ArrayList<>(List.of(cashier));
+        while (requesters.size() < PinAttempts.MAX_APPROVER_FAILURES / PinAttempts.MAX_FAILURES)
+            requesters.add(tillUser(assigned));
+        var last = tillUser(assigned);
+        for (var requester : requesters)
+            for (int i = 0; i < PinAttempts.MAX_FAILURES; i++)
+                command(requester, "/api/pos/overrides", noSaleBy(manager.id(), "902713"))
+                        .andExpect(status().isForbidden());
+        assertThat(pinFailures()).isEqualTo(PinAttempts.MAX_APPROVER_FAILURES);
+        // At the ceiling a requester with no failures of their own is refused too, and nothing more is counted.
+        command(last, "/api/pos/overrides", noSaleBy(manager.id(), PIN)).andExpect(status().isTooManyRequests());
+        command(last, "/api/pos/overrides", noSaleBy(manager.id(), "902713")).andExpect(status().isTooManyRequests());
+        assertThat(pinFailures()).isEqualTo(PinAttempts.MAX_APPROVER_FAILURES);
+        assertThat(count(
+                        "SELECT COUNT(*) FROM security_events WHERE tenant_id=? AND user_id=? AND event='POS_PIN_FAILED'",
+                        t.id(),
+                        manager.id()))
+                .isEqualTo(PinAttempts.MAX_APPROVER_FAILURES);
+        assertThat(count(
+                        "SELECT COUNT(*) FROM security_events WHERE tenant_id=? AND user_id=? AND event='POS_PIN_LOCKED' AND detail LIKE 'Supervisor approvals locked for every requester%'",
+                        t.id(), manager.id()))
+                .isEqualTo(1);
+        // Another manager is not affected.
+        var second = createUser(t.id(), "SALES");
+        ok(second, "/api/pos/pin", new PosCommands.Pin("731946"));
+        ok(last, "/api/pos/overrides", noSaleBy(second.id(), "731946"));
+
+        // Only an administrator clears the lockout; it is audited.
+        command(manager, "/api/pos/approvers/" + manager.id() + "/unlock", null).andExpect(status().isForbidden());
+        command(cashier, "/api/pos/approvers/" + manager.id() + "/unlock", null).andExpect(status().isForbidden());
+        command(admin, "/api/pos/approvers/" + id() + "/unlock", null).andExpect(status().isNotFound());
+        assertThat(pinFailures()).isEqualTo(PinAttempts.MAX_APPROVER_FAILURES);
+        var unlocked = ok(admin, "/api/pos/approvers/" + manager.id() + "/unlock", null);
+        assertThat(unlocked)
+                .containsEntry("approverId", manager.id())
+                .containsEntry("cleared", PinAttempts.MAX_APPROVER_FAILURES);
+        assertThat(pinFailures()).isZero();
+        assertThat(row(
+                        "SELECT actor_id,reference,entity_id FROM audit_events WHERE tenant_id=? AND action='POS_PIN_UNLOCKED'",
+                        t.id()))
+                .containsEntry("actor_id", admin.id())
+                .containsEntry("reference", manager.email())
+                .containsEntry("entity_id", manager.id());
+        ok(last, "/api/pos/overrides", noSaleBy(manager.id(), PIN));
+        ok(cashier, "/api/pos/overrides", noSaleBy(manager.id(), PIN));
+    }
+
+    @Test
+    void anApproverWhoCannotApproveIsRefusedLikeAWrongPinAndNothingIsRecorded() throws Exception {
+        var noPin = createUser(t.id(), "SALES");
+        var inactive = createUser(t.id(), "SALES");
+        ok(inactive, "/api/pos/pin", new PosCommands.Pin("731946"));
+        update("UPDATE users SET active=false WHERE tenant_id=? AND id=?", t.id(), inactive.id());
+        var otherTenant = createUser(createTenant("Elsewhere").id(), "SALES");
+
+        String wrongPin = command(cashier, "/api/pos/overrides", noSaleBy(manager.id(), "902713"))
+                .andExpect(status().isForbidden())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String pinEvents =
+                "SELECT COUNT(*) FROM security_events WHERE tenant_id=? AND event IN ('POS_PIN_FAILED','POS_PIN_LOCKED')";
+        assertThat(pinFailures()).isEqualTo(1);
+        assertThat(count(pinEvents, t.id())).isEqualTo(1);
+
+        var detail = s.decode(wrongPin).get("detail");
+        assertThat(detail).isEqualTo("The supervisor PIN was not accepted");
+        for (String approver :
+                List.of(cashier.id(), finance.id(), noPin.id(), inactive.id(), otherTenant.id(), id(), "not-a-user"))
+            for (String pin : List.of("902713", "731946", PIN))
+                command(cashier, "/api/pos/overrides", noSaleBy(approver, pin))
+                        .andExpect(status().isForbidden())
+                        .andExpect(jsonPath("$.detail").value(detail));
+        assertThat(pinFailures()).isEqualTo(1);
+        assertThat(count(pinEvents, t.id())).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM pos_overrides WHERE tenant_id=?", t.id()))
+                .isZero();
+        // Ineligible attempts never lock anyone: far past the limit the manager still approves.
+        ok(cashier, "/api/pos/overrides", noSaleBy(manager.id(), PIN));
     }
 }

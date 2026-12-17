@@ -20,9 +20,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * POS setup (V84; ADMIN and SALES): registers and their cashiers, payment methods, the price book and quick keys.
  * The first register also creates the default payment methods (cash, card, bank/QR, on account, store credit).
- * V99: a register's {@code void_approval_amount} (null = voids never need an approval; an edit that leaves it out clears
- * it) and {@code no_sale_requires_approval} (default true; an edit that leaves it out keeps it); register audit rows
- * carry the before and after of the loss-prevention settings.
+ * V99: a register's {@code void_approval_amount} (null = voids never need an approval; an edit that leaves it out keeps
+ * it, an explicit JSON null clears it) and {@code no_sale_requires_approval} (default true; an edit that leaves it out
+ * keeps it); register audit rows carry the before and after of the loss-prevention settings.
  */
 @Service
 public class PosSetupService {
@@ -105,7 +105,9 @@ public class PosSetupService {
                             c.varianceThreshold() == null ? BigDecimal.valueOf(500) : c.varianceThreshold(),
                             c.cashOutLimit() == null ? BigDecimal.valueOf(10000) : c.cashOutLimit(),
                             c.active() == null || c.active(),
-                            c.voidApprovalAmount(),
+                            c.voidApprovalAmount() == null
+                                    ? null
+                                    : c.voidApprovalAmount().orElse(null),
                             c.noSaleRequiresApproval() == null || c.noSaleRequiresApproval(),
                             a.id(),
                             a.id());
@@ -168,7 +170,9 @@ public class PosSetupService {
                             c.varianceThreshold() == null ? r.get("variance_threshold") : c.varianceThreshold(),
                             c.cashOutLimit() == null ? r.get("cash_out_limit") : c.cashOutLimit(),
                             c.active() == null ? r.get("active") : c.active(),
-                            c.voidApprovalAmount(),
+                            c.voidApprovalAmount() == null
+                                    ? r.get("void_approval_amount")
+                                    : c.voidApprovalAmount().orElse(null),
                             c.noSaleRequiresApproval() == null
                                     ? r.get("no_sale_requires_approval")
                                     : c.noSaleRequiresApproval(),

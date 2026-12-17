@@ -26,9 +26,12 @@ import org.springframework.web.server.ResponseStatusException;
  * Supervisor overrides (V84). A manager (ADMIN or SALES with a PIN set) approves one action on one register, bound to
  * its subject and amount, by entering their PIN at the till. The PIN (6 to 12 digits) is stored only as a bcrypt hash;
  * it never enters a log, an audit row, an idempotency record or a response. Wrong PINs count against the approver
- * ({@link PinAttempts}: 5 per 15 minutes, then 429; V99: kept in the database and written as security events). When
- * the register requires a second person, an approver cannot approve their own request. A grant is valid for {@value #VALID_MINUTES} minutes and is consumed once, by the command
- * that needs exactly that action, subject and amount (requested by the same user).
+ * ({@link PinAttempts}: 5 per 15 minutes per requester, then 429; V99: also 20 per approver across requesters, kept in
+ * the database and written as security events). An approver who cannot approve (unknown, inactive, another role, no
+ * PIN) gets the same 403 as a wrong PIN, after a bcrypt comparison of the same cost, and nothing is counted against
+ * them. When the register requires a second person, an approver cannot approve their own request. A grant is valid
+ * for {@value #VALID_MINUTES} minutes and is consumed once, by the command that needs exactly that action, subject and
+ * amount (requested by the same user, V99: in the session it was granted in).
  */
 @Service
 public class PosOverrideService {
@@ -50,12 +53,15 @@ public class PosOverrideService {
     private final PosAccess access;
     private final PasswordEncoder passwords;
     private final PinAttempts attempts;
+    /** Compared against when the approver cannot approve, so the refusal takes as long as a wrong PIN. */
+    private final String unusableHash;
 
     PosOverrideService(Store s, PosAccess access, PasswordEncoder passwords, PinAttempts attempts) {
         this.s = s;
         this.access = access;
         this.passwords = passwords;
         this.attempts = attempts;
+        this.unusableHash = passwords.encode("no-approver-" + id());
     }
 
     static BigDecimal cents(BigDecimal v) {
@@ -77,7 +83,7 @@ public class PosOverrideService {
             s.db().update("""
                             INSERT INTO pos_manager_pins(tenant_id,user_id,pin_hash) VALUES(?,?,?)
                             ON CONFLICT (tenant_id,user_id) DO UPDATE SET pin_hash=EXCLUDED.pin_hash,set_at=now()""", a.tenant(), a.id(), passwords.encode(c.pin()));
-            attempts.succeeded(a.tenant(), a.id());
+            attempts.clear(a.tenant(), a.id());
             s.audit(a, "POS_PIN_SET", a.email(), "Supervisor PIN set", "USER", a.id());
             return Map.of("pinSet", true);
         });
@@ -119,17 +125,22 @@ public class PosOverrideService {
                     "SELECT u.id,u.name,u.email,u.role,u.active,p.pin_hash FROM users u LEFT JOIN pos_manager_pins p ON p.tenant_id=u.tenant_id AND p.user_id=u.id WHERE u.tenant_id=? AND u.id=?",
                     a.tenant(),
                     c.approverId());
-            if (approverRows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Approver not found");
-            var approver = approverRows.getFirst();
-            attempts.check(a.tenant(), c.approverId());
-            boolean eligible = Boolean.TRUE.equals(approver.get("active"))
+            var approver = approverRows.isEmpty() ? null : approverRows.getFirst();
+            boolean eligible = approver != null
+                    && Boolean.TRUE.equals(approver.get("active"))
                     && List.of("ADMIN", "SALES").contains(str(approver, "role"))
                     && approver.get("pin_hash") != null;
-            if (!eligible || !passwords.matches(c.pin(), str(approver, "pin_hash"))) {
+            // Someone who cannot approve is refused like a wrong PIN, as slowly, and nothing is counted against them.
+            if (!eligible) {
+                passwords.matches(c.pin(), unusableHash);
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The supervisor PIN was not accepted");
+            }
+            attempts.check(a.tenant(), c.approverId(), a.id());
+            if (!passwords.matches(c.pin(), str(approver, "pin_hash"))) {
                 attempts.failed(a, approver, register, c.action());
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The supervisor PIN was not accepted");
             }
-            attempts.succeeded(a.tenant(), c.approverId());
+            attempts.succeeded(a.tenant(), c.approverId(), a.id());
             require(
                     !(Boolean.TRUE.equals(register.get("second_person_override")) && a.id().equals(c.approverId())),
                     "This register needs a second person: another manager must approve");
@@ -173,23 +184,53 @@ public class PosOverrideService {
     }
 
     /**
-     * Consumes, inside the caller's command, one granted override for each requirement (same register and requester,
-     * same action, subject and amount to the cent, not expired). 409 with {@code code} OVERRIDE_REQUIRED listing what
-     * is still missing. Returns the ids used.
+     * ADMIN only (V99): clears the approver's wrong supervisor PINs, lifting a lockout before its window ends. Audited
+     * as {@code POS_PIN_UNLOCKED}; 404 for a user outside the workspace.
+     */
+    @Transactional
+    public Map<String, Object> unlock(Actor a, String approverId, String key) {
+        a.allow();
+        return s.once(a, key, "pos-pin-unlock:" + approverId, Map.of("approverId", approverId), () -> {
+            var rows = s.list("SELECT id,name,email FROM users WHERE tenant_id=? AND id=?", a.tenant(), approverId);
+            if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
+            var user = rows.getFirst();
+            int cleared = attempts.clear(a.tenant(), approverId);
+            s.audit(
+                    a,
+                    "POS_PIN_UNLOCKED",
+                    str(user, "email"),
+                    "Supervisor PIN failures cleared for " + user.get("name") + " (" + cleared + " in the last "
+                            + PinAttempts.WINDOW_MINUTES + " min)",
+                    "USER",
+                    approverId);
+            return Map.of("approverId", approverId, "cleared", cleared);
+        });
+    }
+
+    /**
+     * Consumes, inside the caller's command, one granted override for each requirement (same register, requester and
+     * session (V99), same action, subject and amount to the cent, not expired). 409 with {@code code}
+     * OVERRIDE_REQUIRED listing what is still missing. Returns the ids used.
      */
     List<String> consume(
-            Actor a, String registerId, List<String> provided, List<Requirement> required, String reference) {
+            Actor a,
+            String registerId,
+            String sessionId,
+            List<String> provided,
+            List<Requirement> required,
+            String reference) {
         if (required.isEmpty()) return List.of();
         var candidates = new ArrayList<Map<String, Object>>();
         if (provided != null && !provided.isEmpty())
             candidates.addAll(s.list(
                     """
                     SELECT * FROM pos_overrides WHERE tenant_id=? AND id = ANY(?::text[]) AND register_id=? AND requested_by=?
-                      AND status='GRANTED' AND expires_at>now() ORDER BY granted_at,id FOR UPDATE""",
+                      AND session_id=? AND status='GRANTED' AND expires_at>now() ORDER BY granted_at,id FOR UPDATE""",
                     a.tenant(),
                     new org.springframework.jdbc.support.SqlArrayValue("text", provided.toArray(String[]::new)),
                     registerId,
-                    a.id()));
+                    a.id(),
+                    sessionId));
         var used = new HashSet<String>();
         var ids = new ArrayList<String>();
         var missing = new ArrayList<Requirement>();
@@ -220,6 +261,10 @@ public class PosOverrideService {
         return ids;
     }
 
+    /**
+     * 409 OVERRIDE_REQUIRED: {@code overrides} lists every missing approval; V99: {@code action}, {@code subject} and
+     * {@code amount} repeat the first one at the top level (what the till requests an approval for).
+     */
     static ErrorResponseException required(List<Requirement> missing) {
         var first = missing.getFirst();
         var problem = ProblemDetail.forStatusAndDetail(
@@ -227,6 +272,9 @@ public class PosOverrideService {
                 "A supervisor override is required: " + first.reason()
                         + (missing.size() > 1 ? " (and " + (missing.size() - 1) + " more)" : ""));
         problem.setProperty("code", "OVERRIDE_REQUIRED");
+        problem.setProperty("action", first.action());
+        problem.setProperty("subject", first.subject());
+        problem.setProperty("amount", cents(first.amount()));
         problem.setProperty(
                 "overrides", missing.stream().map(Requirement::toMap).toList());
         return new ErrorResponseException(HttpStatus.CONFLICT, problem, null);
