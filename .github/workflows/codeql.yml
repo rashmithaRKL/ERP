@@ -1,0 +1,51 @@
+name: CodeQL
+# MB-14d static analysis (SAST). Needs code scanning: free on a public repository, GitHub Code Security on a private one.
+# Do not add path filters: if this check is made required (docs/deployment/OPERATIONS.md), a filtered run never reports.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '41 3 * * 1' # Mondays 03:41 UTC: new queries and advisories reach unchanged code
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  analyze:
+    # The check names are "CodeQL (java-kotlin)" and "CodeQL (javascript-typescript)".
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read # workflow run details, needed by the upload step in private repositories
+      security-events: write # upload the SARIF results to code scanning
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: java-kotlin
+            build-mode: manual
+          - language: javascript-typescript
+            build-mode: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: matrix.language == 'java-kotlin'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          queries: security-extended
+      - if: matrix.build-mode == 'manual'
+        name: Build the API for analysis (tests are compiled, not run)
+        run: ./mvnw -B -ntp -DskipTests -f services/erp-api/pom.xml package
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:${{ matrix.language }}

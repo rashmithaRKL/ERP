@@ -1,0 +1,60 @@
+# MB-14d dependency updates. Dependabot opens pull requests; the normal CI (verify, CodeQL, secret scan, dependency
+# review) runs on each one, so an update is merged only when it is green. Security updates are separate and immediate.
+# Weekly, Monday morning Colombo time, so the owner reviews one batch per week.
+version: 2
+updates:
+  # Java: the Spring Boot parent and the explicit versions in services/erp-api/pom.xml.
+  - package-ecosystem: maven
+    directory: /services/erp-api
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Asia/Colombo
+    open-pull-requests-limit: 5
+    groups:
+      maven-minor-and-patch:
+        update-types: [minor, patch]
+
+  # Web: one lockfile at the repository root serves the workspace apps/erp-web.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Asia/Colombo
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+
+  # Pinned GitHub Actions (full commit SHAs with a version comment): Dependabot rewrites both.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Asia/Colombo
+    groups:
+      github-actions:
+        patterns: ['*']
+
+  # Base images in the Dockerfiles (tag plus digest, for example eclipse-temurin:21-jre@sha256:...).
+  - package-ecosystem: docker
+    directory: /infrastructure/docker
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Asia/Colombo
+
+  # Images in compose.yaml and compose.hosted.yaml (postgres, caddy), tag plus digest.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Asia/Colombo
