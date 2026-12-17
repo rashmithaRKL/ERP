@@ -30,6 +30,8 @@ export type CartLine = {
 };
 
 export type Cart = {
+  /** Identifies this cart to the server's void control; renewed whenever a new cart starts. */
+  cartId: string;
   customerId: string | null;
   customerName: string;
   lines: CartLine[];
@@ -44,6 +46,7 @@ export type Cart = {
 };
 
 export const emptyCart = (): Cart => ({
+  cartId: crypto.randomUUID(),
   customerId: null,
   customerName: '',
   lines: [],

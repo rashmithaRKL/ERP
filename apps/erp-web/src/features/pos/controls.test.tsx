@@ -3,9 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { request } from '../../lib/api';
 import { MotionProvider } from '../../motion/motion';
 import { OVERRIDE_LABELS } from './api';
-import type { CartLine } from './cart';
+import { addToCart, emptyCart, updateLine } from './cart';
+import type { CartLine, Entry } from './cart';
 import {
-  NO_SALE_REQUIREMENT,
+  CART_LINE_KEY,
+  noSaleRequirement,
   noSaleNeedsApproval,
   pendingReturnApproval,
   quantityCommit,
@@ -38,6 +40,16 @@ const line = (quantity: string): CartLine => ({
   discountPct: null,
   discountAmount: null,
 });
+
+const entry: Entry = {
+  itemId: 'item-1',
+  chargeCode: null,
+  unit: 'pcs',
+  description: 'Tea bun',
+  sku: 'BUN',
+  unitPrice: '100.00',
+  openPrice: false,
+};
 
 /** A fake API: the CSRF token, then one response per write, recording each write's body. */
 function fakeApi(...responses: { status: number; body: unknown }[]) {
@@ -92,20 +104,32 @@ describe('quantity reductions are voids (V99)', () => {
 
   it('sends QUANTITY with the units removed, LINE with the whole line and CART for the sale', () => {
     expect(
-      voidBody('s1', { kind: 'QUANTITY', line: line('3'), quantity: '1' }, '200.00', 'Scanned too many'),
+      voidBody(
+        's1',
+        'c1',
+        { kind: 'QUANTITY', line: line('3'), quantity: '1' },
+        '200.00',
+        'Scanned too many',
+      ),
     ).toEqual({
       sessionId: 's1',
+      cartId: 'c1',
+      lineKey: 'l1',
       kind: 'QUANTITY',
       description: 'Tea bun',
       quantity: '2',
       amount: '200.00',
       reason: 'Scanned too many',
     });
-    expect(voidBody('s1', { kind: 'LINE', line: line('3') }, '300.00', 'Damaged item')).toMatchObject({
+    expect(voidBody('s1', 'c1', { kind: 'LINE', line: line('3') }, '300.00', 'Damaged item')).toMatchObject({
+      cartId: 'c1',
+      lineKey: 'l1',
       kind: 'LINE',
       quantity: '3',
     });
-    expect(voidBody('s1', { kind: 'CART' }, '900.00', 'Customer left')).toMatchObject({
+    expect(voidBody('s1', 'c1', { kind: 'CART' }, '900.00', 'Customer left')).toMatchObject({
+      cartId: 'c1',
+      lineKey: CART_LINE_KEY,
       kind: 'CART',
       quantity: null,
     });
@@ -117,6 +141,7 @@ describe('quantity reductions are voids (V99)', () => {
         <VoidDialog
           draft={{ kind: 'QUANTITY', line: line('3'), quantity: '1' }}
           sessionId="s1"
+          cartId="c1"
           registerId="r1"
           amount="200.00"
           limit="500.00"
@@ -138,7 +163,7 @@ describe('quantity reductions are voids (V99)', () => {
 describe('void approval (V99)', () => {
   it('asks for VOID_LINE after a 409, retries with overrideId and changes the cart only after the void is logged', async () => {
     const writes = fakeApi(overrideRequired, { status: 200, body: { id: 'v1' } });
-    const body = voidBody('s1', { kind: 'LINE', line: line('3') }, '750.00', 'Damaged item');
+    const body = voidBody('s1', 'c1', { kind: 'LINE', line: line('3') }, '750.00', 'Damaged item');
     const asked: unknown[] = [];
     let cartChanged = false;
     const ask: Ask = async (requirement) => {
@@ -153,12 +178,12 @@ describe('void approval (V99)', () => {
           overrideId ? { ...body, overrideId } : body,
           overrideId ? 'retry-key-1' : 'first-key-1',
         ),
-      voidRequirement('750.00'),
+      voidRequirement('s1', 'c1', 'l1', '750.00'),
       ask,
     );
     if (sent) cartChanged = true;
     expect(asked).toEqual([
-      expect.objectContaining({ action: 'VOID_LINE', subject: 'VOID', amount: '750.00' }),
+      expect.objectContaining({ action: 'VOID_LINE', subject: 's1:c1:l1', amount: '750.00' }),
     ]);
     expect(writes).toHaveLength(2);
     expect(writes[0].body.overrideId).toBeUndefined();
@@ -171,7 +196,7 @@ describe('void approval (V99)', () => {
     const writes = fakeApi(overrideRequired);
     const sent = await withApproval(
       (overrideId) => request('/pos/voids', { kind: 'CART', overrideId }, 'first-key-1'),
-      voidRequirement('900.00'),
+      voidRequirement('s1', 'c1', '*', '900.00'),
       async () => null,
     );
     expect(sent).toBeNull();
@@ -182,9 +207,67 @@ describe('void approval (V99)', () => {
     fakeApi({ status: 409, body: { code: 'CONFLICT', message: 'The session is closed.' } });
     const ask = vi.fn<Ask>();
     await expect(
-      withApproval(() => request('/pos/voids', {}, 'first-key-1'), voidRequirement('1.00'), ask),
+      withApproval(
+        () => request('/pos/voids', {}, 'first-key-1'),
+        voidRequirement('s1', 'c1', 'l1', '1.00'),
+        ask,
+      ),
     ).rejects.toThrow('The session is closed.');
     expect(ask).not.toHaveBeenCalled();
+  });
+});
+
+describe('void approval bound to the server subject (V99)', () => {
+  it('asks with exactly the server subject and amount of the 409 and retries with the overrideId', async () => {
+    const writes = fakeApi(
+      {
+        status: 409,
+        body: {
+          code: 'OVERRIDE_REQUIRED',
+          message: 'Approval needed',
+          action: 'VOID_LINE',
+          subject: 's1:c1:l1',
+          amount: '640.00',
+        },
+      },
+      { status: 200, body: { id: 'v1' } },
+    );
+    const body = voidBody('s1', 'c1', { kind: 'QUANTITY', line: line('3'), quantity: '2' }, '100.00', 'Oops');
+    const ask = vi.fn<Ask>(async (r) => ({
+      id: 'ov-9',
+      action: r.action,
+      subject: r.subject,
+      amount: '640.00',
+    }));
+    await withApproval(
+      (overrideId) => request('/pos/voids', overrideId ? { ...body, overrideId } : body, 'k'),
+      voidRequirement('s1', 'c1', 'l1', '100.00'),
+      ask,
+    );
+    expect(ask).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'VOID_LINE', subject: 's1:c1:l1', amount: '640.00' }),
+    );
+    expect(writes[1].body).toMatchObject({ cartId: 'c1', lineKey: 'l1', overrideId: 'ov-9' });
+  });
+});
+
+describe('cart id and line key (V99)', () => {
+  it('creates one cartId per cart, keeps it across edits and renews it for each new cart', () => {
+    const first = emptyCart();
+    expect(first.cartId).toMatch(/^[A-Za-z0-9:_*-]{1,64}$/);
+    const edited = updateLine(addToCart(first, entry), first.lines[0]?.key ?? '', {});
+    expect(edited.cartId).toBe(first.cartId);
+    expect(emptyCart().cartId).not.toBe(first.cartId);
+  });
+
+  it('keeps a line key stable when the quantity changes', () => {
+    const cart = addToCart(emptyCart(), entry);
+    const key = cart.lines[0].key;
+    const again = addToCart(cart, entry, '2');
+    const lowered = updateLine(again, key, { quantity: '1' });
+    expect(again.lines[0].key).toBe(key);
+    expect(lowered.lines[0].key).toBe(key);
+    expect(key).toMatch(/^[A-Za-z0-9:_*-]{1,64}$/);
   });
 });
 
@@ -197,7 +280,7 @@ describe('no-sale approval (V99)', () => {
           { kind: 'NO_SALE', amount: '0', reason: 'Change for float', overrideId },
           'no-sale-key',
         ),
-      NO_SALE_REQUIREMENT,
+      noSaleRequirement('s1'),
       ask,
       upfront,
     );
@@ -211,7 +294,7 @@ describe('no-sale approval (V99)', () => {
     const register = { no_sale_requires_approval: true };
     const sent = await noSale(noSaleNeedsApproval(register), ask);
     expect(ask).toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'NO_SALE', subject: 'NO_SALE', amount: '0' }),
+      expect.objectContaining({ action: 'NO_SALE', subject: 's1:NO_SALE', amount: '0' }),
     );
     expect(writes).toHaveLength(1);
     expect(writes[0].body.overrideId).toBe('ov-ns');
@@ -389,6 +472,12 @@ describe('returns above the cash taken (V99)', () => {
 });
 
 describe('register control settings (V99)', () => {
+  it('always sends voidApprovalAmount: the current value when untouched', () => {
+    const form = new FormData();
+    form.set('voidApproval', '2500.00');
+    expect(registerControls(form)).toHaveProperty('voidApprovalAmount', '2500.00');
+  });
+
   it('maps the void approval amount and the no-sale switch', () => {
     const form = new FormData();
     form.set('voidApproval', ' 500.00 ');

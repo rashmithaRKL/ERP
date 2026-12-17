@@ -13,11 +13,12 @@ import { useAsk } from './OverrideDialog';
  * V99 void dialog of the till: a quantity reduction, a removed line or the abandoned cart is logged with `POST
  * /pos/voids` before the cart changes. A quick-pick reason logs it in one tap; "Other" takes a typed reason. A void at
  * or above the register's approval amount answers 409 `OVERRIDE_REQUIRED`: a supervisor approves it (`VOID_LINE`,
- * subject `VOID`, the amount sent) and the void is sent again with the approval.
+ * with the subject and amount of the server's 409) and the void is sent again with the approval.
  */
 export function VoidDialog({
   draft,
   sessionId,
+  cartId,
   registerId,
   amount,
   limit,
@@ -26,6 +27,7 @@ export function VoidDialog({
 }: {
   draft: VoidDraft;
   sessionId: string;
+  cartId: string;
   registerId: string;
   /** The value removed (decimal). */
   amount: string;
@@ -47,7 +49,7 @@ export function VoidDialog({
     setPending(true);
     setError('');
     try {
-      const body = voidBody(sessionId, draft, amount, reason);
+      const body = voidBody(sessionId, cartId, draft, amount, reason);
       const sent = await withApproval(
         (overrideId) =>
           request(
@@ -55,7 +57,7 @@ export function VoidDialog({
             overrideId ? { ...body, overrideId } : body,
             overrideId ? retryKey.current : key.current,
           ),
-        voidRequirement(amount),
+        voidRequirement(sessionId, cartId, body.lineKey, amount),
         ask,
       );
       if (sent) {
@@ -81,7 +83,7 @@ export function VoidDialog({
       : draft.kind === 'LINE'
         ? `Remove ${draft.line.description}`
         : `Lower ${draft.line.description} to ${draft.quantity}`;
-  const removed = voidBody(sessionId, draft, amount, '').quantity;
+  const removed = voidBody(sessionId, cartId, draft, amount, '').quantity;
   const what =
     draft.kind === 'CART'
       ? 'Every line removed'

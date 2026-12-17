@@ -71,16 +71,36 @@ export function quantityCommit(
   return micros < before ? { kind: 'REDUCE', quantity } : { kind: 'NONE' };
 }
 
+/** The `lineKey` of a CART void (the whole cart is one running total). */
+export const CART_LINE_KEY = '*';
+
 /** The `POST /pos/voids` body (without the approval) for a draft whose value is `amount`. */
-export function voidBody(sessionId: string, draft: VoidDraft, amount: string, reason: string) {
+export function voidBody(
+  sessionId: string,
+  cartId: string,
+  draft: VoidDraft,
+  amount: string,
+  reason: string,
+) {
   if (draft.kind === 'CART')
-    return { sessionId, kind: 'CART', description: 'Current sale', quantity: null, amount, reason };
+    return {
+      sessionId,
+      cartId,
+      lineKey: CART_LINE_KEY,
+      kind: 'CART',
+      description: 'Current sale',
+      quantity: null,
+      amount,
+      reason,
+    };
   const removed =
     draft.kind === 'QUANTITY'
       ? (quantityReduction(draft.line.quantity, draft.quantity, 0n)?.removed ?? null)
       : fromMicros(validQuantity(draft.line.quantity) ?? 0n);
   return {
     sessionId,
+    cartId,
+    lineKey: draft.line.key,
     kind: draft.kind,
     description: draft.line.description.slice(0, 200),
     quantity: removed,
@@ -89,25 +109,47 @@ export function voidBody(sessionId: string, draft: VoidDraft, amount: string, re
   };
 }
 
-/** The approval a void at or above the register's `void_approval_amount` needs (subject `VOID`, amount as sent). */
-export const voidRequirement = (amount: string): Requirement => ({
+/**
+ * The approval a void needs, as a fallback for when the server's 409 carries none: subject
+ * `<sessionId>:<cartId>:<lineKey>`. The server's own subject and amount win (see {@link withApproval}).
+ */
+export const voidRequirement = (
+  sessionId: string,
+  cartId: string,
+  lineKey: string,
+  amount: string,
+): Requirement => ({
   action: 'VOID_LINE',
-  subject: 'VOID',
+  subject: `${sessionId}:${cartId}:${lineKey}`,
   amount,
   reason: 'Voids of this value need a supervisor',
 });
 
 /** The approval a no-sale needs when the register's `no_sale_requires_approval` is on. */
-export const NO_SALE_REQUIREMENT: Requirement = {
+export const noSaleRequirement = (sessionId: string): Requirement => ({
   action: 'NO_SALE',
-  subject: 'NO_SALE',
+  subject: `${sessionId}:NO_SALE`,
   amount: '0',
   reason: 'Opening the drawer without a sale needs a supervisor',
-};
+});
 
 /** True for the server's 409 `OVERRIDE_REQUIRED` (an approval is missing). */
 export const overrideRequired = (error: unknown) =>
   (error as RequestError | null)?.code === 'OVERRIDE_REQUIRED';
+
+/** The requirement of a 409 `OVERRIDE_REQUIRED`: the server's `action`, `subject` and `amount` replace the guess. */
+export function serverRequirement(error: unknown, fallback: Requirement): Requirement {
+  const problem = (error as RequestError | null)?.problem;
+  const subject = problem?.subject;
+  const amount = problem?.amount;
+  const action = problem?.action;
+  return {
+    ...fallback,
+    action: typeof action === 'string' && action ? action : fallback.action,
+    subject: typeof subject === 'string' && subject ? subject : fallback.subject,
+    amount: typeof amount === 'string' || typeof amount === 'number' ? amount : fallback.amount,
+  };
+}
 
 /** Asks a supervisor for an approval; resolves to null when the cashier cancels. */
 export type Ask = (requirement: Requirement) => Promise<Approval | null>;
@@ -124,14 +166,16 @@ export async function withApproval<T>(
   ask: Ask,
   upfront = false,
 ): Promise<{ result: T } | null> {
+  let required = requirement;
   if (!upfront) {
     try {
       return { result: await send() };
     } catch (error) {
       if (!overrideRequired(error)) throw error;
+      required = serverRequirement(error, requirement);
     }
   }
-  const approval = await ask(requirement);
+  const approval = await ask(required);
   if (!approval) return null;
   return { result: await send(approval.id) };
 }
