@@ -784,3 +784,63 @@ Backend and web built in parallel on `phase0-v97-api` and `phase0-v97-web` from 
 - Not checked: no browser walkthrough of `/activate` or the operator console; no human security review (launch gate 15).
 - Open owner questions: void unclaimed pre-V97 temporary passwords; move the workspace-admin user reset to links too.
 
+
+## V98 TRUNCATE guards and unique external references (MB-27a, MB-27c), 16-17 December 2026
+
+Built on `phase27-v98` (first commit `ce05685`), reviewed by a separate agent, review findings fixed in the commits after
+it. V98 has not reached `main`, so `V98__truncate_guards_unique_references.sql` was edited in place.
+
+- What was built: `BEFORE TRUNCATE` statement guards (`<table>_truncate_guard`, the V85 pattern and function) on 85 tables:
+  61 posted financial, stock, period and POS tables from the first version, plus 24 append-only history tables added by
+  the review. Seven tenant-scoped partial unique indexes on `upper(btrim(reference))` (customer receipts, customer
+  refunds, supplier payments, supplier refunds, POS bank tenders; scopes and exclusions in `docs/database/MODEL.md`), a
+  409 `DUPLICATE_REFERENCE` problem (`platform.DuplicateReference`), and receivables document numbers that draw again on
+  a taken number.
+- Review findings and fixes:
+  1. High, the duplicate pre-check silently skipped an index for every workspace when any repeat existed (one Flyway WARN,
+     V98 recorded as applied). Now every index is always created. Existing repeats are grandfathered: the earliest row of
+     each repeated key stays in the index and each later row is excluded by id (`AND id <> ALL ('{...}'::text[])`, dynamic
+     SQL in a `DO` block); no row changes, so the row-mutation guards are untouched. Each excluded row is recorded in the
+     workspace's own audit trail (`audit_events`, action `REFERENCE_DUPLICATES_GRANDFATHERED`, one row per workspace and
+     index, actor `System`, table and ids in the detail; label added to `features/audit/auditLabel.ts`). The audit trail
+     was chosen because it is durable, immutable, per workspace and visible to its administrators, and V80 already writes
+     `System` rows from SQL. The table is locked against writes (`SHARE`) from the count to the index build. A new
+     startup check, `platform.ReferenceIndexCheck` (`ApplicationRunner`), logs an ERROR for each V98 index that is missing
+     or invalid.
+  2. Medium, TRUNCATE guards missed 24 tables whose row trigger uses `reject_history_mutation()`: `platform_audit_events`,
+     `telemetry_observations`, `machine_status_changes`, `machine_meter_readings`, `schedule_run_orders`,
+     `schedule_run_operations`, `schedule_run_blocks`, `inspection_readings`, `inspection_measurements`,
+     `mo_operation_reports`, `maintenance_labour`, `labour_rates`, `rework_lot_links`, `tax_regime_applications`,
+     `tax_schedule_exports`, `sales_credit_overrides`, `dunning_runs`, `dunning_letters`, `dunning_letter_lines`,
+     `import_batches`, `licence_revocations`, `workspace_subscriptions`, `industry_package_applications`,
+     `industry_package_objects` (the reviewer named 12 of them; the catalogue query found the other 12). A catalogue
+     test over `pg_trigger` now fails for any table with that row trigger and no enabled `BEFORE TRUNCATE` statement
+     trigger.
+  3. Low, `DuplicateReference` matched the index name inside the error message text (broke with a non-English
+     `lc_messages`; user text in the Detail could name an index). It now reads
+     `PSQLException.getServerErrorMessage().getConstraint()` through the cause chain and chained `SQLException`s and
+     compares exactly. `postgresql` moves from `runtime` to `compile` scope in `pom.xml` for this (same artifact and
+     managed version; no new dependency).
+  4. Low, the migration starts with `SET LOCAL lock_timeout = '30s'`, and `docs/deployment/OPERATIONS.md` says V98 needs a
+     maintenance window on large databases.
+- New and changed tests: `ReferenceIndexMigrationTest` (upgrade from V97 with seeded repeats: every index exists, old rows
+  unchanged, earliest-by-creation row kept, a new repeat refused, grandfathered rows recorded per workspace and index, 87
+  guard triggers, startup check; plus a clean database gets no audit row, and the startup check logs one ERROR per missing
+  index and none when all are present), `PostedHistoryTruncationTest` (guarded list extended to 87 tables incl. V85;
+  new catalogue test), `DuplicateReferenceTest` (constraint-name matching: other language, wrapped, batch next
+  exception, other SQLSTATE, longer name, user text in the Detail, no server message).
+- Gates on the review-fix commit: Spotless pass; web format pass; web vitest 60 files / 331 tests pass; API 920 tests in 211 classes, 0 failures, 0 errors, 1 skipped (917 on `ce05685` plus the
+  catalogue test and the two new `ReferenceIndexMigrationTest` cases; summed from the surefire reports).
+- Known follow-ups, not fixed here:
+  - Cross-table cheque numbers are not compared (a cheque number used on a customer refund and on a supplier payment from
+    the same account), and supplier payments created by a payment run are not covered by the reference index (reviewer
+    finding 4, MB-27f).
+  - The transfer and cheque scopes key on tenant and the settlement account code (`BANK`); there is no per-bank-account
+    or company dimension yet (MB-28a).
+  - No real two-request concurrency test: the indexes make a simultaneous duplicate fail one of the two inserts, but the
+    suite only proves the sequential case (MB-27g).
+- Not checked: the migration was not run against a copy of a large or production-like database, so lock time and the
+  30-second `lock_timeout` are untested at scale; no Windows PostgreSQL 17 run (embedded PostgreSQL only); no demo database
+  restart; the grandfather query for POS bank tenders ran against an empty table only (the receipts and supplier
+  payments paths ran with seeded repeats); the non-English `lc_messages` path is covered by a synthetic server error, not
+  a localised server; no browser check of the audit label.
