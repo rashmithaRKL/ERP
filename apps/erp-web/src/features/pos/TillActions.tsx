@@ -12,7 +12,7 @@ import { usePosRefresh } from './api';
 import type { Till } from './api';
 import { cartBody, cartFromBody, cartProblem, emptyCart } from './cart';
 import type { Approval, Cart } from './cart';
-import { NO_SALE_REQUIREMENT, withApproval } from './controls';
+import { noSaleRequirement, withApproval } from './controls';
 import { OverrideDialog, useAsk } from './OverrideDialog';
 import { drawerTicketHtml } from './receipt';
 import { Money, PosDialog, str } from './shared';
@@ -389,7 +389,7 @@ export function CashMovement({
           { kind, amount: '0', reason, overrideId },
           overrideId ? retryKey.current : key,
         ),
-      NO_SALE_REQUIREMENT,
+      noSaleRequirement(sessionId),
       noSale.ask,
       noSaleApproval,
     );

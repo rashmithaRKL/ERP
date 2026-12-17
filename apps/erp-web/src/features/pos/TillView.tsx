@@ -674,6 +674,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
         <VoidDialog
           draft={voidDraft}
           sessionId={sessionId}
+          cartId={cart.cartId}
           registerId={registerId}
           amount={voidAmount(voidDraft)}
           limit={voidLimit(till.register)}

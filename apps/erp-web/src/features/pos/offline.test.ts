@@ -36,7 +36,9 @@ describe('offline till persistence (V84)', () => {
     const cart = { ...addToCart(emptyCart(), bottle, '3'), customerId: 'c1', customerName: 'Island Foods' };
     saveCart(key, cart, storage);
     expect(loadTill(key, storage).cart).toEqual(cart);
-    expect(loadTill(tillKey('t1', 'other', 'FC'), storage)).toEqual({ cart: emptyCart(), pending: null });
+    const other = loadTill(tillKey('t1', 'other', 'FC'), storage);
+    expect(other).toEqual({ cart: { ...emptyCart(), cartId: other.cart.cartId }, pending: null });
+    expect(other.cart.cartId).not.toBe(cart.cartId);
     // An empty cart removes the entry.
     saveCart(key, emptyCart(), storage);
     expect(storage.data.size).toBe(0);
@@ -66,9 +68,15 @@ describe('offline till persistence (V84)', () => {
   it('ignores damaged entries and tells uncertain failures from refusals', () => {
     const storage = memory();
     storage.setItem('dex-pos-till:t1:u:r', '{not json');
-    expect(loadTill('dex-pos-till:t1:u:r', storage).cart).toEqual(emptyCart());
+    expect(loadTill('dex-pos-till:t1:u:r', storage).cart).toEqual({
+      ...emptyCart(),
+      cartId: expect.any(String),
+    });
     storage.setItem('dex-pos-till:t1:u:r', JSON.stringify({ cart: { lines: 'x' } }));
-    expect(loadTill('dex-pos-till:t1:u:r', storage).cart).toEqual(emptyCart());
+    expect(loadTill('dex-pos-till:t1:u:r', storage).cart).toEqual({
+      ...emptyCart(),
+      cartId: expect.any(String),
+    });
     expect(uncertain(new TypeError('Failed to fetch'))).toBe(true);
     expect(uncertain(Object.assign(new Error('Server response failed'), { status: 500 }))).toBe(true);
     expect(uncertain(Object.assign(new Error('Bad gateway'), { status: 504 }))).toBe(true);
