@@ -2,6 +2,7 @@ package lk.dexlanka.erp.platform;
 
 import java.sql.SQLException;
 import java.util.Map;
+import org.postgresql.util.PSQLException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 
@@ -51,18 +52,29 @@ public final class DuplicateReference {
         return problem;
     }
 
-    /** The reference index named by the first unique violation among {@code e}'s causes, or null. */
+    /**
+     * The reference index violated by the first unique violation among {@code e}'s causes (and the SQLExceptions chained
+     * to them, as a batch update does), or null. The index is the {@code constraint_name} field that PostgreSQL sends
+     * with the error (for a unique index, the index name) and is compared exactly: it does not depend on the server's
+     * {@code lc_messages} language, and text the user typed, which PostgreSQL repeats in the error detail, cannot name
+     * an index.
+     */
     static String index(Throwable e) {
         for (Throwable t = e; t != null; t = t.getCause()) {
-            if (t instanceof SQLException sql)
-                for (SQLException x = sql; x != null; x = x.getNextException())
-                    if (UNIQUE_VIOLATION.equals(x.getSQLState())) {
-                        // PostgreSQL names the index in quotes in every message language.
-                        String message = String.valueOf(x.getMessage());
-                        for (String name : INDEXES.keySet()) if (message.contains('"' + name + '"')) return name;
-                    }
+            for (Throwable x = t; x != null; x = x instanceof SQLException sql ? sql.getNextException() : null)
+                if (x instanceof PSQLException psql) {
+                    String index = violatedIndex(psql);
+                    if (index != null) return index;
+                }
             if (t.getCause() == t) break;
         }
         return null;
+    }
+
+    private static String violatedIndex(PSQLException e) {
+        var server = e.getServerErrorMessage();
+        if (server == null || !UNIQUE_VIOLATION.equals(server.getSQLState())) return null;
+        String constraint = server.getConstraint();
+        return constraint != null && INDEXES.containsKey(constraint) ? constraint : null;
     }
 }

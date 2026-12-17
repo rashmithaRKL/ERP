@@ -12,11 +12,12 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * MB-27a (V98): every posted financial and stock table refuses TRUNCATE with the V85 statement trigger, so the ledgers,
- * posted documents, period locks and POS history cannot be emptied around their row-level guards.
+ * MB-27a (V98): every posted financial and stock table, and every other table whose rows are protected by
+ * {@code reject_history_mutation()}, refuses TRUNCATE with the V85 statement trigger, so the ledgers, posted documents,
+ * period locks, POS history and the append-only logs cannot be emptied around their row-level guards.
  */
 class PostedHistoryTruncationTest extends IntegrationTestBase {
-    /** V85 (audit and sign-in events) and V98, in the order of the V98 migration. */
+    /** V85 (audit and sign-in events) and V98, in the order of the V98 migration (85 tables from V98). */
     static final List<String> GUARDED = List.of(
             "audit_events",
             "security_events",
@@ -88,7 +89,32 @@ class PostedHistoryTruncationTest extends IntegrationTestBase {
             "pos_return_lots",
             "pos_refunds",
             "pos_void_events",
-            "pos_overrides");
+            "pos_overrides",
+            // history tables whose row trigger predates V98 (platform audit log, telemetry, schedule runs, reports...)
+            "platform_audit_events",
+            "telemetry_observations",
+            "machine_status_changes",
+            "machine_meter_readings",
+            "schedule_run_orders",
+            "schedule_run_operations",
+            "schedule_run_blocks",
+            "inspection_readings",
+            "inspection_measurements",
+            "mo_operation_reports",
+            "maintenance_labour",
+            "labour_rates",
+            "rework_lot_links",
+            "tax_regime_applications",
+            "tax_schedule_exports",
+            "sales_credit_overrides",
+            "dunning_runs",
+            "dunning_letters",
+            "dunning_letter_lines",
+            "import_batches",
+            "licence_revocations",
+            "workspace_subscriptions",
+            "industry_package_applications",
+            "industry_package_objects");
 
     /** tgtype of a BEFORE (2) statement-level TRUNCATE (32) trigger. */
     static final int BEFORE_TRUNCATE_STATEMENT = 34;
@@ -118,6 +144,29 @@ class PostedHistoryTruncationTest extends IntegrationTestBase {
                     .anySatisfy(t -> assertThat(t)
                             .containsEntry("table_name", table)
                             .containsEntry("trigger_name", table + "_truncate_guard"));
+    }
+
+    @Test
+    void everyTableWithAnImmutableHistoryRowTriggerAlsoHasATruncateGuard() {
+        // Catalogue check over pg_trigger, not a list: a table added later with a reject_history_mutation() row trigger
+        // fails here until it gets its BEFORE TRUNCATE statement trigger.
+        var unguarded = rows("""
+                SELECT DISTINCT c.relname::text AS table_name
+                FROM pg_trigger t
+                JOIN pg_class c ON c.oid=t.tgrelid
+                JOIN pg_namespace n ON n.oid=c.relnamespace
+                JOIN pg_proc p ON p.oid=t.tgfoid
+                WHERE n.nspname=current_schema() AND NOT t.tgisinternal AND p.proname='reject_history_mutation'
+                  AND (t.tgtype & 1) <> 0
+                  AND NOT EXISTS (
+                      SELECT 1 FROM pg_trigger g
+                      JOIN pg_proc gp ON gp.oid=g.tgfoid
+                      WHERE g.tgrelid=t.tgrelid AND NOT g.tgisinternal AND g.tgtype=%d AND g.tgenabled='O'
+                        AND gp.proname='reject_history_mutation')
+                ORDER BY 1""".formatted(BEFORE_TRUNCATE_STATEMENT));
+        assertThat(unguarded)
+                .as("tables with a reject_history_mutation() row trigger but no TRUNCATE guard")
+                .isEmpty();
     }
 
     @Test
