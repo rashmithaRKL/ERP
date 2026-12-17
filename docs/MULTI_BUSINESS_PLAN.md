@@ -1081,7 +1081,7 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-0e | R1 | P2 | Planned | D21 | Codex | — | — | branches only | owner | — | owner confirmation | no | — |
 | MB-0f | R1 | P0 | Merged 16 Dec 2026 | D1 | Claude (lead) | — | `main` | `AGENTS.md` | — | AGENTS.md rule 12: wave 1 integration owner = Claude lead session | — | n/a | 16 Dec 2026 |
 | MB-1a | R1 | P0 | Planned, queued 17 Dec 2026 (Claude lead carries Codex's queue) | MB-0d | Claude A for Codex | — | — | `docs/database/TABLE_CLASSES.md`, CI check | Claude A | — | — | no | — |
-| MB-1b | R1 | P0 | Planned, queued 17 Dec 2026 (Claude lead carries Codex's queue) | MB-0a | Claude A for Codex | — | — | `compose*.yaml`, `application*.yml`, deploy scripts | Claude A | — | — | no | — |
+| MB-1b | R1 | P0 | In progress 18 Dec 2026 (Claude lead, carrying Codex's queue; Opus xhigh) | MB-0a | Claude A for Codex | — | `phase1-mb1b` | `compose*.yaml`, `application*.yml`, deploy scripts | Claude A | — | — | no | — |
 | MB-1c | R1 | P0 | Planned | MB-1a, MB-1b | Codex | — | — | RLS migration, tenant-context component | Claude A + human (gate 15) | — | — | no | — |
 | MB-1d | R1 | P0 | Planned | MB-2a | Claude A | — | — | FK migrations (expand/contract) | Codex | — | — | no | — |
 | MB-1e | R1 | P0 | Planned | MB-1c | Codex | — | — | `jobs/`, `outbox/`, schedulers, exports, imports | Claude A | — | — | no | — |
