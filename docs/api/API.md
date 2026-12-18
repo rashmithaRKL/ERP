@@ -996,6 +996,26 @@ include drafts, uninvoiced deliveries, GRNI, unapplied advances and accounts awa
 `/admin/periods` commands remain available. The `period_close` state section exposes previous-month counts to FINANCE
 and ADMIN when the period has entries.
 
+### Daily reconciliation (MB-27f draft)
+
+Both endpoints require FINANCE or ADMIN and use the caller’s workspace. An omitted or blank `date` uses the
+current business date. An invalid or future date returns 400.
+
+| Method and path | Inputs and result |
+| --- | --- |
+| `GET /accounting/reconciliation/daily?date=YYYY-MM-DD` | `{date, today, workspace: {id, name, currency}, summary: {lines, flagged, balanced}, coverage, sections}`. |
+| `GET /accounting/reconciliation/daily/export?date=YYYY-MM-DD` | The same report as UTF-8 CSV. Records `FINANCIAL_STATEMENT_EXPORTED`. |
+
+Sections contain `{code, title, flagged, lines}`. Each line includes `basis`, `unit`, `scope`, `accounts`,
+`source`, `ledger`, `difference`, `flagged`, `detail`, and optional drill-down information. Difference is
+source minus ledger. `unit` is the workspace currency for amounts and `COUNT` for count comparisons. A line
+may limit its `references`. `reference_count` shows the total.
+
+The report compares POS, cash and bank postings, receivable and payable control balances, stock, and tax.
+`coverage.stock_balances` describes whether live stock balances are available for the selected date. Provider
+settlement comparisons require MB-27d and produce `coverage.provider_settlements: "UNAVAILABLE"` in this draft.
+Review those coverage fields alongside the balance summary.
+
 ### Year-end close and annual statements (`/accounting/year-end/*`, V79)
 
 All requests require FINANCE or ADMIN (FINANCE module); `{year}` is the calendar year a fiscal year starts in
