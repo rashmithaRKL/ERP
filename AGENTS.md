@@ -56,6 +56,8 @@ If you find that the work you intended is already reserved, choose something els
 | V101 | Codex, finished by the Claude lead (Bakery POS Phase 1, MB-10f) | delivered 18 December 2026 (same gates; independent review, findings fixed) | earlier-day shift recovery with a blind count, cashier handover, shift owner and business date on the till |
 | V102 | Codex, continuing Claude's MB-27h | reserved 18 December 2026 | Backdating approval. Owns V102 SQL, `backdating/`, the V102 hooks in accounting, receivables, payables, POS and provisioning, and their tests on `phase27-v102`. Codex lead coordinates `ReadAccess.java`. |
 | V103 | Codex, continuing Claude's MB-10e | reserved 18 December 2026 | POS receipt recovery. Owns V103 SQL, receipt print actions and audit history, POS tests and the receipt printing UI on `phase10-v103`. |
+| V104 | Claude Code lead (Bakery POS Phase 2, MB-6a) | reserved 18 December 2026 | retail product model and item types on `phase6-v104`: V104 SQL, `catalog/` item commands and queries, Products page, their tests and contract |
+| V105 | Claude Code lead (Bakery POS Phase 2 intake) | reserved 18 December 2026 | CSV/XLSX product intake on `bakery2-v105-imports`: `admin/` import service and commands, Imports tab, import tests and contract |
 
 ## Previous plan — 17 December 2026 (Claude Code lead session)
 
@@ -92,7 +94,13 @@ Take one of these (reserve it first): security penetration testing and hardening
 submission; customer portal; inter-factory transfers and site-to-site custody; budgets and cost centres; recurring
 journals. (Accessibility, health and backup monitoring and invoice PDFs were delivered by Codex as V59–V62.) See `docs/ROADMAP.md` for the release blockers.
 
-## Hand-over, 18 December 2026
+## Evening, 18 December 2026 — Claude lead resumes (owner's instruction)
+
+- The owner approved **Bakery POS Phase 2** (retail cashier, products, CSV/XLSX intake, inventory) and agents may run tests and gates without asking each time (one full API suite at a time).
+- Claude lead agents: V104 product model and item types (`phase6-v104`, MB-6a), V105 product intake (`bakery2-v105-imports`), cashier till improvements with no migration (`bakery2-till`), and a port of V99 till-control tests (`phase10-v99-tests`). Do not start these.
+- The afternoon branches `mb1a-tables`, `mb1f-storage`, `mb7a-perms`, `mb27f-recon`, `mb27g-tests`, `phase27-v102` and `phase10-v103` exist only on the other computer. The owner will push them and the Claude lead continues them from their tips. Phase 2 inventory contention tests wait for `mb27g-tests` (scenario 1, two cashiers sell the last unit).
+
+## Hand-over, 18 December 2026 (afternoon)
 
 V98–V101 and MB-32a are merged. At the owner's request, Codex takes over from the Claude lead on the existing V102 and V103 branches and the existing MB-1a, MB-1f, MB-7a, MB-27f and MB-27g worktrees. See section 20 for the branch and scope of each claim. V104 remains the next free slot. Confirm the existing MB-1b work before taking that branch over. The owner requests approval before running tests, including CI. Keep development branches separate from release integration until approval and verification.
 
@@ -148,7 +156,7 @@ Binding since the owner approved the plan on 15 December 2026.
 10. A subphase starts only when every dependency in its section 20 row is Merged, regardless of wave or agent.
 11. Unresolved critical security vulnerabilities, tenant-isolation failures and financial-integrity defects block
     production deployment without exception.
-12. **Wave 1 integration owner (MB-0f): Codex during the 18 December 2026 Claude handover.** It alone edits the hot-spot files in
+12. **Wave 1 integration owner (MB-0f): the Claude lead session again from the evening of 18 December 2026 (owner's instruction; Codex held it during the afternoon handover).** It alone edits the hot-spot files in
     rule 3, merges branches into `main` in slot order, runs the gates and updates plan section 20. Codex and the second
     Claude account send hot-spot changes as a patch or a note in `.claude/codex-handoff.md`. When the lead session is
     unavailable, the next agent to take over names itself here before editing a hot-spot file.

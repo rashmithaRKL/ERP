@@ -1111,7 +1111,7 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-5d | R1 | P1 | Planned | MB-5a | Claude B | — | — | i18n catalogue | Codex | — | — | no | — |
 | MB-5e | R1 | P1 | Planned | MB-5c | Claude B | — | — | onboarding checklist | Codex | — | — | no | — |
 | MB-5f | R1 | P1 | Planned | MB-5c, MB-6a, MB-6e, MB-10a | Claude B | — | — | retail/grocery profile files | Claude A | — | D8 | no | — |
-| MB-6a | R1 | P1 | Planned | MB-27b | Claude A | — | — | item types (expand) | Codex | — | — | no | — |
+| MB-6a | R1 | P1 | In progress 18 Dec 2026 (Bakery POS Phase 2 product slice; Opus xhigh) | MB-27b | Claude A | V104 | `phase6-v104` | item types (expand) | Codex | — | — | no | — |
 | MB-6b | R2 | P1 | Planned | MB-6a | Claude A | — | — | serial/IMEI/warranty | Codex | — | — | no | — |
 | MB-6c | R1 | P1 | Planned | MB-28c | Claude A | — | — | stock states, in-transit | Codex | — | — | no | — |
 | MB-6d | R1 | P1 | Planned | MB-6a | Claude A | — | — | suppliers per item, reorder | Codex | — | — | no | — |
