@@ -994,3 +994,26 @@ waits for V100.
 - Not checked: a browser walkthrough of the till, Sessions and toolbar; the live demo database (still at Rs. −3,836
   cash until it is re-seeded or a reviewed correction is posted); a real midnight cut-over on a running register;
   float funding policy and opening balances (owner and accountant).
+
+## MB-32a support model, runbooks and role guides, 18 December 2026
+
+Docs only, branch `mb32a-support`. New pages under `docs/support/`: `SUPPORT_MODEL.md` (tiers, severity levels S1 to S4,
+escalation, client versus DexLanka duties, security incident outline), `RUNBOOKS.md` (eight procedures: till offline and
+printer failure, shift left open past midnight, card terminal mismatch, sign-in lockout and activation links, period
+close blocked, backup and restore drill, wrong posting corrected by reversal, demo reset) and `ROLE_GUIDES.md` (cashier,
+shop manager, accountant, administrator).
+
+- **Checked against the code** (read, not run): menu and tab names (`routes.tsx`, `AdministrationPage.tsx`,
+  `AccountingPage.tsx`, `shellNav.ts`, `PosHistory.tsx`), the till messages and buttons (`TillView.tsx`, `PayDialog.tsx`,
+  `TillActions.tsx`, `ReturnSale.tsx`, `shiftRecovery.ts`), the POS role sets (`pos/api.ts`), the V101 contract in
+  `docs/api/API.md`, the period close checklist (`PeriodCloseQuery.java`, `PeriodCloseTab.tsx`), journal reversal
+  (`EntryDialog.tsx`) and the post-void rule (`PosReturnService.java`: same session only).
+- **Taken from the existing docs and not re-run**: backup, restore, key custody and lockout figures
+  (`docs/deployment/OPERATIONS.md`). The 3 December 2026 restore drill numbers are quoted as recorded there.
+- **Proposals, not decisions**: all response and resolution targets, hours of cover, tier names and the breach outline.
+  The owner confirms them (support model section 9).
+- **Planned, not built** and marked as such in the pages: offline selling (MB-29), card payment state machine (MB-27d),
+  hardware matrix and receipt recovery (MB-10d, MB-10e), point-in-time recovery (MB-31a), e-mailed activation links
+  (MB-20a), status page, a screen to lift a sign-in lock or a supervisor PIN lockout, an in-app demo reset.
+- **Not done**: no browser walkthrough of the runbooks on a running register; no gates run (no code or web file
+  changed, so Spotless, typecheck, web format, web tests, build and API tests are unaffected).
