@@ -907,3 +907,26 @@ refund approval now re-quoted with the chosen refunds, so card refunds need none
 - Release note: `no_sale_requires_approval` defaults to true; a workspace without a manager PIN must set one or switch
   it off. Not checked: browser walkthrough of the till; human review (launch gates 15/16).
 
+
+## V100 document snapshots (MB-27b), 18 December 2026
+
+Backend built on `phase27-v100-api` (contract `f947e3b`, published before the web side; as-built differences listed at
+the end of the contract in `docs/api/API.md`). Web built separately against the contract.
+
+- What was built: `document_snapshots` and `document_snapshot_lines` capture the party, address, tax registration,
+  seller, register texts and per-line item, price, discount, tax code and rate of every posted customer invoice, credit
+  note, receipt, supplier invoice (expense and purchase-order), debit note, POS sale and return, in the posting
+  transaction (never for drafts), once per document. Detail reads, POS reprints and return receipts print the snapshot;
+  lists and statements keep the current partner by design. Documents posted before V100 are backfilled once, flagged
+  `BACKFILL`, with one `DOCUMENT_SNAPSHOTS_BACKFILLED` audit event per workspace.
+- Tests: scenario 26 per document type (post, then rename the customer or supplier, address, tax id, item, tax code,
+  workspace and register texts, and add a later tax rate; reads and reprints show the originals and `party_changed`),
+  immutability (UPDATE, DELETE, a late line INSERT and TRUNCATE refused), idempotent replay, two concurrent posts writing
+  one snapshot and one journal entry, workspace isolation, and the backfill on a private schema migrated with legacy
+  documents (posted only, register tax rate, audit counts, later posting captured as `POSTED`).
+- Gates on `phase27-v100-api` (`2c369db` code): Spotless check, typecheck, build without chunk warning, API 947 tests,
+  0 failures, 1 skipped. The one demo-seed WARN in the log is `SalesDemoSeedTest` forcing a machine into maintenance on
+  purpose; no snapshot warnings or errors.
+- Not covered: the seller's address, tax number and logo (not stored; MB-3d); supplier payments and refunds, customer
+  refunds and write-offs; lists and statements. The receivables commands do not answer with the snapshot (read it with
+  the document's `GET`). Not checked: browser walkthrough; independent review; human review.
