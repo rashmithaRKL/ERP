@@ -2,7 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { lastRegister, rememberRegister } from '../features/pos/api';
 import { emptyCart } from '../features/pos/cart';
-import { loadTill, saveCart, savePending, tillKey } from '../features/pos/offline';
+import { clearPending, clearTill, loadTill, saveCart, savePending, tillKey } from '../features/pos/offline';
+import { session } from './api';
 import type { OperatorUser, User } from './api';
 import {
   DEVICE_KEYS,
@@ -107,54 +108,35 @@ describe('browser storage keys (MB-1f)', () => {
 });
 
 describe('legacy unscoped keys', () => {
-  it('moves a legacy value to the first account that reads it and never shows it to a second one', () => {
+  it('does not expose ownerless preferences to either account', () => {
     const storage = memory();
     storage.setItem('dex-favorites', '["/orders"]');
     storage.setItem('dex-shopfloor-work-center', 'wc-9');
 
-    expect(readScoped('favorites', alice, storage)).toBe('["/orders"]');
-    expect(storage.getItem('dex-favorites')).toBeNull();
-    expect(storage.getItem(scopedKey('favorites', alice))).toBe('["/orders"]');
-    expect(readScoped('favorites', bob, storage)).toBeNull();
-
-    expect(readScoped('workCenter', bob, storage)).toBe('wc-9');
-    expect(readScoped('workCenter', alice, storage)).toBeNull();
-    expect(storage.getItem('dex-shopfloor-work-center')).toBeNull();
+    for (const owner of [alice, bob, aliceElsewhere]) {
+      expect(readScoped('favorites', owner, storage)).toBeNull();
+      expect(readScoped('workCenter', owner, storage)).toBeNull();
+    }
   });
 
-  it('prefers the scoped value over a legacy one', () => {
+  it('returns the scoped value when a legacy value also exists', () => {
     const storage = memory();
     storage.setItem('dex-favorites', '["/legacy"]');
     writeScoped('favorites', alice, '["/scoped"]', storage);
     expect(readScoped('favorites', alice, storage)).toBe('["/scoped"]');
   });
 
-  it('still returns the legacy value, and removes it, when the browser refuses the new key', () => {
-    const storage = memory();
-    storage.setItem('dex-favorites', '["/orders"]');
-    const full = {
-      ...storage,
-      setItem: () => {
-        throw new Error('QuotaExceededError');
-      },
-    } as Storage;
-    expect(readScoped('favorites', alice, full)).toBe('["/orders"]');
-    expect(storage.getItem('dex-favorites')).toBeNull();
-  });
-
-  it('is removed by a sign-out and by a sweep that finds nobody signed in, but not by a sweep for an account', () => {
+  it.each([
+    (storage: Storage) => reconcileStorageOwner(alice, storage),
+    (storage: Storage) => reconcileStorageOwner(null, storage),
+    (storage: Storage) => clearOwnerData(alice, storage),
+  ])('removes ownerless preferences during session reconciliation and sign-out (%#)', (clear) => {
     const storage = memory();
     storage.setItem('dex-favorites', '["/orders"]');
     storage.setItem('dex-shopfloor-work-center', 'wc-9');
-    reconcileStorageOwner(alice, storage);
-    expect(storage.getItem('dex-favorites')).toBe('["/orders"]');
-    clearOwnerData(alice, storage);
+    clear(storage);
     expect(storage.getItem('dex-favorites')).toBeNull();
     expect(storage.getItem('dex-shopfloor-work-center')).toBeNull();
-
-    storage.setItem('dex-favorites', '["/orders"]');
-    reconcileStorageOwner(null, storage);
-    expect(storage.getItem('dex-favorites')).toBeNull();
   });
 });
 
@@ -186,6 +168,30 @@ const has = (storage: Storage, family: keyof typeof SCOPED_FAMILIES, owner: type
   storage.getItem(scopedKey(family, owner, suffix)) !== null;
 
 describe('sign-out clears scoped browser data', () => {
+  it('reports a confirmed expiry before trying the demo fallback', async () => {
+    const storage = populated();
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockImplementationOnce(async () => {
+        expect(has(storage, 'favorites', alice)).toBe(false);
+        expect(has(storage, 'workCenter', bob)).toBe(false);
+        expect(loadTill(tillKey('acme', 'alice', 'FC'), storage).pending?.key).toBe('key-acme-alice');
+        return new Response(null, { status: 503 });
+      });
+    vi.stubGlobal('fetch', fetch);
+
+    await expect(session(() => reconcileStorageOwner(null, storage))).rejects.toThrow('Request failed (503)');
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not report expiry after an ordinary session lookup failure', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 503 })));
+    const onUnauthorized = vi.fn();
+    await expect(session(onUnauthorized)).rejects.toThrow('Unable to load your session.');
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
   it('removes the signing-out account’s records and nobody else’s', () => {
     const storage = populated();
     clearOwnerData(alice, storage);
@@ -279,6 +285,24 @@ describe('offline POS work stays bound to its account', () => {
 });
 
 describe('unavailable or partial browser storage', () => {
+  it('allows the till to open and update in memory when the storage getter throws', () => {
+    vi.stubGlobal('localStorage', undefined);
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new Error('blocked');
+      },
+    });
+    const key = tillKey('acme', 'alice', 'FC');
+    const cart = emptyCart();
+    expect(loadTill(key)).toEqual({ cart, pending: null });
+    expect(() => saveCart(key, cart)).not.toThrow();
+    const pending = { key: 'sale', body: {}, total: '10.00', startedAt: '2026-12-18T09:00:00Z' };
+    expect(() => savePending(key, cart, pending)).not.toThrow();
+    expect(() => clearPending(key)).not.toThrow();
+    expect(() => clearTill(key)).not.toThrow();
+  });
+
   it('never throws when storage is missing, blocked or only partly implemented', () => {
     const blocked = {
       getItem: () => {
@@ -325,11 +349,8 @@ describe('key inventory (apps/erp-web/README.md, "Browser storage")', () => {
     expect(production.length).toBeGreaterThan(100);
   });
 
-  it('touches localStorage and sessionStorage only in the storage helper and the POS till', () => {
-    expect(touching(/\b(?:localStorage|sessionStorage)\b/)).toEqual([
-      'features/pos/offline.ts',
-      'lib/browserStorage.ts',
-    ]);
+  it('touches localStorage and sessionStorage only in the storage helper', () => {
+    expect(touching(/\b(?:localStorage|sessionStorage)\b/)).toEqual(['lib/browserStorage.ts']);
   });
 
   it('opens IndexedDB only in the offline write queue', () => {

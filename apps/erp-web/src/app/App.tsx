@@ -46,14 +46,25 @@ export default function App() {
   const [dark, setDark] = useState(() => readDevice('theme') === 'dark');
   const [switching, setSwitching] = useState(false);
   const [rechecking, setRechecking] = useState(false);
+  const [sessionEpoch, setSessionEpoch] = useState(0);
   const userQuery = useQuery({
     queryKey: ['user'],
     queryFn: async () => {
-      const next = await session();
+      const clearWorkspaceQueries = () =>
+        qc.removeQueries({ predicate: (query) => query.queryKey[0] !== 'user' });
+      const next = await session(() => {
+        reconcileStorageOwner(null);
+        if (qc.getQueryData<Session | null>(['user'])) {
+          qc.setQueryData(['user'], null);
+          clearWorkspaceQueries();
+          // Automatic demo sign-in can return the same account. Remount its surface after the old session ended.
+          setSessionEpoch((current) => current + 1);
+        }
+      });
       // MB-1f: only the signed-in account may keep scoped browser data (a forced sign-out, another account or workspace).
       reconcileStorageOwner(storageOwner(next));
       if (sessionScope(qc.getQueryData<Session | null>(['user'])) !== sessionScope(next)) {
-        qc.removeQueries({ predicate: (query) => query.queryKey[0] !== 'user' });
+        clearWorkspaceQueries();
       }
       return next;
     },
@@ -137,15 +148,15 @@ export default function App() {
     );
   if (!user) return <Login onSuccess={recheck} />;
   const surface = sessionSurface(user);
-  if (surface === 'challenge') return <MfaChallenge key={sessionScope(user)} user={user} onDone={recheck} />;
-  if (surface === 'password')
-    return <ForcePasswordChange key={sessionScope(user)} user={user} onDone={recheck} />;
-  if (surface === 'setup') return <MfaSetupRequired key={sessionScope(user)} user={user} onDone={recheck} />;
+  const surfaceKey = `${sessionEpoch}:${sessionScope(user)}`;
+  if (surface === 'challenge') return <MfaChallenge key={surfaceKey} user={user} onDone={recheck} />;
+  if (surface === 'password') return <ForcePasswordChange key={surfaceKey} user={user} onDone={recheck} />;
+  if (surface === 'setup') return <MfaSetupRequired key={surfaceKey} user={user} onDone={recheck} />;
 
   const toggleTheme = () => setDark((current) => !current);
   if (user.kind === 'OPERATOR')
     return (
-      <PageErrorBoundary key={sessionScope(user)}>
+      <PageErrorBoundary key={surfaceKey}>
         <Suspense fallback={<PageSkeleton />}>
           <Routes>
             <Route
@@ -185,7 +196,7 @@ export default function App() {
       <Route
         path="*"
         element={
-          <PageErrorBoundary key={sessionScope(user)}>
+          <PageErrorBoundary key={surfaceKey}>
             <Suspense fallback={<OpeningWorkspace />}>
               <OfflineQueueProvider
                 owner={{ tenantId: user.tenant.id, userId: user.id }}

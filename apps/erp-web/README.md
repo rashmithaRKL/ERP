@@ -91,8 +91,8 @@ from the address bar with `history.replaceState` on first render; a reload there
 
 ## Browser storage (MB-1f)
 
-All browser storage is named in `src/lib/browserStorage.ts`. No other file may touch `localStorage` or
-`sessionStorage` (the POS till is the one exception), and only the offline write queue opens IndexedDB;
+All browser storage is named in `src/lib/browserStorage.ts`. That helper opens `localStorage` for the app and POS
+till. Only the offline write queue opens IndexedDB.
 `src/lib/browserStorage.test.ts` scans the source tree and fails on a new key or a new caller. To add a key, add a
 family or device key there, decide whether it survives sign-out, and add a row below.
 
@@ -102,9 +102,9 @@ removed
 
 - on sign-out, a demo persona switch and the operator sign-out (`endBrowserSession`, called after the server ended
   the session and before the page reloads);
-- whenever `/api/auth/me` is answered in `App` (`reconcileStorageOwner`): a forced sign-out found on a reload or by
-  the next 401, a different account, a different workspace, a browser closed without signing out. Only that
-  answer clears; a failed request (server down, offline) never does.
+- after `/api/auth/me` confirms a different account or workspace (`reconcileStorageOwner` in `App`). A 401 clears
+  scoped account data before any automatic demo sign-in, including after a reload. A network or server failure
+  preserves the data.
 
 | Store | Key or name | Written by | Scope | Removed |
 |---|---|---|---|---|
@@ -121,10 +121,8 @@ Not storage: the `dexlanka-offline-queue` BroadcastChannel carries only the text
 cookies are set by the server (HttpOnly session); the web app writes no cookie, uses no `sessionStorage`, Cache API or
 service worker. The React Query cache is memory only and is dropped when the account, workspace or role changes.
 
-The unscoped keys `dex-favorites` and `dex-shopfloor-work-center` were written before MB-1f. The first signed-in
-account that reads one adopts it (it holds only a page path list or a work center ID, checked against that account's
-own pages and work centers) and the legacy key is deleted, so it never reaches a second account; a sign-out or a
-sign-in screen with nobody signed in deletes it too.
+The unscoped keys `dex-favorites` and `dex-shopfloor-work-center` were written before MB-1f. Session reconciliation
+and sign-out discard these entries because the old keys cannot identify the account or workspace that wrote them.
 
 **What survives sign-out, and why.** Only pending point-of-sale work: the till record (cart and the pending payment
 with its idempotency key; the Lock terminal dialog promises both stay for the next sign-in), the register pointer (so

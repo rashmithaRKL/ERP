@@ -11,9 +11,8 @@ import type { Session } from './api';
  *   next sign-in of anyone else remove it, except the families that `survivesSignOut`: the point-of-sale till and its
  *   register pointer, which keep a sale whose answer was never received until the same account signs in again.
  *
- * The offline write queue is IndexedDB (`features/offline/store.ts`, owner-indexed) and is never cleared here. Code
- * outside this module and those two stores must not touch `localStorage`, `sessionStorage` or IndexedDB
- * (`browserStorage.test.ts` enforces it).
+ * This helper opens browser storage for the app and POS till. The offline write queue uses its owner-indexed
+ * IndexedDB store (`features/offline/store.ts`). `browserStorage.test.ts` checks those access points.
  */
 
 /** One account in one workspace. */
@@ -29,7 +28,7 @@ export type DeviceKey = keyof typeof DEVICE_KEYS;
 
 type Family = {
   prefix: string;
-  /** The unscoped key written before MB-1f: adopted by the first signed-in reader, then deleted. */
+  /** The unscoped key written before MB-1f, dropped because it has no provable owner. */
   legacy?: string;
   /** Pending point-of-sale work: bound to its owner and kept when that owner signs out. */
   survivesSignOut: boolean;
@@ -49,7 +48,7 @@ export type ScopedFamily = keyof typeof SCOPED_FAMILIES;
 
 const families = Object.values<Family>(SCOPED_FAMILIES);
 
-function defaultStorage(): Storage | undefined {
+export function getBrowserStorage(): Storage | undefined {
   try {
     return globalThis.localStorage;
   } catch {
@@ -67,25 +66,14 @@ export function scopedKey(family: ScopedFamily, owner: StorageOwner, suffix?: st
   return suffix === undefined ? base : `${base}:${suffix}`;
 }
 
-/** The scoped record, or `null`. The first read after MB-1f moves a legacy unscoped value into this owner's key. */
+/** The scoped record, or `null`. Earlier unscoped values are never read. */
 export function readScoped(
   family: ScopedFamily,
   owner: StorageOwner,
-  storage: Storage | undefined = defaultStorage(),
+  storage: Storage | undefined = getBrowserStorage(),
 ): string | null {
   try {
-    if (!storage) return null;
-    const key = scopedKey(family, owner);
-    const own = storage.getItem(key);
-    if (own !== null) return own;
-    const { legacy } = SCOPED_FAMILIES[family] as Family;
-    if (!legacy) return null;
-    const old = storage.getItem(legacy);
-    if (old === null) return null;
-    // Whoever reads first adopts the value; deleting the legacy key keeps it from ever reaching a second account.
-    attempt(() => storage.setItem(key, old));
-    attempt(() => storage.removeItem(legacy));
-    return old;
+    return storage?.getItem(scopedKey(family, owner)) ?? null;
   } catch {
     return null;
   }
@@ -95,12 +83,12 @@ export function writeScoped(
   family: ScopedFamily,
   owner: StorageOwner,
   value: string,
-  storage: Storage | undefined = defaultStorage(),
+  storage: Storage | undefined = getBrowserStorage(),
 ) {
   attempt(() => storage?.setItem(scopedKey(family, owner), value));
 }
 
-export function readDevice(name: DeviceKey, storage: Storage | undefined = defaultStorage()): string | null {
+export function readDevice(name: DeviceKey, storage = getBrowserStorage()): string | null {
   try {
     return storage?.getItem(DEVICE_KEYS[name]) ?? null;
   } catch {
@@ -108,7 +96,7 @@ export function readDevice(name: DeviceKey, storage: Storage | undefined = defau
   }
 }
 
-export function writeDevice(name: DeviceKey, value: string, storage: Storage | undefined = defaultStorage()) {
+export function writeDevice(name: DeviceKey, value: string, storage = getBrowserStorage()) {
   attempt(() => storage?.setItem(DEVICE_KEYS[name], value));
 }
 
@@ -120,7 +108,7 @@ export function storageOwner(user: Session | null | undefined): StorageOwner | n
 }
 
 /** Sign-out: removes this owner's data (and any legacy unscoped value) from the browser. */
-export function clearOwnerData(owner: StorageOwner, storage: Storage | undefined = defaultStorage()) {
+export function clearOwnerData(owner: StorageOwner, storage: Storage | undefined = getBrowserStorage()) {
   const doomed = (key: string) => isLegacy(key) || (isSignOutData(key) && belongsTo(key, owner));
   removeWhere(storage, doomed);
 }
@@ -128,14 +116,13 @@ export function clearOwnerData(owner: StorageOwner, storage: Storage | undefined
 /**
  * Called whenever `/api/auth/me` has been answered. Only the signed-in account may keep scoped data: everyone
  * else's is removed (an expired or forced sign-out found on the next load, a different account or workspace, a
- * closed browser). `null` means nobody is signed in, which also removes legacy unscoped values.
+ * closed browser). `null` means nobody is signed in. Legacy unscoped values have no owner and are always removed.
  */
 export function reconcileStorageOwner(
   owner: StorageOwner | null,
-  storage: Storage | undefined = defaultStorage(),
+  storage: Storage | undefined = getBrowserStorage(),
 ) {
-  const doomed = (key: string) =>
-    (owner === null && isLegacy(key)) || (isSignOutData(key) && !(owner && belongsTo(key, owner)));
+  const doomed = (key: string) => isLegacy(key) || (isSignOutData(key) && !(owner && belongsTo(key, owner)));
   removeWhere(storage, doomed);
 }
 
