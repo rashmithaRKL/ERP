@@ -54,8 +54,8 @@ If you find that the work you intended is already reserved, choose something els
 | V99 | Claude Code (MB-10a) | delivered 17 December 2026 (917 API tests with one skip; 358 web tests; independent review, findings fixed) | POS control fixes: cumulative void approvals per cart line, session-bound approvals, per-requester PIN limits with admin unlock, refund tender rules, register control settings |
 | V100 | Claude Code lead (MB-27b) | delivered 18 December 2026 (966 API tests with one skip and 386 web tests on merged main; independent financial review, findings fixed) | party, address, tax-registration, price and tax snapshots on posted commercial documents; backfill of earlier documents; IRD schedules read the snapshot |
 | V101 | Codex, finished by the Claude lead (Bakery POS Phase 1, MB-10f) | delivered 18 December 2026 (same gates; independent review, findings fixed) | earlier-day shift recovery with a blind count, cashier handover, shift owner and business date on the till |
-| V102 | Claude Code lead (MB-27h) | reserved 18 December 2026 | backdating approval window for postings dated before the allowed window; branch `phase27-v102` |
-| V103 | Claude Code lead (MB-10e) | reserved 18 December 2026 | POS receipt recovery: a printer failure never repeats or cancels a posted sale; branch `phase10-v103` |
+| V102 | Codex, continuing Claude's MB-27h | reserved 18 December 2026 | Backdating approval. Owns V102 SQL, `backdating/`, the V102 hooks in accounting, receivables, payables, POS and provisioning, and their tests on `phase27-v102`. Codex lead coordinates `ReadAccess.java`. |
+| V103 | Codex, continuing Claude's MB-10e | reserved 18 December 2026 | POS receipt recovery. Owns V103 SQL, receipt print actions and audit history, POS tests and the receipt printing UI on `phase10-v103`. |
 
 ## Today's plan — Wednesday 17 December 2026 (Claude Code lead session, wave 1 integration owner)
 
@@ -92,9 +92,9 @@ Take one of these (reserve it first): security penetration testing and hardening
 submission; customer portal; inter-factory transfers and site-to-site custody; budgets and cost centres; recurring
 journals. (Accessibility, health and backup monitoring and invoice PDFs were delivered by Codex as V59–V62.) See `docs/ROADMAP.md` for the release blockers.
 
-## Hand-over, 17 December 2026
+## Hand-over, 18 December 2026
 
-Done: V98 (MB-27a, MB-27c) and V99 (MB-10a) reviewed independently, findings fixed, merged on `main`. V100 (MB-27b) and V101 (Bakery POS Phase 1) delivered 18 December 2026. V102 (MB-27h) and V103 (MB-10e) reserved 18 December 2026; next free slot V104. Claude lead agents are also on MB-1a, MB-1f, MB-7a, MB-27f, MB-27g and MB-32a (no migrations): do not start those.
+V98–V101 and MB-32a are merged. At the owner's request, Codex takes over from the Claude lead on the existing V102 and V103 branches and the existing MB-1a, MB-1f, MB-7a, MB-27f and MB-27g worktrees. See section 20 for the branch and scope of each claim. V104 remains the next free slot. Confirm the existing MB-1b work before taking that branch over. The owner requests approval before running tests, including CI. Keep development branches separate from release integration until approval and verification.
 
 Next steps for whoever continues (dependency order, AGENTS.md rules apply):
 1. Wave 1, no open dependencies: MB-1f, MB-7a, MB-10e, MB-14a, MB-27f, MB-27g, MB-27h, MB-32a, MB-1a
@@ -119,7 +119,7 @@ Use the [baseline audit and requirement tracker](docs/workflows/BAKERY_POS_AUDIT
 Codex owns register sessions, payments and COD, accounting integration and manager mobile APIs. Claude Code owns
 cashier UI, retail products, Excel/CSV import, cakes and reservations, inventory/expiry and advanced reports/promotions.
 Wait for the owner's approval before each implementation phase. Coordinate shared contracts and claims through the
-multi-business programme. The Claude lead remains the integration owner.
+multi-business programme. Codex coordinates the existing Wave 1 claims during this handover.
 
 V101 (bakery Phase 1, approved 18 December 2026) was delivered on 18 December 2026; the Claude lead finished it after Codex.
 Owned files are the V101 shift migration, POS access/session/query/controller and recovery tests,
@@ -148,7 +148,7 @@ Binding since the owner approved the plan on 15 December 2026.
 10. A subphase starts only when every dependency in its section 20 row is Merged, regardless of wave or agent.
 11. Unresolved critical security vulnerabilities, tenant-isolation failures and financial-integrity defects block
     production deployment without exception.
-12. **Wave 1 integration owner (MB-0f, 16 December 2026): the Claude lead session.** It alone edits the hot-spot files in
+12. **Wave 1 integration owner (MB-0f): Codex during the 18 December 2026 Claude handover.** It alone edits the hot-spot files in
     rule 3, merges branches into `main` in slot order, runs the gates and updates plan section 20. Codex and the second
     Claude account send hot-spot changes as a patch or a note in `.claude/codex-handoff.md`. When the lead session is
     unavailable, the next agent to take over names itself here before editing a hot-spot file.
