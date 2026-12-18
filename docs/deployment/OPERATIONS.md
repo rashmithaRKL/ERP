@@ -610,6 +610,24 @@ On Windows use `Update-ErpServer.ps1` and `Undo-ErpServerUpdate.ps1` (*Upgrade a
 
 **V98 (TRUNCATE guards and unique references) needs a maintenance window on large databases:** it locks the guarded tables against writes while it builds seven unique indexes and gives up after 30 seconds of waiting for a lock (`lock_timeout`), so run it with the API stopped (as `Update-ErpServer.ps1` does) and expect it to take longer in proportion to the size of the receipts, payments, refunds and POS tender tables. If it reports repeated references, finance reviews them in the audit trail (action `REFERENCE_DUPLICATES_GRANDFATHERED`, see `docs/database/MODEL.md`, V98).
 
+**V100 (document snapshots) backfills every posted document in one transaction; plan a maintenance window.** It creates
+the snapshot tables, then the capture triggers on the seven document tables, then captures a snapshot of every posted
+customer invoice, credit note, receipt, supplier invoice, debit note, POS sale and POS return. Measured on a development
+Mac (embedded PostgreSQL): 40,000 documents with 60,000 lines in about 13 seconds, so roughly 3,000 documents a second;
+a database with a million posted documents needs about six minutes. Until it commits it holds:
+
+- `SHARE ROW EXCLUSIVE` on `tenants`, `users` and `partners` (the snapshot table's foreign keys): reads continue, but
+  anything that writes those rows waits, including customer and supplier edits and any sign-in step that updates the
+  user row;
+- `SHARE ROW EXCLUSIVE` on `customer_invoices`, `customer_credit_notes`, `customer_receipts`, `supplier_invoices`,
+  `supplier_debit_notes`, `pos_sales` and `pos_returns` (`CREATE TRIGGER`) and `SHARE` on `pos_sales` (a new index): no
+  document can be posted and no till sale completed meanwhile.
+
+It gives up after 30 seconds of waiting for a lock (`lock_timeout`) instead of queueing behind a long transaction, so run
+it with the API stopped (as `Update-ErpServer.ps1` does) and the tills closed. An instance left running during the
+upgrade is safe: a document it commits is either backfilled or captured by the new trigger. The workspace audit trail
+records `DOCUMENT_SNAPSHOTS_BACKFILLED` with the counts per document type.
+
 A persistent local server can keep accepting supported operations without public internet, provided LAN, power, browser assets, local authentication and database remain available. Browser-only disconnection from that local server is **not supported for writes**. Cloud synchronization, version negotiation, partition ownership/transfer and reconciliation are later milestones. Never mark local outbox rows acknowledged unless a future real recipient commits them.
 
 ## Supply-chain security (MB-14d)

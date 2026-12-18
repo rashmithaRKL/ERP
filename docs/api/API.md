@@ -1645,8 +1645,8 @@ invoice that is a draft or a cancelled draft. Amounts and quantities are JSON nu
       "line_no": 1, "line_id": "…", "kind": "DELIVERY", "item_id": "…", "sku": "FG-100", "item_name": "Biscuits 400 g",
       "description": "Biscuits 400 g", "quantity": 10, "unit": "box", "unit_price": 1250.00, "discount_pct": 5,
       "discount_amount": 625.00, "net_amount": 11875.00, "tax_code_id": "…", "tax_code": "VAT18",
-      "tax_code_name": "VAT 18 %", "tax_kind": "STANDARD", "tax_rate": 18.0000, "tax_amount": 2137.50,
-      "gross_amount": 14012.50
+      "tax_code_name": "VAT 18 %", "tax_kind": "STANDARD", "tax_rate": 18.0000, "rate_source": "TAX_REGISTER",
+      "tax_amount": 2137.50, "gross_amount": 14012.50
     }
   ]
 }
@@ -1670,9 +1670,11 @@ invoice that is a draft or a cancelled draft. Amounts and quantities are JSON nu
   document records discounts as amounts, as POS does). `discount_amount` is the discount in money (POS: line plus
   share of the sale discount).
 - `tax_code`, `tax_code_name`, `tax_kind` (`STANDARD`, `ZERO_RATED`, `EXEMPT`): the code as it was. `tax_rate` is the
-  combined percentage applied to the line: the sum of the component rates recorded in the tax register for that line
-  when the document has register lines, otherwise the code's rates in force on the document date. `0` for zero-rated
-  and exempt lines, `null` for a line without a tax code.
+  combined percentage applied to the line. `rate_source` (V100 review) says where it came from: `TAX_REGISTER`, the
+  sum of the component rates the tax register recorded for that line (for a POS on-account invoice, for its receipt's
+  line of the same code), the rate as posted; `RATE_TABLE`, the code's rates in force on the document date when the
+  snapshot was taken (tax the register does not record, such as a supplier's non-recoverable tax; as of V100 for a
+  backfilled document). `0` for zero-rated and exempt lines; both `null` for a line without a tax code.
 
 **Where it is exposed.** When `snapshot` is not `null`, the existing fields named here carry the snapshot's values
 instead of live master data, so a screen that already prints them shows the details as posted without changes:
@@ -1697,8 +1699,9 @@ instead of live master data, so a screen that already prints them shows the deta
 
 **Documents posted before V100: backfilled, flagged `BACKFILL`.** The migration captures a snapshot for every
 document already posted, from the data current at migration time, with `snapshot_source: "BACKFILL"` and
-`captured_at` = the migration time. Tax rates in backfilled lines still come from the tax register, so they are the
-rates as posted; party, seller, code names and item names are as of the migration. Reason: the original details were
+`captured_at` = the migration time. Tax rates in backfilled lines are the rates as posted where the tax
+register recorded them (`rate_source: "TAX_REGISTER"`), otherwise as of the migration
+(`RATE_TABLE`); party, seller, code names and item names are as of the migration. Reason: the original details were
 never stored, so `null` would leave reprints on live data that keeps changing; a backfill freezes them from now on, and
 the flag tells the reader they are "as of V100", not "as posted". One audit event `DOCUMENT_SNAPSHOTS_BACKFILLED` per
 workspace records the counts per document type.
@@ -1724,3 +1727,20 @@ As built (V100 backend), against the contract above (published at `f947e3b`; fie
 - The backfill audit action `DOCUMENT_SNAPSHOTS_BACKFILLED` is written by the migration (actor `System`, reference
   `V100`, entity type `DOCUMENT_SNAPSHOT`) only in workspaces that had posted documents; the detail ends with the
   counts per type, e.g. `...: 12 customer invoice, 3 customer receipt, 40 pos sale`.
+
+V100 review fixes (as built, 18 December 2026):
+
+- **POS responses carry no customer contact or tax details.** On `POST /pos/sales`, `GET /pos/sales/{id}`,
+  `GET /pos/lookup`, `POST /pos/sales/{id}/reprint`, `GET /pos/returns/{id}` and `POST /pos/returns` the snapshot's
+  `party_email`, `party_phone`, `billing_address`, `tax_id` and `tax_exemption_reference` are `null` for every role (the
+  keys stay, so the type is unchanged). The till never printed them. FINANCE and ADMIN read them on the on-account
+  invoice and the receipts (`GET /receivables/...`).
+- **`lines[].rate_source`** (new, additive): `TAX_REGISTER` or `RATE_TABLE`, see the field list above. A POS on-account
+  invoice is captured after its receipt's tax is recorded, so its rate is the receipt's (`TAX_REGISTER`). A supplier's
+  non-recoverable tax is not in the register: `RATE_TABLE`. The database refuses a back-dated rate once tax is
+  recorded on a component, so a `TAX_REGISTER` rate cannot drift.
+- **IRD Schedules 01, 02 and 04** (`GET /tax/ird/schedules/{01|02|04}`) print the buyer's or supplier's name and TIN
+  from the document's snapshot; the live partner only for a document without
+  one. Regenerating an old period after a partner's TIN changes gives the TIN the document was issued with.
+- The capture-at-commit triggers are created before the backfill, and a snapshot's lines can be added only by the
+  transaction that wrote it (`captured_txid`, stamped by the database; internal, not in the API).

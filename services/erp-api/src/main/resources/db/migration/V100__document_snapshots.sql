@@ -133,6 +133,7 @@ CREATE TRIGGER document_snapshot_lines_written_once BEFORE INSERT ON document_sn
 -- ------------------------------------------------------------------ capture
 -- A POS on-account invoice has no tax lines of its own: its tax is recorded under the receipt (pos_sales.invoice_id),
 -- whose lines of one code share one rate.
+CREATE INDEX pos_sales_invoice ON pos_sales(tenant_id, invoice_id) WHERE invoice_id IS NOT NULL;
 CREATE FUNCTION document_line_tax_rate(p_tenant text, p_type text, p_document text, p_line_no integer,
                                        p_tax_code text, p_date date)
 RETURNS TABLE (line_rate numeric, line_rate_source text) LANGUAGE sql STABLE AS $$
@@ -149,13 +150,15 @@ RETURNS TABLE (line_rate numeric, line_rate_source text) LANGUAGE sql STABLE AS 
           (SELECT SUM(tl.rate) FROM tax_lines tl
            WHERE tl.tenant_id = p_tenant AND tl.source_type = p_type AND tl.source_id = p_document
              AND tl.line_no = p_line_no AND tl.tax_code_id = p_tax_code),
-          (SELECT SUM(tl.rate) FROM pos_sales ps
-           JOIN tax_lines tl ON tl.tenant_id = ps.tenant_id AND tl.source_type = 'POS_SALE' AND tl.source_id = ps.id
-           WHERE p_type = 'CUSTOMER_INVOICE' AND ps.tenant_id = p_tenant AND ps.invoice_id = p_document
+          (SELECT SUM(tl.rate) FROM tax_lines tl
+           WHERE tl.tenant_id = p_tenant AND tl.source_type = 'POS_SALE' AND tl.source_id = s.sale_id
              AND tl.tax_code_id = p_tax_code
              AND tl.line_no = (SELECT MIN(t2.line_no) FROM tax_lines t2
-                               WHERE t2.tenant_id = ps.tenant_id AND t2.source_type = 'POS_SALE'
-                                 AND t2.source_id = ps.id AND t2.tax_code_id = p_tax_code))) AS registered) r
+                               WHERE t2.tenant_id = p_tenant AND t2.source_type = 'POS_SALE'
+                                 AND t2.source_id = s.sale_id AND t2.tax_code_id = p_tax_code))) AS registered
+        FROM (SELECT CASE WHEN p_type = 'CUSTOMER_INVOICE' THEN
+                (SELECT ps.id FROM pos_sales ps WHERE ps.tenant_id = p_tenant AND ps.invoice_id = p_document LIMIT 1)
+              END AS sale_id) s) r
 $$;
 
 -- Returns the snapshot id, or null when the document does not exist or is not posted (a draft invoice).
@@ -356,17 +359,34 @@ CREATE CONSTRAINT TRIGGER pos_returns_snapshot AFTER INSERT ON pos_returns
   DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION snapshot_posted_document('POS_RETURN');
 
 -- ------------------------------------------------------------------ backfill
--- Every document posted before V100, once, flagged BACKFILL; one audit event per workspace with the counts.
+-- Every document posted before V100, once, flagged BACKFILL; one audit event per workspace with the counts. The capture
+-- statements and the foreign-key checks are planned while the new tables are empty, when a scan of a whole workspace
+-- looks as cheap as the unique lookup; those plans are kept, so each capture would read every earlier snapshot. The
+-- tables are analysed as they grow, which re-plans them on the real sizes and keeps the backfill linear. The tax
+-- register and receipts are analysed first, in case their statistics are stale. Measured: 40,000 documents with 60,000
+-- lines in about 13 seconds (docs/deployment/OPERATIONS.md).
+ANALYZE tax_lines, pos_sales;
 DO $$
+DECLARE
+  d record;
+  n bigint := 0;
 BEGIN
-  PERFORM capture_document_snapshot(tenant_id, 'CUSTOMER_INVOICE', id, 'BACKFILL')
-  FROM customer_invoices WHERE posted_at IS NOT NULL;
-  PERFORM capture_document_snapshot(tenant_id, 'CUSTOMER_CREDIT_NOTE', id, 'BACKFILL') FROM customer_credit_notes;
-  PERFORM capture_document_snapshot(tenant_id, 'CUSTOMER_RECEIPT', id, 'BACKFILL') FROM customer_receipts;
-  PERFORM capture_document_snapshot(tenant_id, 'SUPPLIER_INVOICE', id, 'BACKFILL') FROM supplier_invoices;
-  PERFORM capture_document_snapshot(tenant_id, 'SUPPLIER_DEBIT_NOTE', id, 'BACKFILL') FROM supplier_debit_notes;
-  PERFORM capture_document_snapshot(tenant_id, 'POS_SALE', id, 'BACKFILL') FROM pos_sales;
-  PERFORM capture_document_snapshot(tenant_id, 'POS_RETURN', id, 'BACKFILL') FROM pos_returns;
+  FOR d IN
+    SELECT tenant_id, 'CUSTOMER_INVOICE' AS t, id FROM customer_invoices WHERE posted_at IS NOT NULL
+    UNION ALL SELECT tenant_id, 'CUSTOMER_CREDIT_NOTE', id FROM customer_credit_notes
+    UNION ALL SELECT tenant_id, 'CUSTOMER_RECEIPT', id FROM customer_receipts
+    UNION ALL SELECT tenant_id, 'SUPPLIER_INVOICE', id FROM supplier_invoices
+    UNION ALL SELECT tenant_id, 'SUPPLIER_DEBIT_NOTE', id FROM supplier_debit_notes
+    UNION ALL SELECT tenant_id, 'POS_SALE', id FROM pos_sales
+    UNION ALL SELECT tenant_id, 'POS_RETURN', id FROM pos_returns
+  LOOP
+    PERFORM capture_document_snapshot(d.tenant_id, d.t, d.id, 'BACKFILL');
+    n := n + 1;
+    IF n IN (200, 2000, 20000, 200000, 2000000) THEN
+      ANALYZE document_snapshots;
+      ANALYZE document_snapshot_lines;
+    END IF;
+  END LOOP;
 
   INSERT INTO audit_events(id, tenant_id, actor, action, reference, detail, entity_type)
   SELECT gen_random_uuid()::text, c.tenant_id, 'System', 'DOCUMENT_SNAPSHOTS_BACKFILLED', 'V100',
