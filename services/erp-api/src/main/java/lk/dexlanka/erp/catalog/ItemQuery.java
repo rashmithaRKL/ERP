@@ -154,7 +154,7 @@ public class ItemQuery {
         var facets = new LinkedHashMap<String, Object>();
         long activeCount = 0;
         long inactiveCount = 0;
-        for (var t : TYPES) facets.put(t, 0L);
+        for (var t : ItemTypes.ALL) facets.put(t, 0L);
         for (var r : s.list(
                 "SELECT type,active,COUNT(*) AS n FROM items WHERE tenant_id=? GROUP BY type,active", a.tenant())) {
             long n = ((Number) r.get("n")).longValue();
