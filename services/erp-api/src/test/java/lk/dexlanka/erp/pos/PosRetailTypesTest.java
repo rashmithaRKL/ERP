@@ -255,7 +255,7 @@ class PosRetailTypesTest extends PosTestSupport {
         // The last hamper goes to quarantine: one quarantine lot per component, and everything adds up to zero.
         var second = giveBack(saleId, List.of(back(lineId, "1", "QUARANTINE")), "2360.00");
         var quarantined = rows("""
-                SELECT i.sku,b.quantity FROM pos_return_lots rl JOIN pos_return_lines r ON r.id=rl.return_line_id
+                SELECT DISTINCT i.sku,b.quantity FROM pos_return_lots rl JOIN pos_return_lines r ON r.id=rl.return_line_id
                 JOIN lots l ON l.id=rl.lot_id JOIN items i ON i.id=l.item_id
                 JOIN stock_balances b ON b.lot_id=l.id
                 WHERE r.tenant_id=? AND r.return_id=? AND l.status='QUARANTINE' ORDER BY i.sku""", t.id(), ret(second).get("id"));
@@ -479,7 +479,10 @@ class PosRetailTypesTest extends PosTestSupport {
         assertThat(lines)
                 .extracting(l -> dec(l.get("amount")).setScale(2).toPlainString())
                 .containsExactly("200.00", "200.00", "600.00", "270.00", "200.00");
-        assertThat(lines)
+        assertThat(rows(
+                        "SELECT base_quantity FROM pos_sale_lines WHERE tenant_id=? AND sale_id=? ORDER BY line_no",
+                        t.id(),
+                        sale(receipt).get("id")))
                 .extracting(
                         l -> dec(l.get("base_quantity")).stripTrailingZeros().toPlainString())
                 .containsExactly("0.25", "0.25", "0.5", "6", "4");

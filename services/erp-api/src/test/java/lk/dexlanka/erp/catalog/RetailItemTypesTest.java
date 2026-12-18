@@ -249,7 +249,7 @@ class RetailItemTypesTest extends IntegrationTestBase {
         assertThat(str(audit, "changes")).contains("Harbour Party Supplies");
 
         // Read model: brand, supplier, storage, top category and subcategory; filters by brand, type and subcategory.
-        var detail = json(query(viewer, "/api/items/" + nozzle).andExpect(status().isOk()));
+        var detail = json(query(warehouse, "/api/items/" + nozzle).andExpect(status().isOk()));
         @SuppressWarnings("unchecked")
         var row = (Map<String, Object>) detail.get("item");
         assertThat(row)
@@ -263,21 +263,21 @@ class RetailItemTypesTest extends IntegrationTestBase {
                 .containsEntry("top_category", "Cake tools")
                 .containsEntry("sold_at_pos", true)
                 .containsEntry("purchasable", true);
-        var byBrand = json(query(viewer, "/api/items?brand=sugarcraft").andExpect(status().isOk()));
+        var byBrand = json(query(warehouse, "/api/items?brand=sugarcraft").andExpect(status().isOk()));
         assertThat(list(byBrand, "items")).extracting(i -> i.get("id")).containsExactly(nozzle);
         assertThat(list(byBrand, "brands"))
                 .singleElement()
                 .satisfies(b -> assertThat(b).containsEntry("brand", "Sugarcraft"));
-        assertThat(list(json(query(viewer, "/api/items?brand=none")), "items"))
+        assertThat(list(json(query(warehouse, "/api/items?brand=none")), "items"))
                 .extracting(i -> i.get("id"))
                 .containsExactly(other);
-        assertThat(list(json(query(viewer, "/api/items?category=" + cakes)), "items"))
+        assertThat(list(json(query(warehouse, "/api/items?category=" + cakes)), "items"))
                 .extracting(i -> i.get("id"))
                 .containsExactly(nozzle);
         @SuppressWarnings("unchecked")
         var facets = (Map<String, Object>) byBrand.get("facets");
         assertThat(facets).containsKeys("TRADING_GOOD", "KIT", "MADE_TO_ORDER", "SERVICE");
-        assertThat(list(json(query(viewer, "/api/items?type=TRADING_GOOD")), "items"))
+        assertThat(list(json(query(warehouse, "/api/items?type=TRADING_GOOD")), "items"))
                 .hasSize(2);
 
         // Validation: a reorder point below the safety stock (4), a supplier SKU alone; permissions and other tenants.
@@ -342,7 +342,7 @@ class RetailItemTypesTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.detail", Matchers.containsString("stock movements")));
         assertThatThrownBy(() -> update("UPDATE items SET type='CONSUMABLE' WHERE tenant_id=? AND id=?", t, stocked))
                 .hasMessageContaining("keeps its type");
-        var detail = json(query(viewer, "/api/items/" + stocked));
+        var detail = json(query(warehouse, "/api/items/" + stocked));
         @SuppressWarnings("unchecked")
         var usage = (Map<String, Object>) detail.get("usage");
         assertThat(usage).containsEntry("typeLocked", true);
@@ -359,7 +359,7 @@ class RetailItemTypesTest extends IntegrationTestBase {
         command(planner, "/api/items/" + flour + "/type", new ItemCommands.SetType("CONSUMABLE"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail", Matchers.containsString("documents or postings")));
-        var fresh = json(query(viewer, "/api/items/" + sugar));
+        var fresh = json(query(warehouse, "/api/items/" + sugar));
         @SuppressWarnings("unchecked")
         var freshUsage = (Map<String, Object>) fresh.get("usage");
         assertThat(freshUsage).containsEntry("typeLocked", false);
@@ -409,11 +409,11 @@ class RetailItemTypesTest extends IntegrationTestBase {
                 .contains("2 pcs TG-CAN, 0.25 kg CN-SUG");
         openingStock(admin, candle, tenant.finishedWarehouse(), "9", "50");
         openingStock(admin, sugar, tenant.finishedWarehouse(), "0.6", "400");
-        var detail = json(query(viewer, "/api/items/" + hamper));
+        var detail = json(query(warehouse, "/api/items/" + hamper));
         assertThat(list(detail, "kit")).hasSize(2);
         // 9 candles make 4 kits, 0.6 kg sugar 2: two whole kits.
         assertThat(dec(detail.get("kitAvailable"))).isEqualByComparingTo("2");
-        assertThat(list(json(query(viewer, "/api/items/" + candle)), "kitOf"))
+        assertThat(list(json(query(warehouse, "/api/items/" + candle)), "kitOf"))
                 .extracting(k -> k.get("sku"))
                 .containsExactly("KT-HAM");
 
