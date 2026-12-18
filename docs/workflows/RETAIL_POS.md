@@ -75,3 +75,39 @@ booking notes, advance and booked balance. Staff collect and cancel pickups from
 - **Card terminal**. For a live sale, enter the card amount on the shop terminal and confirm the amount in POS after the terminal approves it. Record the terminal reference where configured. In the demo workspace, use **Approve on demo terminal**. The ERP records a simulated approval.
 - **Receipt printer**. Configure the register for its 58 mm or 80 mm roll. Use **Test receipt printer** under **Registers & payments**, then choose the actual printer and paper stock in the print dialog. Use **Print receipt** after a sale or open a copy from **Receipts**. [Browser print settings](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Media_queries/Printing)
 - **Cash drawer**. In **My shift → Drawer activity**, record a no-sale opening and give a reason. Use **Open demo drawer** to simulate it. On a supported printer-connected drawer, choose **Print drawer slip** and select the printer profile configured to open the drawer on printing. Keep a separate profile for receipt copies when those should print with the drawer closed. [Epson driver example](https://files.support.epson.com/pdf/pos/bulk/apd6_printer_en_revc.pdf#page=15)
+
+## Fast retail till (Bakery POS Phase 2)
+
+Built for a busy counter selling cake tools, ingredients, celebration and gift items. Open **Point of sale → New sale**.
+
+**Scanning.** A barcode scanner in keyboard mode (it types the code and presses Enter) works anywhere on the sale screen: with the cursor in the search field, on a product tile or button, or in a cart quantity, discount or cash field. A cart field touched by a scan is put back as it was. While a window is open (payment, customer, approval), a scan is never typed into it: the till says the code was not added, and you scan again after closing the window. The scale-label field of **Weight-based sale** still takes label scans. Several quick scans are looked up in order, and each adds its item.
+
+- Leading zeros are kept. When a 12-digit UPC-A code is not found, the till also tries its 13-digit EAN-13 form (and the reverse), so a product saved under either form is found.
+- Weighed V88 labels add their decoded weight.
+- An unknown code shows *No product has barcode …*. A misread retail code with a wrong check digit shows *did not scan correctly*, and an unknown label starting with 2 points to the item's scale label setup.
+
+**Quantities and packs.** Type `6*` and then scan, or type `6*` and tap a tile, to add six. You can also type `6*code` and press Enter. The search field shows **× 6** until the next item is added. A weighed label keeps its own weight. An item sold both as singles and as a pack (for example liners per piece and per pack of 50) shows one tile, and the picker offers each pack with its price and how many whole packs are in stock.
+
+**Search and browsing.** Search matches name, SKU, barcode and brand. The best match comes first, in this order: exact SKU or barcode, SKU prefix, name prefix, a word in the name, brand, then text anywhere. Results come from products already loaded while the server search runs. Use ↑ and ↓ to choose a result and Enter to add it. Enter without a chosen result looks the text up as a barcode. The chips are **All**, **Recent** (what you sold last on this register), **Top sellers** (the register's most-sold items in the last 30 days), the product categories, and the quick-key groups. A category with subcategories shows a second row of subcategories. Products in one variant family (size, colour, flavour) share a tile that opens a picker. The till reads the retail fields of the V104 product model (category, subcategory, brand, variant attributes and availability) when they are present. Otherwise it uses the item categories and variant families from Products, and then the quick-key groups.
+
+**Live stock.** Tiles and cart lines show what checkout can sell today in the register's warehouse. Expired lots, recall holds and pickup reservations are excluded. **Low stock** means at or under the item's reorder level, or less than two whole packs. **Out of stock** and **Expired stock only** tiles cannot be tapped. A cart line asking for more than can be sold says how much can be sold, before Pay refuses it.
+
+**Keyboard shortcuts** (while no window is open; **F1** or **?** lists them):
+
+| Key | Action |
+| --- | --- |
+| F2 | Search or scan (cursor to the search field) |
+| ↑ ↓ Enter | Choose a search result and add it |
+| 6* | Quantity for the next scan or tap |
+| F3 | Change the quantity of the last line (Enter confirms; a lower quantity is logged as a void) |
+| F7 | Sale discount |
+| F9 | Choose the customer |
+| F8 | Park the sale, or open parked bills when the cart is empty |
+| F4 | Review and pay |
+| Esc | Clear the search, or close the open window |
+
+The on-screen buttons do the same on a tablet, and every control on the sale screen is at least 44 px on a touch screen.
+
+**Paying once.** A double click, a double Enter or a key repeat on Pay sends one request. A payment whose answer was lost (network drop, closed tab, reload) stays on the device with its request key. The till resends it with that key as soon as it is back online or reloaded, and the server returns the receipt it already made instead of recording a second sale. The cart, customer and discount are kept per workspace, cashier and register across a reload.
+
+**Sale notes.** A note on a single sale outside parked bills needs a column on `pos_sales` (a migration). It is not part of this slice.
