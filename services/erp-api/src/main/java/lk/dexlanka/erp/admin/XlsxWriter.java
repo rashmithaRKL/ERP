@@ -15,7 +15,7 @@ import java.util.zip.ZipOutputStream;
  * as {@code 00123} keep their leading zeros; other cells that look like plain numbers are written as numbers.
  */
 final class XlsxWriter {
-    private static final Pattern NUMBER = Pattern.compile("-?\\d{1,15}(\\.\\d{1,6})?");
+    private static final Pattern NUMBER = Pattern.compile("-?(0|[1-9]\\d{0,14})(\\.\\d{1,6})?");
 
     private XlsxWriter() {}
 

@@ -53,11 +53,11 @@ public class ImportJobService {
     static final int DEFAULT_CHUNK = 250;
     static final int MAX_LISTED_ERRORS = 100;
 
-    /** Rows per chunk (one background job and transaction). Tests may lower it. */
-    volatile int chunkSize = DEFAULT_CHUNK;
+    /** Rows per chunk (one background job and transaction). */
+    private volatile int chunkSize = DEFAULT_CHUNK;
 
     /** Test hook called before each row with (import job id, row number); throwing simulates a crash. */
-    volatile BiConsumer<String, Integer> beforeRow;
+    private volatile BiConsumer<String, Integer> beforeRow;
 
     private final Store s;
     private final ImportService imports;
@@ -72,6 +72,16 @@ public class ImportJobService {
         this.products = products;
         this.queue = queue;
         this.json = json;
+    }
+
+    /** Tests: rows per chunk (methods, not fields, so the call reaches the bean behind its transaction proxy). */
+    void chunkSize(int rows) {
+        chunkSize = rows;
+    }
+
+    /** Tests: a hook before each row; throwing from it simulates a crash in the middle of a chunk. */
+    void beforeRow(BiConsumer<String, Integer> hook) {
+        beforeRow = hook;
     }
 
     /** Idempotency payload of a start: the file is identified by its content hash. */
