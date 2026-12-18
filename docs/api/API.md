@@ -1592,3 +1592,113 @@ Review fixes (17 December 2026, V99 still unmerged). Where they differ, they rep
 - Recovery uses the existing count and journal rules. A register that requires a second person, or a variance above its review threshold, sends the recovery to `REVIEW`. When a second person is required, the original cashier and the manager who counted cannot approve it. A recovery awaiting review keeps the register unavailable for a new shift.
 - The close journal for recovery posts on the current open accounting date when recovery completes. An unavailable posting period prevents completion. The original business date remains on the shift. No journal is created twice on a retry. Today's normal close and review keep their existing posting date and rules.
 - `GET /pos/sessions/{id}` reports `can_recover`, `recovery_methods` for eligible managers, and the session's nullable `recovery_reason`, `close_posting_date` and `handover_from_number`. A new session links to the immediately preceding closed shift at the same register if it had a different cashier. The new session belongs to its opener.
+
+## MB-27b document snapshots (V100 contract)
+
+Agreed 18 December 2026, contract first. Additive: no request changes, no new `/api/state` keys, every existing field
+stays. Names below are stable.
+
+**Documents.** One snapshot per posted document, captured in the transaction that posts it (never for a draft), and
+immutable: database triggers refuse `UPDATE`, `DELETE` and `TRUNCATE` on the snapshot tables. Snapshots are scoped to
+the workspace like their documents.
+
+| `document_type` | Document | Captured when | Party |
+|---|---|---|---|
+| `CUSTOMER_INVOICE` | Customer invoice `INV-…` (POS on-account invoices included) | the draft is posted, or the invoice is created posted | customer |
+| `CUSTOMER_CREDIT_NOTE` | Credit note `CN-…` | recorded (always posted) | customer |
+| `CUSTOMER_RECEIPT` | Cash receipt `RCT-…` | recorded (always posted) | customer |
+| `SUPPLIER_INVOICE` | Supplier invoice, purchase-order and expense | recorded (always posted) | supplier |
+| `SUPPLIER_DEBIT_NOTE` | Supplier debit note, allowance and return | recorded (always posted) | supplier |
+| `POS_SALE` | POS receipt `…-000001` | the sale completes | the named customer; `null` for a walk-in |
+| `POS_RETURN` | POS return receipt `…-R000001` | the return posts | as on the return; `null` for a walk-in |
+
+**Snapshot object.** Every endpoint listed below adds a top-level key `snapshot`. It is `null` only for a customer
+invoice that is a draft or a cancelled draft. Amounts and quantities are JSON numbers, as everywhere else.
+
+```json
+{
+  "document_type": "CUSTOMER_INVOICE",
+  "document_id": "…",
+  "document_number": "INV-000123",
+  "snapshot_source": "POSTED",
+  "captured_at": "2026-12-18T03:45:02.120Z",
+  "party_id": "…",
+  "party_type": "CUSTOMER",
+  "party_name": "Ceylon Foods Ltd",
+  "party_email": "accounts@example.lk",
+  "party_phone": "+94 11 234 5678",
+  "billing_address": "12 Galle Road, Colombo 03",
+  "tax_id": "114567890-7000",
+  "tax_registered": true,
+  "tax_exemption_reference": null,
+  "seller_name": "DexLanka Foods",
+  "seller_tax_regime": "LK",
+  "currency": "LKR",
+  "prices_include_tax": false,
+  "register_code": null,
+  "register_name": null,
+  "receipt_header": null,
+  "receipt_footer": null,
+  "party_changed": false,
+  "lines": [
+    {
+      "line_no": 1, "line_id": "…", "kind": "DELIVERY", "item_id": "…", "sku": "FG-100", "item_name": "Biscuits 400 g",
+      "description": "Biscuits 400 g", "quantity": 10, "unit": "box", "unit_price": 1250.00, "discount_pct": 5,
+      "discount_amount": 625.00, "net_amount": 11875.00, "tax_code_id": "…", "tax_code": "VAT18",
+      "tax_code_name": "VAT 18 %", "tax_kind": "STANDARD", "tax_rate": 18.0000, "tax_amount": 2137.50,
+      "gross_amount": 14012.50
+    }
+  ]
+}
+```
+
+- `snapshot_source`: `POSTED` (captured when the document posted) or `BACKFILL` (a document posted before V100, see
+  below).
+- Party fields: the partner as it was. `tax_id` is the partner's VAT/TIN registration number (`partners.tax_id`).
+  `party_type` is `CUSTOMER`, `SUPPLIER` or `null` (POS walk-in; `party_name` is then the receipt's customer name).
+- Seller fields: the workspace name, tax regime and currency. The workspace has no address or VAT number of its own
+  yet, and the logo is not snapshotted (MB-3d); both are added here when they exist.
+- `register_code`, `register_name`, `receipt_header` and `receipt_footer`: the register and its printed header and
+  footer text, for `POS_SALE` and `POS_RETURN`; `null` otherwise.
+- `party_changed` is computed on read: `true` when the partner's current name, billing address or tax ID differs from
+  the snapshot. It lets a screen say "customer details have changed since this document was posted".
+- `lines`, one per document line in `line_no` order. Customer invoice: every line. Credit note: every credit line
+  (`quantity`, `unit` and `unit_price` are `null` for an allowance by amount). Supplier invoice: the purchase-order or
+  expense lines. POS sale and return: every line. Receipt and supplier debit note: `[]` (they have no lines).
+- `kind`: the line's own kind (`DELIVERY`, `CHARGE`, `ITEM`, `EXPENSE`, `ALLOWANCE`, `RETURN`).
+- `unit_price` is per entered unit, as charged. `discount_pct` is the line's percentage discount (`null` where the
+  document records discounts as amounts, as POS does). `discount_amount` is the discount in money (POS: line plus
+  share of the sale discount).
+- `tax_code`, `tax_code_name`, `tax_kind` (`STANDARD`, `ZERO_RATED`, `EXEMPT`): the code as it was. `tax_rate` is the
+  combined percentage applied to the line: the sum of the component rates recorded in the tax register for that line
+  when the document has register lines, otherwise the code's rates in force on the document date. `0` for zero-rated
+  and exempt lines, `null` for a line without a tax code.
+
+**Where it is exposed.** When `snapshot` is not `null`, the existing fields named here carry the snapshot's values
+instead of live master data, so a screen that already prints them shows the details as posted without changes:
+
+| Endpoint | Existing fields that now come from the snapshot |
+|---|---|
+| `GET /receivables/invoices/{id}` and the commands that answer with it (`POST /receivables/invoices/{id}/post`) | `invoice.customer`, `invoice.customer_email`, `invoice.billing_address`, `invoice.customer_tax_id`; `lines[].sku`, `lines[].product`, `lines[].tax_code`, `lines[].tax_code_name`; `taxes[].code`, `taxes[].name`. New: `lines[].tax_rate` (`null` on a draft) |
+| `GET /receivables/credit-notes/{id}` and `POST /receivables/credit-notes` | `creditNote.customer`; `lines[].tax_code` |
+| `GET /receivables/receipts/{id}` and the receipt commands | `receipt.customer` |
+| `GET /payables/invoices/{id}` | `invoice.supplier`; `lines[].item`, `lines[].sku`, `lines[].tax_code`; `taxLines[].code`, `taxLines[].code_name` |
+| `GET /payables/debit-notes/{id}` (new; same readers as `GET /payables/debit-notes`) | answers `{debitNote, snapshot}`; `debitNote.supplier` from the snapshot |
+| `GET /pos/sales/{id}`, `GET /pos/lookup`, `POST /pos/sales`, `POST /pos/sales/{id}/reprint` | `sale.company` (= `seller_name`), `sale.register_name`, `sale.header_text`, `sale.footer_text`; `lines[].tax_code`, `lines[].sku`; `tax[].code` |
+| `GET /pos/returns/{id}` and `POST /pos/returns` | `return.company`, `return.register_name`, `return.header_text`, `return.footer_text`, `return.customer_name`; `lines[].tax_code` |
+
+- Lists (`GET /receivables/invoices`, `/credit-notes`, `/receipts`, `/payables/invoices`, `/pos/sales`, …) keep the
+  partner's **current** name: lists are for finding documents and filter on the current name.
+- Customer and supplier statements are unchanged by design: the statement header is the partner's current details (a
+  statement is a new document issued today), and its lines already come from the posted documents' own numbers, dates
+  and amounts, which never change.
+- A replayed command (same `Idempotency-Key`) answers with the same snapshot. A second or concurrent post of the same
+  document finds the existing snapshot: there is never more than one per document.
+
+**Documents posted before V100: backfilled, flagged `BACKFILL`.** The migration captures a snapshot for every
+document already posted, from the data current at migration time, with `snapshot_source: "BACKFILL"` and
+`captured_at` = the migration time. Tax rates in backfilled lines still come from the tax register, so they are the
+rates as posted; party, seller, code names and item names are as of the migration. Reason: the original details were
+never stored, so `null` would leave reprints on live data that keeps changing; a backfill freezes them from now on, and
+the flag tells the reader they are "as of V100", not "as posted". One audit event `DOCUMENT_SNAPSHOTS_BACKFILLED` per
+workspace records the counts per document type.
