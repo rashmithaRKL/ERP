@@ -19,8 +19,8 @@ import org.flywaydb.core.api.output.MigrateResult;
  * server) as the <b>migration role</b>, the schema owner, then exit; the API starts only after it succeeded and
  * connects as the <b>runtime role</b> with Flyway disabled. After the versioned migrations Flyway runs the
  * {@code afterMigrate} callback in {@value #CALLBACK_LOCATION}, which (re)grants the runtime role exactly its data
- * privileges and fails the migration when the runtime role is unsafe (superuser, BYPASSRLS, owner, member of the owner).
- * The integration tests migrate their database through {@link #migrate(DataSource, String)} too.
+ * privileges and fails the migration when the runtime role is unsafe (superuser, BYPASSRLS, owner, member of the
+ * owner). The integration tests migrate their database through {@link #migrate(DataSource, String)} too.
  *
  * <p>Launch: {@code java -Dloader.main=lk.dexlanka.erp.deploy.SchemaMigrate -cp app.jar
  * org.springframework.boot.loader.launch.PropertiesLauncher}. Environment:
@@ -129,7 +129,10 @@ public final class SchemaMigrate {
             var settings = Settings.from(System::getenv);
             var result = configure(settings.runtimeRole())
                     .dataSource(settings.url(), settings.migrationRole(), settings.migrationPassword())
-                    .connectRetries(10) // the database may still be finishing its first start
+                    // The database may still be finishing its first start: about 35 s of retries (1, 2, 4, 8, 10, 10 s)
+                    // so that a wrong password or host fails the step within a minute.
+                    .connectRetries(6)
+                    .connectRetriesInterval(10)
                     .load()
                     .migrate();
             System.out.println("Migrated as " + settings.migrationRole() + ": " + result.migrationsExecuted
