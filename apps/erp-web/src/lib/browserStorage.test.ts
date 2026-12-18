@@ -222,7 +222,7 @@ describe('sign-out clears scoped browser data', () => {
   it('has no owner for a platform operator or an incomplete session', () => {
     expect(storageOwner(operator)).toBeNull();
     expect(storageOwner(null)).toBeNull();
-    expect(storageOwner({ ...tenantUser(alice), tenant: {} })).toBeNull();
+    expect(storageOwner({ ...tenantUser(alice), tenant: { id: '' } })).toBeNull();
     expect(storageOwner(tenantUser(alice))).toEqual(alice);
   });
 
