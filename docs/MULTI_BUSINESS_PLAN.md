@@ -1180,7 +1180,7 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-30c | R4 | P2 | Planned | MB-5d | Claude B | — | — | Tamil, formats | — | — | — | no | — |
 | MB-31a | R1 | P0 | Planned | MB-14a | Codex | — | — | WAL/PITR, off-site | Claude A | — | D9, D10 | no | — |
 | MB-31b | R1 | P0 | Planned | MB-31a, MB-1c, MB-4a | Codex | — | — | workspace export/restore | Claude A + human | — | — | no | — |
-| MB-32a | R1 | P0 | In progress 18 Dec 2026 (Claude lead, agents) | — | Claude B | — | — | support model, runbooks, guides | owner | — | D11 | no | — |
+| MB-32a | R1 | P0 | Merged 18 Dec 2026 (docs; targets are proposals awaiting the owner) | — | Claude B | — | — | support model, runbooks, guides | owner | — | D11 | no | — |
 
 Completion criteria per row are the phase **Acceptance** bullets in section 7 plus: all gates green in CI, Brave walkthrough
 recorded, reviewer approval recorded in the claim row, and the row's evidence column filled.
