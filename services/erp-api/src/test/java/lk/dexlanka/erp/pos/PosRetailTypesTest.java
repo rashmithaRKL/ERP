@@ -122,7 +122,8 @@ class PosRetailTypesTest extends PosTestSupport {
         price(delivery, "pcs", "354.00");
         price(voucher, "pcs", "2000.00");
         assertThat(catalogRow("SV-DEC"))
-                .containsEntry("item_type", "SERVICE")
+                .containsEntry("type", "SERVICE")
+                .containsEntry("availability", "AVAILABLE")
                 .containsEntry("stocked", false)
                 .containsEntry("storage_condition", "AMBIENT")
                 .containsEntry("available", null);
@@ -206,7 +207,10 @@ class PosRetailTypesTest extends PosTestSupport {
         String cards = lot(card, "5", "5", null);
         // 13 bottles make 6 hampers, 20 caps 6, 5 cards 5.
         var row = catalogRow("KT-HAM");
-        assertThat(row).containsEntry("item_type", "KIT").containsEntry("stocked", false);
+        assertThat(row)
+                .containsEntry("type", "KIT")
+                .containsEntry("stocked", false)
+                .containsEntry("availability", "AVAILABLE");
         assertThat(dec(row.get("available"))).isEqualByComparingTo("5");
         BigDecimal fg = balance("FG_INVENTORY");
         BigDecimal raw = balance("RAW_INVENTORY");
@@ -351,7 +355,8 @@ class PosRetailTypesTest extends PosTestSupport {
         String cake = item("MT-CAKE", "Custom celebration cake", "MADE_TO_ORDER", "kg", "0");
         price(cake, "kg", "4000.00");
         assertThat(catalogRow("MT-CAKE"))
-                .containsEntry("item_type", "MADE_TO_ORDER")
+                .containsEntry("type", "MADE_TO_ORDER")
+                .containsEntry("availability", "MADE_TO_ORDER")
                 .containsEntry("available", null);
         String customer = customer();
         var cart = cart(customer, line(cake, "kg", "1.5"));
@@ -433,8 +438,28 @@ class PosRetailTypesTest extends PosTestSupport {
         lot(mould, "5", "100", null);
         ok(admin, "/api/items/" + mould + "/barcodes", Map.of("barcode", "4790000000017"));
         var scanned = get(cashier, "/api/pos/scan?registerId=" + register + "&code=4790000000017");
-        assertThat(scanned).containsEntry("item_type", "TRADING_GOOD").containsEntry("stocked", true);
+        assertThat(scanned).containsEntry("type", "TRADING_GOOD").containsEntry("stocked", true);
         assertThat(dec(catalogRow("TG-MLD").get("available"))).isEqualByComparingTo("5");
+
+        // The till's browse fields: an item in a child category has its parent as category and its own as subcategory;
+        // a stocked item with nothing to issue is OUT_OF_STOCK.
+        String tools = str(ok(admin, "/api/item-categories", new ItemCommands.Category("Cake tools", null, null)), "id");
+        String moulds =
+                str(ok(admin, "/api/item-categories", new ItemCommands.Category("Moulds", tools, null)), "id");
+        update("UPDATE items SET category_id=?, brand='Sugarcraft Co' WHERE id=?", moulds, mould);
+        assertThat(catalogRow("TG-MLD"))
+                .containsEntry("category", "Cake tools")
+                .containsEntry("subcategory", "Moulds")
+                .containsEntry("top_category", "Cake tools")
+                .containsEntry("brand", "Sugarcraft Co")
+                .containsEntry("availability", "AVAILABLE");
+        update("UPDATE items SET category_id=? WHERE id=?", tools, mould);
+        assertThat(catalogRow("TG-MLD"))
+                .containsEntry("category", "Cake tools")
+                .containsEntry("subcategory", null);
+        String spatula = item("TG-SPT", "Offset spatula", "TRADING_GOOD", "pcs", "80");
+        price(spatula, "pcs", "450.00");
+        assertThat(catalogRow("TG-SPT")).containsEntry("availability", "OUT_OF_STOCK");
 
         ok(
                 admin,
