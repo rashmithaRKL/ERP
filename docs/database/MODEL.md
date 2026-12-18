@@ -712,6 +712,13 @@ migration and restore):
 Passwords are SCRAM-SHA-256 verifiers computed by the scripts; every connection, local or LAN, uses `scram-sha-256`
 (`pg_hba.conf` has no `trust` line).
 
+Docker and the hosted stack (MB-1b) use the same owner/runtime split (`dexlanka_owner`/`dexlanka_app`; the hosted demo
+database `dexlanka_demo_owner`/`dexlanka_demo_app`), created by `infrastructure/docker/postgres/initdb/10-dexlanka-roles.sh`
+when the volume is created. Their runtime privileges come from the Flyway callback
+`db/callback/afterMigrate__runtime_role_grants.sql`, run by the `migrate` service after every migrate: the table above
+without `TEMPORARY` and with `USAGE, SELECT` only on sequences; no backup role yet. The integration tests use the same
+split (`TestDatabase`), so the whole suite runs as the runtime role.
+
 ## Sites and warehouse access (`V37__site_warehouse_access.sql`)
 
 The tenant is the company boundary. The existing `factories` rows identify sites and carry

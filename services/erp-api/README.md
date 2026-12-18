@@ -848,8 +848,10 @@ seed (`DemoSeed.ORDER + 350` stays free; `app.demo=true` shows `DemoBackupStatus
   which itself imports the secrets folder `keys\api\` as a config tree (`spring.datasource.password`,
   `app.mfa.encryption-key`, `app.bootstrap-password`). The `demo` and `test` profiles never read it
   (`ProductionConfigTest`). Template: `deploy/windows/templates/dexlanka.json`.
-- **Database roles**: the API connects as the runtime role (`dexlanka_app`: data read/write only) and Flyway at startup
-  only validates; migrations run as the schema owner through `ServerTool migrate` (`Update-ErpServer.ps1`). A new
+- **Database roles**: the API connects as the runtime role (`dexlanka_app`: data read/write only) with Flyway disabled;
+  migrations run as the schema owner through `ServerTool migrate` (`Update-ErpServer.ps1`). Docker and the hosted stack
+  (MB-1b) do the same with a one-shot `migrate` service (`lk.dexlanka.erp.deploy.SchemaMigrate` plus the
+  `db/callback` grants), and the integration tests run as the runtime role (`TestDatabase`). A new
   migration must therefore be applied by the upgrade script before the API starts, and `sql/grants.sql` re-grants new
   tables to the runtime role (default privileges cover tables the owner creates).
 - **Settings**: `app.backup.status-file` (`BACKUP_STATUS_FILE`, default `C:/ProgramData/DexLankaERP/status/backup-status.json`),

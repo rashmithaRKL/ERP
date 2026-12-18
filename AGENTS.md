@@ -53,6 +53,7 @@ If you find that the work you intended is already reserved, choose something els
 | V98 | Claude Code (MB-27a, MB-27c) | built 16 December 2026, awaiting independent financial review | TRUNCATE guards on 61 posted tables and unique external references; branch `phase27-v98` (`ce05685`, pushed); API 917 tests, 0 failures |
 | V99 | Claude Code (MB-10a) | built 16 December 2026, awaiting combine and review | POS control fixes; branches `phase10-v99-api` (`fd20dc5`) and `phase10-v99-web` (`e0b9d54`), both pushed; contract in `docs/api/API.md` "MB-10a contract" (backend deviations listed in the api branch's API.md "As built") |
 | V100 | Claude Code lead (MB-27b) | reserved and in progress 17 December 2026 | party, price and tax snapshots on posted commercial documents; branch `phase27-v100` |
+| — (MB-1b, no slot) | Claude Code lead (carrying Codex's queue) | built 18 December 2026, awaiting independent security review | runtime/migration database role split: `compose.yaml`, `compose.hosted.yaml`, `infrastructure/docker/postgres/`, the `migrate` deploy step (`lk.dexlanka.erp.deploy.SchemaMigrate`, `db/callback/`), integration tests under the runtime role; branch `phase1-mb1b` |
 
 ## Today's plan — Wednesday 17 December 2026 (Claude Code lead session, wave 1 integration owner)
 
