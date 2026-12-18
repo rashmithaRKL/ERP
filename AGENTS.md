@@ -52,7 +52,8 @@ If you find that the work you intended is already reserved, choose something els
 | V97 | Claude Code (MB-0g) | delivered 16 December 2026 (898 API tests with one skip; 331 web tests; independent security review, findings fixed) | operator credential hotfix: activation links instead of plaintext temporary passwords |
 | V98 | Claude Code (MB-27a, MB-27c) | delivered 17 December 2026 (920 API tests with one skip; 331 web tests; independent financial review, findings fixed) | TRUNCATE guards on 85 posted and history tables, unique external references with grandfathered repeats recorded in the audit trail |
 | V99 | Claude Code (MB-10a) | delivered 17 December 2026 (917 API tests with one skip; 358 web tests; independent review, findings fixed) | POS control fixes: cumulative void approvals per cart line, session-bound approvals, per-requester PIN limits with admin unlock, refund tender rules, register control settings |
-| V100 | Claude Code lead (MB-27b) | reserved and in progress 17 December 2026 | party, price and tax snapshots on posted commercial documents; branch `phase27-v100` |
+| V100 | Claude Code lead (MB-27b) | delivered 18 December 2026 (966 API tests with one skip and 386 web tests on merged main; independent financial review, findings fixed) | party, address, tax-registration, price and tax snapshots on posted commercial documents; backfill of earlier documents; IRD schedules read the snapshot |
+| V101 | Codex, finished by the Claude lead (Bakery POS Phase 1, MB-10f) | delivered 18 December 2026 (same gates; independent review, findings fixed) | earlier-day shift recovery with a blind count, cashier handover, shift owner and business date on the till |
 
 ## Today's plan — Wednesday 17 December 2026 (Claude Code lead session, wave 1 integration owner)
 
@@ -91,11 +92,11 @@ journals. (Accessibility, health and backup monitoring and invoice PDFs were del
 
 ## Hand-over, 17 December 2026
 
-Done: V98 (MB-27a, MB-27c) and V99 (MB-10a) reviewed independently, findings fixed, merged on `main`. V100 (MB-27b, Claude lead) and V101 (Codex, POS shift recovery) are reserved; next free slot V102.
+Done: V98 (MB-27a, MB-27c) and V99 (MB-10a) reviewed independently, findings fixed, merged on `main`. V100 (MB-27b) and V101 (Bakery POS Phase 1) delivered 18 December 2026; next free slot V102.
 
 Next steps for whoever continues (dependency order, AGENTS.md rules apply):
 1. Wave 1, no open dependencies: MB-1f, MB-7a, MB-10e, MB-14a, MB-27f, MB-27g, MB-27h, MB-32a, MB-1a
-   (MB-27b and MB-1b are in progress; MB-14d is merged). MB-27d follows MB-27c.
+   (MB-1b is in progress; MB-14d and MB-27b are merged). MB-27d follows MB-27c.
 2. Follow-ups recorded in `docs/VERIFICATION.md`: cross-table cheque numbers (MB-27f), bank/company scope of references
    (MB-28a), two-request concurrency tests (MB-27g).
 3. Open owner questions: installation list (MB-0b, D25); stale-branch clean-up (MB-0e, D21); whether Claude takes
@@ -118,7 +119,7 @@ cashier UI, retail products, Excel/CSV import, cakes and reservations, inventory
 Wait for the owner's approval before each implementation phase. Coordinate shared contracts and claims through the
 multi-business programme. The Claude lead remains the integration owner.
 
-V101 is in progress on `phase10-v101` (Codex, bakery Phase 1, approved 18 December 2026).
+V101 (bakery Phase 1, approved 18 December 2026) was delivered on 18 December 2026; the Claude lead finished it after Codex.
 Owned files are the V101 shift migration, POS access/session/query/controller and recovery tests,
 the POS till/shift/history UI and the shift recovery contract. V100 remains with the Claude lead.
 Cashier catalogs, imports, cakes, and inventory remain in Claude's workstream.

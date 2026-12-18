@@ -1131,7 +1131,7 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-10c | R1 (promotions) / R2 | P1 | Planned | MB-10a, MB-27d | Claude A | — | — | promotions, gift cards, loyalty | Codex | — | D23 | no | — |
 | MB-10d | R1 | P1 | Planned | MB-10a | Claude B | — | — | hardware adapters, matrix | Codex | — | pilot hardware list | no | — |
 | MB-10e | R1 | P0 | Planned | — | Claude B | — | — | receipt recovery | Claude A | — | — | no | — |
-| MB-10f | R1 | P0 | In progress, approved 18 Dec 2026 | MB-10a | Codex | V101 | `phase10-v101` | register ownership, earlier-day recovery, independent count review and handover. POS sessions API, till UI and tests | Claude lead | — | V100 precedes integration | no | — |
+| MB-10f | R1 | P0 | Merged 18 Dec 2026 (V101; independent review, findings fixed) | MB-10a | Codex | V101 | `phase10-v101` | register ownership, earlier-day recovery, independent count review and handover. POS sessions API, till UI and tests | Claude lead | — | merged after V100 | no | — |
 | MB-11a | R1 | P0 | Planned | MB-28a | Claude A | — | — | settings store | Codex | — | — | no | — |
 | MB-11b | R1 | P0 | Planned | MB-11a, MB-28a | Claude A | — | — | numbering series | Codex + human (gate 16) | — | — | no | — |
 | MB-11c | R4 | P2 | Planned | MB-7d | Claude A | — | — | custom fields | Codex | — | — | no | — |
@@ -1164,7 +1164,7 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-25 | R4 | P3 | Planned | MB-5c | — | — | — | industry packs | — | — | demand | no | — |
 | MB-26 | all | P0 | Planned (continuous) | — | all | — | — | tests in every phase | — | — | — | no | — |
 | MB-27a | R1 | P0 | Merged 17 Dec 2026 (`phase27-v98` @ `6dba047`, independent financial review, findings fixed) | — | Claude (Opus agents) | V98 (reserved) | `phase27-v98` | TRUNCATE guard migration | Codex | API 917 tests, 0 failures, 1 skip on branch | independent financial review done 17 Dec 2026, findings fixed; API 939 tests on merged main | no | — |
-| MB-27b | R1 | P0 | In progress 17 Dec 2026 (Claude lead) | — | Claude A | V100 (reserved) | `phase27-v100` | document snapshots | a different Claude agent (Codex weekly limit) + human | — | — | no | — |
+| MB-27b | R1 | P0 | Merged 18 Dec 2026 (V100; independent financial review, findings fixed) | — | Claude A | V100 (reserved) | `phase27-v100` | document snapshots | a different Claude agent (Codex weekly limit) + human | — | — | no | — |
 | MB-27c | R1 | P0 | Merged 17 Dec 2026 (`phase27-v98` @ `6dba047`, independent financial review, findings fixed) | — | Claude (Opus agents) | V98 (reserved) | `phase27-v98` | unique references | Codex | API 917 tests, 0 failures, 1 skip on branch | independent financial review done 17 Dec 2026, findings fixed; API 939 tests on merged main | no | — |
 | MB-27d | R1 | P0 | Planned | MB-27c | Claude A | — | — | payment lifecycle, settlement | Codex + human (gate 16) | — | D13 | no | — |
 | MB-27e | R1 | P1 | Planned | MB-14a | Claude A | — | — | lock benchmark (+ granular locks if justified) | Codex | — | — | no | — |
