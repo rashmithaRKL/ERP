@@ -188,3 +188,25 @@ export class Wedge {
     this.last = Number.NEGATIVE_INFINITY;
   }
 }
+
+/**
+ * Looks up the first barcode form the server knows (`barcodeCandidates` order). A 404 tries the next form; any other
+ * failure (an invalid scale label, offline) stops and is thrown, as is the last 404.
+ */
+export async function lookupFirst<T>(
+  scanned: string,
+  fetch: (code: string) => Promise<T>,
+): Promise<{ code: string; found: T }> {
+  const candidates = barcodeCandidates(scanned);
+  if (!candidates.length) throw Object.assign(new Error('Scan or type a barcode.'), { status: 400 });
+  let last: unknown = null;
+  for (const code of candidates) {
+    try {
+      return { code, found: await fetch(code) };
+    } catch (error) {
+      last = error;
+      if ((error as { status?: number } | null)?.status !== 404) break;
+    }
+  }
+  throw last;
+}

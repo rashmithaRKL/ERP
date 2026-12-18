@@ -336,7 +336,7 @@ export function SaleCatalog({
             const key = current.kind === 'keys' && !searching ? text(row.id) : group.key;
             const stockRow =
               current.kind === 'keys' && !searching && row.item_id
-                ? { ...row, available: stockByKey.get(rowKey({ ...row, kind: 'ITEM' })) }
+                ? { ...row, available: stockByKey.get(rowKey({ ...row, kind: 'ITEM' })) ?? null }
                 : row;
             const stock = group.rows.length === 1 ? stockOf(stockRow, details) : familyStock(group, details);
             const unpriced = row.unit_price == null && row.open_price !== true;
