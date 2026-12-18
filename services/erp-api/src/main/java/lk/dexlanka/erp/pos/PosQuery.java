@@ -143,6 +143,10 @@ public class PosQuery {
         out.put("session", session);
         out.put("session_is_mine", session != null && a.id().equals(session.get("cashier_id")));
         out.put(
+                "session_stale",
+                session != null && PosAccess.businessDate(session).isBefore(Store.today()));
+        out.put("register_recovery_pending", access.recoveryPending(a, rid));
+        out.put(
                 "methods",
                 s.list(
                         "SELECT id,code,name,type,reference_required FROM pos_payment_methods WHERE tenant_id=? AND active ORDER BY sort_order,code",

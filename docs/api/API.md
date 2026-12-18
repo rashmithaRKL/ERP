@@ -1593,6 +1593,36 @@ Review fixes (17 December 2026, V99 still unmerged). Where they differ, they rep
 - The close journal for recovery posts on the current open accounting date when recovery completes. An unavailable posting period prevents completion. The original business date remains on the shift. No journal is created twice on a retry. Today's normal close and review keep their existing posting date and rules.
 - `GET /pos/sessions/{id}` reports `can_recover`, `recovery_methods` for eligible managers, and the session's nullable `recovery_reason`, `close_posting_date` and `handover_from_number`. A new session links to the immediately preceding closed shift at the same register if it had a different cashier. The new session belongs to its opener.
 
+As built (V101, after the independent review of `8eb01f3`), where it differs from or adds to the contract above:
+
+- **Stale-shift refusal.** Every session-bound command on an earlier-day shift answers 409 with `code`
+  `SHIFT_RECOVERY_REQUIRED` (plus `session_number` and `business_date`): sale completion, park, resume and cancel of a
+  parked sale, void events, returns, post-voids, pickup booking and cancellation, and drawer cash movements. A replay of
+  a command recorded before the cut-over answers from its `Idempotency-Key` with the original result (a sale replays its
+  receipt).
+- **Midnight cut-over.** A shift becomes stale at 00:00 Asia/Colombo. From then on its cashier can neither sell nor
+  close it (the close answers 409 "Use shift recovery for a different business date"); another POS manager recovers
+  it. The till treats `SHIFT_RECOVERY_REQUIRED` on a payment as "not recorded": it keeps the payment awaiting
+  confirmation and the cart on the device, and tells the cashier to ask a manager.
+- **Own shift.** A shift's own cashier never recovers it (409 "Another manager must recover your own shift") and never
+  reviews any count of their own shift, on every register whatever `second_person_override` says (409 "Another manager
+  must review this shift"). This tightens the contract, which only barred them where a second person is required.
+- **Reason.** The recovery `note` is trimmed and counted in characters (Unicode code points), as the V101 CHECK counts
+  them. Fewer than five answers **400** "Enter a recovery reason of at least five characters", not 409.
+- **Blind recovery count.** `GET /pos/sessions/{id}` adds `stale`. The X report of an earlier-day shift is blind for
+  every reader, the counting manager included (no `expected_cash`, `variance`, `methods` or `tax`). The expected amounts
+  appear in the recover response and in the report once the count is submitted. `can_recover` is false on one's own
+  shift.
+- **Handover.** A new session links to the register's latest counted shift (`REVIEW` or `CLOSED`) when another cashier
+  worked it. A V101 trigger refuses a link to a shift of another register or to an open shift.
+- **Audit.** A recovery is audited as `POS_SESSION_RECOVERED` (closed) or `POS_SESSION_RECOVERY_REVIEW` (waiting for
+  review), naming the original cashier and business date. `POS_SESSION_REVIEWED` names them too when it approves a
+  recovery.
+- **Web.** The register toolbar shows the shift owner, the business date and an "Earlier-day shift" or "Recovery
+  awaiting review" badge. A manager at a register held by another cashier's earlier-day shift gets a **Recover shift**
+  link to Sessions (`?tab=sessions&shiftFilter=stale&shiftRegister=…&shift=…`); on their own stale shift they are told
+  to ask another manager.
+
 ## MB-27b document snapshots (V100 contract)
 
 Agreed 18 December 2026, contract first. Additive: no request changes, no new `/api/state` keys, every existing field

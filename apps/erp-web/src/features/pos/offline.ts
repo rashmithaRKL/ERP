@@ -95,6 +95,26 @@ export function uncertain(error: unknown): boolean {
   return status === undefined || status === 0 || status >= 500;
 }
 
+/**
+ * V101: the server refused a session-bound command because the shift belongs to an earlier business date (409
+ * `SHIFT_RECOVERY_REQUIRED`). A sale it refused this way was not recorded (a recorded one replays from its key first),
+ * but the till keeps the pending completion and the cart: the cashier asks a manager to recover the shift.
+ */
+export function shiftRecoveryRequired(error: unknown): boolean {
+  const failure = error as { status?: number; code?: string } | null;
+  return failure?.status === 409 && failure.code === 'SHIFT_RECOVERY_REQUIRED';
+}
+
+/**
+ * What a failed completion leaves on this device: `uncertain` keeps the pending completion to resend with its key,
+ * `recovery` keeps it and the cart until a manager recovers the shift (V101), `refused` forgets the pending completion
+ * and keeps the cart to pay again.
+ */
+export function completionFailure(error: unknown): 'uncertain' | 'recovery' | 'refused' {
+  if (uncertain(error)) return 'uncertain';
+  return shiftRecoveryRequired(error) ? 'recovery' : 'refused';
+}
+
 /** The browser's network state; the till disables Pay and shows a banner while offline. */
 export function useOnline(): boolean {
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));

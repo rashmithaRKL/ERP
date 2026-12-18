@@ -95,6 +95,14 @@ class PosDemoSeedTest extends IntegrationTestBase {
                 .isEqualTo(1);
         assertThat(decimal("SELECT COALESCE(SUM(debit-credit),0) FROM journal_lines WHERE tenant_id=?", demo))
                 .isZero();
+        // Bakery POS audit F02: both Rs. 5,000 floats come from CASH, so the seed funds one float of opening cash
+        // first.
+        // Before that fix cash on hand ended at -5,000 + 6,164 (the first shift's count) - 5,000 = Rs. -3,836.
+        assertThat(cashJournal(demo, "Demonstration shop opening cash")).isEqualByComparingTo("5000");
+        assertThat(cashJournal(demo, "Opening float of till session %")).isEqualByComparingTo("-10000");
+        assertThat(cashJournal(demo, "Close of till session %")).isEqualByComparingTo("6164");
+        assertThat(balance(demo, "CASH")).isEqualByComparingTo("1164");
+        assertThat(balance(demo, "POS_CASH")).isEqualByComparingTo("5000");
         assertThat(count(
                         "SELECT COUNT(*) FROM pos_manager_pins WHERE tenant_id=? AND user_id=?",
                         demo,
@@ -108,5 +116,21 @@ class PosDemoSeedTest extends IntegrationTestBase {
                 .isEqualTo(4);
         assertThat(count("SELECT COUNT(*) FROM pos_registers WHERE tenant_id=?", demo))
                 .isEqualTo(1);
+        assertThat(balance(demo, "CASH")).isEqualByComparingTo("1164");
+    }
+
+    private java.math.BigDecimal balance(String tenant, String account) {
+        return decimal(
+                "SELECT COALESCE(SUM(debit-credit),0) FROM journal_lines WHERE tenant_id=? AND account=?",
+                tenant,
+                account);
+    }
+
+    /** The signed CASH movement of the tenant's journals whose description matches. */
+    private java.math.BigDecimal cashJournal(String tenant, String description) {
+        return decimal("""
+                SELECT COALESCE(SUM(l.debit-l.credit),0) FROM journal_lines l
+                JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
+                WHERE l.tenant_id=? AND l.account='CASH' AND e.description LIKE ?""", tenant, description);
     }
 }

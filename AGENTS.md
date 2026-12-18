@@ -109,6 +109,20 @@ ledger integrity, migrations with backfill, concurrency, financial or security r
 conflicts, contract checks) → Sonnet, xhigh; **simple and long-running** (docs, gates, status tables, mechanical
 changes) → Sonnet, low or medium. Keep briefs and reports short; every token counts on this long programme.
 
+## Bakery retail POS handoff
+
+Use the [baseline audit and requirement tracker](docs/workflows/BAKERY_POS_AUDIT.md) and the
+[implementation and acceptance plan](docs/workflows/BAKERY_POS_PLAN.md). Both accounts audit and test.
+Codex owns register sessions, payments and COD, accounting integration and manager mobile APIs. Claude Code owns
+cashier UI, retail products, Excel/CSV import, cakes and reservations, inventory/expiry and advanced reports/promotions.
+Wait for the owner's approval before each implementation phase. Coordinate shared contracts and claims through the
+multi-business programme. The Claude lead remains the integration owner.
+
+V101 is in progress on `phase10-v101` (Codex, bakery Phase 1, approved 18 December 2026).
+Owned files are the V101 shift migration, POS access/session/query/controller and recovery tests,
+the POS till/shift/history UI and the shift recovery contract. V100 remains with the Claude lead.
+Cashier catalogs, imports, cakes, and inventory remain in Claude's workstream.
+
 ## Multi-business programme rules (in addition to the rules above)
 
 Binding since the owner approved the plan on 15 December 2026.

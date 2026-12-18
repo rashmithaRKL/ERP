@@ -517,14 +517,13 @@ public class PosSaleService {
             var pk = s.one("SELECT * FROM pos_parked_sales WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
             access.sellingRegister(a, str(pk, "register_id"), false);
             require(str(pk, "status").equals("PARKED"), "This parked sale was already resumed or cancelled");
-            require(
-                    !s.list(
-                                    "SELECT 1 FROM pos_sessions WHERE tenant_id=? AND register_id=? AND cashier_id=? AND status='OPEN'",
-                                    a.tenant(),
-                                    pk.get("register_id"),
-                                    a.id())
-                            .isEmpty(),
-                    "Open your session on this register to resume the sale");
+            var open = s.list(
+                    "SELECT number,business_date::text AS business_date FROM pos_sessions WHERE tenant_id=? AND register_id=? AND cashier_id=? AND status='OPEN'",
+                    a.tenant(),
+                    pk.get("register_id"),
+                    a.id());
+            require(!open.isEmpty(), "Open your session on this register to resume the sale");
+            PosAccess.requireToday(open.getFirst());
             s.db().update(
                             "UPDATE pos_parked_sales SET status='RESUMED',closed_by=?,closed_at=now() WHERE tenant_id=? AND id=?",
                             a.id(),

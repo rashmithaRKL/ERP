@@ -232,6 +232,15 @@ class PosController {
         return sessions.close(Actor.of(a), id, c, k);
     }
 
+    @PostMapping("/sessions/{id}/recover")
+    Map<String, Object> recover(
+            Authentication a,
+            @PathVariable String id,
+            @Valid @RequestBody PosCommands.CloseSession c,
+            @RequestHeader("Idempotency-Key") String key) {
+        return sessions.recover(Actor.of(a), id, c, key);
+    }
+
     @PostMapping("/sessions/{id}/review")
     Map<String, Object> review(
             Authentication a,

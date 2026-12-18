@@ -12,7 +12,7 @@ import { newRequestKey } from '../../lib/idempotency';
 import { centsToDecimal } from '../accounting/cents';
 import { serverCents } from '../receivables/money';
 import { printHtml } from '../receivables/statement';
-import { POS, qs, usePosRefresh } from './api';
+import { MANAGERS, POS, qs, usePosRefresh } from './api';
 import type { Quote, Receipt, SessionReport, Till } from './api';
 import {
   addToCart,
@@ -33,8 +33,8 @@ import {
   loadTill,
   saveCart,
   savePending,
+  completionFailure,
   tillKey,
-  uncertain,
   useOnline,
 } from './offline';
 import type { PendingCompletion } from './offline';
@@ -44,6 +44,7 @@ import { BookPickup, PickupOrders } from './PickupOrders';
 import type { PickupKind, SavedPickup } from './PickupOrders';
 import { PosHistory, SessionReportView } from './PosHistory';
 import { posPanel } from './shellNav';
+import { recoveryLink, shiftBlock } from './shiftRecovery';
 import { receiptHtml } from './receipt';
 import { ReturnSale } from './ReturnSale';
 import { estimateSale, panelDialog, payPreset, tenderTiles, toEntry } from './sale';
@@ -87,7 +88,7 @@ function useSettled<T>(value: T, delay: number): T {
 }
 
 function TillRegister({ till, registerId }: { till: Till; registerId: string }) {
-  const { user, notify } = useWorkspace();
+  const { user, notify, can } = useWorkspace();
   const refresh = usePosRefresh();
   const online = useOnline();
   const [params, updateParams] = useUrlParams();
@@ -124,7 +125,17 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
     return () => window.removeEventListener('keydown', listener);
   }, []);
   const sessionId = text(till.session?.id);
-  const maySell = !!sessionId && till.session_is_mine === true;
+  const maySell = !!sessionId && till.session_is_mine === true && !till.session_stale;
+  const block = shiftBlock(till, can(...MANAGERS));
+  const recoverAction = block?.recover && (
+    <button
+      type="button"
+      className="button primary"
+      onClick={() => updateParams(recoveryLink(registerId, sessionId))}
+    >
+      Recover shift
+    </button>
+  );
   const locked = busy || !!pending;
   useEffect(() => {
     setRegisterLocked(locked);
@@ -162,7 +173,12 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
   const tile = tiles.find((t) => t.key === tileChoice)?.key ?? tiles[0]?.key ?? null;
 
   const panel = posPanel(params.get('panel'));
-  const panelResult = panelDialog(panel, { maySell, hasSession: !!till.session, locked });
+  const panelResult = panelDialog(panel, {
+    maySell,
+    hasSession: !!till.session,
+    locked,
+    blocked: !!block,
+  });
   const panelOpen = panelResult && 'dialog' in panelResult ? panelResult.dialog : null;
   const panelProblem = panelResult && 'problem' in panelResult ? panelResult.problem : '';
   const active = dialog ?? panelOpen;
@@ -293,9 +309,17 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
       setReceipt(result);
       void refresh();
     } catch (err) {
-      if (uncertain(err)) {
+      const failure = completionFailure(err);
+      if (failure === 'uncertain') {
         setPaying(false);
         setError('The sale may have been recorded. Retry to get its result before ringing up another sale.');
+      } else if (failure === 'recovery') {
+        // Midnight cut-over: the sale was not recorded. Keep the cart and the pending payment for after recovery.
+        setPaying(false);
+        setError(
+          'This shift now belongs to an earlier business date, so the sale was not recorded. The cart and payment stay saved on this device. Ask a POS manager to recover the shift.',
+        );
+        void refresh();
       } else {
         clearPending(storageKey);
         setPending(null);
@@ -410,7 +434,8 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
       )}
       {panelProblem && (
         <p className="pos-sale-notice" role="alert">
-          {panelProblem}{' '}
+          {block && <>{block.body} </>}
+          {panelProblem} {recoverAction}{' '}
           <button type="button" className="button secondary" onClick={() => updateParams({ panel: null })}>
             Dismiss
           </button>
@@ -488,15 +513,17 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
           {notices}
           {!pending && (
             <Empty
-              title={till.session ? 'Register in use' : 'No open session'}
+              title={block?.title ?? (till.session ? 'Register in use' : 'No open session')}
               body={
-                till.session
-                  ? 'Choose another counter or ask the current cashier to close this session.'
-                  : 'Open the register with its starting cash amount to begin selling.'
+                block?.body ??
+                (till.session
+                  ? `This register is open under ${text(till.session.cashier) || 'another cashier'}. Ask them to close the shift or select another assigned register.`
+                  : 'Open the register with its starting cash amount to begin selling.')
               }
             />
           )}
-          {!till.session && (
+          {recoverAction && <div className="pos-sale-idle-actions">{recoverAction}</div>}
+          {!till.session && !till.register_recovery_pending && (
             <div className="pos-sale-idle-actions">
               <button
                 className="button primary"
@@ -602,7 +629,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
           />
         </div>
       )}
-      {active === 'open' && (
+      {active === 'open' && !till.session && !till.register_recovery_pending && (
         <PosDialog
           title="Open register session"
           submit="Open session"
@@ -808,7 +835,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
           </div>
         </Overlay>
       )}
-      {active === 'close' && (
+      {active === 'close' && maySell && (
         <CloseSession
           sessionId={sessionId}
           methods={till.methods}
@@ -819,7 +846,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
           }}
         />
       )}
-      {active === 'cash' && (
+      {active === 'cash' && maySell && (
         <CashMovement
           sessionId={sessionId}
           registerId={registerId}

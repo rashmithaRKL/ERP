@@ -86,6 +86,12 @@ export type PosTerminalStatus = {
   registerLocked: boolean;
   /** The cashier of the register's open session, else the signed-in user. */
   cashierName: string;
+  /** V101: the open session's business date ('' without a session). */
+  businessDate: string;
+  /** V101: the open session belongs to an earlier business date and waits for a manager's recovery. */
+  sessionStale: boolean;
+  /** V101: a recovery count of this register waits for review; no shift opens until then. */
+  recoveryPending: boolean;
   /** The browser's network state: sales are completed online only. */
   online: boolean;
   /**
@@ -121,6 +127,9 @@ export function usePosTerminalStatus(): PosTerminalStatus {
     selectRegister,
     registerLocked,
     cashierName: text(session?.cashier) || user.name,
+    businessDate: text(session?.business_date),
+    sessionStale: data?.session_stale === true,
+    recoveryPending: data?.register_recovery_pending === true,
     online,
     supervisorApproval: register?.second_person_override === true,
     maxDiscountPct: max == null || max === '' ? null : text(max),
