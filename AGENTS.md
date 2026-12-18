@@ -54,6 +54,8 @@ If you find that the work you intended is already reserved, choose something els
 | V99 | Claude Code (MB-10a) | delivered 17 December 2026 (917 API tests with one skip; 358 web tests; independent review, findings fixed) | POS control fixes: cumulative void approvals per cart line, session-bound approvals, per-requester PIN limits with admin unlock, refund tender rules, register control settings |
 | V100 | Claude Code lead (MB-27b) | delivered 18 December 2026 (966 API tests with one skip and 386 web tests on merged main; independent financial review, findings fixed) | party, address, tax-registration, price and tax snapshots on posted commercial documents; backfill of earlier documents; IRD schedules read the snapshot |
 | V101 | Codex, finished by the Claude lead (Bakery POS Phase 1, MB-10f) | delivered 18 December 2026 (same gates; independent review, findings fixed) | earlier-day shift recovery with a blind count, cashier handover, shift owner and business date on the till |
+| V102 | Claude Code lead (MB-27h) | reserved 18 December 2026 | backdating approval window for postings dated before the allowed window; branch `phase27-v102` |
+| V103 | Claude Code lead (MB-10e) | reserved 18 December 2026 | POS receipt recovery: a printer failure never repeats or cancels a posted sale; branch `phase10-v103` |
 
 ## Today's plan — Wednesday 17 December 2026 (Claude Code lead session, wave 1 integration owner)
 
@@ -92,7 +94,7 @@ journals. (Accessibility, health and backup monitoring and invoice PDFs were del
 
 ## Hand-over, 17 December 2026
 
-Done: V98 (MB-27a, MB-27c) and V99 (MB-10a) reviewed independently, findings fixed, merged on `main`. V100 (MB-27b) and V101 (Bakery POS Phase 1) delivered 18 December 2026; next free slot V102.
+Done: V98 (MB-27a, MB-27c) and V99 (MB-10a) reviewed independently, findings fixed, merged on `main`. V100 (MB-27b) and V101 (Bakery POS Phase 1) delivered 18 December 2026. V102 (MB-27h) and V103 (MB-10e) reserved 18 December 2026; next free slot V104. Claude lead agents are also on MB-1a, MB-1f, MB-7a, MB-27f, MB-27g and MB-32a (no migrations): do not start those.
 
 Next steps for whoever continues (dependency order, AGENTS.md rules apply):
 1. Wave 1, no open dependencies: MB-1f, MB-7a, MB-10e, MB-14a, MB-27f, MB-27g, MB-27h, MB-32a, MB-1a
