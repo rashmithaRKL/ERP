@@ -258,6 +258,17 @@ same queue.
 
 Open an issued invoice in **Receivables → Invoices** and choose **Print / Save PDF**.
 Select **Save as PDF** in the browser print dialog for an A4 copy. The copy shows the
-recorded line amounts and tax components, the invoice and due dates, and the current
-company name and customer billing details. Draft and cancelled invoices stay in
-Receivables for internal review.
+recorded line amounts and tax components, the invoice and due dates, and (V100) the
+company name, customer billing details, tax ID and line tax codes and rates as posted.
+Draft and cancelled invoices stay in Receivables for internal review.
+
+## Document snapshots (V100, MB-27b)
+
+Posted customer invoices, credit notes, receipts, supplier invoices and POS sales and returns
+carry a `snapshot` of the party, seller, register and lines as posted (`docs/api/API.md`,
+"MB-27b document snapshots"). Their drawers, prints and reprints read those details through
+`features/documents/snapshot.ts` (`withSnapshotParty`, `withSnapshotLines`,
+`withSnapshotRegister`), never from live partner, item or company records; drafts have no
+snapshot and keep live data. `SnapshotNote` adds a plain note when the snapshot was backfilled
+for a document posted before V100 or when the partner's details have changed since. Lists and
+statements show current partner details by design.

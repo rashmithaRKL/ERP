@@ -2,6 +2,7 @@ import type { Row } from '../../lib/api';
 import { fmt, num, text } from '../../lib/format';
 import { INVOICE_STATUS } from './api';
 import type { InvoiceDetail } from './api';
+import { withSnapshotLines, withSnapshotParty } from '../documents/snapshot';
 import { escapeHtml, longDate } from './statement';
 
 const issuedStatuses = new Set(['POSTED', 'PARTLY_PAID', 'PAID', 'CREDITED']);
@@ -24,15 +25,28 @@ const figure = (value: unknown, fractionDigits = 2) =>
 
 type InvoiceIssuer = { name: string; currency: string };
 
-/** A customer copy from recorded invoice amounts. Contact fields come from the current company and customer records. */
-export function invoiceHtml({ invoice, lines, taxes }: InvoiceDetail, issuer: InvoiceIssuer): string {
+/**
+ * A customer copy from recorded invoice amounts. A posted invoice prints the seller, customer, tax codes and rates of
+ * its V100 snapshot, so a reprint matches what was issued; `issuer` (the current company) is the fallback without one.
+ */
+export function invoiceHtml(detail: InvoiceDetail, issuer: InvoiceIssuer): string {
+  const { snapshot, taxes } = detail;
+  const invoice = withSnapshotParty(detail.invoice, snapshot, {
+    name: 'customer',
+    address: 'billing_address',
+    taxId: 'customer_tax_id',
+    email: 'customer_email',
+  });
+  const lines = withSnapshotLines(detail.lines, snapshot);
+  const seller = text(snapshot?.seller_name) || issuer.name;
+  const pricesIncludeTax = snapshot?.prices_include_tax ?? invoice.prices_include_tax;
   const number = escapeHtml(invoice.number);
   // Encode any nonstandard characters before putting the reference in a CSS string.
   const pageReference = text(invoice.number).replace(
     /[^\w -]/gu,
     (char) => `\\${char.codePointAt(0)!.toString(16)} `,
   );
-  const currency = escapeHtml(issuer.currency);
+  const currency = escapeHtml(text(snapshot?.currency) || issuer.currency);
   const rows = lines.map((line) => {
     const references = [line.delivery_reference, line.sales_order_number].filter(Boolean).map(escapeHtml);
     return `<tr>
@@ -40,7 +54,7 @@ export function invoiceHtml({ invoice, lines, taxes }: InvoiceDetail, issuer: In
   <td class="number">${escapeHtml(lineQuantity(line))}</td>
   <td class="number">${figure(line.unit_price, 6)}${num(line.discount_pct) > 0 ? `<small>${escapeHtml(fmt(line.discount_pct, 6))}% discount</small>` : ''}</td>
   <td class="number">${figure(line.net_amount)}</td>
-  <td class="number">${figure(line.tax_amount)}${line.tax_code ? `<small>${escapeHtml(line.tax_code)}</small>` : ''}</td>
+  <td class="number">${figure(line.tax_amount)}${line.tax_code ? `<small>${escapeHtml(line.tax_code)}${line.tax_rate == null ? '' : ` ${escapeHtml(fmt(line.tax_rate, 4))}%`}</small>` : ''}</td>
   <td class="number">${figure(line.gross_amount)}</td>
 </tr>`;
   });
@@ -93,7 +107,7 @@ export function invoiceHtml({ invoice, lines, taxes }: InvoiceDetail, issuer: In
 <body>
 <header>
   <h1>Invoice ${number}</h1>
-  <p class="issuer">${escapeHtml(issuer.name)}</p>
+  <p class="issuer">${escapeHtml(seller)}</p>
 </header>
 <section class="parties">
   <div>
@@ -110,7 +124,7 @@ export function invoiceHtml({ invoice, lines, taxes }: InvoiceDetail, issuer: In
   </dl>
 </section>
 <h2>Items and charges (${currency})</h2>
-${invoice.prices_include_tax ? '<p class="prices">Unit prices include tax.</p>' : ''}
+${pricesIncludeTax ? '<p class="prices">Unit prices include tax.</p>' : ''}
 <table>
   <colgroup><col style="width:30%"><col style="width:16%"><col style="width:15%"><col style="width:13%"><col style="width:12%"><col style="width:14%"></colgroup>
   <thead><tr><th scope="col">Description</th><th scope="col" class="number">Quantity</th><th scope="col" class="number">Unit price</th><th scope="col" class="number">Net</th><th scope="col" class="number">Tax</th><th scope="col" class="number">Total</th></tr></thead>

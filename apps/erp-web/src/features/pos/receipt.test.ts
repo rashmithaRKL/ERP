@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Receipt } from './api';
+import { snapshotLine, snapshotOf } from '../documents/snapshotFixture';
 import { paperWidth, receiptHtml, returnReceiptHtml } from './receipt';
 
 const receipt = (copy: boolean, width: string): Receipt => ({
@@ -96,5 +97,79 @@ describe('till receipts (V84)', () => {
     expect(html).toContain('Return FC-R000003 of receipt FC-000042');
     expect(html).toContain('quarantine');
     expect(html).toContain('COPY');
+  });
+
+  it('V100: a reprint shows the seller, register texts, customer and tax code as on the original', () => {
+    const base = receipt(true, '80');
+    const html = receiptHtml({
+      ...base,
+      // The register, company and customer were changed after the sale.
+      sale: {
+        ...base.sale,
+        id: 'sale-1',
+        company: 'Renamed company',
+        register_name: 'Renamed counter',
+        header_text: 'New header line',
+        customer_name: 'Renamed customer',
+      },
+      lines: [{ ...base.lines[0], id: 'line-1', tax_code: 'VAT-NEW' }],
+      snapshot: snapshotOf({
+        document_type: 'POS_SALE',
+        seller_name: 'Dex Demo Plastics (as sold)',
+        register_code: 'FRONT',
+        register_name: 'Front counter',
+        receipt_header: 'Colombo 03\nVAT 123',
+        receipt_footer: 'Goods once sold',
+        party_name: 'Ceylon Foods Ltd',
+        lines: [{ ...snapshotLine, line_id: 'line-1', tax_code: 'VAT-STD', tax_rate: 18 }],
+      }),
+    });
+    for (const value of [
+      'Dex Demo Plastics (as sold)',
+      'Front counter (FRONT)',
+      '<div>VAT 123</div>',
+      'Customer: Ceylon Foods Ltd',
+      'VAT-STD',
+      'Goods once sold',
+    ])
+      expect(html).toContain(value);
+    for (const value of [
+      'Renamed company',
+      'Renamed counter',
+      'New header line',
+      'Renamed customer',
+      'VAT-NEW',
+    ])
+      expect(html).not.toContain(value);
+  });
+
+  it('V100: a return copy shows the register and customer as on the return', () => {
+    const html = returnReceiptHtml(
+      {
+        return: {
+          kind: 'RETURN',
+          number: 'FC-R000004',
+          receipt_width: '80',
+          total_amount: 10,
+          tax_amount: 0,
+          company: 'Renamed company',
+          register_name: 'Renamed counter',
+          customer_name: 'Renamed customer',
+        },
+        lines: [],
+        refunds: [],
+        snapshot: snapshotOf({
+          document_type: 'POS_RETURN',
+          seller_name: 'Dex Demo Plastics',
+          register_code: 'FRONT',
+          register_name: 'Front counter',
+          party_name: 'Ceylon Foods Ltd',
+        }),
+      },
+      true,
+    );
+    expect(html).toContain('Dex Demo Plastics');
+    expect(html).toContain('Customer: Ceylon Foods Ltd');
+    expect(html).not.toContain('Renamed');
   });
 });

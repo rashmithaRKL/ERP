@@ -194,3 +194,7 @@ table { border-collapse: separate; border-spacing: 0; }
 /* V16: the overview attention panel when nothing needs attention (spans both columns of the wide layout). */
 .attention-empty { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 18px 0; font-size: 12px; color: var(--muted); }
 .attention-empty svg { color: var(--tone-green); }
+
+/* V100 (MB-27b): the plain note on a posted document whose details were backfilled or whose partner changed since. */
+.doc-snapshot-note { font-size: 12px; line-height: 1.5; color: var(--muted); margin: 8px 0 4px; }
+.doc-snapshot-note p + p { margin-top: 2px; }

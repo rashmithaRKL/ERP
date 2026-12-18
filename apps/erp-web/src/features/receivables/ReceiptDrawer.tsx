@@ -8,6 +8,8 @@ import { request } from '../../lib/api';
 import { date, money, num, text } from '../../lib/format';
 import { ActivityFeed, dateTime, QueryState } from '../inventory/shared';
 import { Facts } from '../quality/shared';
+import { SnapshotNote } from '../documents/SnapshotNote';
+import { withSnapshotParty } from '../documents/snapshot';
 import { ALLOCATION_KINDS, METHODS, POSTERS, RECEIVABLES, useReceivablesCommand } from './api';
 import type { ReceiptDetail } from './api';
 import { ReasonDialog } from './ReasonDialog';
@@ -46,7 +48,7 @@ export function ReceiptDrawer({
   const refunds = useReceiptRefunds(id, can(...POSTERS));
   const refundRows = refunds.data?.items ?? [];
   const d = detail.data;
-  const r = d?.receipt;
+  const r = d && withSnapshotParty(d.receipt, d.snapshot, { name: 'customer' });
   const posted = r?.status === 'POSTED';
   const latest = d?.allocations.reduce(
     (max, a) => (text(a.allocated_on) > max ? text(a.allocated_on) : max),
@@ -73,6 +75,7 @@ export function ReceiptDrawer({
                 </div>
                 <ReceiptBadge row={r} />
               </div>
+              <SnapshotNote snapshot={d.snapshot} party="Customer" />
               {r.status === 'REVERSED' && (
                 <div className="inv-warning">
                   <div>
