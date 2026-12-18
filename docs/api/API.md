@@ -1774,3 +1774,52 @@ V100 review fixes (as built, 18 December 2026):
   one. Regenerating an old period after a partner's TIN changes gives the TIN the document was issued with.
 - The capture-at-commit triggers are created before the backfill, and a snapshot's lines can be added only by the
   transaction that wrote it (`captured_txid`, stamped by the database; internal, not in the API).
+
+## MB-10e receipt recovery (V103 contract)
+
+A printer failure never repeats, cancels or voids a posted sale. The sale is posted once by `POST /pos/sales` (its
+`Idempotency-Key` replays the same receipt); printing its receipt is a separate, audited step that never calls the
+completion again. The browser cannot tell a printed page from a cancelled dialog or an offline printer, so the cashier
+confirms what came out of the printer.
+
+**Print status of the original receipt** (on the sale; `GET /pos/sales/{id}`, `GET /pos/lookup`, `POST /pos/sales` and
+the commands below carry it in `sale`):
+
+| Field | Meaning |
+|---|---|
+| `receipt_status` | `PENDING` (posted, the original receipt not confirmed yet), `PRINTED` (the cashier confirmed it printed) or `NOT_PRINTED` (closed without a receipt). `null` for sales posted before V103 (not tracked; they print copies only). |
+| `print_attempts` | How many times the original was sent to the printer (0 until the first print). |
+| `receipt_resolved_at`, `receipt_resolved_by` | When and by whom it became `PRINTED` or `NOT_PRINTED` (null while `PENDING`). |
+
+`POST /pos/sales/{id}/print` (TILL roles: a cashier their own receipts, managers any receipt of a register in scope;
+CSRF and `Idempotency-Key`; a replay with the same key answers the first result) with `{action, reason?}`:
+
+| `action` | Allowed when | Effect | Audit |
+|---|---|---|---|
+| `PRINT` | `PENDING` | `print_attempts` + 1; answers the printable receipt with `copy: false` and `print_attempt` (the new count). Attempt 2 and later print **REPRINT** and the attempt number (an earlier attempt may have printed after all, so two papers never look like two sales). | `POS_RECEIPT_PRINT_RETRIED` from attempt 2 |
+| `PRINTED` | `PENDING` with `print_attempts >= 1` | `receipt_status` = `PRINTED` | none (the row records it) |
+| `NO_RECEIPT` | `PENDING` | `receipt_status` = `NOT_PRINTED` (`reason` optional, at most 200 characters) | `POS_RECEIPT_NOT_PRINTED` when a print was attempted (a printer problem), with the reason; none when the customer simply wanted no receipt |
+
+- Every action answers the receipt (`{copy, sale, lines, tenders, tax, returns, snapshot}`); only `PRINT` adds
+  `print_attempt`.
+- 409 `RECEIPT_RESOLVED` (with `receipt_status`) when the original is already `PRINTED` or `NOT_PRINTED`, was posted
+  before V103, or the sale was voided: print a copy with `POST /pos/sales/{id}/reprint` (`copy: true`, "COPY",
+  `POS_RECEIPT_REPRINTED`, unchanged). 409 when the sale's session is counted (REVIEW or CLOSED): copies only. 409
+  `PRINTED` before any `PRINT`. 400 for an unknown action or a reason over 200 characters. 404 for a receipt the actor
+  may not read.
+- Not session-bound in the V101 sense: an open shift of an earlier business date (after midnight) still prints and
+  confirms its receipts; only selling waits for the shift recovery.
+- The print status never changes the sale, its stock, tenders, journal, receipt number or `status`. A database trigger
+  allows only `PENDING` → `PRINTED` or `NOT_PRINTED`, a rising `print_attempts` while `PENDING`, and the resolution
+  fields once.
+
+`GET /pos/till` adds, for the caller's own open session on the register (also an earlier-day one):
+
+- `unprinted_receipt`: the latest `PENDING` sale of that session that is not voided, `{id, number, total_amount,
+  change_amount, completed_at, print_attempts}`, or `null`;
+- `unprinted_receipts`: how many such sales the session has.
+
+The till shows "Sale … saved · receipt not printed" with **Print receipt** / **Retry print**, **It printed** (after an
+attempt) and **No receipt**, recovers it after a reload or on another device from these fields, and asks for it to be
+resolved before the next payment. Pending completions (V84 offline key) keep priority: the till confirms the payment
+with its key first, which replays the same receipt.
