@@ -7,12 +7,38 @@ Audit baseline `ff41a5d` combines Claude's reviewed V98 and V99 with the shared 
 | Finding | Evidence | Effect and acceptance check |
 | --- | --- | --- |
 | F01. An occupied older shift blocks another cashier from opening that register | [Register and ownership checks](../../services/erp-api/src/main/java/lk/dexlanka/erp/pos/PosAccess.java), [shift open and close](../../services/erp-api/src/main/java/lk/dexlanka/erp/pos/PosSessionService.java), [earlier-day filter](../../services/erp-api/src/main/java/lk/dexlanka/erp/pos/PosQuery.java), [cashier entry conditions](../../apps/erp-web/src/features/pos/TillView.tsx) | One demo register magnifies the impact. Existing cashier ownership is a required control. The same guard checks OPEN status and ownership without testing today's business date. Rehearse earlier-period recovery separately from same-day handover and ensure management queues remain accessible. |
-| F02. An unfunded default float reproduces negative demo cash-on-hand | [Demo seed](../../services/erp-api/src/main/java/lk/dexlanka/erp/pos/PosDemoSeed.java), [float source and journals](../../services/erp-api/src/main/java/lk/dexlanka/erp/pos/PosSessionService.java), [ledger](../../services/erp-api/src/main/java/lk/dexlanka/erp/pos/PosLedger.java) | A read-only trace found two Rs. 5,000 credits to `CASH` for opening floats and one Rs. 6,164 debit for the prior shift close. They sum to Rs. −3,836 with no opening funding entry in the fixture. The till's `POS_CASH` balance is separate. This explains the sample balance. A change to production float policy or opening balances requires reconciliation and accountant sign-off. |
+| F02. An unfunded default float reproduces negative demo cash-on-hand | [Demo seed](../../services/erp-api/src/main/java/lk/dexlanka/erp/pos/PosDemoSeed.java), [float source and journals](../../services/erp-api/src/main/java/lk/dexlanka/erp/pos/PosSessionService.java), [ledger](../../services/erp-api/src/main/java/lk/dexlanka/erp/pos/PosLedger.java), [trace test](../../services/erp-api/src/test/java/lk/dexlanka/erp/demo/PosDemoSeedTest.java) | Reproduced in V101 through the real demo seed: CASH = −5,000 − 5,000 + 6,164 = Rs. −3,836 and POS_CASH = 5,000. The ledger balances and the drawer reconciles; the demo never funded CASH. The demo seed now records opening cash (details below). Float funding policy and real opening balances remain the owner's and accountant's decision. |
 | F03. There is no dedicated COD payment or delivery lifecycle | [Tender and pickup contracts](../../services/erp-api/src/main/java/lk/dexlanka/erp/pos/PosCommands.java), [sale posting](../../services/erp-api/src/main/java/lk/dexlanka/erp/pos/PosSaleService.java), [POS schema](../../services/erp-api/src/main/resources/db/migration/V84__point_of_sale.sql) | `CASH` records cash received. `ON_ACCOUNT` uses receivables. The build has no courier custody, remittance or COD status report. Test that dispatch and delivery confirmation leave the drawer unchanged and that actual collections settle the correct balance once. |
 | F04. Card confirmation and bank references leave settlement work open | [Checkout dialog](../../apps/erp-web/src/features/pos/PayDialog.tsx), [tender posting](../../services/erp-api/src/main/java/lk/dexlanka/erp/pos/PosSaleService.java), [bank matching](../../services/erp-api/src/main/java/lk/dexlanka/erp/banking/MatchingService.java), [V98 reference migration](../../services/erp-api/src/main/resources/db/migration/V98__truncate_guards_unique_references.sql) | External terminal instructions and a recorded reference work in the demo. Provider verification, card settlement fees and a bank proof review queue need their own states and evidence. V98 records existing duplicate references for review. |
 | F05. Operational roles use the current role catalogue | [POS role and resource checks](../../services/erp-api/src/main/java/lk/dexlanka/erp/pos/PosAccess.java), [read allow-list](../../services/erp-api/src/main/java/lk/dexlanka/erp/platform/ReadAccess.java), [POS access regression](../../services/erp-api/src/test/java/lk/dexlanka/erp/pos/PosAccessTest.java) | CASHIER, SALES, ADMIN and FINANCE cover current duties. Separate branch-scoped supervisor and manager authority, hosted runtime isolation, and mobile identity remain production acceptance work. Warehouse-scoped access is limited by the existing policy. Preserve tenant, register and cashier boundaries in new endpoints. |
 | F06. A collected booking is available in history | [Pickup query and collection](../../services/erp-api/src/main/java/lk/dexlanka/erp/pos/PosPickupService.java), [pickup monitor](../../apps/erp-web/src/features/pos/PosPickupMonitor.tsx) | The collection detail route returns 409 for a closed booking. The manager's Collected filter returned the completed order. This is expected for the collection endpoint. The API contract and UI should distinguish collection from history when Claude extends the workflow. |
 | F07. CSV import handles 2,000 data rows per file | [Import limits and validation](../../services/erp-api/src/main/java/lk/dexlanka/erp/admin/ImportService.java), [CSV upload and preview](../../apps/erp-web/src/features/admin/ImportsTab.tsx) | XLSX, richer mappings, and the 10,000-product target need implementation and load evidence. Test SKU and barcode preservation with leading zeros, and prove failed retries leave stock and journals consistent. |
+
+### F02 trace (V101, 18 December 2026)
+
+A rolled-back run of the base and V84 point-of-sale demo seeds (`PosDemoSeedTest`) reproduced the live figure exactly.
+
+| Step | Journal (reference = session number) | CASH | POS_CASH |
+| --- | --- | --- | --- |
+| Base demo | No entry touches `CASH`: the demo has no opening cash | 0 | 0 |
+| Open `FRONT-S00001` | "Opening float of till session": Dr `POS_CASH` / Cr `CASH` 5,000 (the default float source) | −5,000 | 5,000 |
+| Sales and return | Cash tenders less change and the two-bottle cash refund: the drawer expects 6,184 | −5,000 | 6,184 |
+| Close, counted 6,164 | "Close of till session": Dr `CASH` 6,164, Dr `CASH_OVER_SHORT` 20, Cr `POS_CASH` 6,184 (cash destination `CASH`) | 1,164 | 0 |
+| Open `FRONT-S00002` | Dr `POS_CASH` / Cr `CASH` 5,000 | **−3,836** | 5,000 |
+
+- **Cause.** The floats come from a cash account that holds no money in the demo. Together `CASH` and `POS_CASH` hold
+  Rs. 1,164, the first shift's net cash takings less the Rs. 20 shortage, so nothing is lost or double-posted. The
+  session open does not compare the float with the source account's balance.
+- **Fixed as a demo-data bug.** A negative cash on hand is physically impossible, so the demo seed now posts
+  "Demonstration shop opening cash" (Dr `CASH` / Cr `OPENING_EQUITY`, Rs. 5,000, one float) before the first shift,
+  like its opening stock. A fresh demo ends with `CASH` 1,164 and `POS_CASH` 5,000 and never goes below zero. The live
+  demo database is seeded already and keeps Rs. −3,836 until it is re-seeded or a reviewed correction is posted.
+- **Not decided here (owner and accountant).** Which account funds floats (cash on hand, a safe or petty-cash account,
+  or the bank), whether opening a shift should refuse a float above the source account's balance, and the client's
+  real opening cash balances.
+- **Recovery reconciles.** V101 tests close two tills independently (each drawer's expected cash is its own float and
+  takings, `POS_CASH` returns to zero, and the shortage posts to `CASH_OVER_SHORT`) and recover earlier-day shifts with
+  a balanced trial balance and one close journal per shift.
 
 ## Requirement tracker
 

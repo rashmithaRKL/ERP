@@ -33,6 +33,11 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>Finished-goods stock for the till comes from the demo production; when the shop warehouse holds too little, a
  * small opening lot is added (Dr finished-goods inventory / Cr opening equity), like the base demo opening stock.
  *
+ * <p>The floats come from CASH, the default float source. The demo books start with no cash, so the seed records an
+ * opening cash balance of one float (Dr CASH / Cr opening equity) before the first shift; without it the second float
+ * left cash on hand at Rs. -3,836 (bakery POS audit F02). This is demo data only: production float funding and opening
+ * balances are the owner's and accountant's decision.
+ *
  * <p>Idempotent: skipped once any {@code demo-v84-} key exists, when the demo tenant is missing or today's period is
  * closed; runs in its own transaction.
  */
@@ -199,6 +204,14 @@ public class PosDemoSeed implements ApplicationRunner {
         String cash = method("CASH");
         String card = method("CARD");
         String onAccount = method("ON_ACCOUNT");
+
+        s.journal(
+                ADMIN,
+                "POS-OPENING-CASH",
+                "Demonstration shop opening cash",
+                "CASH",
+                "OPENING_EQUITY",
+                new BigDecimal("5000.00"));
 
         // Session 1: a full day, closed with a small shortage.
         String first = str(
