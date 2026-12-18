@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Row } from '../../lib/api';
 import { snapshotLine, snapshotOf } from './snapshotFixture';
 import {
   snapshotDate,
@@ -47,7 +48,7 @@ describe('V100 document snapshots', () => {
   });
 
   it('takes tax codes and rates of lines from the snapshot by line id', () => {
-    const lines = [
+    const lines: Row[] = [
       { id: 'l1', description: 'Biscuits', tax_code: 'VAT-NEW', sku: 'FG-NEW' },
       { id: 'l2', description: 'Freight', tax_code: 'VAT-NEW' },
     ];
