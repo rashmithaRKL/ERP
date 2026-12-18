@@ -91,15 +91,15 @@ journals. (Accessibility, health and backup monitoring and invoice PDFs were del
 
 ## Hand-over, 17 December 2026
 
-Done: V98 (MB-27a, MB-27c) and V99 (MB-10a) reviewed independently, findings fixed, merged on `main`. Next free slot V100.
+Done: V98 (MB-27a, MB-27c) and V99 (MB-10a) reviewed independently, findings fixed, merged on `main`. V100 (MB-27b, Claude lead) and V101 (Codex, POS shift recovery) are reserved; next free slot V102.
 
 Next steps for whoever continues (dependency order, AGENTS.md rules apply):
-1. Wave 1, no open dependencies: MB-1f, MB-7a, MB-10e, MB-14a, MB-27b, MB-27f, MB-27g, MB-27h, MB-32a; MB-1a and MB-1b
-   (assigned to Codex; Claude takes them only if the owner agrees). MB-27d follows MB-27c.
+1. Wave 1, no open dependencies: MB-1f, MB-7a, MB-10e, MB-14a, MB-27f, MB-27g, MB-27h, MB-32a, MB-1a
+   (MB-27b and MB-1b are in progress; MB-14d is merged). MB-27d follows MB-27c.
 2. Follow-ups recorded in `docs/VERIFICATION.md`: cross-table cheque numbers (MB-27f), bank/company scope of references
    (MB-28a), two-request concurrency tests (MB-27g).
 3. Open owner questions: installation list (MB-0b, D25); stale-branch clean-up (MB-0e, D21); whether Claude takes
-   MB-1a/MB-1b from Codex; void pre-V97 temporary passwords; activation links for workspace-admin user resets.
+   further Codex items; void pre-V97 temporary passwords; activation links for workspace-admin user resets.
 
 ## Model and effort for agent work (owner's rule, 17 December 2026)
 
