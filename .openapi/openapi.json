@@ -5504,7 +5504,7 @@
             "name": "kind",
             "in": "path",
             "required": true,
-            "description": "items, partners or opening-stock",
+            "description": "items, partners or opening-stock (products: use /admin/import-jobs)",
             "schema": {
               "type": "string"
             }
@@ -5547,7 +5547,7 @@
             "name": "kind",
             "in": "path",
             "required": true,
-            "description": "items, partners or opening-stock",
+            "description": "items, partners or opening-stock (products: use /admin/import-jobs)",
             "schema": {
               "type": "string"
             }
@@ -5590,13 +5590,110 @@
     },
     "/admin/imports/{kind}/template": {
       "get": {
-        "summary": "CSV template with example rows (ADMIN)",
+        "summary": "CSV or Excel template with headers and one example row (ADMIN)",
         "parameters": [
           {
             "name": "kind",
             "in": "path",
             "required": true,
-            "description": "items, partners or opening-stock",
+            "description": "products, items, partners or opening-stock",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "description": "xlsx for an Excel workbook (code columns formatted as text); default CSV",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "xlsx"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "text/csv or xlsx attachment",
+            "content": {
+              "text/csv": {},
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {}
+            }
+          },
+          "403": {
+            "description": "ADMIN only"
+          }
+        }
+      }
+    },
+    "/admin/imports/{kind}/inspect": {
+      "post": {
+        "summary": "Sheets, headers with samples and suggested column mapping of an upload; nothing is stored (ADMIN)",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "description": "products, items, partners or opening-stock",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportUpload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{kind, fileName, format, sheets, sheet, rows, headers:[{source, key, suggested, samples}], columns:{required, optional, code}, background, limits}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "ADMIN only"
+          },
+          "404": {
+            "description": "Unknown import type"
+          },
+          "409": {
+            "description": "Unreadable file (not a workbook, too large, too many rows, DTD present)"
+          }
+        }
+      }
+    },
+    "/admin/import-jobs": {
+      "get": {
+        "summary": "Background import jobs, newest first, keyset-paged (ADMIN)",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 20
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Cursor: `next` of the previous page",
             "schema": {
               "type": "string"
             }
@@ -5604,13 +5701,227 @@
         ],
         "responses": {
           "200": {
-            "description": "text/csv attachment",
+            "description": "`{items, next}`; Import job: `id, number, kind, file_name, file_format, status (QUEUED, RUNNING, COMPLETED, COMPLETED_WITH_ERRORS, CANCELLED), total_rows, imported_rows, failed_rows, cancelled_rows, processed_rows, pending_rows, progress, opening_value, retries, columns, created_by, created_at, updated_at, finished_at, cancelled_by, cancelled_at, worker_status, worker_attempts, stalled`"
+          },
+          "403": {
+            "description": "ADMIN only"
+          }
+        }
+      }
+    },
+    "/admin/import-jobs/{kind}/validate": {
+      "post": {
+        "summary": "Dry run of a background import: every row checked, nothing posted (ADMIN)",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "description": "products",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportUpload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{rows, validRows, errorRows, valid, errors (first 500), errorCount, warnings (first 500), warningCount, preview (first 200), summary, alreadyImported, contentHash, format, sheet, columns, limits}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "ADMIN only"
+          },
+          "404": {
+            "description": "Not a background import type"
+          }
+        }
+      }
+    },
+    "/admin/import-jobs/{kind}": {
+      "post": {
+        "summary": "Start a chunked background import (ADMIN); the same mapped file returns its job with duplicate: true",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "description": "products",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportUpload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Import job: `id, number, kind, file_name, file_format, status (QUEUED, RUNNING, COMPLETED, COMPLETED_WITH_ERRORS, CANCELLED), total_rows, imported_rows, failed_rows, cancelled_rows, processed_rows, pending_rows, progress, opening_value, retries, columns, created_by, created_at, updated_at, finished_at, cancelled_by, cancelled_at, worker_status, worker_attempts, stalled`, `duplicate`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "ADMIN only"
+          },
+          "404": {
+            "description": "Not a background import type"
+          },
+          "409": {
+            "description": "No valid row, rows with errors without acceptErrors, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/admin/import-jobs/{id}": {
+      "get": {
+        "summary": "One import job with progress and its first 100 failed rows (ADMIN)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Import job: `id, number, kind, file_name, file_format, status (QUEUED, RUNNING, COMPLETED, COMPLETED_WITH_ERRORS, CANCELLED), total_rows, imported_rows, failed_rows, cancelled_rows, processed_rows, pending_rows, progress, opening_value, retries, columns, created_by, created_at, updated_at, finished_at, cancelled_by, cancelled_at, worker_status, worker_attempts, stalled`, `errors:[{row, sku, column, message}]`"
+          },
+          "403": {
+            "description": "ADMIN only"
+          },
+          "404": {
+            "description": "Not found or another workspace"
+          }
+        }
+      }
+    },
+    "/admin/import-jobs/{id}/cancel": {
+      "post": {
+        "summary": "Cancel the pending rows of a queued or running import; imported rows stay (ADMIN)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The job"
+          },
+          "403": {
+            "description": "ADMIN only"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Not queued or running"
+          }
+        }
+      }
+    },
+    "/admin/import-jobs/{id}/retry": {
+      "post": {
+        "summary": "Queue the failed and cancelled rows again, or restart a stalled job; imported rows are never re-run (ADMIN)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The job"
+          },
+          "403": {
+            "description": "ADMIN only"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Nothing to retry"
+          }
+        }
+      }
+    },
+    "/admin/import-jobs/{id}/failed-rows": {
+      "get": {
+        "summary": "Failed and cancelled rows as CSV with source_row and import_error columns (ADMIN)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "text/csv attachment (UTF-8 with BOM)",
             "content": {
               "text/csv": {}
             }
           },
           "403": {
             "description": "ADMIN only"
+          },
+          "404": {
+            "description": "Not found"
           }
         }
       }
@@ -29784,7 +30095,77 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 2000000,
-            "description": "CSV text (UTF-8, optional BOM), header row first, at most 2,000 data rows"
+            "description": "CSV or pasted text (UTF-8, optional BOM), header row first, at most 2,000 data rows; or an XLSX workbook as base64 (format XLSX)"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "CSV",
+              "PASTE",
+              "XLSX"
+            ],
+            "description": "CSV (default): UTF-8 text; PASTE: tab-separated cells copied from a spreadsheet; XLSX: the workbook as base64 (at most 5 MB, 64 MB uncompressed, 2,000 zip entries; .xls refused). XLSX formulas read their cached value and dates become yyyy-MM-dd"
+          },
+          "sheet": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "XLSX worksheet name (default: the first sheet)"
+          },
+          "mapping": {
+            "type": "object",
+            "maxProperties": 200,
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "description": "Source header → import column, or \"\" to ignore the column. Without a mapping the headers must be the import column names"
+          }
+        }
+      },
+      "ImportUpload": {
+        "type": "object",
+        "required": [
+          "fileName",
+          "content"
+        ],
+        "properties": {
+          "fileName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000000,
+            "description": "As ImportFile.content, up to 20,000 data rows for background kinds"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "CSV",
+              "PASTE",
+              "XLSX"
+            ],
+            "description": "CSV (default): UTF-8 text; PASTE: tab-separated cells copied from a spreadsheet; XLSX: the workbook as base64 (at most 5 MB, 64 MB uncompressed, 2,000 zip entries; .xls refused). XLSX formulas read their cached value and dates become yyyy-MM-dd"
+          },
+          "sheet": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "XLSX worksheet name (default: the first sheet)"
+          },
+          "mapping": {
+            "type": "object",
+            "maxProperties": 200,
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "description": "Source header → import column, or \"\" to ignore the column. Without a mapping the headers must be the import column names"
+          },
+          "acceptErrors": {
+            "type": "boolean",
+            "description": "Start: import the valid rows and keep the invalid ones as FAILED rows"
           }
         }
       },

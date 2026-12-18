@@ -1,5 +1,41 @@
 # Verification record
 
+## Bakery POS Phase 2 product intake (V105) — 19 December 2026
+
+Branch `bakery2-v105-imports` (from `8e591d9`). Migration `V105__product_import_jobs.sql`; no /api/state keys and no demo
+seed. Ledger, journal and stock posting code is unchanged: opening lots post through the existing `OpeningStockImport` path.
+
+**Automated results**
+- Targeted: `XlsxReaderTest` 5, `ProductImportJobTest` 9, `CsvImportTest` 5 (existing V8 behaviour unchanged) and
+  `AuditLabelCoverageTest` 1: 20 tests, 0 failures.
+- Full API suite (`npm run test:api`): FULLSUITE_RESULT.
+- Web: 391 tests in 65 files (baseline 386; +5 in `features/admin/imports/mapping.test.ts`); `npm run typecheck`,
+  `npm run build`, `npm run format:check -w apps/erp-web` and `spotless:check` pass.
+
+**Load test (10,000 products, gated)**
+- Run: `export MAVEN_OPTS=-Xmx512m JAVA_TOOL_OPTIONS=-Xmx512m; node scripts/maven.mjs -f services/erp-api/pom.xml test
+  -Dtest=ProductImportLoadTest -Derp.importLoad=true`. Without `-Derp.importLoad=true` the class is skipped, so the normal
+  suite stays fast. It builds a 10,000-row XLSX (every 10th row with an opening lot, 1,000 lots), validates it, starts the
+  job, drains every chunk and checks the totals: 10,000 items, barcodes and prices, 1,000 lots, a stock-ledger value equal to the
+  expected opening value and to the job's opening_value, and balanced journals for the import.
+- Result on this PC (Windows 11, embedded PostgreSQL, JVM heap capped at 512 MB), chunk size 100:
+  `rows=10000 xlsxBytes=359574 validate=1.1s start=1.5s import=94.4s chunks=63 slowestChunk=2.20s heapBefore=47MB
+  peakHeap=126MB`; the test took 127 s. The test loop processed 63 chunks and the scheduled V86 runner the rest.
+- With 250-row chunks the import took 88.5 s, but the slowest chunk held the workspace lock for 5.4 s (peak heap 178 MB).
+  Each chunk holds the tenant lock, which also serializes POS sales, so the default is 100 rows (about 2 s per chunk).
+
+**Covered by tests**: XLSX shared and inline strings, numbers, booleans, cached formula values, date cells,
+sheet choice, size, uncompressed-size and entry limits, `.xls` and DTD refusal; CSV and XLSX templates round trip
+(leading-zero SKU and barcode kept as text); header suggestions, synonyms, manual mapping and paste; duplicate SKU,
+barcode, lot and variant within the file and against existing records; required fields, unit, category, tax-code and
+warehouse lookups, number and date formats; a 450-row chunked import with variants and history; a crash in the middle
+of a chunk followed by the V86 retry (no duplicate items, lots or journals); failed rows, the failed-row CSV and a retry
+of failed rows only; cancel and resume; an idempotent start; ADMIN only (PLANNER and WAREHOUSE 403), cross-tenant 404, and
+an administrator demoted while the job runs.
+
+**Not verified here**: a browser walkthrough (the agent may not start the app; see the click path in the agent report),
+a real 10,000-row customer spreadsheet, and Excel files saved by LibreOffice or Google Sheets beyond the generated ones.
+
 ## MB-14d supply-chain security — 17 December 2026 (built, awaiting the first GitHub run)
 
 Branch `phase14-ci-supply-chain`. CI, configuration and documentation only; no application code, migration or web file

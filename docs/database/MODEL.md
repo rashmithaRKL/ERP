@@ -1281,3 +1281,20 @@ partner.
 Not stored (MB-3d): the seller's address, tax number and logo. Not covered: supplier payments and refunds, customer
 refunds and write-offs (no printed party block beyond the partner name). No `/api/state` key (range 10600–10699
 unused) and no demo seed (`ORDER + 1000` unused): the demo seeds post through the same paths and are captured at commit.
+
+## Product import jobs (`V105__product_import_jobs.sql`, Bakery POS Phase 2 intake)
+
+| Table / change | Purpose and rules |
+|---|---|
+| `import_jobs` | One chunked background import (kind `PRODUCTS`): `number` (`IMP-…`, shared with `import_batches`), `file_name`, `file_format` (`CSV`, `XLSX`, `PASTE`), `content_hash` (SHA-256 of the mapped table; `UNIQUE (tenant_id, kind, content_hash)` starts the same file and mapping once per workspace), `columns` (mapped column names in file order, repeated by the failed-row export), `status` (`QUEUED`, `RUNNING`, `COMPLETED`, `COMPLETED_WITH_ERRORS`, `CANCELLED`), `total_rows`, `imported_rows`, `failed_rows`, `cancelled_rows`, `opening_value` (opening stock posted so far), `chunks` (sequence of the next chunk's V86 background job, used in its deduplication key), `retries`, `background_job_id` (the latest chunk job), `created_by`, `cancelled_by`/`cancelled_at`, `finished_at`. Checks: counters never exceed `total_rows`; `cancelled_at` set exactly when CANCELLED; `finished_at` set exactly in a final status. Index `(tenant_id, created_at DESC, id DESC)` for the keyset-paged history. |
+| `import_job_rows` | Every data row of the file (`PRIMARY KEY (tenant_id, job_id, line)`, `line` = spreadsheet row, header = 1): `row_key` (lower-case SKU; the row's domain commands use idempotency keys derived from job and line), `cells` (mapped values as JSON), `status` (`PENDING`, `IMPORTED`, `FAILED`, `CANCELLED`), `error_column`/`error_message` (set exactly when FAILED), `result` (item id, SKU, lot; set exactly when IMPORTED), `attempts`. Invalid rows of a file started with `acceptErrors` are stored as FAILED. Index `(tenant_id, job_id, status, line)` for the next chunk. |
+| `import_job_rows_imported_guard` | `BEFORE UPDATE OR DELETE`: an IMPORTED row can never be changed, reset or deleted, so a crash, a V86 retry or a user retry cannot import it twice (no duplicate items, stock or journals). |
+
+Processing (`admin.ImportJobService`, `ImportJobHandler` for the V86 job kind `ADMIN_IMPORT_CHUNK`): each chunk (100
+rows) runs in one transaction that locks the tenant row and then the job; every row runs in a savepoint, so a failing row
+is marked FAILED with its message while the others commit; the chunk's opening-stock journals post once per chunk through
+the existing opening-stock path (`OpeningStockImport`, debit `RAW_INVENTORY`/`FG_INVENTORY`, credit `OPENING_EQUITY`).
+An unexpected error rolls the whole chunk back and the V86 retry repeats it; after five attempts the job shows as
+stalled until an administrator retries it. The chunk re-checks that the administrator who started the import is still an
+active ADMIN. `lots.expiry_date` is now filled by opening-stock and product imports (`expiry_date` column, optional).
+No `/api/state` key (range 11100–11199 unused) and no demo seed (`ORDER + 1050` unused).
