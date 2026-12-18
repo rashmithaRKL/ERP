@@ -215,7 +215,9 @@ export function InvoiceDrawer({
               )}
               <h3>Lines</h3>
               <InvoiceLines
-                lines={draft && preview ? mergePreview(d.lines, preview) : withSnapshotLines(d.lines, d.snapshot)}
+                lines={
+                  draft && preview ? mergePreview(d.lines, preview) : withSnapshotLines(d.lines, d.snapshot)
+                }
               />
               <h3>{draft ? 'Tax (calculated now)' : 'Tax recorded'}</h3>
               <TaxTable rows={draft ? (preview?.taxes ?? []) : d.taxes} label="Tax by code" />
@@ -509,7 +511,7 @@ export function InvoiceLines({ lines }: { lines: Row[] }) {
           render: (l) => (
             <div className="cell-stack rcv-right">
               <Amount value={l.tax_amount} />
-              <span>{text(l.tax_code) || 'untaxed'}</span>
+              <span>{`${text(l.tax_code) || 'untaxed'}${l.tax_code && l.tax_rate != null ? ` · ${fmt(l.tax_rate, 4)} %` : ''}`}</span>
             </div>
           ),
         },

@@ -88,7 +88,8 @@ export function withSnapshotRegister<T extends Record<string, Value>>(
   row: T,
   snapshot: DocumentSnapshot | null | undefined,
 ): T {
-  if (!snapshot || (snapshot.document_type !== 'POS_SALE' && snapshot.document_type !== 'POS_RETURN')) return row;
+  if (!snapshot || (snapshot.document_type !== 'POS_SALE' && snapshot.document_type !== 'POS_RETURN'))
+    return row;
   const out: Record<string, Value> = { ...row };
   if (snapshot.seller_name) out.company = snapshot.seller_name;
   if (snapshot.register_name) out.register_name = snapshot.register_name;

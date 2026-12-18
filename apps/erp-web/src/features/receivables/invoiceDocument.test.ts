@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { InvoiceDetail } from './api';
+import { snapshotLine, snapshotOf } from '../documents/snapshotFixture';
 import { canPrintInvoice, invoiceHtml } from './invoiceDocument';
 
 const detail: InvoiceDetail = {
@@ -121,5 +122,46 @@ describe('customer invoice print document', () => {
     expect(html).not.toContain('Unit prices include tax.');
     expect(html).toContain('<td>Charge 1</td>');
     expect(html).toContain('<td>Charge 100</td>');
+  });
+
+  it('V100: reprints a posted invoice from its snapshot after the customer, company and tax code changed', () => {
+    // The live records changed after posting: the row and the current company carry the new details.
+    const html = invoiceHtml(
+      {
+        ...detail,
+        invoice: {
+          ...detail.invoice,
+          customer: 'Renamed customer',
+          billing_address: 'New road',
+          customer_tax_id: 'TIN-NEW',
+        },
+        lines: [{ ...detail.lines[0], tax_code: 'VAT-NEW' }],
+        snapshot: snapshotOf({
+          party_name: 'Ceylon Foods Ltd',
+          billing_address: '12 Galle Road\nColombo 03',
+          tax_id: '114567890-7000',
+          seller_name: 'DexLanka Foods (as posted)',
+          lines: [{ ...snapshotLine, line_id: 'line-1', tax_code: 'VAT18', tax_rate: 18 }],
+        }),
+      },
+      { name: 'Renamed company', currency: 'LKR' },
+    );
+    for (const value of [
+      'Ceylon Foods Ltd',
+      '12 Galle Road\nColombo 03',
+      'Tax ID 114567890-7000',
+      'DexLanka Foods (as posted)',
+      '<small>VAT18 18%</small>',
+    ])
+      expect(html).toContain(value);
+    for (const value of ['Renamed customer', 'New road', 'TIN-NEW', 'Renamed company', 'VAT-NEW'])
+      expect(html).not.toContain(value);
+  });
+
+  it('V100: without a snapshot the copy keeps the invoice row and the current company', () => {
+    const html = invoiceHtml({ ...detail, snapshot: null }, issuer);
+    expect(html).toContain('West &amp; East &lt;Pvt&gt;');
+    expect(html).toContain('DexLanka &amp; Co.');
+    expect(html).toContain('<small>VAT</small>');
   });
 });
