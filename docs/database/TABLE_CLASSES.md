@@ -1,0 +1,326 @@
+# Table classification register (MB-1a)
+
+Every table and view the Flyway migrations create is listed here exactly once, with the facts MB-1c (row-level
+security), MB-1e (async paths), MB-12c/MB-30 (privacy) and MB-31 (backup) build on. Plan section 5 defines the three
+classes; this register is the "committed register" it requires.
+
+**Checked automatically.** Two checks fail the build when this file and the schema disagree:
+
+- `scripts/table-classes.mjs` (CI step *Check table classification*, `npm run check:tables`, seconds, no database)
+  parses every `CREATE TABLE`/`CREATE VIEW`/`DROP TABLE`/`ALTER TABLE … RENAME TO` in
+  `services/erp-api/src/main/resources/db/migration` and fails when a created table or view is missing here, when a
+  row names a table no migration creates (or one a later migration dropped), or when **From** is not the migration
+  that creates it.
+- `TableClassificationTest` (part of `npm run test:api`) reads the migrated embedded PostgreSQL catalogue and fails
+  when a table or view is unlisted or no longer exists, a row is listed twice, a value is outside the vocabulary
+  below, or **Class**, **Tenant column**, **RLS** or **Guards** contradict the catalogue (columns, foreign keys and
+  triggers).
+
+How to add a table: see "Database table classification" in `services/erp-api/README.md`.
+
+## Vocabulary
+
+**Class** (plan section 5)
+
+| Class | Meaning | Rule the test enforces |
+|---|---|---|
+| `tenant-owned` | Workspace data: everything with `tenant_id`, and child rows that reach a workspace only through their parent. | Has a `tenant_id` column, or **Tenant column** is `via <parent>` and the table has a foreign key to that tenant-owned parent. **RLS** is `required` (`invoker` for a view). |
+| `platform-owned` | Operators, plans, workspaces, installation and pre-sign-in security state; spans or precedes workspaces. | No `tenant_id` column; **RLS** `no`. |
+| `global` | Reference data shared by every workspace and written by code, not by a workspace. | No `tenant_id` column; **RLS** `no`. |
+
+**Kind** — what the rows are: `business` (documents and workflow that change while open), `history` (ledgers, posted
+documents and append-only logs: never deleted, posted content frozen — see **Guards**), `reference` (master data and
+settings of a workspace, many seeded per workspace by `AFTER INSERT ON tenants` triggers), `security` (identities,
+credentials, grants, sign-in state), `operational` (jobs, outbox, idempotency, licence state), `platform`
+(installation and operator registry), `view`.
+
+**Tenant column** — `` `tenant_id` `` (NOT NULL), `` `tenant_id` (nullable) ``, `` via `<parent>` `` (no own column; the
+workspace is the parent row's), or `—`.
+
+**RLS** — `required`: MB-1c must `ENABLE` and `FORCE` row-level security with the section 5 `tenant_isolation`
+policy; `invoker`: a view MB-1c must re-create `WITH (security_invoker = true)`; `no`: not workspace data. No table
+has RLS yet (MB-1c turns it on and adds the enabled-and-forced assertion to `TableClassificationTest`).
+
+**Guards** — database protection against rewriting history, read from `pg_trigger`: `truncate` (V85/V98/V100
+`BEFORE TRUNCATE … FOR EACH STATEMENT` → `reject_history_mutation()`), `immutable` (row trigger
+`reject_history_mutation()` on UPDATE/DELETE: append-only), `guarded` (a `protect_*`/`guard_*` row trigger that
+allows only defined lifecycle changes, see the trigger table in `services/erp-api/README.md`), `—` none.
+
+**Personal data** — `yes` when the table stores direct identifiers or personal attributes (names, e-mail, phone,
+address, IP address, user agent, credentials, employee time/pay/leave, card digits); the **Notes** say which.
+`no` tables can still hold pseudonymous user ids in actor columns (`created_by`, `approved_by` …) and free-text notes
+a user typed; erasure and subject-access export (MB-12c, MB-30 PDPA) work from `users`, `employees` and `partners`
+outwards.
+
+**Retention** — `financial` (accounting, tax, stock, POS and order records: statutory minimum, D16 open; workspace
+deletion never removes them before it expires, MB-12c/MB-30), `audit` (audit, sign-in, licence and import history:
+kept at least as long as `financial`), `hr` (employee records: employment-law period, D16 open), `workspace` (lives
+with the workspace; exported and deleted with it, MB-12c), `secret` (credential hashes and tokens: never exported,
+removed when used, expired or revoked), `transient` (operational state, safe to purge after its window), `platform`
+(installation and operator records). A row that a longer-lived row references through a foreign key is kept as long
+as that row.
+
+**Backup** — both backup paths dump the whole database (`scripts/backup.sh`: `pg_dump --format=custom`;
+`deploy/windows/Backup-ErpDatabase.ps1`: snapshot `pg_dump` plus per-table row counts), so every table below is in
+every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 defines hosted encryption and the
+30 daily / 12 monthly retention of D10). Restore is whole-database: there is no per-workspace restore yet (MB-31).
+
+**From** — the migration that creates the table (`Flyway` for its own history table).
+
+## Platform-owned (11)
+
+| Table | Class | Kind | Tenant column | RLS | Guards | Personal data | Retention | From | Notes |
+|---|---|---|---|---|---|---|---|---|---|
+| `activation_attempts` | platform-owned | security | — | no | — | yes | transient | V97 | Personal: IP address. Pre-authentication rate limit; purged by code after the window. |
+| `flyway_schema_history` | platform-owned | platform | — | no | — | no | platform | Flyway | Created by Flyway itself; owned by the migration role (MB-1b). |
+| `licence_installation` | platform-owned | platform | — | no | guarded | no | platform | V36 | One row per installation (singleton). |
+| `platform_audit_events` | platform-owned | history | — | no | truncate, immutable | yes | audit | V42 | Personal: operator name. `workspace_id` names a workspace but this is the operator log, never shown to workspaces. |
+| `platform_idempotency_keys` | platform-owned | operational | — | no | — | yes | transient | V42 | Personal: cached operator responses (workspace administrator e-mail). No purge yet. |
+| `platform_operator_recovery_codes` | platform-owned | security | — | no | — | yes | secret | V42 | Personal: recovery-code hashes of an operator. |
+| `platform_operators` | platform-owned | security | — | no | — | yes | platform | V42 | Personal: e-mail, name, password hash, MFA secret. |
+| `sign_in_attempts` | platform-owned | security | — | no | — | yes | transient | V68 | Personal: sign-in name, IP address. Pre-authentication rate limit, keyed by sign-in name; purged by code after the window. |
+| `sign_in_lockouts` | platform-owned | security | — | no | — | yes | transient | V68 | Personal: sign-in name. Pre-authentication lockout; expired rows deleted by code. |
+| `subscription_plans` | platform-owned | platform | — | no | guarded | no | platform | V42 | Plan catalogue shared by all workspaces, edited by operators. |
+| `tenants` | platform-owned | platform | — | no | — | no | platform | V1 | Workspace registry. Workspace users read their own row: MB-1c decides an own-row policy (`id = app_current_tenant()`). |
+
+## Global (1)
+
+| Table | Class | Kind | Tenant column | RLS | Guards | Personal data | Retention | From | Notes |
+|---|---|---|---|---|---|---|---|---|---|
+| `outbox_consumers` | global | operational | — | no | — | no | platform | V87 | Consumer registry written by code; no workspace data. |
+
+## Tenant-owned tables (200)
+
+| Table | Class | Kind | Tenant column | RLS | Guards | Personal data | Retention | From | Notes |
+|---|---|---|---|---|---|---|---|---|---|
+| `account_activation_tokens` | tenant-owned | security | `tenant_id` | required | guarded | yes | secret | V97 | Personal: activation-token hash of a user. Looked up by token hash before sign-in: same pre-authentication path as `users`. |
+| `approval_policies` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V8 |  |
+| `attendance_entries` | tenant-owned | business | `tenant_id` | required | guarded | yes | hr | V82 | Personal: clock-in/out of a named employee. |
+| `audit_events` | tenant-owned | history | `tenant_id` | required | truncate, immutable | yes | audit | V1 | Personal: actor name and e-mail, IP address, user agent, before/after values. |
+| `background_job_runs` | tenant-owned | operational | via `background_jobs` | required | — | no | transient | V86 | No own `tenant_id`: MB-1c adds one or a policy through `background_jobs`; the job worker spans workspaces (MB-1e). |
+| `background_jobs` | tenant-owned | operational | `tenant_id` | required | — | no | transient | V86 | The worker claims jobs of every workspace: platform role, context per job (MB-1e). |
+| `bank_accounts` | tenant-owned | reference | `tenant_id` | required | guarded | no | financial | V80 |  |
+| `bank_match_ledger_lines` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V80 |  |
+| `bank_matches` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V80 |  |
+| `bank_reconciliation_items` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V80 |  |
+| `bank_reconciliations` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V80 |  |
+| `bank_statement_imports` | tenant-owned | business | `tenant_id` | required | — | no | financial | V80 |  |
+| `bank_statement_lines` | tenant-owned | history | `tenant_id` | required | truncate, guarded | yes | financial | V80 | Personal: counterparty names in bank descriptions. |
+| `bom_lines` | tenant-owned | reference | `tenant_id` | required | guarded | no | workspace | V1 |  |
+| `boms` | tenant-owned | reference | `tenant_id` | required | guarded | no | workspace | V1 |  |
+| `capa_actions` | tenant-owned | business | `tenant_id` | required | — | no | workspace | V12 |  |
+| `capa_ncrs` | tenant-owned | business | `tenant_id` | required | — | no | workspace | V12 |  |
+| `capas` | tenant-owned | business | `tenant_id` | required | — | no | workspace | V12 |  |
+| `costing_work_center_rates` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V81 |  |
+| `customer_credit_note_lines` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V26 |  |
+| `customer_credit_notes` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V26 |  |
+| `customer_invoice_lines` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V26 |  |
+| `customer_invoices` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V26 |  |
+| `customer_receipt_allocations` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V26 |  |
+| `customer_receipts` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V26 |  |
+| `customer_refunds` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V46 |  |
+| `customer_returns` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V3 |  |
+| `customer_write_offs` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V46 |  |
+| `defect_codes` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V12 |  |
+| `deliveries` | tenant-owned | business | `tenant_id` | required | — | no | financial | V1 |  |
+| `document_snapshot_lines` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V100 |  |
+| `document_snapshots` | tenant-owned | history | `tenant_id` | required | truncate, immutable | yes | financial | V100 | Personal: party name, e-mail, phone, billing address, tax id (posted, immutable). Legal copy of the posted document; kept with the financial records. |
+| `downtime_events` | tenant-owned | business | `tenant_id` | required | guarded | no | workspace | V11 |  |
+| `dunning_blocks` | tenant-owned | business | `tenant_id` | required | guarded | no | workspace | V47 |  |
+| `dunning_disputes` | tenant-owned | business | `tenant_id` | required | guarded | no | workspace | V47 |  |
+| `dunning_holds` | tenant-owned | business | `tenant_id` | required | guarded | no | workspace | V47 |  |
+| `dunning_letter_lines` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V47 |  |
+| `dunning_letters` | tenant-owned | history | `tenant_id` | required | truncate, immutable | yes | financial | V47 | Personal: customer name, billing address, letter body. |
+| `dunning_levels` | tenant-owned | reference | `tenant_id` | required | guarded | no | workspace | V47 |  |
+| `dunning_runs` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V47 |  |
+| `employee_skills` | tenant-owned | reference | `tenant_id` | required | — | yes | hr | V82 | Personal: skill levels of an employee. |
+| `employees` | tenant-owned | reference | `tenant_id` | required | — | yes | hr | V82 | Personal: name, phone, position, grade, employment dates. |
+| `factories` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V1 |  |
+| `financial_periods` | tenant-owned | business | `tenant_id` | required | truncate | no | financial | V1 |  |
+| `fiscal_year_closing_lines` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V79 |  |
+| `fiscal_year_closings` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V79 |  |
+| `fiscal_year_settings` | tenant-owned | reference | `tenant_id` | required | guarded | no | workspace | V79 |  |
+| `fiscal_years` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V79 |  |
+| `gl_accounts` | tenant-owned | reference | `tenant_id` | required | guarded | no | financial | V24 |  |
+| `idempotency_keys` | tenant-owned | operational | `tenant_id` | required | — | yes | transient | V1 | Personal: cached command responses can echo names and e-mails. No purge yet. |
+| `import_batches` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | audit | V8 |  |
+| `industry_package_applications` | tenant-owned | history | `tenant_id` | required | truncate, immutable | yes | audit | V83 | Personal: name of the applying user. |
+| `industry_package_objects` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | audit | V83 |  |
+| `inspection_characteristics` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V12 |  |
+| `inspection_measurements` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | workspace | V12 |  |
+| `inspection_plans` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V12 |  |
+| `inspection_readings` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | workspace | V12 |  |
+| `inspections` | tenant-owned | business | `tenant_id` | required | — | no | workspace | V1 |  |
+| `item_barcodes` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V4 |  |
+| `item_categories` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V4 |  |
+| `item_scale_labels` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V88 |  |
+| `item_templates` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V4 |  |
+| `item_unit_conversions` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V4 |  |
+| `items` | tenant-owned | reference | `tenant_id` | required | guarded | no | workspace | V1 |  |
+| `journal_entries` | tenant-owned | history | `tenant_id` | required | truncate, immutable | yes | financial | V1 | Personal: actor name (posted, immutable). Erasure conflicts with immutability: pseudonymisation is a privacy-tooling decision (MB-12c, MB-30). |
+| `journal_lines` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V1 |  |
+| `labour_rates` | tenant-owned | history | `tenant_id` | required | truncate, immutable | yes | hr | V82 | Personal: individual hourly pay rate. |
+| `leave_allowances` | tenant-owned | reference | `tenant_id` | required | — | yes | hr | V82 | Personal: leave entitlement of an employee. |
+| `leave_requests` | tenant-owned | business | `tenant_id` | required | guarded | yes | hr | V82 | Personal: leave dates and reason (can reveal health). |
+| `leave_types` | tenant-owned | reference | `tenant_id` | required | — | no | hr | V82 |  |
+| `licence_revocations` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | audit | V36 |  |
+| `licence_status` | tenant-owned | operational | `tenant_id` | required | guarded | no | audit | V36 | Scheduled `tickAll` iterates every workspace (MB-1e). |
+| `licences` | tenant-owned | reference | `tenant_id` | required | guarded | yes | audit | V36 | Personal: licensee and installing user name. |
+| `lots` | tenant-owned | business | `tenant_id` | required | — | no | financial | V1 |  |
+| `machine_meter_readings` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | workspace | V11 |  |
+| `machine_status_changes` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | workspace | V11 |  |
+| `machines` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V1 |  |
+| `maintenance_labour` | tenant-owned | history | `tenant_id` | required | truncate, immutable | yes | workspace | V11 | Personal: technician hours. |
+| `maintenance_part_movements` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V11 |  |
+| `maintenance_plans` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V11 |  |
+| `maintenance_settings` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V11 |  |
+| `maintenance_work_orders` | tenant-owned | business | `tenant_id` | required | guarded | no | workspace | V11 |  |
+| `manual_journal_lines` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V24 |  |
+| `manual_journals` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V24 |  |
+| `manufacturing_orders` | tenant-owned | business | `tenant_id` | required | guarded | no | financial | V1 |  |
+| `mfa_recovery_codes` | tenant-owned | security | `tenant_id` | required | — | yes | secret | V17 | Personal: recovery-code hashes of a user. |
+| `mo_operation_reports` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | workspace | V10 |  |
+| `mo_operation_time_logs` | tenant-owned | business | `tenant_id` | required | guarded | yes | workspace | V10 | Personal: shop-floor working time of a user. |
+| `mo_operations` | tenant-owned | business | `tenant_id` | required | guarded | no | workspace | V10 |  |
+| `ncr_dispositions` | tenant-owned | business | `tenant_id` | required | — | no | workspace | V12 |  |
+| `ncrs` | tenant-owned | business | `tenant_id` | required | — | no | workspace | V12 |  |
+| `oee_day_snapshots` | tenant-owned | business | `tenant_id` | required | guarded | no | workspace | V15 |  |
+| `order_materials` | tenant-owned | business | `tenant_id` | required | — | no | financial | V1 |  |
+| `outbox_deliveries` | tenant-owned | operational | via `outbox_events` | required | — | no | transient | V87 | No own `tenant_id`: MB-1c adds one or a policy through `outbox_events` (MB-1e). |
+| `outbox_events` | tenant-owned | operational | `tenant_id` | required | — | yes | transient | V1 | Personal: actor name in the payload. The relay reads events of every workspace: platform role (MB-1e). No purge yet. |
+| `partner_withholding` | tenant-owned | reference | `tenant_id` | required | — | no | financial | V41 |  |
+| `partners` | tenant-owned | reference | `tenant_id` | required | — | yes | workspace | V1 | Personal: contact e-mail, phone, addresses, tax id (sole traders and walk-in customers are people). |
+| `payable_allocations` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V27 |  |
+| `payment_runs` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V27 |  |
+| `period_close_overrides` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V69 |  |
+| `period_close_signoffs` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V28 |  |
+| `period_close_tasks` | tenant-owned | reference | `tenant_id` | required | guarded | no | workspace | V28 |  |
+| `period_closings` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V28 |  |
+| `pos_cash_movements` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V84 |  |
+| `pos_manager_pins` | tenant-owned | security | `tenant_id` | required | — | yes | secret | V84 | Personal: PIN hash of a user. |
+| `pos_overrides` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V84 |  |
+| `pos_parked_sales` | tenant-owned | business | `tenant_id` | required | guarded | no | workspace | V84 |  |
+| `pos_payment_methods` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V84 |  |
+| `pos_pickup_lots` | tenant-owned | business | `tenant_id` | required | — | no | financial | V89 |  |
+| `pos_pickup_orders` | tenant-owned | business | `tenant_id` | required | — | no | financial | V89 |  |
+| `pos_pin_attempts` | tenant-owned | security | `tenant_id` | required | — | no | transient | V99 | Purged by code after the lockout window. |
+| `pos_price_entries` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V84 |  |
+| `pos_quick_keys` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V84 |  |
+| `pos_refunds` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V84 |  |
+| `pos_register_cashiers` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V84 |  |
+| `pos_registers` | tenant-owned | reference | `tenant_id` | required | guarded | no | workspace | V84 |  |
+| `pos_return_lines` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V84 |  |
+| `pos_return_lots` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V84 |  |
+| `pos_returns` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V84 |  |
+| `pos_sale_line_lots` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V84 |  |
+| `pos_sale_lines` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V84 |  |
+| `pos_sale_tenders` | tenant-owned | history | `tenant_id` | required | truncate, guarded | yes | financial | V84 | Personal: card last four digits and approval code. |
+| `pos_sales` | tenant-owned | history | `tenant_id` | required | truncate, guarded | yes | financial | V84 | Personal: customer name. |
+| `pos_session_counts` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V84 |  |
+| `pos_sessions` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V84 |  |
+| `pos_void_events` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V84 |  |
+| `production_actuals` | tenant-owned | business | `tenant_id` | required | — | no | financial | V1 |  |
+| `purchase_order_lines` | tenant-owned | business | `tenant_id` | required | — | no | financial | V6 |  |
+| `purchase_orders` | tenant-owned | business | `tenant_id` | required | — | no | financial | V1 |  |
+| `recall_customers` | tenant-owned | business | `tenant_id` | required | guarded | yes | workspace | V14 | Personal: customer contact. |
+| `recall_holds` | tenant-owned | business | `tenant_id` | required | guarded | no | workspace | V70 |  |
+| `recall_lots` | tenant-owned | business | `tenant_id` | required | guarded | no | workspace | V14 |  |
+| `recall_shipments` | tenant-owned | business | `tenant_id` | required | guarded | no | workspace | V14 |  |
+| `recall_suspects` | tenant-owned | business | `tenant_id` | required | guarded | no | workspace | V14 |  |
+| `recalls` | tenant-owned | business | `tenant_id` | required | guarded | no | workspace | V14 |  |
+| `receipts` | tenant-owned | business | `tenant_id` | required | — | no | financial | V1 |  |
+| `reservations` | tenant-owned | business | `tenant_id` | required | — | no | financial | V1 |  |
+| `rework_lot_links` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V12 |  |
+| `rework_materials` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V12 |  |
+| `rework_orders` | tenant-owned | business | `tenant_id` | required | — | no | financial | V12 |  |
+| `roster_assignments` | tenant-owned | business | `tenant_id` | required | — | yes | hr | V82 | Personal: work schedule of an employee. |
+| `roster_exceptions` | tenant-owned | business | `tenant_id` | required | — | yes | hr | V82 | Personal: absence/exception of an employee with reason. |
+| `routing_defaults` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V10 |  |
+| `routing_operation_alternates` | tenant-owned | reference | `tenant_id` | required | guarded | no | workspace | V10 |  |
+| `routing_operations` | tenant-owned | reference | `tenant_id` | required | guarded | no | workspace | V10 |  |
+| `routings` | tenant-owned | reference | `tenant_id` | required | guarded | no | workspace | V10 |  |
+| `sales_credit_overrides` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V69 |  |
+| `sales_credit_settings` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V69 |  |
+| `sales_order_lines` | tenant-owned | business | `tenant_id` | required | — | no | financial | V3 |  |
+| `sales_orders` | tenant-owned | business | `tenant_id` | required | — | no | financial | V1 |  |
+| `schedule_estimates` | tenant-owned | business | `tenant_id` | required | — | no | workspace | V13 |  |
+| `schedule_pins` | tenant-owned | business | `tenant_id` | required | guarded | no | workspace | V13 |  |
+| `schedule_run_blocks` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | workspace | V13 |  |
+| `schedule_run_operations` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | workspace | V13 |  |
+| `schedule_run_orders` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | workspace | V13 |  |
+| `schedule_runs` | tenant-owned | business | `tenant_id` | required | guarded | no | workspace | V13 |  |
+| `security_events` | tenant-owned | security | `tenant_id` (nullable) | required | truncate, immutable | yes | audit | V68 | Personal: sign-in name, IP address, user agent. Operator and unknown-name rows have no tenant; the policy must keep NULL-tenant rows away from every workspace. |
+| `shift_calendar_exceptions` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V10 |  |
+| `shift_calendar_patterns` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V10 |  |
+| `shift_calendars` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V10 |  |
+| `shift_patterns` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V10 |  |
+| `skills` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V10 |  |
+| `standard_cost_lines` | tenant-owned | reference | `tenant_id` | required | guarded | no | financial | V81 |  |
+| `standard_cost_versions` | tenant-owned | reference | `tenant_id` | required | guarded | no | financial | V81 |  |
+| `stock_adjustment_lines` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V5 |  |
+| `stock_adjustments` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V5 |  |
+| `stock_balances` | tenant-owned | business | `tenant_id` | required | truncate | no | financial | V1 |  |
+| `stock_count_lines` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V5 |  |
+| `stock_counts` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V5 |  |
+| `stock_ledger` | tenant-owned | history | `tenant_id` | required | truncate, immutable | yes | financial | V1 | Personal: actor name (posted, immutable). Erasure conflicts with immutability: pseudonymisation is a privacy-tooling decision (MB-12c, MB-30). |
+| `stock_transfer_lines` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V5 |  |
+| `stock_transfers` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V5 |  |
+| `supplier_debit_notes` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V27 |  |
+| `supplier_invoice_expense_lines` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V27 |  |
+| `supplier_invoice_lines` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V6 |  |
+| `supplier_invoices` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V6 |  |
+| `supplier_payment_lines` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V27 |  |
+| `supplier_payments` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V27 |  |
+| `supplier_refunds` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V48 |  |
+| `supplier_returns` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V6 |  |
+| `supplier_write_offs` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V48 |  |
+| `tax_codes` | tenant-owned | reference | `tenant_id` | required | guarded | no | financial | V25 |  |
+| `tax_components` | tenant-owned | reference | `tenant_id` | required | guarded | no | financial | V25 |  |
+| `tax_lines` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V25 |  |
+| `tax_rate_versions` | tenant-owned | reference | `tenant_id` | required | guarded | no | financial | V25 |  |
+| `tax_regime_applications` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | audit | V41 |  |
+| `tax_schedule_exports` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V41 |  |
+| `tax_settings` | tenant-owned | reference | `tenant_id` | required | — | no | financial | V25 |  |
+| `telemetry_observations` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | workspace | V33 |  |
+| `timesheets` | tenant-owned | business | `tenant_id` | required | guarded | yes | hr | V82 | Personal: worked and overtime minutes of an employee. |
+| `units` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V4 |  |
+| `user_site_grants` | tenant-owned | security | `tenant_id` | required | — | no | audit | V37 |  |
+| `user_skills` | tenant-owned | reference | `tenant_id` | required | — | yes | hr | V10 | Personal: skill levels and certification dates of a user. |
+| `user_warehouse_grants` | tenant-owned | security | `tenant_id` | required | — | no | audit | V37 |  |
+| `users` | tenant-owned | security | `tenant_id` | required | — | yes | audit | V1 | Personal: e-mail, name, password hash, MFA secret. Sign-in looks users up by e-mail before any workspace context exists: MB-1c needs a reviewed pre-authentication lookup. Never deleted (213 FKs); deactivated instead. |
+| `warehouses` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V1 |  |
+| `wht_certificates` | tenant-owned | history | `tenant_id` | required | truncate, guarded | yes | financial | V41 | Personal: supplier name and tax id. |
+| `work_center_calendars` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V10 |  |
+| `workforce_settings` | tenant-owned | reference | `tenant_id` | required | — | no | hr | V82 |  |
+| `workspace_subscriptions` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | audit | V42 | Written by the operator console: the platform role sets the workspace context per write. |
+
+## Views (3)
+
+| Table | Class | Kind | Tenant column | RLS | Guards | Personal data | Retention | From | Notes |
+|---|---|---|---|---|---|---|---|---|---|
+| `lot_genealogy_links` | tenant-owned | view | `tenant_id` | invoker | — | no | workspace | V14 | Over `reservations`, `lots`, `stock_transfer_lines`, `rework_lot_links`, `customer_returns` and `deliveries`. |
+| `machine_downtime` | tenant-owned | view | `tenant_id` | invoker | — | no | workspace | V11 | Over `downtime_events`. |
+| `tax_rate_periods` | tenant-owned | view | `tenant_id` | invoker | — | no | financial | V25 | Over `tax_rate_versions`. |
+
+## Hand-over to MB-1c and MB-1e
+
+Tables that need more than the plain section 5 policy (each is also noted in its row):
+
+- **Pre-authentication reads without a workspace context:** `users` (sign-in, MFA and security-event attribution by
+  e-mail), `account_activation_tokens` (by token hash). Under forced RLS these see nothing; MB-1c needs a reviewed,
+  allow-listed lookup (section 5: `SECURITY DEFINER` functions are allow-listed) that returns only the owning
+  workspace, after which the request runs under that workspace's context.
+- **Nullable tenant:** `security_events` (operator and unknown-name rows). The policy must never match NULL-tenant
+  rows for a workspace; operators read them through the platform role.
+- **No own `tenant_id`:** `background_job_runs` (parent `background_jobs`), `outbox_deliveries` (parent
+  `outbox_events`). Either add `tenant_id` with a composite FK (expand-and-contract) or use an `EXISTS` policy through
+  the parent; the first matches every other tenant-owned table.
+- **Cross-workspace workers (MB-1e):** the job worker (`background_jobs`, `background_job_runs`), the outbox relay
+  (`outbox_events`, `outbox_deliveries`) and the licence `tickAll` (`licence_status`) run without a request; they use
+  the platform role and set the context per workspace.
+- **Operator console writes into workspaces:** provisioning (`TenantSetup`, `ProvisioningService`) inserts the
+  workspace's `factories`, `warehouses`, first `users` row and `workspace_subscriptions`, and the
+  `AFTER INSERT ON tenants` triggers seed units, chart of accounts, defect codes, dunning levels, leave types and the
+  other per-workspace `reference` rows; the new workspace's context must be set before those inserts.
+- **`tenants`** is platform-owned, but every workspace reads its own row (name, currency, branding): MB-1c decides
+  between an own-row policy (`id = app_current_tenant()`) and reads through the platform role.
