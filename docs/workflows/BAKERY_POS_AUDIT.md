@@ -70,6 +70,7 @@ The status applies to the named scope. **Fully implemented** means the software 
 ## Verification record for this candidate
 
 - Fresh PostgreSQL demo applied through V99. The POS test group passed **58 tests** with zero failures or skips. The group includes a staged V98-to-V99 migration test and checks for cashier scope, PIN limits, cumulative voids, refund tender limits, tax, stock, duplicate bank references, split tenders, and closed and blind shift counts. [Migration test](../../services/erp-api/src/test/java/lk/dexlanka/erp/pos/PosControlMigrationTest.java)
-- All **358 web tests** passed. Type checking, the web production build, Prettier and Spotless passed.
+- The full API suite ran **939 tests**, with 938 passes and one Windows script case skipped on macOS. All **358 web tests** passed. Type checking, the web production build, Prettier and Spotless passed.
 - Loopback acceptance posted cash receipt `FC-000007` with Rs. 50 change and recovered that same receipt on same-key retry. Simulated card receipt `FC-000008` preserved the terminal reference. Cake booking used a Rs. 10 advance, showed the remaining balance and collected on `FC-000009`. The manager could see the pickup in current and collected queues and open the X report.
+- Brave loaded the manager’s POS navigation with the register assigned to the demo cashier. After switching to that cashier, the front counter showed the product catalog, barcode search and cash and card controls.
 - Client-site browser, physical devices, the complete COD lifecycle and a recovery drill on a representative installation remain pending. See the [implementation and acceptance plan](BAKERY_POS_PLAN.md).
