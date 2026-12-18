@@ -6,7 +6,10 @@ import { Overlay } from '../../components';
  */
 export const TILL_SHORTCUTS: { keys: string[]; action: string }[] = [
   { keys: ['F2'], action: 'Search or scan: puts the cursor in the search field' },
-  { keys: ['↑', '↓', 'Enter'], action: 'Choose a search result and add it (Enter with none chosen looks the code up)' },
+  {
+    keys: ['↑', '↓', 'Enter'],
+    action: 'Choose a search result and add it (Enter with none chosen looks the code up)',
+  },
   { keys: ['6', '*'], action: 'Quantity for the next scan or tap: type 6* then scan, or 6*code and Enter' },
   { keys: ['F3'], action: 'Change the quantity of the last line (Enter to confirm)' },
   { keys: ['F7'], action: 'Sale discount' },

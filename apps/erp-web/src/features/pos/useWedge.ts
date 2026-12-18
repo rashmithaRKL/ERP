@@ -6,14 +6,16 @@ import type { KeyTarget } from './scanner';
 /** Whether an element takes typed text. */
 function editable(element: Element | null): element is HTMLInputElement | HTMLTextAreaElement {
   if (element instanceof HTMLTextAreaElement) return !element.readOnly && !element.disabled;
-  if (!(element instanceof HTMLInputElement)) return (element as HTMLElement | null)?.isContentEditable === true;
+  if (!(element instanceof HTMLInputElement))
+    return (element as HTMLElement | null)?.isContentEditable === true;
   const nonText = ['button', 'checkbox', 'radio', 'submit', 'reset', 'file', 'range', 'color', 'image'];
   return !nonText.includes(element.type) && !element.readOnly && !element.disabled;
 }
 
 /** Puts back a React-controlled field's value (the native setter plus an input event, so React sees it). */
 function restoreValue(element: HTMLInputElement | HTMLTextAreaElement, value: string) {
-  const proto = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  const proto =
+    element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
   Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(element, value);
   element.dispatchEvent(new Event('input', { bubbles: true }));
 }

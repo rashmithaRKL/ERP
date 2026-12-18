@@ -44,7 +44,7 @@ import { useInsights, useItemDetails } from './insights';
 import { posMoney } from './money';
 import { categoryIcon, categoryName, initials, keyCategories } from './sale';
 import type { CategoryIcon } from './sale';
-import { pendingQuantity, splitQuantity } from './scanner';
+import { splitQuantity } from './scanner';
 import './pos-till.css';
 
 const ICONS: Record<CategoryIcon, LucideIcon> = {
@@ -109,7 +109,7 @@ export function SaleCatalog({
   const [limit, setLimit] = useState(FIRST_PAGE);
   const [active, setActive] = useState(-1);
   const [picking, setPicking] = useState<ProductGroup | null>(null);
-  const prefix = pendingQuantity(query);
+  const prefix = splitQuantity(query).quantity;
   const term = splitQuantity(query).rest;
   const search = useDeferredValue(term);
   // The register's catalog page (also the source of instant results while the server search runs).
@@ -122,15 +122,22 @@ export function SaleCatalog({
   const searched = useQuery({
     queryKey: [POS, 'catalog', registerId, search, LAST_PAGE],
     queryFn: ({ signal }) =>
-      request<{ items: Row[] }>('/pos/catalog' + qs({ registerId, q: search, limit: LAST_PAGE }), undefined, undefined, {
-        signal,
-      }),
+      request<{ items: Row[] }>(
+        '/pos/catalog' + qs({ registerId, q: search, limit: LAST_PAGE }),
+        undefined,
+        undefined,
+        {
+          signal,
+        },
+      ),
     enabled: online && !!search,
   });
   const insights = useInsights(registerId, online);
   const baseRows = base.data?.items ?? [];
   const searching = !!term;
-  const results = searching ? mergeResults(baseRows, search === term ? searched.data?.items : undefined, term) : [];
+  const results = searching
+    ? mergeResults(baseRows, search === term ? searched.data?.items : undefined, term)
+    : [];
   const detailIds = [
     ...baseRows,
     ...results,
@@ -198,7 +205,11 @@ export function SaleCatalog({
     setActive(-1);
   };
   const loading = online && (searching ? searched.isPending && !results.length : base.isPending);
-  const failed = searching ? searched.error : current.kind === 'recent' || current.kind === 'frequent' ? insights.error : base.error;
+  const failed = searching
+    ? searched.error
+    : current.kind === 'recent' || current.kind === 'frequent'
+      ? insights.error
+      : base.error;
   const listId = 'pos-sale-results';
 
   return (
@@ -230,7 +241,7 @@ export function SaleCatalog({
         {prefix && (
           <span className="pos-till-qty" role="status" aria-live="polite">
             × {prefix}
-            <span className="sr-only"> for the next scan or tap</span>
+            <span className="sr-only"> for the next item added</span>
           </span>
         )}
         <button
@@ -252,7 +263,11 @@ export function SaleCatalog({
         <Chip pressed={!searching && current.kind === 'all'} onClick={() => showView(ALL)} icon={LayoutGrid}>
           All
         </Chip>
-        <Chip pressed={!searching && current.kind === 'recent'} onClick={() => showView({ kind: 'recent' })} icon={History}>
+        <Chip
+          pressed={!searching && current.kind === 'recent'}
+          onClick={() => showView({ kind: 'recent' })}
+          icon={History}
+        >
           Recent
         </Chip>
         <Chip
@@ -312,7 +327,8 @@ export function SaleCatalog({
       <div className="pos-sale-grid-wrap">
         {!online && (current.kind !== 'keys' || searching) && (
           <p className="pos-sale-muted" role="status">
-            Reconnect to search the catalog. Quick-key categories still work and the cart stays on this device.
+            Reconnect to search the catalog. Quick-key categories still work and the cart stays on this
+            device.
           </p>
         )}
         {failed && (
@@ -357,7 +373,12 @@ export function SaleCatalog({
                 openPrice={row.open_price === true && group.rows.length === 1}
                 stock={stock}
                 unit={group.rows.length === 1 ? text(row.unit) : ''}
-                disabled={locked || (group.rows.length === 1 && unpriced) || stock.state === 'out' || stock.state === 'expired'}
+                disabled={
+                  locked ||
+                  (group.rows.length === 1 && unpriced) ||
+                  stock.state === 'out' ||
+                  stock.state === 'expired'
+                }
                 onAdd={() => choose(group)}
               />
             );
@@ -381,13 +402,17 @@ export function SaleCatalog({
           <p className="pos-sale-muted">No matching items. Press Enter to look the code up as a barcode.</p>
         )}
         {searching && tiles.length > 0 && (
-          <p className="pos-sale-muted pos-till-hint">↑ ↓ choose a result, Enter adds it. Enter with none chosen looks the code up.</p>
+          <p className="pos-sale-muted pos-till-hint">
+            ↑ ↓ choose a result, Enter adds it. Enter with none chosen looks the code up.
+          </p>
         )}
         {!searching && current.kind === 'all' && base.isSuccess && !baseRows.length && (
           <p className="pos-sale-muted">No items are priced on this register.</p>
         )}
         {!searching && current.kind === 'recent' && insights.isSuccess && !tiles.length && (
-          <p className="pos-sale-muted">Your recent items on this register appear here after your first sale.</p>
+          <p className="pos-sale-muted">
+            Your recent items on this register appear here after your first sale.
+          </p>
         )}
         {!searching && current.kind === 'frequent' && insights.isSuccess && !tiles.length && (
           <p className="pos-sale-muted">No sales on this register in the last 30 days.</p>
@@ -449,7 +474,11 @@ function familyStock(group: ProductGroup, details: Details): Stock {
       expired: 0,
     };
   return {
-    state: all.some((s) => s.state === 'low') ? 'low' : all.every((s) => s.state === 'unknown') ? 'unknown' : 'ok',
+    state: all.some((s) => s.state === 'low')
+      ? 'low'
+      : all.every((s) => s.state === 'unknown')
+        ? 'unknown'
+        : 'ok',
     quantity: null,
     sellable: null,
     expired: 0,
@@ -510,7 +539,11 @@ function ProductCard({
         {detail || unit}
       </span>
       <span className="pos-card-price">
-        {openPrice ? 'Open price' : price == null ? 'No price' : `${detail.includes('options') ? 'from ' : ''}${posMoney(price)}`}
+        {openPrice
+          ? 'Open price'
+          : price == null
+            ? 'No price'
+            : `${detail.includes('options') ? 'from ' : ''}${posMoney(price)}`}
       </span>
       <span className="pos-card-foot">
         {label && <span className={`pos-stock ${stockClass(stock)}`}>{label}</span>}
@@ -581,7 +614,12 @@ export function VariantPicker({
               <li key={rowKey(row)}>
                 <button
                   type="button"
-                  disabled={locked || stock.state === 'out' || stock.state === 'expired' || (row.unit_price == null && row.open_price !== true)}
+                  disabled={
+                    locked ||
+                    stock.state === 'out' ||
+                    stock.state === 'expired' ||
+                    (row.unit_price == null && row.open_price !== true)
+                  }
                   onClick={() => onAdd(row)}
                 >
                   <span>

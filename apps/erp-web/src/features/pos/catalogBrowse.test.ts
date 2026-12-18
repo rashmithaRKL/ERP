@@ -24,7 +24,14 @@ const details = (...items: ItemDetail[]): Details => new Map(items.map((item) =>
 
 const nozzle = row({ item_id: 'n1', name: 'Piping nozzle 1M', sku: 'NZ-1M', unit_price: 350, available: 12 });
 const bag = row({ item_id: 'b1', name: 'Piping bag large', sku: 'PB-L', unit_price: 120, available: 40 });
-const flour = row({ item_id: 'f1', name: 'Cake flour 1kg', sku: 'FL-1', unit_price: 520, available: 3, brand: 'Prima' });
+const flour = row({
+  item_id: 'f1',
+  name: 'Cake flour 1kg',
+  sku: 'FL-1',
+  unit_price: 520,
+  available: 3,
+  brand: 'Prima',
+});
 const candle = row({ item_id: 'c1', name: 'Number candle gold', sku: 'CN-7', unit_price: 90, available: 0 });
 
 describe('instant search ranking', () => {
@@ -99,9 +106,33 @@ describe('categories and subcategories', () => {
 
 describe('variants and packs', () => {
   it('groups V104 size, colour and flavour variants into one tile with a picker', () => {
-    const red = row({ item_id: 'g1', name: 'Gel colour red 20g', family_id: 'gel', family: 'Gel colour', colour: 'Red', size: '20g', unit_price: 280 });
-    const blue = row({ item_id: 'g2', name: 'Gel colour blue 20g', family_id: 'gel', family: 'Gel colour', colour: 'Blue', size: '20g', unit_price: 280 });
-    const big = row({ item_id: 'g3', name: 'Gel colour red 50g', family_id: 'gel', family: 'Gel colour', colour: 'Red', size: '50g', unit_price: 560 });
+    const red = row({
+      item_id: 'g1',
+      name: 'Gel colour red 20g',
+      family_id: 'gel',
+      family: 'Gel colour',
+      colour: 'Red',
+      size: '20g',
+      unit_price: 280,
+    });
+    const blue = row({
+      item_id: 'g2',
+      name: 'Gel colour blue 20g',
+      family_id: 'gel',
+      family: 'Gel colour',
+      colour: 'Blue',
+      size: '20g',
+      unit_price: 280,
+    });
+    const big = row({
+      item_id: 'g3',
+      name: 'Gel colour red 50g',
+      family_id: 'gel',
+      family: 'Gel colour',
+      colour: 'Red',
+      size: '50g',
+      unit_price: 560,
+    });
     const [group, single] = groupVariants([red, blue, big, flour], new Map());
     expect(group.name).toBe('Gel colour');
     expect(group.rows).toHaveLength(3);

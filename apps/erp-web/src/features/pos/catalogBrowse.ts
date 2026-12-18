@@ -188,7 +188,11 @@ export function variantOf(row: Row, details: Details): Record<string, string> {
 function familyOf(row: Row, details: Details): { key: string; name: string } {
   const detail = row.item_id ? details.get(text(row.item_id)) : undefined;
   const family = text(row.family_id || row.variant_group) || text(detail?.family_id);
-  if (family) return { key: `family:${family}`, name: text(row.family || row.variant_group_name) || text(detail?.family) };
+  if (family)
+    return {
+      key: `family:${family}`,
+      name: text(row.family || row.variant_group_name) || text(detail?.family),
+    };
   if (row.item_id) return { key: `item:${text(row.item_id)}`, name: '' };
   return { key: `row:${rowKey(row)}`, name: '' };
 }
@@ -287,7 +291,8 @@ export function stockOf(row: Row, details: Details): Stock {
   const unit = text(row.unit);
   const factor = (unit && unit !== text(detail?.uom) ? num(detail?.units?.[unit]) : null) ?? 1;
   const quantity = factor === 1 ? sellable : Math.floor(sellable / factor + 1e-9);
-  if (sellable <= 0 || quantity <= 0) return { state: expired > 0 ? 'expired' : 'out', quantity: 0, sellable, expired };
+  if (sellable <= 0 || quantity <= 0)
+    return { state: expired > 0 ? 'expired' : 'out', quantity: 0, sellable, expired };
   const reorder = num(detail?.reorder_level) ?? 0;
   const low = (reorder > 0 && sellable <= reorder) || (factor > 1 && quantity < 2);
   return { state: low ? 'low' : 'ok', quantity, sellable, expired };

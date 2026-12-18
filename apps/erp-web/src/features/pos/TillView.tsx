@@ -983,7 +983,8 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
 function isTyping(target: EventTarget | null): boolean {
   return (
     target instanceof HTMLTextAreaElement ||
-    (target instanceof HTMLInputElement && !['button', 'checkbox', 'radio', 'submit'].includes(target.type)) ||
+    (target instanceof HTMLInputElement &&
+      !['button', 'checkbox', 'radio', 'submit'].includes(target.type)) ||
     (target instanceof HTMLElement && target.isContentEditable)
   );
 }

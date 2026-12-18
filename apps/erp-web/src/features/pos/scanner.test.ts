@@ -16,7 +16,21 @@ import type { KeyTarget, WedgeAction } from './scanner';
 function type(
   wedge: Wedge,
   text: string,
-  { gap = 8, start = 1000, target = 'other' as KeyTarget, inDialog = false, enter = true, enterGap = gap } = {},
+  {
+    gap = 8,
+    start = 1000,
+    target = 'other',
+    inDialog = false,
+    enter = true,
+    enterGap,
+  }: {
+    gap?: number;
+    start?: number;
+    target?: KeyTarget;
+    inDialog?: boolean;
+    enter?: boolean;
+    enterGap?: number;
+  } = {},
 ): WedgeAction[] {
   const actions: WedgeAction[] = [];
   let time = start;
@@ -24,7 +38,8 @@ function type(
     actions.push(wedge.key({ key, time, target, inDialog }));
     time += gap;
   }
-  if (enter) actions.push(wedge.key({ key: 'Enter', time: time - gap + enterGap, target, inDialog }));
+  if (enter)
+    actions.push(wedge.key({ key: 'Enter', time: time - gap + (enterGap ?? gap), target, inDialog }));
   return actions;
 }
 
@@ -177,7 +192,9 @@ describe('keyboard-wedge scanner bursts', () => {
     expect(shortcut.key({ key: 'c', time: 1040, target: 'other', inDialog: false, modifier: true })).toEqual({
       kind: 'pass',
     });
-    expect(shortcut.key({ key: 'Enter', time: 1044, target: 'other', inDialog: false })).toEqual({ kind: 'pass' });
+    expect(shortcut.key({ key: 'Enter', time: 1044, target: 'other', inDialog: false })).toEqual({
+      kind: 'pass',
+    });
     const label = type(new Wedge(), '2012345003750', { target: 'accepts-scan', inDialog: true });
     expect(label.every((a) => a.kind === 'pass')).toBe(true);
   });

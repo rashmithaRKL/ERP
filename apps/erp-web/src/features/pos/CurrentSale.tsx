@@ -449,8 +449,8 @@ export function CurrentSale({
           {payLabel}
         </button>
         <p className="pos-sale-keys">
-          <kbd>F2</kbd> search · <kbd>F3</kbd> qty · <kbd>F4</kbd> pay · <kbd>F7</kbd> discount · <kbd>F8</kbd> park ·{' '}
-          <kbd>F9</kbd> customer{' '}
+          <kbd>F2</kbd> search · <kbd>F3</kbd> qty · <kbd>F4</kbd> pay · <kbd>F7</kbd> discount ·{' '}
+          <kbd>F8</kbd> park · <kbd>F9</kbd> customer{' '}
           {onHelp && (
             <button type="button" className="pos-till-help" aria-keyshortcuts="F1" onClick={onHelp}>
               All keys (F1)
