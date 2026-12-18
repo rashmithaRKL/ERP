@@ -59,8 +59,24 @@ public final class DocumentSnapshots {
         out.put("lines", s.list("""
                         SELECT line_no,line_id,kind,item_id,sku,item_name,description,quantity,unit,unit_price,
                                discount_pct,discount_amount,net_amount,tax_code_id,tax_code,tax_code_name,tax_kind,
-                               tax_rate,tax_amount,gross_amount
+                               tax_rate,rate_source,tax_amount,gross_amount
                         FROM document_snapshot_lines WHERE tenant_id=? AND snapshot_id=? ORDER BY line_no""", tenant, id));
+        return out;
+    }
+
+    /** The party's contact and tax details, which a till receipt does not print. */
+    private static final List<String> CONTACT =
+            List.of("party_email", "party_phone", "billing_address", "tax_id", "tax_exemption_reference");
+
+    /**
+     * The snapshot as a POS receipt prints it: the contact and tax details are null (the keys stay), so till roles
+     * cannot read a customer's contact data by stepping through receipt numbers. The full snapshot is on the
+     * on-account invoice for FINANCE and ADMIN.
+     */
+    public static Map<String, Object> printed(Map<String, Object> snapshot) {
+        if (snapshot == null) return null;
+        var out = new LinkedHashMap<String, Object>(snapshot);
+        for (String key : CONTACT) out.put(key, null);
         return out;
     }
 

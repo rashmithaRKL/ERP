@@ -437,6 +437,8 @@ public class PosSaleService {
                     "POS_SALE",
                     saleId);
             if (pickup != null) pickups.collected(a, pickup, saleId);
+            // The on-account invoice's tax is recorded under the receipt, so capture it once the receipt is written.
+            if (invoiceId != null) DocumentSnapshots.capture(s, a, DocumentSnapshots.CUSTOMER_INVOICE, invoiceId);
             DocumentSnapshots.capture(s, a, DocumentSnapshots.POS_SALE, saleId);
             return query.receipt(a, saleId, false);
         });

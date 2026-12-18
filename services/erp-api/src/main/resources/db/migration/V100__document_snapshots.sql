@@ -19,7 +19,8 @@ SET LOCAL lock_timeout = '30s';
 
 -- ------------------------------------------------------------------ snapshots
 -- POSTED: captured in the posting transaction. BACKFILL: a document posted before V100, captured by this migration
--- from the details current at migration time (tax rates still come from the tax register, so they are as posted).
+-- from the details current at migration time (a line's tax rate is as posted where the tax register recorded it,
+-- rate_source TAX_REGISTER; otherwise the code's rate on the document date as of the migration, RATE_TABLE).
 -- party_* is null for a POS walk-in (party_name is then the receipt's customer name). register_* and receipt_* are set
 -- for POS documents only.
 CREATE TABLE document_snapshots (
@@ -50,6 +51,7 @@ CREATE TABLE document_snapshots (
   receipt_footer text,
   captured_by text REFERENCES users(id),
   captured_at timestamptz NOT NULL DEFAULT now(),
+  captured_txid bigint NOT NULL DEFAULT txid_current(),
   UNIQUE (tenant_id, id),
   UNIQUE (tenant_id, document_type, document_id),
   FOREIGN KEY (tenant_id, party_id) REFERENCES partners(tenant_id, id),
@@ -60,8 +62,10 @@ CREATE INDEX document_snapshots_tenant_party ON document_snapshots(tenant_id, pa
 
 -- One row per document line, copies rather than links: item and tax-code ids are kept without foreign keys so the copy
 -- never depends on the rows it was taken from. kind is the line's own kind (DELIVERY, CHARGE, ITEM, EXPENSE,
--- ALLOWANCE, RETURN). tax_rate is the combined percentage: the component rates the tax register recorded for the line,
--- else the code's rates in force on the document date; null without a tax code.
+-- ALLOWANCE, RETURN). tax_rate is the combined percentage; rate_source says where it came from: TAX_REGISTER (the
+-- component rates the tax register recorded for the line, or for a POS on-account invoice for its receipt's line of the
+-- same code), the rate as posted; RATE_TABLE (the code's rates in force on the document date when the snapshot was
+-- taken: tax that is not in the register, such as a supplier's non-recoverable tax). Both null without a tax code.
 CREATE TABLE document_snapshot_lines (
   id text PRIMARY KEY,
   tenant_id text NOT NULL REFERENCES tenants(id),
@@ -84,11 +88,13 @@ CREATE TABLE document_snapshot_lines (
   tax_code_name text,
   tax_kind text,
   tax_rate numeric(9,4),
+  rate_source text CHECK (rate_source IN ('TAX_REGISTER', 'RATE_TABLE')),
   tax_amount numeric(20,6) NOT NULL,
   gross_amount numeric(20,6) NOT NULL,
   UNIQUE (tenant_id, id),
   UNIQUE (tenant_id, snapshot_id, line_no),
-  FOREIGN KEY (tenant_id, snapshot_id) REFERENCES document_snapshots(tenant_id, id)
+  FOREIGN KEY (tenant_id, snapshot_id) REFERENCES document_snapshots(tenant_id, id),
+  CHECK ((rate_source IS NULL) = (tax_rate IS NULL))
 );
 
 -- Immutable: never changed or deleted (row triggers), never emptied (TRUNCATE guards, as V98), and lines are written
@@ -102,10 +108,21 @@ CREATE TRIGGER document_snapshots_truncate_guard BEFORE TRUNCATE ON document_sna
 CREATE TRIGGER document_snapshot_lines_truncate_guard BEFORE TRUNCATE ON document_snapshot_lines
   FOR EACH STATEMENT EXECUTE FUNCTION reject_history_mutation();
 
+-- captured_txid is stamped by the database on insert, whatever the caller sends, so a line can be added only by the
+-- transaction that wrote its snapshot.
+CREATE FUNCTION document_snapshot_stamp() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  NEW.captured_txid := txid_current();
+  RETURN NEW;
+END $$;
+CREATE TRIGGER document_snapshots_stamp BEFORE INSERT ON document_snapshots
+  FOR EACH ROW EXECUTE FUNCTION document_snapshot_stamp();
+
 CREATE FUNCTION document_snapshot_line_written_once() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM document_snapshots s
-                 WHERE s.tenant_id = NEW.tenant_id AND s.id = NEW.snapshot_id AND s.captured_at = now()) THEN
+                 WHERE s.tenant_id = NEW.tenant_id AND s.id = NEW.snapshot_id
+                   AND s.captured_txid = txid_current()) THEN
     RAISE EXCEPTION 'Posted history is immutable; a document snapshot gets its lines only when it is captured';
   END IF;
   RETURN NEW;
@@ -114,16 +131,31 @@ CREATE TRIGGER document_snapshot_lines_written_once BEFORE INSERT ON document_sn
   FOR EACH ROW EXECUTE FUNCTION document_snapshot_line_written_once();
 
 -- ------------------------------------------------------------------ capture
+-- A POS on-account invoice has no tax lines of its own: its tax is recorded under the receipt (pos_sales.invoice_id),
+-- whose lines of one code share one rate.
 CREATE FUNCTION document_line_tax_rate(p_tenant text, p_type text, p_document text, p_line_no integer,
-                                       p_tax_code text, p_date date) RETURNS numeric LANGUAGE sql STABLE AS $$
-  SELECT CASE WHEN p_tax_code IS NULL THEN NULL ELSE COALESCE(
-    (SELECT SUM(tl.rate) FROM tax_lines tl
-     WHERE tl.tenant_id = p_tenant AND tl.source_type = p_type AND tl.source_id = p_document
-       AND tl.line_no = p_line_no AND tl.tax_code_id = p_tax_code),
-    (SELECT COALESCE(SUM(v.rate), 0) FROM tax_components c
-     JOIN tax_rate_periods v ON v.tenant_id = c.tenant_id AND v.component_id = c.id
-     WHERE c.tenant_id = p_tenant AND c.tax_code_id = p_tax_code
-       AND v.effective_from <= p_date AND (v.effective_to IS NULL OR v.effective_to >= p_date))) END
+                                       p_tax_code text, p_date date)
+RETURNS TABLE (line_rate numeric, line_rate_source text) LANGUAGE sql STABLE AS $$
+  SELECT CASE WHEN p_tax_code IS NULL THEN NULL
+              ELSE COALESCE(r.registered,
+                            (SELECT COALESCE(SUM(v.rate), 0) FROM tax_components c
+                             JOIN tax_rate_periods v ON v.tenant_id = c.tenant_id AND v.component_id = c.id
+                             WHERE c.tenant_id = p_tenant AND c.tax_code_id = p_tax_code
+                               AND v.effective_from <= p_date AND (v.effective_to IS NULL OR v.effective_to >= p_date)))
+         END,
+         CASE WHEN p_tax_code IS NULL THEN NULL
+              WHEN r.registered IS NOT NULL THEN 'TAX_REGISTER' ELSE 'RATE_TABLE' END
+  FROM (SELECT COALESCE(
+          (SELECT SUM(tl.rate) FROM tax_lines tl
+           WHERE tl.tenant_id = p_tenant AND tl.source_type = p_type AND tl.source_id = p_document
+             AND tl.line_no = p_line_no AND tl.tax_code_id = p_tax_code),
+          (SELECT SUM(tl.rate) FROM pos_sales ps
+           JOIN tax_lines tl ON tl.tenant_id = ps.tenant_id AND tl.source_type = 'POS_SALE' AND tl.source_id = ps.id
+           WHERE p_type = 'CUSTOMER_INVOICE' AND ps.tenant_id = p_tenant AND ps.invoice_id = p_document
+             AND tl.tax_code_id = p_tax_code
+             AND tl.line_no = (SELECT MIN(t2.line_no) FROM tax_lines t2
+                               WHERE t2.tenant_id = ps.tenant_id AND t2.source_type = 'POS_SALE'
+                                 AND t2.source_id = ps.id AND t2.tax_code_id = p_tax_code))) AS registered) r
 $$;
 
 -- Returns the snapshot id, or null when the document does not exist or is not posted (a draft invoice).
@@ -214,43 +246,42 @@ BEGIN
     INSERT INTO document_snapshot_lines(id, tenant_id, snapshot_id, line_no, line_id, kind, item_id, sku, item_name,
                                         description, quantity, unit, unit_price, discount_pct, discount_amount,
                                         net_amount, tax_code_id, tax_code, tax_code_name, tax_kind, tax_rate,
-                                        tax_amount, gross_amount)
+                                        rate_source, tax_amount, gross_amount)
     SELECT gen_random_uuid()::text, p_tenant, v_id, l.line_no, l.id, l.kind, l.item_id, it.sku, it.name,
            l.description, l.quantity, l.unit, l.unit_price, l.discount_pct,
            GREATEST(round(l.quantity / l.factor * l.unit_price, 2) - l.amount, 0),
            l.net_amount, l.applied_tax_code_id, tc.code, tc.name, tc.kind,
-           document_line_tax_rate(p_tenant, p_type, p_document, l.line_no, l.applied_tax_code_id, v_date),
-           l.tax_amount, l.gross_amount
+           r.line_rate, r.line_rate_source, l.tax_amount, l.gross_amount
     FROM customer_invoice_lines l
     LEFT JOIN items it ON it.tenant_id = l.tenant_id AND it.id = l.item_id
     LEFT JOIN tax_codes tc ON tc.tenant_id = l.tenant_id AND tc.id = l.applied_tax_code_id
+    CROSS JOIN LATERAL document_line_tax_rate(p_tenant, p_type, p_document, l.line_no, l.applied_tax_code_id, v_date) r
     WHERE l.tenant_id = p_tenant AND l.invoice_id = p_document AND NOT l.cancelled;
   ELSIF p_type = 'CUSTOMER_CREDIT_NOTE' THEN
     INSERT INTO document_snapshot_lines(id, tenant_id, snapshot_id, line_no, line_id, kind, item_id, sku, item_name,
                                         description, quantity, unit, unit_price, discount_pct, discount_amount,
                                         net_amount, tax_code_id, tax_code, tax_code_name, tax_kind, tax_rate,
-                                        tax_amount, gross_amount)
+                                        rate_source, tax_amount, gross_amount)
     SELECT gen_random_uuid()::text, p_tenant, v_id, n.line_no, n.id, c.kind, l.item_id, it.sku, it.name,
            n.description, n.quantity, CASE WHEN n.quantity IS NULL THEN NULL ELSE l.unit END,
            CASE WHEN n.quantity IS NULL THEN NULL ELSE l.unit_price END, NULL, NULL,
            n.net_amount, n.tax_code_id, tc.code, tc.name, tc.kind,
-           document_line_tax_rate(p_tenant, p_type, p_document, n.line_no, n.tax_code_id, v_date),
-           n.tax_amount, n.gross_amount
+           r.line_rate, r.line_rate_source, n.tax_amount, n.gross_amount
     FROM customer_credit_note_lines n
     JOIN customer_credit_notes c ON c.tenant_id = n.tenant_id AND c.id = n.credit_note_id
     JOIN customer_invoice_lines l ON l.tenant_id = n.tenant_id AND l.id = n.invoice_line_id
     LEFT JOIN items it ON it.tenant_id = l.tenant_id AND it.id = l.item_id
     LEFT JOIN tax_codes tc ON tc.tenant_id = n.tenant_id AND tc.id = n.tax_code_id
+    CROSS JOIN LATERAL document_line_tax_rate(p_tenant, p_type, p_document, n.line_no, n.tax_code_id, v_date) r
     WHERE n.tenant_id = p_tenant AND n.credit_note_id = p_document;
   ELSIF p_type = 'SUPPLIER_INVOICE' THEN
     INSERT INTO document_snapshot_lines(id, tenant_id, snapshot_id, line_no, line_id, kind, item_id, sku, item_name,
                                         description, quantity, unit, unit_price, discount_pct, discount_amount,
                                         net_amount, tax_code_id, tax_code, tax_code_name, tax_kind, tax_rate,
-                                        tax_amount, gross_amount)
+                                        rate_source, tax_amount, gross_amount)
     SELECT gen_random_uuid()::text, p_tenant, v_id, x.line_no, x.id, x.kind, x.item_id, x.sku, x.item_name,
            x.description, x.quantity, x.unit, x.unit_price, NULL, NULL, x.amount, x.tax_code_id, tc.code, tc.name,
-           tc.kind, document_line_tax_rate(p_tenant, p_type, p_document, x.line_no, x.tax_code_id, v_date),
-           x.tax_amount, x.amount + x.tax_amount
+           tc.kind, r.line_rate, r.line_rate_source, x.tax_amount, x.amount + x.tax_amount
     FROM (SELECT l.tenant_id, l.line_no, l.id, 'ITEM' AS kind, l.item_id, it.sku, it.name AS item_name,
                  it.name AS description, COALESCE(l.entered_quantity, l.quantity) AS quantity,
                  COALESCE(l.entered_unit, it.uom) AS unit, COALESCE(l.entered_unit_price, l.unit_price) AS unit_price,
@@ -262,67 +293,46 @@ BEGIN
                  e.amount, e.tax_code_id, e.tax_amount
           FROM supplier_invoice_expense_lines e
           WHERE e.tenant_id = p_tenant AND e.invoice_id = p_document) x
-    LEFT JOIN tax_codes tc ON tc.tenant_id = x.tenant_id AND tc.id = x.tax_code_id;
+    LEFT JOIN tax_codes tc ON tc.tenant_id = x.tenant_id AND tc.id = x.tax_code_id
+    CROSS JOIN LATERAL document_line_tax_rate(p_tenant, p_type, p_document, x.line_no, x.tax_code_id, v_date) r;
   ELSIF p_type = 'POS_SALE' THEN
     INSERT INTO document_snapshot_lines(id, tenant_id, snapshot_id, line_no, line_id, kind, item_id, sku, item_name,
                                         description, quantity, unit, unit_price, discount_pct, discount_amount,
                                         net_amount, tax_code_id, tax_code, tax_code_name, tax_kind, tax_rate,
-                                        tax_amount, gross_amount)
+                                        rate_source, tax_amount, gross_amount)
     SELECT gen_random_uuid()::text, p_tenant, v_id, l.line_no, l.id, l.kind, l.item_id, it.sku, it.name,
            l.description, l.quantity, l.unit, l.unit_price, NULL, l.line_discount + l.sale_discount,
            l.net_amount, l.tax_code_id, tc.code, tc.name, tc.kind,
-           document_line_tax_rate(p_tenant, p_type, p_document, l.line_no, l.tax_code_id, v_date),
-           l.tax_amount, l.gross_amount
+           r.line_rate, r.line_rate_source, l.tax_amount, l.gross_amount
     FROM pos_sale_lines l
     LEFT JOIN items it ON it.tenant_id = l.tenant_id AND it.id = l.item_id
     LEFT JOIN tax_codes tc ON tc.tenant_id = l.tenant_id AND tc.id = l.tax_code_id
+    CROSS JOIN LATERAL document_line_tax_rate(p_tenant, p_type, p_document, l.line_no, l.tax_code_id, v_date) r
     WHERE l.tenant_id = p_tenant AND l.sale_id = p_document;
   ELSIF p_type = 'POS_RETURN' THEN
     INSERT INTO document_snapshot_lines(id, tenant_id, snapshot_id, line_no, line_id, kind, item_id, sku, item_name,
                                         description, quantity, unit, unit_price, discount_pct, discount_amount,
                                         net_amount, tax_code_id, tax_code, tax_code_name, tax_kind, tax_rate,
-                                        tax_amount, gross_amount)
+                                        rate_source, tax_amount, gross_amount)
     SELECT gen_random_uuid()::text, p_tenant, v_id, l.line_no, l.id, l.kind, l.item_id, it.sku, it.name,
            l.description, l.quantity, l.unit, COALESCE(sl.unit_price, round(l.amount / l.quantity, 2)), NULL, NULL,
            l.net_amount, l.tax_code_id, tc.code, tc.name, tc.kind,
-           document_line_tax_rate(p_tenant, p_type, p_document, l.line_no, l.tax_code_id, v_date),
-           l.tax_amount, l.gross_amount
+           r.line_rate, r.line_rate_source, l.tax_amount, l.gross_amount
     FROM pos_return_lines l
     LEFT JOIN pos_sale_lines sl ON sl.tenant_id = l.tenant_id AND sl.id = l.sale_line_id
     LEFT JOIN items it ON it.tenant_id = l.tenant_id AND it.id = l.item_id
     LEFT JOIN tax_codes tc ON tc.tenant_id = l.tenant_id AND tc.id = l.tax_code_id
+    CROSS JOIN LATERAL document_line_tax_rate(p_tenant, p_type, p_document, l.line_no, l.tax_code_id, v_date) r
     WHERE l.tenant_id = p_tenant AND l.return_id = p_document;
   END IF;
   RETURN v_id;
 END $$;
 
--- ------------------------------------------------------------------ backfill
--- Every document posted before V100, once, flagged BACKFILL; one audit event per workspace with the counts.
-DO $$
-BEGIN
-  PERFORM capture_document_snapshot(tenant_id, 'CUSTOMER_INVOICE', id, 'BACKFILL')
-  FROM customer_invoices WHERE posted_at IS NOT NULL;
-  PERFORM capture_document_snapshot(tenant_id, 'CUSTOMER_CREDIT_NOTE', id, 'BACKFILL') FROM customer_credit_notes;
-  PERFORM capture_document_snapshot(tenant_id, 'CUSTOMER_RECEIPT', id, 'BACKFILL') FROM customer_receipts;
-  PERFORM capture_document_snapshot(tenant_id, 'SUPPLIER_INVOICE', id, 'BACKFILL') FROM supplier_invoices;
-  PERFORM capture_document_snapshot(tenant_id, 'SUPPLIER_DEBIT_NOTE', id, 'BACKFILL') FROM supplier_debit_notes;
-  PERFORM capture_document_snapshot(tenant_id, 'POS_SALE', id, 'BACKFILL') FROM pos_sales;
-  PERFORM capture_document_snapshot(tenant_id, 'POS_RETURN', id, 'BACKFILL') FROM pos_returns;
-
-  INSERT INTO audit_events(id, tenant_id, actor, action, reference, detail, entity_type)
-  SELECT gen_random_uuid()::text, c.tenant_id, 'System', 'DOCUMENT_SNAPSHOTS_BACKFILLED', 'V100',
-         'Snapshots of documents posted before V100, taken from the partner, item, tax-code and register details at'
-         || ' the migration (tax rates from the tax register, as posted): '
-         || string_agg(c.n || ' ' || lower(replace(c.document_type, '_', ' ')), ', ' ORDER BY c.document_type),
-         'DOCUMENT_SNAPSHOT'
-  FROM (SELECT tenant_id, document_type, COUNT(*) AS n FROM document_snapshots
-        WHERE snapshot_source = 'BACKFILL' GROUP BY tenant_id, document_type) c
-  GROUP BY c.tenant_id;
-END $$;
-
 -- ------------------------------------------------------------------ capture at commit (every posting path)
 -- Deferred, so a document whose lines are written after its header is captured whole. The posting commands have
--- already captured it by then; the trigger then finds it and does nothing.
+-- already captured it by then; the trigger then finds it and does nothing. Created before the backfill: CREATE TRIGGER
+-- waits for open writers on each document table and then holds them off until this migration commits, so a document
+-- an older instance commits during the upgrade is either already there for the backfill or captured by its trigger.
 CREATE FUNCTION snapshot_posted_document() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   PERFORM capture_document_snapshot(NEW.tenant_id, TG_ARGV[0], NEW.id, 'POSTED');
@@ -344,3 +354,27 @@ CREATE CONSTRAINT TRIGGER pos_sales_snapshot AFTER INSERT ON pos_sales
   DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION snapshot_posted_document('POS_SALE');
 CREATE CONSTRAINT TRIGGER pos_returns_snapshot AFTER INSERT ON pos_returns
   DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION snapshot_posted_document('POS_RETURN');
+
+-- ------------------------------------------------------------------ backfill
+-- Every document posted before V100, once, flagged BACKFILL; one audit event per workspace with the counts.
+DO $$
+BEGIN
+  PERFORM capture_document_snapshot(tenant_id, 'CUSTOMER_INVOICE', id, 'BACKFILL')
+  FROM customer_invoices WHERE posted_at IS NOT NULL;
+  PERFORM capture_document_snapshot(tenant_id, 'CUSTOMER_CREDIT_NOTE', id, 'BACKFILL') FROM customer_credit_notes;
+  PERFORM capture_document_snapshot(tenant_id, 'CUSTOMER_RECEIPT', id, 'BACKFILL') FROM customer_receipts;
+  PERFORM capture_document_snapshot(tenant_id, 'SUPPLIER_INVOICE', id, 'BACKFILL') FROM supplier_invoices;
+  PERFORM capture_document_snapshot(tenant_id, 'SUPPLIER_DEBIT_NOTE', id, 'BACKFILL') FROM supplier_debit_notes;
+  PERFORM capture_document_snapshot(tenant_id, 'POS_SALE', id, 'BACKFILL') FROM pos_sales;
+  PERFORM capture_document_snapshot(tenant_id, 'POS_RETURN', id, 'BACKFILL') FROM pos_returns;
+
+  INSERT INTO audit_events(id, tenant_id, actor, action, reference, detail, entity_type)
+  SELECT gen_random_uuid()::text, c.tenant_id, 'System', 'DOCUMENT_SNAPSHOTS_BACKFILLED', 'V100',
+         'Snapshots of documents posted before V100, taken from the partner, item, tax-code and register details at'
+         || ' the migration (tax rates as posted where the tax register recorded them, otherwise as of the migration): '
+         || string_agg(c.n || ' ' || lower(replace(c.document_type, '_', ' ')), ', ' ORDER BY c.document_type),
+         'DOCUMENT_SNAPSHOT'
+  FROM (SELECT tenant_id, document_type, COUNT(*) AS n FROM document_snapshots
+        WHERE snapshot_source = 'BACKFILL' GROUP BY tenant_id, document_type) c
+  GROUP BY c.tenant_id;
+END $$;

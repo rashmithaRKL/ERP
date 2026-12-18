@@ -119,7 +119,6 @@ public final class PosReceivables {
                         a.id(),
                         a.tenant(),
                         id);
-        DocumentSnapshots.capture(s, a, DocumentSnapshots.CUSTOMER_INVOICE, id);
         return id;
     }
 

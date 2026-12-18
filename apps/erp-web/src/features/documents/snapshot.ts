@@ -145,7 +145,7 @@ export function snapshotNotes(snapshot: DocumentSnapshot | null | undefined, par
   const backfill = snapshot.snapshot_source === 'BACKFILL';
   if (backfill)
     notes.push(
-      `Posted before document details were stored: names, addresses and tax codes are as of ${snapshotDate(snapshot.captured_at)}; amounts and tax rates are as posted.`,
+      `Posted before document details were stored: names, addresses and tax codes are as of ${snapshotDate(snapshot.captured_at)}; amounts are as posted, tax rates where the tax register recorded them.`,
     );
   if (snapshot.party_changed && snapshot.party_type)
     notes.push(

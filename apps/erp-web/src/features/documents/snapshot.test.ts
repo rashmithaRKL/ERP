@@ -117,7 +117,7 @@ describe('V100 document snapshots', () => {
     );
     // 20:00 UTC is already the next day in Colombo.
     expect(backfilled[0]).toContain('as of 18 Dec 2026');
-    expect(backfilled[0]).toContain('amounts and tax rates are as posted');
+    expect(backfilled[0]).toContain('amounts are as posted, tax rates where the tax register recorded them');
     expect(backfilled[1]).toBe(
       'Customer details have changed since then; this document shows them as stored.',
     );

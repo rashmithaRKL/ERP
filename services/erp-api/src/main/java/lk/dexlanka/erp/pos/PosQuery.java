@@ -475,7 +475,7 @@ public class PosQuery {
                         "SELECT id,number,kind,total_amount,created_at FROM pos_returns WHERE tenant_id=? AND sale_id=? ORDER BY return_no",
                         t,
                         saleId));
-        out.put("snapshot", snapshot);
+        out.put("snapshot", DocumentSnapshots.printed(snapshot));
         return out;
     }
 
@@ -546,7 +546,7 @@ public class PosQuery {
                 FROM pos_refunds f JOIN pos_payment_methods m ON m.tenant_id=f.tenant_id AND m.id=f.method_id
                 LEFT JOIN customer_receipts cr ON cr.tenant_id=f.tenant_id AND cr.id=f.receipt_id
                 WHERE f.tenant_id=? AND f.return_id=? ORDER BY f.line_no""", t, id));
-        out.put("snapshot", snapshot);
+        out.put("snapshot", DocumentSnapshots.printed(snapshot));
         return out;
     }
 

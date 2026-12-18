@@ -12,7 +12,10 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import lk.dexlanka.erp.snapshots.DocumentSnapshots;
+import lk.dexlanka.erp.snapshots.LegacyWorkspace;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /**
  * V100 (MB-27b): a posted customer invoice, credit note and receipt keep the customer, items and tax codes as they
@@ -20,6 +23,8 @@ import org.junit.jupiter.api.Test;
  * posts, never for drafts, and scoped to the workspace.
  */
 class DocumentSnapshotTest extends ReceivablesFixture {
+    @Autowired
+    PlatformTransactionManager transactions;
 
     private void customerDetails(String name, String address, String taxId) {
         update(
@@ -185,6 +190,24 @@ class DocumentSnapshotTest extends ReceivablesFixture {
                         t,
                         snapshot))
                 .hasMessageContaining("Posted history is immutable");
+        // The capturing transaction is stamped by the database: a header sent with another transaction id gets its own,
+        // and a later transaction still cannot add lines to it.
+        String forged = id();
+        update(
+                "INSERT INTO document_snapshots(id,tenant_id,document_type,document_id,document_number,snapshot_source,party_name,seller_name,currency,captured_at,captured_txid) VALUES(?,?,'CUSTOMER_RECEIPT',?,'X','POSTED','X','X','LKR',now()+interval '1 day',1)",
+                forged,
+                t,
+                id());
+        assertThat(((Number) row("SELECT captured_txid FROM document_snapshots WHERE id=?", forged)
+                                .get("captured_txid"))
+                        .longValue())
+                .isNotEqualTo(1L);
+        assertThatThrownBy(() -> update(
+                        "INSERT INTO document_snapshot_lines(id,tenant_id,snapshot_id,line_no,line_id,kind,description,net_amount,tax_amount,gross_amount) VALUES(?,?,?,1,'x','CHARGE','Added later',1,0,1)",
+                        id(),
+                        t,
+                        forged))
+                .hasMessageContaining("Posted history is immutable");
         assertThatThrownBy(() -> update("TRUNCATE document_snapshots CASCADE"))
                 .hasMessageContaining("Posted history is immutable");
         assertThatThrownBy(() -> update("TRUNCATE document_snapshot_lines"))
@@ -194,6 +217,49 @@ class DocumentSnapshotTest extends ReceivablesFixture {
                         t,
                         snapshot))
                 .isEqualTo(1);
+    }
+
+    @Test
+    void theBackfillCapturesInvoicesCreditNotesAndReceiptsWithTheirRegisterRates() {
+        String inv = posted(customer, today, dl(delivered(customer, "10", "100", "DN-BF")));
+        String lineId =
+                str(row("SELECT id FROM customer_invoice_lines WHERE tenant_id=? AND invoice_id=?", t, inv), "id");
+        creditNotes.issue(
+                finance,
+                new ReceivablesCommands.CreditNote(
+                        inv,
+                        "ALLOWANCE",
+                        null,
+                        today.toString(),
+                        "Price allowance agreed",
+                        List.of(new ReceivablesCommands.CreditLine(lineId, bd("100"), null))),
+                id());
+        receive(customer, today, "500", null);
+        draft(finance, customer, today, dl(delivered(customer, "1", "100", "DN-BF2")));
+
+        try (var legacy = LegacyWorkspace.copy(s, transactions, t)) {
+            // The rate table changed underneath: the register rate is the one posted.
+            legacy.force(
+                    "INSERT INTO tax_rate_versions(id,tenant_id,component_id,effective_from,rate) SELECT ?,tenant_id,id,current_date-1,20 FROM tax_components WHERE tenant_id=? AND tax_code_id=?",
+                    id(),
+                    t,
+                    vat);
+            legacy.migrate();
+            assertThat(legacy.rows("""
+                            SELECT d.document_type,d.snapshot_source,l.tax_rate,l.rate_source FROM document_snapshots d
+                            LEFT JOIN document_snapshot_lines l ON l.snapshot_id=d.id WHERE d.tenant_id=? ORDER BY 1""", t))
+                    .extracting(r -> r.get("document_type") + ":" + r.get("snapshot_source") + ":"
+                            + (r.get("tax_rate") == null
+                                    ? "-"
+                                    : dec(r.get("tax_rate"))
+                                            .stripTrailingZeros()
+                                            .toPlainString())
+                            + ":" + r.get("rate_source"))
+                    .containsExactly(
+                            "CUSTOMER_CREDIT_NOTE:BACKFILL:18:TAX_REGISTER",
+                            "CUSTOMER_INVOICE:BACKFILL:18:TAX_REGISTER",
+                            "CUSTOMER_RECEIPT:BACKFILL:-:null");
+        }
     }
 
     @Test
