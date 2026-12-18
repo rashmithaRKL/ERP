@@ -48,9 +48,9 @@ All business mutations require a unique `Idempotency-Key` header; keep it across
 | GET | `/partners?type=&q=&status=&limit=&before=` | Partner directory by name, keyset-paged; `type` CUSTOMER/SUPPLIER, `status` all/active/inactive, `q` matches name/email/phone/tax ID; rows include `open_documents` and (customers) `receivables` (dispatched net less return credits) and, since V26, `open_balance` (what the customer owes now) |
 | GET | `/partners/{id}` | `{partner, documents, activity}` (last 10 orders or purchases, partner audit events) |
 | POST | `/partners/{id}` | Edit name, email, phone, addresses, tax ID, payment days, credit limit (customers), active; audited; SALES(customer), WAREHOUSE(supplier), PLANNER. EP-1c: a changed `creditLimit` is ADMIN only (403 otherwise; resend the current value unchanged), audited old → new |
-| POST | `/items` | Create item (`RAW_MATERIAL`/`SEMI_FINISHED`/`FINISHED_GOOD`/`PACKAGING`/`SPARE_PART` (V11: maintenance stock, never a BOM component), any active tenant unit, optional `description`, `categoryId`, `reorderQuantity`, `leadTimeDays`); PLANNER |
-| GET | `/items?q=&type=&category=&active=&limit=&after=` | Item page ordered by SKU (keyset cursor `after` = `next`), `total` and type/active `facets`; `q` matches SKU/name/description or an exact barcode; `category` includes sub-categories (`none` = uncategorized); all roles |
-| GET | `/items/{id}` | Item detail: usage locks, category path, units, conversions, barcodes, variant family, stock by warehouse/lot, where-used, producing BOMs, recent movements, item history; all roles |
+| POST | `/items` | Create item (`RAW_MATERIAL`/`SEMI_FINISHED`/`FINISHED_GOOD`/`PACKAGING`/`SPARE_PART` (V11: maintenance stock, never a BOM component), V104 `TRADING_GOOD`/`CONSUMABLE`/`SERVICE`/`NON_STOCK`/`DIGITAL`/`KIT`/`MADE_TO_ORDER`, any active tenant unit, optional `description`, `categoryId`, `reorderQuantity`, `leadTimeDays` and the V104 retail fields `brand`, `primarySupplierId`, `supplierSku`, `storageCondition`, `reorderPoint`, `soldAtPos`, `purchasable`; see "Retail item types and kits (V104 contract)"); PLANNER |
+| GET | `/items?q=&type=&category=&active=&brand=&limit=&after=` | Item page ordered by SKU (keyset cursor `after` = `next`), `total`, type/active `facets` (all twelve types) and (V104) `brands` `[{brand, items}]`; `q` matches SKU/name/description or an exact barcode; `category` includes sub-categories (`none` = uncategorized); V104 `brand` (case-insensitive, `none` = without a brand); rows add the V104 retail fields, `stocked`, `top_category`, `subcategory` and `kit_components`; all roles |
+| GET | `/items/{id}` | Item detail: usage locks (V104: `typeLocked` is computed, with `typeLockReason`), category path, units, conversions, barcodes, variant family, stock by warehouse/lot, where-used, producing BOMs, recent movements, item history; V104 `kit` (components with `available`), `kitAvailable` (whole kits) and `kitOf` (kits using the item); all roles |
 | GET | `/items/{id}/movements?limit=&before=` | Stock ledger of the item, newest first, keyset cursor; all roles |
 | GET | `/items/{id}/units` | Units a quantity of the item can be entered in (base, item conversions with purchase/sales flags, same-kind standard units) with factors; all roles |
 | GET | `/items/{id}/convert?quantity=&unit=` | The conversion service: `{quantity, unit, factor, baseQuantity, baseUnit, baseDecimals, exact}`, half-up at the base unit's precision; 409 when no conversion exists or the quantity has more decimals than the unit allows; all roles |
@@ -61,6 +61,9 @@ All business mutations require a unique `Idempotency-Key` header; keep it across
 | POST | `/items/{id}/conversions/{unit}/remove` | Remove a conversion (409 while a barcode scans as that unit); PLANNER |
 | POST | `/items/{id}/barcodes`, `/items/{id}/barcodes/{barcodeId}/remove` | Add `{barcode, unit?}` (unique per tenant) / remove; PLANNER |
 | POST | `/items/{id}/scale-label`, `/items/{id}/scale-label/remove` | Configure or remove a weight label for an item. Save accepts `{prefix, decimalPlaces}`. ADMIN and PLANNER. |
+| POST | `/items/{id}/type` | V104: `{type}`; 409 once the item has stock, documents, postings, an open pickup order, a parked sale, kit components or (to a type without stock) kit use; `{id, type, changes}`; PLANNER |
+| POST | `/items/{id}/retail` | V104: full replacement of `{brand, primarySupplierId, supplierSku, storageCondition, reorderPoint, soldAtPos, purchasable}`; `{id, status, changes}`; PLANNER |
+| POST | `/items/{id}/kit` | V104: `{components:[{itemId, quantity}]}` replaces a kit's components (empty clears); `{id, components}`; PLANNER |
 | GET / POST | `/units`, `/units/{code}` | List; create `{code, name, kind, decimals, ratio?}`; update `{name, decimals, active}` (decimals fixed once used); PLANNER for writes |
 | GET / POST | `/item-categories`, `/item-categories/{id}` | Tree-ordered list with paths and item counts; create `{name, parentId?, description?}`; update `{name, parentId, description, active}` (cycles rejected); PLANNER for writes |
 | GET / POST | `/item-templates`, `/item-templates/{id}` | Variant families: list/detail; create `{code, name, description, type, uom, categoryId, attributes:[{name, values}]}`; update `{name, description, categoryId, attributes}` (attribute names fixed and used values kept once variants exist); PLANNER for writes |
@@ -1399,7 +1402,7 @@ warehouses (V37) gets 403 `WAREHOUSE_SCOPE_REQUIRED` on every POS call.
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/pos/till?registerId=` | Till: `{registers (the caller may sell on), register, session (open, or null), session_is_mine, methods, quick_keys (priced on the business date), parked, denominations, pin_set}` |
-| GET | `/pos/catalog?registerId=&q=&limit=` | Priced items (per sales unit) and charges matching `q`: `item_id`/`charge_code`, `name`, `sku`, `unit`, `unit_price`, `open_price`, `min_price`, `max_price`, `tax_code` |
+| GET | `/pos/catalog?registerId=&q=&limit=` | Priced items (per sales unit) and charges matching `q`: `item_id`/`charge_code`, `name`, `sku`, `unit`, `unit_price`, `open_price`, `min_price`, `max_price`, `tax_code`, `available`; V104 adds `item_type`, `stocked`, `brand`, `category_id`, `category`, `top_category`, `subcategory`, `storage_condition`, leaves out items not sold at the till, and `available` is null for an item without stock and whole kits for a kit |
 | GET | `/pos/scan?registerId=&code=` | The priced entry for an exact barcode or a configured weight label. A weight label adds the decoded `quantity` in the selling unit. Unknown or unpriced items return 404. Invalid configured labels return 409. |
 | GET | `/pos/pickups?registerId=&openOnly=&q=&kind=`, `/pos/pickups/{id}?registerId=` | Register pickup list and saved cart. Filter by `CAKE` or `RESERVATION` before the result limit. CASHIER and SALES use their authorized registers. |
 | GET | `/pos/pickups/monitor?status=&registerId=&kind=&q=&after=&limit=` | Manager-only pickup schedule across authorized registers. Status is `OPEN`, `TODAY`, `OVERDUE`, `COLLECTED`, `CANCELLED` or `ALL`. Returns `{items, next, counts: {open, today, overdue}}`. Use `next` as `after` for the next page. Totals reflect register, type and search filters. |
@@ -1943,3 +1946,50 @@ The till shows "Sale … saved · receipt not printed" with **Print receipt** / 
 attempt) and **No receipt**, recovers it after a reload or on another device from these fields, and asks for it to be
 resolved before the next payment. Pending completions (V84 offline key) keep priority: the till confirms the payment
 with its key first, which replays the same receipt.
+
+## Retail item types and kits (V104 contract)
+
+Bakery POS Phase 2, product slice, and MB-6a item types, for the pilot bakery and celebration-supplies shop.
+
+**Types.** Next to `RAW_MATERIAL`, `SEMI_FINISHED`, `FINISHED_GOOD`, `PACKAGING` and `SPARE_PART`:
+
+| Type | Stock | At the till |
+|---|---|---|
+| `TRADING_GOOD` | Stocked, valued in `RAW_INVENTORY` | Issued FEFO, COGS like any stocked item |
+| `CONSUMABLE` | Stocked, valued in `RAW_INVENTORY` | Same; sold by weight, volume or count |
+| `SERVICE`, `NON_STOCK`, `DIGITAL` | None: no lots, stock movements, counts, COGS or BOM use | Revenue and output tax only; a return restocks nothing |
+| `KIT` | None of its own; whole-number base unit; a list of stocked components | Issues each component FEFO; COGS = the components' issue cost, credited to each component's inventory account; returns and post-voids restore the components |
+| `MADE_TO_ORDER` | None | Only through a `CAKE` pickup order (no stock held at booking); collection posts revenue and tax, no COGS; a direct sale or a `RESERVATION` booking answers 409 |
+
+**Item fields** (create, `/items/{id}/retail`, reads): `brand` (1–80), `primarySupplierId` (a `SUPPLIER` partner;
+404 for another workspace's, 409 for a customer or a newly chosen inactive supplier), `supplierSku` (1–60, needs the
+supplier), `storageCondition` `AMBIENT` (default) / `CHILLED` / `FROZEN`, `reorderPoint` (stocked types only, not
+below `reorderLevel` = minimum/safety stock; null reorders at the minimum), `soldAtPos` (default true), `purchasable`
+(default true; never true for `FINISHED_GOOD`, `KIT`, `MADE_TO_ORDER`). Types without stock keep `reorderLevel` and
+`reorderQuantity` at 0 (409). Subcategories are child categories (`/item-categories` with `parentId`); reads add
+`top_category` and `subcategory`. Retail changes are audited `ITEM_RETAIL_UPDATED` with before/after values.
+
+**Type change** `POST /items/{id}/type` `{type}` (PLANNER; key action `item-type:{id}`). Refused with 409 and the
+reason when the item is a variant, has stock movements, is on an open pickup order or a parked/resumed till sale, is a
+kit with components, is a kit component and the new type has no stock, or has any document or posting reference
+(price-book entries and quick keys do not count); to `KIT` needs a whole-number base unit. A type without stock clears
+the planning levels, `FINISHED_GOOD`/`KIT`/`MADE_TO_ORDER` clear `purchasable`; both are listed in `changes` and in
+the `ITEM_TYPE_CHANGED` audit event. The database refuses the same change outside the API.
+
+**Kits** `POST /items/{id}/kit` `{components:[{itemId, quantity}]}` (PLANNER; up to 30; replaces the list).
+`quantity` is component base units per kit base unit, at the component unit's precision; components are active,
+stocked, distinct and not the kit; audit `ITEM_KIT_UPDATED`. While a kit has components its type and unit are fixed,
+and a component keeps its unit and a stocked type. The till checks every component's stock (409 naming the component
+and the kit); `/pos/catalog` `available` for a kit is the whole kits the register warehouse's released, unreserved
+component stock makes. A return with a receipt puts back each component's share of what that receipt issued (the last
+return takes exactly the rest); `QUARANTINE` makes one quarantine lot per component; a return without a receipt
+quarantines the current components at standard cost.
+
+**Till availability.** An item with `soldAtPos` false is left out of `/pos/catalog`, refused by `/pos/scan` (409)
+and by pricing (quote, checkout, park, pickup booking: 409 "is not sold at the till"). `purchasable` is recorded and
+shown; procurement does not enforce it yet.
+
+**Units (P0.4).** Prices are whole cents per selling unit: sell decimal kilograms at a per-kg price, or grams at a
+per-gram price of at least one cent (0.85 per g = 850 per kg). A quantity with more decimals than its unit allows, or
+part of a piece, answers 409. A pack base unit cannot be split into singles (sell singles from a `pcs` base unit with
+a `box` conversion instead).
