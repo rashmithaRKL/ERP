@@ -1131,6 +1131,7 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-10c | R1 (promotions) / R2 | P1 | Planned | MB-10a, MB-27d | Claude A | — | — | promotions, gift cards, loyalty | Codex | — | D23 | no | — |
 | MB-10d | R1 | P1 | Planned | MB-10a | Claude B | — | — | hardware adapters, matrix | Codex | — | pilot hardware list | no | — |
 | MB-10e | R1 | P0 | Planned | — | Claude B | — | — | receipt recovery | Claude A | — | — | no | — |
+| MB-10f | R1 | P0 | In progress, approved 18 Dec 2026 | MB-10a | Codex | V101 | `phase10-v101` | register ownership, earlier-day recovery, independent count review and handover. POS sessions API, till UI and tests | Claude lead | — | V100 precedes integration | no | — |
 | MB-11a | R1 | P0 | Planned | MB-28a | Claude A | — | — | settings store | Codex | — | — | no | — |
 | MB-11b | R1 | P0 | Planned | MB-11a, MB-28a | Claude A | — | — | numbering series | Codex + human (gate 16) | — | — | no | — |
 | MB-11c | R4 | P2 | Planned | MB-7d | Claude A | — | — | custom fields | Codex | — | — | no | — |

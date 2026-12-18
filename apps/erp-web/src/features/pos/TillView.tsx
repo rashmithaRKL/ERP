@@ -124,7 +124,12 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
     return () => window.removeEventListener('keydown', listener);
   }, []);
   const sessionId = text(till.session?.id);
-  const maySell = !!sessionId && till.session_is_mine === true;
+  const maySell = !!sessionId && till.session_is_mine === true && !till.session_stale;
+  const sessionBlock = till.session_stale
+    ? `Ask a POS manager to recover ${text(till.session?.number)} from ${text(till.session?.business_date)}. The shift belongs to ${text(till.session?.cashier) || 'the assigned cashier'}.`
+    : till.register_recovery_pending
+      ? 'A manager must approve the recovery count before the next shift can open.'
+      : null;
   const locked = busy || !!pending;
   useEffect(() => {
     setRegisterLocked(locked);
@@ -410,7 +415,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
       )}
       {panelProblem && (
         <p className="pos-sale-notice" role="alert">
-          {panelProblem}{' '}
+          {sessionBlock || panelProblem}{' '}
           <button type="button" className="button secondary" onClick={() => updateParams({ panel: null })}>
             Dismiss
           </button>
@@ -488,15 +493,24 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
           {notices}
           {!pending && (
             <Empty
-              title={till.session ? 'Register in use' : 'No open session'}
+              title={
+                till.session_stale
+                  ? 'Earlier-day shift'
+                  : till.register_recovery_pending
+                    ? 'Recovery awaiting review'
+                    : till.session
+                      ? 'Register in use'
+                      : 'No open session'
+              }
               body={
-                till.session
-                  ? 'Choose another counter or ask the current cashier to close this session.'
-                  : 'Open the register with its starting cash amount to begin selling.'
+                sessionBlock ??
+                (till.session
+                  ? `This register is open under ${text(till.session.cashier) || 'another cashier'}. Ask them to close the shift or select another assigned register.`
+                  : 'Open the register with its starting cash amount to begin selling.')
               }
             />
           )}
-          {!till.session && (
+          {!till.session && !till.register_recovery_pending && (
             <div className="pos-sale-idle-actions">
               <button
                 className="button primary"
@@ -602,7 +616,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
           />
         </div>
       )}
-      {active === 'open' && (
+      {active === 'open' && !till.session && !till.register_recovery_pending && (
         <PosDialog
           title="Open register session"
           submit="Open session"
@@ -808,7 +822,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
           </div>
         </Overlay>
       )}
-      {active === 'close' && (
+      {active === 'close' && maySell && (
         <CloseSession
           sessionId={sessionId}
           methods={till.methods}
@@ -819,7 +833,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
           }}
         />
       )}
-      {active === 'cash' && (
+      {active === 'cash' && maySell && (
         <CashMovement
           sessionId={sessionId}
           registerId={registerId}

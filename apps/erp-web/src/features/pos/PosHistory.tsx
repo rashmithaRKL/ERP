@@ -14,6 +14,7 @@ import { printHtml } from '../receivables/statement';
 import { MANAGERS, OVERRIDE_LABELS, POS, qs, SESSION_POLL_MS, usePosRefresh, useRegisters } from './api';
 import type { Rec, Receipt, ReturnReceipt, SessionCounts, SessionReport } from './api';
 import { receiptHtml, returnReceiptHtml } from './receipt';
+import { CloseSession } from './TillActions';
 import { SESSION_FILTERS, sessionFilter } from './shellNav';
 import type { SessionFilter } from './shellNav';
 import { Money, opt, PosDialog, ReasonDialog, StatusBadge, str, Variance } from './shared';
@@ -323,7 +324,7 @@ function HistoryDetail({
   const [, updateParams] = useUrlParams();
   const refresh = usePosRefresh();
   const path = `/pos/${kind}/${encodeURIComponent(id)}`;
-  const [action, setAction] = useState<'reprint' | 'review' | null>(null);
+  const [action, setAction] = useState<'reprint' | 'review' | 'recover' | null>(null);
   const detail = useQuery({
     queryKey: [POS, kind, id],
     queryFn: ({ signal }) =>
@@ -335,6 +336,16 @@ function HistoryDetail({
   const sale = data && 'sale' in data ? data : undefined;
   const returned = data && 'return' in data ? data : undefined;
   const report = data && 'session' in data ? data : undefined;
+  if (action === 'recover' && report)
+    return (
+      <CloseSession
+        recovery
+        sessionId={id}
+        methods={report.recovery_methods ?? []}
+        onClose={() => setAction(null)}
+        onDone={() => void refresh()}
+      />
+    );
   if (action === 'review')
     return (
       <PosDialog
@@ -350,7 +361,7 @@ function HistoryDetail({
         <Facts
           rows={[
             ['Expected cash', <Money key="expected" value={report?.session.expected_cash} />],
-            ['Cashier count', <Money key="counted" value={report?.session.counted_cash} />],
+            ['Submitted count', <Money key="counted" value={report?.session.counted_cash} />],
           ]}
         />
         <label>
@@ -384,7 +395,7 @@ function HistoryDetail({
         {detail.isError && <p role="alert">{detail.error.message}</p>}
         {report && <SessionReportView report={report} />}
         {report?.session.status === 'REVIEW' && can(...MANAGERS) && !report.can_review && (
-          <p className="pos-muted">Another manager must review your shift.</p>
+          <p className="pos-muted">Another manager must review this count.</p>
         )}
         {sale && <SaleDetail receipt={sale} />}
         {returned && <ReturnDetail receipt={returned} />}
@@ -412,6 +423,11 @@ function HistoryDetail({
         {returned && (
           <button className="button secondary" onClick={() => printHtml(returnReceiptHtml(returned, true))}>
             Print return copy
+          </button>
+        )}
+        {report?.can_recover && (
+          <button className="button primary" onClick={() => setAction('recover')}>
+            Recover shift
           </button>
         )}
         {report?.can_review && (
@@ -584,7 +600,16 @@ export function SessionReportView({ report }: { report: SessionReport }) {
               ] as [string, ReactNode][])
             : []),
           ...(s.review_note ? [['Review note', text(s.review_note)] as [string, ReactNode]] : []),
-          ...(s.close_note ? [['Count note', text(s.close_note)] as [string, ReactNode]] : []),
+          ...(s.recovery_reason ? [['Recovery reason', text(s.recovery_reason)] as [string, ReactNode]] : []),
+          ...(s.close_note && !s.recovery_reason
+            ? [['Count note', text(s.close_note)] as [string, ReactNode]]
+            : []),
+          ...(s.close_posting_date
+            ? [['Closing accounting date', text(s.close_posting_date)] as [string, ReactNode]]
+            : []),
+          ...(s.handover_from_number
+            ? [['Previous cashier shift', text(s.handover_from_number)] as [string, ReactNode]]
+            : []),
           ...(s.counted_by_name
             ? [['Count submitted by', text(s.counted_by_name)] as [string, ReactNode]]
             : []),

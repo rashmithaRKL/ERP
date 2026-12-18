@@ -20,19 +20,25 @@ import { Money, PosDialog, str } from './shared';
 export function CloseSession({
   sessionId,
   methods,
+  recovery = false,
   onClose,
   onDone,
 }: {
   sessionId: string;
   methods: Row[];
+  recovery?: boolean;
   onClose: () => void;
   onDone: () => void;
 }) {
   const counted = methods.filter((method) => ['CASH', 'CARD', 'BANK'].includes(text(method.type)));
   return (
     <PosDialog
-      title="Close register session"
-      subtitle="Enter the amounts you counted. The expected cash appears after you submit."
+      title={recovery ? 'Recover earlier-day shift' : 'Close register session'}
+      subtitle={
+        recovery
+          ? 'Enter the counted amounts and why the shift remained open. The recovery posts on the current open accounting date once complete.'
+          : 'Enter the amounts you counted. The expected cash appears after you submit.'
+      }
       submit="Submit count"
       onClose={onClose}
       disabled={!counted.some((method) => method.type === 'CASH')}
@@ -44,7 +50,7 @@ export function CloseSession({
             counted: str(form, method.id),
           }));
         await request(
-          `/pos/sessions/${encodeURIComponent(sessionId)}/close`,
+          `/pos/sessions/${encodeURIComponent(sessionId)}/${recovery ? 'recover' : 'close'}`,
           { counts, note: str(form, 'note') || null },
           key,
         );
@@ -58,7 +64,8 @@ export function CloseSession({
         </label>
       ))}
       <label>
-        Note <textarea name="note" maxLength={400} />
+        {recovery ? 'Recovery reason' : 'Note'}
+        <textarea name="note" required={recovery} minLength={recovery ? 5 : undefined} maxLength={400} />
       </label>
     </PosDialog>
   );
@@ -233,7 +240,7 @@ export function MyShift({
   const mine = !!session && till.session_is_mine === true;
   return (
     <div className="pos-form">
-      {!session && (
+      {!session && !till.register_recovery_pending && (
         <div className="pos-shift-actions">
           <p>No session is open on this register.</p>
           <button type="button" className="button primary" disabled={!online} onClick={onOpenSession}>
@@ -241,6 +248,10 @@ export function MyShift({
           </button>
         </div>
       )}
+      {till.register_recovery_pending && (
+        <p>A manager must approve the recovery count before opening a shift.</p>
+      )}
+      {till.session_stale && <p>Ask a POS manager to recover this shift from an earlier business date.</p>}
       {session && !mine && (
         <p>This register's session belongs to {text(session.cashier) || 'another cashier'}.</p>
       )}
@@ -276,7 +287,11 @@ export function MyShift({
       )}
       {mine && (
         <div className="pos-shift-actions">
-          <button className="button secondary" disabled={!online} onClick={onCashMovement}>
+          <button
+            className="button secondary"
+            disabled={!online || till.session_stale}
+            onClick={onCashMovement}
+          >
             <Banknote size={18} aria-hidden="true" />
             Drawer activity
           </button>
@@ -285,7 +300,7 @@ export function MyShift({
           </button>
           <button
             className="button secondary"
-            disabled={!online || !canClose}
+            disabled={!online || !canClose || till.session_stale}
             title={canClose ? undefined : 'Finish or park the current sale first'}
             onClick={onCloseSession}
           >

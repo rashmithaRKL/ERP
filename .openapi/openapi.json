@@ -26501,6 +26501,110 @@
         }
       }
     },
+    "/pos/sessions/{id}/recover": {
+      "post": {
+        "summary": "Recover an earlier-day open POS session with a counted close (V101, POS manager)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "POS manager or administrator required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Shift is ineligible, the count is invalid or the recovery posting period is closed"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "counts",
+                  "note"
+                ],
+                "properties": {
+                  "counts": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "methodId",
+                        "counted"
+                      ],
+                      "properties": {
+                        "methodId": {
+                          "type": "string"
+                        },
+                        "counted": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "denominations": {
+                          "type": "array",
+                          "maxItems": 40,
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "value",
+                              "count"
+                            ],
+                            "properties": {
+                              "value": {
+                                "type": "number"
+                              },
+                              "count": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "cashDestination": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 400
+                  }
+                }
+              }
+            }
+          }
+        },
+        "description": "Preserves the original shift and uses the current open accounting date for the recovery journal."
+      }
+    },
     "/pos/sessions/{id}/review": {
       "post": {
         "summary": "Review a count outside the threshold and close (V84)",

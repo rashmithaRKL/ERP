@@ -3,6 +3,7 @@ package lk.dexlanka.erp.pos;
 import static lk.dexlanka.erp.platform.Store.require;
 import static lk.dexlanka.erp.platform.Store.str;
 
+import java.time.LocalDate;
 import java.util.Map;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
@@ -89,6 +90,18 @@ class PosAccess {
         return session;
     }
 
+    static LocalDate businessDate(Map<String, Object> session) {
+        return LocalDate.parse(str(session, "business_date"));
+    }
+
+    boolean recoveryPending(Actor a, String registerId) {
+        return Boolean.TRUE.equals(s.db().queryForObject("""
+                SELECT EXISTS(
+                    SELECT 1 FROM pos_sessions
+                    WHERE tenant_id=? AND register_id=? AND status='REVIEW' AND recovery_reason IS NOT NULL
+                )""", Boolean.class, a.tenant(), registerId));
+    }
+
     /**
      * The OPEN session the actor sells in: their own session (a manager may also work a session they opened). Locks
      * the register row first, then the session (the completion lock order).
@@ -102,6 +115,9 @@ class PosAccess {
         require(
                 a.id().equals(session.get("cashier_id")),
                 "Session " + session.get("number") + " belongs to another cashier; open your own session");
+        require(
+                businessDate(session).equals(Store.today()),
+                "This shift belongs to a different business date. Ask a POS manager to recover it before selling.");
         return session;
     }
 }

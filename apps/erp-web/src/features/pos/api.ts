@@ -62,6 +62,8 @@ export type Till = {
   register?: Row | null;
   session: Rec | null;
   session_is_mine?: boolean;
+  session_stale?: boolean;
+  register_recovery_pending?: boolean;
   methods: Row[];
   quick_keys: Row[];
   parked: Row[];
@@ -103,6 +105,8 @@ export type SessionReport = {
   kind: 'X' | 'Z';
   blind: boolean;
   can_review: boolean;
+  can_recover?: boolean;
+  recovery_methods?: Row[];
   session: Rec;
   sales: Rec;
   returns: Rec;
