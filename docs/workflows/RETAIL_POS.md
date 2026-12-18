@@ -80,7 +80,7 @@ booking notes, advance and booked balance. Staff collect and cancel pickups from
 
 Built for a busy counter selling cake tools, ingredients, celebration and gift items. Open **Point of sale → New sale**.
 
-**Scanning.** A barcode scanner in keyboard mode (it types the code and presses Enter) works anywhere on the sale screen: with the cursor in the search field, on a product tile or button, or in a cart quantity, discount or cash field. A cart field touched by a scan is put back as it was. While a window is open (payment, customer, approval), a scan is never typed into it: the till says the code was not added, and you scan again after closing the window. The scale-label field of **Weight-based sale** still takes label scans. Several quick scans are looked up in order, and each adds its item.
+**Scanning.** A barcode scanner in keyboard mode (it types the code and presses Enter) works anywhere on the sale screen: with the cursor in the search field, on a product tile or button, or in a cart quantity, discount or cash field. A cart field touched by a scan is put back as it was. While a window is open (payment, customer, approval), a scan is never typed into it: the till says the code was not added, and you scan again after closing the window. The exception is the completed-sale window: the next customer's first scan closes it and adds the item. The scale-label field of **Weight-based sale** still takes label scans. Several quick scans are looked up in order, and each adds its item.
 
 - Leading zeros are kept. When a 12-digit UPC-A code is not found, the till also tries its 13-digit EAN-13 form (and the reverse), so a product saved under either form is found.
 - Weighed V88 labels add their decoded weight.

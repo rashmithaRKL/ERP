@@ -302,7 +302,15 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
         lookUp(code, quantity);
       }
     },
-    onBlocked: (code) => notify(`Scan ${code} was not added. Close the open window first, then scan again.`),
+    onBlocked: (code) => {
+      // The completed-sale window is the only one open: the next customer's first scan closes it and is added.
+      const onlyReceipt =
+        receipt && !active && !paying && !approval && !voidDraft && !searchCustomers && !xReport && !help;
+      if (onlyReceipt && online && !locked) {
+        setReceipt(null);
+        lookUp(code, null);
+      } else notify(`Scan ${code} was not added. Close the open window first, then scan again.`);
+    },
     onType: (typed) => {
       if (locked) return;
       setQuery((current) => current + typed);
