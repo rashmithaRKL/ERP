@@ -5,6 +5,7 @@ import { ArrowRight, Check, Copy, LoaderCircle, LogOut, ShieldAlert, ShieldCheck
 import { Overlay } from '../../components';
 import { request, token } from '../../lib/api';
 import type { Session, User } from '../../lib/api';
+import { endBrowserSession } from '../../lib/browserStorage';
 import { dateTime, PASSWORD_MAX } from './api';
 import './admin.css';
 
@@ -198,6 +199,7 @@ function SignOutButton({ user }: { user: Session }) {
       className="text-button"
       onClick={async () => {
         await request('/auth/logout', {});
+        endBrowserSession(user);
         await token();
         qc.clear();
         window.location.reload();

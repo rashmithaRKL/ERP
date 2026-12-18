@@ -11,6 +11,7 @@ import { OfflineQueueProvider } from '../features/offline/OfflineQueueProvider';
 import { invalidateRoutingData } from '../features/routings/api';
 import { request, session, SESSION_CHANGED, token } from '../lib/api';
 import type { Session } from '../lib/api';
+import { reconcileStorageOwner, readDevice, storageOwner, writeDevice } from '../lib/browserStorage';
 import { Login } from './Login';
 import { PageErrorBoundary, PageSkeleton } from './PageLoader';
 import { OPERATOR_PATH, sessionScope, sessionSurface } from './session';
@@ -42,13 +43,15 @@ export default function App() {
   const navigate = useNavigate();
   // V97: the public activation link works with or without a session, and opening it must not start one.
   const activating = useLocation().pathname === ACTIVATE_PATH;
-  const [dark, setDark] = useState(() => localStorage.getItem('dex-theme') === 'dark');
+  const [dark, setDark] = useState(() => readDevice('theme') === 'dark');
   const [switching, setSwitching] = useState(false);
   const [rechecking, setRechecking] = useState(false);
   const userQuery = useQuery({
     queryKey: ['user'],
     queryFn: async () => {
       const next = await session();
+      // MB-1f: only the signed-in account may keep scoped browser data (a forced sign-out, another account or workspace).
+      reconcileStorageOwner(storageOwner(next));
       if (sessionScope(qc.getQueryData<Session | null>(['user'])) !== sessionScope(next)) {
         qc.removeQueries({ predicate: (query) => query.queryKey[0] !== 'user' });
       }
@@ -76,7 +79,7 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-    localStorage.setItem('dex-theme', dark ? 'dark' : 'light');
+    writeDevice('theme', dark ? 'dark' : 'light');
   }, [dark]);
   useEffect(() => {
     // A revoked session, an account requirement, a changed warehouse scope or subscription: re-read /auth/me.

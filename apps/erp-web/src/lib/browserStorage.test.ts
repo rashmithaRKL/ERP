@@ -1,0 +1,342 @@
+/// <reference types="vite/client" />
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { lastRegister, rememberRegister } from '../features/pos/api';
+import { emptyCart } from '../features/pos/cart';
+import { loadTill, saveCart, savePending, tillKey } from '../features/pos/offline';
+import type { OperatorUser, User } from './api';
+import {
+  DEVICE_KEYS,
+  SCOPED_FAMILIES,
+  clearOwnerData,
+  endBrowserSession,
+  readDevice,
+  readScoped,
+  reconcileStorageOwner,
+  scopedKey,
+  storageOwner,
+  writeDevice,
+  writeScoped,
+} from './browserStorage';
+
+/** An in-memory `Storage` (the tests run without a browser). */
+function memory(): Storage & { data: Map<string, string> } {
+  const data = new Map<string, string>();
+  return {
+    data,
+    get length() {
+      return data.size;
+    },
+    clear: () => data.clear(),
+    getItem: (key) => data.get(key) ?? null,
+    key: (index) => [...data.keys()][index] ?? null,
+    removeItem: (key) => void data.delete(key),
+    setItem: (key, value) => void data.set(key, String(value)),
+  };
+}
+
+const alice = { tenantId: 'acme', userId: 'alice' };
+const bob = { tenantId: 'acme', userId: 'bob' };
+const aliceElsewhere = { tenantId: 'globex', userId: 'alice' };
+
+const tenantUser = (owner: typeof alice): User => ({
+  kind: 'TENANT',
+  id: owner.userId,
+  name: owner.userId,
+  email: `${owner.userId}@example.test`,
+  role: 'ADMIN',
+  tenant: { id: owner.tenantId },
+});
+const operator: OperatorUser = {
+  kind: 'OPERATOR',
+  id: 'op',
+  name: 'Operator',
+  email: 'op@example.test',
+  role: 'PLATFORM_OPERATOR',
+  tenant: { id: null, name: 'the DexLanka platform', currency: null, demo: false },
+};
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('browser storage keys (MB-1f)', () => {
+  it('builds every scoped key from workspace and user, with the key shapes the till already stored', () => {
+    expect(scopedKey('posTill', alice, 'FC')).toBe('dex-pos-till:acme:alice:FC');
+    expect(tillKey('acme', 'alice', 'FC')).toBe('dex-pos-till:acme:alice:FC');
+    expect(scopedKey('posRegister', alice)).toBe('dex-pos-register:acme:alice');
+    expect(scopedKey('favorites', alice)).toBe('dex-favorites:acme:alice');
+    expect(scopedKey('workCenter', alice)).toBe('dex-shopfloor-work-center:acme:alice');
+    expect(new Set([alice, bob, aliceElsewhere].map((owner) => scopedKey('favorites', owner))).size).toBe(3);
+  });
+
+  it('cannot confuse a colon in an ID with the boundary between workspace and user', () => {
+    const first = scopedKey('favorites', { tenantId: 'a:b', userId: 'c' });
+    const second = scopedKey('favorites', { tenantId: 'a', userId: 'b:c' });
+    expect(first).not.toBe(second);
+    const storage = memory();
+    writeScoped('favorites', { tenantId: 'a:b', userId: 'c' }, '["/x"]', storage);
+    expect(readScoped('favorites', { tenantId: 'a', userId: 'b:c' }, storage)).toBeNull();
+    clearOwnerData({ tenantId: 'a', userId: 'b:c' }, storage);
+    expect(readScoped('favorites', { tenantId: 'a:b', userId: 'c' }, storage)).toBe('["/x"]');
+  });
+
+  it('refuses a key without a workspace or a user', () => {
+    expect(() => scopedKey('favorites', { tenantId: '', userId: 'alice' })).toThrow();
+    expect(() => scopedKey('favorites', { tenantId: 'acme', userId: '' })).toThrow();
+  });
+
+  it('keeps one account’s records away from another account and another workspace', () => {
+    const storage = memory();
+    writeScoped('favorites', alice, '["/orders"]', storage);
+    writeScoped('workCenter', alice, 'wc-1', storage);
+    expect(readScoped('favorites', alice, storage)).toBe('["/orders"]');
+    expect(readScoped('favorites', bob, storage)).toBeNull();
+    expect(readScoped('favorites', aliceElsewhere, storage)).toBeNull();
+    expect(readScoped('workCenter', bob, storage)).toBeNull();
+    expect(readScoped('workCenter', aliceElsewhere, storage)).toBeNull();
+  });
+
+  it('keeps display preferences per device under their fixed names', () => {
+    const storage = memory();
+    writeDevice('theme', 'dark', storage);
+    writeDevice('locale', 'si-LK', storage);
+    writeDevice('motion', 'reduced', storage);
+    expect(Object.values(DEVICE_KEYS).sort()).toEqual(['dex-locale', 'dex-motion', 'dex-theme']);
+    expect(readDevice('theme', storage)).toBe('dark');
+    expect(readDevice('locale', storage)).toBe('si-LK');
+    expect(readDevice('motion', storage)).toBe('reduced');
+  });
+});
+
+describe('legacy unscoped keys', () => {
+  it('moves a legacy value to the first account that reads it and never shows it to a second one', () => {
+    const storage = memory();
+    storage.setItem('dex-favorites', '["/orders"]');
+    storage.setItem('dex-shopfloor-work-center', 'wc-9');
+
+    expect(readScoped('favorites', alice, storage)).toBe('["/orders"]');
+    expect(storage.getItem('dex-favorites')).toBeNull();
+    expect(storage.getItem(scopedKey('favorites', alice))).toBe('["/orders"]');
+    expect(readScoped('favorites', bob, storage)).toBeNull();
+
+    expect(readScoped('workCenter', bob, storage)).toBe('wc-9');
+    expect(readScoped('workCenter', alice, storage)).toBeNull();
+    expect(storage.getItem('dex-shopfloor-work-center')).toBeNull();
+  });
+
+  it('prefers the scoped value over a legacy one', () => {
+    const storage = memory();
+    storage.setItem('dex-favorites', '["/legacy"]');
+    writeScoped('favorites', alice, '["/scoped"]', storage);
+    expect(readScoped('favorites', alice, storage)).toBe('["/scoped"]');
+  });
+
+  it('still returns the legacy value, and removes it, when the browser refuses the new key', () => {
+    const storage = memory();
+    storage.setItem('dex-favorites', '["/orders"]');
+    const full = {
+      ...storage,
+      setItem: () => {
+        throw new Error('QuotaExceededError');
+      },
+    } as Storage;
+    expect(readScoped('favorites', alice, full)).toBe('["/orders"]');
+    expect(storage.getItem('dex-favorites')).toBeNull();
+  });
+
+  it('is removed by a sign-out and by a sweep that finds nobody signed in, but not by a sweep for an account', () => {
+    const storage = memory();
+    storage.setItem('dex-favorites', '["/orders"]');
+    storage.setItem('dex-shopfloor-work-center', 'wc-9');
+    reconcileStorageOwner(alice, storage);
+    expect(storage.getItem('dex-favorites')).toBe('["/orders"]');
+    clearOwnerData(alice, storage);
+    expect(storage.getItem('dex-favorites')).toBeNull();
+    expect(storage.getItem('dex-shopfloor-work-center')).toBeNull();
+
+    storage.setItem('dex-favorites', '["/orders"]');
+    reconcileStorageOwner(null, storage);
+    expect(storage.getItem('dex-favorites')).toBeNull();
+  });
+});
+
+function populated() {
+  const storage = memory();
+  for (const owner of [alice, bob, aliceElsewhere]) {
+    writeScoped('favorites', owner, `["/${owner.tenantId}-${owner.userId}"]`, storage);
+    writeScoped('workCenter', owner, `wc-${owner.userId}`, storage);
+    writeScoped('posRegister', owner, `register-${owner.userId}`, storage);
+    saveCart(tillKey(owner.tenantId, owner.userId, 'FC'), emptyCart(), storage);
+    savePending(
+      tillKey(owner.tenantId, owner.userId, 'FC'),
+      emptyCart(),
+      {
+        key: `key-${owner.tenantId}-${owner.userId}`,
+        body: { total: '10.00' },
+        total: '10.00',
+        startedAt: '2026-12-18T09:00:00Z',
+      },
+      storage,
+    );
+  }
+  writeDevice('theme', 'dark', storage);
+  writeDevice('locale', 'si-LK', storage);
+  writeDevice('motion', 'reduced', storage);
+  return storage;
+}
+const has = (storage: Storage, family: keyof typeof SCOPED_FAMILIES, owner: typeof alice, suffix?: string) =>
+  storage.getItem(scopedKey(family, owner, suffix)) !== null;
+
+describe('sign-out clears scoped browser data', () => {
+  it('removes the signing-out account’s records and nobody else’s', () => {
+    const storage = populated();
+    clearOwnerData(alice, storage);
+    expect(has(storage, 'favorites', alice)).toBe(false);
+    expect(has(storage, 'workCenter', alice)).toBe(false);
+    for (const other of [bob, aliceElsewhere]) {
+      expect(has(storage, 'favorites', other)).toBe(true);
+      expect(has(storage, 'workCenter', other)).toBe(true);
+    }
+  });
+
+  it('keeps device preferences, the till (cart and pending payment) and the register pointer', () => {
+    const storage = populated();
+    clearOwnerData(alice, storage);
+    expect(readDevice('theme', storage)).toBe('dark');
+    expect(readDevice('locale', storage)).toBe('si-LK');
+    expect(readDevice('motion', storage)).toBe('reduced');
+    expect(has(storage, 'posRegister', alice)).toBe(true);
+    expect(loadTill(tillKey('acme', 'alice', 'FC'), storage).pending?.key).toBe('key-acme-alice');
+  });
+
+  it('ends a session from the signed-in user object, and an operator session sweeps every account', () => {
+    const storage = populated();
+    endBrowserSession(tenantUser(bob), storage);
+    expect(has(storage, 'favorites', bob)).toBe(false);
+    expect(has(storage, 'favorites', alice)).toBe(true);
+    endBrowserSession(operator, storage);
+    expect(has(storage, 'favorites', alice)).toBe(false);
+    expect(has(storage, 'workCenter', aliceElsewhere)).toBe(false);
+    endBrowserSession(null, storage);
+    expect(loadTill(tillKey('acme', 'bob', 'FC'), storage).pending?.key).toBe('key-acme-bob');
+  });
+
+  it('has no owner for a platform operator or an incomplete session', () => {
+    expect(storageOwner(operator)).toBeNull();
+    expect(storageOwner(null)).toBeNull();
+    expect(storageOwner({ ...tenantUser(alice), tenant: {} })).toBeNull();
+    expect(storageOwner(tenantUser(alice))).toEqual(alice);
+  });
+
+  it('keeps only the signed-in account’s data when /auth/me is answered (forced sign-out, another account or workspace)', () => {
+    const storage = populated();
+    reconcileStorageOwner(bob, storage);
+    expect(has(storage, 'favorites', bob)).toBe(true);
+    expect(has(storage, 'workCenter', bob)).toBe(true);
+    for (const gone of [alice, aliceElsewhere]) {
+      expect(has(storage, 'favorites', gone)).toBe(false);
+      expect(has(storage, 'workCenter', gone)).toBe(false);
+    }
+    reconcileStorageOwner(null, storage);
+    expect(has(storage, 'favorites', bob)).toBe(false);
+    expect(readDevice('theme', storage)).toBe('dark');
+  });
+
+  it('does not touch the offline POS work, whoever signs in or out', () => {
+    const storage = populated();
+    const pending = (owner: typeof alice) =>
+      loadTill(tillKey(owner.tenantId, owner.userId, 'FC'), storage).pending;
+    clearOwnerData(alice, storage);
+    reconcileStorageOwner(bob, storage);
+    reconcileStorageOwner(null, storage);
+    for (const owner of [alice, bob, aliceElsewhere]) {
+      expect(pending(owner)?.key).toBe(`key-${owner.tenantId}-${owner.userId}`);
+      expect(has(storage, 'posRegister', owner)).toBe(true);
+    }
+  });
+});
+
+describe('offline POS work stays bound to its account', () => {
+  it('loads a pending sale only for the workspace, user and register that started it', () => {
+    const storage = populated();
+    expect(loadTill(tillKey('acme', 'alice', 'FC'), storage).pending?.key).toBe('key-acme-alice');
+    expect(loadTill(tillKey('globex', 'alice', 'FC'), storage).pending?.key).toBe('key-globex-alice');
+    expect(loadTill(tillKey('acme', 'bob', 'FC'), storage).pending?.key).toBe('key-acme-bob');
+    // No other account, workspace or register finds it.
+    expect(loadTill(tillKey('acme', 'carol', 'FC'), storage).pending).toBeNull();
+    expect(loadTill(tillKey('initech', 'alice', 'FC'), storage).pending).toBeNull();
+    expect(loadTill(tillKey('acme', 'alice', 'BK'), storage).pending).toBeNull();
+  });
+
+  it('reopens on the register a signed-out cashier was using, for that cashier only', () => {
+    const storage = memory();
+    vi.stubGlobal('localStorage', storage);
+    rememberRegister('acme', 'alice', 'FC');
+    clearOwnerData(alice, storage);
+    reconcileStorageOwner(null, storage);
+    expect(lastRegister('acme', 'alice')).toBe('FC');
+    expect(lastRegister('acme', 'bob')).toBe('');
+    expect(lastRegister('globex', 'alice')).toBe('');
+  });
+});
+
+describe('unavailable or partial browser storage', () => {
+  it('never throws when storage is missing, blocked or only partly implemented', () => {
+    const blocked = {
+      getItem: () => {
+        throw new Error('blocked');
+      },
+      setItem: () => {
+        throw new Error('blocked');
+      },
+      removeItem: () => {
+        throw new Error('blocked');
+      },
+      key: () => {
+        throw new Error('blocked');
+      },
+      get length(): number {
+        throw new Error('blocked');
+      },
+    } as unknown as Storage;
+    for (const storage of [undefined, blocked, { getItem: () => null } as unknown as Storage]) {
+      expect(readScoped('favorites', alice, storage)).toBeNull();
+      expect(() => writeScoped('favorites', alice, '[]', storage)).not.toThrow();
+      expect(readDevice('theme', storage)).toBeNull();
+      expect(() => writeDevice('theme', 'dark', storage)).not.toThrow();
+      expect(() => clearOwnerData(alice, storage)).not.toThrow();
+      expect(() => reconcileStorageOwner(null, storage)).not.toThrow();
+    }
+  });
+});
+
+const sources = import.meta.glob<string>('/src/**/*.{ts,tsx}', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+});
+const production = Object.entries(sources).filter(([path]) => !/\.test\.tsx?$/.test(path));
+const touching = (pattern: RegExp) =>
+  production
+    .filter(([, source]) => pattern.test(source))
+    .map(([path]) => path.replace('/src/', ''))
+    .sort();
+
+describe('key inventory (apps/erp-web/README.md, "Browser storage")', () => {
+  it('reads the source tree', () => {
+    expect(production.length).toBeGreaterThan(100);
+  });
+
+  it('touches localStorage and sessionStorage only in the storage helper and the POS till', () => {
+    expect(touching(/\b(?:localStorage|sessionStorage)\b/)).toEqual([
+      'features/pos/offline.ts',
+      'lib/browserStorage.ts',
+    ]);
+  });
+
+  it('opens IndexedDB only in the offline write queue', () => {
+    expect(touching(/\bindexedDB\b/)).toEqual(['features/offline/store.ts']);
+  });
+
+  it('names no storage key outside the storage helper', () => {
+    expect(touching(/['"`]dex-[a-z]/)).toEqual(['lib/browserStorage.ts']);
+  });
+});

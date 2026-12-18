@@ -21,6 +21,7 @@ import { moduleLabel } from '../features/subscription/modules';
 import { seatsLabel } from '../features/subscription/subscription';
 import { request, token } from '../lib/api';
 import type { OperatorUser } from '../lib/api';
+import { endBrowserSession } from '../lib/browserStorage';
 import { fmt, humanizeText, num, text } from '../lib/format';
 import { Tabs } from '../motion/motion';
 
@@ -82,6 +83,7 @@ export default function OperatorPage({
   }
   async function signOut() {
     await request('/auth/logout', {});
+    endBrowserSession(user);
     await token();
     window.location.replace('/');
   }

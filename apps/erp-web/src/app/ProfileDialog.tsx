@@ -9,6 +9,7 @@ import {
 } from '../features/offline/OfflineQueueProvider';
 import { request } from '../lib/api';
 import type { User } from '../lib/api';
+import { endBrowserSession } from '../lib/browserStorage';
 import { OPERATOR_PATH } from './session';
 
 /** Where a demo persona starts: the scoped inventory (V37), the operator console (V42) or the overview. */
@@ -50,6 +51,8 @@ export function ProfileDialog({
     window.dispatchEvent(new Event(OFFLINE_QUEUE_SESSION_ENDING));
     try {
       await request(role ? `/auth/demo?role=${encodeURIComponent(role)}` : '/auth/logout', {});
+      // MB-1f: the previous account's browser data does not follow a sign-out or a persona switch.
+      endBrowserSession(user);
       // Bootstrap afresh after a persona change so queries from the previous account cannot be reused.
       window.location.replace(role ? personaHome(role) : window.location.href);
     } catch (e) {

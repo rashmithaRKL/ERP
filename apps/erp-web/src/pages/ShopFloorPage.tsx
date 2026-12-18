@@ -7,9 +7,8 @@ import { FloorOrderCards } from '../features/routings/FloorOrderCards';
 import { OperationQueue } from '../features/routings/OperationQueue';
 import { NextOperations } from '../features/schedule/NextOperations';
 import type { Row } from '../lib/api';
+import { readScoped, writeScoped } from '../lib/browserStorage';
 import { fmt, num, text } from '../lib/format';
-
-const STORAGE = 'dex-shopfloor-work-center';
 
 /**
  * Work on a work center: routed operations plus its open orders without a routing (each one implicit operation: in
@@ -33,22 +32,15 @@ function statusNote(m: Row) {
   return '';
 }
 
-function remembered() {
-  try {
-    return localStorage.getItem(STORAGE) || '';
-  } catch {
-    return '';
-  }
-}
-
 /**
  * Route `/shopfloor` (V10: operation-centric): pick a work center, then work its queue of ready, running and paused
  * routing operations (`GET /api/operations/queue`). Orders without a routing keep their order cards below.
  */
 export default function ShopFloorPage() {
   const { user } = useWorkspace();
+  const owner = { tenantId: user.tenant.id, userId: user.id };
   const centers = useWorkCenterSummary();
-  const [picked, setPicked] = useState(remembered);
+  const [picked, setPicked] = useState(() => readScoped('workCenter', owner) || '');
   const items = centers.data?.items || [];
   const busy = (m: Row) => load(m).running + load(m).paused + load(m).ready > 0;
   const machine =
@@ -59,11 +51,7 @@ export default function ShopFloorPage() {
 
   function pick(id: string) {
     setPicked(id);
-    try {
-      localStorage.setItem(STORAGE, id);
-    } catch {
-      /* Storage can be disabled. */
-    }
+    writeScoped('workCenter', owner, id);
   }
 
   return (

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { scopedKey } from '../../lib/browserStorage';
 import { emptyCart } from './cart';
 import type { Cart } from './cart';
 
@@ -14,11 +15,13 @@ export type PendingCompletion = { key: string; body: unknown; total: string; sta
 
 type Saved = { cart: Cart; pending: PendingCompletion | null; savedAt: string };
 
-const PREFIX = 'dex-pos-till';
-
-/** The storage key of one register's till for one user in one workspace (never shared between accounts). */
+/**
+ * The storage key of one register's till for one user in one workspace (never shared between accounts). The till is
+ * the one scoped record that sign-out keeps (`browserStorage.ts`): a pending completion is only ever loaded, and so
+ * resent, under the account and workspace that started it.
+ */
 export const tillKey = (tenant: string, user: string, register: string) =>
-  `${PREFIX}:${tenant}:${user}:${register}`;
+  scopedKey('posTill', { tenantId: tenant, userId: user }, register);
 
 function read(storage: Storage, key: string): Saved | null {
   try {

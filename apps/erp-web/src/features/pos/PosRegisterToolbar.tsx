@@ -3,6 +3,8 @@ import { LoaderCircle, Lock } from 'lucide-react';
 import { useWorkspace } from '../../app/workspace';
 import { Overlay } from '../../components';
 import { request } from '../../lib/api';
+import type { Session } from '../../lib/api';
+import { endBrowserSession } from '../../lib/browserStorage';
 import { OFFLINE_QUEUE_SESSION_ENDING, OFFLINE_QUEUE_SESSION_RESUMED } from '../offline/OfflineQueueProvider';
 import { usePosTerminalStatus } from './terminalStatus';
 
@@ -55,13 +57,14 @@ export function PosRegisterToolbar() {
       <button type="button" className="button secondary small" onClick={() => setLocking(true)}>
         <Lock size={14} aria-hidden="true" /> Lock terminal
       </button>
-      {locking && <LockTerminal demo={user.tenant.demo === true} onClose={() => setLocking(false)} />}
+      {locking && <LockTerminal user={user} onClose={() => setLocking(false)} />}
     </div>
   );
 }
 
 /** Lock terminal: signs the user out (the cart and any payment awaiting confirmation stay on this device). */
-function LockTerminal({ demo, onClose }: { demo: boolean; onClose: () => void }) {
+function LockTerminal({ user, onClose }: { user: Session; onClose: () => void }) {
+  const demo = user.tenant.demo === true;
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   async function lock() {
@@ -71,6 +74,7 @@ function LockTerminal({ demo, onClose }: { demo: boolean; onClose: () => void })
     window.dispatchEvent(new Event(OFFLINE_QUEUE_SESSION_ENDING));
     try {
       await request('/auth/logout', {});
+      endBrowserSession(user);
       window.location.replace(window.location.href);
     } catch (e) {
       window.dispatchEvent(new Event(OFFLINE_QUEUE_SESSION_RESUMED));
