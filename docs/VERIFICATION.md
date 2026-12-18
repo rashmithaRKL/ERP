@@ -907,3 +907,42 @@ refund approval now re-quoted with the chosen refunds, so card refunds need none
 - Release note: `no_sale_requires_approval` defaults to true; a workspace without a manager PIN must set one or switch
   it off. Not checked: browser walkthrough of the till; human review (launch gates 15/16).
 
+
+## V101 bakery POS Phase 1: earlier-day shift recovery and cashier handover (MB-10f), 18 December 2026
+
+Built on `phase10-v101`: Codex `4cc4841` (merged with main as `8eb01f3`), continued by Claude Code. Not merged; V101
+waits for V100.
+
+- Independent review of `8eb01f3` (separate agent): no critical or high findings. Fixed with tests: the recovery count
+  was not blind for the manager (the X report of an earlier-day shift is now blind for every reader until submission);
+  a shift's own cashier could review their own count on a register without a second person (now refused on every
+  register, and never allowed to recover their own shift); the midnight 409 dropped a pending payment (now coded
+  `SHIFT_RECOVERY_REQUIRED`, and the till keeps the payment and the cart); the reason minimum counted UTF-16 units
+  (now code points, 400); the handover linked only a CLOSED predecessor and had no register check (now the latest
+  REVIEW or CLOSED shift of another cashier, with a V101 trigger for the same register); resuming a parked sale skipped
+  the business-date check; recovery had no audit action of its own (`POS_SESSION_RECOVERED`,
+  `POS_SESSION_RECOVERY_REVIEW`, labelled in the web); the till's stale-shift message hid other errors and sent a
+  manager to "ask a POS manager" (now both show, with a Recover shift link, or "ask another manager" on their own
+  shift).
+- `PosShiftRecoveryTest` (13 tests): independent review then handover; closed earlier period and blocked review;
+  concurrent opens; a deactivated cashier's shift recovered by a manager; two recoveries at once and a recovery racing
+  an open; a closed current period leaving no partial count; two cashiers on two tills reconciled independently
+  (`POS_CASH` back to zero, the shortage in `CASH_OVER_SHORT`); unauthorized, same-day, short-reason and replayed
+  recoveries; management queues (Sessions, Pickup monitor, reports) reachable while tills are occupied or stale; 409
+  `SHIFT_RECOVERY_REQUIRED` for sale completion, returns, post-void, pickup booking and cancellation, park, parked
+  cancel and resume, void events and drawer cash, while a sale recorded before midnight replays its receipt; recovery
+  outside the warehouse scope (403 over HTTP, 404 in the service) and on REVIEW and CLOSED shifts; own-shift recovery
+  and review refused; handovers from a REVIEW predecessor and none for the same cashier.
+- `PosShiftRecoveryMigrationTest`: a V99 database with an open earlier-day and a closed shift upgrades to V101 without
+  invented history; the V101 CHECKs, the replaced session guard (recovery reason and handover unchangeable, no reopening)
+  and the handover trigger (same register, counted shift) refuse bad rows.
+- `PosDemoSeedTest` and audit F02: the demo seed reproduced cash on hand at Rs. −3,836 (two Rs. 5,000 floats from an
+  unfunded `CASH`, one Rs. 6,164 count back). The seed now posts one float of opening cash; a fresh demo ends with
+  `CASH` 1,164 and `POS_CASH` 5,000. See the [bakery POS audit](workflows/BAKERY_POS_AUDIT.md#f02-trace-v101-18-december-2026).
+- Web: `shiftRecovery.test.tsx` (12 tests) covers the till, My shift and session history gating, the reason count, the
+  recovery dialog and the midnight completion handling. The register toolbar shows the shift owner and business date.
+- Gates on `phase10-v101` (`7b5dfdd`, code unchanged since): Spotless, typecheck, web format, web 62 files / 370 tests, build without chunk
+  warning, API 953 tests, 0 failures, 0 errors, 1 skipped (the Windows script case on macOS).
+- Not checked: a browser walkthrough of the till, Sessions and toolbar; the live demo database (still at Rs. −3,836
+  cash until it is re-seeded or a reviewed correction is posted); a real midnight cut-over on a running register;
+  float funding policy and opening balances (owner and accountant).
