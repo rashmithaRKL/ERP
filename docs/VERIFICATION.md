@@ -927,6 +927,31 @@ the end of the contract in `docs/api/API.md`). Web built separately against the 
 - Gates on `phase27-v100-api` (`2c369db` code): Spotless check, typecheck, build without chunk warning, API 947 tests,
   0 failures, 1 skipped. The one demo-seed WARN in the log is `SalesDemoSeedTest` forcing a machine into maintenance on
   purpose; no snapshot warnings or errors.
+- Independent review (separate agent): no critical or high findings. Fixed on `phase27-v100-api`:
+  1. Medium, POS responses exposed the customer's email, phone, address, tax id and exemption reference to CASHIER and
+     SALES: POS reads and commands now return the snapshot with those fields null (keys kept); FINANCE and ADMIN read
+     them on the on-account invoice and receipts. Test: cashier reads of sale, lookup, reprint and return.
+  2. Low-medium, a document committed between the backfill and the trigger creation got no snapshot: the triggers are
+     now created first (CREATE TRIGGER holds writers off until the migration commits).
+  3. Low-medium, "tax rates as posted" was false for tax the register does not record: lines record `rate_source`
+     (`TAX_REGISTER` or `RATE_TABLE`); a POS on-account invoice takes its receipt's register rate and is captured after
+     the receipt's tax is recorded; API.md and the web backfill note no longer claim every rate is as posted. Tests:
+     back-dated rate on a code with nothing recorded (non-recoverable supplier tax reads 20 %, `RATE_TABLE`) and a rate
+     table changed underneath (register rates stay 18 %). The database already refuses a back-dated rate once tax is
+     recorded on a component.
+  4. Low, the "lines only in the capturing transaction" guard used `captured_at = now()`: it now compares
+     `captured_txid`, stamped by the database on insert. Test: a forged id is overwritten and a later line is refused.
+  5. Low, operations: the backfill was quadratic (plans made while the tables were empty read every earlier snapshot;
+     40,000 documents took 191 s). It now analyses the snapshot tables as they grow: 40,000 documents with 60,000 lines
+     in about 13 s. Locks and run time are in `docs/deployment/OPERATIONS.md`.
+  6. Medium, IRD Schedules 01, 02 and 04 read the live partner: they now take the name and TIN from the document
+     snapshot (live partner only without one). Test: regenerated after the buyer's and supplier's TIN changed.
+  7. Test gaps closed: supplier-return debit note, POS on-account invoice, pickup-advance and store-credit receipts, and
+     backfills of every document type, created through the real services and copied into a private schema at V99
+     (`snapshots.LegacyWorkspace`).
+- Gates after the review fixes (`eaa4319`): Spotless check, typecheck, web format, web 63 files / 371 tests, build
+  without chunk warning, API 952 tests, 0 failures, 1 skipped. The one demo-seed WARN is `SalesDemoSeedTest` forcing a
+  machine into maintenance on purpose.
 - Not covered: the seller's address, tax number and logo (not stored; MB-3d); supplier payments and refunds, customer
   refunds and write-offs; lists and statements. The receivables commands do not answer with the snapshot (read it with
-  the document's `GET`). Not checked: browser walkthrough; independent review; human review.
+  the document's `GET`). Not checked: browser walkthrough; human review.
