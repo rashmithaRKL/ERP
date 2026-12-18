@@ -107,7 +107,7 @@ class ChartOfAccountsTest extends AccountingTestSupport {
                         ('l3','t1','j2','LEGACY_COST',75,0),('l4','t1','j2','LEGACY_CLEARING',0,75);
                     """);
             Flyway.configure()
-                    .dataSource(s.db().getDataSource())
+                    .dataSource(scratchSchema(schema))
                     .schemas(schema)
                     .defaultSchema(schema)
                     .locations("classpath:db/migration", "filesystem:" + folder)
@@ -142,7 +142,7 @@ class ChartOfAccountsTest extends AccountingTestSupport {
             assertThatThrownBy(() -> update("UPDATE " + q + "journal_entries SET posting_date='2026-01-01'"))
                     .hasMessageContaining("immutable");
         } finally {
-            update("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+            dropScratchSchema(schema);
             try (var files = Files.list(folder)) {
                 for (var file : files.toList()) Files.delete(file);
             }

@@ -186,7 +186,7 @@ class SalesUnitsTest extends SalesFixture {
                         VALUES('l1','t1','so1',1,'fg',10,25.5,0,4),('l2','t1','so1',2,'fk',2.5,11,0,0);
                     """.formatted(schema));
             Flyway.configure()
-                    .dataSource(s.db().getDataSource())
+                    .dataSource(scratchSchema(schema))
                     .schemas(schema)
                     .defaultSchema(schema)
                     .locations("classpath:db/migration", "filesystem:" + folder)
@@ -212,7 +212,7 @@ class SalesUnitsTest extends SalesFixture {
             assertThatThrownBy(() -> update("UPDATE " + q + "sales_order_lines SET unit='crate' WHERE id='l1'"))
                     .hasMessageContaining("sales_order_lines_unit_fkey");
         } finally {
-            update("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+            dropScratchSchema(schema);
             try (var files = Files.list(folder)) {
                 for (var file : files.toList()) Files.delete(file);
             }

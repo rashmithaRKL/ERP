@@ -10,12 +10,16 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Consumer;
+import javax.sql.DataSource;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.ErpUser;
 import lk.dexlanka.erp.platform.Store;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
@@ -24,6 +28,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Base class for API integration tests: the full Spring context on a real embedded PostgreSQL ({@code test} profile,
@@ -33,6 +38,10 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
  * <p>Put feature tests in the feature's package under {@code src/test/java} (e.g. {@code lk.dexlanka.erp.maintenance})
  * so they can reach package-private services, and keep the class annotations here unchanged: a subclass that adds
  * {@code @SpringBootTest} properties, profiles or {@code @MockBean}s starts a second context and a second database.
+ *
+ * <p>MB-1b: {@link #s} connects as the least-privilege runtime role, exactly like the deployed API ({@link TestDatabase}).
+ * Test-only work it may not do goes through {@link #owner()}, {@link #scratchSchema(String)} or
+ * {@link #withTriggersOff(Consumer)}.
  */
 @SpringBootTest(
         properties = {
@@ -51,6 +60,9 @@ public abstract class IntegrationTestBase {
 
     @Autowired
     protected PasswordEncoder passwords;
+
+    @Autowired
+    private TestDatabase.Access database;
 
     /** A tenant with the plant/warehouse shape that every command expects (one plant, one RAW, one FINISHED). */
     public record TestTenant(String id, String plant, String rawWarehouse, String finishedWarehouse) {}
@@ -231,5 +243,66 @@ public abstract class IntegrationTestBase {
 
     protected BigDecimal decimal(String sql, Object... args) {
         return s.db().queryForObject(sql, BigDecimal.class, args);
+    }
+
+    // ------------------------------------------------------------------ test-only roles (MB-1b)
+
+    /** Test-only: the migration role (schema owner) that migrated this database. Never the API's connection. */
+    protected JdbcTemplate owner() {
+        return new JdbcTemplate(database.owner());
+    }
+
+    /**
+     * Test-only: an empty scratch schema owned by the migration role, where the tables and sequences the migrations
+     * create are granted to the runtime role (as the afterMigrate callback does for {@code public}), so {@link #row},
+     * {@link #count} and {@link #update} work on them. Returns the migration role's data source for Flyway, which
+     * migrates as the deploy step does. Idempotent (a test may migrate in steps); remove with {@link #dropScratchSchema}.
+     */
+    protected DataSource scratchSchema(String schema) {
+        var owner = owner();
+        owner.execute("CREATE SCHEMA IF NOT EXISTS " + schema);
+        owner.execute("GRANT USAGE ON SCHEMA " + schema + " TO " + TestDatabase.RUNTIME_ROLE);
+        owner.execute("ALTER DEFAULT PRIVILEGES IN SCHEMA " + schema
+                + " GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO " + TestDatabase.RUNTIME_ROLE);
+        owner.execute("ALTER DEFAULT PRIVILEGES IN SCHEMA " + schema + " GRANT USAGE, SELECT ON SEQUENCES TO "
+                + TestDatabase.RUNTIME_ROLE);
+        return database.owner();
+    }
+
+    protected void dropScratchSchema(String schema) {
+        owner().execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+    }
+
+    /** Test-only: the embedded cluster's superuser, connected to the test database (role set-up checks only). */
+    protected JdbcTemplate superuser() {
+        return new JdbcTemplate(database.superuser());
+    }
+
+    /**
+     * Test-only: runs {@code work} in one transaction on the superuser's connection with triggers and foreign-key
+     * checks off ({@code session_replication_role = replica}), to plant data the API and the database rules never
+     * accept or to remove a demo tenant. The runtime role cannot switch them off, by design.
+     */
+    protected void withTriggersOff(Consumer<JdbcTemplate> work) {
+        var superuser = superuser();
+        new TransactionTemplate(new DataSourceTransactionManager(database.superuser())).executeWithoutResult(tx -> {
+            superuser.execute("SET LOCAL session_replication_role = replica");
+            work.accept(superuser);
+        });
+    }
+
+    /**
+     * Test-only: deletes every row of {@code tenant} (each base table with a {@code tenant_id}) and the tenant, with
+     * the append-only triggers off ({@link #withTriggersOff}). Production code never deletes ledger rows.
+     */
+    protected void removeTenant(String tenant) {
+        withTriggersOff(db -> {
+            for (var table : db.queryForList(
+                    "SELECT c.table_name FROM information_schema.columns c JOIN information_schema.tables t ON t.table_schema=c.table_schema AND t.table_name=c.table_name WHERE c.table_schema=current_schema() AND c.column_name='tenant_id' AND t.table_type='BASE TABLE'",
+                    String.class)) {
+                db.update("DELETE FROM " + table + " WHERE tenant_id=?", tenant);
+            }
+            db.update("DELETE FROM tenants WHERE id=?", tenant);
+        });
     }
 }

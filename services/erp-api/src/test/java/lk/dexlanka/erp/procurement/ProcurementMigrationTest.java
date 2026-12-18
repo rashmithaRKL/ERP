@@ -49,7 +49,7 @@ class ProcurementMigrationTest extends IntegrationTestBase {
         try {
             Files.writeString(folder.resolve("V5_1__legacy_purchases.sql"), LEGACY.formatted(schema));
             Flyway.configure()
-                    .dataSource(s.db().getDataSource())
+                    .dataSource(scratchSchema(schema))
                     .schemas(schema)
                     .defaultSchema(schema)
                     .locations("classpath:db/migration", "filesystem:" + folder)
@@ -134,7 +134,7 @@ class ProcurementMigrationTest extends IntegrationTestBase {
             assertThatThrownBy(() -> update("UPDATE " + q + "receipts SET invoiced=26 WHERE id='r1'"))
                     .hasMessageContaining("receipts_quantities_check");
         } finally {
-            update("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+            dropScratchSchema(schema);
             try (var files = Files.list(folder)) {
                 for (var file : files.toList()) Files.delete(file);
             }
