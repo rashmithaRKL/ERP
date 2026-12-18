@@ -1,0 +1,83 @@
+# MB-14d: gitleaks configuration (CI: .github/workflows/secret-scan.yml; optional local hook:
+# scripts/pre-commit-secret-scan.sh, see docs/deployment/OPERATIONS.md, "Supply-chain security").
+#
+# Policy: keep every default rule. Allow-list only what is a known fixture, and say why. A fixture is never allowed
+# by a blanket rule: the entropy-based `generic-api-key` rule is relaxed only in test sources, and the provider rules
+# (cloud keys, tokens, private-key blocks, the OpenRouter rule below) still apply there. When a new fixture is flagged,
+# add an entry with a comment in the same pull request; never commit a real credential "just for the test".
+
+title = "DexLanka ERP gitleaks configuration"
+
+[extend]
+useDefault = true
+
+# --- Extra rules ---------------------------------------------------------------------------------------------------
+
+[[rules]]
+id = "openrouter-api-key"
+description = "OpenRouter API key (OPENROUTER_API_KEY, used by Ask ERP)"
+regex = '''sk-or-v1-[a-f0-9]{64}'''
+keywords = ["sk-or-v1-"]
+
+# --- Allow-list: known fixtures ------------------------------------------------------------------------------------
+
+[[allowlists]]
+description = "Published demo and test encryption keys (two-step sign-in key, 32 random bytes, base64)"
+regexes = [
+  # services/erp-api/src/main/resources/application-demo.yml: the demo profile (loopback, sample data) ships a fixed,
+  # published MFA key so the demo starts without setup. The normal profile refuses to start without its own key.
+  '''SwRttkCU3eIIyKzMZui\+QG61ipfFXb5gJT7clvyGOG8=''',
+  # services/erp-api/src/test/resources/application-test.yml: key of the isolated, throw-away test database.
+  '''wvsQ/FZxy1sI83sLd8ZoPkhndb/a3U6Wr15qBCdKCrk=''',
+]
+
+[[allowlists]]
+description = "Development licence tool (test source set): builds PEM text at run time, no key is stored"
+targetRules = ["private-key"]
+paths = [
+  # DevLicenceTool formats and parses "-----BEGIN PRIVATE KEY-----" lines for the dev-licensing/ key pair that
+  # `npm run licence:dev -- keygen` writes to the git-ignored dev-licensing/ folder. The files contain code, not keys.
+  '''^services/erp-api/src/test/java/lk/dexlanka/erp/licensing/DevLicenceTool(Test)?\.java$''',
+]
+
+[[allowlists]]
+description = "Vendor licence verification keys are public keys (Ed25519 SubjectPublicKeyInfo), safe to commit"
+targetRules = ["generic-api-key"]
+paths = [
+  # No key is shipped yet (the file is empty). Never put a private key in this file; the private signing key stays
+  # offline in the vendor's custody (docs/deployment/OPERATIONS.md, Licensing).
+  '''^services/erp-api/src/main/resources/licensing/vendor-keys\.json$''',
+]
+
+[[allowlists]]
+description = "Passwords and tokens in test sources are throw-away fixtures (isolated test database, embedded PostgreSQL)"
+targetRules = ["generic-api-key"]
+paths = [
+  # Backend tests: sign-in passwords such as integration-password-123 for users created inside the test database.
+  '''^services/erp-api/src/test/''',
+  # Web unit tests: mocked API payloads.
+  '''^apps/erp-web/src/.*\.test\.tsx?$''',
+  # Node tests of the launch and health scripts.
+  '''^scripts/.*\.test\.mjs$''',
+  # Python tests of the Windows installer bundle.
+  '''^deploy/windows/installer/test_.*\.py$''',
+]
+
+[[allowlists]]
+description = "Git-ignored local tool folders; a working-tree scan (gitleaks dir) must skip them, CI never sees them"
+paths = [
+  # These are in .gitignore and AGENTS.md ("Things never to commit"). The secret-scan workflow fails if any of them
+  # is ever tracked, so this entry cannot hide a committed file.
+  '''^\.claude/''',
+  '''^\.local/''',
+  '''^dev-licensing/''',
+  '''^graphify-out/''',
+  '''^\.code-review-graph/''',
+  '''^\.token-savior-(cache|checkpoints)/''',
+  '''^\.rtk/''',
+  # Dependency and build output (git-ignored, checked the same way in CI).
+  '''^node_modules/''',
+  '''^apps/erp-web/node_modules/''',
+  '''^apps/erp-web/dist/''',
+  '''^services/erp-api/target/''',
+]

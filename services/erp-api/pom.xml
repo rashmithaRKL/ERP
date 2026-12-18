@@ -143,5 +143,38 @@
         </plugins>
       </build>
     </profile>
+    <profile>
+      <!--
+        MB-14d: CycloneDX software bill of materials. Active only with `-Psbom` (the SBOM workflow in CI), so a normal
+        build, `mvn test` and the Docker image build neither run nor resolve this plugin.
+        `./mvnw -f services/erp-api/pom.xml -Psbom -DskipTests package` writes target/dexlanka-erp-api.cdx.json.
+      -->
+      <id>sbom</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.cyclonedx</groupId>
+            <artifactId>cyclonedx-maven-plugin</artifactId>
+            <version>2.9.3</version>
+            <configuration>
+              <projectType>application</projectType>
+              <schemaVersion>1.6</schemaVersion>
+              <outputFormat>json</outputFormat>
+              <outputName>dexlanka-erp-api.cdx</outputName>
+              <includeTestScope>false</includeTestScope>
+            </configuration>
+            <executions>
+              <execution>
+                <id>make-sbom</id>
+                <phase>package</phase>
+                <goals>
+                  <goal>makeBom</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
   </profiles>
 </project>

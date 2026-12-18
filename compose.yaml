@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:17
+    image: postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
     environment:
       POSTGRES_DB: dexlanka
       POSTGRES_USER: dexlanka
@@ -46,7 +46,7 @@ services:
       - api
     restart: unless-stopped
   gateway:
-    image: caddy:2-alpine
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     environment:
       DOMAIN: ${DOMAIN:?Set a DNS hostname for HTTPS}
     ports:

@@ -1583,3 +1583,12 @@ Review fixes (17 December 2026, V99 still unmerged). Where they differ, they rep
   supervisor PIN failures, lifting both limits. It answers `{approverId, cleared}`, where `cleared` = the failures
   still inside the window. It is audited as `POS_PIN_UNLOCKED`. A user outside the workspace answers 404, and other
   roles get 403.
+
+### Bakery POS Phase 1 shift recovery (V101 contract)
+
+- An open till session from an earlier Asia/Colombo business date remains readable. Session-bound sales, returns, drawer transactions and pickup operations return 409 until it is recovered. A replay of an already posted command retains its original result.
+- `GET /pos/till` includes `session_stale` and `register_recovery_pending`. They are true for an earlier-day open session and a recovery awaiting review, respectively. The register cannot open a successor session during either condition.
+- `POST /pos/sessions/{id}/recover` (POS manager or administrator, CSRF and `Idempotency-Key`) accepts the existing blind close count structure with a required `note` of 5–400 characters after trimming. Cash is required. It only applies to an earlier-day open session within the actor's register scope. The original shift retains its cashier, business date and history.
+- Recovery uses the existing count and journal rules. A register that requires a second person, or a variance above its review threshold, sends the recovery to `REVIEW`. When a second person is required, the original cashier and the manager who counted cannot approve it. A recovery awaiting review keeps the register unavailable for a new shift.
+- The close journal for recovery posts on the current open accounting date when recovery completes. An unavailable posting period prevents completion. The original business date remains on the shift. No journal is created twice on a retry. Today's normal close and review keep their existing posting date and rules.
+- `GET /pos/sessions/{id}` reports `can_recover`, `recovery_methods` for eligible managers, and the session's nullable `recovery_reason`, `close_posting_date` and `handover_from_number`. A new session links to the immediately preceding closed shift at the same register if it had a different cashier. The new session belongs to its opener.

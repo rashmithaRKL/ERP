@@ -1080,8 +1080,8 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-0d | R1 | P0 | Merged 16 Dec 2026 (pushed `72d94d7`) | D1 | Claude (Sonnet helper) | — | `phase0-adrs` | `docs/enterprise-upgrade/15-architecture-decisions.md` | Claude lead | ADR-E9 to ADR-E22 = MB-ADR-01 to 14 | — | n/a | 16 Dec 2026 |
 | MB-0e | R1 | P2 | Planned | D21 | Codex | — | — | branches only | owner | — | owner confirmation | no | — |
 | MB-0f | R1 | P0 | Merged 16 Dec 2026 | D1 | Claude (lead) | — | `main` | `AGENTS.md` | — | AGENTS.md rule 12: wave 1 integration owner = Claude lead session | — | n/a | 16 Dec 2026 |
-| MB-1a | R1 | P0 | Planned | MB-0d | Codex | — | — | `docs/database/TABLE_CLASSES.md`, CI check | Claude A | — | — | no | — |
-| MB-1b | R1 | P0 | Planned | MB-0a | Codex | — | — | `compose*.yaml`, `application*.yml`, deploy scripts | Claude A | — | — | no | — |
+| MB-1a | R1 | P0 | Planned, queued 17 Dec 2026 (Claude lead carries Codex's queue) | MB-0d | Claude A for Codex | — | — | `docs/database/TABLE_CLASSES.md`, CI check | Claude A | — | — | no | — |
+| MB-1b | R1 | P0 | In progress 18 Dec 2026 (Claude lead, carrying Codex's queue; Opus xhigh) | MB-0a | Claude A for Codex | — | `phase1-mb1b` | `compose*.yaml`, `application*.yml`, deploy scripts | Claude A | — | — | no | — |
 | MB-1c | R1 | P0 | Planned | MB-1a, MB-1b | Codex | — | — | RLS migration, tenant-context component | Claude A + human (gate 15) | — | — | no | — |
 | MB-1d | R1 | P0 | Planned | MB-2a | Claude A | — | — | FK migrations (expand/contract) | Codex | — | — | no | — |
 | MB-1e | R1 | P0 | Planned | MB-1c | Codex | — | — | `jobs/`, `outbox/`, schedulers, exports, imports | Claude A | — | — | no | — |
@@ -1141,10 +1141,10 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-12b | R1 | P0 | Planned | MB-12a, MB-7a | Codex | — | — | support access | Claude A + human | — | — | no | — |
 | MB-12c | R1 | P0 | Planned | MB-31b | Codex | — | — | export, offboarding | Claude A | — | D16 | no | — |
 | MB-12d | R1 | P1 | Planned | MB-12a | Codex | — | — | limits, metering | Claude B | — | D12 | no | — |
-| MB-14a | R1 | P0 | Planned | MB-0c | Codex | — | — | infrastructure, health, logs, metrics | Claude A | — | D9 | no | — |
+| MB-14a | R1 | P0 | Planned, queued 17 Dec 2026 (Claude lead carries Codex's queue) | MB-0c | Claude A for Codex | — | — | infrastructure, health, logs, metrics | Claude A | — | D9 | no | — |
 | MB-14b | R1 | P0 | Planned | MB-14a | Codex | — | — | deploy/rollback runbook | Claude A | — | — | no | — |
 | MB-14c | R1 | P1 | Planned | MB-14a | Codex | — | — | responsibility matrix | owner | — | — | no | — |
-| MB-14d | R1 | P0 | Planned | MB-0c | Codex | — | — | SBOM, scanning, branch protection, rotation | Claude A + human | — | D24 | no | — |
+| MB-14d | R1 | P0 | Merged 18 Dec 2026 (local main; push pending owner; first GitHub run pending) | MB-0c | Claude A for Codex (Sonnet) | — | `phase14-ci-supply-chain` | `.github/` (5 new workflows, `dependabot.yml`, `verify.yml` pins), `.gitleaks.toml`, `scripts/pre-commit-secret-scan.sh`, pom profile `sbom`, base-image digest pins, OPERATIONS "Supply-chain security" | Claude lead (SHAs verified against GitHub tags) | `docs/VERIFICATION.md` MB-14d section; all workflow YAML and `.gitleaks.toml` parse; every action pinned to a SHA; nothing run on GitHub yet, no Maven run | the owner applies the GitHub settings in OPERATIONS (ruleset, Actions policy, code scanning) and decides D24; first GitHub run; MFA key rotation is unsupported (documented gap); two-instance rotation drill needs MB-14a/b | no | — |
 | MB-15 | R4 | P2 | Planned | MB-7e, MB-20a | — | — | — | workflow engine | — | — | — | no | — |
 | MB-16 | R4 | P2 | Planned | MB-28b, MB-27f | — | — | — | advanced finance | human accountant | — | — | no | — |
 | MB-17 | R4 | P2 | Planned | MB-7c, MB-11a | — | — | — | CRM, quotations, portal | — | — | — | no | — |
@@ -1162,9 +1162,9 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-24 | R4 | P3 | Planned | MB-7d, MB-22 | — | — | — | AI | — | — | privacy policy | no | — |
 | MB-25 | R4 | P3 | Planned | MB-5c | — | — | — | industry packs | — | — | demand | no | — |
 | MB-26 | all | P0 | Planned (continuous) | — | all | — | — | tests in every phase | — | — | — | no | — |
-| MB-27a | R1 | P0 | Merged 17 Dec 2026 (`phase27-v98` @ `6dba047`, independent financial review, findings fixed) | — | Claude (Opus agents) | V98 (reserved) | `phase27-v98` | TRUNCATE guard migration | Codex | API 917 tests, 0 failures, 1 skip on branch | independent financial review not yet done (reviewer stopped by usage limit) | no | — |
-| MB-27b | R1 | P0 | Planned | — | Claude A | — | — | document snapshots | Codex + human | — | — | no | — |
-| MB-27c | R1 | P0 | Merged 17 Dec 2026 (`phase27-v98` @ `6dba047`, independent financial review, findings fixed) | — | Claude (Opus agents) | V98 (reserved) | `phase27-v98` | unique references | Codex | API 917 tests, 0 failures, 1 skip on branch | independent financial review not yet done (reviewer stopped by usage limit) | no | — |
+| MB-27a | R1 | P0 | Merged 17 Dec 2026 (`phase27-v98` @ `6dba047`, independent financial review, findings fixed) | — | Claude (Opus agents) | V98 (reserved) | `phase27-v98` | TRUNCATE guard migration | Codex | API 917 tests, 0 failures, 1 skip on branch | independent financial review done 17 Dec 2026, findings fixed; API 939 tests on merged main | no | — |
+| MB-27b | R1 | P0 | In progress 17 Dec 2026 (Claude lead) | — | Claude A | V100 (reserved) | `phase27-v100` | document snapshots | a different Claude agent (Codex weekly limit) + human | — | — | no | — |
+| MB-27c | R1 | P0 | Merged 17 Dec 2026 (`phase27-v98` @ `6dba047`, independent financial review, findings fixed) | — | Claude (Opus agents) | V98 (reserved) | `phase27-v98` | unique references | Codex | API 917 tests, 0 failures, 1 skip on branch | independent financial review done 17 Dec 2026, findings fixed; API 939 tests on merged main | no | — |
 | MB-27d | R1 | P0 | Planned | MB-27c | Claude A | — | — | payment lifecycle, settlement | Codex + human (gate 16) | — | D13 | no | — |
 | MB-27e | R1 | P1 | Planned | MB-14a | Claude A | — | — | lock benchmark (+ granular locks if justified) | Codex | — | — | no | — |
 | MB-27f | R1 | P0 | Planned | — | Claude A | — | — | reconciliation report | Codex + human | — | — | no | — |
