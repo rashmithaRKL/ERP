@@ -50,7 +50,7 @@ public class ImportJobService {
     public static final int MAX_ROWS = 20_000;
     static final String JOB_KIND = "ADMIN_IMPORT_CHUNK";
     static final int MAX_ATTEMPTS = 5;
-    static final int DEFAULT_CHUNK = 250;
+    static final int DEFAULT_CHUNK = 100;
     static final int MAX_LISTED_ERRORS = 100;
 
     /** Rows per chunk (one background job and transaction). */
