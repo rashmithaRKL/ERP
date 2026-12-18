@@ -58,6 +58,11 @@ class ItemImport implements ImportKind {
     }
 
     @Override
+    public java.util.Set<String> codeColumns() {
+        return java.util.Set.of("sku");
+    }
+
+    @Override
     public String template() {
         return """
                 sku,name,type,uom,standard_cost,reorder_level,reorder_quantity,lead_time_days,category,description
