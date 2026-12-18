@@ -3,6 +3,7 @@ package lk.dexlanka.erp.catalog;
 import static lk.dexlanka.erp.platform.Store.require;
 import static lk.dexlanka.erp.platform.Store.str;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,8 +25,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class ItemQuery {
-    static final Set<String> TYPES =
-            Set.of("RAW_MATERIAL", "SEMI_FINISHED", "FINISHED_GOOD", "PACKAGING", "SPARE_PART");
+    static final Set<String> TYPES = Set.copyOf(ItemTypes.ALL);
 
     /** Stock figures per item: on hand, reserved, released-and-unreserved, value. */
     static final String STOCK = """
@@ -39,20 +39,41 @@ public class ItemQuery {
                 WHERE l.tenant_id=i.tenant_id AND l.item_id=i.id) st ON true
             """;
 
+    /**
+     * V104: the top-level ancestor of the item's category (sub-categories are categories with a parent) as
+     * {@code rc.top_category_id} and {@code rc.top_category}; the item alias is {@code i}.
+     */
+    public static final String CATEGORY_ROOT = """
+            LEFT JOIN LATERAL (
+                WITH RECURSIVE up AS (
+                    SELECT x.id,x.name,x.parent_id,0 AS depth FROM item_categories x
+                    WHERE x.tenant_id=i.tenant_id AND x.id=i.category_id
+                    UNION ALL
+                    SELECT p.id,p.name,p.parent_id,up.depth+1 FROM item_categories p
+                    JOIN up ON p.tenant_id=i.tenant_id AND p.id=up.parent_id WHERE up.depth<20)
+                SELECT up.id AS top_category_id,up.name AS top_category FROM up ORDER BY up.depth DESC LIMIT 1) rc ON true
+            """;
+
     private static final String COLUMNS = """
             i.id,i.sku,i.name,i.description,i.type,i.uom,i.standard_cost,i.reorder_level,i.reorder_qty,
             i.lead_time_days,i.active,i.category_id,i.template_id,i.variant_label,i.created_at,i.updated_at,
             u.name AS unit_name,u.decimals AS unit_decimals,c.name AS category,t.code AS template_code,
             t.name AS template_name,st.on_hand,st.reserved,st.available,st.stock_value,
             (SELECT COUNT(*) FROM item_barcodes x WHERE x.tenant_id=i.tenant_id AND x.item_id=i.id) AS barcodes,
-            (SELECT COUNT(*) FROM item_unit_conversions x WHERE x.tenant_id=i.tenant_id AND x.item_id=i.id) AS conversions
+            (SELECT COUNT(*) FROM item_unit_conversions x WHERE x.tenant_id=i.tenant_id AND x.item_id=i.id) AS conversions,
+            i.brand,i.primary_supplier_id,sp.name AS primary_supplier,i.supplier_sku,i.storage_condition,i.reorder_point,
+            i.sold_at_pos,i.purchasable,item_type_is_stocked(i.type) AS stocked,
+            CASE WHEN c.parent_id IS NOT NULL THEN c.id END AS subcategory_id,
+            CASE WHEN c.parent_id IS NOT NULL THEN c.name END AS subcategory,rc.top_category_id,rc.top_category,
+            (SELECT COUNT(*) FROM item_kit_components x WHERE x.tenant_id=i.tenant_id AND x.kit_item_id=i.id) AS kit_components
             """;
 
     private static final String JOINS = """
             JOIN units u ON u.tenant_id=i.tenant_id AND u.code=i.uom
             LEFT JOIN item_categories c ON c.tenant_id=i.tenant_id AND c.id=i.category_id
             LEFT JOIN item_templates t ON t.tenant_id=i.tenant_id AND t.id=i.template_id
-            """;
+            LEFT JOIN partners sp ON sp.tenant_id=i.tenant_id AND sp.id=i.primary_supplier_id
+            """ + CATEGORY_ROOT;
 
     private final Store s;
     private final UnitService units;
@@ -73,10 +94,11 @@ public class ItemQuery {
     /**
      * One page of items ordered by SKU (keyset cursor {@code after} = last item id of the previous page). Filters:
      * free text over SKU/name/description plus exact barcode, type, category (including sub-categories; {@code none} =
-     * uncategorized) and active state ({@code true}/{@code false}, omitted = all).
+     * uncategorized), active state ({@code true}/{@code false}, omitted = all) and V104 brand (case-insensitive; {@code
+     * none} = without a brand). {@code brands} lists the workspace's brands with their item counts.
      */
     public Map<String, Object> page(
-            Actor a, String q, String type, String category, String active, int limit, String after) {
+            Actor a, String q, String type, String category, String active, String brand, int limit, String after) {
         require(limit >= 1 && limit <= 200, "Choose a page size between 1 and 200");
         if (type != null && !type.isBlank() && !TYPES.contains(type))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown item type filter");
@@ -110,6 +132,11 @@ public class ItemQuery {
             where.append(" AND i.active=?");
             args.add(Boolean.parseBoolean(active));
         }
+        if ("none".equals(brand)) where.append(" AND i.brand IS NULL");
+        else if (brand != null && !brand.isBlank()) {
+            where.append(" AND lower(i.brand)=lower(?)");
+            args.add(brand.trim());
+        }
         long total = s.db().queryForObject("SELECT COUNT(*) FROM items i WHERE " + where, Long.class, args.toArray());
         var pageArgs = new ArrayList<>(args);
         String cursor = "";
@@ -142,6 +169,11 @@ public class ItemQuery {
         result.put("total", total);
         result.put("next", more ? page.getLast().get("id") : "");
         result.put("facets", facets);
+        result.put(
+                "brands",
+                s.list(
+                        "SELECT brand,COUNT(*) AS items FROM items WHERE tenant_id=? AND brand IS NOT NULL GROUP BY brand ORDER BY lower(brand),brand LIMIT 200",
+                        a.tenant()));
         return result;
     }
 
@@ -159,14 +191,23 @@ public class ItemQuery {
         var usage = new LinkedHashMap<String, Object>();
         usage.put("movements", moved);
         usage.put("referenced", referenced);
+        String typeLock = items.typeLock(a, item);
         usage.put("skuLocked", referenced);
-        usage.put("unitLocked", referenced);
-        usage.put("typeLocked", true);
+        usage.put("unitLocked", referenced || items.kitLinks(a, id) != null);
+        usage.put("typeLocked", typeLock != null);
+        usage.put("typeLockReason", typeLock);
 
         var result = new LinkedHashMap<String, Object>();
         result.put("item", item);
         result.put("usage", usage);
         result.put("categoryPath", categoryPath(a, (String) item.get("category_id")));
+        var kit = kitComponents(a, id);
+        result.put("kit", kit);
+        result.put("kitAvailable", ItemTypes.kit(item.get("type")) ? kitAvailable(kit) : null);
+        result.put("kitOf", s.list("""
+                SELECT k.id,k.sku,k.name,k.active,c.quantity FROM item_kit_components c
+                JOIN items k ON k.tenant_id=c.tenant_id AND k.id=c.kit_item_id
+                WHERE c.tenant_id=? AND c.component_item_id=? ORDER BY k.sku LIMIT 50""", t, id));
         result.put("units", units.itemUnits(a, item));
         result.put("conversions", s.list("""
                 SELECT c.id,c.unit_code,c.factor,c.purchase,c.sales,c.created_at,c.updated_at,u.name AS unit_name,
@@ -427,5 +468,28 @@ public class ItemQuery {
                 WHERE t.tenant_id=? AND t.id=?""", a.tenant(), id);
         template.put("attributes", variants.attributes(Objects.toString(template.remove("attributes_json"))));
         return Map.of("template", template, "variants", variantRows(a, id));
+    }
+
+    // ------------------------------------------------------------------ V104 kits
+
+    /** A kit's components in order, with each component's released, unreserved stock ({@code available}). */
+    List<Map<String, Object>> kitComponents(Actor a, String kitId) {
+        return s.list("""
+                SELECT c.component_item_id,i.sku,i.name,i.type,i.uom,i.active,c.quantity,c.position,st.available
+                FROM item_kit_components c JOIN items i ON i.tenant_id=c.tenant_id AND i.id=c.component_item_id
+                """ + STOCK + """
+                WHERE c.tenant_id=? AND c.kit_item_id=? ORDER BY c.position""", a.tenant(), kitId);
+    }
+
+    /** Whole kits the components' available stock (all warehouses) can make; null without components. */
+    static BigDecimal kitAvailable(List<Map<String, Object>> components) {
+        BigDecimal kits = null;
+        for (var c : components) {
+            BigDecimal can = Store.dec(c.get("available"))
+                    .divide(Store.dec(c.get("quantity")), 0, java.math.RoundingMode.FLOOR)
+                    .max(BigDecimal.ZERO);
+            kits = kits == null ? can : kits.min(can);
+        }
+        return kits;
     }
 }

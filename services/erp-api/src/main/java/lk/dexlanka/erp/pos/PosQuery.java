@@ -10,6 +10,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.catalog.ItemQuery;
+import lk.dexlanka.erp.catalog.ItemTypes;
 import lk.dexlanka.erp.catalog.ScaleLabels;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.FieldAccess;
@@ -180,7 +182,12 @@ public class PosQuery {
         return all.toArray();
     }
 
-    /** Items and charges priced on the register today, matched by SKU, name or barcode (at most {@code limit}). */
+    /**
+     * Items and charges priced on the register today, matched by SKU, name or barcode (at most {@code limit}). V104 adds
+     * the item's type, whether it is stocked, brand, category, top category, subcategory and storage condition; items not
+     * sold at the till are left out, and {@code available} (released, unreserved base units in the register's
+     * warehouse) is null for an item without stock and the whole kits the components make for a kit.
+     */
     public Map<String, Object> catalog(Actor a, String registerId, String q, int limit) {
         a.allow(PosAccess.TILL);
         limit(limit);
@@ -192,17 +199,30 @@ public class PosQuery {
                 SELECT DISTINCT ON (e.kind,COALESCE(e.item_id,e.charge_code),COALESCE(e.unit,''))
                        e.kind,e.item_id,e.unit,e.charge_code,COALESCE(i.name,e.name) AS name,i.sku,e.price AS unit_price,
                        e.open_price,e.min_price,e.max_price,t.code AS tax_code,
-                       (SELECT COALESCE(SUM(b.quantity-b.reserved),0) FROM lots l JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
-                        WHERE l.tenant_id=e.tenant_id AND l.item_id=e.item_id AND l.warehouse_id=? AND l.status='RELEASED') AS available
+                       CASE WHEN i.id IS NOT NULL AND NOT item_type_moves_stock(i.type) THEN NULL
+                            WHEN i.type='KIT' THEN COALESCE((
+                                SELECT MIN(GREATEST(floor(COALESCE((
+                                    SELECT SUM(b.quantity-b.reserved) FROM lots l JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
+                                    WHERE l.tenant_id=c.tenant_id AND l.item_id=c.component_item_id AND l.warehouse_id=? AND l.status='RELEASED'),0)
+                                    / c.quantity),0))
+                                FROM item_kit_components c WHERE c.tenant_id=e.tenant_id AND c.kit_item_id=e.item_id),0)
+                            ELSE (SELECT COALESCE(SUM(b.quantity-b.reserved),0) FROM lots l JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
+                        WHERE l.tenant_id=e.tenant_id AND l.item_id=e.item_id AND l.warehouse_id=? AND l.status='RELEASED') END AS available,
+                       i.type AS item_type,CASE WHEN i.id IS NOT NULL THEN item_type_is_stocked(i.type) END AS stocked,
+                       i.brand,i.category_id,cat.name AS category,rc.top_category,
+                       CASE WHEN cat.parent_id IS NOT NULL THEN cat.name END AS subcategory,i.storage_condition
                 FROM pos_price_entries e
                 LEFT JOIN items i ON i.tenant_id=e.tenant_id AND i.id=e.item_id
                 LEFT JOIN tax_codes t ON t.tenant_id=e.tenant_id AND t.id=e.tax_code_id
+                LEFT JOIN item_categories cat ON cat.tenant_id=i.tenant_id AND cat.id=i.category_id
+                """ + ItemQuery.CATEGORY_ROOT + """
                 WHERE e.tenant_id=? AND e.active AND e.effective_from<=? AND (e.effective_to IS NULL OR e.effective_to>=?)
-                  AND (e.register_id=? OR e.register_id IS NULL) AND (i.id IS NULL OR i.active)
+                  AND (e.register_id=? OR e.register_id IS NULL) AND (i.id IS NULL OR (i.active AND i.sold_at_pos))
                   AND (lower(COALESCE(i.name,e.name)) LIKE ? OR lower(COALESCE(i.sku,e.charge_code)) LIKE ?
                        OR EXISTS (SELECT 1 FROM item_barcodes b WHERE b.tenant_id=e.tenant_id AND b.item_id=e.item_id AND b.barcode=?))
                 ORDER BY e.kind,COALESCE(e.item_id,e.charge_code),COALESCE(e.unit,''),(e.register_id IS NULL),e.effective_from DESC
                 LIMIT ?""",
+                register.get("warehouse_id"),
                 register.get("warehouse_id"),
                 a.tenant(),
                 date,
@@ -221,7 +241,7 @@ public class PosQuery {
         access.sellingRegister(a, registerId, false);
         String barcode = code == null ? "" : code.strip();
         var rows = s.list("""
-                SELECT b.barcode,b.item_id,COALESCE(b.unit_code,i.uom) AS unit,i.sku,i.name,i.active
+                SELECT b.barcode,b.item_id,COALESCE(b.unit_code,i.uom) AS unit,i.sku,i.name,i.active,i.sold_at_pos
                 FROM item_barcodes b JOIN items i ON i.tenant_id=b.tenant_id AND i.id=b.item_id
                 WHERE b.tenant_id=? AND b.barcode=?""", a.tenant(), barcode);
         var out = new LinkedHashMap<String, Object>();
@@ -239,7 +259,14 @@ public class PosQuery {
             if (!Boolean.TRUE.equals(out.remove("active"))) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No item has barcode " + code);
             }
+            out.remove("sold_at_pos");
         }
+        // V104: the item's type, and items kept off the till (sold_at_pos false) are refused.
+        var item =
+                s.one("SELECT type,sold_at_pos FROM items WHERE tenant_id=? AND id=?", a.tenant(), str(out, "item_id"));
+        require(Boolean.TRUE.equals(item.get("sold_at_pos")), "SKU " + out.get("sku") + " is not sold at the till");
+        out.put("item_type", item.get("type"));
+        out.put("stocked", ItemTypes.stocked(item.get("type")));
         var e = pricing.entry(a, registerId, str(out, "item_id"), str(out, "unit"), null, businessDate(a, registerId));
         if (e == null)
             throw new ResponseStatusException(

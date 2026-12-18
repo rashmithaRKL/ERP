@@ -112,6 +112,10 @@ public class BomService {
                         !"SPARE_PART".equals(material.get("type")),
                         "Spare part " + str(material, "sku") + " is maintenance stock and cannot be a BOM component");
                 require(
+                        ItemTypes.stocked(material.get("type")),
+                        "SKU " + str(material, "sku") + " is a " + ItemTypes.label(material.get("type"))
+                                + " item without stock and cannot be a BOM component");
+                require(
                         Boolean.TRUE.equals(material.get("active")),
                         "Material " + str(material, "sku") + " is inactive and cannot be used on new BOMs");
                 s.quantity(str(material, "uom"), l.quantity());

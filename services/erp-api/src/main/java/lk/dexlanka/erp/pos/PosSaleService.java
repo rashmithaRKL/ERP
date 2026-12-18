@@ -8,11 +8,11 @@ import static lk.dexlanka.erp.platform.Store.str;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.catalog.ItemTypes;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.receivables.PosReceivables;
@@ -138,6 +138,11 @@ public class PosSaleService {
                 require(
                         priced.overrides().isEmpty(),
                         "The saved order now requires approval. Cancel and rebook to change it");
+            // V104: a made-to-order item is sold only by collecting its pickup (cake) order.
+            for (var l : priced.lines())
+                require(
+                        pickup != null || !ItemTypes.madeToOrder(l.itemType()),
+                        "Book SKU " + l.sku() + " as a cake order: made-to-order items are sold through pickup orders");
             BigDecimal total = priced.total();
             require(total.signum() > 0, "A sale needs a total above zero");
             if (cents(c.expectedTotal()).compareTo(total) != 0) {
@@ -229,22 +234,24 @@ public class PosSaleService {
                                 + PosSessionService.rs(generalCredit));
             }
 
-            // Stock: item lines in (item, line) order, FEFO/FIFO within the item.
+            // Stock: what the item lines take (stocked items themselves, kits their components; services, non-stock,
+            // digital and made-to-order items nothing), in (item, line) order, FEFO/FIFO within the item.
             if (pickup != null) pickups.release(a, pickup.id());
             var issues = new HashMap<Integer, List<PosLedger.Issue>>();
             var costs = new HashMap<Integer, BigDecimal>();
-            var stockLines = new ArrayList<>(
-                    priced.lines().stream().filter(l -> l.kind().equals("ITEM")).toList());
-            stockLines.sort(Comparator.comparing(PosPricing.PricedLine::itemId)
-                    .thenComparingInt(PosPricing.PricedLine::lineNo));
-            for (var l : stockLines) {
+            var inventory = new HashMap<Integer, Map<String, BigDecimal>>();
+            for (var d : ledger.demands(a, priced.lines())) {
                 var lineIssues = ledger.issue(
-                        a, l.itemId(), l.sku(), str(register, "warehouse_id"), l.baseQuantity(), date, number);
-                issues.put(l.lineNo(), lineIssues);
+                        a, d.itemId(), d.label(), str(register, "warehouse_id"), d.quantity(), date, number);
+                issues.computeIfAbsent(d.lineNo(), k -> new ArrayList<>()).addAll(lineIssues);
                 BigDecimal cost = BigDecimal.ZERO;
                 for (var i : lineIssues) cost = cost.add(i.cost());
-                costs.put(l.lineNo(), Store.money(cost));
+                costs.merge(d.lineNo(), cost, BigDecimal::add);
+                inventory
+                        .computeIfAbsent(d.lineNo(), k -> new LinkedHashMap<>())
+                        .merge(PosLedger.inventoryAccount(d.itemType()), cost, BigDecimal::add);
             }
+            costs.replaceAll((line, cost) -> Store.money(cost));
 
             // One entry: tenders / revenue and output tax; cost of goods sold / inventory.
             var taxAccounts = new HashMap<Integer, String>();
@@ -258,8 +265,10 @@ public class PosSaleService {
                     PosLedger.add(p, taxAccounts.get(l.lineNo()), l.tax().negate());
                 BigDecimal cost = costs.getOrDefault(l.lineNo(), BigDecimal.ZERO);
                 if (cost.signum() > 0) {
+                    // A kit credits each component's inventory account (V104); any other line its own.
                     PosLedger.add(p, PosLedger.COGS, cost);
-                    PosLedger.add(p, PosLedger.inventoryAccount(l.itemType()), cost.negate());
+                    for (var e : inventory.get(l.lineNo()).entrySet())
+                        PosLedger.add(p, e.getKey(), Store.money(e.getValue()).negate());
                 }
                 costTotal = costTotal.add(cost);
             }
