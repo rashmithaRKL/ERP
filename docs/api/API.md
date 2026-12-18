@@ -1702,3 +1702,25 @@ rates as posted; party, seller, code names and item names are as of the migratio
 never stored, so `null` would leave reprints on live data that keeps changing; a backfill freezes them from now on, and
 the flag tells the reader they are "as of V100", not "as posted". One audit event `DOCUMENT_SNAPSHOTS_BACKFILLED` per
 workspace records the counts per document type.
+
+As built (V100 backend), against the contract above (published at `f947e3b`; field names unchanged):
+
+- **Correction:** the receivables commands do not answer with the snapshot. `POST /receivables/invoices/{id}/post`,
+  `POST /receivables/credit-notes` and the receipt commands keep their short command results; the snapshot is
+  captured in the same transaction, and the client reads it with the `GET` of the document. Only the POS commands
+  (`POST /pos/sales`, `POST /pos/sales/{id}/reprint`, `POST /pos/returns`) answer with a printable receipt, and those
+  carry `snapshot`.
+- `sale.customer_name` (POS sale reads and commands) also comes from the snapshot's `party_name`, as
+  `return.customer_name` does. A walk-in sale keeps `Walk-in customer`; a return without a named customer keeps
+  `customer_name: null`.
+- `GET /pos/returns/{id}` and `POST /pos/returns`: `lines[]` now carry `id`. For every document type a snapshot line's
+  `line_id` is the document line's own `id` (supplier expense lines: the expense line's `id`), so clients match on
+  `line_id = line.id`.
+- POS `tax[]` rows carry `tax_code_id` (null for untaxed lines), so `tax[].code` is overlaid per code.
+- `GET /payables/debit-notes/{id}` is readable by FINANCE, PLANNER, WAREHOUSE and ADMIN, as the list is.
+- Documents posted by paths outside these services (purchase-order invoices from procurement, demo seeds) are captured
+  at commit by a deferred trigger with `snapshot_source: "POSTED"`; their command results do not carry the snapshot
+  either.
+- The backfill audit action `DOCUMENT_SNAPSHOTS_BACKFILLED` is written by the migration (actor `System`, reference
+  `V100`, entity type `DOCUMENT_SNAPSHOT`) only in workspaces that had posted documents; the detail ends with the
+  counts per type, e.g. `...: 12 customer invoice, 3 customer receipt, 40 pos sale`.

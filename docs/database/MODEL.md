@@ -1260,3 +1260,21 @@ numbering is MB-11b.
 
 No `/api/state` key (range 10500–10599 unused) and no demo seed (`ORDER + 990` unused): the demo register gets the
 column defaults, and its administrator already has a supervisor PIN to approve no-sales at the till.
+
+## Document snapshots (`V100__document_snapshots.sql`, MB-27b)
+
+| Table / change | Purpose and rules |
+|---|---|
+| `document_snapshots` | One row per posted commercial document (`UNIQUE (tenant_id, document_type, document_id)`): `CUSTOMER_INVOICE` (including POS on-account invoices), `CUSTOMER_CREDIT_NOTE`, `CUSTOMER_RECEIPT` (including POS pickup advances and refunds of them), `SUPPLIER_INVOICE` (expense and purchase-order), `SUPPLIER_DEBIT_NOTE`, `POS_SALE`, `POS_RETURN`. Holds the document number; the party (`party_id`/`party_type`, null for a POS walk-in, whose `party_name` is the receipt's name), name, email, phone, billing address, tax id, registration and exemption reference; the seller (workspace name and tax regime), currency and whether prices include tax; for POS documents only (CHECK) the register code and name and the printed header and footer. `snapshot_source` `POSTED` (captured in the posting transaction, `captured_by` the poster) or `BACKFILL` (posted before V100). No `document_id` foreign key: the seven types live in seven tables. |
+| `document_snapshot_lines` | Per document line (`UNIQUE (tenant_id, snapshot_id, line_no)`), copies without foreign keys to items or tax codes: `line_id` = the document line's own id, `kind`, item id, SKU and name, description, quantity, unit, unit price, discount percent and amount, net, the tax code id, code, name and kind, `tax_rate` (the combined percentage the tax register recorded for the line, else the code's component rates in force on the document date; null without a code), tax and gross. Receipts and supplier debit notes (one amount, no line table) have header snapshots only. |
+| Immutability | `reject_history_mutation()` on UPDATE and DELETE (row) and TRUNCATE (statement) of both tables; `document_snapshot_line_written_once()` refuses a line whose snapshot was not captured in the same transaction. Both tables are in the TRUNCATE guard catalogue test. |
+| `capture_document_snapshot(tenant, type, document, source)` | The one definition, used by the posting commands, the deferred constraint triggers and the backfill. Returns the snapshot id; inserts with `ON CONFLICT DO NOTHING` and returns the existing id on a replay or a concurrent post; returns null for a draft or an unknown document (and for another workspace's document). |
+| `document_line_tax_rate(...)` | Helper of the capture: the summed `tax_lines.rate` of the document line and code, else the summed component rates on `tax_rate_versions` in force on the date. |
+| `<document>_snapshot` constraint triggers | `DEFERRABLE INITIALLY DEFERRED` on `customer_invoices` (insert or `posted_at` set), `customer_credit_notes`, `customer_receipts`, `supplier_invoices`, `supplier_debit_notes`, `pos_sales`, `pos_returns` (insert): capture at commit for posting paths that do not call it themselves, once the lines exist. |
+| Backfill | Every document posted before V100 is captured once, flagged `BACKFILL`, from the partner, item, tax-code, workspace and register details current at migration time (tax rates from the tax register, so as posted). One `audit_events` row `DOCUMENT_SNAPSHOTS_BACKFILLED` (actor `System`, reference `V100`, entity type `DOCUMENT_SNAPSHOT`) per workspace that had posted documents, with the counts per type. `SET LOCAL lock_timeout = '30s'`. |
+
+Reads: the detail reads of posted documents print the snapshot (party, address, tax id, register texts, item and
+tax-code names, rate) and add a `snapshot` key with `party_changed`; lists and statements keep the current partner.
+Not stored (MB-3d): the seller's address, tax number and logo. Not covered: supplier payments and refunds, customer
+refunds and write-offs (no printed party block beyond the partner name). No `/api/state` key (range 10600–10699
+unused) and no demo seed (`ORDER + 1000` unused): the demo seeds post through the same paths and are captured at commit.
