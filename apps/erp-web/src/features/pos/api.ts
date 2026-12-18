@@ -106,6 +106,8 @@ export type SessionReport = {
   blind: boolean;
   can_review: boolean;
   can_recover?: boolean;
+  /** V101: an open shift of an earlier business date (its count is blind for everyone). */
+  stale?: boolean;
   recovery_methods?: Row[];
   session: Rec;
   sales: Rec;

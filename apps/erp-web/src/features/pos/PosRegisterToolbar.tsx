@@ -34,8 +34,19 @@ export function PosRegisterToolbar() {
         </select>
       </label>
       <span>
-        Cashier <strong>{status.cashierName}</strong>
+        {status.sessionOpen ? 'Shift owner' : 'Cashier'} <strong>{status.cashierName}</strong>
       </span>
+      {status.businessDate && (
+        <span>
+          Business date <strong>{status.businessDate}</strong>
+        </span>
+      )}
+      {status.sessionStale && (
+        <span className="badge amber" title="A POS manager must recover this shift before selling continues">
+          Earlier-day shift
+        </span>
+      )}
+      {status.recoveryPending && <span className="badge amber">Recovery awaiting review</span>}
       <span className={`badge ${status.online ? 'green' : 'red'}`} role="status">
         <i /> {status.online ? 'Online' : 'Offline'}
       </span>

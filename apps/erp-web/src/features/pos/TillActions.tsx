@@ -8,7 +8,7 @@ import { text } from '../../lib/format';
 import { newRequestKey } from '../../lib/idempotency';
 import { serverCents } from '../receivables/money';
 import { printHtml } from '../receivables/statement';
-import { usePosRefresh } from './api';
+import { MANAGERS, usePosRefresh } from './api';
 import type { Till } from './api';
 import { cartBody, cartFromBody, cartProblem, emptyCart } from './cart';
 import type { Approval, Cart } from './cart';
@@ -16,6 +16,7 @@ import { noSaleRequirement, withApproval } from './controls';
 import { OverrideDialog, useAsk } from './OverrideDialog';
 import { drawerTicketHtml } from './receipt';
 import { Money, PosDialog, str } from './shared';
+import { RECOVERY_REASON_MAX, recoveryReasonProblem, shiftBlock } from './shiftRecovery';
 
 export function CloseSession({
   sessionId,
@@ -43,6 +44,8 @@ export function CloseSession({
       onClose={onClose}
       disabled={!counted.some((method) => method.type === 'CASH')}
       run={async (form, key) => {
+        const problem = recovery ? recoveryReasonProblem(str(form, 'note')) : null;
+        if (problem) throw new Error(problem);
         const counts = counted
           .filter((method) => str(form, method.id))
           .map((method) => ({
@@ -65,7 +68,7 @@ export function CloseSession({
       ))}
       <label>
         {recovery ? 'Recovery reason' : 'Note'}
-        <textarea name="note" required={recovery} minLength={recovery ? 5 : undefined} maxLength={400} />
+        <textarea name="note" required={recovery} maxLength={RECOVERY_REASON_MAX} />
       </label>
     </PosDialog>
   );
@@ -236,8 +239,10 @@ export function MyShift({
   onCloseSession: () => void;
   onOpenSession: () => void;
 }) {
+  const { can } = useWorkspace();
   const session = till.session;
   const mine = !!session && till.session_is_mine === true;
+  const block = shiftBlock(till, can(...MANAGERS));
   return (
     <div className="pos-form">
       {!session && !till.register_recovery_pending && (
@@ -248,11 +253,8 @@ export function MyShift({
           </button>
         </div>
       )}
-      {till.register_recovery_pending && (
-        <p>A manager must approve the recovery count before opening a shift.</p>
-      )}
-      {till.session_stale && <p>Ask a POS manager to recover this shift from an earlier business date.</p>}
-      {session && !mine && (
+      {block && <p>{block.body}</p>}
+      {session && !mine && !block && (
         <p>This register's session belongs to {text(session.cashier) || 'another cashier'}.</p>
       )}
       {session && (

@@ -15,8 +15,10 @@ import java.util.Map;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.pos.PosOverrideService.Requirement;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Till sessions (V84). A cashier opens a session on a register with an opening float (Dr POS_CASH / Cr the float
@@ -93,13 +95,14 @@ public class PosSessionService {
             require(!access.recoveryPending(a, c.registerId()), "An earlier shift is waiting for recovery review");
             LocalDate date = Store.today();
             s.openPeriod(a, date);
+            // The handover link names the latest counted shift (REVIEW or CLOSED) when another cashier worked it.
             var recent = s.list("""
                     SELECT id,number,status,cashier_id FROM pos_sessions
-                    WHERE tenant_id=? AND register_id=? ORDER BY opened_at DESC,id DESC LIMIT 1
+                    WHERE tenant_id=? AND register_id=? AND status IN ('REVIEW','CLOSED')
+                    ORDER BY opened_at DESC,id DESC LIMIT 1
                     """, a.tenant(), c.registerId());
             Map<String, Object> predecessor = recent.isEmpty() ? Map.of() : recent.getFirst();
-            boolean handover =
-                    "CLOSED".equals(predecessor.get("status")) && !a.id().equals(predecessor.get("cashier_id"));
+            boolean handover = !predecessor.isEmpty() && !a.id().equals(predecessor.get("cashier_id"));
             String source = blank(c.floatSource()) ? "CASH" : c.floatSource();
             cashAccount(a, source, "Float source");
             long no = s.db().queryForObject(
@@ -298,7 +301,10 @@ public class PosSessionService {
     public Map<String, Object> recover(Actor a, String sessionId, PosCommands.CloseSession c, String key) {
         a.allow(PosAccess.MANAGERS);
         String reason = c.note() == null ? "" : c.note().strip();
-        require(reason.length() >= 5, "Enter a recovery reason of at least five characters");
+        // Characters as the V101 CHECK counts them (code points), so an emoji counts once.
+        if (reason.codePointCount(0, reason.length()) < 5)
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Enter a recovery reason of at least five characters");
         return s.once(a, key, "pos-session-recover:" + sessionId, c, () -> submitCount(a, sessionId, c, reason));
     }
 
@@ -319,6 +325,7 @@ public class PosSessionService {
                 recovery
                         ? "Only an earlier-day open shift can be recovered"
                         : "Use shift recovery for a different business date");
+        require(!recovery || !a.id().equals(session.get("cashier_id")), "Another manager must recover your own shift");
         var methods = new LinkedHashMap<String, Map<String, Object>>();
         for (var m : countedMethods(a)) methods.put(str(m, "id"), m);
         var seen = new HashSet<String>();
@@ -394,8 +401,19 @@ public class PosSessionService {
                 + (variance.signum() == 0
                         ? "balanced"
                         : (variance.signum() > 0 ? "over " : "short ") + rs(variance.abs()));
-        if (recovery) counted += " · recovered shift of " + businessDate + " · " + recoveryReason;
-        if (review)
+        if (recovery) {
+            String shift = "Shift of " + cashierName(a, session) + " from " + businessDate + " · " + counted + " · "
+                    + recoveryReason;
+            if (review)
+                s.audit(
+                        a,
+                        "POS_SESSION_RECOVERY_REVIEW",
+                        str(session, "number"),
+                        shift + " · waiting for another manager's review",
+                        "POS_SESSION",
+                        sessionId);
+            else s.audit(a, "POS_SESSION_RECOVERED", str(session, "number"), shift, "POS_SESSION", sessionId);
+        } else if (review)
             s.audit(
                     a,
                     "POS_SESSION_REVIEW",
@@ -459,7 +477,11 @@ public class PosSessionService {
                             + (variance.signum() == 0
                                     ? "balanced"
                                     : (variance.signum() > 0 ? "over " : "short ") + rs(variance.abs()))
-                            + " · " + c.note().strip(),
+                            + " · " + c.note().strip()
+                            + (recovery
+                                    ? " · recovered shift of " + cashierName(a, session) + " from "
+                                            + PosAccess.businessDate(session)
+                                    : ""),
                     "POS_SESSION",
                     sessionId);
             var out = new LinkedHashMap<String, Object>();
@@ -473,10 +495,21 @@ public class PosSessionService {
         });
     }
 
+    /**
+     * V101: a shift's own cashier never reviews it. A register that needs a second person also keeps the manager who
+     * counted a recovery from approving it.
+     */
     private static boolean needsAnotherReviewer(Actor a, Map<String, Object> register, Map<String, Object> session) {
-        return Boolean.TRUE.equals(register.get("second_person_override"))
-                && (a.id().equals(session.get("cashier_id"))
-                        || (session.get("recovery_reason") != null && a.id().equals(session.get("counted_by"))));
+        return a.id().equals(session.get("cashier_id"))
+                || (Boolean.TRUE.equals(register.get("second_person_override"))
+                        && session.get("recovery_reason") != null
+                        && a.id().equals(session.get("counted_by")));
+    }
+
+    private String cashierName(Actor a, Map<String, Object> session) {
+        return str(
+                s.one("SELECT name FROM users WHERE tenant_id=? AND id=?", a.tenant(), session.get("cashier_id")),
+                "name");
     }
 
     /**
@@ -511,10 +544,12 @@ public class PosSessionService {
         var register = access.register(a, str(session, "register_id"), false);
         String t = a.tenant();
         boolean open = str(session, "status").equals("OPEN");
-        boolean blind = open && PosAccess.cashier(a);
+        boolean stale = open && PosAccess.businessDate(session).isBefore(Store.today());
+        // V101: whoever counts an earlier-day shift counts blind, the manager included.
+        boolean blind = open && (PosAccess.cashier(a) || stale);
         var out = new LinkedHashMap<String, Object>();
-        boolean recover =
-                open && PosAccess.manager(a) && PosAccess.businessDate(session).isBefore(Store.today());
+        boolean recover = stale && PosAccess.manager(a) && !a.id().equals(session.get("cashier_id"));
+        out.put("stale", stale);
         out.put("can_recover", recover);
         out.put(
                 "recovery_methods",

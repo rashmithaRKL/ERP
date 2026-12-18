@@ -32,3 +32,18 @@ BEGIN
   END IF;
   RETURN NEW;
 END $$;
+
+-- A handover names an earlier counted shift of the same register (the foreign key keeps it in the same tenant).
+CREATE FUNCTION check_pos_session_handover() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.handover_from_session_id IS NOT NULL AND NOT EXISTS (
+       SELECT 1 FROM pos_sessions p
+       WHERE p.tenant_id = NEW.tenant_id AND p.id = NEW.handover_from_session_id
+         AND p.register_id = NEW.register_id AND p.status <> 'OPEN') THEN
+    RAISE EXCEPTION 'Session % can only follow a counted shift of the same register', NEW.number;
+  END IF;
+  RETURN NEW;
+END $$;
+
+CREATE TRIGGER pos_session_handover BEFORE INSERT OR UPDATE OF handover_from_session_id, register_id ON pos_sessions
+    FOR EACH ROW EXECUTE FUNCTION check_pos_session_handover();

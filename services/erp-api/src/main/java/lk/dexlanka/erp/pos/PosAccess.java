@@ -9,7 +9,9 @@ import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.platform.WarehouseScope;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.stereotype.Component;
+import org.springframework.web.ErrorResponseException;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
@@ -94,6 +96,25 @@ class PosAccess {
         return LocalDate.parse(str(session, "business_date"));
     }
 
+    /** V101: the problem code of a session-bound command refused because its shift belongs to an earlier day. */
+    static final String RECOVERY_REQUIRED = "SHIFT_RECOVERY_REQUIRED";
+
+    /**
+     * V101: refuses a session-bound command on a shift of an earlier business date with 409 {@value
+     * #RECOVERY_REQUIRED}. The till keeps an unconfirmed completion and its cart on this code (the sale was not recorded:
+     * a replay of a recorded one answers from its idempotency key before this check).
+     */
+    static void requireToday(Map<String, Object> session) {
+        if (businessDate(session).equals(Store.today())) return;
+        var problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT,
+                "This shift belongs to a different business date. Ask a POS manager to recover it before selling.");
+        problem.setProperty("code", RECOVERY_REQUIRED);
+        problem.setProperty("session_number", session.get("number"));
+        problem.setProperty("business_date", str(session, "business_date"));
+        throw new ErrorResponseException(HttpStatus.CONFLICT, problem, null);
+    }
+
     boolean recoveryPending(Actor a, String registerId) {
         return Boolean.TRUE.equals(s.db().queryForObject("""
                 SELECT EXISTS(
@@ -115,9 +136,7 @@ class PosAccess {
         require(
                 a.id().equals(session.get("cashier_id")),
                 "Session " + session.get("number") + " belongs to another cashier; open your own session");
-        require(
-                businessDate(session).equals(Store.today()),
-                "This shift belongs to a different business date. Ask a POS manager to recover it before selling.");
+        requireToday(session);
         return session;
     }
 }

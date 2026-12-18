@@ -16,6 +16,7 @@ import type { Rec, Receipt, ReturnReceipt, SessionCounts, SessionReport } from '
 import { receiptHtml, returnReceiptHtml } from './receipt';
 import { CloseSession } from './TillActions';
 import { SESSION_FILTERS, sessionFilter } from './shellNav';
+import { reportActions } from './shiftRecovery';
 import type { SessionFilter } from './shellNav';
 import { Money, opt, PosDialog, ReasonDialog, StatusBadge, str, Variance } from './shared';
 
@@ -111,21 +112,32 @@ export function PosSessions() {
   const [params] = useUrlParams();
   const filter = sessionFilter(params.get('shiftFilter'));
   const registerId = params.get('shiftRegister') || undefined;
-  return <PosHistory kind="sessions" sessionStatus={filter} registerId={registerId} />;
+  return (
+    <PosHistory
+      kind="sessions"
+      sessionStatus={filter}
+      registerId={registerId}
+      openId={params.get('shift') || undefined}
+    />
+  );
 }
 
 export function PosHistory({
   kind,
   registerId,
   sessionStatus,
+  openId,
 }: {
   kind: History;
   registerId?: string;
   sessionStatus?: SessionFilter;
+  /** A record to open first (`?shift=` from the till's Recover shift link). */
+  openId?: string;
 }) {
+  const [, updateUrl] = useUrlParams();
   const [filter, setFilter] = useState('');
   const [cursors, setCursors] = useState(['']);
-  const [selected, setSelected] = useState('');
+  const [selected, setSelected] = useState(openId ?? '');
   const scope = `${sessionStatus ?? ''}:${registerId ?? ''}`;
   const [previousScope, setPreviousScope] = useState(scope);
   if (scope !== previousScope) {
@@ -223,7 +235,10 @@ export function PosHistory({
           kind={kind}
           id={selected}
           live={!!sessionStatus}
-          onClose={() => setSelected('')}
+          onClose={() => {
+            setSelected('');
+            if (openId) updateUrl({ shift: null });
+          }}
         />
       )}
     </section>
@@ -336,6 +351,7 @@ function HistoryDetail({
   const sale = data && 'sale' in data ? data : undefined;
   const returned = data && 'return' in data ? data : undefined;
   const report = data && 'session' in data ? data : undefined;
+  const gate = report ? reportActions(report, can(...MANAGERS)) : null;
   if (action === 'recover' && report)
     return (
       <CloseSession
@@ -394,9 +410,7 @@ function HistoryDetail({
         {detail.isPending && <p role="status">Loading record…</p>}
         {detail.isError && <p role="alert">{detail.error.message}</p>}
         {report && <SessionReportView report={report} />}
-        {report?.session.status === 'REVIEW' && can(...MANAGERS) && !report.can_review && (
-          <p className="pos-muted">Another manager must review this count.</p>
-        )}
+        {gate?.notice && <p className="pos-muted">{gate.notice}</p>}
         {sale && <SaleDetail receipt={sale} />}
         {returned && <ReturnDetail receipt={returned} />}
       </div>
@@ -425,12 +439,12 @@ function HistoryDetail({
             Print return copy
           </button>
         )}
-        {report?.can_recover && (
+        {gate?.recover && (
           <button className="button primary" onClick={() => setAction('recover')}>
             Recover shift
           </button>
         )}
-        {report?.can_review && (
+        {gate?.review && (
           <button className="button primary" onClick={() => setAction('review')}>
             Review count
           </button>

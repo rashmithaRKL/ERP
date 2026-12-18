@@ -35,13 +35,14 @@ const PANEL_DIALOG: Record<SalePanel, PanelDialog> = {
  */
 export function panelDialog(
   panel: string | null,
-  till: { maySell: boolean; hasSession: boolean; locked?: boolean },
+  till: { maySell: boolean; hasSession: boolean; locked?: boolean; blocked?: boolean },
 ): { dialog: PanelDialog } | { problem: string } | null {
   if (!panel || !(SALE_PANELS as readonly string[]).includes(panel)) return null;
   const dialog = PANEL_DIALOG[panel as SalePanel];
   if (dialog === 'shift') return { dialog };
   if (till.maySell && till.locked) return { problem: 'Finish or check the payment in progress first.' };
   if (till.maySell) return { dialog };
+  if (till.blocked) return { problem: 'Selling stays paused until the shift is recovered.' };
   return {
     problem: till.hasSession
       ? 'Another cashier has the session on this register. Choose another counter.'

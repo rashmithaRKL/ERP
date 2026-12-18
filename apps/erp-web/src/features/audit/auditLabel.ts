@@ -419,6 +419,8 @@ const LABELS: Record<string, string> = {
   POS_SESSION_CLOSED: 'Till session closed',
   POS_SESSION_REVIEW: 'Till session awaiting review',
   POS_SESSION_REVIEWED: 'Till session reviewed',
+  POS_SESSION_RECOVERED: 'Earlier-day till shift recovered',
+  POS_SESSION_RECOVERY_REVIEW: 'Recovered till shift awaiting review',
   POS_SALE_COMPLETED: 'Point-of-sale receipt',
   POS_SALE_PARKED: 'Sale parked',
   POS_PICKUP_BOOKED: 'Pickup booked',
