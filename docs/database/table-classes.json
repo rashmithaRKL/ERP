@@ -1,0 +1,1557 @@
+{
+  "$comment": "MB-1a table classification register. Source of truth for MB-1c row-level security. Checked by services/erp-api/src/test/java/lk/dexlanka/erp/TableClassificationTest.java against a freshly migrated database. Human summary: docs/database/TABLE_CLASSES.md.",
+  "categories": {
+    "tenant-owned": "Has tenant_id; every row belongs to exactly one workspace. Gets ENABLE + FORCE row-level security with the tenant_isolation policy in MB-1c.",
+    "tenant-child": "No tenant_id column; owned by a workspace only through a parent foreign key. RLS risk for MB-1c: needs a tenant_id column or a parent-joined policy.",
+    "platform-owned": "Operators, plans and workspaces themselves. Not workspace data; read by the operator console through the platform role.",
+    "global": "Reference data shared by every workspace (no tenant_id, readable by all). None today.",
+    "system": "Migration history and infrastructure (rate limits, consumer registry, installation id). Each entry states who may read it."
+  },
+  "tables": {
+    "account_activation_tokens": {
+      "category": "tenant-owned",
+      "createdIn": "V97",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true,
+      "crossWorkspaceAccess": [
+        "Activation link is resolved by token hash before sign-in, so no workspace context exists (platform/AccountActivation.java:75 and :261)."
+      ]
+    },
+    "activation_attempts": {
+      "category": "system",
+      "createdIn": "V97",
+      "justification": "Rate limiting of activation-link attempts by IP, before any workspace is known.",
+      "readers": "Runtime activation code only."
+    },
+    "approval_policies": {
+      "category": "tenant-owned",
+      "createdIn": "V8",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false
+    },
+    "attendance_entries": {
+      "category": "tenant-owned",
+      "createdIn": "V82",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "audit_events": {
+      "category": "tenant-owned",
+      "createdIn": "V1",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false
+    },
+    "background_job_runs": {
+      "category": "tenant-child",
+      "createdIn": "V86",
+      "parent": [
+        "job_id -> background_jobs(id)"
+      ],
+      "recommendation": "Add tenant_id NOT NULL with a composite FK (tenant_id, job_id) -> background_jobs(tenant_id, id) (needs UNIQUE(tenant_id, id) on background_jobs) so RLS can use the standard policy; until then only the job worker (platform role, MB-1e) may read it."
+    },
+    "background_jobs": {
+      "category": "tenant-owned",
+      "createdIn": "V86",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false,
+      "crossWorkspaceAccess": [
+        "The job worker claims and finishes jobs of every workspace (jobs/BackgroundJobQueue.java:91, :119, :134, :154, :173)."
+      ]
+    },
+    "bank_accounts": {
+      "category": "tenant-owned",
+      "createdIn": "V80",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "bank_match_ledger_lines": {
+      "category": "tenant-owned",
+      "createdIn": "V80",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "bank_matches": {
+      "category": "tenant-owned",
+      "createdIn": "V80",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "bank_reconciliation_items": {
+      "category": "tenant-owned",
+      "createdIn": "V80",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "bank_reconciliations": {
+      "category": "tenant-owned",
+      "createdIn": "V80",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "bank_statement_imports": {
+      "category": "tenant-owned",
+      "createdIn": "V80",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "bank_statement_lines": {
+      "category": "tenant-owned",
+      "createdIn": "V80",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "bom_lines": {
+      "category": "tenant-owned",
+      "createdIn": "V1",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "boms": {
+      "category": "tenant-owned",
+      "createdIn": "V1",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "capa_actions": {
+      "category": "tenant-owned",
+      "createdIn": "V12",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "capa_ncrs": {
+      "category": "tenant-owned",
+      "createdIn": "V12",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "capas": {
+      "category": "tenant-owned",
+      "createdIn": "V12",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false
+    },
+    "costing_work_center_rates": {
+      "category": "tenant-owned",
+      "createdIn": "V81",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "customer_credit_note_lines": {
+      "category": "tenant-owned",
+      "createdIn": "V26",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "customer_credit_notes": {
+      "category": "tenant-owned",
+      "createdIn": "V26",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "customer_invoice_lines": {
+      "category": "tenant-owned",
+      "createdIn": "V26",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "customer_invoices": {
+      "category": "tenant-owned",
+      "createdIn": "V26",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "customer_receipt_allocations": {
+      "category": "tenant-owned",
+      "createdIn": "V26",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "customer_receipts": {
+      "category": "tenant-owned",
+      "createdIn": "V26",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "customer_refunds": {
+      "category": "tenant-owned",
+      "createdIn": "V46",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "customer_returns": {
+      "category": "tenant-owned",
+      "createdIn": "V3",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "customer_write_offs": {
+      "category": "tenant-owned",
+      "createdIn": "V46",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "defect_codes": {
+      "category": "tenant-owned",
+      "createdIn": "V12",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false
+    },
+    "deliveries": {
+      "category": "tenant-owned",
+      "createdIn": "V1",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "document_line_snapshots": {
+      "category": "tenant-owned",
+      "createdIn": "V100",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true,
+      "pendingMerge": "V100 (branch phase27-v100) — not on main yet"
+    },
+    "document_snapshots": {
+      "category": "tenant-owned",
+      "createdIn": "V100",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true,
+      "pendingMerge": "V100 (branch phase27-v100) — not on main yet"
+    },
+    "downtime_events": {
+      "category": "tenant-owned",
+      "createdIn": "V11",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "dunning_blocks": {
+      "category": "tenant-owned",
+      "createdIn": "V47",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "dunning_disputes": {
+      "category": "tenant-owned",
+      "createdIn": "V47",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "dunning_holds": {
+      "category": "tenant-owned",
+      "createdIn": "V47",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "dunning_letter_lines": {
+      "category": "tenant-owned",
+      "createdIn": "V47",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "dunning_letters": {
+      "category": "tenant-owned",
+      "createdIn": "V47",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "dunning_levels": {
+      "category": "tenant-owned",
+      "createdIn": "V47",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false
+    },
+    "dunning_runs": {
+      "category": "tenant-owned",
+      "createdIn": "V47",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false
+    },
+    "employee_skills": {
+      "category": "tenant-owned",
+      "createdIn": "V82",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "employees": {
+      "category": "tenant-owned",
+      "createdIn": "V82",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "factories": {
+      "category": "tenant-owned",
+      "createdIn": "V1",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false
+    },
+    "financial_periods": {
+      "category": "tenant-owned",
+      "createdIn": "V1",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false
+    },
+    "fiscal_year_closing_lines": {
+      "category": "tenant-owned",
+      "createdIn": "V79",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "fiscal_year_closings": {
+      "category": "tenant-owned",
+      "createdIn": "V79",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "fiscal_year_settings": {
+      "category": "tenant-owned",
+      "createdIn": "V79",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false
+    },
+    "fiscal_years": {
+      "category": "tenant-owned",
+      "createdIn": "V79",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false
+    },
+    "flyway_schema_history": {
+      "category": "system",
+      "createdIn": "Flyway",
+      "justification": "Flyway migration history.",
+      "readers": "Migration owner writes; runtime role may read only if Flyway validates on start-up (MB-1b); backup role; restore smoke check (backup/DatabaseTools.java)."
+    },
+    "gl_accounts": {
+      "category": "tenant-owned",
+      "createdIn": "V24",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "idempotency_keys": {
+      "category": "tenant-owned",
+      "createdIn": "V1",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false
+    },
+    "import_batches": {
+      "category": "tenant-owned",
+      "createdIn": "V8",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false
+    },
+    "industry_package_applications": {
+      "category": "tenant-owned",
+      "createdIn": "V83",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false
+    },
+    "industry_package_objects": {
+      "category": "tenant-owned",
+      "createdIn": "V83",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "inspection_characteristics": {
+      "category": "tenant-owned",
+      "createdIn": "V12",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "inspection_measurements": {
+      "category": "tenant-owned",
+      "createdIn": "V12",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "inspection_plans": {
+      "category": "tenant-owned",
+      "createdIn": "V12",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "inspection_readings": {
+      "category": "tenant-owned",
+      "createdIn": "V12",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "inspections": {
+      "category": "tenant-owned",
+      "createdIn": "V1",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "item_barcodes": {
+      "category": "tenant-owned",
+      "createdIn": "V4",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "item_categories": {
+      "category": "tenant-owned",
+      "createdIn": "V4",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "item_scale_labels": {
+      "category": "tenant-owned",
+      "createdIn": "V88",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "item_templates": {
+      "category": "tenant-owned",
+      "createdIn": "V4",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "item_unit_conversions": {
+      "category": "tenant-owned",
+      "createdIn": "V4",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "items": {
+      "category": "tenant-owned",
+      "createdIn": "V1",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "journal_entries": {
+      "category": "tenant-owned",
+      "createdIn": "V1",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "journal_lines": {
+      "category": "tenant-owned",
+      "createdIn": "V1",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true,
+      "crossWorkspaceAccess": [
+        "Restore smoke check scans every workspace (backup/DatabaseTools.java:87)."
+      ]
+    },
+    "labour_rates": {
+      "category": "tenant-owned",
+      "createdIn": "V82",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "leave_allowances": {
+      "category": "tenant-owned",
+      "createdIn": "V82",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "leave_requests": {
+      "category": "tenant-owned",
+      "createdIn": "V82",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "leave_types": {
+      "category": "tenant-owned",
+      "createdIn": "V82",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false
+    },
+    "licence_installation": {
+      "category": "system",
+      "createdIn": "V36",
+      "justification": "Singleton installation identifier used by on-premises licensing.",
+      "readers": "Runtime app role (read, insert once); migration owner."
+    },
+    "licence_revocations": {
+      "category": "tenant-owned",
+      "createdIn": "V36",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false
+    },
+    "licence_status": {
+      "category": "tenant-owned",
+      "createdIn": "V36",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false,
+      "crossWorkspaceAccess": [
+        "The licensing scheduler updates and reads every workspace's row (licensing/LicenceService.java:330-331, tickAll)."
+      ]
+    },
+    "licences": {
+      "category": "tenant-owned",
+      "createdIn": "V36",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "lots": {
+      "category": "tenant-owned",
+      "createdIn": "V1",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "machine_meter_readings": {
+      "category": "tenant-owned",
+      "createdIn": "V11",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "machine_status_changes": {
+      "category": "tenant-owned",
+      "createdIn": "V11",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "machines": {
+      "category": "tenant-owned",
+      "createdIn": "V1",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "maintenance_labour": {
+      "category": "tenant-owned",
+      "createdIn": "V11",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "maintenance_part_movements": {
+      "category": "tenant-owned",
+      "createdIn": "V11",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "maintenance_plans": {
+      "category": "tenant-owned",
+      "createdIn": "V11",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "maintenance_settings": {
+      "category": "tenant-owned",
+      "createdIn": "V11",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false
+    },
+    "maintenance_work_orders": {
+      "category": "tenant-owned",
+      "createdIn": "V11",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "manual_journal_lines": {
+      "category": "tenant-owned",
+      "createdIn": "V24",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "manual_journals": {
+      "category": "tenant-owned",
+      "createdIn": "V24",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "manufacturing_orders": {
+      "category": "tenant-owned",
+      "createdIn": "V1",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "mfa_recovery_codes": {
+      "category": "tenant-owned",
+      "createdIn": "V17",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false
+    },
+    "mo_operation_reports": {
+      "category": "tenant-owned",
+      "createdIn": "V10",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "mo_operation_time_logs": {
+      "category": "tenant-owned",
+      "createdIn": "V10",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "mo_operations": {
+      "category": "tenant-owned",
+      "createdIn": "V10",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "ncr_dispositions": {
+      "category": "tenant-owned",
+      "createdIn": "V12",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "ncrs": {
+      "category": "tenant-owned",
+      "createdIn": "V12",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "oee_day_snapshots": {
+      "category": "tenant-owned",
+      "createdIn": "V15",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "order_materials": {
+      "category": "tenant-owned",
+      "createdIn": "V1",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "outbox_consumers": {
+      "category": "system",
+      "createdIn": "V87",
+      "justification": "Registry of outbox consumers and the event types each one receives. Configuration, no workspace data.",
+      "readers": "Runtime app role / outbox relay (read); migration owner (seeds)."
+    },
+    "outbox_deliveries": {
+      "category": "tenant-child",
+      "createdIn": "V87",
+      "parent": [
+        "event_id -> outbox_events(id)",
+        "job_id -> background_jobs(id)"
+      ],
+      "recommendation": "Add tenant_id NOT NULL with composite FKs to outbox_events and background_jobs (both need UNIQUE(tenant_id, id)); until then only the outbox relay (platform role, MB-1e) may read it. Rows are created by the V87 capture trigger in the writer's transaction, so RLS on this table must allow that insert."
+    },
+    "outbox_events": {
+      "category": "tenant-owned",
+      "createdIn": "V1",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false,
+      "crossWorkspaceAccess": [
+        "The outbox relay reads undelivered events of every workspace (outbox/OutboxDeliveryService.java:51)."
+      ]
+    },
+    "partner_withholding": {
+      "category": "tenant-owned",
+      "createdIn": "V41",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "partners": {
+      "category": "tenant-owned",
+      "createdIn": "V1",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "payable_allocations": {
+      "category": "tenant-owned",
+      "createdIn": "V27",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "payment_runs": {
+      "category": "tenant-owned",
+      "createdIn": "V27",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "period_close_overrides": {
+      "category": "tenant-owned",
+      "createdIn": "V69",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false
+    },
+    "period_close_signoffs": {
+      "category": "tenant-owned",
+      "createdIn": "V28",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "period_close_tasks": {
+      "category": "tenant-owned",
+      "createdIn": "V28",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false
+    },
+    "period_closings": {
+      "category": "tenant-owned",
+      "createdIn": "V28",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "platform_audit_events": {
+      "category": "platform-owned",
+      "createdIn": "V42",
+      "justification": "Audit trail of operator actions. workspace_id references tenants(id) for the workspace an action touched, but the trail belongs to the platform and holds other operators' activity, so workspaces must not read it.",
+      "note": "Tenant reference is named workspace_id, not tenant_id, so the tenant_id column check cannot see it; keep it platform-only."
+    },
+    "platform_idempotency_keys": {
+      "category": "platform-owned",
+      "createdIn": "V42",
+      "justification": "Idempotency records of operator console commands, keyed by operator."
+    },
+    "platform_operator_recovery_codes": {
+      "category": "platform-owned",
+      "createdIn": "V42",
+      "justification": "MFA recovery codes of platform operators (child of platform_operators)."
+    },
+    "platform_operators": {
+      "category": "platform-owned",
+      "createdIn": "V42",
+      "justification": "DexLanka operator accounts (password hash, MFA secret). Not part of any workspace; never readable by workspace code paths."
+    },
+    "pos_cash_movements": {
+      "category": "tenant-owned",
+      "createdIn": "V84",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "pos_manager_pins": {
+      "category": "tenant-owned",
+      "createdIn": "V84",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false
+    },
+    "pos_overrides": {
+      "category": "tenant-owned",
+      "createdIn": "V84",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "pos_parked_sales": {
+      "category": "tenant-owned",
+      "createdIn": "V84",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "pos_payment_methods": {
+      "category": "tenant-owned",
+      "createdIn": "V84",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "pos_pickup_lots": {
+      "category": "tenant-owned",
+      "createdIn": "V89",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "pos_pickup_orders": {
+      "category": "tenant-owned",
+      "createdIn": "V89",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "pos_pin_attempts": {
+      "category": "tenant-owned",
+      "createdIn": "V99",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true,
+      "pendingMerge": "V99 (branch phase10-v99) — not on main yet"
+    },
+    "pos_price_entries": {
+      "category": "tenant-owned",
+      "createdIn": "V84",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "pos_quick_keys": {
+      "category": "tenant-owned",
+      "createdIn": "V84",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "pos_refunds": {
+      "category": "tenant-owned",
+      "createdIn": "V84",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "pos_register_cashiers": {
+      "category": "tenant-owned",
+      "createdIn": "V84",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "pos_registers": {
+      "category": "tenant-owned",
+      "createdIn": "V84",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "pos_return_lines": {
+      "category": "tenant-owned",
+      "createdIn": "V84",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "pos_return_lots": {
+      "category": "tenant-owned",
+      "createdIn": "V84",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "pos_returns": {
+      "category": "tenant-owned",
+      "createdIn": "V84",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "pos_sale_line_lots": {
+      "category": "tenant-owned",
+      "createdIn": "V84",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "pos_sale_lines": {
+      "category": "tenant-owned",
+      "createdIn": "V84",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "pos_sale_tenders": {
+      "category": "tenant-owned",
+      "createdIn": "V84",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "pos_sales": {
+      "category": "tenant-owned",
+      "createdIn": "V84",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "pos_session_counts": {
+      "category": "tenant-owned",
+      "createdIn": "V84",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "pos_sessions": {
+      "category": "tenant-owned",
+      "createdIn": "V84",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "pos_void_events": {
+      "category": "tenant-owned",
+      "createdIn": "V84",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "production_actuals": {
+      "category": "tenant-owned",
+      "createdIn": "V1",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "purchase_order_lines": {
+      "category": "tenant-owned",
+      "createdIn": "V6",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "purchase_orders": {
+      "category": "tenant-owned",
+      "createdIn": "V1",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "recall_customers": {
+      "category": "tenant-owned",
+      "createdIn": "V14",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "recall_holds": {
+      "category": "tenant-owned",
+      "createdIn": "V70",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "recall_lots": {
+      "category": "tenant-owned",
+      "createdIn": "V14",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "recall_shipments": {
+      "category": "tenant-owned",
+      "createdIn": "V14",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "recall_suspects": {
+      "category": "tenant-owned",
+      "createdIn": "V14",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "recalls": {
+      "category": "tenant-owned",
+      "createdIn": "V14",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "receipts": {
+      "category": "tenant-owned",
+      "createdIn": "V1",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "reference_index_exceptions": {
+      "category": "tenant-owned",
+      "createdIn": "V98",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false,
+      "pendingMerge": "V98 (branch phase27-v98) — not on main yet"
+    },
+    "reservations": {
+      "category": "tenant-owned",
+      "createdIn": "V1",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "rework_lot_links": {
+      "category": "tenant-owned",
+      "createdIn": "V12",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "rework_materials": {
+      "category": "tenant-owned",
+      "createdIn": "V12",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "rework_orders": {
+      "category": "tenant-owned",
+      "createdIn": "V12",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "roster_assignments": {
+      "category": "tenant-owned",
+      "createdIn": "V82",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "roster_exceptions": {
+      "category": "tenant-owned",
+      "createdIn": "V82",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "routing_defaults": {
+      "category": "tenant-owned",
+      "createdIn": "V10",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "routing_operation_alternates": {
+      "category": "tenant-owned",
+      "createdIn": "V10",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "routing_operations": {
+      "category": "tenant-owned",
+      "createdIn": "V10",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "routings": {
+      "category": "tenant-owned",
+      "createdIn": "V10",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "sales_credit_overrides": {
+      "category": "tenant-owned",
+      "createdIn": "V69",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "sales_credit_settings": {
+      "category": "tenant-owned",
+      "createdIn": "V69",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false
+    },
+    "sales_order_lines": {
+      "category": "tenant-owned",
+      "createdIn": "V3",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "sales_orders": {
+      "category": "tenant-owned",
+      "createdIn": "V1",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "schedule_estimates": {
+      "category": "tenant-owned",
+      "createdIn": "V13",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "schedule_pins": {
+      "category": "tenant-owned",
+      "createdIn": "V13",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "schedule_run_blocks": {
+      "category": "tenant-owned",
+      "createdIn": "V13",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "schedule_run_operations": {
+      "category": "tenant-owned",
+      "createdIn": "V13",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "schedule_run_orders": {
+      "category": "tenant-owned",
+      "createdIn": "V13",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "schedule_runs": {
+      "category": "tenant-owned",
+      "createdIn": "V13",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "security_events": {
+      "category": "tenant-owned",
+      "createdIn": "V68",
+      "tenantIdNotNull": false,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false,
+      "tenantIdNullableReason": "Security events for unknown or mistyped accounts cannot be attributed to a workspace; those rows keep tenant_id NULL and are visible only to the platform.",
+      "crossWorkspaceAccess": [
+        "Rows for unknown accounts have no workspace (tenant_id NULL); written before any workspace is known (platform/SecurityEvents.java:116)."
+      ]
+    },
+    "shift_calendar_exceptions": {
+      "category": "tenant-owned",
+      "createdIn": "V10",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "shift_calendar_patterns": {
+      "category": "tenant-owned",
+      "createdIn": "V10",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "shift_calendars": {
+      "category": "tenant-owned",
+      "createdIn": "V10",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false
+    },
+    "shift_patterns": {
+      "category": "tenant-owned",
+      "createdIn": "V10",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false
+    },
+    "sign_in_attempts": {
+      "category": "system",
+      "createdIn": "V68",
+      "justification": "Pre-authentication rate limiting by account e-mail and IP, written before any workspace is known.",
+      "readers": "Runtime sign-in code only; never exposed through a workspace API. Holds e-mail addresses of every workspace."
+    },
+    "sign_in_lockouts": {
+      "category": "system",
+      "createdIn": "V68",
+      "justification": "Account lockout state keyed by account e-mail, used before any workspace is known.",
+      "readers": "Runtime sign-in code only; never exposed through a workspace API."
+    },
+    "skills": {
+      "category": "tenant-owned",
+      "createdIn": "V10",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false
+    },
+    "standard_cost_lines": {
+      "category": "tenant-owned",
+      "createdIn": "V81",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "standard_cost_versions": {
+      "category": "tenant-owned",
+      "createdIn": "V81",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "stock_adjustment_lines": {
+      "category": "tenant-owned",
+      "createdIn": "V5",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "stock_adjustments": {
+      "category": "tenant-owned",
+      "createdIn": "V5",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false
+    },
+    "stock_balances": {
+      "category": "tenant-owned",
+      "createdIn": "V1",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true,
+      "crossWorkspaceAccess": [
+        "Restore smoke check scans every workspace (backup/DatabaseTools.java:90)."
+      ]
+    },
+    "stock_count_lines": {
+      "category": "tenant-owned",
+      "createdIn": "V5",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "stock_counts": {
+      "category": "tenant-owned",
+      "createdIn": "V5",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "stock_ledger": {
+      "category": "tenant-owned",
+      "createdIn": "V1",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true,
+      "crossWorkspaceAccess": [
+        "Restore smoke check scans every workspace (backup/DatabaseTools.java:92)."
+      ]
+    },
+    "stock_transfer_lines": {
+      "category": "tenant-owned",
+      "createdIn": "V5",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "stock_transfers": {
+      "category": "tenant-owned",
+      "createdIn": "V5",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "subscription_plans": {
+      "category": "platform-owned",
+      "createdIn": "V42",
+      "justification": "Plan catalogue maintained by operators and shared by all workspaces (a workspace reads only the plan it is on through workspace_subscriptions). No workspace data."
+    },
+    "supplier_debit_notes": {
+      "category": "tenant-owned",
+      "createdIn": "V27",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "supplier_invoice_expense_lines": {
+      "category": "tenant-owned",
+      "createdIn": "V27",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "supplier_invoice_lines": {
+      "category": "tenant-owned",
+      "createdIn": "V6",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "supplier_invoices": {
+      "category": "tenant-owned",
+      "createdIn": "V6",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "supplier_payment_lines": {
+      "category": "tenant-owned",
+      "createdIn": "V27",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "supplier_payments": {
+      "category": "tenant-owned",
+      "createdIn": "V27",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "supplier_refunds": {
+      "category": "tenant-owned",
+      "createdIn": "V48",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "supplier_returns": {
+      "category": "tenant-owned",
+      "createdIn": "V6",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "supplier_write_offs": {
+      "category": "tenant-owned",
+      "createdIn": "V48",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "tax_codes": {
+      "category": "tenant-owned",
+      "createdIn": "V25",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "tax_components": {
+      "category": "tenant-owned",
+      "createdIn": "V25",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "tax_lines": {
+      "category": "tenant-owned",
+      "createdIn": "V25",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "tax_rate_versions": {
+      "category": "tenant-owned",
+      "createdIn": "V25",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "tax_regime_applications": {
+      "category": "tenant-owned",
+      "createdIn": "V41",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false
+    },
+    "tax_schedule_exports": {
+      "category": "tenant-owned",
+      "createdIn": "V41",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false
+    },
+    "tax_settings": {
+      "category": "tenant-owned",
+      "createdIn": "V25",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "telemetry_observations": {
+      "category": "tenant-owned",
+      "createdIn": "V33",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "tenants": {
+      "category": "platform-owned",
+      "createdIn": "V1",
+      "justification": "One row per workspace: the isolation boundary itself (tenants.id is the tenant_id every other table carries). Workspace users read only their own row (id = actor tenant); the operator console reads and changes all rows.",
+      "mb1c": "Policy on id = app_current_tenant() for the runtime role; operator console through the platform role."
+    },
+    "timesheets": {
+      "category": "tenant-owned",
+      "createdIn": "V82",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "units": {
+      "category": "tenant-owned",
+      "createdIn": "V4",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false
+    },
+    "user_site_grants": {
+      "category": "tenant-owned",
+      "createdIn": "V37",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "user_skills": {
+      "category": "tenant-owned",
+      "createdIn": "V10",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "user_warehouse_grants": {
+      "category": "tenant-owned",
+      "createdIn": "V37",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "users": {
+      "category": "tenant-owned",
+      "createdIn": "V1",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false,
+      "crossWorkspaceAccess": [
+        "Sign-in looks up the account by e-mail before any workspace is known (platform/SecurityConfig.java:46).",
+        "Failed sign-ins are attributed by e-mail across workspaces (platform/SecurityEvents.java:61).",
+        "Global e-mail uniqueness check spans every workspace (catalog/CatalogService.java:53, operator/ProvisioningService.java:96; index users_email_key).",
+        "Operator console counts seats of every workspace (operator/OperatorQuery.java:22).",
+        "Restore smoke check counts administrators across workspaces (backup/DatabaseTools.java:96)."
+      ]
+    },
+    "warehouses": {
+      "category": "tenant-owned",
+      "createdIn": "V1",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "wht_certificates": {
+      "category": "tenant-owned",
+      "createdIn": "V41",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "work_center_calendars": {
+      "category": "tenant-owned",
+      "createdIn": "V10",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": true
+    },
+    "workforce_settings": {
+      "category": "tenant-owned",
+      "createdIn": "V82",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false
+    },
+    "workspace_subscriptions": {
+      "category": "tenant-owned",
+      "createdIn": "V42",
+      "tenantIdNotNull": true,
+      "tenantIdIndexed": true,
+      "tenantCompositeFk": false,
+      "crossWorkspaceAccess": [
+        "Written and read by the platform operator console (operator/WorkspaceSubscriptions.java:72, operator/OperatorQuery.java:65)."
+      ]
+    }
+  },
+  "views": {
+    "machine_downtime": {
+      "createdIn": "V11",
+      "baseTables": [
+        "downtime_events"
+      ],
+      "securityInvoker": false
+    },
+    "lot_genealogy_links": {
+      "createdIn": "V14",
+      "baseTables": [
+        "customer_returns",
+        "deliveries",
+        "lots",
+        "reservations",
+        "rework_lot_links",
+        "stock_transfer_lines"
+      ],
+      "securityInvoker": false
+    },
+    "tax_rate_periods": {
+      "createdIn": "V25",
+      "baseTables": [
+        "tax_rate_versions"
+      ],
+      "securityInvoker": false
+    }
+  }
+}
