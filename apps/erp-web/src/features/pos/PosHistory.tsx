@@ -11,6 +11,8 @@ import { text } from '../../lib/format';
 import { Tabs } from '../../motion/motion';
 import { posMoney } from './money';
 import { printHtml } from '../receivables/statement';
+import { SnapshotNote } from '../documents/SnapshotNote';
+import { withSnapshotLines, withSnapshotRegister } from '../documents/snapshot';
 import { MANAGERS, OVERRIDE_LABELS, POS, qs, SESSION_POLL_MS, usePosRefresh, useRegisters } from './api';
 import type { Rec, Receipt, ReturnReceipt, SessionCounts, SessionReport } from './api';
 import { receiptHtml, returnReceiptHtml } from './receipt';
@@ -438,9 +440,10 @@ function Facts({ rows }: { rows: [string, ReactNode][] }) {
 }
 
 function SaleDetail({ receipt }: { receipt: Receipt }) {
-  const s = receipt.sale;
+  const s = withSnapshotRegister(receipt.sale, receipt.snapshot);
   return (
     <>
+      <SnapshotNote snapshot={receipt.snapshot} party="Customer" />
       <Facts
         rows={[
           ['Status', <StatusBadge key="status" kind="sale" value={s.status} />],
@@ -454,7 +457,7 @@ function SaleDetail({ receipt }: { receipt: Receipt }) {
         ]}
       />
       <PosTable
-        rows={receipt.lines}
+        rows={withSnapshotLines(receipt.lines, receipt.snapshot)}
         columns={[
           ['Item', 'description'],
           ['Quantity', 'quantity', (row) => `${text(row.quantity)} ${text(row.unit)}`],
@@ -507,9 +510,10 @@ function SaleDetail({ receipt }: { receipt: Receipt }) {
 }
 
 function ReturnDetail({ receipt }: { receipt: ReturnReceipt }) {
-  const r = receipt.return;
+  const r = withSnapshotRegister(receipt.return, receipt.snapshot);
   return (
     <>
+      <SnapshotNote snapshot={receipt.snapshot} party="Customer" />
       <Facts
         rows={[
           ['Kind', r.kind === 'POST_VOID' ? 'Void of a receipt' : 'Return'],
