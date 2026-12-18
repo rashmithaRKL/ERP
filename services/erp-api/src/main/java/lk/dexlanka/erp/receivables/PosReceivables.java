@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.util.List;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.snapshots.DocumentSnapshots;
 
 /**
  * V84: the receivables documents of point-of-sale sales and returns, written inside the POS command's transaction (the
@@ -118,6 +119,7 @@ public final class PosReceivables {
                         a.id(),
                         a.tenant(),
                         id);
+        DocumentSnapshots.capture(s, a, DocumentSnapshots.CUSTOMER_INVOICE, id);
         return id;
     }
 
@@ -163,6 +165,7 @@ public final class PosReceivables {
                         "Point-of-sale pickup advance " + reference,
                         entryId,
                         a.id());
+        DocumentSnapshots.capture(s, a, DocumentSnapshots.CUSTOMER_RECEIPT, id);
         return id;
     }
 
@@ -236,6 +239,7 @@ public final class PosReceivables {
                         "Point-of-sale refund " + reference,
                         entryId,
                         a.id());
+        DocumentSnapshots.capture(s, a, DocumentSnapshots.CUSTOMER_RECEIPT, id);
         if (invoiceId != null) {
             var inv = s.one(
                     "SELECT status,open_amount FROM customer_invoices WHERE tenant_id=? AND id=? FOR UPDATE",

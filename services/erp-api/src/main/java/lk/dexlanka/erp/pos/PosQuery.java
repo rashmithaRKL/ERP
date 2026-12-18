@@ -15,6 +15,7 @@ import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.FieldAccess;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.platform.WarehouseScope;
+import lk.dexlanka.erp.snapshots.DocumentSnapshots;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -416,6 +417,14 @@ public class PosQuery {
         return receipt(a, str(rows.getFirst(), "id"), false);
     }
 
+    /** Printed receipt fields taken from the snapshot once a sale or return has posted (V100). */
+    private static final Map<String, String> PRINTED = Map.of(
+            "company", "seller_name",
+            "register_name", "register_name",
+            "header_text", "receipt_header",
+            "footer_text", "receipt_footer",
+            "customer_name", "party_name");
+
     /** The printable receipt ({@code copy}: a reprint, printed "COPY"). */
     Map<String, Object> receipt(Actor a, String saleId, boolean copy) {
         String t = a.tenant();
@@ -431,16 +440,26 @@ public class PosQuery {
                 LEFT JOIN users vb ON vb.id=p.voided_by
                 LEFT JOIN pos_pickup_orders pickup ON pickup.tenant_id=p.tenant_id AND pickup.sale_id=p.id
                 WHERE p.tenant_id=? AND p.id=?""", t, saleId);
-        var out = new LinkedHashMap<String, Object>();
-        out.put("copy", copy);
-        out.put("sale", sale);
-        out.put("lines", s.list("""
+        var lines = s.list("""
                 SELECT l.id,l.line_no,l.kind,l.item_id,l.charge_code,l.description,l.unit,l.quantity,l.list_price,l.unit_price,
                        l.line_discount,l.sale_discount,l.amount,l.net_amount,l.tax_amount,l.gross_amount,c.code AS tax_code,
                        l.cost_amount,l.returned_quantity,l.quantity-l.returned_quantity AS returnable,i.sku
                 FROM pos_sale_lines l LEFT JOIN tax_codes c ON c.tenant_id=l.tenant_id AND c.id=l.tax_code_id
                 LEFT JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
-                WHERE l.tenant_id=? AND l.sale_id=? ORDER BY l.line_no""", t, saleId));
+                WHERE l.tenant_id=? AND l.sale_id=? ORDER BY l.line_no""", t, saleId);
+        var tax = s.list("""
+                SELECT l.tax_code_id,COALESCE(c.code,'Untaxed') AS code,SUM(l.net_amount) AS net_amount,SUM(l.tax_amount) AS tax_amount
+                FROM pos_sale_lines l LEFT JOIN tax_codes c ON c.tenant_id=l.tenant_id AND c.id=l.tax_code_id
+                WHERE l.tenant_id=? AND l.sale_id=? GROUP BY l.tax_code_id,c.code ORDER BY c.code""", t, saleId);
+        // The seller, register texts, items and tax codes as they were when the sale completed (V100).
+        var snapshot = DocumentSnapshots.find(s, t, DocumentSnapshots.POS_SALE, saleId);
+        DocumentSnapshots.overlay(sale, snapshot, PRINTED);
+        DocumentSnapshots.overlayLines(lines, snapshot, Map.of("tax_code", "tax_code", "sku", "sku"), List.of());
+        DocumentSnapshots.overlayCodes(tax, snapshot, "tax_code_id", "code", null);
+        var out = new LinkedHashMap<String, Object>();
+        out.put("copy", copy);
+        out.put("sale", sale);
+        out.put("lines", lines);
         out.put("tenders", s.list("""
                 SELECT t.line_no,t.method_id,m.code,
                        CASE WHEN t.line_no=1 AND t.type='STORE_CREDIT' AND pickup.advance_amount>0
@@ -449,16 +468,14 @@ public class PosQuery {
                 FROM pos_sale_tenders t JOIN pos_payment_methods m ON m.tenant_id=t.tenant_id AND m.id=t.method_id
                 LEFT JOIN pos_pickup_orders pickup ON pickup.tenant_id=t.tenant_id AND pickup.sale_id=t.sale_id
                 WHERE t.tenant_id=? AND t.sale_id=? ORDER BY t.line_no""", t, saleId));
-        out.put("tax", s.list("""
-                SELECT COALESCE(c.code,'Untaxed') AS code,SUM(l.net_amount) AS net_amount,SUM(l.tax_amount) AS tax_amount
-                FROM pos_sale_lines l LEFT JOIN tax_codes c ON c.tenant_id=l.tenant_id AND c.id=l.tax_code_id
-                WHERE l.tenant_id=? AND l.sale_id=? GROUP BY c.code ORDER BY c.code""", t, saleId));
+        out.put("tax", tax);
         out.put(
                 "returns",
                 s.list(
                         "SELECT id,number,kind,total_amount,created_at FROM pos_returns WHERE tenant_id=? AND sale_id=? ORDER BY return_no",
                         t,
                         saleId));
+        out.put("snapshot", snapshot);
         return out;
     }
 
@@ -502,25 +519,34 @@ public class PosQuery {
     /** The printable return receipt with its lines, refunds and the journal lines (back office). */
     Map<String, Object> returnReceipt(Actor a, String id) {
         String t = a.tenant();
-        var out = new LinkedHashMap<String, Object>();
-        out.put("return", s.one("""
+        var ret = s.one("""
                 SELECT r.*,r.business_date::text AS business_date,g.code AS register_code,g.name AS register_name,
                        g.receipt_width,g.header_text,g.footer_text,p.number AS sale_number,u.name AS created_by_name,
                        tn.name AS company,c.name AS customer_name
                 FROM pos_returns r JOIN pos_registers g ON g.tenant_id=r.tenant_id AND g.id=r.register_id
                 LEFT JOIN pos_sales p ON p.tenant_id=r.tenant_id AND p.id=r.sale_id JOIN users u ON u.id=r.created_by
                 JOIN tenants tn ON tn.id=r.tenant_id LEFT JOIN partners c ON c.tenant_id=r.tenant_id AND c.id=r.customer_id
-                WHERE r.tenant_id=? AND r.id=?""", t, id));
-        out.put("lines", s.list("""
-                SELECT l.line_no,l.kind,l.description,l.unit,l.quantity,l.amount,l.net_amount,l.tax_amount,l.gross_amount,
+                WHERE r.tenant_id=? AND r.id=?""", t, id);
+        var lines = s.list("""
+                SELECT l.id,l.line_no,l.kind,l.description,l.unit,l.quantity,l.amount,l.net_amount,l.tax_amount,l.gross_amount,
                        l.restock,l.cost_amount,c.code AS tax_code
                 FROM pos_return_lines l LEFT JOIN tax_codes c ON c.tenant_id=l.tenant_id AND c.id=l.tax_code_id
-                WHERE l.tenant_id=? AND l.return_id=? ORDER BY l.line_no""", t, id));
+                WHERE l.tenant_id=? AND l.return_id=? ORDER BY l.line_no""", t, id);
+        var snapshot = DocumentSnapshots.find(s, t, DocumentSnapshots.POS_RETURN, id);
+        DocumentSnapshots.overlay(ret, snapshot, PRINTED);
+        // A return without a customer keeps customer_name null, as before V100.
+        if (snapshot != null)
+            ret.put("customer_name", snapshot.get("party_id") == null ? null : snapshot.get("party_name"));
+        DocumentSnapshots.overlayLines(lines, snapshot, Map.of("tax_code", "tax_code"), List.of());
+        var out = new LinkedHashMap<String, Object>();
+        out.put("return", ret);
+        out.put("lines", lines);
         out.put("refunds", s.list("""
                 SELECT f.line_no,m.code,m.name,f.type,f.amount,f.reference,cr.number AS receipt_number
                 FROM pos_refunds f JOIN pos_payment_methods m ON m.tenant_id=f.tenant_id AND m.id=f.method_id
                 LEFT JOIN customer_receipts cr ON cr.tenant_id=f.tenant_id AND cr.id=f.receipt_id
                 WHERE f.tenant_id=? AND f.return_id=? ORDER BY f.line_no""", t, id));
+        out.put("snapshot", snapshot);
         return out;
     }
 

@@ -17,6 +17,7 @@ import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.receivables.PosReceivables;
 import lk.dexlanka.erp.sales.CreditControl;
+import lk.dexlanka.erp.snapshots.DocumentSnapshots;
 import lk.dexlanka.erp.tax.TaxService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -436,6 +437,7 @@ public class PosSaleService {
                     "POS_SALE",
                     saleId);
             if (pickup != null) pickups.collected(a, pickup, saleId);
+            DocumentSnapshots.capture(s, a, DocumentSnapshots.POS_SALE, saleId);
             return query.receipt(a, saleId, false);
         });
     }

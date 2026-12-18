@@ -13,6 +13,7 @@ import java.util.Locale;
 import java.util.Map;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.snapshots.DocumentSnapshots;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -141,11 +142,33 @@ public class ReceivablesQuery {
                 LEFT JOIN gl_accounts ga ON ga.tenant_id=l.tenant_id AND ga.code=l.income_account
                 WHERE l.tenant_id=? AND l.invoice_id=?
                 ORDER BY l.line_no""", t, id);
+        // Posted (V100): the customer, items and tax codes as they were when the invoice posted.
+        var snapshot = DocumentSnapshots.find(s, t, DocumentSnapshots.CUSTOMER_INVOICE, id);
+        DocumentSnapshots.overlay(
+                inv,
+                snapshot,
+                Map.of(
+                        "customer", "party_name",
+                        "customer_email", "party_email",
+                        "billing_address", "billing_address",
+                        "customer_tax_id", "tax_id"));
+        DocumentSnapshots.overlayLines(
+                lines,
+                snapshot,
+                Map.of(
+                        "sku", "sku",
+                        "product", "item_name",
+                        "tax_code", "tax_code",
+                        "tax_code_name", "tax_code_name",
+                        "tax_rate", "tax_rate"),
+                List.of("tax_rate"));
         var out = new LinkedHashMap<String, Object>();
         out.put("invoice", inv);
         out.put("lines", lines);
         boolean draft = str(inv, "status").equals("DRAFT");
-        out.put("taxes", draft ? List.of() : taxes(a, InvoiceService.SOURCE_TYPE, id));
+        var taxes = draft ? List.<Map<String, Object>>of() : taxes(a, InvoiceService.SOURCE_TYPE, id);
+        DocumentSnapshots.overlayCodes(taxes, snapshot, "tax_code_id", "code", "name");
+        out.put("taxes", taxes);
         if (draft && !lines.isEmpty()) out.put("preview", preview(a, inv, lines));
         out.put("creditNotes", s.list("""
                         SELECT c.id,c.number,c.kind,c.credit_date::text AS credit_date,c.reason,c.net_amount,c.tax_amount,
@@ -180,6 +203,7 @@ public class ReceivablesQuery {
                               (SELECT c.number FROM customer_credit_notes c WHERE c.tenant_id=? AND c.invoice_id=?))
                         ORDER BY e.created_at,e.id
                         LIMIT 200""", t, inv.get("number"), t, id));
+        out.put("snapshot", snapshot);
         return out;
     }
 
@@ -309,17 +333,24 @@ public class ReceivablesQuery {
                 LEFT JOIN customer_returns r ON r.tenant_id=c.tenant_id AND r.id=c.return_id
                 LEFT JOIN users u ON u.id=c.created_by
                 WHERE c.tenant_id=? AND c.id=?""", t, id);
+        var lines = s.list("""
+                SELECT n.*,l.line_no AS invoice_line_no,l.description AS invoice_line,tc.code AS tax_code
+                FROM customer_credit_note_lines n
+                JOIN customer_invoice_lines l ON l.tenant_id=n.tenant_id AND l.id=n.invoice_line_id
+                LEFT JOIN tax_codes tc ON tc.tenant_id=n.tenant_id AND tc.id=n.tax_code_id
+                WHERE n.tenant_id=? AND n.credit_note_id=?
+                ORDER BY n.line_no""", t, id);
+        var taxes = taxes(a, CreditNoteService.SOURCE_TYPE, id);
+        var snapshot = DocumentSnapshots.find(s, t, DocumentSnapshots.CUSTOMER_CREDIT_NOTE, id);
+        DocumentSnapshots.overlay(c, snapshot, Map.of("customer", "party_name"));
+        DocumentSnapshots.overlayLines(lines, snapshot, Map.of("tax_code", "tax_code"), List.of());
+        DocumentSnapshots.overlayCodes(taxes, snapshot, "tax_code_id", "code", "name");
         var out = new LinkedHashMap<String, Object>();
         out.put("creditNote", c);
-        out.put("lines", s.list("""
-                        SELECT n.*,l.line_no AS invoice_line_no,l.description AS invoice_line,tc.code AS tax_code
-                        FROM customer_credit_note_lines n
-                        JOIN customer_invoice_lines l ON l.tenant_id=n.tenant_id AND l.id=n.invoice_line_id
-                        LEFT JOIN tax_codes tc ON tc.tenant_id=n.tenant_id AND tc.id=n.tax_code_id
-                        WHERE n.tenant_id=? AND n.credit_note_id=?
-                        ORDER BY n.line_no""", t, id));
-        out.put("taxes", taxes(a, CreditNoteService.SOURCE_TYPE, id));
+        out.put("lines", lines);
+        out.put("taxes", taxes);
         out.put("journal", entryLines(a, (String) c.get("entry_id")));
+        out.put("snapshot", snapshot);
         return out;
     }
 
@@ -369,6 +400,8 @@ public class ReceivablesQuery {
                 LEFT JOIN users u ON u.id=r.created_by
                 LEFT JOIN users v ON v.id=r.reversed_by
                 WHERE r.tenant_id=? AND r.id=?""", t, id);
+        var snapshot = DocumentSnapshots.find(s, t, DocumentSnapshots.CUSTOMER_RECEIPT, id);
+        DocumentSnapshots.overlay(r, snapshot, Map.of("customer", "party_name"));
         var out = new LinkedHashMap<String, Object>();
         out.put("receipt", r);
         out.put("allocations", s.list("""
@@ -393,6 +426,7 @@ public class ReceivablesQuery {
                         "SELECT e.id,e.tenant_id,e.actor,e.action,e.reference,e.detail,e.created_at FROM audit_events e WHERE e.tenant_id=? AND e.reference=? ORDER BY e.created_at,e.id LIMIT 200",
                         t,
                         r.get("number")));
+        out.put("snapshot", snapshot);
         return out;
     }
 

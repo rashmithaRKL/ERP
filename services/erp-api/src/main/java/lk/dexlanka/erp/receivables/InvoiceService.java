@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.snapshots.DocumentSnapshots;
 import lk.dexlanka.erp.tax.TaxService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -239,6 +240,7 @@ public class InvoiceService {
                             a.id(),
                             a.tenant(),
                             id);
+            DocumentSnapshots.capture(s, a, DocumentSnapshots.CUSTOMER_INVOICE, id);
             s.audit(
                     a,
                     "INVOICE_POSTED",

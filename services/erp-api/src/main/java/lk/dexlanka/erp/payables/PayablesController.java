@@ -71,6 +71,11 @@ class PayablesController {
         return query.debitNotes(Actor.of(a), supplierId, q, limit, before);
     }
 
+    @GetMapping("/debit-notes/{id}")
+    Map<String, Object> debitNote(Authentication a, @PathVariable String id) {
+        return query.debitNote(Actor.of(a), id);
+    }
+
     @GetMapping("/payments")
     Map<String, Object> payments(
             Authentication a,
