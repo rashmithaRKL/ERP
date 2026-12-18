@@ -37,7 +37,7 @@ export function invoiceHtml(detail: InvoiceDetail, issuer: InvoiceIssuer): strin
     taxId: 'customer_tax_id',
     email: 'customer_email',
   });
-  const lines = withSnapshotLines(detail.lines, snapshot);
+  const lines = withSnapshotLines(detail.lines, snapshot, detail.invoice.id);
   const seller = text(snapshot?.seller_name) || issuer.name;
   const pricesIncludeTax = snapshot?.prices_include_tax ?? invoice.prices_include_tax;
   const number = escapeHtml(invoice.number);

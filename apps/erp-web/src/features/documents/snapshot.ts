@@ -36,27 +36,38 @@ export type DocumentSnapshot = {
   /** `POSTED`: captured when the document posted; `BACKFILL`: a document posted before V100, details as of then. */
   snapshot_source: 'POSTED' | 'BACKFILL';
   captured_at: string;
-  party_id: string | null;
-  party_type: 'CUSTOMER' | 'SUPPLIER' | null;
+  // Till roles get a POS snapshot reduced to the printed fields, so contact and tax fields may be absent.
+  party_id?: string | null;
+  party_type?: 'CUSTOMER' | 'SUPPLIER' | null;
   party_name: string | null;
-  party_email: string | null;
-  party_phone: string | null;
-  billing_address: string | null;
-  tax_id: string | null;
-  tax_registered: boolean | null;
-  tax_exemption_reference: string | null;
+  party_email?: string | null;
+  party_phone?: string | null;
+  billing_address?: string | null;
+  tax_id?: string | null;
+  tax_registered?: boolean | null;
+  tax_exemption_reference?: string | null;
   seller_name: string | null;
-  seller_tax_regime: string | null;
-  currency: string | null;
-  prices_include_tax: boolean | null;
+  seller_tax_regime?: string | null;
+  currency?: string | null;
+  prices_include_tax?: boolean | null;
   register_code: string | null;
   register_name: string | null;
   receipt_header: string | null;
   receipt_footer: string | null;
   /** Computed on read: the partner's current name, billing address or tax ID differs from the snapshot. */
-  party_changed: boolean;
+  party_changed?: boolean;
   lines: SnapshotLine[];
 };
+
+/** The snapshot applies to the row: a snapshot of another document (a mismatched `document_id`) is ignored. */
+function appliesTo(
+  snapshot: DocumentSnapshot | null | undefined,
+  documentId: unknown,
+): snapshot is DocumentSnapshot {
+  if (!snapshot) return false;
+  const id = text(documentId);
+  return !id || !snapshot.document_id || snapshot.document_id === id;
+}
 
 /** Where a document read keeps its party details; only the keys given are replaced. */
 export type PartyKeys = { name?: string; address?: string; taxId?: string; email?: string };
@@ -71,44 +82,51 @@ export function withSnapshotParty<T extends Record<string, Value>>(
   snapshot: DocumentSnapshot | null | undefined,
   keys: PartyKeys,
 ): T {
-  if (!snapshot) return row;
+  if (!appliesTo(snapshot, row.id)) return row;
   const out: Record<string, Value> = { ...row };
   if (keys.name && snapshot.party_name) out[keys.name] = snapshot.party_name;
-  if (keys.address) out[keys.address] = snapshot.billing_address;
-  if (keys.taxId) out[keys.taxId] = snapshot.tax_id;
-  if (keys.email) out[keys.email] = snapshot.party_email;
+  if (keys.address && snapshot.billing_address !== undefined) out[keys.address] = snapshot.billing_address;
+  if (keys.taxId && snapshot.tax_id !== undefined) out[keys.taxId] = snapshot.tax_id;
+  if (keys.email && snapshot.party_email !== undefined) out[keys.email] = snapshot.party_email;
   return out as T;
 }
 
 /**
  * A POS sale or return row (`sale` / `return` of the receipt reads) with the seller, register, printed header and
- * footer and the named customer as on the receipt when it was recorded. Other snapshots leave the row unchanged.
+ * footer and the named customer as on the receipt when it was recorded. Other snapshots leave the row unchanged. A
+ * return without a named customer (no `party_id`) keeps the server's `customer_name: null`, so no customer line prints.
  */
 export function withSnapshotRegister<T extends Record<string, Value>>(
   row: T,
   snapshot: DocumentSnapshot | null | undefined,
 ): T {
-  if (!snapshot || (snapshot.document_type !== 'POS_SALE' && snapshot.document_type !== 'POS_RETURN'))
+  if (
+    !appliesTo(snapshot, row.id) ||
+    (snapshot.document_type !== 'POS_SALE' && snapshot.document_type !== 'POS_RETURN')
+  )
     return row;
   const out: Record<string, Value> = { ...row };
   if (snapshot.seller_name) out.company = snapshot.seller_name;
   if (snapshot.register_name) out.register_name = snapshot.register_name;
   if (snapshot.register_code) out.register_code = snapshot.register_code;
-  out.header_text = snapshot.receipt_header;
-  out.footer_text = snapshot.receipt_footer;
-  if (snapshot.party_name) out.customer_name = snapshot.party_name;
+  if (snapshot.receipt_header !== undefined) out.header_text = snapshot.receipt_header;
+  if (snapshot.receipt_footer !== undefined) out.footer_text = snapshot.receipt_footer;
+  const named = snapshot.document_type === 'POS_SALE' || !!snapshot.party_id;
+  if (snapshot.party_name && named) out.customer_name = snapshot.party_name;
   return out as T;
 }
 
 /**
  * Document lines with the tax code, its name, the rate and the SKU as posted, matched to the snapshot by line id.
- * Lines without a snapshot line (or a document without a snapshot) are returned unchanged.
+ * Lines without a snapshot line (or a document without a snapshot, or a snapshot of another document than
+ * `documentId`) are returned unchanged.
  */
 export function withSnapshotLines<T extends Record<string, Value>>(
   lines: T[],
   snapshot: DocumentSnapshot | null | undefined,
+  documentId: unknown,
 ): T[] {
-  if (!snapshot?.lines.length) return lines;
+  if (!appliesTo(snapshot, documentId) || !snapshot.lines?.length) return lines;
   const byId = new Map(snapshot.lines.filter((l) => l.line_id).map((l) => [l.line_id, l]));
   return lines.map((line) => {
     const posted = byId.get(text(line.id));
@@ -116,9 +134,9 @@ export function withSnapshotLines<T extends Record<string, Value>>(
     return {
       ...line,
       sku: posted.sku ?? line.sku ?? null,
-      tax_code: posted.tax_code,
-      tax_code_name: posted.tax_code_name,
-      tax_rate: posted.tax_rate,
+      tax_code: posted.tax_code ?? null,
+      tax_code_name: posted.tax_code_name ?? null,
+      tax_rate: posted.tax_rate ?? null,
     };
   });
 }

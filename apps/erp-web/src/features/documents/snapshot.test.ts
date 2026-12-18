@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Row } from '../../lib/api';
+import type { DocumentSnapshot } from './snapshot';
 import { snapshotLine, snapshotOf } from './snapshotFixture';
 import {
   snapshotDate,
@@ -64,7 +65,7 @@ describe('V100 document snapshots', () => {
         },
       ],
     });
-    const [first, second] = withSnapshotLines(lines, snapshot);
+    const [first, second] = withSnapshotLines(lines, snapshot, 'inv-1');
     expect(first).toMatchObject({
       tax_code: 'VAT18',
       tax_code_name: 'VAT 18 %',
@@ -72,7 +73,9 @@ describe('V100 document snapshots', () => {
       sku: 'FG-100',
     });
     expect(second).toBe(lines[1]);
-    expect(withSnapshotLines(lines, null)).toBe(lines);
+    expect(withSnapshotLines(lines, null, 'inv-1')).toBe(lines);
+    // A snapshot of another document never changes these lines.
+    expect(withSnapshotLines(lines, snapshot, 'inv-2')).toBe(lines);
   });
 
   it('uses the register, receipt texts and customer of a POS snapshot only', () => {
@@ -103,6 +106,58 @@ describe('V100 document snapshots', () => {
       customer_name: 'Walk-in',
     });
     expect(withSnapshotRegister(sale, snapshotOf())).toBe(sale);
+  });
+
+  it('ignores a snapshot of another document', () => {
+    const other = snapshotOf({ document_id: 'inv-2' });
+    expect(withSnapshotParty(live, other, keys)).toBe(live);
+    const sale = { id: 'sale-1', company: 'Renamed Co', customer_name: 'Renamed customer' };
+    expect(withSnapshotRegister(sale, { ...other, document_type: 'POS_SALE' })).toBe(sale);
+    expect(
+      withSnapshotRegister(sale, { ...other, document_type: 'POS_SALE', document_id: 'sale-1' }),
+    ).toMatchObject({
+      company: 'DexLanka Foods',
+      customer_name: 'Ceylon Foods Ltd',
+    });
+  });
+
+  it('keeps a walk-in return without a customer and tolerates a till snapshot without contact or tax fields', () => {
+    // The till's reduced snapshot: printed fields only.
+    const till = {
+      ...snapshotOf({
+        document_type: 'POS_RETURN',
+        document_id: 'ret-1',
+        party_name: 'Walk-in customer',
+        register_code: 'FRONT',
+        register_name: 'Front counter',
+        receipt_header: 'Colombo 03',
+      }),
+    } as Partial<DocumentSnapshot>;
+    for (const key of [
+      'party_id',
+      'party_type',
+      'party_email',
+      'party_phone',
+      'billing_address',
+      'tax_id',
+    ] as const)
+      delete till[key];
+    const walkIn = { id: 'ret-1', customer_name: null, company: 'Dex', header_text: null };
+    expect(withSnapshotRegister(walkIn, till as DocumentSnapshot)).toEqual({
+      id: 'ret-1',
+      customer_name: null,
+      company: 'DexLanka Foods',
+      register_name: 'Front counter',
+      register_code: 'FRONT',
+      header_text: 'Colombo 03',
+      footer_text: null,
+    });
+    const named = snapshotOf({ document_type: 'POS_RETURN', document_id: 'ret-1', party_id: 'cust-1' });
+    expect(withSnapshotRegister(walkIn, named).customer_name).toBe('Ceylon Foods Ltd');
+    expect(withSnapshotParty({ id: 'ret-1', customer: 'X' }, till as DocumentSnapshot, keys)).toEqual({
+      id: 'ret-1',
+      customer: 'Walk-in customer',
+    });
   });
 
   it('notes a backfilled snapshot and a partner changed since posting', () => {

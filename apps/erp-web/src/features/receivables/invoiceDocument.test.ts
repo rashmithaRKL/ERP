@@ -137,6 +137,7 @@ describe('customer invoice print document', () => {
         },
         lines: [{ ...detail.lines[0], tax_code: 'VAT-NEW' }],
         snapshot: snapshotOf({
+          document_id: 'inv-demo',
           party_name: 'Ceylon Foods Ltd',
           billing_address: '12 Galle Road\nColombo 03',
           tax_id: '114567890-7000',
