@@ -491,7 +491,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
     } else if (event.key === 'F9') {
       event.preventDefault();
       if (!locked && online) setSearchCustomers(true);
-    } else if (event.key === 'F1' || (event.key === '?' && !isTyping(event.target))) {
+    } else if (event.key === 'F1') {
       event.preventDefault();
       setHelp(true);
     } else if (event.key === 'Escape' && query) {
@@ -976,16 +976,6 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
         />
       )}
     </>
-  );
-}
-
-/** Whether a key went to a text field (so "?" types a question mark there). */
-function isTyping(target: EventTarget | null): boolean {
-  return (
-    target instanceof HTMLTextAreaElement ||
-    (target instanceof HTMLInputElement &&
-      !['button', 'checkbox', 'radio', 'submit'].includes(target.type)) ||
-    (target instanceof HTMLElement && target.isContentEditable)
   );
 }
 

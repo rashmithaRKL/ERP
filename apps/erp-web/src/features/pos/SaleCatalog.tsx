@@ -140,7 +140,6 @@ export function SaleCatalog({
     : [];
   const detailIds = [
     ...baseRows,
-    ...results,
     ...quickKeys,
     ...(insights.data?.recent ?? []),
     ...(insights.data?.frequent ?? []),

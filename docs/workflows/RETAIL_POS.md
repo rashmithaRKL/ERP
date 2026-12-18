@@ -92,7 +92,7 @@ Built for a busy counter selling cake tools, ingredients, celebration and gift i
 
 **Live stock.** Tiles and cart lines show what checkout can sell today in the register's warehouse. Expired lots, recall holds and pickup reservations are excluded. **Low stock** means at or under the item's reorder level, or less than two whole packs. **Out of stock** and **Expired stock only** tiles cannot be tapped. A cart line asking for more than can be sold says how much can be sold, before Pay refuses it.
 
-**Keyboard shortcuts** (while no window is open; **F1** or **?** lists them):
+**Keyboard shortcuts** (while no window is open; **F1** lists them):
 
 | Key | Action |
 | --- | --- |
