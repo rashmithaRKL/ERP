@@ -1,5 +1,57 @@
 # Verification record
 
+## MB-1b runtime/migration database roles — 18 December 2026 (built, awaiting independent security review)
+
+Branch `phase1-mb1b`. No versioned migration (the grants are a Flyway `afterMigrate` callback). Role model, migrate
+step, adoption of older volumes and password rotation: `docs/deployment/OPERATIONS.md`, "Database roles and the migrate
+step (MB-1b)".
+
+**API suite under the runtime role** (`npm run test:api`, embedded PostgreSQL 14.15): SUITE_RESULT. Every integration
+test now connects as `dexlanka_app` (non-owner, no elevated attribute) on a database migrated by `dexlanka_owner`
+through the same `SchemaMigrate` code and callback as the compose `migrate` service (`TestDatabase`).
+- `RuntimeRoleTest` (7): the API's `current_user` is the runtime role; both roles are NOSUPERUSER, NOBYPASSRLS,
+  NOCREATEDB, NOCREATEROLE, NOREPLICATION; the runtime role is a member of no role and owns no relation, function, schema
+  or database; full DML on every table and view, no TRUNCATE/REFERENCES/TRIGGER anywhere (checked by name on every table
+  with a TRUNCATE guard trigger), no CREATE on the schema, no CREATE or TEMPORARY on the database, read-only migration
+  history; 13 DDL/TRUNCATE/SET ROLE/`session_replication_role` probes refused; a table and a sequence created later by
+  the owner are usable without a re-grant (no `setval`, no TRUNCATE, no ALTER); a re-run migrate removes a drifted
+  `GRANT TRUNCATE`; the callback refuses a BYPASSRLS role, a member of the owner, a member of a superuser role, a missing
+  role and the owner itself, and the role name is checked before any SQL.
+- `SchemaMigrateSettingsTest` (3): environment and `*_FILE` secrets, role-name validation, password never printed.
+- Changes the runtime role forced, all test-only (no production code needed DDL, TRUNCATE, temporary tables, sequence
+  resets or ownership): nine scratch-schema migration tests now migrate as the owner into a schema with runtime default
+  privileges (`scratchSchema`), and `TaxAccountMigrationTest`'s `VALIDATE CONSTRAINT` runs as the owner; twelve tests
+  that switched triggers off with `session_replication_role` (demo-tenant clean-up in ten demo seed tests, planted holds
+  in `CreditControlTest`, a damaged journal in `PeriodCloseChecklistTest`) use the test-only superuser helper
+  (`withTriggersOff`, `removeTenant`); `AuditTruncationTest` now asserts "permission denied" for the runtime role and the
+  V85 guard message for the owner.
+
+**PostgreSQL 17 rehearsal of the Docker path** (this PC's PostgreSQL 17 binaries, two throwaway clusters in a temporary
+folder on ports 55433/55434; the Windows service was not touched; script outside the repository):
+- New volume: `10-dexlanka-roles.sh` (run with Git Bash and `psql` 17, `POSTGRES_USER=postgres`) created both roles and
+  the database; a second run was idempotent; equal passwords were refused; a `DEXLANKA_RUNTIME_PASSWORD_FILE` secret set
+  the new password and the old one was then refused; no password appeared in the server log; a role without a grant
+  cannot connect to the database. The migrate step, launched exactly as the compose service does
+  (`java -Dloader.main=lk.dexlanka.erp.deploy.SchemaMigrate -cp erp-api.jar …PropertiesLauncher`, the packaged jar), applied
+  51 migrations to v97 as `dexlanka_owner` and ran the callback; a second run applied 0 and re-granted. As
+  `dexlanka_app` over scram: not elevated, owns nothing, 0 relations with TRUNCATE/REFERENCES/TRIGGER, no schema CREATE,
+  no TEMPORARY; CREATE TABLE, CREATE TEMP TABLE, TRUNCATE, ALTER, DROP, writes to `flyway_schema_history` and
+  `SET ROLE dexlanka_owner` refused; INSERT and UPDATE worked.
+- Volume created before MB-1b: a cluster whose bootstrap superuser is `dexlanka`, migrated to v97 as that superuser
+  (the old behaviour) and holding a tenant row. The script (`POSTGRES_USER=dexlanka`) adopted it: 214 tables and
+  views and 126 functions re-owned to `dexlanka_owner`; the migrate step applied 0 migrations and granted; the same
+  runtime checks passed and the old row was readable.
+
+**Also checked:** `docker compose config` (CLI only, no daemon) accepts `compose.yaml` and
+`compose.yaml` + `compose.hosted.yaml` with placeholder values and refuses a missing `DATABASE_RUNTIME_PASSWORD`;
+`bash -n` / `sh -n` on the init and backup scripts; Spotless.
+
+**Only a real Docker run can prove:** the postgres image running the script from `/docker-entrypoint-initdb.d` (executed or
+sourced, socket-only init server), the TCP healthcheck staying red during init, `service_completed_successfully` ordering
+and the API's start as `dexlanka_app` with `SPRING_FLYWAY_ENABLED=false`, the launcher inside the image, the hosted
+`demo-migrate` on the internal network, the adoption procedure on a real old volume, and the backup scripts'
+`printenv POSTGRES_USER`.
+
 ## MB-14d supply-chain security — 17 December 2026 (built, awaiting the first GitHub run)
 
 Branch `phase14-ci-supply-chain`. CI, configuration and documentation only; no application code, migration or web file
