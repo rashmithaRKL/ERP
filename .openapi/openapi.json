@@ -25627,6 +25627,89 @@
         }
       }
     },
+    "/pos/insights/items": {
+      "get": {
+        "summary": "The cashier's recent items and the register's 30-day top sellers (Bakery POS Phase 2)",
+        "parameters": [
+          {
+            "name": "registerId",
+            "in": "query",
+            "required": true,
+            "description": "Register id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1–20 (default 12)",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{recent, frequent, frequent_days, business_date}`; rows shaped like catalog rows, priced today, with `available`, `last_sold` or `receipts`"
+          },
+          "403": {
+            "description": "Role denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          },
+          "404": {
+            "description": "Register not found, of another tenant, or not assigned to the cashier"
+          },
+          "409": {
+            "description": "`limit` outside 1–20"
+          }
+        }
+      }
+    },
+    "/pos/insights/details": {
+      "get": {
+        "summary": "Sellable and expired stock, reorder level, unit factors, category, subcategory and variant attributes of items on the till (Bakery POS Phase 2)",
+        "parameters": [
+          {
+            "name": "registerId",
+            "in": "query",
+            "required": true,
+            "description": "Register id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "itemIds",
+            "in": "query",
+            "required": true,
+            "description": "Comma-separated item ids, 1–100",
+            "style": "form",
+            "explode": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items: [{item_id, sku, uom, reorder_level, category, subcategory, family_id, family, variant, variant_label, sellable, expired, units}], business_date}`"
+          },
+          "403": {
+            "description": "Role denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          },
+          "404": {
+            "description": "Register not found, of another tenant, or not assigned to the cashier"
+          },
+          "409": {
+            "description": "No ids, or more than 100"
+          }
+        }
+      }
+    },
     "/pos/customers": {
       "get": {
         "summary": "Customers for the named-customer picker (V84)",

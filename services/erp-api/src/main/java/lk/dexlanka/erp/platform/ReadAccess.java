@@ -115,7 +115,8 @@ public final class ReadAccess {
                     "/api/pos/lookup",
                     "/api/pos/pickups",
                     "/api/pos/pickups/*",
-                    "/api/pos/customers"),
+                    "/api/pos/customers",
+                    "/api/pos/insights/*"),
             rule(
                     POS_PAGE,
                     "Point of sale → Sessions, Receipts (cashier: own)",
