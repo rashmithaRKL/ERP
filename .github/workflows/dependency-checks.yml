@@ -1,0 +1,46 @@
+name: Dependency checks
+# MB-14d dependency scanning. Neither job needs a secret.
+# - npm audit: production npm dependencies, fails on high or critical advisories. Works on any repository.
+# - dependency review (pull requests): fails when the pull request adds or updates a dependency (Maven, npm, GitHub
+#   Actions) that has a known high or critical advisory. It needs the dependency graph, which is on for public
+#   repositories and part of GitHub Code Security for private ones. OWASP dependency-check was not chosen: it needs a
+#   free NVD API key (a secret) to download its database in reasonable time.
+# No path filters: these checks may be made required (docs/deployment/OPERATIONS.md).
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 4 * * 1' # Mondays 04:23 UTC: advisories published after the last merge
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  npm-audit:
+    # The check name is "npm audit (production)".
+    name: npm audit (production)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      # Reads package-lock.json only; nothing is installed.
+      - run: npm audit --audit-level=high --omit=dev
+
+  dependency-review:
+    # The check name is "Dependency review".
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high

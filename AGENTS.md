@@ -52,28 +52,31 @@ If you find that the work you intended is already reserved, choose something els
 | V97 | Claude Code (MB-0g) | delivered 16 December 2026 (898 API tests with one skip; 331 web tests; independent security review, findings fixed) | operator credential hotfix: activation links instead of plaintext temporary passwords |
 | V98 | Claude Code (MB-27a, MB-27c) | delivered 17 December 2026 (920 API tests with one skip; 331 web tests; independent financial review, findings fixed) | TRUNCATE guards on 85 posted and history tables, unique external references with grandfathered repeats recorded in the audit trail |
 | V99 | Claude Code (MB-10a) | delivered 17 December 2026 (917 API tests with one skip; 358 web tests; independent review, findings fixed) | POS control fixes: cumulative void approvals per cart line, session-bound approvals, per-requester PIN limits with admin unlock, refund tender rules, register control settings |
+| V100 | Claude Code lead (MB-27b) | reserved and in progress 17 December 2026 | party, price and tax snapshots on posted commercial documents; branch `phase27-v100` |
 
-## Today's plan — Thursday 11 December 2026 (Claude Code lead session)
+## Today's plan — Wednesday 17 December 2026 (Claude Code lead session, wave 1 integration owner)
 
-Claude is doing the following. **Codex and other sessions: do not start, rebuild or refactor any of it.**
+Claude is doing the following. **Codex and Claude B: do not start, rebuild or refactor any of it.**
 
-1. **V79–V83** (delivered 12 December 2026): the lead's year-end close, bank reconciliation, costing variances,
-   workforce/HR and industry starter packages (built as V49–V53, renumbered above V78), including EP-1 read rules for
-   their endpoints and the HR role.
-2. **V84 point of sale** (package `pos`, page `/pos`): delivered 12 December 2026 (Claude, with a Codex handoff for the
-   workspace wiring). Codex V76–V78 merged right after it as V85–V87. Open POS follow-ups: warehouse-scoped users at the
-   till, additional GS1 variable-measure label layouts, persisted PIN attempt limits, offline queued sales, promotions/loyalty/gift cards.
+1. **V98 independent financial review** (MB-27a/c, hand-over step 1): a separate Claude review agent that did not
+   build V98 reviews `git diff e2c2c0e phase27-v98`, fixes findings on `phase27-v98`, runs all gates.
+2. **V99 combine and review** (MB-10a, hand-over step 2): `phase10-v99` from `phase10-v99-api` + `phase10-v99-web`,
+   all gates, then an independent review of the combined branch.
+3. Merge V98 then V99 on `main` in slot order, mark them delivered (slot table, plan section 20, VERIFICATION), push.
+4. **MB-27b** party/price/tax snapshots on posted commercial documents — **V100 reserved**, branch `phase27-v100`
+   (owned: snapshot columns/tables in V100, the posting paths of receivables, payables, POS receipts and their print
+   views). Reviewer: Codex (plan section 20).
 
-Areas Claude edits heavily — **avoid changing these until they are marked delivered here**: packages `accounting`
-(year-end), `banking`, `costing`, `workforce`, `industry`, `pos`; the role lists (`ReadAccess.ROLES`,
-`FieldAccess`, the users role constraint), `entitlements/modules.json`, `RoleAccessMatrixTest`, the demo personas;
-`pages/AccountingPage.tsx`, `pages/AdministrationPage.tsx`, the new `/workforce`, `/costing` and `/pos` pages; slot
-rows V79–V84.
+5. **Codex's queue while Codex's weekly limit is exhausted** (owner's instruction, 17 December 2026): the Claude lead
+   continues Codex's planned items without redoing anything Codex delivered — MB-14d supply-chain security in CI
+   (started), then MB-1a table classification + CI check, MB-1b runtime/migration role split, MB-14a environments and
+   observability (queued; they start as agent slots free up). Codex has no unfinished code (`phase5-v85` was delivered
+   as V88). **Codex, when you are back:** read section 20 of the plan; take an item only if its row still names you.
+   MB-27b's review moves to a different Claude agent unless Codex is back before it is built.
 
-Merge order: if V79–V83 reach `main` before V72–V78, the owners of the unmerged lower slots renumber above the highest
-row (rule above). V79–V83 landed first on 12 December 2026, so Codex's finished V76–V78 were renumbered to V85–V87 and merge after V84. EP-2 (V72–V75) must also renumber above the highest row before it merges. POS
-receipt numbers use a per-register counter until EP-2c (V75) numbering series land; moving POS onto a series is a
-follow-up for whoever lands second.
+Next for the lead after these: MB-27f (daily reconciliation report), MB-27g (concurrency and retry test pack), MB-27h
+(backdating approval window). Codex: MB-1a, MB-1b, MB-14a, MB-14d are unblocked for you. Claude B: MB-1f, MB-3a, MB-7a,
+MB-10e, MB-32a are unblocked. Owner decisions still open: D25 (MB-0b installation list) and D21 (MB-0e branch clean-up).
 
 ## Open items no one has claimed yet
 
@@ -97,6 +100,14 @@ Next steps for whoever continues (dependency order, AGENTS.md rules apply):
    (MB-28a), two-request concurrency tests (MB-27g).
 3. Open owner questions: installation list (MB-0b, D25); stale-branch clean-up (MB-0e, D21); whether Claude takes
    MB-1a/MB-1b from Codex; void pre-V97 temporary passwords; activation links for workspace-admin user resets.
+
+## Model and effort for agent work (owner's rule, 17 December 2026)
+
+Claude sessions on any account pick the model by difficulty: **super hard** (security, tenant isolation, money and
+ledger integrity, migrations with backfill, concurrency, financial or security reviews) → Opus, xhigh effort; **hard**
+(multi-file features following existing patterns) → Opus, high or medium; **easy** (contained fixes, merges with known
+conflicts, contract checks) → Sonnet, xhigh; **simple and long-running** (docs, gates, status tables, mechanical
+changes) → Sonnet, low or medium. Keep briefs and reports short; every token counts on this long programme.
 
 ## Multi-business programme rules (in addition to the rules above)
 

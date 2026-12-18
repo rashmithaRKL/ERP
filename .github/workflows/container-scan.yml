@@ -1,0 +1,83 @@
+name: Container scan
+# MB-14d container image scanning with Trivy. The job fails when an image has a CRITICAL vulnerability for which a fix
+# exists. Unfixed CRITICAL (and all HIGH) findings are printed in the log but do not fail the job, because nobody can
+# act on them except by changing the base image; read the log of the weekly run. To accept a finding temporarily, add its
+# id with a reason and a date to a `.trivyignore` file (Trivy reads it from the repository root).
+#
+# Scanned: every `image:` of compose.yaml and compose.hosted.yaml (pinned by digest there) and the two images built by
+# infrastructure/docker/Dockerfile.api and Dockerfile.web. Trivy is downloaded from its GitHub release and checked
+# against a SHA-256 pinned here (the checksum is in trivy_<version>_checksums.txt on the release page); change both
+# together. No third-party action is used, and no secret.
+# This workflow is not meant to be a required check: its path filter skips it for unrelated pull requests.
+on:
+  pull_request:
+    paths:
+      - infrastructure/docker/**
+      - compose.yaml
+      - compose.hosted.yaml
+      - package-lock.json
+      - services/erp-api/pom.xml
+      - .github/workflows/container-scan.yml
+  push:
+    branches: [main]
+    paths:
+      - infrastructure/docker/**
+      - compose.yaml
+      - compose.hosted.yaml
+      - package-lock.json
+      - services/erp-api/pom.xml
+      - .github/workflows/container-scan.yml
+  schedule:
+    - cron: '17 4 * * 2' # Tuesdays 04:17 UTC: new CVEs in images that did not change
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trivy:
+    name: Trivy (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [compose-images, api, web]
+    env:
+      TRIVY_VERSION: '0.76.2'
+      TRIVY_SHA256: 'bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf' # trivy_0.76.2_Linux-64bit.tar.gz
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Trivy (checksum pinned)
+        run: |
+          set -eu
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+            --output "$RUNNER_TEMP/trivy.tar.gz" \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  $RUNNER_TEMP/trivy.tar.gz" | sha256sum --check --strict
+          mkdir -p "$RUNNER_TEMP/trivy"
+          tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP/trivy" trivy
+      - name: Build the image (api and web)
+        if: matrix.target != 'compose-images'
+        run: docker build --file "infrastructure/docker/Dockerfile.${TARGET}" --tag "dexlanka-${TARGET}:ci" .
+      - name: Scan
+        run: |
+          set -eu
+          trivy="$RUNNER_TEMP/trivy/trivy"
+          if [ "$TARGET" = 'compose-images' ]; then
+            images=$(grep -hE '^[[:space:]]+image:[[:space:]]' compose.yaml compose.hosted.yaml \
+              | sed -E 's/^[[:space:]]+image:[[:space:]]+//; s/[[:space:]]+#.*$//' | sort -u)
+          else
+            images="dexlanka-${TARGET}:ci"
+          fi
+          [ -n "$images" ] || { echo '::error::No image found to scan'; exit 1; }
+          failed=0
+          for image in $images; do
+            echo "::group::$image (HIGH and CRITICAL, including unfixed)"
+            "$trivy" image --scanners vuln --severity HIGH,CRITICAL --no-progress --exit-code 0 "$image"
+            echo '::endgroup::'
+            echo "Gate for $image: CRITICAL with a fix available"
+            "$trivy" image --scanners vuln --severity CRITICAL --ignore-unfixed --no-progress --exit-code 1 "$image" || failed=1
+          done
+          exit "$failed"

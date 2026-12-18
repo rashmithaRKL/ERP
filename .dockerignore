@@ -8,3 +8,17 @@ node_modules
 *.log
 *.dump
 *.enc
+.env.*
+!.env.example
+# MB-14d: private local tool folders and keys are never sent to the Docker daemon (AGENTS.md, Things never to commit)
+.claude
+.mcp.json
+CLAUDE.md
+CLAUDE.local.md
+graphify-out
+.code-review-graph
+.token-savior-cache
+.token-savior-checkpoints
+.rtk
+dev-licensing
+*.age

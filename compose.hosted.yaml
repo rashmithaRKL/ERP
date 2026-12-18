@@ -5,7 +5,7 @@ services:
       PLATFORM_OPERATOR_EMAIL: ${PLATFORM_OPERATOR_EMAIL:?Set the private platform operator email}
       PLATFORM_OPERATOR_PASSWORD: ${PLATFORM_OPERATOR_PASSWORD:?Set a unique platform operator password}
   demo-db:
-    image: postgres:17
+    image: postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
     environment:
       POSTGRES_DB: dexlanka_demo
       POSTGRES_USER: dexlanka_demo

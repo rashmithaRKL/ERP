@@ -1,5 +1,49 @@
 # Verification record
 
+## MB-14d supply-chain security — 17 December 2026 (built, awaiting the first GitHub run)
+
+Branch `phase14-ci-supply-chain`. CI, configuration and documentation only; no application code, migration or web file
+changed. The settings the owner must apply on GitHub, and the secret-rotation runbook, are in
+`docs/deployment/OPERATIONS.md`, "Supply-chain security (MB-14d)".
+
+**Validated on this PC**
+- The five new workflows, `verify.yml`, `.github/dependabot.yml` and both compose files parse as YAML (`yaml` 2, installed
+  outside the repository). Every `uses:` is a 40-character commit SHA; every workflow has a top-level
+  `permissions: contents: read` (CodeQL adds `security-events: write` and `actions: read` on its job only).
+- Action SHAs were resolved with `git ls-remote` against github.com (annotated tags dereferenced to the commit). The gitleaks
+  archive's SHA-256 was computed and equals the release's published checksum; the Trivy checksum was read from the release's
+  `checksums.txt` (the archive was not downloaded).
+- `.gitleaks.toml` parses as TOML and every pattern compiles. The two fixture regexes match the real demo and test
+  `encryption-key` values; the path patterns match `DevLicenceTool*.java`, the test source trees and `vendor-keys.json` and
+  do not match `src/main` Java files. The tracked-file guard from `secret-scan.yml`, run on `git ls-files`, finds no
+  forbidden tracked file.
+- `npm audit --audit-level=high --omit=dev`: found 0 vulnerabilities (so the new gate starts green).
+- Image digests were read from Docker Hub; each is an OCI image index with linux/amd64 and linux/arm64. The compose and
+  Dockerfile diff is exactly 7 changed lines (digest suffixes only).
+- The CycloneDX plugin 2.9.3 parameters (`projectType`, `schemaVersion`, `outputFormat`, `outputName`, `includeTestScope`,
+  goal `makeBom`, phase `package`) were checked in the plugin's own `plugin.xml`. The `sbom` profile is the only change to
+  `pom.xml`, inside `<profiles>`, so the default build is unchanged (read, not run).
+
+**Not run here (rules of this task, or only possible on GitHub)**
+- Maven, the API suite, the web gates (no web file was touched), Docker builds.
+- gitleaks itself: the agent sandbox refused to execute the downloaded binary, so the allow-list was derived by searching the
+  repository for fixtures, not by a scan. Expect to adjust `.gitleaks.toml` after the first run.
+- Trivy, `@cyclonedx/cyclonedx-npm`, actionlint.
+
+**Only the first GitHub run can prove**
+1. All six workflows start, and the job names equal the required-check names listed in OPERATIONS.
+2. gitleaks 8.30.1 accepts `.gitleaks.toml` (global `[[allowlists]]` with `targetRules`) and the first pull-request range is
+   clean; then one manual full-history run (Actions → Secret scan → Run workflow) to triage old fixtures into `.gitleaksignore`.
+3. CodeQL: the `java-kotlin` manual build (`./mvnw … package`) completes within the timeout and the upload is accepted
+   (needs code scanning enabled for the repository).
+4. SBOM: the profile writes `target/dexlanka-erp-api.cdx.json`; `cyclonedx-npm` 7.0.1 accepts `--omit dev --spec-version 1.6
+   --output-reproducible` in this workspace layout; the artifact `sbom-<commit>` holds both files.
+5. Trivy: the release download and checksum, the three scans, Docker Hub rate limits, and that no CRITICAL with a fix exists
+   today (a first red run would be a real finding, not a workflow defect, unless it fails before scanning).
+6. Dependency review (needs the dependency graph) and Dependabot's reading of `compose.hosted.yaml`.
+7. `verify.yml` behaves as before with pinned action SHAs.
+8. The owner's ruleset, Actions policy and code-scanning settings, and the D24 decision.
+
 ## POS pickup monitoring (V95) — 14 December 2026
 
 The API suite ran 875 tests with zero failures or errors and one skip. All 298 web tests, type checking, the production
