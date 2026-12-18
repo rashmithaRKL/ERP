@@ -1774,3 +1774,123 @@ V100 review fixes (as built, 18 December 2026):
   one. Regenerating an old period after a partner's TIN changes gives the TIN the document was issued with.
 - The capture-at-commit triggers are created before the backfill, and a snapshot's lines can be added only by the
   transaction that wrote it (`captured_txid`, stamped by the database; internal, not in the API).
+
+## MB-27h backdating window (V102 contract)
+
+Agreed 18 December 2026, contract first. Additive: no existing request changes and no existing response loses a field.
+A workspace without the control switched on behaves exactly as before.
+
+**Rule.** A posting whose accounting date is earlier than the workspace's **window start** needs an approval by a
+FINANCE user or an administrator **other than the person asking for the posting**. Window start = today's business
+date (Asia/Colombo, ADR-006) minus `windowDays`; a date on or after it needs nothing. The existing period and fiscal-year
+locks are checked first and keep refusing a date inside a closed period or a closed fiscal year: an approval never
+opens a closed period, and a request for such a date is refused. Year-end closing journals (`source = CLOSING`) and
+their reversals are exempt: they are dated the year's last day by definition and have their own maker-checker (V79).
+Stock movements carry no accounting date (`stock_ledger` is dated when it is written), and every posting dated today
+is inside any window, so stock-only and today-dated postings never need an approval.
+
+**Settings** (per workspace). `enabled` (boolean) and `windowDays` (whole days, 0–366; 0 = only today). Default window
+**30 days**. Existing workspaces start **switched off** (unchanged behaviour on upgrade) until an administrator turns
+the control on; workspaces provisioned by the platform operator after V102 start **on, 30 days**; the demo workspace
+is switched on (30 days) by its V102 demo seed.
+
+| Method and path | Who | Body | Answer |
+|---|---|---|---|
+| `GET /backdating/settings` | ADMIN, FINANCE, SALES | — | `{enabled, windowDays, windowStart, today, defaultWindowDays, updatedAt, updatedByName}`; `windowStart` is null while off |
+| `POST /backdating/settings` | ADMIN | `{enabled, windowDays}` (`windowDays` 0–366, required) | the settings as above; audited `BACKDATING_WINDOW_UPDATED` with before/after |
+| `GET /backdating/requests?status=&mine=&limit=&before=` | ADMIN, FINANCE, SALES | — | keyset page `{items, next}`, newest first; FINANCE and ADMIN see every request of the workspace, SALES only their own (`mine=true` narrows anyone to their own); `status` one of the states below; `limit` 1–200 (default 50) |
+| `POST /backdating/requests` | ADMIN, FINANCE, SALES | `{documentType, subjectId?, postingDate, reason}` | the request (`status: REQUESTED`) |
+| `POST /backdating/requests/{id}/approve` | ADMIN, FINANCE; never the requester | — | the request (`APPROVED`) |
+| `POST /backdating/requests/{id}/reject` | ADMIN, FINANCE; never the requester | `{reason}` | the request (`REJECTED`) |
+| `POST /backdating/requests/{id}/cancel` | the requester | — | the request (`CANCELLED`) |
+
+Every POST needs CSRF and an `Idempotency-Key` and replays its stored answer for the same key and body.
+
+**Request row** (`items[]` and every command answer): `id`, `document_type`, `subject_id` (nullable), `subject_label`
+(the document number, customer or supplier name the server resolved; nullable), `posting_date`, `window_start` and
+`window_days` when requested, `reason`, `status`, `requested_by`, `requested_by_name`, `requested_at`, `approved_by_name`,
+`approved_at`, `rejected_reason`, `used_reference` (the posted document's number), `used_at`, `used_by_name`,
+`cancelled_at`, `source` (`REQUEST`, or `DOCUMENT_APPROVAL` for a posting covered by its own independent approval,
+see below), and for the reader: `can_approve` (an approver who is not the requester, while `REQUESTED`) and
+`can_cancel` (the requester, while `REQUESTED` or `APPROVED`).
+
+**States.** `REQUESTED` → `APPROVED`, `REJECTED` or `CANCELLED`; `APPROVED` → `USED` or `CANCELLED`. `USED`,
+`REJECTED` and `CANCELLED` are final. Requests are never deleted or edited (database trigger).
+
+**Request rules** (409 with the reason in `detail` unless stated): `postingDate` must be before the current window
+start ("No approval is needed …") and inside an open period and fiscal year; the control must be on; one open
+(`REQUESTED` or `APPROVED`) request per requester, document type, subject and date; `subjectId`, when given, must be
+a record of this workspace of the kind the document type names (404 otherwise); `reason` 5–400 characters after
+trimming (400). `documentType` and its subject:
+
+| `documentType` | Posting it covers | `subjectId` |
+|---|---|---|
+| `MANUAL_JOURNAL` | a manual journal that posts on submit (its approval policy needs no second person) | the journal |
+| `JOURNAL_REVERSAL` | `POST /accounting/entries/{id}/reverse` on a chosen date | the entry reversed |
+| `CUSTOMER_INVOICE` | posting an invoice draft | the invoice |
+| `CUSTOMER_CREDIT_NOTE` | issuing a credit note | the invoice credited |
+| `CUSTOMER_RECEIPT` | recording a receipt | the customer |
+| `RECEIPT_ALLOCATION` | applying a receipt's advance | the receipt |
+| `RECEIPT_REVERSAL` | reversing a receipt | the receipt |
+| `CUSTOMER_REFUND` | refunding a receipt's advance | the receipt |
+| `REFUND_REVERSAL` | reversing a customer refund | the refund |
+| `CUSTOMER_WRITE_OFF` | a write-off that posts on submit, or the small-balance batch (no subject) | the write-off |
+| `WRITE_OFF_REVERSAL` | reversing a customer write-off | the write-off |
+| `SUPPLIER_PAYMENT` | a supplier payment that posts on submit | the payment |
+| `SUPPLIER_WRITE_OFF` | a supplier write-off that posts on submit, or the bulk write-off (no subject) | the write-off |
+| `SUPPLIER_REFUND` | recording a supplier refund | the payment or debit note refunded |
+| `POS_SESSION_CLOSE` | a POS manager's review that posts an earlier day's session close | the session |
+
+A request without `subjectId` covers one posting of that type and date by the requester whatever its subject; the
+posting refusal always names the subject, and the web fills it in.
+
+**Using an approval.** No posting command changes. When a covered command's date is before the window start, the
+server looks for an `APPROVED` request of the **same requester** (the signed-in user posting), document type and
+posting date whose subject is the posting's subject or empty (an exact subject first, then the oldest approval). It
+marks it `USED` with the posted document's number in the same transaction (audited `BACKDATING_APPROVAL_USED`), so one
+approval covers one posting; an idempotent replay of that posting answers from its key and uses nothing. Without
+one the command is refused:
+
+```json
+HTTP 409 application/problem+json
+{"code": "BACKDATING_APPROVAL_REQUIRED",
+ "detail": "This customer receipt is dated 2026-10-01, before the backdating window that starts on 2026-11-18 (30 days). Ask a finance user or an administrator other than you to approve a backdating request, then post again.",
+ "documentType": "CUSTOMER_RECEIPT", "subjectId": "…", "subjectLabel": "Ceylon Beverage Industries",
+ "postingDate": "2026-10-01", "windowStart": "2026-11-18", "windowDays": 30,
+ "pendingRequestId": null}
+```
+
+`pendingRequestId` names the caller's open `REQUESTED` request for the same posting (the `detail` then says it is
+waiting for approval). Nothing of the refused command is written; retry it with the same or a new `Idempotency-Key`
+after the approval.
+
+**Postings covered by their own independent approval.** Manual journals, customer write-offs, supplier payments and
+supplier write-offs that wait for a second person under their approval policy (FINANCE and ADMIN approvers only, never
+the creator, editor or submitter) need no separate request: when such an approval posts a backdated document, the
+server records a `USED` row with `source: DOCUMENT_APPROVAL` (requester = the submitter, approver = the approving user)
+and audits `BACKDATING_APPROVED_WITH_DOCUMENT`. The same documents posted on submit by policy need a request.
+
+**Approve and reject.** 403 for other roles; 404 for a request of another workspace; 409 with `code`
+`BACKDATING_SELF_APPROVAL` for the requester (an administrator included); 409 unless `REQUESTED`; approving also
+re-checks that the date is still inside an open period. A request stays valid until used or cancelled, even if the
+window or the setting changes later.
+
+**Errors.** 409 `BACKDATING_APPROVAL_REQUIRED` (above), 409 `BACKDATING_SELF_APPROVAL`, 403 roles, 404 other workspace,
+409 other rules, 400 validation.
+
+**Database last line.** A trigger on `journal_entries` refuses an entry dated before the window start of a workspace
+with the control on unless the same transaction marked an approval `USED` for that date (closing entries and their
+reversals exempt). It answers 409 with its message, like the period lock.
+
+**`/api/state` key `backdating`** (order 10800; ADMIN, FINANCE and SALES): `enabled`, `window_days`, `window_start`,
+`awaiting_approval` (all `REQUESTED`; FINANCE and ADMIN, else 0), `awaiting_my_approval` (those the viewer may approve),
+`awaiting` (up to five of those, oldest first: `id`, `document_type`, `subject_label`, `posting_date`,
+`requested_by_name`, `requested_at`), `my_requested` and `my_approved` (the viewer's own open requests).
+
+**Audit actions:** `BACKDATING_WINDOW_UPDATED`, `BACKDATING_REQUESTED`, `BACKDATING_APPROVED`, `BACKDATING_REJECTED`,
+`BACKDATING_CANCELLED`, `BACKDATING_APPROVAL_USED`, `BACKDATING_APPROVED_WITH_DOCUMENT`.
+
+**Web.** Any refused write with `BACKDATING_APPROVAL_REQUIRED` opens a dialog that explains the window and lets the
+user request the approval with a reason (or says the request is waiting). Accounting → Periods and Administration →
+Periods show the window (administrators change it) and the requests (approve, reject, cancel). The attention center
+lists requests waiting for the viewer's approval.
