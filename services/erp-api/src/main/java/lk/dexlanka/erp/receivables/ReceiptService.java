@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.snapshots.DocumentSnapshots;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -88,6 +89,7 @@ public class ReceiptService {
                             entry,
                             a.id());
             apply(a, id, "RECEIPT", date, entry, applied);
+            DocumentSnapshots.capture(s, a, DocumentSnapshots.CUSTOMER_RECEIPT, id);
             BigDecimal advance = c.amount().subtract(allocated);
             s.audit(
                     a,

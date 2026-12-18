@@ -146,6 +146,33 @@ class IrdFilingTest extends IntegrationTestBase {
     }
 
     @Test
+    void schedulesKeepTheBuyerAndSupplierAsPostedAfterTheirTinChanges() {
+        String supplierInvoice = str(
+                row("SELECT id FROM supplier_invoices WHERE tenant_id=? AND supplier_reference='PS-INV-77'", t), "id");
+        String vat = str(row("SELECT id FROM tax_codes WHERE tenant_id=? AND code='VAT18'", t), "id");
+        payables.debitNote(
+                finance,
+                supplierInvoice,
+                new PayablesCommands.DebitNote(bd("50"), "Overcharge", "PS-CN-1", today.toString(), vat),
+                id());
+        // V100: the schedules are regenerated after the buyer and the supplier changed name and TIN.
+        update(
+                "UPDATE partners SET name=name||' renamed',tax_id=CASE WHEN tax_id IS NULL THEN NULL ELSE '999888777' END WHERE tenant_id=?",
+                t);
+        var month = IrdRules.month(YearMonth.from(today));
+        assertThat(ird.schedule01(finance, month))
+                .extracting(r -> r.get("tin") + ":" + r.get("name"))
+                .contains("114455667:Registered Buyer (Pvt) Ltd")
+                .noneMatch(r -> r.contains("999888777") || r.contains("renamed"));
+        assertThat(ird.schedule02(finance, month))
+                .extracting(r -> r.get("tin") + ":" + r.get("name"))
+                .containsExactly("223344556:Power Supplier Ltd");
+        assertThat(ird.schedule04(finance, month))
+                .extracting(r -> r.get("tin") + ":" + r.get("issued"))
+                .containsExactlyInAnyOrder("114455667:Y", "223344556:N");
+    }
+
+    @Test
     void fillsTheVatReturnCagesFromTheSchedules() {
         var vr = ird.vatReturn(finance, period, null);
         // 1,000 + 500 less the 100 credit note; output tax 180 + 90 − 18.

@@ -432,6 +432,7 @@ const LABELS: Record<string, string> = {
   POS_SALE_VOIDED: 'Receipt post-voided',
   // Unique external references (V98): written by the migration, not by a service call.
   REFERENCE_DUPLICATES_GRANDFATHERED: 'Existing repeated references left out of the unique-reference check',
+  DOCUMENT_SNAPSHOTS_BACKFILLED: 'Posted documents given an as-posted details record',
 };
 
 /** Fallback: a trailing bare verb (e.g. the `CANCEL` in `PO_CANCEL`) is shown in the past tense. */

@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.snapshots.DocumentSnapshots;
 import lk.dexlanka.erp.tax.TaxService;
 import org.springframework.stereotype.Component;
 
@@ -228,6 +229,7 @@ public class PayablesPostings {
                     returnNumber,
                     "Input tax on supplier return " + returnNumber,
                     line -> PRICE_VARIANCE);
+        DocumentSnapshots.capture(s, a, DocumentSnapshots.SUPPLIER_DEBIT_NOTE, id);
         // Apply to the receipt's invoices that are still open, newest first; any rest stays open on the supplier.
         BigDecimal rest = payableAmount.add(tax);
         for (var inv :

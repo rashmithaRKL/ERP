@@ -114,7 +114,10 @@ class PostedHistoryTruncationTest extends IntegrationTestBase {
             "licence_revocations",
             "workspace_subscriptions",
             "industry_package_applications",
-            "industry_package_objects");
+            "industry_package_objects",
+            // V100 document snapshots
+            "document_snapshots",
+            "document_snapshot_lines");
 
     /** tgtype of a BEFORE (2) statement-level TRUNCATE (32) trigger. */
     static final int BEFORE_TRUNCATE_STATEMENT = 34;

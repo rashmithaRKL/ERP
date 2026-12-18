@@ -308,12 +308,15 @@ public class IrdFiling {
     }
 
     // ------------------------------------------------------------------ schedules
+    // The buyer's or supplier's name and TIN are the document's as posted (its V100 snapshot); the live partner only
+    // for a document without one.
 
     /** Schedule 01: one record per tax invoice to a buyer with a TIN, plus one per rate for the inclusive invoices. */
     List<Map<String, Object>> schedule01(Actor a, IrdRules.Period p) {
         var rows = s.list("""
-                        SELECT l.source_id,l.source_number AS invoice_no,i.invoice_date,p.name AS partner,
-                               btrim(p.tax_id) AS tin,
+                        SELECT l.source_id,l.source_number AS invoice_no,i.invoice_date,
+                               CASE WHEN ds.id IS NULL THEN p.name ELSE ds.party_name END AS partner,
+                               btrim(CASE WHEN ds.id IS NULL THEN p.tax_id ELSE ds.tax_id END) AS tin,
                                (SELECT string_agg(x.description,'; ' ORDER BY x.line_no) FROM customer_invoice_lines x
                                 WHERE x.tenant_id=i.tenant_id AND x.invoice_id=i.id) AS description,
                                COALESCE(SUM(l.base) FILTER (WHERE l.kind='STANDARD' AND k.levy_code IS NULL),0) AS value,
@@ -323,9 +326,12 @@ public class IrdFiling {
                         JOIN customer_invoices i ON i.tenant_id=l.tenant_id AND i.id=l.source_id
                         LEFT JOIN tax_components k ON k.tenant_id=l.tenant_id AND k.id=l.component_id
                         LEFT JOIN partners p ON p.tenant_id=l.tenant_id AND p.id=l.partner_id
+                        LEFT JOIN document_snapshots ds ON ds.tenant_id=l.tenant_id
+                             AND ds.document_type='CUSTOMER_INVOICE' AND ds.document_id=l.source_id
                         WHERE l.tenant_id=? AND l.source_type='CUSTOMER_INVOICE' AND l.direction='OUTPUT'
                           AND l.posting_date BETWEEN ? AND ?
-                        GROUP BY l.source_id,l.source_number,i.id,i.tenant_id,i.invoice_date,p.name,p.tax_id
+                        GROUP BY l.source_id,l.source_number,i.id,i.tenant_id,i.invoice_date,p.name,p.tax_id,ds.id,
+                                 ds.party_name,ds.tax_id
                         HAVING COALESCE(SUM(l.base) FILTER (WHERE l.kind='STANDARD' AND k.levy_code IS NULL),0)<>0
                         ORDER BY i.invoice_date,l.source_number""", a.tenant(), p.from(), p.to());
         var out = new ArrayList<Map<String, Object>>();
@@ -371,7 +377,9 @@ public class IrdFiling {
     /** Schedule 02: one record per supplier tax invoice with recorded input tax. */
     List<Map<String, Object>> schedule02(Actor a, IrdRules.Period p) {
         var rows = s.list("""
-                        SELECT si.supplier_reference AS invoice_no,si.invoice_date,p.name AS partner,btrim(p.tax_id) AS tin,
+                        SELECT si.supplier_reference AS invoice_no,si.invoice_date,
+                               CASE WHEN ds.id IS NULL THEN p.name ELSE ds.party_name END AS partner,
+                               btrim(CASE WHEN ds.id IS NULL THEN p.tax_id ELSE ds.tax_id END) AS tin,
                                si.notes AS description,si.number,si.non_recoverable_tax,
                                COALESCE(SUM(l.base) FILTER (WHERE l.kind='STANDARD' AND k.levy_code IS NULL),0) AS value,
                                COALESCE(SUM(l.tax) FILTER (WHERE l.kind='STANDARD' AND k.levy_code IS NULL),0) AS vat
@@ -379,10 +387,12 @@ public class IrdFiling {
                         JOIN supplier_invoices si ON si.tenant_id=l.tenant_id AND si.id=l.source_id
                         LEFT JOIN tax_components k ON k.tenant_id=l.tenant_id AND k.id=l.component_id
                         LEFT JOIN partners p ON p.tenant_id=l.tenant_id AND p.id=l.partner_id
+                        LEFT JOIN document_snapshots ds ON ds.tenant_id=l.tenant_id
+                             AND ds.document_type='SUPPLIER_INVOICE' AND ds.document_id=l.source_id
                         WHERE l.tenant_id=? AND l.source_type='SUPPLIER_INVOICE' AND l.direction='INPUT'
                           AND l.posting_date BETWEEN ? AND ?
                         GROUP BY si.id,si.supplier_reference,si.invoice_date,p.name,p.tax_id,si.notes,si.number,
-                                 si.non_recoverable_tax
+                                 si.non_recoverable_tax,ds.id,ds.party_name,ds.tax_id
                         HAVING COALESCE(SUM(l.base) FILTER (WHERE l.kind='STANDARD' AND k.levy_code IS NULL),0)<>0
                         ORDER BY si.invoice_date,si.supplier_reference""", a.tenant(), p.from(), p.to());
         var out = new ArrayList<Map<String, Object>>();
@@ -407,7 +417,8 @@ public class IrdFiling {
     /** Schedule 04: credit notes issued to customers (Y) and supplier credits received, our debit notes (N). */
     List<Map<String, Object>> schedule04(Actor a, IrdRules.Period p) {
         var rows = s.list("""
-                        SELECT btrim(pt.tax_id) AS tin,i.invoice_date,i.number AS invoice_no,'Credit' AS kind,
+                        SELECT btrim(CASE WHEN ds.id IS NULL THEN pt.tax_id ELSE ds.tax_id END) AS tin,
+                               i.invoice_date,i.number AS invoice_no,'Credit' AS kind,
                                c.credit_date AS note_date,c.number AS note_no,'Y' AS issued,
                                ABS(COALESCE(SUM(l.base) FILTER (WHERE l.kind='STANDARD' AND k.levy_code IS NULL),0)) AS value,
                                ABS(COALESCE(SUM(l.tax) FILTER (WHERE l.kind='STANDARD' AND k.levy_code IS NULL),0)) AS vat
@@ -416,11 +427,14 @@ public class IrdFiling {
                         JOIN customer_invoices i ON i.tenant_id=c.tenant_id AND i.id=c.invoice_id
                         LEFT JOIN tax_components k ON k.tenant_id=l.tenant_id AND k.id=l.component_id
                         LEFT JOIN partners pt ON pt.tenant_id=l.tenant_id AND pt.id=l.partner_id
+                        LEFT JOIN document_snapshots ds ON ds.tenant_id=l.tenant_id
+                             AND ds.document_type='CUSTOMER_CREDIT_NOTE' AND ds.document_id=l.source_id
                         WHERE l.tenant_id=? AND l.source_type='CUSTOMER_CREDIT_NOTE' AND l.posting_date BETWEEN ? AND ?
-                        GROUP BY pt.tax_id,i.invoice_date,i.number,c.credit_date,c.number
+                        GROUP BY pt.tax_id,ds.id,ds.tax_id,i.invoice_date,i.number,c.credit_date,c.number
                         HAVING COALESCE(SUM(l.base) FILTER (WHERE l.kind='STANDARD' AND k.levy_code IS NULL),0)<>0
                         UNION ALL
-                        SELECT btrim(pt.tax_id),si.invoice_date,si.supplier_reference,'Credit',d.note_date,
+                        SELECT btrim(CASE WHEN ds.id IS NULL THEN pt.tax_id ELSE ds.tax_id END),si.invoice_date,
+                               si.supplier_reference,'Credit',d.note_date,
                                COALESCE(NULLIF(btrim(d.supplier_reference),''),d.number),'N',
                                ABS(COALESCE(SUM(l.base) FILTER (WHERE l.kind='STANDARD' AND k.levy_code IS NULL),0)),
                                ABS(COALESCE(SUM(l.tax) FILTER (WHERE l.kind='STANDARD' AND k.levy_code IS NULL),0))
@@ -429,8 +443,11 @@ public class IrdFiling {
                         LEFT JOIN supplier_invoices si ON si.tenant_id=d.tenant_id AND si.id=d.invoice_id
                         LEFT JOIN tax_components k ON k.tenant_id=l.tenant_id AND k.id=l.component_id
                         LEFT JOIN partners pt ON pt.tenant_id=l.tenant_id AND pt.id=l.partner_id
+                        LEFT JOIN document_snapshots ds ON ds.tenant_id=l.tenant_id
+                             AND ds.document_type='SUPPLIER_DEBIT_NOTE' AND ds.document_id=l.source_id
                         WHERE l.tenant_id=? AND l.source_type='SUPPLIER_DEBIT_NOTE' AND l.posting_date BETWEEN ? AND ?
-                        GROUP BY pt.tax_id,si.invoice_date,si.supplier_reference,d.note_date,d.supplier_reference,d.number
+                        GROUP BY pt.tax_id,ds.id,ds.tax_id,si.invoice_date,si.supplier_reference,d.note_date,
+                                 d.supplier_reference,d.number
                         HAVING COALESCE(SUM(l.base) FILTER (WHERE l.kind='STANDARD' AND k.levy_code IS NULL),0)<>0
                         ORDER BY 5,6""", a.tenant(), p.from(), p.to(), a.tenant(), p.from(), p.to());
         var out = new ArrayList<Map<String, Object>>();

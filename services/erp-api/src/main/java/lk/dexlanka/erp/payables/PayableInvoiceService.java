@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.snapshots.DocumentSnapshots;
 import lk.dexlanka.erp.tax.TaxService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -132,6 +133,7 @@ public class PayableInvoiceService {
                     reference,
                     "Input tax on supplier invoice " + reference + " from " + supplier.get("name"),
                     line -> accounts.get(line - 1));
+            DocumentSnapshots.capture(s, a, DocumentSnapshots.SUPPLIER_INVOICE, id);
             s.audit(
                     a,
                     "SUPPLIER_INVOICE_POSTED",
@@ -234,6 +236,7 @@ public class PayableInvoiceService {
                         "Input tax on debit note " + number,
                         l -> account);
             postings.allocate(a, supplierId, invoiceId, "DEBIT_NOTE", null, id, total, date, null);
+            DocumentSnapshots.capture(s, a, DocumentSnapshots.SUPPLIER_DEBIT_NOTE, id);
             s.audit(
                     a,
                     "SUPPLIER_DEBIT_NOTE_POSTED",

@@ -7,6 +7,7 @@ import type { Row, Value } from '../../lib/api';
 import { num, text } from '../../lib/format';
 import { APPROVAL_POLICIES } from '../approvals/policies';
 import { toCents } from '../accounting/cents';
+import type { DocumentSnapshot } from '../documents/snapshot';
 
 /** Query-key prefix of every payables read (V27); one invalidation refreshes the whole Payables page. */
 export const PAYABLES = 'payables';
@@ -78,6 +79,8 @@ export type InvoiceDetail = {
   writeOffs: Row[];
   entries: Row[];
   activity: Row[];
+  /** V100: the supplier, lines and tax codes as recorded. */
+  snapshot?: DocumentSnapshot | null;
 };
 
 /** `GET /payables/payments/{id}`. */

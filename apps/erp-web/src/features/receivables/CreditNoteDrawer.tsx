@@ -4,6 +4,8 @@ import { request } from '../../lib/api';
 import { date, fmt, money, num, text } from '../../lib/format';
 import { dateTime, QueryState } from '../inventory/shared';
 import { Facts } from '../quality/shared';
+import { SnapshotNote } from '../documents/SnapshotNote';
+import { withSnapshotLines, withSnapshotParty } from '../documents/snapshot';
 import { RECEIVABLES } from './api';
 import type { CreditNoteDetail } from './api';
 import { Amount, CreditKindBadge, JournalLines, Stats, TaxTable } from './shared';
@@ -26,7 +28,8 @@ export function CreditNoteDrawer({
     queryFn: () => request<CreditNoteDetail>(`/receivables/credit-notes/${id}`),
   });
   const d = detail.data;
-  const c = d?.creditNote;
+  // V100: the customer and tax codes as recorded.
+  const c = d && withSnapshotParty(d.creditNote, d.snapshot, { name: 'customer' });
   return (
     <Overlay
       title={text(c?.number) || 'Credit note'}
@@ -47,6 +50,7 @@ export function CreditNoteDrawer({
               </div>
               <CreditKindBadge kind={c.kind} />
             </div>
+            <SnapshotNote snapshot={d.snapshot} party="Customer" />
             <Stats
               items={[
                 ['Date', date(c.credit_date)],
@@ -81,7 +85,7 @@ export function CreditNoteDrawer({
             />
             <h3>Lines</h3>
             <Table
-              rows={d.lines}
+              rows={withSnapshotLines(d.lines, d.snapshot, d.creditNote.id)}
               compact
               label="Credit note lines"
               pageSize={Math.max(d.lines.length, 1)}

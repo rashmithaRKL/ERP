@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.snapshots.DocumentSnapshots;
 import lk.dexlanka.erp.tax.TaxService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -262,6 +263,7 @@ public class CreditNoteService {
                                 d.account());
             }
             if (result != null) tax.record(a, new TaxService.Source(SOURCE_TYPE, id, number, date, result));
+            DocumentSnapshots.capture(s, a, DocumentSnapshots.CUSTOMER_CREDIT_NOTE, id);
             String status = ReceivablesRules.settle(s, a, c.invoiceId(), BigDecimal.ZERO, gross);
             s.audit(
                     a,

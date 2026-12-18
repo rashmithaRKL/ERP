@@ -6,6 +6,8 @@ import { Overlay, Table } from '../../components';
 import { date, fmt, money, num, text } from '../../lib/format';
 import { ActivityFeed, dateTime, QueryState } from '../inventory/shared';
 import { Facts } from '../quality/shared';
+import { SnapshotNote } from '../documents/SnapshotNote';
+import { withSnapshotLines, withSnapshotParty } from '../documents/snapshot';
 import { centsText, DEBIT_NOTE_KIND_LABELS, decimalCents, POST_ROLES, useInvoiceDetail } from './api';
 import { ApplyCreditDialog } from './ApplyCreditDialog';
 import { DebitNoteDialog } from './DebitNoteDialog';
@@ -37,7 +39,8 @@ export function InvoiceDrawer({
   const [action, setAction] = useState<'pay' | 'note' | 'apply' | 'write-off'>();
   const [credit, setCredit] = useState<{ id: string; number: string; open: unknown }>();
   const d = detail.data;
-  const inv = d?.invoice;
+  // V100: the supplier and tax codes as recorded.
+  const inv = d && withSnapshotParty(d.invoice, d.snapshot, { name: 'supplier' });
   const finance = can(...POST_ROLES);
   const open = num(inv?.open_amount);
   const pending = (d?.pendingPayments ?? []).reduce((s, p) => s + num(p.amount), 0);
@@ -71,6 +74,7 @@ export function InvoiceDrawer({
                 </div>
                 <InvoiceBadge invoice={inv} />
               </div>
+              <SnapshotNote snapshot={d.snapshot} party="Supplier" />
               <div className="detail-stats">
                 <div>
                   <span>Total with tax</span>
@@ -117,7 +121,7 @@ export function InvoiceDrawer({
               />
               <h3>Lines</h3>
               <Table
-                rows={d.lines}
+                rows={withSnapshotLines(d.lines, d.snapshot, d.invoice.id)}
                 compact
                 label="Invoice lines"
                 pageSize={Math.max(d.lines.length, 1)}

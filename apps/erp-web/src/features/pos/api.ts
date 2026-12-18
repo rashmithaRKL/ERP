@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { request } from '../../lib/api';
 import type { Row, Value } from '../../lib/api';
+import type { DocumentSnapshot } from '../documents/snapshot';
 import type { Requirement } from './cart';
 
 /** Query-key prefix of every point-of-sale read (V84). Writes invalidate it and the workspace `state`. */
@@ -93,10 +94,17 @@ export type Receipt = {
   tenders: Rec[];
   tax: Rec[];
   returns: Rec[];
+  /** V100: the seller, register, customer and lines as on the receipt when the sale completed. */
+  snapshot?: DocumentSnapshot | null;
 };
 
 /** A return receipt (`GET /pos/returns/{id}`, a return or a post-void). */
-export type ReturnReceipt = { return: Rec; lines: Rec[]; refunds: Rec[] };
+export type ReturnReceipt = {
+  return: Rec;
+  lines: Rec[];
+  refunds: Rec[];
+  snapshot?: DocumentSnapshot | null;
+};
 
 /** `GET /pos/sessions/{id}`: the X report of an open session or the Z report of a counted one. */
 export type SessionReport = {

@@ -18,6 +18,7 @@ import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.pos.PosOverrideService.Requirement;
 import lk.dexlanka.erp.receivables.PosReceivables;
+import lk.dexlanka.erp.snapshots.DocumentSnapshots;
 import lk.dexlanka.erp.tax.TaxService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -903,6 +904,7 @@ public class PosReturnService {
                                     result.tax(),
                                     result.gross(),
                                     result.warnings())));
+        DocumentSnapshots.capture(s, a, DocumentSnapshots.POS_RETURN, id);
         if (kind.equals("RETURN"))
             s.audit(
                     a,
