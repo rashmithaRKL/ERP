@@ -115,6 +115,7 @@ describe('till receipts (V84)', () => {
       lines: [{ ...base.lines[0], id: 'line-1', tax_code: 'VAT-NEW' }],
       snapshot: snapshotOf({
         document_type: 'POS_SALE',
+        document_id: 'sale-1',
         seller_name: 'Dex Demo Plastics (as sold)',
         register_code: 'FRONT',
         register_name: 'Front counter',
@@ -141,6 +142,22 @@ describe('till receipts (V84)', () => {
       'VAT-NEW',
     ])
       expect(html).not.toContain(value);
+  });
+
+  it('V100: a walk-in return copy prints no customer line', () => {
+    const html = returnReceiptHtml({
+      return: { id: 'ret-1', kind: 'RETURN', number: 'FC-R000005', receipt_width: '80', customer_name: null },
+      lines: [],
+      refunds: [],
+      snapshot: snapshotOf({
+        document_type: 'POS_RETURN',
+        document_id: 'ret-1',
+        party_id: null,
+        party_type: null,
+        party_name: 'Walk-in customer',
+      }),
+    });
+    expect(html).not.toContain('Customer:');
   });
 
   it('V100: a return copy shows the register and customer as on the return', () => {

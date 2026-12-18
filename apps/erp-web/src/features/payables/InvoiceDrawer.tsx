@@ -121,7 +121,7 @@ export function InvoiceDrawer({
               />
               <h3>Lines</h3>
               <Table
-                rows={withSnapshotLines(d.lines, d.snapshot)}
+                rows={withSnapshotLines(d.lines, d.snapshot, d.invoice.id)}
                 compact
                 label="Invoice lines"
                 pageSize={Math.max(d.lines.length, 1)}

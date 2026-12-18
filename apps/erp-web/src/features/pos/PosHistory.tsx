@@ -457,7 +457,7 @@ function SaleDetail({ receipt }: { receipt: Receipt }) {
         ]}
       />
       <PosTable
-        rows={withSnapshotLines(receipt.lines, receipt.snapshot)}
+        rows={withSnapshotLines(receipt.lines, receipt.snapshot, receipt.sale.id)}
         columns={[
           ['Item', 'description'],
           ['Quantity', 'quantity', (row) => `${text(row.quantity)} ${text(row.unit)}`],

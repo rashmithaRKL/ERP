@@ -85,7 +85,7 @@ export function CreditNoteDrawer({
             />
             <h3>Lines</h3>
             <Table
-              rows={withSnapshotLines(d.lines, d.snapshot)}
+              rows={withSnapshotLines(d.lines, d.snapshot, d.creditNote.id)}
               compact
               label="Credit note lines"
               pageSize={Math.max(d.lines.length, 1)}

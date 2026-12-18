@@ -216,7 +216,9 @@ export function InvoiceDrawer({
               <h3>Lines</h3>
               <InvoiceLines
                 lines={
-                  draft && preview ? mergePreview(d.lines, preview) : withSnapshotLines(d.lines, d.snapshot)
+                  draft && preview
+                    ? mergePreview(d.lines, preview)
+                    : withSnapshotLines(d.lines, d.snapshot, d.invoice.id)
                 }
               />
               <h3>{draft ? 'Tax (calculated now)' : 'Tax recorded'}</h3>
