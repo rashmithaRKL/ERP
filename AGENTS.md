@@ -57,9 +57,9 @@ If you find that the work you intended is already reserved, choose something els
 | V102 | Codex, continuing Claude's MB-27h | reserved 18 December 2026 | Backdating approval. Owns V102 SQL, `backdating/`, the V102 hooks in accounting, receivables, payables, POS and provisioning, and their tests on `phase27-v102`. Codex lead coordinates `ReadAccess.java`. |
 | V103 | Codex, continuing Claude's MB-10e | reserved 18 December 2026 | POS receipt recovery. Owns V103 SQL, receipt print actions and audit history, POS tests and the receipt printing UI on `phase10-v103`. |
 
-## Today's plan — Wednesday 17 December 2026 (Claude Code lead session, wave 1 integration owner)
+## Previous plan — 17 December 2026 (Claude Code lead session)
 
-Claude is doing the following. **Codex and Claude B: do not start, rebuild or refactor any of it.**
+These were the Claude lead's assignments before the 18 December handover. The current ownership is recorded below and in the plan's section 20.
 
 1. **V98 independent financial review** (MB-27a/c, hand-over step 1): a separate Claude review agent that did not
    build V98 reviews `git diff e2c2c0e phase27-v98`, fixes findings on `phase27-v98`, runs all gates.

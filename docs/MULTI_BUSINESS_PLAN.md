@@ -1080,12 +1080,12 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-0d | R1 | P0 | Merged 16 Dec 2026 (pushed `72d94d7`) | D1 | Claude (Sonnet helper) | — | `phase0-adrs` | `docs/enterprise-upgrade/15-architecture-decisions.md` | Claude lead | ADR-E9 to ADR-E22 = MB-ADR-01 to 14 | — | n/a | 16 Dec 2026 |
 | MB-0e | R1 | P2 | Planned | D21 | Codex | — | — | branches only | owner | — | owner confirmation | no | — |
 | MB-0f | R1 | P0 | Merged 16 Dec 2026, handover 18 Dec 2026 | D1 | Codex, continuing Claude lead | — | `main` | `AGENTS.md` | — | AGENTS.md rule 12 | — | n/a | 16 Dec 2026 |
-| MB-1a | R1 | P0 | In progress, handed over 18 Dec 2026 | MB-0d | Codex | — | `mb1a-tables` | table classes, CI guard and tests | Independent reviewer | — | Test approval pending | no | — |
+| MB-1a | R1 | P0 | In progress, handed over 18 Dec 2026 | MB-0d | Codex | — | `mb1a-tables` | table classes, CI guard and tests | Independent reviewer | `0bdb66d`, static review | Test approval pending | no | — |
 | MB-1b | R1 | P0 | In progress 18 Dec 2026 (Claude lead, carrying Codex's queue; Opus xhigh) | MB-0a | Claude A for Codex | — | `phase1-mb1b` | `compose*.yaml`, `application*.yml`, deploy scripts | Claude A | — | — | no | — |
 | MB-1c | R1 | P0 | Planned | MB-1a, MB-1b | Codex | — | — | RLS migration, tenant-context component | Claude A + human (gate 15) | — | — | no | — |
 | MB-1d | R1 | P0 | Planned | MB-2a | Claude A | — | — | FK migrations (expand/contract) | Codex | — | — | no | — |
 | MB-1e | R1 | P0 | Planned | MB-1c | Codex | — | — | `jobs/`, `outbox/`, schedulers, exports, imports | Claude A | — | — | no | — |
-| MB-1f | R1 | P1 | In progress, handed over 18 Dec 2026 | — | Codex | — | `mb1f-storage` | web storage helper, owner scoping, offline queue and tests | Independent reviewer | — | Test approval pending | no | — |
+| MB-1f | R1 | P1 | In progress, handed over 18 Dec 2026 | — | Codex | — | `mb1f-storage` | web storage helper, owner scoping, offline queue and tests | Independent reviewer | `691777f`, static review | Test approval pending | no | — |
 | MB-1g | R1 | P0 | Planned | MB-1c | Codex | — | — | `src/test/.../tenancy/` | Claude A | — | — | no | — |
 | MB-2a | R1 | P0 | Planned | MB-1c, MB-28a | Claude A | — | — | `persons`, users migration, auth | Codex + human | — | — | no | — |
 | MB-2b | R1 | P0 | Planned | MB-2a, MB-20a | Codex | — | — | invitation/recovery/verification | Claude A | — | — | no | — |
@@ -1118,7 +1118,7 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-6e | R1 | P1 | Planned | MB-6a, MB-28b | Claude A | — | — | price lists | Codex | — | — | no | — |
 | MB-6f | R4 | P2 | Planned | MB-27f | Claude A | — | — | valuation methods | Codex + human | — | — | no | — |
 | MB-6g | R1 | P1 | Planned | MB-4b | Claude A | — | — | product images | Claude B | — | — | no | — |
-| MB-7a | R1 | P0 | In progress, handed over 18 Dec 2026 | MB-0d | Codex | — | `mb7a-perms` | permission catalogue, scanner tests and `docs/api/` contract | Independent reviewer | — | Test approval pending | no | — |
+| MB-7a | R1 | P0 | In progress, handed over 18 Dec 2026 | MB-0d | Codex | — | `mb7a-perms` | permission catalogue, scanner tests and `docs/api/` contract | Independent reviewer | `1f682e2`, draft contract | Typed client and catalogue regeneration await verification | no | — |
 | MB-7b | R1/R2 | P1 | Planned | MB-7a, MB-2a | Claude A | — | — | custom roles | Codex + human | — | — | no | — |
 | MB-7c | R1 | P0 | Planned | MB-7a, MB-28b | Claude B (backend reviewed) | — | — | scopes | Claude A | — | — | no | — |
 | MB-7d | R1 | P0 | Planned | MB-7a | Claude B (backend reviewed) | — | — | sensitive permissions | Claude A | — | — | no | — |
@@ -1168,8 +1168,8 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-27c | R1 | P0 | Merged 17 Dec 2026 (`phase27-v98` @ `6dba047`, independent financial review, findings fixed) | — | Claude (Opus agents) | V98 (reserved) | `phase27-v98` | unique references | Codex | API 917 tests, 0 failures, 1 skip on branch | independent financial review done 17 Dec 2026, findings fixed; API 939 tests on merged main | no | — |
 | MB-27d | R1 | P0 | Planned | MB-27c | Claude A | — | — | payment lifecycle, settlement | Codex + human (gate 16) | — | D13 | no | — |
 | MB-27e | R1 | P1 | Planned | MB-14a | Claude A | — | — | lock benchmark (+ granular locks if justified) | Codex | — | — | no | — |
-| MB-27f | R1 | P0 | In progress, handed over 18 Dec 2026 | — | Codex | — | `mb27f-recon` | daily reconciliation and subledger balances | Independent reviewer + human | — | Test approval pending | no | — |
-| MB-27g | R1 | P0 | In progress, handed over 18 Dec 2026 | — | Codex | — | `mb27g-tests` | concurrency and retry test pack | Independent reviewer | — | Test approval pending | no | — |
+| MB-27f | R1 | P0 | In progress, handed over 18 Dec 2026 | — | Codex | — | `mb27f-recon` | daily reconciliation and subledger balances | Independent reviewer + human | `cfa5094`, report and test sources | Test approval and UI pending | no | — |
+| MB-27g | R1 | P0 | In progress, handed over 18 Dec 2026 | — | Codex | — | `mb27g-tests` | concurrency and retry test pack | Independent reviewer | `7d2bc58`, static review | Test approval pending | no | — |
 | MB-27h | R1 | P1 | In progress, handed over 18 Dec 2026 | — | Codex | V102 | `phase27-v102` | posting approval window, posting hooks, migration and tests | Independent reviewer | — | Test approval pending | no | — |
 | MB-28a | R1 | P0 | Planned | MB-0b | Claude A | — | `phase2-ep2` (to rebase) | rebased V72 company layer | Codex | — | stranded slots | no | — |
 | MB-28b | R1 | P0 | Planned | MB-28a | Claude A | — | — | branches, departments, cost centres | Codex | — | — | no | — |
