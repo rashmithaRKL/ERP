@@ -39,6 +39,24 @@ test('the register agrees with the migrations', () => {
   assert.deepEqual(check(new Map([['items', 'V2']]), rows), []);
 });
 
+test('tracks materialized views and unlogged tables without reading SQL inside strings', (t) => {
+  const dir = migrations(t, {
+    'V1__first.sql': [
+      'CREATE UNLOGGED TABLE "stage" (id text);',
+      'CREATE MATERIALIZED VIEW stale AS SELECT id FROM "stage";',
+      'CREATE MATERIALIZED VIEW live AS SELECT id FROM "stage";',
+      "COMMENT ON TABLE stage IS 'Example: CREATE TABLE ignored (id text);';",
+      'DO $body$ BEGIN NULL; -- CREATE TABLE ignored_again (id text);',
+      'END $body$;',
+    ].join('\n'),
+    'V2__later.sql': [
+      'DROP MATERIALIZED VIEW PUBLIC.stale;',
+      'ALTER MATERIALIZED VIEW live RENAME TO summary;',
+    ].join('\n'),
+  });
+  assert.deepEqual(Object.fromEntries(migratedRelations(dir)), { stage: 'V1', summary: 'V1' });
+});
+
 test('reports unclassified, stale, duplicated and misdated rows', () => {
   const rows = registerRows(
     [row('items', 'V3'), row('items', 'V2'), row('dropped', 'V1')].join('\n'),

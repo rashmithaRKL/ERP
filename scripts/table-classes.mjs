@@ -12,15 +12,20 @@ const COLUMNS = 10;
 const FROM = 8;
 
 const name = String.raw`(?:"?public"?\.)?"?([a-z_][a-z0-9_]*)"?`;
+const relation = String.raw`(?:table|(?:materialized\s+)?view)`;
 const statements = [
-  ['create', new RegExp(String.raw`\bcreate\s+table\s+(?:if\s+not\s+exists\s+)?${name}`, 'gi')],
-  ['create', new RegExp(String.raw`\bcreate\s+(?:or\s+replace\s+)?view\s+${name}`, 'gi')],
-  ['rename', new RegExp(String.raw`\balter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?${name}\s+rename\s+to\s+${name}`, 'gi')],
-  ['drop', /\bdrop\s+(?:table|view)\s+(?:if\s+exists\s+)?([a-z0-9_",.\s]+?)\s*(?:cascade|restrict)?\s*;/gi],
+  ['create', new RegExp(String.raw`\bcreate\s+(?:unlogged\s+)?table\s+(?:if\s+not\s+exists\s+)?${name}`, 'gi')],
+  ['create', new RegExp(String.raw`\bcreate\s+(?:or\s+replace\s+)?(?:materialized\s+)?view\s+(?:if\s+not\s+exists\s+)?${name}`, 'gi')],
+  ['rename', new RegExp(String.raw`\balter\s+${relation}\s+(?:if\s+exists\s+)?(?:only\s+)?${name}\s+rename\s+to\s+${name}`, 'gi')],
+  ['drop', new RegExp(String.raw`\bdrop\s+${relation}\s+(?:if\s+exists\s+)?([a-z0-9_",.\s]+?)\s*(?:cascade|restrict)?\s*;`, 'gi')],
 ];
 
-function stripComments(sql) {
-  return sql.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/--[^\n]*/g, ' ');
+function relationSql(sql) {
+  // Literal strings and function bodies can contain example SQL. Keep quoted relation names.
+  return sql.replace(
+    /"(?:[^"]|"")*"|--[^\n]*|\/\*[\s\S]*?\*\/|\bE'(?:[^'\\]|\\[\s\S]|'')*'|'(?:[^']|'')*'|(\$(?:[a-z_][a-z0-9_]*)?\$)[\s\S]*?\1/gi,
+    (token) => (token.startsWith('"') ? token : ' '),
+  );
 }
 
 /** Tables and views alive after every migration in `dir`, mapped to the version that created them ("V12"). */
@@ -32,7 +37,7 @@ export function migratedRelations(dir = MIGRATIONS) {
   const alive = new Map();
   for (const { file, match } of files) {
     const version = `V${match[1]}`;
-    const sql = stripComments(readFileSync(join(dir, file), 'utf8'));
+    const sql = relationSql(readFileSync(join(dir, file), 'utf8'));
     const events = [];
     for (const [kind, pattern] of statements)
       for (const m of sql.matchAll(pattern)) events.push({ at: m.index, kind, m });
@@ -49,7 +54,7 @@ export function migratedRelations(dir = MIGRATIONS) {
         }
       } else {
         for (const part of m[1].split(','))
-          alive.delete(part.trim().replace(/"/g, '').replace(/^public\./, '').toLowerCase());
+          alive.delete(part.trim().replace(/"/g, '').toLowerCase().replace(/^public\./, ''));
       }
     }
   }
