@@ -373,6 +373,42 @@ The company-wide state, reports and other business routes refuse restricted sess
 `WAREHOUSE_SCOPE_REQUIRED`. Single
 warehouse, lot and count lookups use the normal not-found response for inaccessible records.
 
+### MB-7a permission catalogue
+
+[PERMISSIONS.md](PERMISSIONS.md) and [permissions.json](permissions.json) describe the current fixed-role rules.
+The catalogue covers endpoint reads and actions, `/state` sections, page visibility, masked field groups and
+built-in approval defaults. Use `version` to identify the catalogue format and `id` to reference a permission.
+At an endpoint, read its `access`, `roles` (when present), `checks` and `conditional` fields alongside the parent
+permission. A permission's role list summarizes the generated rules. The server still evaluates the session,
+entitlements, organization and record scope, approval policy and any request-specific checks. An entry in
+`findings.actionsWithoutRoleCheck` means the scanner found no explicit role check for that handler. Other access
+rules can still apply.
+
+[permissions.openapi.json](permissions.openapi.json) specifies the planned permission API for dependent phases.
+The catalogue is a repository artifact. The current `/auth/me` response and V37 warehouse access endpoints
+continue to use their existing contracts. The operations and `/auth/me` fields below are pending implementation.
+
+| Method | Path | Planned contract |
+|---|---|---|
+| GET | `/auth/me` | Add `permissions` to tenant sessions. Each item has a catalogue `id` and the server-resolved `scopes` for that permission. |
+| GET | `/admin/roles` | List built-in roles and workspace custom roles. Custom roles require MB-7b. |
+| POST | `/admin/roles`, `/admin/roles/{roleId}` | Create or update a custom role using `{name, permissionIds}` (MB-7b). |
+| GET, POST | `/admin/users/{userId}/access` | Read or replace the user's `{assignments}`. Each assignment pairs a `roleId` with explicit scopes (MB-7c). Direct `sensitivePermissionGrants` follow in MB-7d. |
+
+For example, a tenant session could include `"permissions": [{"id": "page.pos.open", "scopes": [{"kind":
+"branch", "resourceId": "branch-1"}]}]`. Organizational scopes identify a company, branch, warehouse or department.
+Workspace, assigned-record and own-record scopes use the authenticated session and the record being checked.
+Clients can use the returned grants to drive navigation. The server authorizes each read and action against
+the actual record and scope. Before a tenant session completes the existing sign-in gates, its planned effective
+permission list is empty. Platform operator sessions omit the tenant permission list.
+
+Role and scope administration is workspace-bound and requires explicit administrator authorization. The server
+rejects assignments that would exceed the caller's delegation authority. Writes require CSRF and an
+`Idempotency-Key`. Planned errors include `400` for invalid input, `401` for a missing session, `403` for an
+authorization failure (including `PERMISSION_ESCALATION` for grants outside the caller's authority), `404`
+for a missing or inaccessible target and `409` for conflicts. The OpenAPI document includes the payloads and
+operation-specific errors.
+
 ### Replaying browser writes after a LAN outage (V43)
 
 The browser can replay two existing commands:
