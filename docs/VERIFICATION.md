@@ -1041,3 +1041,11 @@ Faster retail till for a pilot bakery and celebration-supplies shop (P0.2a, P0.2
   Spotless pass.
 - Not verified in a browser in this slice (no app start allowed): the lead's click paths are in the branch report.
   A physical scanner at the counter is still to be tested. Single-sale notes need a `pos_sales` column (slot to reserve).
+## V103 POS receipt recovery, 19 December 2026
+
+The till resumes an unprinted original from the cashier’s open shift. Retry, confirmation and closing without a
+receipt leave the posted sale, stock and ledger intact. A retry is marked REPRINT and retains the same receipt number.
+
+- 47 focused POS API tests passed, including a fresh database, V101 upgrade and Flyway validation. The final receipt
+  suite passed 8 tests after preserving compatibility with existing copy request keys.
+- 431 web tests passed. TypeScript, Prettier and production build passed. Full API and browser acceptance are pending.

@@ -24,6 +24,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.ErrorResponseException;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Checkout (V84): quotes, parked carts, cart void events, completion and reprints; V103 (MB-10e) the print status of
@@ -125,6 +126,13 @@ public class PosSaleService {
     @Transactional
     public Map<String, Object> complete(Actor a, PosCommands.Complete c, String key) {
         a.allow(PosAccess.TILL);
+        // Keep the existing session-based checkout key. Its owner can recover a payment after close or midnight
+        // if they still have register access. Only a new sale needs an open shift today.
+        s.lock(a);
+        var originalSession = access.session(a, c.sessionId(), false);
+        require(
+                a.id().equals(originalSession.get("cashier_id")),
+                "Session " + originalSession.get("number") + " belongs to another cashier; open your own session");
         return s.once(a, key, "pos-sale:" + c.sessionId(), c, () -> {
             var session = access.openSession(a, c.sessionId());
             String registerId = str(session, "register_id");
@@ -735,9 +743,8 @@ public class PosSaleService {
     /** Reprints a receipt (printed "COPY"); counted on the receipt and audited. */
     @Transactional
     public Map<String, Object> reprint(Actor a, String saleId, PosCommands.Reprint c, String key) {
-        a.allow(PosAccess.TILL);
+        var sale = printableSale(a, saleId);
         return s.once(a, key, "pos-reprint:" + saleId, c, () -> {
-            var sale = query.sale(a, saleId);
             s.db().update(
                             "UPDATE pos_sales SET print_count=print_count+1 WHERE tenant_id=? AND id=?",
                             a.tenant(),
@@ -757,6 +764,13 @@ public class PosSaleService {
     }
 
     // ------------------------------------------------------------------ receipt recovery (V103, MB-10e)
+
+    /** Store.once also answers cached receipts. Check current access under its tenant lock before any replay. */
+    private Map<String, Object> printableSale(Actor a, String saleId) {
+        a.allow(PosAccess.TILL);
+        s.lock(a);
+        return query.sale(a, saleId);
+    }
 
     /** The problem code of a print-status command on an original that is already printed or closed (or untracked). */
     static final String RECEIPT_RESOLVED = "RECEIPT_RESOLVED";
@@ -779,9 +793,8 @@ public class PosSaleService {
      */
     @Transactional
     public Map<String, Object> receiptPrint(Actor a, String saleId, PosCommands.ReceiptPrint c, String key) {
-        a.allow(PosAccess.TILL);
-        return s.once(a, key, "pos-receipt-print:" + saleId, c, () -> {
-            query.sale(a, saleId);
+        printableSale(a, saleId);
+        return s.once(a, key, "pos-receipt-print:" + saleId + ":" + a.id(), c, () -> {
             var sale = s.one("SELECT * FROM pos_sales WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), saleId);
             String number = str(sale, "number");
             Object status = sale.get("receipt_status");
@@ -836,7 +849,7 @@ public class PosSaleService {
                                     a.tenant(),
                                     saleId);
                 }
-                default -> {
+                case "NO_RECEIPT" -> {
                     s.db().update(
                                     "UPDATE pos_sales SET receipt_status='NOT_PRINTED',receipt_resolved_at=now(),receipt_resolved_by=? WHERE tenant_id=? AND id=?",
                                     a.id(),
@@ -855,6 +868,7 @@ public class PosSaleService {
                                 "POS_SALE",
                                 saleId);
                 }
+                default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown receipt action");
             }
             var out = query.receipt(a, saleId, false);
             if (c.action().equals("PRINT")) out.put("print_attempt", attempts);

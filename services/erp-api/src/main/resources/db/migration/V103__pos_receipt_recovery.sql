@@ -14,7 +14,9 @@ ALTER TABLE pos_sales
     ADD COLUMN print_attempts integer NOT NULL DEFAULT 0
         CONSTRAINT pos_sales_print_attempts_check CHECK (print_attempts >= 0),
     ADD COLUMN receipt_resolved_at timestamptz,
-    ADD COLUMN receipt_resolved_by text REFERENCES users(id),
+    ADD COLUMN receipt_resolved_by text,
+    ADD CONSTRAINT pos_sales_receipt_resolver_fk
+        FOREIGN KEY (tenant_id, receipt_resolved_by) REFERENCES users(tenant_id, id),
     ADD CONSTRAINT pos_sales_receipt_resolved_check
         CHECK ((COALESCE(receipt_status, 'UNTRACKED') IN ('PRINTED', 'NOT_PRINTED')) = (receipt_resolved_at IS NOT NULL)),
     ADD CONSTRAINT pos_sales_receipt_resolved_by_check
@@ -33,6 +35,12 @@ CREATE INDEX pos_sales_unprinted ON pos_sales(tenant_id, session_id, receipt_no)
 -- original receipt's print status: PENDING to PRINTED or NOT_PRINTED once, attempts counted upward while PENDING.
 CREATE OR REPLACE FUNCTION protect_pos_sale() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.receipt_status IS DISTINCT FROM 'PENDING' OR NEW.print_attempts <> 0 THEN
+      RAISE EXCEPTION 'Receipt % must start pending with no print attempts', NEW.number;
+    END IF;
+    RETURN NEW;
+  END IF;
   IF TG_OP = 'DELETE' THEN
     RAISE EXCEPTION 'Receipt % is a permanent record; return or post-void it instead', OLD.number;
   END IF;
@@ -51,17 +59,22 @@ BEGIN
      OR NEW.print_count < OLD.print_count THEN
     RAISE EXCEPTION 'Receipt % is completed; return or post-void it instead of changing it', OLD.number;
   END IF;
-  IF OLD.status = 'VOIDED' AND (NEW.voided_by, NEW.voided_at, NEW.void_reason, NEW.void_return_id)
+  IF NEW.status = OLD.status AND (NEW.voided_by, NEW.voided_at, NEW.void_reason, NEW.void_return_id)
      IS DISTINCT FROM (OLD.voided_by, OLD.voided_at, OLD.void_reason, OLD.void_return_id) THEN
-    RAISE EXCEPTION 'Receipt % is voided', OLD.number;
+    RAISE EXCEPTION 'Receipt % only records void details when voided', OLD.number;
+  END IF;
+  IF NEW.status = 'VOIDED' AND (NEW.receipt_status, NEW.print_attempts)
+     IS DISTINCT FROM (OLD.receipt_status, OLD.print_attempts) THEN
+    RAISE EXCEPTION 'Receipt % is voided; only copies may be printed', OLD.number;
   END IF;
   IF NEW.receipt_status IS DISTINCT FROM OLD.receipt_status
      AND NOT (OLD.receipt_status IS NOT DISTINCT FROM 'PENDING' AND NEW.receipt_status IS NOT NULL
               AND NEW.receipt_status IN ('PRINTED', 'NOT_PRINTED')) THEN
     RAISE EXCEPTION 'Receipt % keeps its print status: an original receipt is printed or closed once', OLD.number;
   END IF;
-  IF NEW.print_attempts < OLD.print_attempts
-     OR (NEW.print_attempts <> OLD.print_attempts AND OLD.receipt_status IS DISTINCT FROM 'PENDING') THEN
+  IF NEW.print_attempts <> OLD.print_attempts AND
+     (NEW.print_attempts <> OLD.print_attempts + 1 OR OLD.receipt_status IS DISTINCT FROM 'PENDING'
+      OR NEW.receipt_status IS DISTINCT FROM 'PENDING') THEN
     RAISE EXCEPTION 'Receipt % counts print attempts upward, and only until its original is printed or closed',
       OLD.number;
   END IF;
@@ -72,3 +85,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END $$;
+
+-- V84's pos_sale_guard already covers updates and deletes. Only pre-upgrade rows may have a NULL print status.
+CREATE TRIGGER pos_sale_receipt_start BEFORE INSERT ON pos_sales
+  FOR EACH ROW EXECUTE FUNCTION protect_pos_sale();

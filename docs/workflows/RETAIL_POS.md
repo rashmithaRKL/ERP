@@ -76,6 +76,16 @@ booking notes, advance and booked balance. Staff collect and cancel pickups from
 - **Receipt printer**. Configure the register for its 58 mm or 80 mm roll. Use **Test receipt printer** under **Registers & payments**, then choose the actual printer and paper stock in the print dialog. Use **Print receipt** after a sale or open a copy from **Receipts**. [Browser print settings](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Media_queries/Printing)
 - **Cash drawer**. In **My shift → Drawer activity**, record a no-sale opening and give a reason. Use **Open demo drawer** to simulate it. On a supported printer-connected drawer, choose **Print drawer slip** and select the printer profile configured to open the drawer on printing. Keep a separate profile for receipt copies when those should print with the drawer closed. [Epson driver example](https://files.support.epson.com/pdf/pos/bulk/apd6_printer_en_revc.pdf#page=15)
 
+## Recover a receipt after payment (V103)
+
+Use **Print receipt** after the sale is saved. Choose **It printed** after the receipt comes out. If the printer jams
+or the dialog closes, choose **Retry print**. The same receipt number prints with **REPRINT** and the attempt number.
+If the customer wants to leave without it, choose **No receipt**. A copy is still available in **Receipts**.
+
+Reopen the till on the same register and cashier session to see any saved receipt still awaiting a decision.
+If the payment reply was lost, the till checks it first using the original request key. The next customer's items can
+be scanned while the receipt awaits resolution. Resolve the receipt before accepting the next payment.
+
 ## Fast retail till (Bakery POS Phase 2)
 
 Built for a busy counter selling cake tools, ingredients, celebration and gift items. Open **Point of sale → New sale**.
