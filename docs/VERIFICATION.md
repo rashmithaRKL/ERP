@@ -1053,3 +1053,27 @@ shop manager, accountant, administrator).
   (MB-20a), status page, a screen to lift a sign-in lock or a supervisor PIN lockout, an in-app demo reset.
 - **Not done**: no browser walkthrough of the runbooks on a running register; no gates run (no code or web file
   changed, so Spotless, typecheck, web format, web tests, build and API tests are unaffected).
+
+## Bakery POS Phase 2 cashier till (`bakery2-till`, no migration), 19 December 2026
+
+Faster retail till for a pilot bakery and celebration-supplies shop (P0.2a, P0.2b, P0.2c). Not merged.
+
+- New read class `PosCatalogInsights` with `GET /api/pos/insights/items` (cashier's recent items, register's 30-day
+  top sellers, top-N 1–20) and `GET /api/pos/insights/details` (sellable and expired-only stock, reorder level,
+  unit factors, category/subcategory, variant family and attributes; 1–100 ids). TILL roles on a register they may
+  sell on; `ReadAccess` gains `/api/pos/insights/*` in the till rule (the one hot-spot edit).
+- `PosCatalogInsightsTest` (5): recent is the cashier's own, frequent is per register; top-N bounds; inactive and
+  unpriced entries dropped; open-priced charges; unassigned cashier, another tenant (404) and FINANCE (403) refused;
+  expired lots and reservations excluded from sellable; categories, variants and pack factors; two parallel completions
+  with one idempotency key and a resend after a lost answer record one sale. `ReadAccessDenyByDefaultTest` and
+  `RoleAccessMatrixTest` pass.
+- Web: `scanner.test.ts` (15: quantity prefix, GTIN check digits, leading zeros and UPC-A/EAN-13 twin, unknown and
+  misread messages, wedge bursts on tiles, cart fields, dialogs and the search field, person typing, Shift, shortcuts),
+  `catalogBrowse.test.ts` (12: ranking, instant merge, categories with and without V104 fields, variants, packs,
+  availability, cart shortfall), `till.test.tsx` (16: one completion per double click or Enter, resend with the saved
+  key, reload recovery, seeded catalog render with categories, Recent/Top sellers, pack grouping and stock, current
+  sale stock notes and shortcut targets, 44 px / 390 px CSS rules, theme tokens only).
+- Gates on the branch: full API suite 971 tests, 0 failures; web 429 tests (baseline 386); typecheck, build (no chunk-size warning), Prettier and
+  Spotless pass.
+- Not verified in a browser in this slice (no app start allowed): the lead's click paths are in the branch report.
+  A physical scanner at the counter is still to be tested. Single-sale notes need a `pos_sales` column (slot to reserve).

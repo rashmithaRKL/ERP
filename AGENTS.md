@@ -97,7 +97,7 @@ journals. (Accessibility, health and backup monitoring and invoice PDFs were del
 ## Evening, 18 December 2026 — Claude lead resumes (owner's instruction)
 
 - The owner approved **Bakery POS Phase 2** (retail cashier, products, CSV/XLSX intake, inventory) and agents may run tests and gates without asking each time (one full API suite at a time).
-- Claude lead agents: V104 product model and item types (`phase6-v104`, MB-6a), V105 product intake (`bakery2-v105-imports`), cashier till improvements with no migration (`bakery2-till`), and a port of V99 till-control tests (`phase10-v99-tests`). Do not start these.
+- Claude lead agents: V104 product model and item types (`phase6-v104`, MB-6a), V105 product intake (`bakery2-v105-imports`), and V105 are in progress, and so is the inventory slice on `bakery2-inventory` (stock views, expiry, receiving and wastage; no migration). Do not start them. Merged on 19 December 2026: the cashier till improvements with no migration (`bakery2-till`: scanning, search, recent and top sellers, packs, live stock, double-submit protection; 971 API and 429 web tests) and the V99 till-control test port (`phase10-v99-tests`). A sale note on a single sale needs a column and a slot later.
 - The afternoon branches `mb1a-tables`, `mb1f-storage`, `mb7a-perms`, `mb27f-recon`, `mb27g-tests`, `phase27-v102` and `phase10-v103` exist only on the other computer. The owner will push them and the Claude lead continues them from their tips. Phase 2 inventory contention tests wait for `mb27g-tests` (scenario 1, two cashiers sell the last unit).
 
 ## Hand-over, 18 December 2026 (afternoon)

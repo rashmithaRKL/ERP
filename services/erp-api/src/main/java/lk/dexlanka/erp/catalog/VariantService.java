@@ -116,6 +116,7 @@ public class VariantService {
         return s.once(a, key, "generate-variants:" + id, c, () -> {
             var template = template(a, id);
             var attributes = attributes(str(template, "attributes_json"));
+            String type = str(template, "type");
             var unit = units.unit(a, str(template, "uom"));
             var existing = new HashSet<String>();
             for (var v : s.list("SELECT variant_key FROM items WHERE tenant_id=? AND template_id=?", a.tenant(), id))
@@ -145,6 +146,7 @@ public class VariantService {
                 items.requireNewSku(a, sku, null);
                 BigDecimal safety = v.reorderLevel() == null ? BigDecimal.ZERO : v.reorderLevel();
                 UnitService.precision(unit, safety, "Safety stock");
+                ItemService.requirePlanningLevels(type, safety, BigDecimal.ZERO);
                 String name = ItemService.blankToNull(v.name());
                 if (name == null) name = str(template, "name") + " · " + variantLabel;
                 String itemId = id();
@@ -153,7 +155,7 @@ public class VariantService {
                         itemId,
                         sku,
                         name,
-                        str(template, "type"),
+                        type,
                         str(template, "uom"),
                         v.standardCost(),
                         safety,

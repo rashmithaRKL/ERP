@@ -10,6 +10,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.catalog.ItemQuery;
+import lk.dexlanka.erp.catalog.ItemTypes;
 import lk.dexlanka.erp.catalog.ScaleLabels;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.FieldAccess;
@@ -157,6 +159,7 @@ public class PosQuery {
                 SELECT k.id,k.register_id,k.category,k.position,k.label,k.item_id,k.unit,k.charge_code,i.sku
                 FROM pos_quick_keys k LEFT JOIN items i ON i.tenant_id=k.tenant_id AND i.id=k.item_id
                 WHERE k.tenant_id=? AND (k.register_id=? OR k.register_id IS NULL)
+                  AND (k.item_id IS NULL OR (i.active AND i.sold_at_pos))
                 ORDER BY k.category,k.position,(k.register_id IS NULL)""", a.tenant(), rid)) {
             var e = pricing.entry(
                     a, rid, (String) k.get("item_id"), (String) k.get("unit"), (String) k.get("charge_code"), date);
@@ -180,7 +183,17 @@ public class PosQuery {
         return all.toArray();
     }
 
-    /** Items and charges priced on the register today, matched by SKU, name or barcode (at most {@code limit}). */
+    /**
+     * Items and charges priced on the register today, matched by SKU, name or barcode (at most {@code limit}). V104 adds,
+     * for items: {@code type}, {@code stocked}, {@code brand}, {@code category} and {@code subcategory} (the same rule as
+     * {@code GET /pos/insights/details}: an item in a child category has its parent as category and its own category as
+     * subcategory), {@code category_id}, {@code top_category} (the root), {@code storage_condition} and
+     * {@code availability}: {@code AVAILABLE}, {@code OUT_OF_STOCK} (a stocked item or kit with nothing to issue in the
+     * register's warehouse) or {@code MADE_TO_ORDER} (booked as a cake order). Items not sold at the till are left out;
+     * {@code available} follows the sellable stock rule of {@code GET /pos/insights/details}: released and unexpired
+     * base units in the register's warehouse, excluding recall holds and reservations. It is null for an item without
+     * stock and counts whole kits from sellable components.
+     */
     public Map<String, Object> catalog(Actor a, String registerId, String q, int limit) {
         a.allow(PosAccess.TILL);
         limit(limit);
@@ -192,18 +205,28 @@ public class PosQuery {
                 SELECT DISTINCT ON (e.kind,COALESCE(e.item_id,e.charge_code),COALESCE(e.unit,''))
                        e.kind,e.item_id,e.unit,e.charge_code,COALESCE(i.name,e.name) AS name,i.sku,e.price AS unit_price,
                        e.open_price,e.min_price,e.max_price,t.code AS tax_code,
-                       (SELECT COALESCE(SUM(b.quantity-b.reserved),0) FROM lots l JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
-                        WHERE l.tenant_id=e.tenant_id AND l.item_id=e.item_id AND l.warehouse_id=? AND l.status='RELEASED') AS available
+                       """ + PosCatalogInsights.SELLABLE + """
+                         AS available,
+                       i.type,CASE WHEN i.id IS NOT NULL THEN item_type_is_stocked(i.type) END AS stocked,
+                       i.brand,i.category_id,COALESCE(parent.name,cat.name) AS category,
+                       CASE WHEN parent.id IS NOT NULL THEN cat.name END AS subcategory,rc.top_category,
+                       i.storage_condition
                 FROM pos_price_entries e
                 LEFT JOIN items i ON i.tenant_id=e.tenant_id AND i.id=e.item_id
                 LEFT JOIN tax_codes t ON t.tenant_id=e.tenant_id AND t.id=e.tax_code_id
+                LEFT JOIN item_categories cat ON cat.tenant_id=i.tenant_id AND cat.id=i.category_id
+                LEFT JOIN item_categories parent ON parent.tenant_id=cat.tenant_id AND parent.id=cat.parent_id
+                """ + ItemQuery.CATEGORY_ROOT + """
                 WHERE e.tenant_id=? AND e.active AND e.effective_from<=? AND (e.effective_to IS NULL OR e.effective_to>=?)
-                  AND (e.register_id=? OR e.register_id IS NULL) AND (i.id IS NULL OR i.active)
+                  AND (e.register_id=? OR e.register_id IS NULL) AND (i.id IS NULL OR (i.active AND i.sold_at_pos))
                   AND (lower(COALESCE(i.name,e.name)) LIKE ? OR lower(COALESCE(i.sku,e.charge_code)) LIKE ?
                        OR EXISTS (SELECT 1 FROM item_barcodes b WHERE b.tenant_id=e.tenant_id AND b.item_id=e.item_id AND b.barcode=?))
                 ORDER BY e.kind,COALESCE(e.item_id,e.charge_code),COALESCE(e.unit,''),(e.register_id IS NULL),e.effective_from DESC
                 LIMIT ?""",
                 register.get("warehouse_id"),
+                date,
+                register.get("warehouse_id"),
+                date,
                 a.tenant(),
                 date,
                 date,
@@ -212,7 +235,16 @@ public class PosQuery {
                 like,
                 q == null ? "" : q.strip(),
                 limit);
+        for (var row : rows) if (row.get("item_id") != null) row.put("availability", availability(row));
         return Map.of("items", rows, "business_date", date.toString());
+    }
+
+    /** V104 {@code availability} of a catalog row from its type and {@code available}. */
+    static String availability(Map<String, Object> row) {
+        Object type = row.get("type");
+        if (ItemTypes.madeToOrder(type)) return "MADE_TO_ORDER";
+        if (!ItemTypes.movesStock(type)) return "AVAILABLE";
+        return row.get("available") instanceof Number n && n.doubleValue() > 0 ? "AVAILABLE" : "OUT_OF_STOCK";
     }
 
     /** A scanned barcode or scale label and the item's applicable price on the register. */
@@ -221,7 +253,7 @@ public class PosQuery {
         access.sellingRegister(a, registerId, false);
         String barcode = code == null ? "" : code.strip();
         var rows = s.list("""
-                SELECT b.barcode,b.item_id,COALESCE(b.unit_code,i.uom) AS unit,i.sku,i.name,i.active
+                SELECT b.barcode,b.item_id,COALESCE(b.unit_code,i.uom) AS unit,i.sku,i.name,i.active,i.sold_at_pos
                 FROM item_barcodes b JOIN items i ON i.tenant_id=b.tenant_id AND i.id=b.item_id
                 WHERE b.tenant_id=? AND b.barcode=?""", a.tenant(), barcode);
         var out = new LinkedHashMap<String, Object>();
@@ -239,7 +271,14 @@ public class PosQuery {
             if (!Boolean.TRUE.equals(out.remove("active"))) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No item has barcode " + code);
             }
+            out.remove("sold_at_pos");
         }
+        // V104: the item's type, and items kept off the till (sold_at_pos false) are refused.
+        var item =
+                s.one("SELECT type,sold_at_pos FROM items WHERE tenant_id=? AND id=?", a.tenant(), str(out, "item_id"));
+        require(Boolean.TRUE.equals(item.get("sold_at_pos")), "SKU " + out.get("sku") + " is not sold at the till");
+        out.put("type", item.get("type"));
+        out.put("stocked", ItemTypes.stocked(item.get("type")));
         var e = pricing.entry(a, registerId, str(out, "item_id"), str(out, "unit"), null, businessDate(a, registerId));
         if (e == null)
             throw new ResponseStatusException(
