@@ -328,6 +328,52 @@ class PosRetailTypesTest extends PosTestSupport {
     }
 
     @Test
+    void theTillStockDetailsCountKitsAndLeaveItemsWithoutStockUncounted() throws Exception {
+        String card = item("TG-CARD", "Greeting card", "TRADING_GOOD", "pcs", "5");
+        String hamper = hamper(card);
+        String decoration = item("SV-DEC", "Cake decoration", "SERVICE", "pcs", "300");
+        String cake = item("MT-CAKE", "Custom celebration cake", "MADE_TO_ORDER", "kg", "0");
+        price(decoration, "pcs", "1180.00");
+        price(cake, "kg", "4000.00");
+        lot(bottle, "9", "10", LocalDate.now().plusDays(10));
+        lot(bottle, "4", "10", LocalDate.now().minusDays(1)); // expired: checkout never sells it
+        lot(cap, "20", "2", null);
+        lot(card, "6", "5", null);
+
+        // GET /pos/insights/details: whole kits from unexpired component stock (9 bottles make 4), and no count for a
+        // service or a made-to-order cake, so the till does not show them as out of stock.
+        var details = list(
+                get(
+                        cashier,
+                        "/api/pos/insights/details?registerId=" + register + "&itemIds=" + hamper + "," + decoration
+                                + "," + cake + "," + card),
+                "items");
+        var byId = new java.util.HashMap<String, Map<String, Object>>();
+        for (var d : details) byId.put(str(d, "item_id"), d);
+        assertThat(byId.get(hamper)).containsEntry("type", "KIT");
+        assertThat(dec(byId.get(hamper).get("sellable"))).isEqualByComparingTo("4");
+        assertThat(byId.get(decoration)).containsEntry("type", "SERVICE").containsEntry("sellable", null);
+        assertThat(byId.get(cake)).containsEntry("type", "MADE_TO_ORDER").containsEntry("sellable", null);
+        assertThat(dec(byId.get(card).get("sellable"))).isEqualByComparingTo("6");
+
+        // GET /pos/insights/items: the same rule on recent and frequent rows, and an item taken off the till drops out.
+        var receipt = sell(
+                cart(null, line(hamper, "pcs", "1"), line(decoration, "pcs", "1")),
+                total -> List.of(cash(total.toPlainString())));
+        assertThat(sale(receipt)).isNotNull();
+        var recent = list(get(cashier, "/api/pos/insights/items?registerId=" + register + "&limit=12"), "recent");
+        var rows = new java.util.HashMap<String, Map<String, Object>>();
+        for (var r : recent) rows.put(str(r, "item_id"), r);
+        assertThat(rows.get(hamper)).containsEntry("type", "KIT");
+        assertThat(dec(rows.get(hamper).get("available"))).isEqualByComparingTo("3");
+        assertThat(rows.get(decoration)).containsEntry("type", "SERVICE").containsEntry("available", null);
+        update("UPDATE items SET sold_at_pos=false WHERE id=?", decoration);
+        var after = list(get(cashier, "/api/pos/insights/items?registerId=" + register + "&limit=12"), "recent");
+        assertThat(after).extracting(r -> r.get("item_id")).contains(hamper).doesNotContain(decoration);
+        trialBalanceBalances();
+    }
+
+    @Test
     void aKitNeedsItsComponentsInStock() throws Exception {
         String card = item("TG-CARD", "Greeting card", "TRADING_GOOD", "pcs", "5");
         String hamper = hamper(card);
@@ -443,9 +489,9 @@ class PosRetailTypesTest extends PosTestSupport {
 
         // The till's browse fields: an item in a child category has its parent as category and its own as subcategory;
         // a stocked item with nothing to issue is OUT_OF_STOCK.
-        String tools = str(ok(admin, "/api/item-categories", new ItemCommands.Category("Cake tools", null, null)), "id");
-        String moulds =
-                str(ok(admin, "/api/item-categories", new ItemCommands.Category("Moulds", tools, null)), "id");
+        String tools =
+                str(ok(admin, "/api/item-categories", new ItemCommands.Category("Cake tools", null, null)), "id");
+        String moulds = str(ok(admin, "/api/item-categories", new ItemCommands.Category("Moulds", tools, null)), "id");
         update("UPDATE items SET category_id=?, brand='Sugarcraft Co' WHERE id=?", moulds, mould);
         assertThat(catalogRow("TG-MLD"))
                 .containsEntry("category", "Cake tools")
@@ -454,9 +500,7 @@ class PosRetailTypesTest extends PosTestSupport {
                 .containsEntry("brand", "Sugarcraft Co")
                 .containsEntry("availability", "AVAILABLE");
         update("UPDATE items SET category_id=? WHERE id=?", tools, mould);
-        assertThat(catalogRow("TG-MLD"))
-                .containsEntry("category", "Cake tools")
-                .containsEntry("subcategory", null);
+        assertThat(catalogRow("TG-MLD")).containsEntry("category", "Cake tools").containsEntry("subcategory", null);
         String spatula = item("TG-SPT", "Offset spatula", "TRADING_GOOD", "pcs", "80");
         price(spatula, "pcs", "450.00");
         assertThat(catalogRow("TG-SPT")).containsEntry("availability", "OUT_OF_STOCK");

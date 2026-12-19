@@ -56,7 +56,8 @@ public class PosCatalogInsights {
     private static String lotSellable(String item) {
         return "(SELECT COALESCE(SUM(b.quantity-b.reserved),0) FROM lots l"
                 + " JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id"
-                + " WHERE l.tenant_id=i.tenant_id AND l.item_id=" + item + " AND l.warehouse_id=? AND l.status='RELEASED'"
+                + " WHERE l.tenant_id=i.tenant_id AND l.item_id=" + item
+                + " AND l.warehouse_id=? AND l.status='RELEASED'"
                 + " AND (l.expiry_date IS NULL OR l.expiry_date>=?) AND " + RecallHolds.free("l") + ")";
     }
 
@@ -177,7 +178,8 @@ public class PosCatalogInsights {
         var out = new HashMap<String, Object>();
         if (ids.length == 0) return out;
         for (var r : s.list(
-                "SELECT i.id AS item_id," + SELLABLE + " AS sellable FROM items i WHERE i.tenant_id=? AND i.id = ANY(?)",
+                "SELECT i.id AS item_id," + SELLABLE
+                        + " AS sellable FROM items i WHERE i.tenant_id=? AND i.id = ANY(?)",
                 warehouse,
                 date,
                 warehouse,
