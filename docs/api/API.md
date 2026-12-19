@@ -1401,6 +1401,8 @@ warehouses (V37) gets 403 `WAREHOUSE_SCOPE_REQUIRED` on every POS call.
 | GET | `/pos/till?registerId=` | Till: `{registers (the caller may sell on), register, session (open, or null), session_is_mine, methods, quick_keys (priced on the business date), parked, denominations, pin_set}` |
 | GET | `/pos/catalog?registerId=&q=&limit=` | Priced items (per sales unit) and charges matching `q`: `item_id`/`charge_code`, `name`, `sku`, `unit`, `unit_price`, `open_price`, `min_price`, `max_price`, `tax_code` |
 | GET | `/pos/scan?registerId=&code=` | The priced entry for an exact barcode or a configured weight label. A weight label adds the decoded `quantity` in the selling unit. Unknown or unpriced items return 404. Invalid configured labels return 409. |
+| GET | `/pos/insights/items?registerId=&limit=` | Bakery POS Phase 2 till shortcuts (no migration): `{recent, frequent, frequent_days: 30, business_date}`. `recent` = what the caller sold last on this register (newest first, from their latest 50 completed receipts); `frequent` = the register's entries by number of completed receipts in the last 30 days (all cashiers). Rows are shaped like `/pos/catalog` rows (`kind`, `item_id`/`charge_code`, `unit`, `name`, `sku`, `unit_price`, `open_price`, `min_price`, `max_price`, items also `available` = sellable stock) plus `last_sold` or `receipts`; entries no longer priced today or inactive are left out. `limit` 1–20 (default 12; 409 outside). TILL roles on a register they may sell on (another tenant's or an unassigned register: 404; FINANCE: 403). No cost fields. |
+| GET | `/pos/insights/details?registerId=&itemIds=a,b,…` | Stock and browse attributes of up to 100 items (409 above, or with none) in the register's warehouse: `{items: [{item_id, sku, uom, reorder_level, category, subcategory, family_id, family, variant (attributes, e.g. `{"Size":"500ml"}`), variant_label, sellable, expired, units}], business_date}`. `sellable` = released, unexpired, off recall hold, less reservations (what checkout can issue on the business date); `expired` = left only in released lots past their expiry date; `units` = sales unit factors (`{"box": 50}`); a category with a parent is reported as that parent's subcategory. Unknown, inactive and other tenants' ids are left out. Same access as above. |
 | GET | `/pos/pickups?registerId=&openOnly=&q=&kind=`, `/pos/pickups/{id}?registerId=` | Register pickup list and saved cart. Filter by `CAKE` or `RESERVATION` before the result limit. CASHIER and SALES use their authorized registers. |
 | GET | `/pos/pickups/monitor?status=&registerId=&kind=&q=&after=&limit=` | Manager-only pickup schedule across authorized registers. Status is `OPEN`, `TODAY`, `OVERDUE`, `COLLECTED`, `CANCELLED` or `ALL`. Returns `{items, next, counts: {open, today, overdue}}`. Use `next` as `after` for the next page. Totals reflect register, type and search filters. |
 | POST | `/pos/pickups` | Book `{sessionId, kind, pickupAt, instructions, advance, expectedTotal, cart}`. Kind is `CAKE` or `RESERVATION`, and pickup time is local Sri Lanka time. |
@@ -1894,3 +1896,52 @@ reversals exempt). It answers 409 with its message, like the period lock.
 user request the approval with a reason (or says the request is waiting). Accounting → Periods and Administration →
 Periods show the window (administrators change it) and the requests (approve, reject, cancel). The attention center
 lists requests waiting for the viewer's approval.
+
+## MB-10e receipt recovery (V103 contract)
+
+A printer failure never repeats, cancels or voids a posted sale. The sale is posted once by `POST /pos/sales` (its
+`Idempotency-Key` replays the same receipt); printing its receipt is a separate, audited step that never calls the
+completion again. The browser cannot tell a printed page from a cancelled dialog or an offline printer, so the cashier
+confirms what came out of the printer.
+
+**Print status of the original receipt** (on the sale; `GET /pos/sales/{id}`, `GET /pos/lookup`, `POST /pos/sales` and
+the commands below carry it in `sale`):
+
+| Field | Meaning |
+|---|---|
+| `receipt_status` | `PENDING` (posted, the original receipt not confirmed yet), `PRINTED` (the cashier confirmed it printed) or `NOT_PRINTED` (closed without a receipt). `null` for sales posted before V103 (not tracked; they print copies only). |
+| `print_attempts` | How many times the original was sent to the printer (0 until the first print). |
+| `receipt_resolved_at`, `receipt_resolved_by` | When and by whom it became `PRINTED` or `NOT_PRINTED` (null while `PENDING`). |
+
+`POST /pos/sales/{id}/print` (TILL roles: a cashier their own receipts, managers any receipt of a register in scope;
+CSRF and `Idempotency-Key`; a replay with the same key answers the first result) with `{action, reason?}`:
+
+| `action` | Allowed when | Effect | Audit |
+|---|---|---|---|
+| `PRINT` | `PENDING` | `print_attempts` + 1; answers the printable receipt with `copy: false` and `print_attempt` (the new count). Attempt 2 and later print **REPRINT** and the attempt number (an earlier attempt may have printed after all, so two papers never look like two sales). | `POS_RECEIPT_PRINT_RETRIED` from attempt 2 |
+| `PRINTED` | `PENDING` with `print_attempts >= 1` | `receipt_status` = `PRINTED` | none (the row records it) |
+| `NO_RECEIPT` | `PENDING` | `receipt_status` = `NOT_PRINTED` (`reason` optional, at most 200 characters) | `POS_RECEIPT_NOT_PRINTED` when a print was attempted (a printer problem), with the reason; none when the customer simply wanted no receipt |
+
+- Every action answers the receipt (`{copy, sale, lines, tenders, tax, returns, snapshot}`); only `PRINT` adds
+  `print_attempt`.
+- 409 `RECEIPT_RESOLVED` (with `receipt_status`) when the original is already `PRINTED` or `NOT_PRINTED`, was posted
+  before V103, or the sale was voided: print a copy with `POST /pos/sales/{id}/reprint` (`copy: true`, "COPY",
+  `POS_RECEIPT_REPRINTED`, unchanged). 409 when the sale's session is counted (REVIEW or CLOSED): copies only. 409
+  `PRINTED` before any `PRINT`. 400 for an unknown action or a reason over 200 characters. 404 for a receipt the actor
+  may not read.
+- Not session-bound in the V101 sense: an open shift of an earlier business date (after midnight) still prints and
+  confirms its receipts; only selling waits for the shift recovery.
+- The print status never changes the sale, its stock, tenders, journal, receipt number or `status`. A database trigger
+  allows only `PENDING` → `PRINTED` or `NOT_PRINTED`, a rising `print_attempts` while `PENDING`, and the resolution
+  fields once.
+
+`GET /pos/till` adds, for the caller's own open session on the register (also an earlier-day one):
+
+- `unprinted_receipt`: the latest `PENDING` sale of that session that is not voided, `{id, number, total_amount,
+  change_amount, completed_at, print_attempts}`, or `null`;
+- `unprinted_receipts`: how many such sales the session has.
+
+The till shows "Sale … saved · receipt not printed" with **Print receipt** / **Retry print**, **It printed** (after an
+attempt) and **No receipt**, recovers it after a reload or on another device from these fields, and asks for it to be
+resolved before the next payment. Pending completions (V84 offline key) keep priority: the till confirms the payment
+with its key first, which replays the same receipt.

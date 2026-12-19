@@ -54,12 +54,16 @@ If you find that the work you intended is already reserved, choose something els
 | V99 | Claude Code (MB-10a) | delivered 17 December 2026 (917 API tests with one skip; 358 web tests; independent review, findings fixed) | POS control fixes: cumulative void approvals per cart line, session-bound approvals, per-requester PIN limits with admin unlock, refund tender rules, register control settings |
 | V100 | Claude Code lead (MB-27b) | delivered 18 December 2026 (966 API tests with one skip and 386 web tests on merged main; independent financial review, findings fixed) | party, address, tax-registration, price and tax snapshots on posted commercial documents; backfill of earlier documents; IRD schedules read the snapshot |
 | V101 | Codex, finished by the Claude lead (Bakery POS Phase 1, MB-10f) | delivered 18 December 2026 (same gates; independent review, findings fixed) | earlier-day shift recovery with a blind count, cashier handover, shift owner and business date on the till |
-| V102 | Claude Code lead (MB-27h) | reserved 18 December 2026 | backdating approval window for postings dated before the allowed window; branch `phase27-v102` |
-| V103 | Claude Code lead (MB-10e) | reserved 18 December 2026 | POS receipt recovery: a printer failure never repeats or cancels a posted sale; branch `phase10-v103` |
+| V102 | Codex, continuing Claude's MB-27h | reserved 18 December 2026 | Backdating approval. Owns V102 SQL, `backdating/`, the V102 hooks in accounting, receivables, payables, POS and provisioning, and their tests on `phase27-v102`. Codex lead coordinates `ReadAccess.java`. |
+| V103 | Codex, continuing Claude's MB-10e | reserved 18 December 2026 | POS receipt recovery. Owns V103 SQL, receipt print actions and audit history, POS tests and the receipt printing UI on `phase10-v103`. |
+| V104 | Codex, continuing Claude (Bakery POS Phase 2, MB-6a) | reserved 18 December 2026 | retail product model and item types on `phase6-v104`: V104 SQL, `catalog/` item commands and queries, Products page, their tests and contract |
+| V105 | Codex, continuing Claude (Bakery POS Phase 2 intake) | reserved 18 December 2026 | CSV/XLSX product intake on `bakery2-v105-imports`: `admin/` import service and commands, Imports tab, import tests and contract |
+| V106 | Codex, continuing Claude (Bakery POS Phase 4 cakes and reservations) | reserved 19 December 2026 | structured cake orders, order/fulfilment/payment status, production schedule, reservation expiry on `bakery4-v106-cakes`: V106 SQL, pickup services and the cake/pickup UI |
+| V107 | Codex, continuing Claude (Bakery POS Phase 4 COD) | reserved 19 December 2026 | cash on delivery on `bakery4-v107-cod`: V107 SQL, delivery and courier custody, collections, remittance, outstanding report and journals |
 
-## Today's plan — Wednesday 17 December 2026 (Claude Code lead session, wave 1 integration owner)
+## Previous plan — 17 December 2026 (Claude Code lead session)
 
-Claude is doing the following. **Codex and Claude B: do not start, rebuild or refactor any of it.**
+These were the Claude lead's assignments before the 18 December handover. The current ownership is recorded below and in the plan's section 20.
 
 1. **V98 independent financial review** (MB-27a/c, hand-over step 1): a separate Claude review agent that did not
    build V98 reviews `git diff e2c2c0e phase27-v98`, fixes findings on `phase27-v98`, runs all gates.
@@ -92,9 +96,19 @@ Take one of these (reserve it first): security penetration testing and hardening
 submission; customer portal; inter-factory transfers and site-to-site custody; budgets and cost centres; recurring
 journals. (Accessibility, health and backup monitoring and invoice PDFs were delivered by Codex as V59–V62.) See `docs/ROADMAP.md` for the release blockers.
 
-## Hand-over, 17 December 2026
+## 19 December 2026 — owner: finish the POS side for the client demo
 
-Done: V98 (MB-27a, MB-27c) and V99 (MB-10a) reviewed independently, findings fixed, merged on `main`. V100 (MB-27b) and V101 (Bakery POS Phase 1) delivered 18 December 2026. V102 (MB-27h) and V103 (MB-10e) reserved 18 December 2026; next free slot V104. Claude lead agents are also on MB-1a, MB-1f, MB-7a, MB-27f, MB-27g and MB-32a (no migrations): do not start those.
+The owner transferred all unfinished Bakery POS work to Codex after the Claude lead reached its usage limit. The existing V104 and V105 branches are the starting points. Codex also owns the existing inventory claim on `bakery2-inventory`, V106 on `bakery4-v106-cakes` and V107 on `bakery4-v107-cod`. At handover, no tip for those three branches was visible on GitHub or this machine. Recover any work from the Claude lead's machine before replacing it. V108 is the next free slot.
+
+## Evening, 18 December 2026 — Claude lead resumes (owner's instruction)
+
+- The owner approved **Bakery POS Phase 2** (retail cashier, products, CSV/XLSX intake, inventory) and agents may run tests and gates without asking each time (one full API suite at a time).
+- Merged on 19 December 2026: the cashier till improvements with no migration (`bakery2-till`: scanning, search, recent and top sellers, packs, live stock, double-submit protection; 971 API and 429 web tests) and the V99 till-control test port (`phase10-v99-tests`). A note on a single sale requires a later migration.
+- The afternoon branches `mb1a-tables`, `mb1f-storage`, `mb7a-perms`, `mb27f-recon`, `mb27g-tests`, `phase27-v102` and `phase10-v103` exist only on the other computer. The owner will push them and the Claude lead continues them from their tips. Phase 2 inventory contention tests wait for `mb27g-tests` (scenario 1, two cashiers sell the last unit).
+
+## Hand-over, 18 December 2026 (afternoon)
+
+V98–V101 and MB-32a are merged. At the owner's request, Codex takes over from the Claude lead on the existing V102 and V103 branches and the existing MB-1a, MB-1f, MB-7a, MB-27f and MB-27g worktrees. See section 20 for the branch and scope of each claim. V104 remains the next free slot. Confirm the existing MB-1b work before taking that branch over. The owner requests approval before running tests, including CI. Keep development branches separate from release integration until approval and verification.
 
 Next steps for whoever continues (dependency order, AGENTS.md rules apply):
 1. Wave 1, no open dependencies: MB-1f, MB-7a, MB-10e, MB-14a, MB-27f, MB-27g, MB-27h, MB-32a, MB-1a
@@ -119,7 +133,7 @@ Use the [baseline audit and requirement tracker](docs/workflows/BAKERY_POS_AUDIT
 Codex owns register sessions, payments and COD, accounting integration and manager mobile APIs. Claude Code owns
 cashier UI, retail products, Excel/CSV import, cakes and reservations, inventory/expiry and advanced reports/promotions.
 Wait for the owner's approval before each implementation phase. Coordinate shared contracts and claims through the
-multi-business programme. The Claude lead remains the integration owner.
+multi-business programme. Codex coordinates the existing Wave 1 claims during this handover.
 
 V101 (bakery Phase 1, approved 18 December 2026) was delivered on 18 December 2026; the Claude lead finished it after Codex.
 Owned files are the V101 shift migration, POS access/session/query/controller and recovery tests,
@@ -148,7 +162,7 @@ Binding since the owner approved the plan on 15 December 2026.
 10. A subphase starts only when every dependency in its section 20 row is Merged, regardless of wave or agent.
 11. Unresolved critical security vulnerabilities, tenant-isolation failures and financial-integrity defects block
     production deployment without exception.
-12. **Wave 1 integration owner (MB-0f, 16 December 2026): the Claude lead session.** It alone edits the hot-spot files in
+12. **Wave 1 integration owner (MB-0f): Codex for the Bakery POS handover on 19 December 2026.** It alone edits the hot-spot files in
     rule 3, merges branches into `main` in slot order, runs the gates and updates plan section 20. Codex and the second
     Claude account send hot-spot changes as a patch or a note in `.claude/codex-handoff.md`. When the lead session is
     unavailable, the next agent to take over names itself here before editing a hot-spot file.
