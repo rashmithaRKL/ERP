@@ -327,7 +327,7 @@ public class PosDemoSeed implements ApplicationRunner {
         List<PosCommands.Tender> of(BigDecimal total);
     }
 
-    /** Quotes the cart as the cashier saw it and completes it; returns the sale ID. */
+    /** Quotes the cart as the cashier saw it, completes it and prints its receipt (V103); returns the sale ID. */
     private String sale(
             String session,
             String register,
@@ -341,7 +341,10 @@ public class PosDemoSeed implements ApplicationRunner {
                 CASHIER, new PosCommands.Complete(session, cart, tenders.of(total), total, null, null), key);
         @SuppressWarnings("unchecked")
         var sale = (java.util.Map<String, Object>) receipt.get("sale");
-        return str(sale, "id");
+        String id = str(sale, "id");
+        sales.receiptPrint(CASHIER, id, new PosCommands.ReceiptPrint("PRINT", null), key + "-print");
+        sales.receiptPrint(CASHIER, id, new PosCommands.ReceiptPrint("PRINTED", null), key + "-printed");
+        return id;
     }
 
     private static PosCommands.Line line(String item, String quantity) {

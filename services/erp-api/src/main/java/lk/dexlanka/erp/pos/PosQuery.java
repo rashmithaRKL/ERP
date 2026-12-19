@@ -107,7 +107,8 @@ public class PosQuery {
 
     /**
      * Everything the till needs: the registers the actor sells on, the chosen register (first by code when none is
-     * given), the actor's open session on it, payment methods, quick keys with their prices, parked carts, approvers.
+     * given), the actor's open session on it, payment methods, quick keys with their prices, parked carts, approvers;
+     * V103 the session's latest receipt whose original was not printed yet ({@code unprinted_receipt}).
      */
     public Map<String, Object> till(Actor a, String registerId) {
         a.allow(PosAccess.TILL);
@@ -132,6 +133,8 @@ public class PosQuery {
             out.put("methods", List.of());
             out.put("quick_keys", List.of());
             out.put("parked", List.of());
+            out.put("unprinted_receipt", null);
+            out.put("unprinted_receipts", 0);
             return out;
         }
         String rid = str(register, "id");
@@ -146,6 +149,23 @@ public class PosQuery {
                 "session_stale",
                 session != null && PosAccess.businessDate(session).isBefore(Store.today()));
         out.put("register_recovery_pending", access.recoveryPending(a, rid));
+        // V103 (MB-10e): the latest receipt of the caller's own open session (an earlier-day one too) whose original
+        // was neither printed nor closed, for the till to recover after a reload or on another device.
+        Map<String, Object> unprinted = null;
+        long unprintedCount = 0;
+        if (session != null && a.id().equals(session.get("cashier_id"))) {
+            var rows = s.list("""
+                    SELECT id,number,total_amount,change_amount,completed_at,print_attempts,
+                           COUNT(*) OVER () AS unprinted_count
+                    FROM pos_sales WHERE tenant_id=? AND session_id=? AND receipt_status='PENDING' AND status='COMPLETED'
+                    ORDER BY receipt_no DESC LIMIT 1""", a.tenant(), session.get("id"));
+            if (!rows.isEmpty()) {
+                unprinted = new LinkedHashMap<>(rows.getFirst());
+                unprintedCount = ((Number) unprinted.remove("unprinted_count")).longValue();
+            }
+        }
+        out.put("unprinted_receipt", unprinted);
+        out.put("unprinted_receipts", unprintedCount);
         out.put(
                 "methods",
                 s.list(

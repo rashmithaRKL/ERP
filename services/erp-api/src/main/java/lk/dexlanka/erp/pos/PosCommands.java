@@ -567,4 +567,15 @@ public final class PosCommands {
 
     /** A reprint of a receipt (printed "COPY"). */
     public record Reprint(@Size(max = 200) String reason) {}
+
+    /**
+     * V103 (MB-10e): the print status of a sale's original receipt. {@code PRINT} sends it to the printer once more,
+     * {@code PRINTED} confirms it came out, {@code NO_RECEIPT} closes it without one ({@code reason}: audited when a
+     * print was attempted).
+     */
+    public record ReceiptPrint(
+            @NotBlank @Pattern(regexp = "PRINT|PRINTED|NO_RECEIPT")
+            String action,
+
+            @Size(max = 200) String reason) {}
 }
