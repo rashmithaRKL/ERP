@@ -159,6 +159,7 @@ public class PosQuery {
                 SELECT k.id,k.register_id,k.category,k.position,k.label,k.item_id,k.unit,k.charge_code,i.sku
                 FROM pos_quick_keys k LEFT JOIN items i ON i.tenant_id=k.tenant_id AND i.id=k.item_id
                 WHERE k.tenant_id=? AND (k.register_id=? OR k.register_id IS NULL)
+                  AND (k.item_id IS NULL OR (i.active AND i.sold_at_pos))
                 ORDER BY k.category,k.position,(k.register_id IS NULL)""", a.tenant(), rid)) {
             var e = pricing.entry(
                     a, rid, (String) k.get("item_id"), (String) k.get("unit"), (String) k.get("charge_code"), date);
@@ -189,8 +190,9 @@ public class PosQuery {
      * subcategory), {@code category_id}, {@code top_category} (the root), {@code storage_condition} and
      * {@code availability}: {@code AVAILABLE}, {@code OUT_OF_STOCK} (a stocked item or kit with nothing to issue in the
      * register's warehouse) or {@code MADE_TO_ORDER} (booked as a cake order). Items not sold at the till are left out;
-     * {@code available} (released, unreserved base units in the register's warehouse) is null for an item without stock
-     * and the whole kits the components make for a kit.
+     * {@code available} follows the sellable stock rule of {@code GET /pos/insights/details}: released and unexpired
+     * base units in the register's warehouse, excluding recall holds and reservations. It is null for an item without
+     * stock and counts whole kits from sellable components.
      */
     public Map<String, Object> catalog(Actor a, String registerId, String q, int limit) {
         a.allow(PosAccess.TILL);
@@ -203,15 +205,8 @@ public class PosQuery {
                 SELECT DISTINCT ON (e.kind,COALESCE(e.item_id,e.charge_code),COALESCE(e.unit,''))
                        e.kind,e.item_id,e.unit,e.charge_code,COALESCE(i.name,e.name) AS name,i.sku,e.price AS unit_price,
                        e.open_price,e.min_price,e.max_price,t.code AS tax_code,
-                       CASE WHEN i.id IS NOT NULL AND NOT item_type_moves_stock(i.type) THEN NULL
-                            WHEN i.type='KIT' THEN COALESCE((
-                                SELECT MIN(GREATEST(floor(COALESCE((
-                                    SELECT SUM(b.quantity-b.reserved) FROM lots l JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
-                                    WHERE l.tenant_id=c.tenant_id AND l.item_id=c.component_item_id AND l.warehouse_id=? AND l.status='RELEASED'),0)
-                                    / c.quantity),0))
-                                FROM item_kit_components c WHERE c.tenant_id=e.tenant_id AND c.kit_item_id=e.item_id),0)
-                            ELSE (SELECT COALESCE(SUM(b.quantity-b.reserved),0) FROM lots l JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
-                        WHERE l.tenant_id=e.tenant_id AND l.item_id=e.item_id AND l.warehouse_id=? AND l.status='RELEASED') END AS available,
+                       """ + PosCatalogInsights.SELLABLE + """
+                         AS available,
                        i.type,CASE WHEN i.id IS NOT NULL THEN item_type_is_stocked(i.type) END AS stocked,
                        i.brand,i.category_id,COALESCE(parent.name,cat.name) AS category,
                        CASE WHEN parent.id IS NOT NULL THEN cat.name END AS subcategory,rc.top_category,
@@ -229,7 +224,9 @@ public class PosQuery {
                 ORDER BY e.kind,COALESCE(e.item_id,e.charge_code),COALESCE(e.unit,''),(e.register_id IS NULL),e.effective_from DESC
                 LIMIT ?""",
                 register.get("warehouse_id"),
+                date,
                 register.get("warehouse_id"),
+                date,
                 a.tenant(),
                 date,
                 date,

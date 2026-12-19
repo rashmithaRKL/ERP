@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.Store;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -109,6 +110,64 @@ class RetailItemTypesTest extends IntegrationTestBase {
     }
 
     // ------------------------------------------------------------------ creation and retail fields
+
+    @Test
+    void itemCreationReplaysARequestSavedBeforeTheRetailFieldsWereAdded() throws Exception {
+        var request = item("FG-LEGACY", "FINISHED_GOOD", "pcs");
+        String itemId = create(planner, request);
+        String key = id();
+        var previousPayload = s.decode("""
+                {"sku":"FG-LEGACY","name":"FG-LEGACY item","type":"FINISHED_GOOD","uom":"pcs",
+                 "standardCost":10,"reorderLevel":0,"description":null,"categoryId":null,
+                 "reorderQuantity":null,"leadTimeDays":null}
+                """);
+        update(
+                "INSERT INTO idempotency_keys(tenant_id,request_key,action,payload_hash,response) VALUES(?,?,'item',?,?::jsonb)",
+                t,
+                key,
+                Store.sha256(s.encode(previousPayload)),
+                s.encode(Map.of("id", itemId)));
+
+        command(planner, "/api/items", request, key)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(itemId));
+        assertThat(count("SELECT COUNT(*) FROM items WHERE tenant_id=? AND sku='FG-LEGACY'", t))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void serviceVariantsRequireZeroSafetyStock() throws Exception {
+        String family = str(
+                ok(
+                        planner,
+                        "/api/item-templates",
+                        new ItemCommands.Template(
+                                "WRAPPING",
+                                "Gift wrapping",
+                                null,
+                                "SERVICE",
+                                "pcs",
+                                null,
+                                List.of(new ItemCommands.Attribute("Style", List.of("Ribbon"))))),
+                "id");
+        String path = "/api/item-templates/" + family + "/variants";
+        var attributes = Map.of("Style", "Ribbon");
+        command(
+                        planner,
+                        path,
+                        new ItemCommands.GenerateVariants(
+                                List.of(new ItemCommands.Variant(attributes, "SV-WRAP", null, bd("10"), bd("1")))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail", Matchers.containsString("holds no stock")));
+        ok(
+                planner,
+                path,
+                new ItemCommands.GenerateVariants(
+                        List.of(new ItemCommands.Variant(attributes, "SV-WRAP", null, bd("10"), bd("0")))));
+        assertThat(row("SELECT type,reorder_level FROM items WHERE tenant_id=? AND sku='SV-WRAP'", t))
+                .containsEntry("type", "SERVICE")
+                .satisfies(row -> assertThat(dec(row.get("reorder_level"))).isZero());
+    }
 
     @Test
     void eachRetailTypeIsCreatedWithItsDefaultsAndBadCombinationsAreRefused() throws Exception {

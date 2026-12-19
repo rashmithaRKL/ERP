@@ -1401,8 +1401,8 @@ warehouses (V37) gets 403 `WAREHOUSE_SCOPE_REQUIRED` on every POS call.
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/pos/till?registerId=` | Till: `{registers (the caller may sell on), register, session (open, or null), session_is_mine, methods, quick_keys (priced on the business date), parked, denominations, pin_set}` |
-| GET | `/pos/catalog?registerId=&q=&limit=` | Priced items (per sales unit) and charges matching `q`: `item_id`/`charge_code`, `name`, `sku`, `unit`, `unit_price`, `open_price`, `min_price`, `max_price`, `tax_code`, `available`; V104 adds, for items, `type`, `stocked`, `brand`, `category` and `subcategory` (an item in a child category has its parent as `category` and its own category as `subcategory`, the rule of `/pos/insights/details`), `category_id`, `top_category`, `storage_condition` and `availability` (`AVAILABLE`, `OUT_OF_STOCK` for a stocked item or kit with nothing in the register's warehouse, `MADE_TO_ORDER` for a cake-order item), leaves out items not sold at the till, and `available` is null for an item without stock and whole kits for a kit |
+| GET | `/pos/till?registerId=` | Till: `{registers (the caller may sell on), register, session (open, or null), session_is_mine, methods, quick_keys (priced on the business date, excluding inactive items and items not sold at the till), parked, denominations, pin_set}` |
+| GET | `/pos/catalog?registerId=&q=&limit=` | Priced items (per sales unit) and charges matching `q`: `item_id`/`charge_code`, `name`, `sku`, `unit`, `unit_price`, `open_price`, `min_price`, `max_price`, `tax_code`, `available`; V104 adds, for items, `type`, `stocked`, `brand`, `category` and `subcategory` (an item in a child category has its parent as `category` and its own category as `subcategory`, the rule of `/pos/insights/details`), `category_id`, `top_category`, `storage_condition` and `availability` (`AVAILABLE`, `OUT_OF_STOCK` for a stocked item or kit with no sellable stock in the register's warehouse, `MADE_TO_ORDER` for a cake-order item). The catalog excludes items not sold at the till. `available` follows the sellable stock rule of `/pos/insights/details`. |
 | GET | `/pos/scan?registerId=&code=` | The priced entry for an exact barcode or a configured weight label. A weight label adds the decoded `quantity` in the selling unit. Unknown or unpriced items return 404. Invalid configured labels return 409. |
 | GET | `/pos/insights/items?registerId=&limit=` | Bakery POS Phase 2 till shortcuts (no migration): `{recent, frequent, frequent_days: 30, business_date}`. `recent` = what the caller sold last on this register (newest first, from their latest 50 completed receipts); `frequent` = the register's entries by number of completed receipts in the last 30 days (all cashiers). Rows are shaped like `/pos/catalog` rows (`kind`, `item_id`/`charge_code`, `unit`, `name`, `sku`, `unit_price`, `open_price`, `min_price`, `max_price`, items also `available` = sellable stock) plus `last_sold` or `receipts`; entries no longer priced today or inactive are left out. `limit` 1–20 (default 12; 409 outside). TILL roles on a register they may sell on (another tenant's or an unassigned register: 404; FINANCE: 403). No cost fields. V104: rows add `type`, `available` follows the `sellable` rule of `/pos/insights/details`, and items not sold at the till are left out. |
 | GET | `/pos/insights/details?registerId=&itemIds=a,b,…` | Stock and browse attributes of up to 100 items (409 above, or with none) in the register's warehouse: `{items: [{item_id, sku, uom, reorder_level, category, subcategory, family_id, family, variant (attributes, e.g. `{"Size":"500ml"}`), variant_label, sellable, expired, units}], business_date}`. `sellable` = released, unexpired, off recall hold, less reservations (what checkout can issue on the business date); `expired` = left only in released lots past their expiry date; `units` = sales unit factors (`{"box": 50}`); a category with a parent is reported as that parent's subcategory. Unknown, inactive and other tenants' ids are left out. Same access as above. V104 adds `type`; `sellable` is null for a service, non-stock, digital or made-to-order item (nothing to count) and the whole kits the components' sellable stock makes for a kit. |
@@ -1981,15 +1981,15 @@ the `ITEM_TYPE_CHANGED` audit event. The database refuses the same change outsid
 **Kits** `POST /items/{id}/kit` `{components:[{itemId, quantity}]}` (PLANNER; up to 30; replaces the list).
 `quantity` is component base units per kit base unit, at the component unit's precision; components are active,
 stocked, distinct and not the kit; audit `ITEM_KIT_UPDATED`. While a kit has components its type and unit are fixed,
-and a component keeps its unit and a stocked type. The till checks every component's stock (409 naming the component
-and the kit); `/pos/catalog` `available` for a kit is the whole kits the register warehouse's released, unreserved
-component stock makes. A return with a receipt puts back each component's share of what that receipt issued (the last
-return takes exactly the rest); `QUARANTINE` makes one quarantine lot per component; a return without a receipt
-quarantines the current components at standard cost.
+and a component keeps its unit and a stocked type. The till checks each component's stock and names the component
+and kit in a 409 response. Catalog availability counts the whole kits the register warehouse can make from released,
+unexpired components, excluding reservations and recall holds. A receipted return restores each component's share
+of what the receipt issued, with the final return restoring the remainder. `QUARANTINE` creates one quarantine lot
+per component. A return without a receipt quarantines the current components at standard cost.
 
-**Till availability.** An item with `soldAtPos` false is left out of `/pos/catalog`, refused by `/pos/scan` (409)
-and by pricing (quote, checkout, park, pickup booking: 409 "is not sold at the till"). `purchasable` is recorded and
-shown; procurement does not enforce it yet.
+**Till availability.** Catalog search and till quick keys exclude items with `soldAtPos` false. Barcode scans and
+pricing return 409 with "is not sold at the till" for those items. Pricing applies to quotes, checkout, parked carts,
+and pickup bookings. `purchasable` is recorded and shown. Procurement enforcement is pending.
 
 **Units (P0.4).** Prices are whole cents per selling unit: sell decimal kilograms at a per-kg price, or grams at a
 per-gram price of at least one cent (0.85 per g = 850 per kg). A quantity with more decimals than its unit allows, or

@@ -66,7 +66,7 @@ public class PosCatalogInsights {
      * made-to-order: nothing to count), the whole kits its components' sellable stock makes for a kit (0 without
      * components), else its own lots. Parameters: warehouse and date, twice.
      */
-    private static final String SELLABLE = "CASE WHEN NOT item_type_moves_stock(i.type) THEN NULL"
+    static final String SELLABLE = "CASE WHEN NOT item_type_moves_stock(i.type) THEN NULL"
             + " WHEN i.type='KIT' THEN COALESCE((SELECT MIN(GREATEST(floor(" + lotSellable("k.component_item_id")
             + "/k.quantity),0)) FROM item_kit_components k WHERE k.tenant_id=i.tenant_id AND k.kit_item_id=i.id),0)"
             + " ELSE " + lotSellable("i.id") + " END";

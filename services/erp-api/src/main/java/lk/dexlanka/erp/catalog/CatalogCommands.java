@@ -1,5 +1,6 @@
 package lk.dexlanka.erp.catalog;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
@@ -82,7 +83,8 @@ public final class CatalogCommands {
      * A new item. {@code uom} is a unit code of the tenant (V4 {@code units}); {@code reorderLevel} is the safety stock.
      * The trailing components (V4, then the V104 retail fields from {@code brand}) are optional; the retail fields
      * follow {@link ItemCommands.Retail} and default to ambient storage, sold at the till and purchasable (never for
-     * finished goods, kits and made-to-order items).
+     * finished goods, kits and made-to-order items). Omitted V104 fields stay out of the serialized command so that
+     * clients can replay item requests made before this release.
      */
     public record Item(
             @NotBlank @Size(max = 50) String sku,
@@ -107,16 +109,24 @@ public final class CatalogCommands {
             BigDecimal reorderQuantity,
 
             @Min(0) @Max(365) Integer leadTimeDays,
-            @Size(max = 80) String brand,
-            @Size(max = 64) String primarySupplierId,
-            @Size(max = 60) String supplierSku,
-            @Pattern(regexp = ItemCommands.STORAGE) String storageCondition,
 
-            @DecimalMin("0") @Digits(integer = 12, fraction = 6)
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Size(max = 80)
+            String brand,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Size(max = 64)
+            String primarySupplierId,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Size(max = 60)
+            String supplierSku,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Pattern(regexp = ItemCommands.STORAGE)
+            String storageCondition,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @DecimalMin("0") @Digits(integer = 12, fraction = 6)
             BigDecimal reorderPoint,
 
-            Boolean soldAtPos,
-            Boolean purchasable) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean soldAtPos,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean purchasable) {
         /** The original (pre-V4) shape. */
         public Item(
                 String sku, String name, String type, String uom, BigDecimal standardCost, BigDecimal reorderLevel) {

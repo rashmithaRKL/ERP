@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.catalog.ItemCommands;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.traceability.RecallCommands;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
 
@@ -335,13 +336,48 @@ class PosRetailTypesTest extends PosTestSupport {
         String cake = item("MT-CAKE", "Custom celebration cake", "MADE_TO_ORDER", "kg", "0");
         price(decoration, "pcs", "1180.00");
         price(cake, "kg", "4000.00");
-        lot(bottle, "9", "10", LocalDate.now().plusDays(10));
-        lot(bottle, "4", "10", LocalDate.now().minusDays(1)); // expired: checkout never sells it
+        LocalDate date = Store.today();
+        lot(bottle, "9", "10", date.plusDays(10));
+        lot(bottle, "4", "10", date.minusDays(1));
         lot(cap, "20", "2", null);
         lot(card, "6", "5", null);
+        String heldLot = lot(bottle, "8", "10", null);
+        // Containment leaves this lot awaiting inspection and holds it while its quality status is still RELEASED.
+        update("INSERT INTO inspections(id,tenant_id,lot_id,type) VALUES(?,?,?,'OPENING')", id(), t.id(), heldLot);
+        var quality = createUser(t.id(), "QUALITY");
+        String recall = str(
+                ok(
+                        quality,
+                        "/api/recalls",
+                        new RecallCommands.Open(
+                                "Bottle recall",
+                                "Supplier identified a defect",
+                                "MAJOR",
+                                "FORWARD",
+                                "LOTS",
+                                List.of(heldLot),
+                                null,
+                                null,
+                                null,
+                                null,
+                                "CONT",
+                                null)),
+                "id");
+        ok(quality, "/api/recalls/" + recall + "/contain", null);
+        assertThat(row("SELECT status,active_recall_hold(tenant_id,id) AS recall FROM lots WHERE id=?", heldLot))
+                .containsEntry("status", "RELEASED")
+                .doesNotContainEntry("recall", null);
 
-        // GET /pos/insights/details: whole kits from unexpired component stock (9 bottles make 4), and no count for a
-        // service or a made-to-order cake, so the till does not show them as out of stock.
+        // Sellable stock excludes expired and recall-held lots (9 bottles make 4 kits).
+        var hamperRow = catalogRow("KT-HAM");
+        assertThat(dec(hamperRow.get("available"))).isEqualByComparingTo("4");
+        assertThat(hamperRow).containsEntry("availability", "AVAILABLE");
+        var bottleRows = list(get(cashier, "/api/pos/catalog?registerId=" + register + "&q=FG-B"), "items");
+        assertThat(bottleRows)
+                .hasSize(2)
+                .allSatisfy(row -> assertThat(dec(row.get("available"))).isEqualByComparingTo("9"));
+
+        // Details and shortcuts agree with the catalog and leave services and made-to-order cakes uncounted.
         var details = list(
                 get(
                         cashier,
@@ -505,6 +541,13 @@ class PosRetailTypesTest extends PosTestSupport {
         price(spatula, "pcs", "450.00");
         assertThat(catalogRow("TG-SPT")).containsEntry("availability", "OUT_OF_STOCK");
 
+        ok(admin, "/api/pos/quick-keys", new PosCommands.QuickKey(register, "Tools", 1, "Mould", mould, "pcs", null));
+        ok(admin, "/api/pos/quick-keys", new PosCommands.QuickKey(null, "Tools", 2, "Spatula", spatula, "pcs", null));
+        String till = "/api/pos/till?registerId=" + register;
+        assertThat(list(get(cashier, till), "quick_keys"))
+                .extracting(k -> k.get("item_id"))
+                .contains(mould, spatula);
+
         ok(
                 admin,
                 "/api/items/" + mould + "/retail",
@@ -516,6 +559,14 @@ class PosRetailTypesTest extends PosTestSupport {
                 .andExpect(jsonPath("$.detail", Matchers.containsString("not sold at the till")));
         query(cashier, "/api/pos/scan?registerId=" + register + "&code=4790000000017")
                 .andExpect(status().isConflict());
+        assertThat(list(get(cashier, till), "quick_keys"))
+                .extracting(k -> k.get("item_id"))
+                .contains(spatula)
+                .doesNotContain(mould);
+        update("UPDATE items SET active=false WHERE id=?", spatula);
+        assertThat(list(get(cashier, till), "quick_keys"))
+                .extracting(k -> k.get("item_id"))
+                .doesNotContain(spatula);
     }
 
     // ------------------------------------------------------------------ units (P0.4)
