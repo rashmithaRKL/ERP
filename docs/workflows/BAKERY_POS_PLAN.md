@@ -1,6 +1,6 @@
 # Bakery retail POS implementation and acceptance plan
 
-The [baseline audit and requirements tracker](BAKERY_POS_AUDIT.md) cover the CakeRBakers brief. This proposal awaits approval. After each approved phase, report the candidate commit, API and UI results, migration rehearsal and remaining issues. Obtain approval before starting the next phase. Use the existing POS controls and DexLanka interface.
+The [baseline audit and requirements tracker](BAKERY_POS_AUDIT.md) cover the CakeRBakers brief. Phases 1 and 2 were approved. On 19 December 2026 the owner asked Codex to take over the remaining POS work that Claude had claimed. After each approved phase, report the candidate commit, API and UI results, migration rehearsal and remaining issues. Obtain approval before starting work outside the existing handover. Use the existing POS controls and DexLanka interface.
 
 ## Ownership and sequence
 
@@ -8,14 +8,14 @@ The [baseline audit and requirements tracker](BAKERY_POS_AUDIT.md) cover the Cak
 | --- | --- | --- |
 | 0. Audit | Both | Reconcile shared and local history, inventory current features, record findings, test the baseline and request approval. |
 | 1. Register and cashier sessions | Codex | Keep management queues usable regardless of an occupied till. Display owner and business date. Add controlled recovery and dated handovers. Test two cashiers and two tills, abandoned shifts, independent reconciliation, and duplicate and unauthorized actions. |
-| 2. Retail cashier, products, intake and inventory (approved by the owner 18 December 2026; V104 `phase6-v104`, V105 `bakery2-v105-imports`, `bakery2-till`) | Claude Code | Build on Products, Imports, Inventory and POS quick keys. Test retail categories, variants, real stock and prices, expiry, unit conversions, 10,000-product import, retries and opening balances. |
+| 2. Retail cashier, products, intake and inventory (approved by the owner 18 December 2026; V104 `phase6-v104`, V105 `bakery2-v105-imports`, `bakery2-till`) | Codex continuing Claude Code | Build on Products, Imports, Inventory and POS quick keys. Test retail categories, variants, real stock and prices, expiry, unit conversions, 10,000-product import, retries and opening balances. |
 | 3. Payment lifecycle and accounting | Codex | Reuse authorization, pricing, tender, advance, journal and refund logic. Add bank proof review, card outcomes, deposits, part payments, settlement and reconciliation. Coordinate MB-27d and independent financial review. |
-| 4. Cake fulfillment, reservations and COD | Claude Code owns cakes, reservations and inventory. Codex owns COD and payment/ledger state | Extend existing pickup records and queues. Add delivery and courier custody, allocation, remittance and outstanding reporting through a shared contract. Demonstrate collection, partial remittance, non-delivery, returned stock and refunds. |
+| 4. Cake fulfillment, reservations and COD | Codex continuing Claude Code on V106 and V107 | Extend existing pickup records and queues. Add delivery and courier custody, allocation, remittance and outstanding reporting through a shared contract. Demonstrate collection, partial remittance, non-delivery, returned stock and refunds. |
 | 5. Retail release acceptance | Both | Complete P0 reliability, role, hardware and restore tests. Coordinate receipt recovery and hardware with MB-10d and MB-10e. Record independent human security and accounting acceptance. |
 | 6. P1 improvements | Claude Code owns advanced reports/promotions. Codex owns manager mobile APIs. Domain owners review | Use the [requirement tracker](BAKERY_POS_AUDIT.md#requirement-tracker). Start with mobile read APIs. Agree the authentication contract before adding sensitive actions. Test scope and revoked sessions. |
 | 7. P2 expansion | Assign after P0/P1 approval | Storefront, public orders/tracking, messaging, provider integrations, cross-branch inventory and forecasting. |
 
-Existing assignments and migration order are in [AGENTS.md](../../AGENTS.md) and the [multi-business plan](../MULTI_BUSINESS_PLAN.md). V100 and MB-27b document snapshots are already reserved. The Claude lead integrates branches. The audit changes no phase state. Each approved phase gets an owned branch/worktree and slot reservation on main. Share the API contract in [docs/api/API.md](../api/API.md) before dependent screens start.
+Existing assignments and migration order are in [AGENTS.md](../../AGENTS.md) and the [multi-business plan](../MULTI_BUSINESS_PLAN.md). Codex integrates the existing POS branches during the handover. Each approved phase gets an owned branch/worktree and slot reservation on main. Share the API contract in [docs/api/API.md](../api/API.md) before dependent screens start.
 
 ## Phase 1 technical plan
 

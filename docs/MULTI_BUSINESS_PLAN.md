@@ -1079,7 +1079,7 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-0c | R1 | P0 | Merged 16 Dec 2026 (pushed `72d94d7`) | D1 | Claude (Sonnet helper) | — | `phase0-ci` | `.github/workflows/` | Claude lead | CI now runs web format, web tests and chunk check; first GitHub run pending push | — | n/a | 16 Dec 2026 |
 | MB-0d | R1 | P0 | Merged 16 Dec 2026 (pushed `72d94d7`) | D1 | Claude (Sonnet helper) | — | `phase0-adrs` | `docs/enterprise-upgrade/15-architecture-decisions.md` | Claude lead | ADR-E9 to ADR-E22 = MB-ADR-01 to 14 | — | n/a | 16 Dec 2026 |
 | MB-0e | R1 | P2 | Planned | D21 | Codex | — | — | branches only | owner | — | owner confirmation | no | — |
-| MB-0f | R1 | P0 | Merged 16 Dec 2026, handover 18 Dec 2026 | D1 | Codex, continuing Claude lead | — | `main` | `AGENTS.md` | — | AGENTS.md rule 12 | — | n/a | 16 Dec 2026 |
+| MB-0f | R1 | P0 | Merged 16 Dec 2026, POS handover 19 Dec 2026 | D1 | Codex, continuing Claude lead | — | `main` | `AGENTS.md` | — | AGENTS.md rule 12 | — | n/a | 16 Dec 2026 |
 | MB-1a | R1 | P0 | In progress, handed over 18 Dec 2026 | MB-0d | Codex | — | `mb1a-tables` | table classes, CI guard and tests | Independent reviewer | `0bdb66d`, static review | Test approval pending | no | — |
 | MB-1b | R1 | P0 | In progress 18 Dec 2026 (Claude lead, carrying Codex's queue; Opus xhigh) | MB-0a | Claude A for Codex | — | `phase1-mb1b` | `compose*.yaml`, `application*.yml`, deploy scripts | Claude A | — | — | no | — |
 | MB-1c | R1 | P0 | Planned | MB-1a, MB-1b | Codex | — | — | RLS migration, tenant-context component | Claude A + human (gate 15) | — | — | no | — |
@@ -1111,7 +1111,7 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-5d | R1 | P1 | Planned | MB-5a | Claude B | — | — | i18n catalogue | Codex | — | — | no | — |
 | MB-5e | R1 | P1 | Planned | MB-5c | Claude B | — | — | onboarding checklist | Codex | — | — | no | — |
 | MB-5f | R1 | P1 | Planned | MB-5c, MB-6a, MB-6e, MB-10a | Claude B | — | — | retail/grocery profile files | Claude A | — | D8 | no | — |
-| MB-6a | R1 | P1 | In progress 18 Dec 2026 (Bakery POS Phase 2 product slice; Opus xhigh) | MB-27b | Claude A | V104 | `phase6-v104` | item types (expand) | Codex | — | — | no | — |
+| MB-6a | R1 | P1 | In progress, handed over 19 Dec 2026 | MB-27b | Codex, continuing Claude lead | V104 | `phase6-v104` | item types (expand) | Independent reviewer | Claude branch `ab16271` | Verify and integrate in slot order | no | — |
 | MB-6b | R2 | P1 | Planned | MB-6a | Claude A | — | — | serial/IMEI/warranty | Codex | — | — | no | — |
 | MB-6c | R1 | P1 | Planned | MB-28c | Claude A | — | — | stock states, in-transit | Codex | — | — | no | — |
 | MB-6d | R1 | P1 | Planned | MB-6a | Claude A | — | — | suppliers per item, reorder | Codex | — | — | no | — |
