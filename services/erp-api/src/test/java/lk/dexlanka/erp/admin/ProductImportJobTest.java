@@ -711,6 +711,57 @@ class ProductImportJobTest extends AdminTestSupport {
     }
 
     @Test
+    void validatesAndImportsRetailTypesFieldsAndStockRules() throws Exception {
+        String supplier = id();
+        update("INSERT INTO partners(id,tenant_id,name,type) VALUES(?,?,'Candles Ltd','SUPPLIER')", supplier, t);
+        update(
+                "INSERT INTO item_templates(id,tenant_id,code,name,type,uom,attributes) VALUES(?,?,'FILES','Files','DIGITAL','pcs',?::jsonb)",
+                id(),
+                t,
+                "[{\"name\":\"Tier\",\"values\":[\"Standard\",\"Premium\"]}]");
+        String csv = """
+                sku,name,type,variant_family,variant_values,opening_quantity,warehouse_code,reorder_level,reorder_quantity,brand,primary_supplier_id,supplier_sku,storage_condition,reorder_point,sold_at_pos,purchasable
+                TRADE,Candles,TRADING_GOOD,,,3,FG,1,2,Maker,%s,00129,CHILLED,2,FALSE,TRUE
+                DIGITAL,Download,,FILES,Tier=Standard,,,,,Digital brand,,,AMBIENT,,TRUE,FALSE
+                SERVICE,Gift wrap,SERVICE,,,5,FG,1,2,,,,,0,,
+                INVALID,Download with stock,,FILES,Tier=Premium,1,FG,,,,,,,,,
+                KIT,Gifts,KIT,,,,,,,,unavailable,009,,,YES,TRUE
+                """.formatted(supplier);
+        var preview = validate(file("retail.csv", csv));
+        assertThat(preview).containsEntry("validRows", 2).containsEntry("errorRows", 3);
+        assertThat(list(preview, "errors"))
+                .extracting(e -> e.get("row") + " " + e.get("column"))
+                .containsExactlyInAnyOrder(
+                        "4 reorder_level",
+                        "4 reorder_quantity",
+                        "4 reorder_point",
+                        "4 opening_quantity",
+                        "5 opening_quantity",
+                        "6 primary_supplier_id",
+                        "6 sold_at_pos",
+                        "6 purchasable");
+
+        String id = start(accepting("retail.csv", csv)).get("id").toString();
+        work(id);
+        assertThat(job(id)).containsEntry("status", "COMPLETED_WITH_ERRORS").containsEntry("imported_rows", 2);
+        assertThat(row("SELECT * FROM items WHERE tenant_id=? AND sku='TRADE'", t))
+                .containsEntry("type", "TRADING_GOOD")
+                .containsEntry("brand", "Maker")
+                .containsEntry("primary_supplier_id", supplier)
+                .containsEntry("supplier_sku", "00129")
+                .containsEntry("storage_condition", "CHILLED")
+                .containsEntry("sold_at_pos", false)
+                .containsEntry("purchasable", true);
+        assertThat(decimal("SELECT reorder_point FROM items WHERE tenant_id=? AND sku='TRADE'", t))
+                .isEqualByComparingTo("2");
+        assertThat(row("SELECT type,brand,sold_at_pos FROM items WHERE tenant_id=? AND sku='DIGITAL'", t))
+                .containsEntry("type", "DIGITAL")
+                .containsEntry("brand", "Digital brand")
+                .containsEntry("sold_at_pos", true);
+        assertThat(count("SELECT COUNT(*) FROM lots WHERE tenant_id=?", t)).isEqualTo(1);
+    }
+
+    @Test
     void activeAdminRetriesAnImportCreatedByADeactivatedAdmin() throws Exception {
         jobs.chunkSize(1);
         var creator = createUser(t, "ADMIN");

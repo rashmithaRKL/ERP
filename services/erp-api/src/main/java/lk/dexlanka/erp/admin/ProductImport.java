@@ -26,6 +26,7 @@ import java.util.regex.Pattern;
 import lk.dexlanka.erp.catalog.CatalogCommands;
 import lk.dexlanka.erp.catalog.ItemCommands;
 import lk.dexlanka.erp.catalog.ItemService;
+import lk.dexlanka.erp.catalog.ItemTypes;
 import lk.dexlanka.erp.catalog.VariantService;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
@@ -34,23 +35,20 @@ import lk.dexlanka.erp.pos.PosSetupService;
 import org.springframework.stereotype.Component;
 
 /**
- * V105 retail product intake (Bakery POS Phase 2, P0.5a–c): one row per sellable product, imported as a chunked
+ * V105 retail product intake (Bakery POS Phase 2, P0.5a–c): one row per product, imported as a chunked
  * background job ({@link ImportJobService}). A row creates, each through its existing domain command and with an
  * idempotency key derived from the import job and row:
  *
  * <ol>
  *   <li>the item ({@link ItemService#create}), or a variant of an existing variant family ({@link
  *       VariantService#generate}) when {@code variant_family} and {@code variant_values} are given;
+ *   <li>its retail settings ({@link ItemService#setRetail}) when retail fields are supplied;
  *   <li>its barcode ({@link ItemService#addBarcode}), one scan = one base unit;
  *   <li>its selling price in the POS price book from today ({@link PosSetupService#createPrice}), optionally with a
  *       sales tax code;
  *   <li>its opening lot through the existing opening-stock posting ({@link OpeningStockImport}: lot, stock ledger
  *       receipt, and per chunk one balanced journal per inventory account against {@code OPENING_EQUITY}).
  * </ol>
- *
- * <p>Fields that the item model on this version does not have (brand, subcategory, supplier, storage or shelf,
- * availability) are not columns yet; add them to {@link #optional()}, {@link ImportMapping#SYNONYMS} and {@link #row}
- * when the model supports them.
  */
 @Component
 class ProductImport implements ImportKind {
@@ -60,6 +58,14 @@ class ProductImport implements ImportKind {
     static final int PREVIEW_ROWS = 200;
     static final int MAX_ERRORS = 500;
     private static final Pattern BARCODE = Pattern.compile("[!-~]{3,64}");
+    private static final List<String> RETAIL_COLUMNS = List.of(
+            "brand",
+            "primary_supplier_id",
+            "supplier_sku",
+            "storage_condition",
+            "reorder_point",
+            "sold_at_pos",
+            "purchasable");
 
     private static final Map<String, String> ITEM_FIELDS = Map.of(
             "sku", "sku",
@@ -114,7 +120,7 @@ class ProductImport implements ImportKind {
 
     @Override
     public List<String> optional() {
-        return List.of(
+        var columns = new ArrayList<>(List.of(
                 "type",
                 "uom",
                 "category",
@@ -133,19 +139,21 @@ class ProductImport implements ImportKind {
                 "warehouse_code",
                 "lot_number",
                 "expiry_date",
-                "quality_status");
+                "quality_status"));
+        columns.addAll(RETAIL_COLUMNS);
+        return columns;
     }
 
     @Override
     public Set<String> codeColumns() {
-        return Set.of("sku", "barcode", "lot_number", "variant_family");
+        return Set.of("sku", "barcode", "lot_number", "variant_family", "primary_supplier_id", "supplier_sku");
     }
 
     @Override
     public String template() {
         return """
-                sku,name,type,uom,category,description,barcode,standard_cost,selling_price,tax_code,reorder_level,reorder_quantity,lead_time_days,variant_family,variant_values,opening_quantity,unit_cost,warehouse_code,lot_number,expiry_date,quality_status
-                0012345,Chocolate fudge cake 1 kg,FINISHED_GOOD,pcs,Cakes,Example row: replace it with your products,04791234567893,2400.00,3500.00,,2,6,1,,,4,2400.00,FG,,,RELEASED
+                sku,name,type,uom,category,description,barcode,standard_cost,selling_price,tax_code,reorder_level,reorder_quantity,lead_time_days,variant_family,variant_values,opening_quantity,unit_cost,warehouse_code,lot_number,expiry_date,quality_status,brand,primary_supplier_id,supplier_sku,storage_condition,reorder_point,sold_at_pos,purchasable
+                0012345,Chocolate fudge cake 1 kg,FINISHED_GOOD,pcs,Cakes,Example row: replace it with your products,04791234567893,2400.00,3500.00,,2,6,1,,,4,2400.00,FG,,,RELEASED,,,,CHILLED,4,TRUE,FALSE
                 """;
     }
 
@@ -161,6 +169,7 @@ class ProductImport implements ImportKind {
         final Map<String, Family> families = new HashMap<>();
         final Map<String, Map<String, Object>> taxCodes = new HashMap<>();
         final Map<String, Map<String, Object>> warehouses = new HashMap<>();
+        final Set<String> activeSuppliers = new HashSet<>();
         final Set<String> skus = new HashSet<>();
         final Map<String, String> barcodes = new HashMap<>();
         final Set<String> lots = new HashSet<>();
@@ -181,6 +190,8 @@ class ProductImport implements ImportKind {
             l.taxCodes.put(str(x, "code").toUpperCase(Locale.ROOT), x);
         for (var w : s.list("SELECT id,code,name,active FROM warehouses WHERE tenant_id=? AND code IS NOT NULL", t))
             l.warehouses.put(str(w, "code").toUpperCase(Locale.ROOT), w);
+        for (var p : s.list("SELECT id FROM partners WHERE tenant_id=? AND type='SUPPLIER' AND active", t))
+            l.activeSuppliers.add(str(p, "id"));
         if (existing) {
             for (var i : s.list("SELECT sku,template_id,variant_key FROM items WHERE tenant_id=?", t)) {
                 l.skus.add(str(i, "sku").toLowerCase(Locale.ROOT));
@@ -227,6 +238,7 @@ class ProductImport implements ImportKind {
             BigDecimal reorderLevel,
             BigDecimal reorderQuantity,
             Integer leadTimeDays,
+            ItemCommands.Retail retail,
             Family family,
             Map<String, String> variantValues,
             BigDecimal openingQuantity,
@@ -274,7 +286,7 @@ class ProductImport implements ImportKind {
             errors.add(new RowError("variant_family", "Name the variant family of these variant values"));
 
         String typeText = row.get("type");
-        String type = field(errors, () -> choice(row, "type", ItemImport.TYPES, DEFAULT_TYPE));
+        String type = field(errors, () -> choice(row, "type", ItemTypes.ALL, DEFAULT_TYPE));
         String unitText = row.get("uom");
         String uom = null;
         Map<String, Object> unit = null;
@@ -341,6 +353,14 @@ class ProductImport implements ImportKind {
             errors.add(new RowError("reorder_level", precision));
         if (reorderQuantity != null && Math.max(0, reorderQuantity.scale()) > places)
             errors.add(new RowError("reorder_quantity", precision));
+        boolean unstocked = type != null && !ItemTypes.stocked(type);
+        if (unstocked) {
+            String message = "A " + ItemTypes.label(type) + " item holds no stock";
+            if (reorderLevel != null && reorderLevel.signum() > 0) errors.add(new RowError("reorder_level", message));
+            if (reorderQuantity != null && reorderQuantity.signum() > 0)
+                errors.add(new RowError("reorder_quantity", message));
+        }
+        var retail = parseRetail(row, l, type, reorderLevel, places, precision, errors);
 
         BigDecimal opening = field(errors, () -> decimal(row, "opening_quantity", false, BigDecimal.ZERO, false));
         BigDecimal unitCost = field(errors, () -> decimal(row, "unit_cost", false, BigDecimal.ZERO, false));
@@ -350,7 +370,9 @@ class ProductImport implements ImportKind {
         String quality =
                 field(errors, () -> choice(row, "quality_status", List.of("RELEASED", "QUARANTINE"), "RELEASED"));
         boolean hasOpening = opening != null && opening.signum() > 0;
-        if (hasOpening) {
+        if (hasOpening && unstocked) {
+            errors.add(new RowError("opening_quantity", "A " + ItemTypes.label(type) + " item holds no stock"));
+        } else if (hasOpening) {
             if (Math.max(0, opening.scale()) > places)
                 errors.add(new RowError(
                         "opening_quantity",
@@ -393,6 +415,7 @@ class ProductImport implements ImportKind {
                 reorderLevel == null ? BigDecimal.ZERO : reorderLevel,
                 reorderQuantity,
                 lead,
+                retail,
                 family,
                 variantValues,
                 hasOpening ? opening : null,
@@ -401,6 +424,42 @@ class ProductImport implements ImportKind {
                 hasOpening && lotNumber != null && !lotNumber.isEmpty() ? lotNumber : null,
                 hasOpening ? expiry : null,
                 hasOpening ? quality : null);
+    }
+
+    private static ItemCommands.Retail parseRetail(
+            CsvFile.Row row,
+            Lookups lookups,
+            String type,
+            BigDecimal safetyStock,
+            int places,
+            String precision,
+            List<RowError> errors) {
+        if (RETAIL_COLUMNS.stream().allMatch(column -> row.get(column).isEmpty())) return null;
+        String brand = field(errors, () -> text(row, "brand", false, 80));
+        String supplier = field(errors, () -> text(row, "primary_supplier_id", false, 64));
+        String supplierSku = field(errors, () -> text(row, "supplier_sku", false, 60));
+        if (supplier != null && !supplier.isEmpty() && !lookups.activeSuppliers.contains(supplier))
+            errors.add(new RowError("primary_supplier_id", "No active supplier with that ID in this workspace"));
+        if (supplier != null && supplier.isEmpty() && supplierSku != null && !supplierSku.isEmpty())
+            errors.add(new RowError("supplier_sku", "Choose the primary supplier for the supplier SKU"));
+        String storage = field(
+                errors, () -> choice(row, "storage_condition", List.of("AMBIENT", "CHILLED", "FROZEN"), "AMBIENT"));
+        BigDecimal point = field(errors, () -> decimal(row, "reorder_point", false, BigDecimal.ZERO, false));
+        if (point != null) {
+            if (type != null && !ItemTypes.stocked(type))
+                errors.add(new RowError("reorder_point", "A " + ItemTypes.label(type) + " item holds no stock"));
+            else if (point.scale() > places) errors.add(new RowError("reorder_point", precision));
+            else if (safetyStock != null && point.compareTo(safetyStock) < 0)
+                errors.add(new RowError("reorder_point", "The reorder point cannot be below the safety stock"));
+        }
+        boolean canPurchase = type != null && !ItemTypes.NOT_PURCHASABLE.contains(type);
+        String purchasable = field(
+                errors, () -> choice(row, "purchasable", List.of("TRUE", "FALSE"), canPurchase ? "TRUE" : "FALSE"));
+        if (type != null && "TRUE".equals(purchasable) && !canPurchase)
+            errors.add(new RowError("purchasable", "A " + ItemTypes.label(type) + " item is never purchased"));
+        String soldAtPos = field(errors, () -> choice(row, "sold_at_pos", List.of("TRUE", "FALSE"), "TRUE"));
+        return new ItemCommands.Retail(
+                brand, supplier, supplierSku, storage, point, "TRUE".equals(soldAtPos), "TRUE".equals(purchasable));
     }
 
     /** {@code "Size=Large; Flavour=Chocolate"} → values in the family's spelling, one per family attribute. */
@@ -644,6 +703,7 @@ class ProductImport implements ImportKind {
                 throw new RowError(ITEM_FIELDS.get(v.getPropertyPath().toString()), v.getMessage());
             itemId = String.valueOf(items.create(a, command, key + "-i").get("id"));
         }
+        if (p.retail() != null) items.setRetail(a, itemId, p.retail(), key + "-r");
         if (p.barcode() != null) items.addBarcode(a, itemId, new ItemCommands.Barcode(p.barcode(), null), key + "-b");
         if (p.price() != null) {
             var price = new PosCommands.PriceEntry(

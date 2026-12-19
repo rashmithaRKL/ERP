@@ -1077,3 +1077,12 @@ Faster retail till for a pilot bakery and celebration-supplies shop (P0.2a, P0.2
   Spotless pass.
 - Not verified in a browser in this slice (no app start allowed): the lead's click paths are in the branch report.
   A physical scanner at the counter is still to be tested. Single-sale notes need a `pos_sales` column (slot to reserve).
+
+## V104/V105 retail intake compatibility, 20 December 2026
+
+- A retry after the original creator loses access uses the current administrator and records both actors in their
+  respective places in the audit history. Fifteen focused API tests passed before combining with V104.
+- Product previews accept the expanded item types and retail fields. They reject opening stock or planning
+  quantities for non-stock items. Twenty-one focused API tests and five web mapping tests passed on the combined
+  branch. The disposable database applied V104 and V105. Spotless and changed-file Prettier passed.
+- Repeat the 10,000-product run and browser acceptance on the final migration-order candidate before delivery.

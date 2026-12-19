@@ -28,7 +28,7 @@ export const KINDS: KindMeta[] = [
     value: 'products',
     label: 'Products',
     description:
-      'Creates sellable products in the background: item, variant, barcode, selling price and an optional opening lot per row. Large files (up to 20,000 rows) are imported in chunks you can follow, cancel and retry; a row is never imported twice.',
+      'Creates products in the background, with optional retail details, barcodes, prices and opening lots for stocked items. Follow, cancel or retry imports of up to 20,000 rows.',
     required: ['sku', 'name'],
     optional: [
       'type',
@@ -50,6 +50,13 @@ export const KINDS: KindMeta[] = [
       'lot_number',
       'expiry_date',
       'quality_status',
+      'brand',
+      'primary_supplier_id',
+      'supplier_sku',
+      'storage_condition',
+      'reorder_point',
+      'sold_at_pos',
+      'purchasable',
     ],
     background: true,
     maxChars: 8_000_000,

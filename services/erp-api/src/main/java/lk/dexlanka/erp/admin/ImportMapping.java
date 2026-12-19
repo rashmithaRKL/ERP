@@ -84,6 +84,13 @@ final class ImportMapping {
         m.put("lot_number", List.of("lot", "lot no", "batch", "batch no", "batch number"));
         m.put("expiry_date", List.of("expiry", "exp date", "expiration", "expiration date", "best before", "use by"));
         m.put("quality_status", List.of("quality", "qc status"));
+        m.put("brand", List.of("brand name"));
+        m.put("primary_supplier_id", List.of("supplier id", "vendor id"));
+        m.put("supplier_sku", List.of("supplier item code", "vendor sku"));
+        m.put("storage_condition", List.of("storage", "storage type"));
+        m.put("reorder_point", List.of("reorder trigger"));
+        m.put("sold_at_pos", List.of("sell at pos", "sold at till"));
+        m.put("purchasable", List.of("can purchase"));
         m.put("payment_days", List.of("payment terms", "terms", "credit days", "credit period"));
         m.put("credit_limit", List.of("credit", "limit"));
         m.put("tax_id", List.of("vat number", "vat no", "tin", "tax number", "tax registration"));

@@ -308,6 +308,8 @@ reached again is listed once more as `repeated` and not expanded). At most 2,000
 
 ### Administration (`/admin/*`, ADMIN only; accounting periods also FINANCE since V24)
 
+V105 product intake accepts V104 item types. A blank `type` uses the variant family's type or defaults to `FINISHED_GOOD` for a standalone item. Opening quantity, safety stock and reorder quantity must be zero or blank for types without their own stock. The optional retail columns are `brand`, `primary_supplier_id` (active supplier in the workspace), `supplier_sku` (requires the supplier), `storage_condition` (`AMBIENT`, `CHILLED`, `FROZEN`), `reorder_point` (stocked items only, at least the safety stock), `sold_at_pos` and `purchasable` (`TRUE` or `FALSE`). Blank retail fields use the item creation defaults.
+
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/admin/users?q&role&status&limit&before` | Users by name (keyset on `lower(name), id`); `q` matches name/email, `status` `ACTIVE`/`INACTIVE`. Rows: `id, email, name, role, active, created_at, last_login_at, password_changed_at, deactivated_at, must_change_password, mfa_enabled, mfa_enabled_at` (the last two V17); `summary` = `{total, active, inactive, admins, pending_password}` |

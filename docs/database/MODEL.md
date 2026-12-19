@@ -1310,6 +1310,7 @@ rows) runs in one transaction that locks the tenant row and then the job; every 
 is marked FAILED with its message while the others commit; the chunk's opening-stock journals post once per chunk through
 the existing opening-stock path (`OpeningStockImport`, debit `RAW_INVENTORY`/`FG_INVENTORY`, credit `OPENING_EQUITY`).
 An unexpected error rolls the whole chunk back and the V86 retry repeats it; after five attempts the job shows as
-stalled until an administrator retries it. The chunk re-checks that the administrator who started the import is still an
-active ADMIN. `lots.expiry_date` is now filled by opening-stock and product imports (`expiry_date` column, optional).
+stalled until an administrator retries it. Each chunk checks that its run requester remains an active administrator
+in the workspace. A retry records the administrator who requested that run while preserving the original creator.
+`lots.expiry_date` is now filled by opening-stock and product imports (`expiry_date` column, optional).
 No `/api/state` key (range 11100–11199 unused) and no demo seed (`ORDER + 1050` unused).
