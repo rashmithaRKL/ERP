@@ -130,3 +130,32 @@ export function useOnline(): boolean {
   }, []);
   return online;
 }
+
+/**
+ * The completion Pay sends now (Bakery POS Phase 2 double-submission guard): nothing while one is already in flight (a
+ * double click, a double Enter or a key repeat), the saved pending completion with its original idempotency key when
+ * one awaits an answer, and only otherwise a new one. The server replays a key it has seen, so however often the
+ * same attempt is sent, at most one sale is recorded.
+ */
+export function completionAttempt(
+  inFlight: boolean,
+  pending: PendingCompletion | null,
+  create: () => PendingCompletion,
+): PendingCompletion | null {
+  if (inFlight) return null;
+  return pending ?? create();
+}
+
+/**
+ * Whether the till resends its pending completion by itself: the network just came back (offline → online), an answer
+ * is still owed, and nothing is in flight. The resend uses the saved key, so it completes the sale once or returns the
+ * receipt already made.
+ */
+export function resendOnReconnect(
+  wasOnline: boolean,
+  online: boolean,
+  pending: PendingCompletion | null,
+  inFlight: boolean,
+): boolean {
+  return !wasOnline && online && !!pending && !inFlight;
+}
