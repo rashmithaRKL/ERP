@@ -18,6 +18,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.admin.ApprovalPolicyService;
+import lk.dexlanka.erp.backdating.BackdatingControl;
+import lk.dexlanka.erp.backdating.BackdatingDocument;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import org.springframework.stereotype.Service;
@@ -72,9 +74,12 @@ public class WriteOffService {
     private final Store s;
     private final ApprovalPolicyService policies;
 
-    WriteOffService(Store s, ApprovalPolicyService policies) {
+    private final BackdatingControl backdating;
+
+    WriteOffService(Store s, ApprovalPolicyService policies, BackdatingControl backdating) {
         this.s = s;
         this.policies = policies;
+        this.backdating = backdating;
     }
 
     @Transactional
@@ -227,6 +232,7 @@ public class WriteOffService {
             var postings = ReceivablesRules.postings();
             add(postings, AR, amount);
             add(postings, BAD_DEBT, amount.negate());
+            backdating.authorise(a, BackdatingDocument.WRITE_OFF_REVERSAL, id, date, number);
             String entry = ReceivablesRules.journal(
                     s,
                     a,
@@ -294,6 +300,17 @@ public class WriteOffService {
                     "Write off at most " + SettlementCommands.MAX_SMALL_BALANCES
                             + " invoices at a time; narrow the selection");
             String batch = s.number(a, "WOB");
+            // MB-27h: write-offs that post on submit (within the policy threshold) and are dated before the backdating
+            // window need one approval for the batch (no subject); those waiting for a second person are covered by
+            // that person's approval.
+            boolean postsOnSubmit = chosen.stream()
+                    .anyMatch(r -> !policies.evaluate(
+                                    a.tenant(),
+                                    DOCUMENT,
+                                    money(dec(r.get("open_amount")).subtract(dec(r.get("pending")))),
+                                    a.id())
+                            .approvalRequired());
+            if (postsOnSubmit) backdating.authorise(a, BackdatingDocument.CUSTOMER_WRITE_OFF, null, date, batch);
             var items = new ArrayList<Map<String, Object>>();
             BigDecimal total = BigDecimal.ZERO;
             int posted = 0;
@@ -411,6 +428,16 @@ public class WriteOffService {
                 "Invoice " + invoice + " was settled on " + latest + "; date the write-off on or after it");
         var account = ReceivablesRules.postable(s, a, BAD_DEBT, "Bad-debt account");
         require(str(account, "type").equals("EXPENSE"), "The bad-debt account " + BAD_DEBT + " must be an expense");
+        if (approver == null)
+            backdating.authorise(a, BackdatingDocument.CUSTOMER_WRITE_OFF, str(inv, "id"), date, number);
+        else
+            backdating.approvedWithDocument(
+                    a,
+                    BackdatingDocument.CUSTOMER_WRITE_OFF,
+                    str(inv, "id"),
+                    date,
+                    number,
+                    w.get("submitted_by") == null ? str(w, "created_by") : str(w, "submitted_by"));
         var postings = ReceivablesRules.postings();
         add(postings, BAD_DEBT, amount);
         add(postings, AR, amount.negate());

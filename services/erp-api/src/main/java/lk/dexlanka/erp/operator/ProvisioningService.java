@@ -9,6 +9,7 @@ import java.util.Currency;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import lk.dexlanka.erp.backdating.BackdatingControl;
 import lk.dexlanka.erp.industry.IndustryPackageService;
 import lk.dexlanka.erp.platform.AccountActivation;
 import lk.dexlanka.erp.platform.Actor;
@@ -109,6 +110,11 @@ public class ProvisioningService {
                     ? "Main site"
                     : c.location().strip();
             tenants.create(tenant, name, false, c.currency(), "Main plant", location);
+            // MB-27h: a new workspace starts with the backdating window on (the default window).
+            s.db().update(
+                            "INSERT INTO backdating_settings(tenant_id,enabled,window_days) VALUES(?,true,?)",
+                            tenant,
+                            BackdatingControl.DEFAULT_WINDOW_DAYS);
             s.db().update(
                             "UPDATE tenants SET tax_regime=?,provisioned_by=? WHERE id=?",
                             c.taxRegime(),

@@ -16,6 +16,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import lk.dexlanka.erp.admin.ApprovalPolicyService;
+import lk.dexlanka.erp.backdating.BackdatingControl;
+import lk.dexlanka.erp.backdating.BackdatingDocument;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import org.springframework.stereotype.Service;
@@ -48,10 +50,14 @@ public class SupplierWriteOffService {
     private final PayablesRules rules;
     private final ApprovalPolicyService policies;
 
-    SupplierWriteOffService(Store s, PayablesRules rules, ApprovalPolicyService policies) {
+    private final BackdatingControl backdating;
+
+    SupplierWriteOffService(
+            Store s, PayablesRules rules, ApprovalPolicyService policies, BackdatingControl backdating) {
         this.s = s;
         this.rules = rules;
         this.policies = policies;
+        this.backdating = backdating;
     }
 
     /** Creates and submits a write-off (it posts at once when the policy needs no second person for its amount). */
@@ -257,6 +263,15 @@ public class SupplierWriteOffService {
             var seen = new HashSet<String>();
             var created = new ArrayList<Map<String, Object>>();
             BigDecimal total = BigDecimal.ZERO;
+            // MB-27h: remainders that post on submit and are dated before the backdating window need one approval for
+            // the bulk write-off (no subject); those waiting for a second person are covered by that approval.
+            boolean postsOnSubmit = false;
+            for (String invoiceId : c.invoiceIds()) {
+                var invoice = rules.invoice(a, invoiceId);
+                if (!policies.evaluate(a.tenant(), DOCUMENT, dec(invoice.get("open_amount")), a.id())
+                        .approvalRequired()) postsOnSubmit = true;
+            }
+            if (postsOnSubmit) backdating.authorise(a, BackdatingDocument.SUPPLIER_WRITE_OFF, null, date, "SWO-BULK");
             for (String invoiceId : c.invoiceIds()) {
                 require(seen.add(invoiceId), "Each invoice can appear only once");
                 var invoice = rules.invoice(a, invoiceId);
@@ -441,6 +456,18 @@ public class SupplierWriteOffService {
         LocalDate date = toDate(w);
         check(a, str(w, "kind"), str(w, "invoice_id"), str(w, "payment_id"), amount, date, id);
         boolean invoice = w.get("kind").equals("INVOICE");
+        // MB-27h: the subject is the invoice or payment written off (it exists before the write-off does).
+        String subject = invoice ? str(w, "invoice_id") : str(w, "payment_id");
+        if (approver == null)
+            backdating.authorise(a, BackdatingDocument.SUPPLIER_WRITE_OFF, subject, date, str(w, "number"));
+        else
+            backdating.approvedWithDocument(
+                    a,
+                    BackdatingDocument.SUPPLIER_WRITE_OFF,
+                    subject,
+                    date,
+                    str(w, "number"),
+                    w.get("submitted_by") == null ? str(w, "created_by") : str(w, "submitted_by"));
         String entry = s.journal(
                 a,
                 str(w, "number"),
