@@ -8,7 +8,7 @@ seed. Ledger, journal and stock posting code is unchanged: opening lots post thr
 **Automated results**
 - Targeted: `XlsxReaderTest` 5, `ProductImportJobTest` 9, `CsvImportTest` 5 (existing V8 behaviour unchanged) and
   `AuditLabelCoverageTest` 1: 20 tests, 0 failures.
-- Full API suite (`npm run test:api`): FULLSUITE_RESULT.
+- Full API suite (`npm run test:api`): 981 tests, 0 failures, 0 errors, 1 skipped (the gated load test; baseline on main 966 with 1 skipped).
 - Web: 391 tests in 65 files (baseline 386; +5 in `features/admin/imports/mapping.test.ts`); `npm run typecheck`,
   `npm run build`, `npm run format:check -w apps/erp-web` and `spotless:check` pass.
 
