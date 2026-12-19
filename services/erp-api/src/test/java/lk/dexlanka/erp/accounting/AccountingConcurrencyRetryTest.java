@@ -116,7 +116,8 @@ class AccountingConcurrencyRetryTest extends AccountingTestSupport {
         assertThat(count("SELECT COUNT(*) FROM financial_periods WHERE tenant_id=? AND end_date=? AND closed", t, end))
                 .isEqualTo(1);
         assertThat(Books.of(s, t).since(before).entries()).isEqualTo(closeFirst ? 0 : 1);
-        assertThat(count("SELECT COUNT(*) FROM customer_receipts WHERE tenant_id=?", t)).isEqualTo(closeFirst ? 0 : 1);
+        assertThat(count("SELECT COUNT(*) FROM customer_receipts WHERE tenant_id=?", t))
+                .isEqualTo(closeFirst ? 0 : 1);
         assertThat(count(
                         "SELECT COUNT(*) FROM journal_entries e JOIN customer_receipts r ON r.tenant_id=e.tenant_id AND r.entry_id=e.id WHERE r.tenant_id=? AND r.reference='TT-CLOSE' AND e.posting_date=?",
                         t,

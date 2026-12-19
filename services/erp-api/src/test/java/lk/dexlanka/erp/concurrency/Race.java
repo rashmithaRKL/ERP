@@ -133,8 +133,8 @@ public final class Race {
                 }
             if (System.nanoTime() > deadline) {
                 gate.rollback();
-                throw new AssertionError("Only " + queued + " of " + n + " requests queued within "
-                        + QUEUE_TIMEOUT.toSeconds() + " s");
+                throw new AssertionError(
+                        "Only " + queued + " of " + n + " requests queued within " + QUEUE_TIMEOUT.toSeconds() + " s");
             }
             Thread.sleep(10);
             // Activity statistics are cached for the rest of a transaction; the gate is one.
