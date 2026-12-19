@@ -994,3 +994,50 @@ waits for V100.
 - Not checked: a browser walkthrough of the till, Sessions and toolbar; the live demo database (still at Rs. −3,836
   cash until it is re-seeded or a reviewed correction is posted); a real midnight cut-over on a running register;
   float funding policy and opening balances (owner and accountant).
+
+## MB-32a support model, runbooks and role guides, 18 December 2026
+
+Docs only, branch `mb32a-support`. New pages under `docs/support/`: `SUPPORT_MODEL.md` (tiers, severity levels S1 to S4,
+escalation, client versus DexLanka duties, security incident outline), `RUNBOOKS.md` (eight procedures: till offline and
+printer failure, shift left open past midnight, card terminal mismatch, sign-in lockout and activation links, period
+close blocked, backup and restore drill, wrong posting corrected by reversal, demo reset) and `ROLE_GUIDES.md` (cashier,
+shop manager, accountant, administrator).
+
+- **Checked against the code** (read, not run): menu and tab names (`routes.tsx`, `AdministrationPage.tsx`,
+  `AccountingPage.tsx`, `shellNav.ts`, `PosHistory.tsx`), the till messages and buttons (`TillView.tsx`, `PayDialog.tsx`,
+  `TillActions.tsx`, `ReturnSale.tsx`, `shiftRecovery.ts`), the POS role sets (`pos/api.ts`), the V101 contract in
+  `docs/api/API.md`, the period close checklist (`PeriodCloseQuery.java`, `PeriodCloseTab.tsx`), journal reversal
+  (`EntryDialog.tsx`) and the post-void rule (`PosReturnService.java`: same session only).
+- **Taken from the existing docs and not re-run**: backup, restore, key custody and lockout figures
+  (`docs/deployment/OPERATIONS.md`). The 3 December 2026 restore drill numbers are quoted as recorded there.
+- **Proposals, not decisions**: all response and resolution targets, hours of cover, tier names and the breach outline.
+  The owner confirms them (support model section 9).
+- **Planned, not built** and marked as such in the pages: offline selling (MB-29), card payment state machine (MB-27d),
+  hardware matrix and receipt recovery (MB-10d, MB-10e), point-in-time recovery (MB-31a), e-mailed activation links
+  (MB-20a), status page, a screen to lift a sign-in lock or a supervisor PIN lockout, an in-app demo reset.
+- **Not done**: no browser walkthrough of the runbooks on a running register; no gates run (no code or web file
+  changed, so Spotless, typecheck, web format, web tests, build and API tests are unaffected).
+
+## Bakery POS Phase 2 cashier till (`bakery2-till`, no migration), 19 December 2026
+
+Faster retail till for a pilot bakery and celebration-supplies shop (P0.2a, P0.2b, P0.2c). Not merged.
+
+- New read class `PosCatalogInsights` with `GET /api/pos/insights/items` (cashier's recent items, register's 30-day
+  top sellers, top-N 1–20) and `GET /api/pos/insights/details` (sellable and expired-only stock, reorder level,
+  unit factors, category/subcategory, variant family and attributes; 1–100 ids). TILL roles on a register they may
+  sell on; `ReadAccess` gains `/api/pos/insights/*` in the till rule (the one hot-spot edit).
+- `PosCatalogInsightsTest` (5): recent is the cashier's own, frequent is per register; top-N bounds; inactive and
+  unpriced entries dropped; open-priced charges; unassigned cashier, another tenant (404) and FINANCE (403) refused;
+  expired lots and reservations excluded from sellable; categories, variants and pack factors; two parallel completions
+  with one idempotency key and a resend after a lost answer record one sale. `ReadAccessDenyByDefaultTest` and
+  `RoleAccessMatrixTest` pass.
+- Web: `scanner.test.ts` (15: quantity prefix, GTIN check digits, leading zeros and UPC-A/EAN-13 twin, unknown and
+  misread messages, wedge bursts on tiles, cart fields, dialogs and the search field, person typing, Shift, shortcuts),
+  `catalogBrowse.test.ts` (12: ranking, instant merge, categories with and without V104 fields, variants, packs,
+  availability, cart shortfall), `till.test.tsx` (16: one completion per double click or Enter, resend with the saved
+  key, reload recovery, seeded catalog render with categories, Recent/Top sellers, pack grouping and stock, current
+  sale stock notes and shortcut targets, 44 px / 390 px CSS rules, theme tokens only).
+- Gates on the branch: full API suite 971 tests, 0 failures; web 429 tests (baseline 386); typecheck, build (no chunk-size warning), Prettier and
+  Spotless pass.
+- Not verified in a browser in this slice (no app start allowed): the lead's click paths are in the branch report.
+  A physical scanner at the counter is still to be tested. Single-sale notes need a `pos_sales` column (slot to reserve).
