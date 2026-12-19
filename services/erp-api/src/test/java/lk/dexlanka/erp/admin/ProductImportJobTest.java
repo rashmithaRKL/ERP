@@ -705,8 +705,47 @@ class ProductImportJobTest extends AdminTestSupport {
                 .containsEntry("failed_rows", 5)
                 .containsEntry("imported_rows", 0);
         assertThat(count(
-                        "SELECT COUNT(*) FROM import_job_rows WHERE job_id=? AND error_message LIKE 'The administrator who started%'",
+                        "SELECT COUNT(*) FROM import_job_rows WHERE job_id=? AND error_message LIKE 'The administrator who requested%'",
                         late))
                 .isEqualTo(5);
+    }
+
+    @Test
+    void activeAdminRetriesAnImportCreatedByADeactivatedAdmin() throws Exception {
+        jobs.chunkSize(1);
+        var creator = createUser(t, "ADMIN");
+        var started = json(command(
+                        creator,
+                        "/api/admin/import-jobs/products",
+                        file("retry.csv", "sku,name\nRETRY-1,Cake\nRETRY-2,Candles\n"))
+                .andExpect(status().isOk()));
+        String id = started.get("id").toString();
+        update("UPDATE users SET active=false,deactivated_at=now() WHERE tenant_id=? AND id=?", t, creator.id());
+        work(id);
+        assertThat(job(id)).containsEntry("status", "COMPLETED_WITH_ERRORS").containsEntry("failed_rows", 2);
+
+        command(admin, "/api/admin/import-jobs/" + id + "/retry", Map.of()).andExpect(status().isOk());
+        work(id);
+
+        assertThat(job(id)).containsEntry("status", "COMPLETED").containsEntry("imported_rows", 2);
+        assertThat(row("SELECT created_by FROM import_jobs WHERE tenant_id=? AND id=?", t, id))
+                .containsEntry("created_by", creator.id());
+        assertThat(count(
+                        "SELECT COUNT(*) FROM audit_events WHERE tenant_id=? AND entity_id=? AND action='IMPORT_JOB_STARTED' AND actor_id=?",
+                        t,
+                        id,
+                        creator.id()))
+                .isEqualTo(1);
+        assertThat(count(
+                        "SELECT COUNT(*) FROM audit_events WHERE tenant_id=? AND entity_id=? AND action IN ('IMPORT_JOB_RETRIED','IMPORT_JOB_FINISHED') AND actor_id=?",
+                        t,
+                        id,
+                        admin.id()))
+                .isEqualTo(2);
+        assertThat(count(
+                        "SELECT COUNT(*) FROM audit_events WHERE tenant_id=? AND action='ITEM_CREATED' AND actor_id=?",
+                        t,
+                        admin.id()))
+                .isEqualTo(2);
     }
 }

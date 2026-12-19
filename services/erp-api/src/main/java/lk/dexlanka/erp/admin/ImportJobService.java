@@ -269,7 +269,7 @@ public class ImportJobService {
             s.db().batchUpdate(
                             "INSERT INTO import_job_rows(tenant_id,job_id,line,row_key,cells,status,error_column,error_message) VALUES(?,?,?,?,?::jsonb,?,?,?)",
                             batch);
-            enqueue(a.tenant(), id, 0);
+            enqueue(a, id, 0);
             s.audit(
                     a,
                     "IMPORT_JOB_STARTED",
@@ -341,7 +341,7 @@ public class ImportJobService {
             s.db().update("""
                             UPDATE import_jobs SET status='QUEUED',failed_rows=0,cancelled_rows=0,finished_at=NULL,cancelled_at=NULL,
                                 cancelled_by=NULL,retries=retries+1,updated_at=now() WHERE tenant_id=? AND id=?""", a.tenant(), id);
-            enqueue(a.tenant(), id, ((Number) job.get("chunks")).intValue());
+            enqueue(a, id, ((Number) job.get("chunks")).intValue());
             s.audit(
                     a,
                     "IMPORT_JOB_RETRIED",
@@ -364,27 +364,36 @@ public class ImportJobService {
      */
     @Transactional
     public void processChunk(String tenant, String jobId) {
-        var found = s.list("SELECT created_by FROM import_jobs WHERE tenant_id=? AND id=?", tenant, jobId);
+        var found = s.list("SELECT 1 FROM import_jobs WHERE tenant_id=? AND id=?", tenant, jobId);
         if (found.isEmpty()) return;
         // Lock order of every import command: workspace, then the import job.
         s.one("SELECT id FROM tenants WHERE id=? FOR UPDATE", tenant);
-        var job = s.one("SELECT * FROM import_jobs WHERE tenant_id=? AND id=? FOR UPDATE", tenant, jobId);
+        var job = s.one("""
+                SELECT j.*,COALESCE(b.payload->>'actorId',j.created_by) AS worker_actor_id
+                FROM import_jobs j LEFT JOIN background_jobs b ON b.tenant_id=j.tenant_id AND b.id=j.background_job_id
+                WHERE j.tenant_id=? AND j.id=? FOR UPDATE OF j""", tenant, jobId);
         String status = str(job, "status");
         if (!status.equals("QUEUED") && !status.equals("RUNNING")) return;
-        var creator = s.one(
-                "SELECT id,tenant_id,email,name,role,deactivated_at FROM users WHERE tenant_id=? AND id=?",
+        var requester = s.one(
+                "SELECT id,email,name,role,active,deactivated_at FROM users WHERE tenant_id=? AND id=?",
                 tenant,
-                str(job, "created_by"));
+                str(job, "worker_actor_id"));
         var actor = new Actor(
-                str(creator, "id"), tenant, (String) creator.get("email"), str(creator, "name"), str(creator, "role"));
-        boolean allowed = creator.get("deactivated_at") == null && "ADMIN".equals(creator.get("role"));
+                str(requester, "id"),
+                tenant,
+                (String) requester.get("email"),
+                str(requester, "name"),
+                str(requester, "role"));
+        boolean allowed = Boolean.TRUE.equals(requester.get("active"))
+                && requester.get("deactivated_at") == null
+                && "ADMIN".equals(requester.get("role"));
         if (!allowed) {
             int failed = s.db().update(
                             """
                             UPDATE import_job_rows SET status='FAILED',error_message=?,attempts=attempts+1,updated_at=now()
                             WHERE tenant_id=? AND job_id=? AND status='PENDING'""",
-                            "The administrator who started this import is no longer an active administrator; another"
-                                    + " administrator can retry the import",
+                            "The administrator who requested this run is no longer an active administrator. Another"
+                                    + " administrator can retry the import.",
                             tenant,
                             jobId);
             s.db().update(
@@ -463,7 +472,7 @@ public class ImportJobService {
                         tenant,
                         jobId)
                 .isEmpty();
-        if (more) enqueue(tenant, jobId, ((Number) job.get("chunks")).intValue());
+        if (more) enqueue(actor, jobId, ((Number) job.get("chunks")).intValue());
         else complete(actor, jobId);
     }
 
@@ -502,15 +511,15 @@ public class ImportJobService {
                 jobId);
     }
 
-    private void enqueue(String tenant, String jobId, int sequence) {
-        var payload = json.createObjectNode().put("importJobId", jobId);
+    private void enqueue(Actor actor, String jobId, int sequence) {
+        var payload = json.createObjectNode().put("importJobId", jobId).put("actorId", actor.id());
         var background = queue.enqueue(
-                tenant, JOB_KIND, "import-" + jobId + "-" + sequence, payload, Instant.now(), MAX_ATTEMPTS);
+                actor.tenant(), JOB_KIND, "import-" + jobId + "-" + sequence, payload, Instant.now(), MAX_ATTEMPTS);
         s.db().update(
                         "UPDATE import_jobs SET chunks=?,background_job_id=?,updated_at=now() WHERE tenant_id=? AND id=?",
                         sequence + 1,
                         background,
-                        tenant,
+                        actor.tenant(),
                         jobId);
         log.debug("Import job {} chunk {} queued", jobId, sequence);
     }
