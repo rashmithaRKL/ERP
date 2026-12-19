@@ -52,6 +52,24 @@ public class PosCatalogInsights {
         this.pricing = pricing;
     }
 
+    /** Sellable base quantity of one item's lots: released, unexpired, free of recall holds, less reservations. */
+    private static String lotSellable(String item) {
+        return "(SELECT COALESCE(SUM(b.quantity-b.reserved),0) FROM lots l"
+                + " JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id"
+                + " WHERE l.tenant_id=i.tenant_id AND l.item_id=" + item + " AND l.warehouse_id=? AND l.status='RELEASED'"
+                + " AND (l.expiry_date IS NULL OR l.expiry_date>=?) AND " + RecallHolds.free("l") + ")";
+    }
+
+    /**
+     * V104: what checkout can sell of item {@code i} today: null for a type without stock (service, non-stock, digital,
+     * made-to-order: nothing to count), the whole kits its components' sellable stock makes for a kit (0 without
+     * components), else its own lots. Parameters: warehouse and date, twice.
+     */
+    private static final String SELLABLE = "CASE WHEN NOT item_type_moves_stock(i.type) THEN NULL"
+            + " WHEN i.type='KIT' THEN COALESCE((SELECT MIN(GREATEST(floor(" + lotSellable("k.component_item_id")
+            + "/k.quantity),0)) FROM item_kit_components k WHERE k.tenant_id=i.tenant_id AND k.kit_item_id=i.id),0)"
+            + " ELSE " + lotSellable("i.id") + " END";
+
     /** A column value, or null when it is null or blank ({@link Store#str} answers "" for null). */
     private static String opt(Map<String, Object> row, String key) {
         Object v = row.get(key);
@@ -107,7 +125,11 @@ public class PosCatalogInsights {
         return out;
     }
 
-    /** Sold entries as catalog rows with today's price and sellable stock; unpriced or inactive ones are skipped. */
+    /**
+     * Sold entries as catalog rows with today's price and sellable stock; unpriced or inactive ones, and (V104) items no
+     * longer sold at the till, are skipped. V104 adds the item {@code type}; {@code available} is null for a type without
+     * stock and whole kits for a kit.
+     */
     private List<Map<String, Object>> priced(
             Actor a, String registerId, String warehouse, LocalDate date, List<Map<String, Object>> sold, int limit) {
         var ids = sold.stream()
@@ -117,7 +139,7 @@ public class PosCatalogInsights {
                 .toArray(String[]::new);
         var names = new HashMap<String, Map<String, Object>>();
         for (var i : s.list(
-                "SELECT id,name,sku FROM items WHERE tenant_id=? AND active AND id = ANY(?)",
+                "SELECT id,name,sku,type FROM items WHERE tenant_id=? AND active AND sold_at_pos AND id = ANY(?)",
                 a.tenant(),
                 new SqlArrayValue("text", (Object[]) ids))) names.put(str(i, "id"), i);
         var stock = sellable(a, warehouse, date, ids);
@@ -139,7 +161,10 @@ public class PosCatalogInsights {
             row.put("open_price", Boolean.TRUE.equals(e.get("open_price")));
             row.put("min_price", e.get("min_price"));
             row.put("max_price", e.get("max_price"));
-            if (item != null) row.put("available", stock.getOrDefault(item, BigDecimal.ZERO));
+            if (item != null) {
+                row.put("type", names.get(item).get("type"));
+                row.put("available", stock.containsKey(item) ? stock.get(item) : BigDecimal.ZERO);
+            }
             if (r.containsKey("last_sold")) row.put("last_sold", r.get("last_sold"));
             if (r.containsKey("receipts")) row.put("receipts", r.get("receipts"));
             rows.add(row);
@@ -152,16 +177,13 @@ public class PosCatalogInsights {
         var out = new HashMap<String, Object>();
         if (ids.length == 0) return out;
         for (var r : s.list(
-                "SELECT l.item_id,SUM(b.quantity-b.reserved) AS sellable FROM lots l"
-                        + " JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id"
-                        + " WHERE l.tenant_id=? AND l.item_id = ANY(?) AND l.warehouse_id=? AND l.status='RELEASED'"
-                        + " AND (l.expiry_date IS NULL OR l.expiry_date>=?) AND "
-                        + RecallHolds.free("l")
-                        + " GROUP BY l.item_id",
-                a.tenant(),
-                new SqlArrayValue("text", (Object[]) ids),
+                "SELECT i.id AS item_id," + SELLABLE + " AS sellable FROM items i WHERE i.tenant_id=? AND i.id = ANY(?)",
                 warehouse,
-                date)) out.put(str(r, "item_id"), r.get("sellable"));
+                date,
+                warehouse,
+                date,
+                a.tenant(),
+                new SqlArrayValue("text", (Object[]) ids))) out.put(str(r, "item_id"), r.get("sellable"));
         return out;
     }
 
@@ -170,7 +192,8 @@ public class PosCatalogInsights {
      * issue today), {@code expired} (left only in released lots past their expiry date, which checkout never sells),
      * {@code reorder_level}, the base {@code uom} and selling-unit {@code units} factors, {@code category} and
      * {@code subcategory} (a category with a parent is the subcategory of that parent), and the variant
-     * {@code family} with its {@code variant} attributes. Unknown, inactive and other tenants' ids are left out.
+     * {@code family} with its {@code variant} attributes. Unknown, inactive and other tenants' ids are left out. V104
+     * adds the item {@code type}; {@code sellable} is null for a type without stock and whole kits for a kit.
      */
     public Map<String, Object> details(Actor a, String registerId, List<String> itemIds) {
         a.allow(PosAccess.TILL);
@@ -183,14 +206,11 @@ public class PosCatalogInsights {
         var array = ids.toArray(String[]::new);
         var rows = s.list(
                 """
-                SELECT i.id AS item_id,i.sku,i.uom,i.reorder_level,i.variant_key,i.variant_label,
+                SELECT i.id AS item_id,i.sku,i.type,i.uom,i.reorder_level,i.variant_key,i.variant_label,
                        CASE WHEN p.id IS NULL THEN c.name ELSE p.name END AS category,
                        CASE WHEN p.id IS NULL THEN NULL ELSE c.name END AS subcategory,
                        t.id AS family_id,t.name AS family,
-                       (SELECT COALESCE(SUM(b.quantity-b.reserved),0) FROM lots l
-                          JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
-                        WHERE l.tenant_id=i.tenant_id AND l.item_id=i.id AND l.warehouse_id=? AND l.status='RELEASED'
-                          AND (l.expiry_date IS NULL OR l.expiry_date>=?) AND active_recall_hold(l.tenant_id,l.id) IS NULL)
+                       """ + SELLABLE + """
                          AS sellable,
                        (SELECT COALESCE(SUM(b.quantity-b.reserved),0) FROM lots l
                           JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
@@ -202,6 +222,8 @@ public class PosCatalogInsights {
                 LEFT JOIN item_templates t ON t.tenant_id=i.tenant_id AND t.id=i.template_id
                 WHERE i.tenant_id=? AND i.active AND i.id = ANY(?)
                 ORDER BY i.id""",
+                str(register, "warehouse_id"),
+                date,
                 str(register, "warehouse_id"),
                 date,
                 str(register, "warehouse_id"),
