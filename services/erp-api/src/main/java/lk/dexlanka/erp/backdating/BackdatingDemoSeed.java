@@ -59,9 +59,7 @@ public class BackdatingDemoSeed implements ApplicationRunner {
     /** Idempotent: does nothing once a {@code demo-v102-} command has run. */
     public void seed() {
         String t = DemoPersonas.TENANT;
-        if (!s.list(
-                        "SELECT 1 FROM idempotency_keys WHERE tenant_id=? AND request_key LIKE 'demo-v102-%' LIMIT 1",
-                        t)
+        if (!s.list("SELECT 1 FROM idempotency_keys WHERE tenant_id=? AND request_key LIKE 'demo-v102-%' LIMIT 1", t)
                 .isEmpty()) return;
         service.settings(
                 DemoPersonas.ADMIN,
@@ -73,8 +71,8 @@ public class BackdatingDemoSeed implements ApplicationRunner {
                         .isEmpty()) return;
         LocalDate start = Store.today().minusDays(BackdatingControl.DEFAULT_WINDOW_DAYS);
         LocalDate date = Store.today().minusDays(45);
-        var closed = s.list(
-                "SELECT MAX(end_date)::text AS end_date FROM financial_periods WHERE tenant_id=? AND closed", t);
+        var closed =
+                s.list("SELECT MAX(end_date)::text AS end_date FROM financial_periods WHERE tenant_id=? AND closed", t);
         Object lastClosed = closed.getFirst().get("end_date");
         if (lastClosed != null) {
             LocalDate firstOpen = LocalDate.parse(lastClosed.toString()).plusDays(1);

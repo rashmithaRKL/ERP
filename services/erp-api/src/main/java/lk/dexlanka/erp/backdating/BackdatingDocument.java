@@ -2,8 +2,11 @@ package lk.dexlanka.erp.backdating;
 
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.platform.WarehouseScope;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
@@ -20,14 +23,13 @@ public enum BackdatingDocument {
     RECEIPT_REVERSAL("receipt reversal", table("customer_receipts", "number")),
     CUSTOMER_REFUND("customer refund", table("customer_receipts", "number")),
     REFUND_REVERSAL("customer refund reversal", table("customer_refunds", "number")),
-    CUSTOMER_WRITE_OFF("customer write-off", table("customer_invoices", "number")),
+    CUSTOMER_WRITE_OFF("customer write-off", table("customer_write_offs", "number")),
     WRITE_OFF_REVERSAL("customer write-off reversal", table("customer_write_offs", "number")),
     SUPPLIER_PAYMENT("supplier payment", table("supplier_payments", "number")),
-    SUPPLIER_WRITE_OFF(
-            "supplier write-off",
-            List.of(new Subject("supplier_invoices", "number"), new Subject("supplier_payments", "number"))),
+    SUPPLIER_WRITE_OFF("supplier write-off", table("supplier_write_offs", "number")),
     SUPPLIER_REFUND(
-            "supplier refund", List.of(new Subject("supplier_payments", "number"), new Subject("supplier_debit_notes", "number"))),
+            "supplier refund",
+            List.of(new Subject("supplier_payments", "number"), new Subject("supplier_debit_notes", "number"))),
     POS_SESSION_CLOSE("POS session close", table("pos_sessions", "number"));
 
     /** {@code DOCUMENT_TYPES} for the {@code @Pattern} of a request body. */
@@ -55,16 +57,34 @@ public enum BackdatingDocument {
         return label;
     }
 
+    /** Requesters must be able to post this kind of document, including for a subjectless request. */
+    boolean mayRequest(Actor a) {
+        return a.role().equals("ADMIN") || a.role().equals(this == POS_SESSION_CLOSE ? "SALES" : "FINANCE");
+    }
+
+    void requireRequester(Actor a) {
+        if (!mayRequest(a)) throw new AccessDeniedException("Your role cannot post this kind of document");
+    }
+
     /**
      * The label of {@code subjectId} (a document number, a customer's name) in the workspace, or null when the record
      * is not there (another workspace's id included).
      */
-    String subjectLabel(Store s, String tenant, String subjectId) {
+    String subjectLabel(Store s, Actor a, String subjectId, WarehouseScope.Snapshot scope) {
+        requireRequester(a);
         if (subjectId == null) return null;
+        if (this == POS_SESSION_CLOSE) {
+            return Store.str(s.one("""
+                SELECT x.number FROM pos_sessions x
+                JOIN pos_registers r ON r.tenant_id=x.tenant_id AND r.id=x.register_id
+                WHERE x.tenant_id=? AND x.id=? AND COALESCE(r.warehouse_id=ANY(?::text[]), true)
+                """, a.tenant(), subjectId, scope.warehouseIds()), "number");
+        }
         for (var subject : subjects) {
             var rows = s.list(
-                    "SELECT " + subject.label() + " AS label FROM " + subject.table() + " WHERE tenant_id=? AND id=?",
-                    tenant,
+                    "SELECT " + subject.label() + " AS label FROM " + subject.table() + " WHERE tenant_id=? AND id=?"
+                            + (this == CUSTOMER_RECEIPT ? " AND type='CUSTOMER'" : ""),
+                    a.tenant(),
                     subjectId);
             if (!rows.isEmpty()) return String.valueOf(rows.getFirst().get("label"));
         }
@@ -72,15 +92,17 @@ public enum BackdatingDocument {
     }
 
     /** The label of a subject of this workspace; 404 when there is no such record. */
-    String requireSubject(Store s, String tenant, String subjectId) {
-        String label = subjectLabel(s, tenant, subjectId);
-        if (label == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Record not found in your organization");
+    String requireSubject(Store s, Actor a, String subjectId, WarehouseScope.Snapshot scope) {
+        String label = subjectLabel(s, a, subjectId, scope);
+        if (label == null)
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Record not found in your organization");
         return label;
     }
 
     /** The JSON form of the type list (for the web's labels). */
-    static List<Map<String, String>> catalogue() {
+    static List<Map<String, String>> catalogue(Actor a, java.util.Set<String> modules) {
         return java.util.Arrays.stream(values())
+                .filter(d -> d.mayRequest(a) && modules.contains(d == POS_SESSION_CLOSE ? "POS" : "FINANCE"))
                 .map(d -> Map.of("documentType", d.name(), "label", d.label()))
                 .toList();
     }

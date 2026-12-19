@@ -38,7 +38,7 @@ public class BackdatingService {
     @Transactional
     public Map<String, Object> settings(Actor a, BackdatingCommands.Settings c, String key) {
         a.allow();
-        return s.once(a, key, "backdating-settings", c, () -> {
+        return s.once(a, key, "backdating-settings:" + a.id(), c, () -> {
             var before = control.window(a.tenant());
             boolean stored = !s.list("SELECT 1 FROM backdating_settings WHERE tenant_id=?", a.tenant())
                     .isEmpty();
@@ -53,8 +53,9 @@ public class BackdatingService {
                     "BACKDATING_WINDOW_UPDATED",
                     "Backdating window",
                     after.enabled()
-                            ? "Postings dated before today minus " + after.days() + (after.days() == 1 ? " day" : " days")
-                                    + " (now before " + after.start() + ") need an approved backdating request"
+                            ? "Postings dated before today minus " + after.days()
+                                    + (after.days() == 1 ? " day" : " days") + " (now before " + after.start()
+                                    + ") need an approved backdating request"
                             : "Backdating control switched off: postings in open periods need no backdating approval",
                     "BACKDATING_SETTINGS",
                     a.tenant(),
@@ -70,11 +71,17 @@ public class BackdatingService {
         a.allow(BackdatingControl.REQUESTERS);
         var type = BackdatingDocument.valueOf(c.documentType());
         LocalDate date = date(c.postingDate());
-        String subject = c.subjectId() == null || c.subjectId().isBlank() ? null : c.subjectId().strip();
+        String subject = c.subjectId() == null || c.subjectId().isBlank()
+                ? null
+                : c.subjectId().strip();
         String reason = c.reason().strip();
         if (reason.codePointCount(0, reason.length()) < 5)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a reason of at least five characters");
-        return s.once(a, key, "backdating-request", c, () -> {
+        type.requireRequester(a);
+        var scope = query.scope(a, true);
+        scope.requireModule(type);
+        String label = subject == null ? null : type.requireSubject(s, a, subject, scope.warehouses());
+        return s.once(a, key, "backdating-request:" + a.id(), c, () -> {
             var w = control.window(a.tenant());
             require(
                     w.enabled(),
@@ -84,38 +91,22 @@ public class BackdatingService {
                     "No approval is needed for a posting dated " + date + ": the backdating window starts on "
                             + w.start());
             s.openPeriod(a, date);
-            String label = subject == null ? null : type.requireSubject(s, a.tenant(), subject);
-            var open = s.list(
-                    """
+            var open = s.list("""
                     SELECT status FROM backdating_approvals
                     WHERE tenant_id=? AND source='REQUEST' AND status IN ('REQUESTED','APPROVED') AND requested_by=?
-                      AND document_type=? AND COALESCE(subject_id,'')=? AND posting_date=?""",
-                    a.tenant(),
-                    a.id(),
-                    type.name(),
-                    subject == null ? "" : subject,
-                    date);
+                      AND document_type=? AND COALESCE(subject_id,'')=? AND posting_date=?""", a.tenant(), a.id(), type.name(), subject == null ? "" : subject, date);
             require(
                     open.isEmpty(),
                     "You already have a backdating request for this " + type.label() + " dated " + date + " ("
-                            + (open.isEmpty() ? "" : str(open.getFirst(), "status").toLowerCase(java.util.Locale.ROOT))
+                            + (open.isEmpty()
+                                    ? ""
+                                    : str(open.getFirst(), "status").toLowerCase(java.util.Locale.ROOT))
                             + ")");
             String id = Store.id();
-            s.db().update(
-                            """
+            s.db().update("""
                             INSERT INTO backdating_approvals(id,tenant_id,document_type,subject_id,subject_label,posting_date,window_start,
                                 window_days,reason,source,status,requested_by)
-                            VALUES(?,?,?,?,?,?,?,?,?,'REQUEST','REQUESTED',?)""",
-                            id,
-                            a.tenant(),
-                            type.name(),
-                            subject,
-                            label,
-                            date,
-                            w.start(),
-                            w.days(),
-                            reason,
-                            a.id());
+                            VALUES(?,?,?,?,?,?,?,?,?,'REQUEST','REQUESTED',?)""", id, a.tenant(), type.name(), subject, label, date, w.start(), w.days(), reason, a.id());
             s.audit(
                     a,
                     "BACKDATING_REQUESTED",
@@ -132,8 +123,8 @@ public class BackdatingService {
     @Transactional
     public Map<String, Object> approve(Actor a, String id, String key) {
         a.allow(BackdatingControl.APPROVERS.toArray(String[]::new));
-        return s.once(a, key, "backdating-approve:" + id, Map.of(), () -> {
-            var r = locked(a, id);
+        var r = locked(a, id);
+        return s.once(a, key, "backdating-approve:" + a.id() + ":" + id, Map.of(), () -> {
             require("REQUESTED".equals(r.get("status")), "Only a requested backdating approval can be approved");
             independent(a, r);
             LocalDate date = LocalDate.parse(String.valueOf(r.get("posting_date")));
@@ -149,7 +140,7 @@ public class BackdatingService {
                     "BACKDATING_APPROVED",
                     reference(type, (String) r.get("subject_label"), date),
                     BackdatingControl.capitalized(type) + " dated " + date + " approved; requested by "
-                            + query.name(str(r, "requested_by")) + ": " + r.get("reason"),
+                            + query.name(a, str(r, "requested_by")) + ": " + r.get("reason"),
                     "BACKDATING_APPROVAL",
                     id);
             return query.request(a, id);
@@ -163,8 +154,8 @@ public class BackdatingService {
         String reason = c.reason().strip();
         if (reason.codePointCount(0, reason.length()) < 5)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a reason of at least five characters");
-        return s.once(a, key, "backdating-reject:" + id, c, () -> {
-            var r = locked(a, id);
+        var r = locked(a, id);
+        return s.once(a, key, "backdating-reject:" + a.id() + ":" + id, c, () -> {
             require("REQUESTED".equals(r.get("status")), "Only a requested backdating approval can be rejected");
             independent(a, r);
             s.db().update(
@@ -180,7 +171,7 @@ public class BackdatingService {
                     "BACKDATING_REJECTED",
                     reference(type, (String) r.get("subject_label"), date),
                     BackdatingControl.capitalized(type) + " dated " + date + " rejected (requested by "
-                            + query.name(str(r, "requested_by")) + "): " + reason,
+                            + query.name(a, str(r, "requested_by")) + "): " + reason,
                     "BACKDATING_APPROVAL",
                     id);
             return query.request(a, id);
@@ -191,8 +182,8 @@ public class BackdatingService {
     @Transactional
     public Map<String, Object> cancel(Actor a, String id, String key) {
         a.allow(BackdatingControl.REQUESTERS);
-        return s.once(a, key, "backdating-cancel:" + id, Map.of(), () -> {
-            var r = locked(a, id);
+        var r = locked(a, id);
+        return s.once(a, key, "backdating-cancel:" + a.id() + ":" + id, Map.of(), () -> {
             require(a.id().equals(r.get("requested_by")), "Only the person who asked for this approval can cancel it");
             require(
                     "REQUESTED".equals(r.get("status")) || "APPROVED".equals(r.get("status")),
@@ -218,7 +209,8 @@ public class BackdatingService {
     // ------------------------------------------------------------------ helpers
 
     private Map<String, Object> locked(Actor a, String id) {
-        return s.one("SELECT * FROM backdating_approvals WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
+        // The tenant lock serializes changes. Check visibility before replay, even if access has changed.
+        return query.scope(a, true).one("SELECT * FROM visible WHERE id=?", id);
     }
 
     /** 409 {@value BackdatingControl#SELF_APPROVAL} when the approver asked for the approval themselves. */

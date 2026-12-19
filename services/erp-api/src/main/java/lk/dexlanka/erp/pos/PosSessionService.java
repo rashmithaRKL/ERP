@@ -468,11 +468,6 @@ public class PosSessionService {
             }
             boolean recovery = session.get("recovery_reason") != null;
             LocalDate postingDate = recovery ? Store.today() : PosAccess.businessDate(session);
-            // MB-27h: a review long after the shift posts its close on the shift's business date; a closed period
-            // refuses it first (the journal checks it again).
-            s.openPeriod(a, postingDate);
-            backdating.authorise(
-                    a, BackdatingDocument.POS_SESSION_CLOSE, sessionId, postingDate, str(session, "number"));
             String entry = postClose(a, session, expected, counted, str(session, "cash_destination"), postingDate);
             s.db().update("""
                             UPDATE pos_sessions SET status='CLOSED',closed_at=now(),close_entry_id=?,reviewed_by=?,reviewed_at=now(),
@@ -536,7 +531,9 @@ public class PosSessionService {
         PosLedger.add(p, destination, counted);
         PosLedger.add(p, PosLedger.OVER_SHORT, expected.subtract(counted));
         PosLedger.add(p, PosLedger.POS_CASH, expected.negate());
+        if (p.values().stream().allMatch(amount -> Store.money(amount).signum() == 0)) return null;
         String number = str(session, "number");
+        backdating.authorise(a, BackdatingDocument.POS_SESSION_CLOSE, str(session, "id"), date, number);
         return ledger.post(a, number, "Close of till session " + number, date, p);
     }
 

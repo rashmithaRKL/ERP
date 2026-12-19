@@ -40,8 +40,7 @@ public class SupplierRefundService {
 
     private final BackdatingControl backdating;
 
-    SupplierRefundService(
-            Store s, PayablesRules rules, SupplierPaymentService payments, BackdatingControl backdating) {
+    SupplierRefundService(Store s, PayablesRules rules, SupplierPaymentService payments, BackdatingControl backdating) {
         this.s = s;
         this.rules = rules;
         this.payments = payments;

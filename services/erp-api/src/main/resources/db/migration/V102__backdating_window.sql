@@ -9,7 +9,8 @@
 --    record of a backdated posting covered by its document's own independent approval (inserted USED). Never deleted,
 --    never edited; a USED row is stamped with the transaction that used it (used_txid, set by the database).
 -- 3. journal_entries_window_approval: the database refuses an entry dated before the window start unless the same
---    transaction marked an approval USED for that date. Closing entries (V79) and their reversals are exempt.
+--    transaction marked a matching approval USED and authorized that journal reference. Closing entries (V79)
+--    and their reversals are exempt.
 -- Additive: older code never reads these tables.
 
 -- ------------------------------------------------------------------ settings
@@ -67,7 +68,12 @@ CREATE TABLE backdating_approvals (
   CHECK ((status = 'USED') = (used_by IS NOT NULL AND used_at IS NOT NULL AND used_reference IS NOT NULL
                               AND used_txid IS NOT NULL)),
   CHECK ((status = 'CANCELLED') = (cancelled_at IS NOT NULL)),
-  CHECK (source = 'REQUEST' OR status = 'USED')
+  CHECK (status = 'USED' OR (used_by IS NULL AND used_at IS NULL AND used_reference IS NULL AND used_txid IS NULL)),
+  CHECK (status = 'REJECTED' OR (rejected_by IS NULL AND rejected_reason IS NULL)),
+  CHECK (status <> 'REJECTED' OR approved_by IS NULL),
+  CHECK (source <> 'REQUEST' OR used_by IS NULL OR used_by = requested_by),
+  CHECK (source = 'REQUEST' OR (status = 'USED' AND used_by = approved_by AND subject_id IS NOT NULL
+      AND document_type IN ('MANUAL_JOURNAL','CUSTOMER_WRITE_OFF','SUPPLIER_PAYMENT','SUPPLIER_WRITE_OFF')))
 );
 -- One open request per requester, document type, subject and date.
 CREATE UNIQUE INDEX backdating_approvals_open ON backdating_approvals
@@ -86,6 +92,10 @@ BEGIN
     RAISE EXCEPTION 'A backdating request starts as requested';
   END IF;
   IF NEW.status = 'USED' THEN
+    IF NOT EXISTS (SELECT 1 FROM users WHERE tenant_id=NEW.tenant_id AND id=NEW.approved_by
+                   AND active AND role IN ('ADMIN','FINANCE')) THEN
+      RAISE EXCEPTION 'Backdating needs an independent finance or administrator approval';
+    END IF;
     NEW.used_txid := txid_current();
   END IF;
   RETURN NEW;
@@ -114,7 +124,12 @@ BEGIN
           OR (OLD.status = 'APPROVED' AND NEW.status IN ('USED', 'CANCELLED'))) THEN
     RAISE EXCEPTION 'A backdating request cannot move from % to %', OLD.status, NEW.status;
   END IF;
-  IF OLD.status = 'APPROVED' AND (NEW.approved_by, NEW.approved_at) IS DISTINCT FROM (OLD.approved_by, OLD.approved_at) THEN
+  IF NEW.status IN ('APPROVED','REJECTED') AND NOT EXISTS (
+      SELECT 1 FROM users WHERE tenant_id=NEW.tenant_id AND id=COALESCE(NEW.approved_by,NEW.rejected_by)
+        AND active AND role IN ('ADMIN','FINANCE')) THEN
+    RAISE EXCEPTION 'Backdating needs an independent finance or administrator approval';
+  END IF;
+  IF NEW.status <> 'APPROVED' AND (NEW.approved_by, NEW.approved_at) IS DISTINCT FROM (OLD.approved_by, OLD.approved_at) THEN
     RAISE EXCEPTION 'The approval of a backdating request cannot change';
   END IF;
   IF NEW.status = 'USED' THEN
@@ -154,9 +169,27 @@ BEGIN
        WHERE e.tenant_id = NEW.tenant_id AND e.id = NEW.reverses_entry_id AND e.source = 'CLOSING') THEN
     RETURN NEW;
   END IF;
-  IF EXISTS (SELECT 1 FROM backdating_approvals b
-             WHERE b.tenant_id = NEW.tenant_id AND b.status = 'USED' AND b.posting_date = NEW.posting_date
-               AND b.used_txid = txid_current()) THEN
+  -- A transaction can contain several commands. A USED row alone must never authorize the rest of them.
+  -- A bulk command names each of its submitted write-offs before inserting the corresponding journal.
+  IF NEW.reference = current_setting('erp.backdating_reference', true) AND EXISTS (
+      SELECT 1 FROM backdating_approvals b JOIN users u ON u.tenant_id=b.tenant_id AND u.id=b.used_by
+      WHERE b.tenant_id=NEW.tenant_id AND b.id=current_setting('erp.backdating_id', true)
+        AND b.status='USED' AND b.posting_date=NEW.posting_date AND b.used_txid=txid_current()
+        AND u.name=NEW.actor
+        AND NEW.source=CASE b.document_type WHEN 'MANUAL_JOURNAL' THEN 'MANUAL'
+                          WHEN 'JOURNAL_REVERSAL' THEN 'REVERSAL' ELSE 'SYSTEM' END
+        AND (b.document_type<>'JOURNAL_REVERSAL' OR b.subject_id IS NULL OR b.subject_id=NEW.reverses_entry_id)
+        AND (b.used_reference=NEW.reference
+          OR (b.document_type='CUSTOMER_WRITE_OFF' AND b.subject_id IS NULL AND EXISTS (
+              SELECT 1 FROM customer_write_offs w WHERE w.tenant_id=b.tenant_id AND w.number=NEW.reference
+                AND w.batch_id=b.used_reference AND w.write_off_date=b.posting_date
+                AND w.status='SUBMITTED' AND w.submitted_by=b.used_by AND NOT w.approval_required))
+          OR (b.document_type='SUPPLIER_WRITE_OFF' AND b.subject_id IS NULL AND b.used_reference='SWO-BULK'
+              AND EXISTS (SELECT 1 FROM supplier_write_offs w WHERE w.tenant_id=b.tenant_id AND w.number=NEW.reference
+                AND w.bulk_limit IS NOT NULL AND w.write_off_date=b.posting_date
+                AND w.status='SUBMITTED' AND w.submitted_by=b.used_by AND NOT w.approval_required)))) THEN
+    PERFORM set_config('erp.backdating_id', '', true);
+    PERFORM set_config('erp.backdating_reference', '', true);
     RETURN NEW;
   END IF;
   RAISE EXCEPTION 'A posting dated % is before the backdating window that starts on %; it needs an approved backdating request',

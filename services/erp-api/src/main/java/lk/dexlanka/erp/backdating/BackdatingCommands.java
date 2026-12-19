@@ -19,11 +19,15 @@ public final class BackdatingCommands {
     /** ADMIN: the workspace's window. {@code windowDays} 0 = only today needs no approval. */
     public record Settings(
             @NotNull Boolean enabled,
-            @NotNull @Min(0) @Max(BackdatingControl.MAX_WINDOW_DAYS) Integer windowDays) {}
+
+            @NotNull @Min(0) @Max(BackdatingControl.MAX_WINDOW_DAYS)
+            Integer windowDays) {}
 
     /** A request to post one backdated document; {@code subjectId} null = any subject of that type and date. */
     public record Request(
-            @NotBlank @Pattern(regexp = BackdatingDocument.PATTERN) String documentType,
+            @NotBlank @Pattern(regexp = BackdatingDocument.PATTERN)
+            String documentType,
+
             @Size(max = 80) String subjectId,
             @NotBlank @Pattern(regexp = DATE) String postingDate,
             @NotBlank @Size(min = 5, max = 400) String reason) {}

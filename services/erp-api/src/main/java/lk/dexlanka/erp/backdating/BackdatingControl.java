@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.util.List;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.platform.WarehouseScope;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.stereotype.Component;
@@ -37,8 +38,11 @@ public class BackdatingControl {
 
     private final Store s;
 
-    BackdatingControl(Store s) {
+    private final WarehouseScope warehouses;
+
+    BackdatingControl(Store s, WarehouseScope warehouses) {
         this.s = s;
+        this.warehouses = warehouses;
     }
 
     /** A workspace's window: {@code start} is the first date that needs no approval (null while the control is off). */
@@ -66,24 +70,24 @@ public class BackdatingControl {
      * Lets {@code a} post a {@code type} document dated {@code date} about {@code subjectId} (null for a batch): nothing
      * to do inside the window; otherwise uses the poster's own APPROVED request (exact subject first, then one without a
      * subject, oldest approval first) and audits it against {@code reference}, the posted document's number. 409
-     * {@value #REQUIRED} without one. Calling it again in the same transaction for the same posting is a no-op.
+     * {@value #REQUIRED} without one. Only the next matching entry may use the approval.
      */
     public void authorise(Actor a, BackdatingDocument type, String subjectId, LocalDate date, String reference) {
         var w = window(a.tenant());
         if (!w.covers(date)) return;
-        if (usedHere(a, type, subjectId, date)) return;
-        var rows = s.list(
-                """
+        permitJournal(consume(a, type, subjectId, date, reference, w), reference);
+    }
+
+    private String consume(
+            Actor a, BackdatingDocument type, String subjectId, LocalDate date, String reference, Window w) {
+        type.requireRequester(a);
+        s.openPeriod(a, date);
+        var rows = s.list("""
                 SELECT * FROM backdating_approvals
                 WHERE tenant_id=? AND status='APPROVED' AND requested_by=? AND document_type=? AND posting_date=?
                   AND (subject_id IS NULL OR subject_id=?)
                 ORDER BY (subject_id IS NULL),approved_at,id
-                LIMIT 1 FOR UPDATE""",
-                a.tenant(),
-                a.id(),
-                type.name(),
-                date,
-                subjectId);
+                LIMIT 1 FOR UPDATE""", a.tenant(), a.id(), type.name(), date, subjectId);
         if (rows.isEmpty()) throw required(a, type, subjectId, date, w);
         var approval = rows.getFirst();
         String id = str(approval, "id");
@@ -98,9 +102,10 @@ public class BackdatingControl {
                 "BACKDATING_APPROVAL_USED",
                 cut(reference),
                 capitalized(type) + " dated " + date + " posted before the window that starts on " + w.start()
-                        + "; approved by " + name(str(approval, "approved_by")) + ": " + approval.get("reason"),
+                        + "; approved by " + name(a, str(approval, "approved_by")) + ": " + approval.get("reason"),
                 "BACKDATING_APPROVAL",
                 id);
+        return id;
     }
 
     /**
@@ -117,7 +122,7 @@ public class BackdatingControl {
             authorise(a, type, subjectId, date, reference);
             return;
         }
-        if (usedHere(a, type, subjectId, date)) return;
+        s.openPeriod(a, date);
         String id = Store.id();
         s.db().update(
                         """
@@ -142,38 +147,61 @@ public class BackdatingControl {
                 "BACKDATING_APPROVED_WITH_DOCUMENT",
                 cut(reference),
                 capitalized(type) + " dated " + date + " posted before the window that starts on " + w.start()
-                        + "; its independent approval covers the backdating (submitted by " + name(requester) + ")",
+                        + "; its independent approval covers the backdating (submitted by " + name(a, requester) + ")",
                 "BACKDATING_APPROVAL",
                 id);
+        permitJournal(id, reference);
     }
 
-    /** An approval this transaction already used for the same posting (a command that checks twice). */
-    private boolean usedHere(Actor a, BackdatingDocument type, String subjectId, LocalDate date) {
-        return !s.list(
-                        """
-                        SELECT 1 FROM backdating_approvals
-                        WHERE tenant_id=? AND status='USED' AND document_type=? AND posting_date=? AND used_txid=txid_current()
-                          AND (subject_id IS NULL OR subject_id=?)""",
-                        a.tenant(),
-                        type.name(),
-                        date,
-                        subjectId)
-                .isEmpty();
+    /** The database clears this transaction-local permission as soon as the journal is inserted. */
+    private void permitJournal(String id, String reference) {
+        s.one("""
+             SELECT set_config('erp.backdating_id',?,true) AS approval,
+                    set_config('erp.backdating_reference',?,true) AS reference
+             """, id, reference);
+    }
+
+    /**
+     * One bulk command may post several journals. Hold its grant only in this command and authorize each
+     * member by its own reference. Do not consume anything if all members await independent approval.
+     */
+    public WriteOffBatch writeOffBatch(Actor a, BackdatingDocument type, LocalDate date, String batchReference) {
+        if (type != BackdatingDocument.CUSTOMER_WRITE_OFF && type != BackdatingDocument.SUPPLIER_WRITE_OFF)
+            throw new IllegalArgumentException("Expected a write-off batch");
+        return new WriteOffBatch(a, type, date, batchReference);
+    }
+
+    public final class WriteOffBatch {
+        private final Actor actor;
+        private final BackdatingDocument type;
+        private final LocalDate date;
+        private final String reference;
+        private String approval;
+
+        private WriteOffBatch(Actor actor, BackdatingDocument type, LocalDate date, String reference) {
+            this.actor = actor;
+            this.type = type;
+            this.date = date;
+            this.reference = reference;
+        }
+
+        public void authoriseMember(String number) {
+            if (approval == null) {
+                var w = window(actor.tenant());
+                if (!w.covers(date)) return;
+                approval = consume(actor, type, null, date, reference, w);
+            }
+            permitJournal(approval, number);
+        }
     }
 
     private ErrorResponseException required(
             Actor a, BackdatingDocument type, String subjectId, LocalDate date, Window w) {
-        var pending = s.list(
-                """
+        var pending = s.list("""
                 SELECT id FROM backdating_approvals
                 WHERE tenant_id=? AND status='REQUESTED' AND requested_by=? AND document_type=? AND posting_date=?
                   AND (subject_id IS NULL OR subject_id=?)
-                ORDER BY requested_at,id LIMIT 1""",
-                a.tenant(),
-                a.id(),
-                type.name(),
-                date,
-                subjectId);
+                ORDER BY requested_at,id LIMIT 1""", a.tenant(), a.id(), type.name(), date, subjectId);
         String pendingId = pending.isEmpty() ? null : str(pending.getFirst(), "id");
         String detail = "This " + type.label() + " is dated " + date + ", before the backdating window that starts on "
                 + w.start() + " (" + w.days() + (w.days() == 1 ? " day" : " days") + "). "
@@ -186,7 +214,7 @@ public class BackdatingControl {
         problem.setProperty("code", REQUIRED);
         problem.setProperty("documentType", type.name());
         problem.setProperty("subjectId", subjectId);
-        problem.setProperty("subjectLabel", type.subjectLabel(s, a.tenant(), subjectId));
+        problem.setProperty("subjectLabel", type.subjectLabel(s, a, subjectId, warehouses.snapshot(a)));
         problem.setProperty("postingDate", date.toString());
         problem.setProperty("windowStart", w.start().toString());
         problem.setProperty("windowDays", w.days());
@@ -194,9 +222,9 @@ public class BackdatingControl {
         return new ErrorResponseException(HttpStatus.CONFLICT, problem, null);
     }
 
-    private String name(String user) {
+    private String name(Actor a, String user) {
         if (user == null) return "an unknown user";
-        var rows = s.list("SELECT name FROM users WHERE id=?", user);
+        var rows = s.list("SELECT name FROM users WHERE tenant_id=? AND id=?", a.tenant(), user);
         return rows.isEmpty() ? "an unknown user" : str(rows.getFirst(), "name");
     }
 

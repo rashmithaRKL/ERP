@@ -1800,13 +1800,20 @@ is switched on (30 days) by its V102 demo seed.
 |---|---|---|---|
 | `GET /backdating/settings` | ADMIN, FINANCE, SALES | — | `{enabled, windowDays, windowStart, today, defaultWindowDays, updatedAt, updatedByName}`; `windowStart` is null while off |
 | `POST /backdating/settings` | ADMIN | `{enabled, windowDays}` (`windowDays` 0–366, required) | the settings as above; audited `BACKDATING_WINDOW_UPDATED` with before/after |
-| `GET /backdating/requests?status=&mine=&limit=&before=` | ADMIN, FINANCE, SALES | — | keyset page `{items, next}`, newest first; FINANCE and ADMIN see every request of the workspace, SALES only their own (`mine=true` narrows anyone to their own); `status` one of the states below; `limit` 1–200 (default 50) |
+| `GET /backdating/requests?status=&mine=&limit=&before=` | ADMIN, FINANCE, SALES | — | keyset page `{items, next}`, newest first; FINANCE and ADMIN see all requests within their access, SALES only their own POS requests (`mine=true` narrows anyone to their own); `status` one of the states below; `limit` 1–200 (default 50) |
 | `POST /backdating/requests` | ADMIN, FINANCE, SALES | `{documentType, subjectId?, postingDate, reason}` | the request (`status: REQUESTED`) |
 | `POST /backdating/requests/{id}/approve` | ADMIN, FINANCE; never the requester | — | the request (`APPROVED`) |
 | `POST /backdating/requests/{id}/reject` | ADMIN, FINANCE; never the requester | `{reason}` | the request (`REJECTED`) |
 | `POST /backdating/requests/{id}/cancel` | the requester | — | the request (`CANCELLED`) |
 
-Every POST needs CSRF and an `Idempotency-Key` and replays its stored answer for the same key and body.
+Every POST needs CSRF and an `Idempotency-Key`. The same user repeating the same command and body with the same key
+receives the stored answer while still authorized. Reuse by another user cannot return that answer.
+
+**Access.** ADMIN and FINANCE can request approvals for financial postings. ADMIN and SALES can request POS session
+close approvals. Requests, decisions, lists and state respect the workspace's subscribed modules and the viewer's
+current warehouse access to a session's register. The inventory-only account restriction still returns 403 before
+these handlers run. Inaccessible records return 404. A receipt subject must be a customer.
+The `documentTypes` list on settings includes the types the current user can request.
 
 **Request row** (`items[]` and every command answer): `id`, `document_type`, `subject_id` (nullable), `subject_label`
 (the document number, customer or supplier name the server resolved; nullable), `posting_date`, `window_start` and
@@ -1839,12 +1846,15 @@ trimming (400). `documentType` and its subject:
 | `CUSTOMER_WRITE_OFF` | a write-off that posts on submit, or the small-balance batch (no subject) | the write-off |
 | `WRITE_OFF_REVERSAL` | reversing a customer write-off | the write-off |
 | `SUPPLIER_PAYMENT` | a supplier payment that posts on submit | the payment |
-| `SUPPLIER_WRITE_OFF` | a supplier write-off that posts on submit, or the bulk write-off (no subject) | the write-off |
+| `SUPPLIER_WRITE_OFF` | a supplier write-off that posts on submit, including a bulk write-off | the write-off for an existing draft, empty for create-and-submit or bulk |
 | `SUPPLIER_REFUND` | recording a supplier refund | the payment or debit note refunded |
 | `POS_SESSION_CLOSE` | a POS manager's review that posts an earlier day's session close | the session |
 
-A request without `subjectId` covers one posting of that type and date by the requester whatever its subject; the
-posting refusal always names the subject, and the web fills it in.
+A request without `subjectId` covers one posting of that type and date by the requester, for any accessible subject.
+The posting refusal names the subject when one exists. A supplier write-off created and submitted in one command has
+no persistent ID if the command rolls back. The requester uses an empty subject for this case and for bulk write-offs.
+A bulk approval covers the journals for that command's automatically posted members. Members awaiting a separate
+document approval are covered when approved. A POS review with no journal consumes no approval.
 
 **Using an approval.** No posting command changes. When a covered command's date is before the window start, the
 server looks for an `APPROVED` request of the **same requester** (the signed-in user posting), document type and
@@ -1881,8 +1891,9 @@ window or the setting changes later.
 409 other rules, 400 validation.
 
 **Database last line.** A trigger on `journal_entries` refuses an entry dated before the window start of a workspace
-with the control on unless the same transaction marked an approval `USED` for that date (closing entries and their
-reversals exempt). It answers 409 with its message, like the period lock.
+with the control on unless the same transaction marked a matching approval `USED` and authorized that journal
+reference. The trigger clears the permission after each entry. Closing entries and their reversals are exempt.
+A refusal answers 409 with its message, like the period lock.
 
 **`/api/state` key `backdating`** (order 10800; ADMIN, FINANCE and SALES): `enabled`, `window_days`, `window_start`,
 `awaiting_approval` (all `REQUESTED`; FINANCE and ADMIN, else 0), `awaiting_my_approval` (those the viewer may approve),
