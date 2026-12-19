@@ -58,6 +58,8 @@ If you find that the work you intended is already reserved, choose something els
 | V103 | Codex, continuing Claude's MB-10e | reserved 18 December 2026 | POS receipt recovery. Owns V103 SQL, receipt print actions and audit history, POS tests and the receipt printing UI on `phase10-v103`. |
 | V104 | Claude Code lead (Bakery POS Phase 2, MB-6a) | reserved 18 December 2026 | retail product model and item types on `phase6-v104`: V104 SQL, `catalog/` item commands and queries, Products page, their tests and contract |
 | V105 | Claude Code lead (Bakery POS Phase 2 intake) | reserved 18 December 2026 | CSV/XLSX product intake on `bakery2-v105-imports`: `admin/` import service and commands, Imports tab, import tests and contract |
+| V106 | Claude Code lead (Bakery POS Phase 4 cakes and reservations) | reserved 19 December 2026 | structured cake orders, order/fulfilment/payment status, production schedule, reservation expiry on `bakery4-v106-cakes`: V106 SQL, pickup services and the cake/pickup UI |
+| V107 | Claude Code lead, carrying Codex's COD scope (Bakery POS Phase 4) | reserved 19 December 2026 | cash on delivery on `bakery4-v107-cod`: V107 SQL, delivery and courier custody, collections, remittance, outstanding report and journals |
 
 ## Previous plan — 17 December 2026 (Claude Code lead session)
 
@@ -93,6 +95,10 @@ per-subphase status table (section 20, the authoritative dependency list). The f
 Take one of these (reserve it first): security penetration testing and hardening review; statutory e-invoicing
 submission; customer portal; inter-factory transfers and site-to-site custody; budgets and cost centres; recurring
 journals. (Accessibility, health and backup monitoring and invoice PDFs were delivered by Codex as V59–V62.) See `docs/ROADMAP.md` for the release blockers.
+
+## 19 December 2026 — owner: finish the POS side for the client demo
+
+The owner asked the Claude lead to finish the POS side (remaining bakery phases) with many agents on mixed models, saving tokens. V106 (cakes and reservations) and V107 (cash on delivery, carrying Codex's COD scope; nothing from Codex exists on any branch) are reserved. The inventory slice moved to a Sonnet agent.
 
 ## Evening, 18 December 2026 — Claude lead resumes (owner's instruction)
 
