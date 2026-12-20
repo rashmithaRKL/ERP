@@ -108,6 +108,10 @@ backdating controls and product intake. See [the verification record](docs/VERIF
 the V106/V107 implementations remain open. The [draft cake and COD contracts](https://github.com/rashmithaRKL/ERP/tree/bakery4-pos-contracts/docs/api)
 are on `bakery4-pos-contracts`. Keep the original migration slots for their implementation.
 
+The Phase 2 expiry slice is in progress on `bakery2-inventory-expiry` under Codex. It adds the expiry filter and date
+in `InventoryController`, `InventoryQuery`, `LotsTab`, `LotDrawer` and focused tests. It uses the existing lot expiry
+field without a migration. The remaining inventory slice keeps its original claim.
+
 ## Evening, 18 December 2026 — Claude lead resumes (owner's instruction)
 
 - The owner approved **Bakery POS Phase 2** (retail cashier, products, CSV/XLSX intake, inventory) and agents may run tests and gates without asking each time (one full API suite at a time).

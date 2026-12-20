@@ -2829,7 +2829,7 @@
     },
     "/inventory/lots": {
       "get": {
-        "summary": "Lots with balances, server-paged",
+        "summary": "Lots with balances and nullable expiry dates, server-paged",
         "parameters": [
           {
             "name": "warehouseId",
@@ -2875,6 +2875,16 @@
             "schema": {
               "type": "boolean",
               "default": false
+            }
+          },
+          {
+            "name": "expiry",
+            "in": "query",
+            "required": false,
+            "description": "expired: before the Asia/Colombo business date; expiring: today through 30 days ahead; undated: no expiry date",
+            "schema": {
+              "type": "string",
+              "enum": ["expired", "expiring", "undated"]
             }
           },
           {
@@ -2945,7 +2955,7 @@
     },
     "/inventory/lots/{id}": {
       "get": {
-        "summary": "Lot with movements, lots transferred from it and inspections",
+        "summary": "Lot with nullable expiry date, movements, transferred lots and inspections",
         "parameters": [
           {
             "name": "id",

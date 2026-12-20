@@ -132,8 +132,8 @@ Supplier returns: only quality-released receipt lots; quantity ≤ received − 
 | POST | `/inventory/warehouses/{id}` | Edit `{name, code, kind, active}`; PLANNER/WAREHOUSE |
 | GET / POST | `/inventory/settings` | Read / set `{approvalThreshold}` (default 50,000) — the threshold of the `STOCK_ADJUSTMENT` approval policy (V8; `0` when the policy has no threshold). The read also returns `approvalRequired` and `approverRoles`; set is ADMIN only and keeps the policy's other fields |
 | GET | `/inventory/valuation` | Value per warehouse and quality status, and per inventory account; ADMIN/PLANNER/WAREHOUSE |
-| GET | `/inventory/lots?warehouseId&itemId&status&q&includeEmpty&movable&limit&before` | Lots with balances (available = on hand − reserved) |
-| GET | `/inventory/lots/{id}` | Lot, movements, lots transferred from it, inspections |
+| GET | `/inventory/lots?warehouseId&itemId&status&q&includeEmpty&movable&expiry&limit&before` | Lots with balances (available = on hand − reserved) and nullable `expiry_date` in `YYYY-MM-DD` |
+| GET | `/inventory/lots/{id}` | Lot with nullable `expiry_date`, movements, lots transferred from it, and inspections |
 | GET | `/inventory/ledger?warehouseId&itemId&lotId&reference&q&from&to&limit&before` | Stock ledger; dates are Asia/Colombo calendar days |
 | GET | `/inventory/adjustments?status&reason&q&limit&before`, `/inventory/adjustments/{id}` | Adjustments; detail adds lines, ledger, journal (ADMIN/PLANNER only) and audit events |
 | POST | `/inventory/adjustments` | Draft `{reason, notes, lines[]}`; WAREHOUSE/PLANNER |
@@ -146,6 +146,11 @@ Supplier returns: only quality-released receipt lots; quantity ≤ received − 
 | POST | `/inventory/counts` | Start `{warehouseId, itemId?, itemType?, blind, notes, categoryId?}`: snapshots every countable lot; V9: `categoryId` limits the count to items of that category and all of its sub-categories (combinable with `itemType`; list and detail rows carry `category_id`, `category`); WAREHOUSE/PLANNER |
 | POST | `/inventory/counts/{id}/entries` | `{entries[{lineId, countedQty}]}` while COUNTING; WAREHOUSE/PLANNER |
 | POST | `/inventory/counts/{id}/submit`, `/reopen`, `/post`, `/cancel` | COUNTING → REVIEW → POSTED (variance adjustment), REVIEW → COUNTING, cancel; WAREHOUSE/PLANNER |
+
+The optional `expiry` filter accepts `expired` (earlier than today), `expiring` (today through 30 days
+after today, inclusive), or `undated` (no date recorded). Dates use the Asia/Colombo business calendar,
+as POS checkout does. A missing or blank filter returns lots of every expiry status. Other values return 409.
+Warehouse access, stock filters, sorting and pagination apply in every view.
 
 Lists return `{items, next}`; pass `next` as `before` for the next page (keyset on `created_at, id`; `limit` 1–200, default 50). Adjustment line kinds: `DECREASE` / `INCREASE` (`lotId`, at the lot's current cost; decreases never go below the reserved quantity) and `FOUND` (`itemId`, `warehouseId`, `unitCost`, optional `lotNumber`: a new released lot). Reasons restrict kinds: `DAMAGE`, `EXPIRY`, `SAMPLE` decrease only; `FOUND` increases or adds found stock; `COUNT_VARIANCE`, `OTHER` any. The approval rule compares the **gross** value (increases + decreases) with the threshold. Posting values each line like the existing depletion (balance average value; a full depletion removes the exact remaining value) and posts one balanced journal entry per inventory account and direction against `INVENTORY_ADJUSTMENT`. Transfers post a value-neutral `TRANSFER_OUT`/`TRANSFER_IN` ledger pair and no journal (inventory accounts follow the item type, not the warehouse). Receipts awaiting incoming inspection (quarantined `PURCHASE` lots) cannot be adjusted, transferred or counted. Count posting compares each counted quantity with the lot's ledger quantity when it was counted (V70: the sum of `stock_ledger.delta` up to the line's `counted_at`; before V70 the balance at posting time, which turned movements after counting into phantom variances), applies that variance to the current balance and returns `moved` (lots that changed after the snapshot) and the generated `adjustment`. 409 when later movements leave less than a shortfall to post, or when the result would fall below the reserved quantity. The count detail shows the same `system_qty` while under review (the live balance for lines not yet counted).
 
