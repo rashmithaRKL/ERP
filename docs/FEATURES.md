@@ -204,6 +204,24 @@ workspace snapshot and resolve a saved selection by ID. Lookups use the existing
 Browser acceptance and performance measurements are pending.
 [EP-1e acceptance](workflows/ACCEPTANCE.md#bounded-reads-and-picker-browser-acceptance-ep-1e)
 
+## Retail item types and kits (V104, MB-6a, Bakery POS Phase 2)
+
+For the pilot bakery and celebration-supplies shop. Products → **New item** asks for the type first, then shows the
+fields that type uses: twelve types (five manufacturing types plus trading good, consumable, service, non-stock,
+digital, kit and made-to-order). Services, non-stock and digital items keep no stock, lots, counts or COGS and post
+revenue and tax only; kits list stocked components (Components tab), and a till sale issues the components first
+expiry first and costs them, while a return puts them back; made-to-order items are sold through a cake order with no
+stock at booking; trading goods and consumables are stocked like materials. Retail fields: brand, subcategory (a child
+category), long description, primary supplier and its SKU, storage (ambient, chilled, frozen), minimum and reorder
+point, sold at the till, purchasable (**Retail details** in the item drawer). **Change type** is refused, with the
+reason, once the item has stock, documents or postings. The item list filters by type (tabs), category or subcategory
+and brand and shows brand, subcategory and "No stock kept"; the till catalog read adds type, brand, subcategory,
+storage and availability (whole kits for a kit). Demo: `RetailDemoSeed` (cake tools, icing and cream, balloons,
+candles, a card, a hamper kit, a decoration service, a delivery charge item and a made-to-order cake, all priced at
+every register). Tests: `RetailItemTypesTest`, `PosRetailTypesTest`, `RetailItemTypesMigrationTest`,
+`RetailDemoSeedTest`, `itemMaster.test.ts`. Not yet: product images, procurement enforcement of `purchasable`,
+a production link for made-to-order items. [Contract](api/API.md#retail-item-types-and-kits-v104-contract)
+
 ## Role access matrix
 
 Company-wide navigation per role (✓ = the page is in the role's navigation and every read it makes on load answers for that role;

@@ -9,9 +9,12 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.catalog.ItemTypes;
+import lk.dexlanka.erp.catalog.KitService;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.traceability.RecallHolds;
@@ -35,9 +38,11 @@ class PosLedger {
     record Issue(String lotId, String lotNumber, BigDecimal quantity, BigDecimal cost) {}
 
     private final Store s;
+    private final KitService kits;
 
-    PosLedger(Store s) {
+    PosLedger(Store s, KitService kits) {
         this.s = s;
+        this.kits = kits;
     }
 
     static String inventoryAccount(Object itemType) {
@@ -96,6 +101,39 @@ class PosLedger {
             out.add(new Issue(str(l, "id"), str(l, "number"), take, value.negate()));
             left = left.subtract(take);
         }
+        return out;
+    }
+
+    /**
+     * V104: base units of one stocked item that a receipt line issues (or a pickup reserves). {@code label} names it in
+     * messages: the SKU, and for a kit component also the kit.
+     */
+    record Demand(int lineNo, String itemId, String itemType, String label, BigDecimal quantity) {}
+
+    /**
+     * What the item lines of a cart take from stock, in (item, line) order: a stocked item its own base quantity, a kit
+     * each component's quantity per kit times the kit's base quantity; services, non-stock and digital items, made-to-
+     * order items and charges take nothing (V104). 409 for a kit without components.
+     */
+    List<Demand> demands(Actor a, List<PosPricing.PricedLine> lines) {
+        var out = new ArrayList<Demand>();
+        for (var l : lines) {
+            if (!l.kind().equals("ITEM")) continue;
+            if (ItemTypes.stocked(l.itemType()))
+                out.add(new Demand(l.lineNo(), l.itemId(), l.itemType(), l.sku(), l.baseQuantity()));
+            else if (ItemTypes.kit(l.itemType())) {
+                var parts = kits.components(a, l.itemId());
+                require(!parts.isEmpty(), "Kit " + l.sku() + " has no components; set them up in Products first");
+                for (var p : parts)
+                    out.add(new Demand(
+                            l.lineNo(),
+                            str(p, "component_item_id"),
+                            str(p, "type"),
+                            p.get("sku") + " (kit " + l.sku() + ")",
+                            dec(p.get("quantity")).multiply(l.baseQuantity())));
+            }
+        }
+        out.sort(Comparator.comparing(Demand::itemId).thenComparingInt(Demand::lineNo));
         return out;
     }
 

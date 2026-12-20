@@ -49,6 +49,21 @@ public class ItemService {
             requireNewSku(a, sku, null);
             String category = blankToNull(c.categoryId());
             if (category != null) activeCategory(a, category);
+            requirePlanningLevels(c.type(), c.reorderLevel(), reorderQty);
+            var retail = retailValues(
+                    a,
+                    c.type(),
+                    unit,
+                    c.reorderLevel(),
+                    new ItemCommands.Retail(
+                            c.brand(),
+                            c.primarySupplierId(),
+                            c.supplierSku(),
+                            c.storageCondition() == null ? "AMBIENT" : c.storageCondition(),
+                            c.reorderPoint(),
+                            c.soldAtPos() == null ? Boolean.TRUE : c.soldAtPos(),
+                            c.purchasable() == null ? !ItemTypes.NOT_PURCHASABLE.contains(c.type()) : c.purchasable()),
+                    null);
             String id = id();
             insert(
                     a,
@@ -66,6 +81,7 @@ public class ItemService {
                     null,
                     null,
                     null);
+            writeRetail(a, id, retail);
             s.audit(a, "ITEM_CREATED", sku, c.name().trim());
             return Map.of("id", id);
         });
@@ -106,9 +122,17 @@ public class ItemService {
                         s.list("SELECT 1 FROM item_scale_labels WHERE tenant_id=? AND item_id=?", a.tenant(), id)
                                 .isEmpty(),
                         "Remove this item's scale label before changing its base unit");
+                String kits = kitLinks(a, id);
+                require(kits == null, kits + " before changing the base unit");
             }
             UnitService.precision(unit, c.reorderLevel(), "Safety stock");
             UnitService.precision(unit, c.reorderQuantity(), "Reorder quantity");
+            requirePlanningLevels(str(item, "type"), c.reorderLevel(), c.reorderQuantity());
+            Object point = item.get("reorder_point");
+            require(
+                    point == null || dec(point).compareTo(c.reorderLevel()) >= 0,
+                    "The safety stock cannot be above the reorder point (" + plain(point)
+                            + "); lower the reorder point first");
             String category = blankToNull(c.categoryId());
             if (category != null && !category.equals(item.get("category_id"))) activeCategory(a, category);
 
@@ -173,6 +197,290 @@ public class ItemService {
             s.audit(a, "ITEM_REACTIVATED", str(item, "sku"), "Available for new documents and BOMs again");
             return Map.of("id", id, "active", true);
         });
+    }
+
+    // ------------------------------------------------------------------ V104 type and retail fields
+
+    /**
+     * {@code POST /api/items/{id}/type}: a new type while the item has no stock, documents or postings. A non-stocked
+     * type drops the planning levels and a type that is never purchased clears the purchasable flag; both are listed
+     * in {@code changes} and the audit event.
+     */
+    @Transactional
+    public Map<String, Object> setType(Actor a, String id, ItemCommands.SetType c, String key) {
+        a.allow("PLANNER");
+        return s.once(a, key, "item-type:" + id, c, () -> {
+            var item = s.one("SELECT * FROM items WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
+            String sku = str(item, "sku");
+            String from = str(item, "type");
+            String to = c.type();
+            require(!from.equals(to), "SKU " + sku + " is already a " + ItemTypes.label(to) + " item");
+            String locked = typeLock(a, item);
+            require(locked == null, locked);
+            if (!ItemTypes.stocked(to)) {
+                var kits = s.list("""
+                        SELECT k.sku FROM item_kit_components c JOIN items k ON k.tenant_id=c.tenant_id AND k.id=c.kit_item_id
+                        WHERE c.tenant_id=? AND c.component_item_id=? ORDER BY k.sku LIMIT 5""", a.tenant(), id);
+                require(
+                        kits.isEmpty(),
+                        "SKU " + sku + " is a component of kit "
+                                + String.join(
+                                        ", ",
+                                        kits.stream().map(k -> str(k, "sku")).toList())
+                                + "; kit components are stocked items, so remove it from the kit first");
+            }
+            if (ItemTypes.kit(to))
+                require(
+                        ((Number) units.unit(a, str(item, "uom")).get("decimals")).intValue() == 0,
+                        "Kits are sold in whole units: give SKU " + sku + " a count or pack base unit first");
+
+            var changes = new ArrayList<String>();
+            changes.add("type " + ItemTypes.label(from) + " → " + ItemTypes.label(to));
+            BigDecimal level = dec(item.get("reorder_level"));
+            BigDecimal qty = dec(item.get("reorder_qty"));
+            Object point = item.get("reorder_point");
+            if (!ItemTypes.stocked(to) && (level.signum() != 0 || qty.signum() != 0 || point != null)) {
+                changes.add("safety stock, reorder point and reorder quantity cleared (a " + ItemTypes.label(to)
+                        + " item holds no stock)");
+                level = BigDecimal.ZERO;
+                qty = BigDecimal.ZERO;
+                point = null;
+            }
+            boolean purchasable = Boolean.TRUE.equals(item.get("purchasable"));
+            if (purchasable && ItemTypes.NOT_PURCHASABLE.contains(to)) {
+                changes.add("no longer purchasable (a " + ItemTypes.label(to) + " item is never purchased)");
+                purchasable = false;
+            }
+            s.db().update(
+                            "UPDATE items SET type=?,reorder_level=?,reorder_qty=?,reorder_point=?,purchasable=?,updated_at=now() WHERE tenant_id=? AND id=?",
+                            to,
+                            level,
+                            qty,
+                            point,
+                            purchasable,
+                            a.tenant(),
+                            id);
+            s.audit(
+                    a,
+                    "ITEM_TYPE_CHANGED",
+                    sku,
+                    String.join("; ", changes),
+                    "ITEM",
+                    id,
+                    Store.values(
+                            "type",
+                            from,
+                            "reorder_level",
+                            plain(item.get("reorder_level")),
+                            "reorder_qty",
+                            plain(item.get("reorder_qty")),
+                            "purchasable",
+                            item.get("purchasable")),
+                    Store.values(
+                            "type",
+                            to,
+                            "reorder_level",
+                            plain(level),
+                            "reorder_qty",
+                            plain(qty),
+                            "purchasable",
+                            purchasable));
+            return Map.of("id", id, "type", to, "changes", changes);
+        });
+    }
+
+    /** {@code POST /api/items/{id}/retail}: full replacement of the V104 retail catalogue fields. */
+    @Transactional
+    public Map<String, Object> setRetail(Actor a, String id, ItemCommands.Retail c, String key) {
+        a.allow("PLANNER");
+        return s.once(a, key, "item-retail:" + id, c, () -> {
+            var item = s.one("SELECT * FROM items WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
+            var v = retailValues(
+                    a, str(item, "type"), units.unit(a, str(item, "uom")), dec(item.get("reorder_level")), c, (String)
+                            item.get("primary_supplier_id"));
+            var before = Store.values(
+                    "brand",
+                    item.get("brand"),
+                    "primary_supplier",
+                    supplierName(a, item.get("primary_supplier_id")),
+                    "supplier_sku",
+                    item.get("supplier_sku"),
+                    "storage_condition",
+                    item.get("storage_condition"),
+                    "reorder_point",
+                    item.get("reorder_point") == null ? null : plain(item.get("reorder_point")),
+                    "sold_at_pos",
+                    item.get("sold_at_pos"),
+                    "purchasable",
+                    item.get("purchasable"));
+            var after = Store.values(
+                    "brand",
+                    v.brand(),
+                    "primary_supplier",
+                    supplierName(a, v.supplierId()),
+                    "supplier_sku",
+                    v.supplierSku(),
+                    "storage_condition",
+                    v.storage(),
+                    "reorder_point",
+                    v.reorderPoint() == null ? null : plain(v.reorderPoint()),
+                    "sold_at_pos",
+                    v.soldAtPos(),
+                    "purchasable",
+                    v.purchasable());
+            var changes = new ArrayList<String>();
+            for (var k : after.keySet())
+                if (!Objects.equals(String.valueOf(before.get(k)), String.valueOf(after.get(k))))
+                    changes.add(k.replace('_', ' ') + " " + shown(before.get(k)) + " → " + shown(after.get(k)));
+            writeRetail(a, id, v);
+            s.audit(
+                    a,
+                    "ITEM_RETAIL_UPDATED",
+                    str(item, "sku"),
+                    changes.isEmpty() ? "Saved without changes" : String.join("; ", changes),
+                    "ITEM",
+                    id,
+                    before,
+                    after);
+            return Map.of("id", id, "status", changes.isEmpty() ? "UNCHANGED" : "UPDATED", "changes", changes);
+        });
+    }
+
+    /** The checked retail fields of one item. */
+    record RetailValues(
+            String brand,
+            String supplierId,
+            String supplierSku,
+            String storage,
+            BigDecimal reorderPoint,
+            boolean soldAtPos,
+            boolean purchasable) {}
+
+    /**
+     * Checks the retail fields for an item of {@code type}: the supplier is an existing SUPPLIER partner (active when
+     * newly chosen), the supplier SKU needs it, the reorder point fits the unit and is not below the safety stock,
+     * non-stocked types have none, and finished goods, kits and made-to-order items are not purchasable.
+     */
+    RetailValues retailValues(
+            Actor a,
+            String type,
+            Map<String, Object> unit,
+            BigDecimal safetyStock,
+            ItemCommands.Retail r,
+            String currentSupplier) {
+        String supplier = blankToNull(r.primarySupplierId());
+        if (supplier != null) {
+            var partner =
+                    s.one("SELECT name,type,active FROM partners WHERE tenant_id=? AND id=?", a.tenant(), supplier);
+            require("SUPPLIER".equals(partner.get("type")), partner.get("name") + " is not a supplier");
+            require(
+                    supplier.equals(currentSupplier) || Boolean.TRUE.equals(partner.get("active")),
+                    "Supplier " + partner.get("name") + " is inactive");
+        }
+        String supplierSku = blankToNull(r.supplierSku());
+        require(supplierSku == null || supplier != null, "Choose the primary supplier for the supplier SKU");
+        BigDecimal point = r.reorderPoint();
+        if (point != null) {
+            require(
+                    ItemTypes.stocked(type),
+                    "A " + ItemTypes.label(type) + " item holds no stock, so it has no reorder point");
+            UnitService.precision(unit, point, "Reorder point");
+            require(
+                    point.compareTo(safetyStock) >= 0,
+                    "The reorder point cannot be below the safety stock (" + plain(safetyStock) + ")");
+        }
+        boolean purchasable = Boolean.TRUE.equals(r.purchasable());
+        require(
+                !purchasable || !ItemTypes.NOT_PURCHASABLE.contains(type),
+                "A " + ItemTypes.label(type) + " item is never purchased; clear purchasable");
+        return new RetailValues(
+                blankToNull(r.brand()),
+                supplier,
+                supplierSku,
+                r.storageCondition(),
+                point,
+                Boolean.TRUE.equals(r.soldAtPos()),
+                purchasable);
+    }
+
+    void writeRetail(Actor a, String id, RetailValues v) {
+        s.db().update(
+                        "UPDATE items SET brand=?,primary_supplier_id=?,supplier_sku=?,storage_condition=?,reorder_point=?,sold_at_pos=?,purchasable=?,updated_at=now() WHERE tenant_id=? AND id=?",
+                        v.brand(),
+                        v.supplierId(),
+                        v.supplierSku(),
+                        v.storage(),
+                        v.reorderPoint(),
+                        v.soldAtPos(),
+                        v.purchasable(),
+                        a.tenant(),
+                        id);
+    }
+
+    /** Non-stocked types plan no stock: their safety stock and reorder quantity stay zero. */
+    static void requirePlanningLevels(String type, BigDecimal safetyStock, BigDecimal reorderQty) {
+        require(
+                ItemTypes.stocked(type)
+                        || ((safetyStock == null || safetyStock.signum() == 0)
+                                && (reorderQty == null || reorderQty.signum() == 0)),
+                "A " + ItemTypes.label(type) + " item holds no stock: keep its safety stock and reorder quantity at"
+                        + " zero");
+    }
+
+    /**
+     * Why the item's type cannot change now, or null: a variant keeps its family's type; stock movements, open pickup
+     * orders, parked sales, a kit's own components and any document or posting fix it.
+     */
+    String typeLock(Actor a, Map<String, Object> item) {
+        String id = str(item, "id");
+        String sku = str(item, "sku");
+        if (item.get("template_id") != null) return "SKU " + sku + " is a variant and keeps its family's type";
+        if (moved(a, id)) return "SKU " + sku + " keeps its type: it already has stock movements";
+        String line = "[{\"itemId\":" + s.encode(id) + "}]";
+        var pickups = s.list(
+                "SELECT number FROM pos_pickup_orders WHERE tenant_id=? AND status='OPEN' AND cart->'lines' @> ?::jsonb ORDER BY number LIMIT 3",
+                a.tenant(),
+                line);
+        if (!pickups.isEmpty())
+            return "SKU " + sku + " is on open pickup order "
+                    + String.join(
+                            ", ", pickups.stream().map(p -> str(p, "number")).toList())
+                    + "; collect or cancel it first";
+        if (!s.list(
+                        "SELECT 1 FROM pos_parked_sales WHERE tenant_id=? AND status IN ('PARKED','RESUMED') AND cart->'lines' @> ?::jsonb LIMIT 1",
+                        a.tenant(),
+                        line)
+                .isEmpty()) return "SKU " + sku + " is in a parked till sale; complete or cancel it first";
+        if (!s.list("SELECT 1 FROM item_kit_components WHERE tenant_id=? AND kit_item_id=? LIMIT 1", a.tenant(), id)
+                .isEmpty()) return "Remove the components of kit " + sku + " before changing its type";
+        if (Boolean.TRUE.equals(s.db().queryForObject("SELECT item_has_history(?,?)", Boolean.class, a.tenant(), id)))
+            return "SKU " + sku + " keeps its type: it is already used on documents or postings (orders, receipts,"
+                    + " BOMs, sales or stock)";
+        return null;
+    }
+
+    /** "Remove … from kit …" when the item is a kit with components or a kit component, else null. */
+    String kitLinks(Actor a, String id) {
+        if (!s.list("SELECT 1 FROM item_kit_components WHERE tenant_id=? AND kit_item_id=? LIMIT 1", a.tenant(), id)
+                .isEmpty()) return "Remove the kit's components";
+        var kits = s.list("""
+                SELECT k.sku FROM item_kit_components c JOIN items k ON k.tenant_id=c.tenant_id AND k.id=c.kit_item_id
+                WHERE c.tenant_id=? AND c.component_item_id=? ORDER BY k.sku LIMIT 5""", a.tenant(), id);
+        return kits.isEmpty()
+                ? null
+                : "Remove this item from kit "
+                        + String.join(
+                                ", ", kits.stream().map(k -> str(k, "sku")).toList());
+    }
+
+    private String supplierName(Actor a, Object supplierId) {
+        if (supplierId == null) return null;
+        var rows = s.list("SELECT name FROM partners WHERE tenant_id=? AND id=?", a.tenant(), supplierId);
+        return rows.isEmpty() ? null : str(rows.getFirst(), "name");
+    }
+
+    private static String shown(Object value) {
+        return value == null ? "none" : String.valueOf(value);
     }
 
     // ------------------------------------------------------------------ unit conversions

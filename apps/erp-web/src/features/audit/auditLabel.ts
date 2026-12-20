@@ -126,6 +126,11 @@ const LABELS: Record<string, string> = {
   ITEM_UPDATED: 'Item updated',
   ITEM_DEACTIVATED: 'Item deactivated',
   ITEM_REACTIVATED: 'Item reactivated',
+  // Retail item types and kits (V104).
+  ITEM_TYPES_BACKFILLED: 'Item types reviewed for retail',
+  ITEM_TYPE_CHANGED: 'Item type changed',
+  ITEM_RETAIL_UPDATED: 'Retail details updated',
+  ITEM_KIT_UPDATED: 'Kit components updated',
   UNIT_CREATED: 'Unit created',
   UNIT_UPDATED: 'Unit updated',
   ITEM_CONVERSION_SET: 'Unit conversion set',

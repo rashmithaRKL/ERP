@@ -10,7 +10,7 @@ import type { Row, User } from '../../lib/api';
 import { fmt, labelState, num, text } from '../../lib/format';
 import { Tabs } from '../../motion/motion';
 import { READ_ONLY_HINT } from '../licensing/licence';
-import { itemTypeLabels, itemTypes } from '../products/itemMaster';
+import { itemTypeLabels, stockedItemTypes } from '../products/itemMaster';
 import { OPERATORS, useDebounced, useInventoryCommand, useInventoryMutation, usePaged } from './api';
 import { AdjustmentDrawer } from './AdjustmentDrawer';
 import { CountSheet } from './CountSheet';
@@ -169,7 +169,7 @@ function CountsView({
                 ...selectField(
                   'itemType',
                   'Only this item type',
-                  itemTypes.map((type) => ({ value: type, label: itemTypeLabels[type] })),
+                  stockedItemTypes.map((type) => ({ value: type, label: itemTypeLabels[type] })),
                 ),
                 optional: true,
               },

@@ -1,4 +1,14 @@
-import { Component, Layers, Package } from 'lucide-react';
+import {
+  CakeSlice,
+  Component,
+  Gift,
+  Layers,
+  Package,
+  ShoppingBag,
+  Smartphone,
+  Sparkles,
+  Truck,
+} from 'lucide-react';
 import { text } from '../../lib/format';
 
 /**
@@ -25,6 +35,28 @@ export function ProductMark({
         : k.includes('resin') || k.includes('material') || type === 'RAW_MATERIAL'
           ? 'amber'
           : 'blue';
+  const size = small ? 16 : 20;
+  // V104 retail types get a mark of their own.
+  const retail =
+    type === 'KIT' ? (
+      <Gift size={size} />
+    ) : type === 'MADE_TO_ORDER' ? (
+      <CakeSlice size={size} />
+    ) : type === 'SERVICE' ? (
+      <Sparkles size={size} />
+    ) : type === 'NON_STOCK' ? (
+      <Truck size={size} />
+    ) : type === 'DIGITAL' ? (
+      <Smartphone size={size} />
+    ) : type === 'TRADING_GOOD' ? (
+      <ShoppingBag size={size} />
+    ) : null;
+  if (retail)
+    return (
+      <span className={`product-mark ${type === 'KIT' ? 'teal' : 'violet'} ${small ? 'small' : ''}`}>
+        {retail}
+      </span>
+    );
   return (
     <span className={`product-mark ${color} ${small ? 'small' : ''}`}>
       {semi ? (

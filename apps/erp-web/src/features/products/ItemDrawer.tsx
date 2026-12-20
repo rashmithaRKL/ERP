@@ -12,6 +12,8 @@ import {
   PowerOff,
   Printer,
   Ruler,
+  Shapes,
+  Store as StoreIcon,
   Trash2,
 } from 'lucide-react';
 import { useWorkspace } from '../../app/workspace';
@@ -24,11 +26,19 @@ import { Tabs } from '../../motion/motion';
 import { auditLabel } from '../audit/auditLabel';
 import { hasModule } from '../subscription/modules';
 import { canOpenForecasts, forecastItemLink } from '../forecasting/url';
-import { addBarcode, editConversion, editItem } from './forms';
+import { addBarcode, changeItemType, editConversion, editItem, editRetail } from './forms';
 import { newInternalBarcode } from './barcodeLabels';
 import { ProductLabelDialog } from './ProductLabelDialog';
 import { ItemTypeBadge } from './ItemTypeBadge';
-import { useItemDetail, useItemMovements } from './itemMaster';
+import {
+  isStockedType,
+  itemTypeHints,
+  neverPurchasedTypes,
+  storageLabels,
+  useItemDetail,
+  useItemMovements,
+} from './itemMaster';
+import { KitSection } from './KitSection';
 import type { ItemDetail } from './itemMaster';
 import { ProductMark } from './ProductMark';
 import { ScaleLabelSection } from './ScaleLabelSection';
@@ -87,13 +97,20 @@ function ItemBody({
   const item = data.item;
   const uom = text(item.uom);
   const editable = can('PLANNER');
+  const kit = item.type === 'KIT';
+  const stocked = isStockedType(item.type);
   const tabs = [
     { value: 'overview', label: 'Overview' },
+    ...(kit ? [{ value: 'kit', label: 'Components', count: (data.kit || []).length }] : []),
     { value: 'units', label: 'Units', count: data.units.length },
     { value: 'barcodes', label: 'Barcodes', count: data.barcodes.length + Number(!!data.scaleLabel) },
     ...(data.variants ? [{ value: 'variants', label: 'Variants', count: data.variants.items.length }] : []),
     { value: 'stock', label: 'Stock', count: data.stock.lots.length },
-    { value: 'used', label: 'Where used', count: data.whereUsed.length + data.producedBy.length },
+    {
+      value: 'used',
+      label: 'Where used',
+      count: data.whereUsed.length + data.producedBy.length + (data.kitOf || []).length,
+    },
     { value: 'movements', label: 'Movements' },
   ];
   return (
@@ -130,6 +147,12 @@ function ItemBody({
             </span>
           </div>
         )}
+        {!stocked && (
+          <div className="lock-note">
+            <Shapes size={14} />
+            <span>{itemTypeHints[text(item.type)]}</span>
+          </div>
+        )}
         {!item.active && (
           <div className="lock-note">
             <PowerOff size={14} />
@@ -139,15 +162,22 @@ function ItemBody({
           </div>
         )}
         <div className="detail-stats">
-          <div>
-            <span>On hand</span>
-            <strong>
-              {fmt(item.on_hand, 3)} <small>{uom}</small>
-            </strong>
-          </div>
+          {kit ? (
+            <div>
+              <span>Kits available</span>
+              <strong>{data.kitAvailable == null ? '—' : fmt(data.kitAvailable)}</strong>
+            </div>
+          ) : (
+            <div>
+              <span>On hand</span>
+              <strong>
+                {stocked ? fmt(item.on_hand, 3) : '—'} <small>{stocked ? uom : 'no stock kept'}</small>
+              </strong>
+            </div>
+          )}
           <div>
             <span>Available</span>
-            <strong>{fmt(item.available, 3)}</strong>
+            <strong>{stocked ? fmt(item.available, 3) : '—'}</strong>
           </div>
           <div>
             <span>Stock value</span>
@@ -164,6 +194,7 @@ function ItemBody({
           <Tabs compact label="Item detail sections" items={tabs} value={tab} onChange={setTab} />
         </div>
         {tab === 'overview' && <Overview data={data} />}
+        {tab === 'kit' && kit && <KitSection data={data} editable={editable} />}
         {tab === 'units' && <Units data={data} editable={editable} />}
         {tab === 'barcodes' && (
           <>
@@ -250,7 +281,20 @@ function ItemBody({
               Reactivate
             </button>
           )}
+          <button
+            className="button secondary"
+            disabled={busy || data.usage.typeLocked}
+            title={data.usage.typeLockReason || undefined}
+            onClick={() => changeItemType(workspace, data)}
+          >
+            <Shapes size={15} />
+            Change type
+          </button>
           <span className="grow" />
+          <button className="button secondary" disabled={busy} onClick={() => editRetail(workspace, data)}>
+            <StoreIcon size={15} />
+            Retail details
+          </button>
           <button className="button primary" disabled={busy} onClick={() => void editItem(workspace, data)}>
             <Pencil size={15} />
             Edit item
@@ -280,10 +324,40 @@ function Overview({ data }: { data: ItemDetail }) {
           </dd>
           <dt>Category</dt>
           <dd>{data.categoryPath.map((c) => text(c.name)).join(' / ') || '—'}</dd>
+          <dt>Brand</dt>
+          <dd>{text(item.brand) || '—'}</dd>
+          <dt>Primary supplier</dt>
+          <dd>
+            {text(item.primary_supplier) || '—'}
+            {item.supplier_sku ? <span className="muted"> · their SKU {text(item.supplier_sku)}</span> : null}
+          </dd>
+          <dt>Storage</dt>
+          <dd>{storageLabels[text(item.storage_condition)] || '—'}</dd>
+          <dt>Availability</dt>
+          <dd className="retail-flags">
+            <Badge value={item.sold_at_pos === false ? 'NOT_AT_TILL' : 'SOLD_AT_TILL'} />
+            <Badge
+              value={
+                neverPurchasedTypes.includes(text(item.type))
+                  ? 'NEVER_PURCHASED'
+                  : item.purchasable === false
+                    ? 'NOT_PURCHASABLE'
+                    : 'PURCHASABLE'
+              }
+            />
+          </dd>
+          {data.usage.typeLocked && data.usage.typeLockReason && (
+            <>
+              <dt>Type change</dt>
+              <dd className="muted">{text(data.usage.typeLockReason)}</dd>
+            </>
+          )}
           <dt>Safety stock</dt>
           <dd>
             {fmt(item.reorder_level, 3)} {uom}
           </dd>
+          <dt>Reorder point</dt>
+          <dd>{item.reorder_point == null ? '—' : `${fmt(item.reorder_point, 3)} ${uom}`}</dd>
           <dt>Reorder quantity</dt>
           <dd>{num(item.reorder_qty) ? `${fmt(item.reorder_qty, 3)} ${uom}` : '—'}</dd>
           <dt>Lead time</dt>
@@ -623,6 +697,31 @@ function WhereUsed({ data }: { data: ItemDetail }) {
           />
         </div>
       </div>
+      {(data.kitOf || []).length > 0 && (
+        <div className="drawer-section">
+          <h3>In kits</h3>
+          <div className="panel-inline">
+            <Table
+              compact
+              pageSize={50}
+              rows={data.kitOf || []}
+              columns={[
+                {
+                  label: 'Kit',
+                  render: (r) => (
+                    <div className="cell-stack">
+                      <strong>{text(r.name)}</strong>
+                      <span>{text(r.sku)}</span>
+                    </div>
+                  ),
+                },
+                { label: 'Per kit', render: (r) => `${fmt(r.quantity, 6)} ${uom}` },
+                { label: 'State', render: (r) => <Badge value={r.active ? 'ACTIVE' : 'INACTIVE'} /> },
+              ]}
+            />
+          </div>
+        </div>
+      )}
       <div className="drawer-section">
         <h3>Produced by</h3>
         <div className="panel-inline">

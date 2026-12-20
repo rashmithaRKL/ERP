@@ -196,10 +196,13 @@ class PosPricing {
             Map<String, Object> entry;
             if (item) {
                 var it = s.one(
-                        "SELECT id,sku,name,uom,type,active FROM items WHERE tenant_id=? AND id=?",
+                        "SELECT id,sku,name,uom,type,active,sold_at_pos FROM items WHERE tenant_id=? AND id=?",
                         a.tenant(),
                         l.itemId());
                 require(Boolean.TRUE.equals(it.get("active")), "SKU " + it.get("sku") + " is inactive");
+                require(
+                        Boolean.TRUE.equals(it.get("sold_at_pos")),
+                        "SKU " + it.get("sku") + " is not sold at the till");
                 unit = blank(l.unit()) ? str(it, "uom") : l.unit().strip();
                 factor = units.factor(a, l.itemId(), unit);
                 base = units.toBaseExact(a, l.itemId(), l.quantity(), unit);
