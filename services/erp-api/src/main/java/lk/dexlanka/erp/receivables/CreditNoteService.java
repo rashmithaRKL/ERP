@@ -20,6 +20,8 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.backdating.BackdatingControl;
+import lk.dexlanka.erp.backdating.BackdatingDocument;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.snapshots.DocumentSnapshots;
@@ -51,9 +53,12 @@ public class CreditNoteService {
     private final Store s;
     private final TaxService tax;
 
-    CreditNoteService(Store s, TaxService tax) {
+    private final BackdatingControl backdating;
+
+    CreditNoteService(Store s, TaxService tax, BackdatingControl backdating) {
         this.s = s;
         this.tax = tax;
+        this.backdating = backdating;
     }
 
     /** One credit line before tax: the invoice line, its net, the account debited and an optional quantity. */
@@ -210,6 +215,7 @@ public class CreditNoteService {
                     if (code.tax().signum() != 0)
                         add(postings, code.accountCode(), code.tax().negate());
             add(postings, AR, arAmount.negate());
+            backdating.authorise(a, BackdatingDocument.CUSTOMER_CREDIT_NOTE, c.invoiceId(), date, number);
             String entry = ReceivablesRules.journal(
                     s,
                     a,

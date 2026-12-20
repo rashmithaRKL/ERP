@@ -16,6 +16,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import lk.dexlanka.erp.admin.ApprovalPolicyService;
+import lk.dexlanka.erp.backdating.BackdatingControl;
+import lk.dexlanka.erp.backdating.BackdatingDocument;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import org.springframework.stereotype.Service;
@@ -48,10 +50,14 @@ public class SupplierWriteOffService {
     private final PayablesRules rules;
     private final ApprovalPolicyService policies;
 
-    SupplierWriteOffService(Store s, PayablesRules rules, ApprovalPolicyService policies) {
+    private final BackdatingControl backdating;
+
+    SupplierWriteOffService(
+            Store s, PayablesRules rules, ApprovalPolicyService policies, BackdatingControl backdating) {
         this.s = s;
         this.rules = rules;
         this.policies = policies;
+        this.backdating = backdating;
     }
 
     /** Creates and submits a write-off (it posts at once when the policy needs no second person for its amount). */
@@ -61,7 +67,8 @@ public class SupplierWriteOffService {
         LocalDate date = writeOffDate(c.writeOffDate());
         return s.once(a, key, "supplier-write-off", c, () -> {
             String id = insert(a, c.kind(), c.invoiceId(), c.paymentId(), money(c.amount()), date, c.reason(), null);
-            submitNow(a, id);
+            // Create-and-submit has no persistent draft id if the transaction is refused.
+            submitNow(a, id, null, null);
             return result(a, id);
         });
     }
@@ -104,7 +111,7 @@ public class SupplierWriteOffService {
             require(
                     w.get("status").equals("DRAFT"),
                     "Write-off " + w.get("number") + " is " + status(w) + "; only drafts can be submitted");
-            submitNow(a, id);
+            submitNow(a, id, id, null);
             return result(a, id);
         });
     }
@@ -126,7 +133,7 @@ public class SupplierWriteOffService {
             require(
                     !a.id().equals(w.get("submitted_by")) && !a.id().equals(w.get("updated_by")),
                     "A different authorized person must approve this write-off: you edited or submitted it");
-            post(a, w, a.id());
+            post(a, w, a.id(), id, null);
             s.audit(
                     a,
                     "SUPPLIER_WRITE_OFF_APPROVED",
@@ -257,6 +264,7 @@ public class SupplierWriteOffService {
             var seen = new HashSet<String>();
             var created = new ArrayList<Map<String, Object>>();
             BigDecimal total = BigDecimal.ZERO;
+            var grant = backdating.writeOffBatch(a, BackdatingDocument.SUPPLIER_WRITE_OFF_BATCH, date, "SWO-BULK");
             for (String invoiceId : c.invoiceIds()) {
                 require(seen.add(invoiceId), "Each invoice can appear only once");
                 var invoice = rules.invoice(a, invoiceId);
@@ -274,7 +282,7 @@ public class SupplierWriteOffService {
                         "Invoice " + invoice.get("number") + " has " + rupees(open) + " open, more than the "
                                 + rupees(limit) + " limit");
                 String id = insert(a, "INVOICE", invoiceId, null, open, date, c.reason(), limit);
-                submitNow(a, id);
+                submitNow(a, id, null, grant);
                 created.add(result(a, id));
                 total = total.add(open);
             }
@@ -409,7 +417,7 @@ public class SupplierWriteOffService {
     }
 
     /** DRAFT → SUBMITTED under the policy; posts at once when it needs no second person. */
-    private void submitNow(Actor a, String id) {
+    private void submitNow(Actor a, String id, String subject, BackdatingControl.WriteOffBatch batch) {
         var w = locked(a, id);
         BigDecimal amount = dec(w.get("amount"));
         check(a, str(w, "kind"), str(w, "invoice_id"), str(w, "payment_id"), amount, toDate(w), id);
@@ -425,7 +433,7 @@ public class SupplierWriteOffService {
                 rupees(amount) + " of " + target(w) + " dated " + w.get("write_off_date") + " · " + w.get("reason")
                         + (decision.approvalRequired() ? " · awaiting independent approval" : ""));
         if (!decision.approvalRequired()) {
-            post(a, locked(a, id), null);
+            post(a, locked(a, id), null, subject, batch);
             s.audit(
                     a,
                     "SUPPLIER_WRITE_OFF_AUTO_APPROVED",
@@ -435,12 +443,24 @@ public class SupplierWriteOffService {
     }
 
     /** Posts the write-off on its date and records its allocation; {@code approver} null = by policy. */
-    private void post(Actor a, Map<String, Object> w, String approver) {
+    private void post(
+            Actor a, Map<String, Object> w, String approver, String subject, BackdatingControl.WriteOffBatch batch) {
         String id = str(w, "id");
         BigDecimal amount = dec(w.get("amount"));
         LocalDate date = toDate(w);
         check(a, str(w, "kind"), str(w, "invoice_id"), str(w, "payment_id"), amount, date, id);
         boolean invoice = w.get("kind").equals("INVOICE");
+        if (batch != null) batch.authoriseMember(str(w, "number"));
+        else if (approver == null)
+            backdating.authorise(a, BackdatingDocument.SUPPLIER_WRITE_OFF, subject, date, str(w, "number"));
+        else
+            backdating.approvedWithDocument(
+                    a,
+                    BackdatingDocument.SUPPLIER_WRITE_OFF,
+                    subject,
+                    date,
+                    str(w, "number"),
+                    w.get("submitted_by") == null ? str(w, "created_by") : str(w, "submitted_by"));
         String entry = s.journal(
                 a,
                 str(w, "number"),

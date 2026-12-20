@@ -136,6 +136,9 @@ public final class ReadAccess {
             rule(ACCOUNTING_PAGE, "Accounting → Year-end (V79)", "/api/accounting/year-end/**"),
             rule(ACCOUNTING_PAGE, "Accounting", "/api/accounting/**"),
             rule(ACCOUNTING_PAGE, "Accounting → Bank reconciliation (V80)", "/api/banking/**"),
+            // MB-27h: the backdating window and its approval requests, for the roles that post dated documents
+            // (FINANCE on Accounting, Receivables and Payables; SALES managers reviewing POS sessions).
+            rule(roles("FINANCE", "SALES"), "Backdating approvals (MB-27h)", "/api/backdating/**"),
             // Taxes: profiles and estimates on the order pages, statutory reports for FINANCE.
             rule(PAYABLES_PAGE, "Payables → payment withholding", "/api/tax/withholding/payments/*"),
             rule(
@@ -316,7 +319,8 @@ public final class ReadAccess {
             Map.entry("workforce", WORKFORCE_SUPERVISORS),
             // Administration → Industry packages applies; planners review the BOM and routing drafts it creates.
             Map.entry("industry_packages", roles("PLANNER")),
-            Map.entry("pos", roles("SALES", "FINANCE")));
+            Map.entry("pos", roles("SALES", "FINANCE")),
+            Map.entry("backdating", roles("FINANCE", "SALES")));
 
     /** Hidden sections that the web app types as required arrays: an empty array keeps shared pages working. */
     public static final Set<String> STATE_PLACEHOLDERS = Set.of("sales", "purchases", "mrp", "boms", "bomLines");

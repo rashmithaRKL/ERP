@@ -195,6 +195,13 @@ const LABELS: Record<string, string> = {
   AUDIT_EXPORTED: 'Audit trail exported',
   PERIOD_CLOSED: 'Accounting period closed',
   PERIOD_REOPENED: 'Accounting period reopened',
+  BACKDATING_WINDOW_UPDATED: 'Backdating window changed',
+  BACKDATING_REQUESTED: 'Backdating approval requested',
+  BACKDATING_APPROVED: 'Backdating request approved',
+  BACKDATING_REJECTED: 'Backdating request rejected',
+  BACKDATING_CANCELLED: 'Backdating request withdrawn',
+  BACKDATING_APPROVAL_USED: 'Backdating approval used',
+  BACKDATING_APPROVED_WITH_DOCUMENT: 'Backdating approved with document',
   // General ledger (V24).
   GL_ACCOUNT_CREATED: 'Ledger account created',
   GL_ACCOUNT_UPDATED: 'Ledger account updated',

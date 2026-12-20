@@ -1170,7 +1170,7 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-27e | R1 | P1 | Planned | MB-14a | Claude A | — | — | lock benchmark (+ granular locks if justified) | Codex | — | — | no | — |
 | MB-27f | R1 | P0 | In progress, handed over 18 Dec 2026 | — | Codex | — | `mb27f-recon` | daily reconciliation and subledger balances | Independent reviewer + human | `cfa5094`, report and test sources | Test approval and UI pending | no | — |
 | MB-27g | R1 | P0 | In progress, handed over 18 Dec 2026 | — | Codex | — | `mb27g-tests` | concurrency and retry test pack | Independent reviewer | `7d2bc58`, static review | Test approval pending | no | — |
-| MB-27h | R1 | P1 | In progress, handed over 18 Dec 2026 | — | Codex | V102 | `phase27-v102` | posting approval window, posting hooks, migration and tests | Independent reviewer | — | Test approval pending | no | — |
+| MB-27h | R1 | P1 | Testing, 20 Dec 2026 | — | Codex | V102 | `phase27-v102` | posting approval window, posting hooks, migration and tests | Independent reviewer | 57 targeted API, 435 web, V101 upgrade | Full combined gates, browser and financial review | no | — |
 | MB-28a | R1 | P0 | Planned | MB-0b | Claude A | — | `phase2-ep2` (to rebase) | rebased V72 company layer | Codex | — | stranded slots | no | — |
 | MB-28b | R1 | P0 | Planned | MB-28a | Claude A | — | — | branches, departments, cost centres | Codex | — | — | no | — |
 | MB-28c | R1 | P1 | Planned | MB-28a | Claude A | — | — | site-correct stock, transfers | Codex | — | — | no | — |

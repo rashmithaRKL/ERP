@@ -11,6 +11,8 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import lk.dexlanka.erp.backdating.BackdatingControl;
+import lk.dexlanka.erp.backdating.BackdatingDocument;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import org.springframework.http.HttpStatus;
@@ -40,9 +42,11 @@ import org.springframework.web.ErrorResponseException;
 @Service
 public class ReversalService {
     private final Store s;
+    private final BackdatingControl backdating;
 
-    ReversalService(Store s) {
+    ReversalService(Store s, BackdatingControl backdating) {
         this.s = s;
+        this.backdating = backdating;
     }
 
     @Transactional
@@ -120,6 +124,10 @@ public class ReversalService {
             lines.add(new Store.JournalLine(account, dec(l.get("credit")), dec(l.get("debit")), "Reversal"));
             total = total.add(dec(l.get("debit")));
         }
+        // MB-27h: a reversal dated before the backdating window needs an approval; a closing journal's (year reopen)
+        // is dated the year's last day by definition and has its own controls.
+        if (!Store.CLOSING.equals(entry.get("source")))
+            backdating.authorise(a, BackdatingDocument.JOURNAL_REVERSAL, entryId, date, reference);
         String reversal = s.journal(
                 a,
                 reference,

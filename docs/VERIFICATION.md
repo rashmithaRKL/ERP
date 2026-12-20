@@ -1041,3 +1041,13 @@ Faster retail till for a pilot bakery and celebration-supplies shop (P0.2a, P0.2
   Spotless pass.
 - Not verified in a browser in this slice (no app start allowed): the lead's click paths are in the branch report.
   A physical scanner at the counter is still to be tested. Single-sale notes need a `pos_sales` column (slot to reserve).
+
+## V102 backdating approvals, 20 December 2026
+
+- 57 distinct focused API tests passed, including 12 new cases. Spotless passed. A clean schema and a populated
+  V101 upgrade both migrated to V102 and passed Flyway validation.
+- 435 web tests passed. Typecheck, Prettier and build passed. The UI provides the request dialog, settings and
+  decisions in Periods, and attention items for people who can approve.
+- Independent review confirmed the fixes for zero-cash recovery in a closed period and separate bulk write-off
+  approval. After those fixes, 13 focused API tests and eight web tests passed. Full combined regression and
+  browser acceptance remain pending.

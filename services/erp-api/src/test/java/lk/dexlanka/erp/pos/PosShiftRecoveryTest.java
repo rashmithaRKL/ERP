@@ -88,6 +88,24 @@ class PosShiftRecoveryTest extends PosTestSupport {
     }
 
     @Test
+    void zeroCashRecoveryStillRequiresAnOpenReviewDate() throws Exception {
+        var outgoing = createUser(t.id(), "CASHIER");
+        String earlier = earlierShift(recoveryRegister(true, outgoing), outgoing, 0);
+        String path = "/api/pos/sessions/" + earlier;
+        command(manager, path + "/recover", count("0", "Balanced empty drawer"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REVIEW"));
+        update("INSERT INTO financial_periods(tenant_id,end_date,closed) VALUES(?,?,true)", t.id(), Store.today());
+        command(admin, path + "/review", new PosCommands.ReviewSession("Checked empty drawer", null))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("The financial period covering " + Store.today() + " is closed"));
+        assertThat(row("SELECT status,close_entry_id,close_posting_date FROM pos_sessions WHERE id=?", earlier))
+                .containsEntry("status", "REVIEW")
+                .containsEntry("close_entry_id", null)
+                .containsEntry("close_posting_date", null);
+    }
+
+    @Test
     void recoverySkipsClosedEarlierPeriodAndKeepsACountWhenCurrentPeriodBlocksApproval() throws Exception {
         var outgoing = createUser(t.id(), "CASHIER");
         String first = recoveryRegister(false, outgoing);
@@ -619,20 +637,25 @@ class PosShiftRecoveryTest extends PosTestSupport {
     }
 
     private String earlierShift(String registerId, Actor outgoing) {
+        return earlierShift(registerId, outgoing, 100);
+    }
+
+    private String earlierShift(String registerId, Actor outgoing, int openingFloat) {
         String older = id();
         String code = str(row("SELECT code FROM pos_registers WHERE id=?", registerId), "code");
         update("UPDATE pos_registers SET last_session_no=1 WHERE id=?", registerId);
         update(
                 """
                 INSERT INTO pos_sessions(id,tenant_id,number,register_id,cashier_id,business_date,opening_float)
-                VALUES(?,?,?,?,?,?,100)
+                VALUES(?,?,?,?,?,?,?)
                 """,
                 older,
                 t.id(),
                 code + "-S00001",
                 registerId,
                 outgoing.id(),
-                Store.today().minusDays(1));
+                Store.today().minusDays(1),
+                openingFloat);
         return older;
     }
 }
