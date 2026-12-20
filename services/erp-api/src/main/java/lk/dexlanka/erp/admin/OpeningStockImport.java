@@ -44,7 +44,12 @@ class OpeningStockImport implements ImportKind {
 
     @Override
     public List<String> optional() {
-        return List.of("lot_number", "quality_status");
+        return List.of("lot_number", "quality_status", "expiry_date");
+    }
+
+    @Override
+    public java.util.Set<String> codeColumns() {
+        return java.util.Set.of("item_sku", "lot_number");
     }
 
     @Override
@@ -71,6 +76,7 @@ class OpeningStockImport implements ImportKind {
         BigDecimal quantity = decimal(row, "quantity", true, BigDecimal.ZERO, true);
         BigDecimal unitCost = decimal(row, "unit_cost", true, BigDecimal.ZERO, false);
         String status = choice(row, "quality_status", List.of("RELEASED", "QUARANTINE"), "RELEASED");
+        java.time.LocalDate expiry = date(row, "expiry_date");
 
         var items = s.list("SELECT * FROM items WHERE tenant_id=? AND sku=?", a.tenant(), sku);
         if (items.isEmpty()) throw new RowError("item_sku", "No item with SKU " + sku);
@@ -101,7 +107,7 @@ class OpeningStockImport implements ImportKind {
 
         String lot = id();
         s.db().update(
-                        "INSERT INTO lots(id,tenant_id,number,item_id,warehouse_id,status,source_type,source_id,unit_cost) VALUES(?,?,?,?,?,?,'OPENING',?,?)",
+                        "INSERT INTO lots(id,tenant_id,number,item_id,warehouse_id,status,source_type,source_id,unit_cost,expiry_date) VALUES(?,?,?,?,?,?,'OPENING',?,?,?)",
                         lot,
                         a.tenant(),
                         lotNumber,
@@ -109,7 +115,8 @@ class OpeningStockImport implements ImportKind {
                         warehouse.get("id"),
                         status,
                         c.batchNumber,
-                        unitCost);
+                        unitCost,
+                        expiry);
         BigDecimal value = s.ledger(a, lot, quantity, c.batchNumber, LEDGER_REASON);
         if (status.equals("QUARANTINE"))
             s.db().update(
@@ -134,6 +141,7 @@ class OpeningStockImport implements ImportKind {
         preview.put("unit_cost", unitCost);
         preview.put("value", value);
         preview.put("quality_status", status);
+        preview.put("expiry_date", expiry == null ? null : expiry.toString());
         preview.put("account", account);
         return preview;
     }
@@ -142,6 +150,17 @@ class OpeningStockImport implements ImportKind {
     public void finish(Context c) {
         for (var e : c.accounts.entrySet())
             s.journal(c.actor, c.batchNumber, "Opening stock import · " + c.fileName, e.getKey(), EQUITY, e.getValue());
+    }
+
+    /** V105: an optional {@code yyyy-MM-dd} date (lot expiry for first-expiring-first issue at the till). */
+    static java.time.LocalDate date(CsvFile.Row row, String column) {
+        String v = row.get(column);
+        if (v.isEmpty()) return null;
+        try {
+            return java.time.LocalDate.parse(v);
+        } catch (java.time.format.DateTimeParseException e) {
+            throw new RowError(column, "Enter a date as yyyy-MM-dd, e.g. 2027-01-31");
+        }
     }
 
     private String generatedLot(lk.dexlanka.erp.platform.Actor a) {

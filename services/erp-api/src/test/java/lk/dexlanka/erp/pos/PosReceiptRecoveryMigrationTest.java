@@ -10,7 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Upgrade a populated V101 shop in its own schema. An existing receipt has no known original print outcome. */
+/** Upgrade a populated V101 shop through V105. Earlier receipts have no known original print outcome. */
 class PosReceiptRecoveryMigrationTest extends IntegrationTestBase {
     @Autowired
     PlatformTransactionManager transactions;
@@ -28,9 +28,10 @@ class PosReceiptRecoveryMigrationTest extends IntegrationTestBase {
             var before = row("SELECT to_jsonb(p)::text AS original FROM " + sales + " p");
             var snapshot = row("SELECT * FROM " + schema + ".document_snapshots WHERE document_id='sale'");
 
-            var upgraded = flyway(schema, "103");
+            var upgraded = flyway(schema, "105");
             upgraded.migrate();
             upgraded.validate();
+            assertThat(upgraded.info().current().getVersion().getVersion()).isEqualTo("105");
             assertThat(row("SELECT (to_jsonb(p)-ARRAY['receipt_status','print_attempts','receipt_resolved_at',"
                             + "'receipt_resolved_by'])::text AS original FROM " + sales + " p"))
                     .isEqualTo(before);

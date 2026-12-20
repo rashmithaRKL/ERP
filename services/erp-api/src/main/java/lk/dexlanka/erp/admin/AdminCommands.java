@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Request bodies of the administration commands ({@code /api/admin/**}, ADMIN only).
@@ -24,6 +25,12 @@ public final class AdminCommands {
 
     /** Largest accepted CSV upload (characters of the decoded text). */
     public static final int MAX_FILE_CHARS = 2_000_000;
+
+    /** V105: largest upload of the inspect step and background imports (CSV text or base64 workbook). */
+    public static final int MAX_UPLOAD_CHARS = 8_000_000;
+
+    public static final int MAX_MAPPED_COLUMNS = 200;
+    public static final String FORMATS = "CSV|PASTE|XLSX";
 
     private AdminCommands() {}
 
@@ -45,10 +52,40 @@ public final class AdminCommands {
 
             @NotNull @Size(max = 6) List<@NotBlank @Pattern(regexp = APPROVER_ROLES) String> approverRoles) {}
 
-    /** A CSV file as text (UTF-8, optional BOM). Imports run a dry run first; see {@code ImportService}. */
+    /**
+     * A CSV file as text (UTF-8, optional BOM). Imports run a dry run first; see {@code ImportService}. V105 optional
+     * components: {@code format} CSV (default), PASTE (cells pasted from a spreadsheet, tab separated) or XLSX
+     * ({@code content} is then the workbook as base64); {@code sheet} the workbook sheet (default the first);
+     * {@code mapping} source header → import column ({@code ""} ignores the column).
+     */
     public record ImportFile(
             @NotBlank @Size(max = 200) String fileName,
-            @NotBlank @Size(max = MAX_FILE_CHARS) String content) {}
+            @NotBlank @Size(max = MAX_FILE_CHARS) String content,
+            @Pattern(regexp = FORMATS) String format,
+            @Size(max = 100) String sheet,
+
+            @Size(max = MAX_MAPPED_COLUMNS)
+            Map<@NotNull @Size(max = 200) String, @NotNull @Size(max = 80) String> mapping) {
+        public ImportFile(String fileName, String content) {
+            this(fileName, content, null, null, null);
+        }
+    }
+
+    /**
+     * V105: a file for the inspect step and the background imports (up to {@value #MAX_UPLOAD_CHARS} characters, e.g.
+     * 10,000 products). {@code acceptErrors}: start the import although some rows have errors; those rows are kept as
+     * failed rows (download, fix and retry) and the others are imported.
+     */
+    public record ImportUpload(
+            @NotBlank @Size(max = 200) String fileName,
+            @NotBlank @Size(max = MAX_UPLOAD_CHARS) String content,
+            @Pattern(regexp = FORMATS) String format,
+            @Size(max = 100) String sheet,
+
+            @Size(max = MAX_MAPPED_COLUMNS)
+            Map<@NotNull @Size(max = 200) String, @NotNull @Size(max = 80) String> mapping,
+
+            Boolean acceptErrors) {}
 
     /** Close every open day up to and including {@code endDate} (yyyy-MM-dd). */
     public record ClosePeriod(
