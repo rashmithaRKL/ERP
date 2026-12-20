@@ -23,7 +23,7 @@ class AccountingPeriodTest extends AdminTestSupport {
 
     @BeforeEach
     void stock() {
-        today = s.db().queryForObject("SELECT CURRENT_DATE::text", String.class);
+        today = Store.today().toString();
         String resin = id();
         update(
                 "INSERT INTO items(id,tenant_id,sku,name,type,uom,standard_cost,reorder_level) VALUES(?,?,'RM','Resin','RAW_MATERIAL','kg',10,0)",
@@ -60,7 +60,7 @@ class AccountingPeriodTest extends AdminTestSupport {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("The financial period is closed"));
         var listed = json(query(admin, "/api/admin/periods").andExpect(status().isOk()));
-        assertThat(listed.get("postingBlocked")).isEqualTo(true);
+        assertThat(listed).containsEntry("today", today).containsEntry("postingBlocked", true);
         assertThat(listed.get("latestClosed")).isEqualTo(today);
         @SuppressWarnings("unchecked")
         var items = (List<Map<String, Object>>) listed.get("items");

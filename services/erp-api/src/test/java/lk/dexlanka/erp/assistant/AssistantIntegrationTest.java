@@ -1,6 +1,7 @@
 package lk.dexlanka.erp.assistant;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -48,21 +49,24 @@ class AssistantIntegrationTest extends IntegrationTestBase {
         var tenant = createTenant();
         var admin = createUser(tenant.id(), "ADMIN");
         var foreign = createTenant();
-        stock(tenant, admin, "Fictional Resin", "9", "37.26");
+        String visibleLot = stock(tenant, admin, "Fictional Resin", "9", "37.26");
         stock(foreign, createUser(foreign.id(), "ADMIN"), "Fictional Resin", "197", "42.03");
+        String expectedLabel = "OPENING-" + visibleLot.substring(0, 8) + " · Fictional Resin";
 
         var answer = ask(admin, "Stock for Fictional Resin")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.facts.length()").value(1))
+                .andExpect(jsonPath("$.facts[0].label").value(expectedLabel))
+                .andExpect(jsonPath("$.facts[0].value").value(containsString(" · 9 kg on hand · ")))
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
-        assertThat(answer).contains("9 kg on hand").doesNotContain("197", "37.26", "42.03");
+        assertThat(answer).doesNotContain("197 kg on hand", "37.26", "42.03");
 
         ask(admin, "What about Fictional Resin?", "Stock for unsupplied SKU")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.contextQuestion").value("Stock for Fictional Resin"))
-                .andExpect(jsonPath("$.facts[0].value").value(org.hamcrest.Matchers.containsString("9 kg on hand")));
+                .andExpect(jsonPath("$.facts[0].value").value(containsString("9 kg on hand")));
 
         var scoped = createUser(tenant.id(), "WAREHOUSE");
         update("UPDATE users SET warehouse_scoped=true WHERE id=?", scoped.id());
@@ -222,12 +226,12 @@ class AssistantIntegrationTest extends IntegrationTestBase {
                 .content(json.writeValueAsString(Map.of("question", question, "contextQuestion", context))));
     }
 
-    private void stock(TestTenant tenant, Actor admin, String name, String amount, String cost) {
+    private String stock(TestTenant tenant, Actor admin, String name, String amount, String cost) {
         String item = id();
         update("""
                 INSERT INTO items(id,tenant_id,sku,name,type,uom,standard_cost)
                 VALUES(?,?,?,?,'RAW_MATERIAL','kg',?)
                 """, item, tenant.id(), "RESIN-" + item.substring(0, 8), name, bd(cost));
-        openingStock(admin, item, tenant.rawWarehouse(), amount, cost);
+        return openingStock(admin, item, tenant.rawWarehouse(), amount, cost);
     }
 }
