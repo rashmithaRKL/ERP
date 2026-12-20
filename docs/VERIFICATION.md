@@ -1121,3 +1121,6 @@ receipt leave the posted sale, stock and ledger intact. A retry is marked REPRIN
   Confirmed the administrator's 30-day window and request panel. Pasted a retail product with a leading-zero
   barcode, previewed it with zero errors, and observed the background job complete. Grouped variants displayed
   their stock status without empty parentheses. Physical device acceptance is still open.
+- The [candidate CI run](https://github.com/rashmithaRKL/ERP/actions/runs/50579537553) passed at `37eae6b`.
+  Maven reported 1,053 API tests, zero failures or errors and two skips. The web suite, format checks, TypeScript,
+  production build and [secret scan](https://github.com/rashmithaRKL/ERP/actions/runs/50579537676) passed.

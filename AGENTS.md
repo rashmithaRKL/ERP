@@ -54,10 +54,10 @@ If you find that the work you intended is already reserved, choose something els
 | V99 | Claude Code (MB-10a) | delivered 17 December 2026 (917 API tests with one skip; 358 web tests; independent review, findings fixed) | POS control fixes: cumulative void approvals per cart line, session-bound approvals, per-requester PIN limits with admin unlock, refund tender rules, register control settings |
 | V100 | Claude Code lead (MB-27b) | delivered 18 December 2026 (966 API tests with one skip and 386 web tests on merged main; independent financial review, findings fixed) | party, address, tax-registration, price and tax snapshots on posted commercial documents; backfill of earlier documents; IRD schedules read the snapshot |
 | V101 | Codex, finished by the Claude lead (Bakery POS Phase 1, MB-10f) | delivered 18 December 2026 (same gates; independent review, findings fixed) | earlier-day shift recovery with a blind count, cashier handover, shift owner and business date on the till |
-| V102 | Codex, continuing Claude's MB-27h | reserved 18 December 2026 | Backdating approval. Owns V102 SQL, `backdating/`, the V102 hooks in accounting, receivables, payables, POS and provisioning, and their tests on `phase27-v102`. Codex lead coordinates `ReadAccess.java`. |
-| V103 | Codex, continuing Claude's MB-10e | reserved 18 December 2026 | POS receipt recovery. Owns V103 SQL, receipt print actions and audit history, POS tests and the receipt printing UI on `phase10-v103`. |
-| V104 | Codex, continuing Claude (Bakery POS Phase 2, MB-6a) | reserved 18 December 2026 | retail product model and item types on `phase6-v104`: V104 SQL, `catalog/` item commands and queries, Products page, their tests and contract |
-| V105 | Codex, continuing Claude (Bakery POS Phase 2 intake) | reserved 18 December 2026 | CSV/XLSX product intake on `bakery2-v105-imports`: `admin/` import service and commands, Imports tab, import tests and contract |
+| V102 | Codex, continuing Claude's MB-27h | delivered 20 December 2026 (candidate `37eae6b`) | Backdating approval. Owns V102 SQL, `backdating/`, the V102 hooks in accounting, receivables, payables, POS and provisioning, and their tests on `phase27-v102`. Codex lead coordinates `ReadAccess.java`. |
+| V103 | Codex, continuing Claude's MB-10e | delivered 20 December 2026 (candidate `37eae6b`) | POS receipt recovery. Owns V103 SQL, receipt print actions and audit history, POS tests and the receipt printing UI on `phase10-v103`. |
+| V104 | Codex, continuing Claude (Bakery POS Phase 2, MB-6a) | delivered 20 December 2026 (candidate `37eae6b`) | retail product model and item types on `phase6-v104`: V104 SQL, `catalog/` item commands and queries, Products page, their tests and contract |
+| V105 | Codex, continuing Claude (Bakery POS Phase 2 intake) | delivered 20 December 2026 (candidate `37eae6b`) | CSV/XLSX product intake on `bakery2-v105-imports`: `admin/` import service and commands, Imports tab, import tests and contract |
 | V106 | Codex, continuing Claude (Bakery POS Phase 4 cakes and reservations) | reserved 19 December 2026 | structured cake orders, order/fulfilment/payment status, production schedule, reservation expiry on `bakery4-v106-cakes`: V106 SQL, pickup services and the cake/pickup UI |
 | V107 | Codex, continuing Claude (Bakery POS Phase 4 COD) | reserved 19 December 2026 | cash on delivery on `bakery4-v107-cod`: V107 SQL, delivery and courier custody, collections, remittance, outstanding report and journals |
 
@@ -99,6 +99,14 @@ journals. (Accessibility, health and backup monitoring and invoice PDFs were del
 ## 19 December 2026 — owner: finish the POS side for the client demo
 
 The owner transferred all unfinished Bakery POS work to Codex after the Claude lead reached its usage limit. The existing V104 and V105 branches are the starting points. Codex also owns the existing inventory claim on `bakery2-inventory`, V106 on `bakery4-v106-cakes` and V107 on `bakery4-v107-cod`. At handover, no tip for those three branches was visible on GitHub or this machine. Recover any work from the Claude lead's machine before replacing it. V108 is the next free slot.
+
+## 20 December 2026 — Bakery POS verification and integration
+
+V102 through V105 landed in migration order through `bakery-pos-v105-candidate` (`37eae6b`). The combined build
+passed GitHub verification, a fresh database, the populated V101-to-V105 upgrade and Brave demo checks for the till,
+backdating controls and product intake. See [the verification record](docs/VERIFICATION.md). Phase 2 inventory and
+the V106/V107 implementations remain open. The [draft cake and COD contracts](https://github.com/rashmithaRKL/ERP/tree/bakery4-pos-contracts/docs/api)
+are on `bakery4-pos-contracts`. Keep the original migration slots for their implementation.
 
 ## Evening, 18 December 2026 — Claude lead resumes (owner's instruction)
 
