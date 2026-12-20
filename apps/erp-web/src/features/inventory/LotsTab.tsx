@@ -10,7 +10,7 @@ import { useDebounced, usePaged } from './api';
 import { LotDrawer } from './LotDrawer';
 import { LoadMore, QueryState, SearchBox, StatusBadge, WarehouseFilter, qty } from './shared';
 
-/** Server-paged lot list with warehouse / status / text filters and the lot drawer. */
+/** Server-paged lot list and lot drawer. */
 export function LotsTab() {
   const { warehouses } = useStateData();
   return <LotsView warehouses={warehouses} />;
@@ -19,6 +19,7 @@ export function LotsTab() {
 export function LotsView({ warehouses, scoped = false }: { warehouses: Row[]; scoped?: boolean }) {
   const [warehouseId, setWarehouseId] = useState('');
   const [status, setStatus] = useState('');
+  const [expiry, setExpiry] = useState('');
   const [search, setSearch] = useState('');
   const [includeEmpty, setIncludeEmpty] = useState(false);
   const [sort, setSort] = useState<{ key: string; desc: boolean }>();
@@ -27,6 +28,7 @@ export function LotsView({ warehouses, scoped = false }: { warehouses: Row[]; sc
   const { query, rows } = usePaged(scoped ? 'scoped-lots' : 'lots', '/inventory/lots', {
     warehouseId: !scoped || warehouses.some((w) => w.id === warehouseId) ? warehouseId : '',
     status,
+    expiry,
     q,
     includeEmpty,
     sort: sort?.key,
@@ -50,6 +52,12 @@ export function LotsView({ warehouses, scoped = false }: { warehouses: Row[]; sc
             <option value="QUARANTINE">Quarantine</option>
             <option value="REJECTED">Rejected</option>
           </select>
+          <select aria-label="Expiry date" value={expiry} onChange={(e) => setExpiry(e.target.value)}>
+            <option value="">Any expiry</option>
+            <option value="expired">Expired</option>
+            <option value="expiring">Expiring in the next 30 days</option>
+            <option value="undated">No expiry date</option>
+          </select>
           <label className="inv-check">
             <input
               type="checkbox"
@@ -61,7 +69,7 @@ export function LotsView({ warehouses, scoped = false }: { warehouses: Row[]; sc
         </div>
       </div>
       <QueryState pending={query.isPending} error={query.error} retry={() => query.refetch()}>
-        {scoped && !rows.length ? (
+        {!rows.length ? (
           <Empty
             title="No lots match these filters"
             body="Change the warehouse or clear a filter to see more lots."
@@ -100,6 +108,7 @@ export function LotsView({ warehouses, scoped = false }: { warehouses: Row[]; sc
                 ),
               },
               { label: 'Warehouse', key: 'warehouse' },
+              { label: 'Expiry date', render: (r) => text(r.expiry_date) || '—' },
               { label: 'On hand', render: (r) => qty(r.quantity, r.uom) },
               { label: 'Reserved', render: (r) => qty(r.reserved, r.uom) },
               { label: 'Available', render: (r) => qty(r.available, r.uom) },

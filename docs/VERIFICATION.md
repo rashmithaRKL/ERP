@@ -1,5 +1,17 @@
 # Verification record
 
+## Bakery POS Phase 2 lot expiry — 20 December 2026
+
+`bakery2-inventory-expiry` uses the existing lot expiry field. No migration is required. In Inventory → Lots,
+use the expiry filter to find expired lots, lots expiring within 30 days or lots without a recorded date.
+The lot drawer shows the recorded date. Checkout continues to apply its existing stock and expiry rules.
+
+- Fresh disposable PostgreSQL database migrated through V105. All 11 `TransferAndCountTest` cases passed,
+  including warehouse scope and the expiry boundaries for yesterday, today, day 30 and day 31. Spotless passed.
+- Web typecheck, Prettier and production build passed. All 446 web tests passed.
+- Brave desktop on the disposable workspace: imported three test lots through Opening stock. Verified the expired,
+  next-30-days and undated filters, lot search combined with a filter, and the same recorded date in the list and drawer.
+
 ## Bakery POS Phase 2 product intake (V105) — 19 December 2026
 
 Branch `bakery2-v105-imports` (from `8e591d9`). Migration `V105__product_import_jobs.sql`; no /api/state keys and no demo
