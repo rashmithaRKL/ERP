@@ -26,6 +26,8 @@ class TransferAndCountTest extends InventoryTestSupport {
     @Test
     void transferOfAReleasedLotIsValueNeutralAndTraceable() throws Exception {
         String store = newWarehouse("Packaging store", "PKG", "RAW");
+        LocalDate expiry = Store.today().minusDays(1);
+        update("UPDATE lots SET expiry_date=? WHERE tenant_id=? AND id=?", expiry, t, resinLot);
         var created = json(command(
                         warehouse,
                         "/api/inventory/transfers",
@@ -52,6 +54,7 @@ class TransferAndCountTest extends InventoryTestSupport {
         assertThat(target.get("source_id")).isEqualTo(resinLot);
         assertThat(dec(target.get("unit_cost"))).isEqualByComparingTo("10");
         assertThat(target.get("created_at")).isEqualTo(source.get("created_at")); // FIFO age is preserved
+        assertThat(target.get("expiry_date")).isEqualTo(source.get("expiry_date"));
         assertThat(str(target, "number")).startsWith(str(source, "number") + "-T");
         assertThat(quantity(resinLot)).isEqualByComparingTo("60");
         assertThat(value(resinLot)).isEqualByComparingTo("600");

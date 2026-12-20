@@ -114,7 +114,11 @@ public class TransferService {
                         .abs();
                 String destination = id();
                 s.db().update(
-                                "INSERT INTO lots(id,tenant_id,number,item_id,warehouse_id,status,source_type,source_id,unit_cost,created_at) VALUES(?,?,?,?,?,?,'TRANSFER',?,?,?)",
+                                """
+                                INSERT INTO lots(id,tenant_id,number,item_id,warehouse_id,status,source_type,source_id,
+                                                 unit_cost,created_at,expiry_date)
+                                VALUES(?,?,?,?,?,?,'TRANSFER',?,?,?,?)
+                                """,
                                 destination,
                                 a.tenant(),
                                 rules.derivedLotNumber(a, str(lot, "number")),
@@ -123,7 +127,8 @@ public class TransferService {
                                 lot.get("status"),
                                 sourceLot,
                                 lot.get("unit_cost"),
-                                lot.get("created_at"));
+                                lot.get("created_at"),
+                                lot.get("expiry_date"));
                 s.ledger(a, destination, qty, number, "TRANSFER_IN", value);
                 s.db().update(
                                 "UPDATE stock_transfer_lines SET destination_lot_id=?,value_amount=? WHERE tenant_id=? AND id=?",

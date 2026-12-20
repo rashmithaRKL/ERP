@@ -5,9 +5,12 @@
 `bakery2-inventory-expiry` uses the existing lot expiry field. No migration is required. In Inventory → Lots,
 use the expiry filter to find expired lots, lots expiring within 30 days or lots without a recorded date.
 The lot drawer shows the recorded date. Checkout continues to apply its existing stock and expiry rules.
+New stock transfers copy the source lot expiry to each destination lot. A data repair for older transfers that
+lost the date remains open.
 
 - Fresh disposable PostgreSQL database migrated through V105. All 11 `TransferAndCountTest` cases passed,
-  including warehouse scope and the expiry boundaries for yesterday, today, day 30 and day 31. Spotless passed.
+  including warehouse scope, the expiry boundaries for yesterday, today, day 30 and day 31, and preservation of
+  expiry on a value-neutral transfer. Spotless passed.
 - Web typecheck, Prettier and production build passed. All 446 web tests passed.
 - Brave desktop on the disposable workspace: imported three test lots through Opening stock. Verified the expired,
   next-30-days and undated filters, lot search combined with a filter, and the same recorded date in the list and drawer.
