@@ -188,6 +188,8 @@ describe('live availability', () => {
     expect(stockText(stockOf(bag, info), 'pcs')).toBe('Low stock (4 pcs)');
     expect(stockText(stockOf(flour, info), 'pcs')).toBe('Expired stock only');
     expect(stockText(stockOf(candle, info), 'pcs')).toBe('Out of stock');
+    expect(stockText({ state: 'ok', quantity: null, sellable: null, expired: 0 }, '')).toBe('In stock');
+    expect(stockText({ state: 'low', quantity: null, sellable: null, expired: 0 }, 'pcs')).toBe('Low stock');
   });
 
   it('falls back to the catalog count, and to nothing for charges', () => {

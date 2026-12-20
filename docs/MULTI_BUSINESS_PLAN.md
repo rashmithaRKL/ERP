@@ -1111,7 +1111,7 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-5d | R1 | P1 | Planned | MB-5a | Claude B | — | — | i18n catalogue | Codex | — | — | no | — |
 | MB-5e | R1 | P1 | Planned | MB-5c | Claude B | — | — | onboarding checklist | Codex | — | — | no | — |
 | MB-5f | R1 | P1 | Planned | MB-5c, MB-6a, MB-6e, MB-10a | Claude B | — | — | retail/grocery profile files | Claude A | — | D8 | no | — |
-| MB-6a | R1 | P1 | In progress, handed over 19 Dec 2026 | MB-27b | Codex, continuing Claude lead | V104 | `phase6-v104` | item types (expand) | Independent reviewer | Claude branch `ab16271` | Verify and integrate in slot order | no | — |
+| MB-6a | R1 | P1 | Testing, 20 Dec 2026 | MB-27b | Codex, continuing Claude lead | V104 | `phase6-v104` | item types (expand) | Independent reviewer | Focused API, migration and Brave catalogue checks passed | Combined CI pending | no | — |
 | MB-6b | R2 | P1 | Planned | MB-6a | Claude A | — | — | serial/IMEI/warranty | Codex | — | — | no | — |
 | MB-6c | R1 | P1 | Planned | MB-28c | Claude A | — | — | stock states, in-transit | Codex | — | — | no | — |
 | MB-6d | R1 | P1 | Planned | MB-6a | Claude A | — | — | suppliers per item, reorder | Codex | — | — | no | — |
@@ -1130,7 +1130,7 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-10b | R1 | P1 | Planned | MB-6e, MB-6g, MB-27d | Claude A | — | — | QR, prices, cash drops, image grid | Claude B | — | — | no | — |
 | MB-10c | R1 (promotions) / R2 | P1 | Planned | MB-10a, MB-27d | Claude A | — | — | promotions, gift cards, loyalty | Codex | — | D23 | no | — |
 | MB-10d | R1 | P1 | Planned | MB-10a | Claude B | — | — | hardware adapters, matrix | Codex | — | pilot hardware list | no | — |
-| MB-10e | R1 | P0 | In progress, handed over 18 Dec 2026 | — | Codex | V103 | `phase10-v103` | receipt print state, POS API and UI, migration and tests | Independent reviewer | — | Test approval pending | no | — |
+| MB-10e | R1 | P0 | Testing, 20 Dec 2026 | — | Codex | V103 | `phase10-v103` | receipt print state, POS API and UI, migration and tests | Independent reviewer | API, V101 upgrade and Brave retry walkthrough passed | Combined CI pending | no | — |
 | MB-10f | R1 | P0 | Merged 18 Dec 2026 (V101; independent review, findings fixed) | MB-10a | Codex | V101 | `phase10-v101` | register ownership, earlier-day recovery, independent count review and handover. POS sessions API, till UI and tests | Claude lead | — | merged after V100 | no | — |
 | MB-11a | R1 | P0 | Planned | MB-28a | Claude A | — | — | settings store | Codex | — | — | no | — |
 | MB-11b | R1 | P0 | Planned | MB-11a, MB-28a | Claude A | — | — | numbering series | Codex + human (gate 16) | — | — | no | — |
@@ -1169,8 +1169,8 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-27d | R1 | P0 | Planned | MB-27c | Claude A | — | — | payment lifecycle, settlement | Codex + human (gate 16) | — | D13 | no | — |
 | MB-27e | R1 | P1 | Planned | MB-14a | Claude A | — | — | lock benchmark (+ granular locks if justified) | Codex | — | — | no | — |
 | MB-27f | R1 | P0 | In progress, handed over 18 Dec 2026 | — | Codex | — | `mb27f-recon` | daily reconciliation and subledger balances | Independent reviewer + human | `cfa5094`, report and test sources | Test approval and UI pending | no | — |
-| MB-27g | R1 | P0 | In progress, handed over 18 Dec 2026 | — | Codex | — | `mb27g-tests` | concurrency and retry test pack | Independent reviewer | `7d2bc58`, static review | Test approval pending | no | — |
-| MB-27h | R1 | P1 | Testing, 20 Dec 2026 | — | Codex | V102 | `phase27-v102` | posting approval window, posting hooks, migration and tests | Independent reviewer | 57 targeted API, 435 web, V101 upgrade | Full combined gates, browser and financial review | no | — |
+| MB-27g | R1 | P0 | Testing, 20 Dec 2026 | — | Codex | — | `mb27g-tests` | concurrency and retry test pack | Independent reviewer | 18 focused tests and isolated fixture check passed | Combined CI pending | no | — |
+| MB-27h | R1 | P1 | Testing, 20 Dec 2026 | — | Codex | V102 | `phase27-v102` | posting approval window, posting hooks, migration and tests | Independent reviewer | Reviewed fixes, focused tests, V101 upgrade and Brave settings check passed | Combined CI pending | no | — |
 | MB-28a | R1 | P0 | Planned | MB-0b | Claude A | — | `phase2-ep2` (to rebase) | rebased V72 company layer | Codex | — | stranded slots | no | — |
 | MB-28b | R1 | P0 | Planned | MB-28a | Claude A | — | — | branches, departments, cost centres | Codex | — | — | no | — |
 | MB-28c | R1 | P1 | Planned | MB-28a | Claude A | — | — | site-correct stock, transfers | Codex | — | — | no | — |

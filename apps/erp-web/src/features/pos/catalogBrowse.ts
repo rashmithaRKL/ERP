@@ -306,11 +306,12 @@ export function stockText(stock: Stock, unit: string): string {
       : Number.isInteger(stock.quantity)
         ? stock.quantity.toLocaleString('en-LK')
         : stock.quantity.toLocaleString('en-LK', { maximumFractionDigits: 3 });
+  const count = amount ? ` (${amount}${unit ? ` ${unit}` : ''})` : '';
   switch (stock.state) {
     case 'ok':
-      return `In stock (${amount}${unit ? ` ${unit}` : ''})`;
+      return `In stock${count}`;
     case 'low':
-      return `Low stock (${amount}${unit ? ` ${unit}` : ''})`;
+      return `Low stock${count}`;
     case 'expired':
       return 'Expired stock only';
     case 'out':

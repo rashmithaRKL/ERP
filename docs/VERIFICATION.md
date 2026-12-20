@@ -1113,4 +1113,11 @@ receipt leave the posted sale, stock and ledger intact. A retry is marked REPRIN
 - The shared CI regressions passed 21 focused tests with the runner in Pacific/Pago_Pago and the ERP business date in
   Asia/Colombo. The test covered the accounting period and quality-summary date boundaries, the isolated tax fixture
   and the assistant's expected lot and quantity.
-- The candidate runs a populated V101-to-V105 upgrade and Flyway validation in the receipt migration test.
+- The candidate passed 60 focused API tests, including the populated V101-to-V105 upgrade and Flyway validation.
+  A separate disposable demo applied all 59 migrations to a fresh database. Spotless passed.
+- The web gates passed TypeScript, Prettier, 446 tests, and a production build without a chunk-size warning.
+- Brave on the disposable demo: sold a sample product as cashier, cancelled print preview, reloaded, found the
+  same receipt, retried printing, and closed it without a printed receipt. Receipt history showed one sale.
+  Confirmed the administrator's 30-day window and request panel. Pasted a retail product with a leading-zero
+  barcode, previewed it with zero errors, and observed the background job complete. Grouped variants displayed
+  their stock status without empty parentheses. Physical device acceptance is still open.
