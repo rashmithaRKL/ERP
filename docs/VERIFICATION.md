@@ -14,6 +14,11 @@ lost the date remains open.
 - Web typecheck, Prettier and production build passed. All 446 web tests passed.
 - Brave desktop on the disposable workspace: imported three test lots through Opening stock. Verified the expired,
   next-30-days and undated filters, lot search combined with a filter, and the same recorded date in the list and drawer.
+- On the updated demo API, posted a transfer of one unit from a two-unit expired lot. Both warehouses showed one unit
+  with the original expiry. Restarting against the populated V105 demo validated all 59 migrations.
+- Independent review confirmed warehouse scope, expiry retention and value-neutral posting. The exact release code
+  (`5765004`) passed [GitHub Verify](https://github.com/rashmithaRKL/ERP/actions/runs/50608821485) and the
+  [secret scan](https://github.com/rashmithaRKL/ERP/actions/runs/50608821567).
 
 ## Bakery POS Phase 2 product intake (V105) — 19 December 2026
 
