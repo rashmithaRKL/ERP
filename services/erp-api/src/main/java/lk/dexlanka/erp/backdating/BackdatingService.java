@@ -78,6 +78,9 @@ public class BackdatingService {
         if (reason.codePointCount(0, reason.length()) < 5)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a reason of at least five characters");
         type.requireRequester(a);
+        if (type.batch() && subject != null)
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "A bulk write-off request cannot name a single subject");
         var scope = query.scope(a, true);
         scope.requireModule(type);
         String label = subject == null ? null : type.requireSubject(s, a, subject, scope.warehouses());

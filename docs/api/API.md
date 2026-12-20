@@ -1843,18 +1843,27 @@ trimming (400). `documentType` and its subject:
 | `RECEIPT_REVERSAL` | reversing a receipt | the receipt |
 | `CUSTOMER_REFUND` | refunding a receipt's advance | the receipt |
 | `REFUND_REVERSAL` | reversing a customer refund | the refund |
-| `CUSTOMER_WRITE_OFF` | a write-off that posts on submit, or the small-balance batch (no subject) | the write-off |
+| `CUSTOMER_WRITE_OFF` | one customer write-off that posts on submit | the write-off |
+| `CUSTOMER_WRITE_OFF_BATCH` | one small-balance batch of customer write-offs | omit |
 | `WRITE_OFF_REVERSAL` | reversing a customer write-off | the write-off |
 | `SUPPLIER_PAYMENT` | a supplier payment that posts on submit | the payment |
-| `SUPPLIER_WRITE_OFF` | a supplier write-off that posts on submit, including a bulk write-off | the write-off for an existing draft, empty for create-and-submit or bulk |
+| `SUPPLIER_WRITE_OFF` | one supplier write-off that posts on submit | the write-off for an existing draft, empty for create-and-submit |
+| `SUPPLIER_WRITE_OFF_BATCH` | one batch of supplier write-offs | omit |
 | `SUPPLIER_REFUND` | recording a supplier refund | the payment or debit note refunded |
 | `POS_SESSION_CLOSE` | a POS manager's review that posts an earlier day's session close | the session |
 
 A request without `subjectId` covers one posting of that type and date by the requester, for any accessible subject.
 The posting refusal names the subject when one exists. A supplier write-off created and submitted in one command has
-no persistent ID if the command rolls back. The requester uses an empty subject for this case and for bulk write-offs.
-A bulk approval covers the journals for that command's automatically posted members. Members awaiting a separate
-document approval are covered when approved. A POS review with no journal consumes no approval.
+no persistent ID if the command rolls back. The requester uses an empty subject for this case.
+
+A single write-off approval, including one with an empty subject, cannot authorize a batch. The two batch types
+require an empty subject (400 if an ID is supplied). A batch approval covers the automatically posted members of one
+bulk command by the requester on that date. It does not identify specific invoices or set an amount limit. Members
+requiring independent document approval still follow that process. If all members await separate approval, the batch
+consumes no backdating approval.
+
+A POS review with no journal consumes no approval. A recovery review still requires today's period and fiscal year
+to be open even for an empty drawer. A refusal leaves the shift in review.
 
 **Using an approval.** No posting command changes. When a covered command's date is before the window start, the
 server looks for an `APPROVED` request of the **same requester** (the signed-in user posting), document type and

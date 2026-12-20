@@ -24,9 +24,11 @@ public enum BackdatingDocument {
     CUSTOMER_REFUND("customer refund", table("customer_receipts", "number")),
     REFUND_REVERSAL("customer refund reversal", table("customer_refunds", "number")),
     CUSTOMER_WRITE_OFF("customer write-off", table("customer_write_offs", "number")),
+    CUSTOMER_WRITE_OFF_BATCH("bulk customer write-off", List.of()),
     WRITE_OFF_REVERSAL("customer write-off reversal", table("customer_write_offs", "number")),
     SUPPLIER_PAYMENT("supplier payment", table("supplier_payments", "number")),
     SUPPLIER_WRITE_OFF("supplier write-off", table("supplier_write_offs", "number")),
+    SUPPLIER_WRITE_OFF_BATCH("bulk supplier write-off", List.of()),
     SUPPLIER_REFUND(
             "supplier refund",
             List.of(new Subject("supplier_payments", "number"), new Subject("supplier_debit_notes", "number"))),
@@ -36,7 +38,12 @@ public enum BackdatingDocument {
     public static final String PATTERN =
             "MANUAL_JOURNAL|JOURNAL_REVERSAL|CUSTOMER_INVOICE|CUSTOMER_CREDIT_NOTE|CUSTOMER_RECEIPT|RECEIPT_ALLOCATION"
                     + "|RECEIPT_REVERSAL|CUSTOMER_REFUND|REFUND_REVERSAL|CUSTOMER_WRITE_OFF|WRITE_OFF_REVERSAL"
-                    + "|SUPPLIER_PAYMENT|SUPPLIER_WRITE_OFF|SUPPLIER_REFUND|POS_SESSION_CLOSE";
+                    + "|SUPPLIER_PAYMENT|SUPPLIER_WRITE_OFF|SUPPLIER_REFUND|POS_SESSION_CLOSE"
+                    + "|CUSTOMER_WRITE_OFF_BATCH|SUPPLIER_WRITE_OFF_BATCH";
+
+    boolean batch() {
+        return this == CUSTOMER_WRITE_OFF_BATCH || this == SUPPLIER_WRITE_OFF_BATCH;
+    }
 
     private record Subject(String table, String label) {}
 

@@ -77,8 +77,21 @@ class BackdatingSupplierTest extends PayablesFixture {
         approve(null);
         var bulk = new SettlementCommands.BulkWriteOff(bd("50"), supplier, daysAgo(4), "Rounding after payment", ids);
         command(finance, WRITE_OFFS + "/bulk", bulk)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.documentType").value("SUPPLIER_WRITE_OFF_BATCH"));
+        var batch =
+                new BackdatingCommands.Request("SUPPLIER_WRITE_OFF_BATCH", null, daysAgo(4), "Rounding after payment");
+        String grant = str(json(command(finance, REQUESTS, batch).andExpect(status().isOk())), "id");
+        command(admin, REQUESTS + "/" + grant + "/approve", null).andExpect(status().isOk());
+        command(finance, WRITE_OFFS + "/bulk", bulk)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.posted").value(2));
+        assertThat(row("SELECT status FROM backdating_approvals WHERE id=?", grant))
+                .containsEntry("status", "USED");
+        assertThat(row(
+                        "SELECT status FROM backdating_approvals WHERE tenant_id=? AND document_type='SUPPLIER_WRITE_OFF'",
+                        t))
+                .containsEntry("status", "APPROVED");
         assertThat(count("SELECT count(*) FROM backdating_approvals WHERE tenant_id=? AND status='USED'", t))
                 .isEqualTo(1);
     }

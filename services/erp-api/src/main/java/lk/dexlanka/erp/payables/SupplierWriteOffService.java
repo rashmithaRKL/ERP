@@ -264,7 +264,7 @@ public class SupplierWriteOffService {
             var seen = new HashSet<String>();
             var created = new ArrayList<Map<String, Object>>();
             BigDecimal total = BigDecimal.ZERO;
-            var grant = backdating.writeOffBatch(a, BackdatingDocument.SUPPLIER_WRITE_OFF, date, "SWO-BULK");
+            var grant = backdating.writeOffBatch(a, BackdatingDocument.SUPPLIER_WRITE_OFF_BATCH, date, "SWO-BULK");
             for (String invoiceId : c.invoiceIds()) {
                 require(seen.add(invoiceId), "Each invoice can appear only once");
                 var invoice = rules.invoice(a, invoiceId);

@@ -300,7 +300,7 @@ public class WriteOffService {
                     "Write off at most " + SettlementCommands.MAX_SMALL_BALANCES
                             + " invoices at a time; narrow the selection");
             String batch = s.number(a, "WOB");
-            var grant = backdating.writeOffBatch(a, BackdatingDocument.CUSTOMER_WRITE_OFF, date, batch);
+            var grant = backdating.writeOffBatch(a, BackdatingDocument.CUSTOMER_WRITE_OFF_BATCH, date, batch);
             var items = new ArrayList<Map<String, Object>>();
             BigDecimal total = BigDecimal.ZERO;
             int posted = 0;

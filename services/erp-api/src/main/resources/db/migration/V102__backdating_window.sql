@@ -30,7 +30,7 @@ CREATE TABLE backdating_approvals (
   document_type text NOT NULL CHECK (document_type IN (
     'MANUAL_JOURNAL', 'JOURNAL_REVERSAL', 'CUSTOMER_INVOICE', 'CUSTOMER_CREDIT_NOTE', 'CUSTOMER_RECEIPT',
     'RECEIPT_ALLOCATION', 'RECEIPT_REVERSAL', 'CUSTOMER_REFUND', 'REFUND_REVERSAL', 'CUSTOMER_WRITE_OFF',
-    'WRITE_OFF_REVERSAL', 'SUPPLIER_PAYMENT', 'SUPPLIER_WRITE_OFF', 'SUPPLIER_REFUND', 'POS_SESSION_CLOSE')),
+    'CUSTOMER_WRITE_OFF_BATCH', 'SUPPLIER_WRITE_OFF_BATCH', 'WRITE_OFF_REVERSAL', 'SUPPLIER_PAYMENT', 'SUPPLIER_WRITE_OFF', 'SUPPLIER_REFUND', 'POS_SESSION_CLOSE')),
   subject_id text CHECK (subject_id IS NULL OR length(subject_id) BETWEEN 1 AND 80),
   subject_label text CHECK (subject_label IS NULL OR length(subject_label) <= 200),
   posting_date date NOT NULL,
@@ -57,6 +57,7 @@ CREATE TABLE backdating_approvals (
   FOREIGN KEY (tenant_id, rejected_by) REFERENCES users(tenant_id, id),
   FOREIGN KEY (tenant_id, used_by) REFERENCES users(tenant_id, id),
   CHECK (posting_date < window_start),
+  CHECK (document_type NOT IN ('CUSTOMER_WRITE_OFF_BATCH','SUPPLIER_WRITE_OFF_BATCH') OR subject_id IS NULL),
   -- Independent approval: never by the requester, an administrator included.
   CHECK (approved_by IS NULL OR approved_by <> requested_by),
   CHECK (rejected_by IS NULL OR rejected_by <> requested_by),
@@ -179,12 +180,12 @@ BEGIN
         AND NEW.source=CASE b.document_type WHEN 'MANUAL_JOURNAL' THEN 'MANUAL'
                           WHEN 'JOURNAL_REVERSAL' THEN 'REVERSAL' ELSE 'SYSTEM' END
         AND (b.document_type<>'JOURNAL_REVERSAL' OR b.subject_id IS NULL OR b.subject_id=NEW.reverses_entry_id)
-        AND (b.used_reference=NEW.reference
-          OR (b.document_type='CUSTOMER_WRITE_OFF' AND b.subject_id IS NULL AND EXISTS (
+        AND ((b.document_type NOT IN ('CUSTOMER_WRITE_OFF_BATCH','SUPPLIER_WRITE_OFF_BATCH') AND b.used_reference=NEW.reference)
+          OR (b.document_type='CUSTOMER_WRITE_OFF_BATCH' AND b.subject_id IS NULL AND EXISTS (
               SELECT 1 FROM customer_write_offs w WHERE w.tenant_id=b.tenant_id AND w.number=NEW.reference
                 AND w.batch_id=b.used_reference AND w.write_off_date=b.posting_date
                 AND w.status='SUBMITTED' AND w.submitted_by=b.used_by AND NOT w.approval_required))
-          OR (b.document_type='SUPPLIER_WRITE_OFF' AND b.subject_id IS NULL AND b.used_reference='SWO-BULK'
+          OR (b.document_type='SUPPLIER_WRITE_OFF_BATCH' AND b.subject_id IS NULL AND b.used_reference='SWO-BULK'
               AND EXISTS (SELECT 1 FROM supplier_write_offs w WHERE w.tenant_id=b.tenant_id AND w.number=NEW.reference
                 AND w.bulk_limit IS NOT NULL AND w.write_off_date=b.posting_date
                 AND w.status='SUBMITTED' AND w.submitted_by=b.used_by AND NOT w.approval_required)))) THEN

@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useWorkspace } from '../../app/workspace';
 import { Overlay } from '../../components';
 import { request } from '../../lib/api';
-import { requestDetails } from './api';
+import { batchScope, isBatch, requestDetails } from './api';
 
 export function BackdatingRequestDialog({
   problem,
@@ -53,6 +53,7 @@ export function BackdatingRequestDialog({
               : 'This posting is before the permitted backdating window.'}
           </p>
           {typeof problem.subjectLabel === 'string' && <p>{problem.subjectLabel}</p>}
+          {details && isBatch(details.documentType) && <p>{batchScope}</p>}
           {waiting ? (
             <p role="status">
               Your request is waiting for approval. After another finance user or administrator approves it,

@@ -8,7 +8,7 @@ import type { Row } from '../../lib/api';
 import { text } from '../../lib/format';
 import { QueryState } from '../admin/shared';
 import { writeBlock } from '../subscription/subscription';
-import { DOCUMENT_TYPES, STATUSES, label } from './api';
+import { DOCUMENT_TYPES, STATUSES, batchScope, isBatch, label } from './api';
 import type { Settings } from './api';
 
 export function BackdatingPanel() {
@@ -127,7 +127,7 @@ function BackdatingContent() {
       </Panel>
       <Panel
         title="Backdating requests"
-        subtitle="Each approval covers one posting by its requester. Approved requests remain available until used or cancelled."
+        subtitle="An approval covers one posting or one explicitly approved batch by the requester. It remains available until used or cancelled."
       >
         <div className="adm-period-form">
           <label className="field">
@@ -165,7 +165,8 @@ function BackdatingContent() {
                       {label(text(r.document_type))} · {text(r.posting_date)}
                     </strong>
                     <span>
-                      {text(r.subject_label) || 'Any subject'} · {text(r.source)}
+                      {isBatch(text(r.document_type)) ? 'One batch' : text(r.subject_label) || 'Any subject'}{' '}
+                      · {text(r.source)}
                     </span>
                   </div>
                 ),
@@ -290,7 +291,7 @@ function RequestAction({
           ? {
               documentType: type,
               postingDate: date,
-              ...(subject.trim() ? { subjectId: subject.trim() } : {}),
+              ...(!isBatch(type) && subject.trim() ? { subjectId: subject.trim() } : {}),
               reason: reason.trim(),
             }
           : kind === 'reject'
@@ -330,19 +331,26 @@ function RequestAction({
                 <span>Posting date</span>
                 <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
               </label>
-              <label className="field">
-                <span>Subject ID (optional)</span>
-                <input value={subject} onChange={(e) => setSubject(e.target.value)} />
-                <em>
-                  Leave blank for one posting of this type and date. The approval dialog on a refused posting
-                  fills the subject automatically.
-                </em>
-              </label>
+              {isBatch(type) ? (
+                <p>{batchScope}</p>
+              ) : (
+                <label className="field">
+                  <span>Subject ID (optional)</span>
+                  <input value={subject} onChange={(e) => setSubject(e.target.value)} />
+                  <em>
+                    Leave blank for one posting of this type and date. The approval dialog on a refused
+                    posting fills the subject automatically.
+                  </em>
+                </label>
+              )}
             </>
           ) : (
-            <p>
-              {text(row?.reason)} · Requested by {text(row?.requested_by_name)}
-            </p>
+            <>
+              <p>
+                {text(row?.reason)} · Requested by {text(row?.requested_by_name)}
+              </p>
+              {isBatch(text(row?.document_type)) && <p>{batchScope}</p>}
+            </>
           )}
           {needsReason && (
             <label className="field">

@@ -468,6 +468,8 @@ public class PosSessionService {
             }
             boolean recovery = session.get("recovery_reason") != null;
             LocalDate postingDate = recovery ? Store.today() : PosAccess.businessDate(session);
+            // V101 requires an open recovery date even when a balanced zero count posts no journal.
+            if (recovery) s.openPeriod(a, postingDate);
             String entry = postClose(a, session, expected, counted, str(session, "cash_destination"), postingDate);
             s.db().update("""
                             UPDATE pos_sessions SET status='CLOSED',closed_at=now(),close_entry_id=?,reviewed_by=?,reviewed_at=now(),

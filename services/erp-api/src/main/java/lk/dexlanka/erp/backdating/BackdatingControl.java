@@ -73,6 +73,7 @@ public class BackdatingControl {
      * {@value #REQUIRED} without one. Only the next matching entry may use the approval.
      */
     public void authorise(Actor a, BackdatingDocument type, String subjectId, LocalDate date, String reference) {
+        if (type.batch()) throw new IllegalArgumentException("Use a batch approval only for bulk write-offs");
         var w = window(a.tenant());
         if (!w.covers(date)) return;
         permitJournal(consume(a, type, subjectId, date, reference, w), reference);
@@ -166,8 +167,7 @@ public class BackdatingControl {
      * member by its own reference. Do not consume anything if all members await independent approval.
      */
     public WriteOffBatch writeOffBatch(Actor a, BackdatingDocument type, LocalDate date, String batchReference) {
-        if (type != BackdatingDocument.CUSTOMER_WRITE_OFF && type != BackdatingDocument.SUPPLIER_WRITE_OFF)
-            throw new IllegalArgumentException("Expected a write-off batch");
+        if (!type.batch()) throw new IllegalArgumentException("Expected a write-off batch");
         return new WriteOffBatch(a, type, date, batchReference);
     }
 

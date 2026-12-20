@@ -252,12 +252,19 @@ class BackdatingApprovalTest extends ReceivablesFixture {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.subjectId").isEmpty());
         command(finance, WRITEOFFS + "/" + id + "/submit", null).andExpect(status().isOk());
-        String grant = ask(finance, "CUSTOMER_WRITE_OFF", null);
+        String single = ask(finance, "CUSTOMER_WRITE_OFF", null);
+        approve(single);
+        command(finance, WRITEOFFS + "/small-balances", batch)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.documentType").value("CUSTOMER_WRITE_OFF_BATCH"));
+        command(finance, REQUESTS, request("CUSTOMER_WRITE_OFF_BATCH", id)).andExpect(status().isBadRequest());
+        String grant = ask(finance, "CUSTOMER_WRITE_OFF_BATCH", null);
         approve(grant);
         var result = json(command(finance, WRITEOFFS + "/small-balances", batch)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.posted").value(2)));
         assertThat(approval(grant)).containsEntry("used_reference", result.get("batch"));
+        assertThat(approval(single)).containsEntry("status", "APPROVED");
         assertThat(journalImbalance()).isZero();
     }
 }

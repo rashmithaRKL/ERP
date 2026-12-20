@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { requestDetails } from './api';
+import { isBatch, label, requestDetails } from './api';
 
 describe('backdating refusal request details', () => {
   it('preserves the refused posting identity without copying server messages into the command', () => {
@@ -18,6 +18,19 @@ describe('backdating refusal request details', () => {
       requestDetails({ documentType: 'CUSTOMER_WRITE_OFF', postingDate: '2026-10-01', subjectId: null }),
     ).toEqual({ documentType: 'CUSTOMER_WRITE_OFF', postingDate: '2026-10-01' });
   });
+  it.each(['CUSTOMER_WRITE_OFF', 'SUPPLIER_WRITE_OFF'])(
+    'keeps single and bulk %s approvals distinct',
+    (single) => {
+      const documentType = single + '_BATCH';
+      const identity = { documentType, postingDate: '2026-10-01' };
+      expect(isBatch(single)).toBe(false);
+      expect(isBatch(documentType)).toBe(true);
+      expect(label(single)).toContain('single');
+      expect(label(documentType)).toContain('bulk');
+      expect(requestDetails({ ...identity, subjectId: null })).toEqual(identity);
+      expect(requestDetails({ ...identity, subjectId: 'one-draft' })).toBeNull();
+    },
+  );
   it.each([
     {},
     { documentType: 'UNKNOWN', postingDate: '2026-10-01' },

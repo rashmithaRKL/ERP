@@ -1048,4 +1048,6 @@ Faster retail till for a pilot bakery and celebration-supplies shop (P0.2a, P0.2
   V101 upgrade both migrated to V102 and passed Flyway validation.
 - 435 web tests passed. Typecheck, Prettier and build passed. The UI provides the request dialog, settings and
   decisions in Periods, and attention items for people who can approve.
-- Full combined regression, browser acceptance and independent financial review pending.
+- Independent review confirmed the fixes for zero-cash recovery in a closed period and separate bulk write-off
+  approval. After those fixes, 13 focused API tests and eight web tests passed. Full combined regression and
+  browser acceptance remain pending.
