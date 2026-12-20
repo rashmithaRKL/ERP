@@ -11,9 +11,8 @@ import { text } from '../../lib/format';
 import { newRequestKey } from '../../lib/idempotency';
 import { centsToDecimal } from '../accounting/cents';
 import { serverCents } from '../receivables/money';
-import { printHtml } from '../receivables/statement';
 import { MANAGERS, POS, qs, usePosRefresh } from './api';
-import type { Quote, Receipt, SessionReport, Till } from './api';
+import type { PendingReceipt, Quote, Receipt, SessionReport, Till } from './api';
 import {
   addToCart,
   cartBody,
@@ -51,7 +50,7 @@ import type { PickupKind, SavedPickup } from './PickupOrders';
 import { PosHistory, SessionReportView } from './PosHistory';
 import { posPanel } from './shellNav';
 import { recoveryLink, shiftBlock } from './shiftRecovery';
-import { receiptHtml } from './receipt';
+import { ReceiptRecovery } from './ReceiptRecovery';
 import { ReturnSale } from './ReturnSale';
 import { estimateSale, panelDialog, payPreset, tenderTiles, toEntry } from './sale';
 import type { PanelDialog, TileKey } from './sale';
@@ -120,7 +119,11 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
   const [paying, setPaying] = useState(false);
   const [approval, setApproval] = useState<Requirement | null>(null);
   const [approvalOnly, setApprovalOnly] = useState(false);
-  const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const [lastReceipt, setLastReceipt] = useState<PendingReceipt | null>(null);
+  const [showReceipt, setShowReceipt] = useState(false);
+  const [resolvedReceiptId, setResolvedReceiptId] = useState('');
+  const receiptCandidate = lastReceipt ?? till.unprinted_receipt;
+  const receipt = !pending && receiptCandidate?.id !== resolvedReceiptId ? receiptCandidate : null;
   const [voidDraft, setVoidDraft] = useState<VoidDraft | null>(null);
   const [xReport, setXReport] = useState(false);
   const [parkNow, setParkNow] = useState(false);
@@ -305,9 +308,17 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
     onBlocked: (code) => {
       // The completed-sale window is the only one open: the next customer's first scan closes it and is added.
       const onlyReceipt =
-        receipt && !active && !paying && !approval && !voidDraft && !searchCustomers && !xReport && !help;
+        showReceipt &&
+        receipt &&
+        !active &&
+        !paying &&
+        !approval &&
+        !voidDraft &&
+        !searchCustomers &&
+        !xReport &&
+        !help;
       if (onlyReceipt && online && !locked) {
-        setReceipt(null);
+        setShowReceipt(false);
         lookUp(code, null);
       } else notify(`Scan ${code} was not added. Close the open window first, then scan again.`);
     },
@@ -319,6 +330,10 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
   });
 
   async function reviewPayment() {
+    if (receipt) {
+      setShowReceipt(true);
+      return;
+    }
     if (locked || !online || !maySell || cartProblem(cart)) return;
     setBusy(true);
     setError('');
@@ -360,6 +375,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
   }
 
   async function reviewPickup(pickupId: string) {
+    if (receipt || locked || !online || !maySell) return;
     const pickup = await request<SavedPickup>(
       `/pos/pickups/${encodeURIComponent(pickupId)}` + qs({ registerId }),
     );
@@ -372,6 +388,11 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
 
   async function complete(attempt: PendingCompletion) {
     if (inFlight.current || !online) return;
+    if (!pending && receipt) {
+      setPaying(false);
+      setShowReceipt(true);
+      return;
+    }
     inFlight.current = true;
     setBusy(true);
     setError('');
@@ -387,10 +408,21 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
       setCollecting(null);
       setPaying(false);
       cartRef.current = emptyCart();
-      setReceipt(result);
+      if (result.sale.receipt_status === 'PENDING') {
+        setLastReceipt({
+          id: text(result.sale.id),
+          number: text(result.sale.number),
+          total_amount: result.sale.total_amount,
+          change_amount: result.sale.change_amount,
+          print_attempts: Number(result.sale.print_attempts ?? 0),
+        });
+        setShowReceipt(true);
+      } else {
+        notify(`Sale ${text(result.sale.number)} saved. Copies are available in Receipts.`);
+      }
       void refresh();
     } catch (err) {
-      const failure = completionFailure(err);
+      const failure = completionFailure(err, pending?.key === attempt.key);
       if (failure === 'uncertain') {
         setPaying(false);
         setError('The sale may have been recorded. Retry to get its result before ringing up another sale.');
@@ -472,7 +504,14 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
   }
 
   const idle =
-    !active && !paying && !approval && !voidDraft && !searchCustomers && !receipt && !xReport && !help;
+    !active &&
+    !paying &&
+    !approval &&
+    !voidDraft &&
+    !searchCustomers &&
+    !(showReceipt && receipt) &&
+    !xReport &&
+    !help;
   useEffect(() => {
     shortcuts.current = keyboard;
   });
@@ -527,6 +566,20 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
           </button>
         </div>
       )}
+      {receipt && !paying && (
+        <div className="pos-pending" role="status">
+          <strong>Sale {receipt.number} saved · receipt not printed</strong>
+          {(till.unprinted_receipts ?? 0) > 1 && <span>{till.unprinted_receipts} to resolve</span>}
+          <button
+            type="button"
+            className="button secondary"
+            disabled={busy}
+            onClick={() => setShowReceipt(true)}
+          >
+            Resolve receipt
+          </button>
+        </div>
+      )}
       {error && !paying && (
         <p className="pos-sale-notice error" role="alert">
           {error}
@@ -572,7 +625,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
               kind={panelOpen === 'pickups' ? 'CAKE' : 'RESERVATION'}
               registerId={registerId}
               sessionId={sessionId}
-              canCollect={!cart.lines.length && !cart.exchangeReturnId}
+              canCollect={!receipt && !cart.lines.length && !cart.exchangeReturnId}
               online={online}
               onCollect={reviewPickup}
               onBook={() => startPickup(panelOpen === 'pickups' ? 'CAKE' : 'RESERVATION')}
@@ -714,7 +767,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
             sessionNumber={text(till.session?.number)}
             locked={locked}
             online={online}
-            problem={problem}
+            problem={receipt ? 'Resolve the previous receipt before taking payment.' : problem}
             missing={missing}
             tiles={tiles}
             tile={tile}
@@ -921,28 +974,20 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
         />
       )}
       {receipt && (
-        <Overlay title={`Receipt ${text(receipt.sale.number)}`} onClose={() => setReceipt(null)}>
-          <div className="pos-sale-done" aria-live="polite">
-            <span>Sale completed</span>
-            <strong>
-              <Money value={receipt.sale.total_amount} />
-            </strong>
-            <div className="pos-sale-change">
-              <span>Change</span>
-              <strong>
-                <Money value={receipt.sale.change_amount} dash={false} />
-              </strong>
-            </div>
-          </div>
-          <div className="dialog-footer">
-            <button className="button secondary" onClick={() => setReceipt(null)}>
-              Done
-            </button>
-            <button className="button primary" onClick={() => printHtml(receiptHtml(receipt))}>
-              Print receipt
-            </button>
-          </div>
-        </Overlay>
+        <ReceiptRecovery
+          key={receipt.id}
+          receipt={receipt}
+          open={showReceipt}
+          online={online}
+          onClose={() => setShowReceipt(false)}
+          onResolved={(message) => {
+            setResolvedReceiptId(receipt.id);
+            setLastReceipt(null);
+            setShowReceipt(false);
+            notify(message);
+            void refresh();
+          }}
+        />
       )}
       {active === 'close' && maySell && (
         <CloseSession

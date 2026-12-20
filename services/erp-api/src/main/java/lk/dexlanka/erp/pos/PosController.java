@@ -129,6 +129,16 @@ class PosController {
         return sales.reprint(Actor.of(a), id, c, k);
     }
 
+    /** V103 (MB-10e): the print status of the sale's original receipt (PRINT, PRINTED or NO_RECEIPT). */
+    @PostMapping("/sales/{id}/print")
+    Map<String, Object> receiptPrint(
+            Authentication a,
+            @PathVariable String id,
+            @Valid @RequestBody PosCommands.ReceiptPrint c,
+            @RequestHeader("Idempotency-Key") String k) {
+        return sales.receiptPrint(Actor.of(a), id, c, k);
+    }
+
     @PostMapping("/parked")
     Map<String, Object> park(
             Authentication a, @Valid @RequestBody PosCommands.Park c, @RequestHeader("Idempotency-Key") String k) {

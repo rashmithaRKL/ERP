@@ -110,8 +110,10 @@ export function shiftRecoveryRequired(error: unknown): boolean {
  * `recovery` keeps it and the cart until a manager recovers the shift (V101), `refused` forgets the pending completion
  * and keeps the cart to pay again.
  */
-export function completionFailure(error: unknown): 'uncertain' | 'recovery' | 'refused' {
-  if (uncertain(error)) return 'uncertain';
+export function completionFailure(error: unknown, replay = false): 'uncertain' | 'recovery' | 'refused' {
+  const status = (error as { status?: number } | null)?.status;
+  const replayAccessDenied = replay && (status === 401 || status === 403 || status === 404);
+  if (replayAccessDenied || uncertain(error)) return 'uncertain';
   return shiftRecoveryRequired(error) ? 'recovery' : 'refused';
 }
 

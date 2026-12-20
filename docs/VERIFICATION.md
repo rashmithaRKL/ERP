@@ -1051,3 +1051,12 @@ Faster retail till for a pilot bakery and celebration-supplies shop (P0.2a, P0.2
 - Independent review confirmed the fixes for zero-cash recovery in a closed period and separate bulk write-off
   approval. After those fixes, 13 focused API tests and eight web tests passed. Full combined regression and
   browser acceptance remain pending.
+
+## V103 POS receipt recovery, 19 December 2026
+
+The till resumes an unprinted original from the cashier’s open shift. Retry, confirmation and closing without a
+receipt leave the posted sale, stock and ledger intact. A retry is marked REPRINT and retains the same receipt number.
+
+- 47 focused POS API tests passed, including a fresh database, V101 upgrade and Flyway validation. The final receipt
+  suite passed 8 tests after preserving compatibility with existing copy request keys.
+- 431 web tests passed. TypeScript, Prettier and production build passed. Full API and browser acceptance are pending.

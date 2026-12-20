@@ -437,6 +437,8 @@ const LABELS: Record<string, string> = {
   POS_PARKED_CANCELLED: 'Parked sale cancelled',
   POS_VOID_RECORDED: 'Line or cart voided',
   POS_RECEIPT_REPRINTED: 'Receipt reprinted',
+  POS_RECEIPT_PRINT_RETRIED: 'Receipt print retried',
+  POS_RECEIPT_NOT_PRINTED: 'Sale closed without a printed receipt',
   POS_RETURN_POSTED: 'Point-of-sale return',
   POS_SALE_VOIDED: 'Receipt post-voided',
   // Unique external references (V98): written by the migration, not by a service call.

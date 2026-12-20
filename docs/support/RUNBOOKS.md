@@ -50,21 +50,22 @@ Do not: reopen the register in another browser to ring the same sale again until
 
 The sale is already posted when the receipt prints. A printer fault never means the sale failed.
 
-1. Open **Point of sale, Receipts** and find the receipt by number, time or customer. If it is there, the sale is
-   posted: do not ring it again.
-2. Open the receipt and choose **Reprint**. A reprint is printed with "COPY". Hand the copy to the customer.
+1. If payment awaits confirmation, choose **Check payment** first. On an open shift look for **Sale saved · receipt
+   not printed** and choose **Resolve receipt**. The same cashier can reopen the till to recover it after a reload.
+2. Choose **Print receipt** or **Retry print**, then choose **It printed** once the paper is in hand. A second attempt
+   shows **REPRINT** and the attempt number. For a counted shift, find the sale under **Receipts** and print a **COPY**.
 3. If the printer itself is at fault: check paper, cover, power and cable or Bluetooth pairing. In the browser print
    dialog check that the correct printer and paper size (58 mm or 80 mm) are selected.
 4. A manager can run **Point of sale, Registers & payments, Test receipt printer** to check the roll size and the
    layout after fixing the printer.
-5. Until the printer is fixed, the cashier can continue selling and reprint the day's receipts later from
-   **Receipts**.
+5. If the customer leaves or the printer cannot be fixed immediately, choose **No receipt** before taking the next
+   payment. Enter a reason if a print was attempted. A copy remains available from **Receipts**.
 6. A cash drawer wired through the printer opens only when the printer is working. Use the drawer's spare key, or a
    manager-approved no-sale recorded under **My shift, Drawer activity** (the register asks for a supervisor PIN
    unless **No-sale needs approval** is off).
 
-Automatic recovery of a receipt that was in the middle of printing is **planned (MB-10e)**. The tested hardware list is
-**planned (MB-10d)**: record each device's model, driver and operating system on the client's setup sheet.
+Record each device's model, driver and operating system on the client's setup sheet for hardware commissioning
+(MB-10d).
 
 ---
 

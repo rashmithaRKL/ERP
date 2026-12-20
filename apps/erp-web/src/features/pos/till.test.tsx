@@ -7,7 +7,15 @@ import { addToCart, emptyCart } from './cart';
 import type { Cart } from './cart';
 import { CurrentSale } from './CurrentSale';
 import { DETAIL_CHUNK, chunks } from './insights';
-import { completionAttempt, loadTill, resendOnReconnect, saveCart, savePending, tillKey } from './offline';
+import {
+  completionAttempt,
+  completionFailure,
+  loadTill,
+  resendOnReconnect,
+  saveCart,
+  savePending,
+  tillKey,
+} from './offline';
 import type { PendingCompletion } from './offline';
 import { estimateSale, tenderTiles } from './sale';
 import { SaleCatalog } from './SaleCatalog';
@@ -95,6 +103,13 @@ function till(storage: Storage) {
 }
 
 describe('no double sale (P0.2c)', () => {
+  it('keeps a pending payment when register access changes before confirmation', () => {
+    for (const status of [401, 403, 404]) {
+      expect(completionFailure({ status })).toBe('refused');
+      expect(completionFailure({ status }, true)).toBe('uncertain');
+    }
+  });
+
   it('sends one completion for a double click or a double Enter', async () => {
     const storage = memory();
     const t = till(storage);

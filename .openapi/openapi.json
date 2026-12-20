@@ -25377,7 +25377,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`{registers, register, session, session_is_mine, methods, quick_keys, parked, denominations, pin_set}`; V99: each register carries `void_approval_amount` (null = voids never need an approval) and `no_sale_requires_approval` (always present)"
+            "description": "`{registers, register, session, session_is_mine, methods, quick_keys, parked, denominations, pin_set, unprinted_receipt, unprinted_receipts}`; the latest pending original receipt and count are scoped to the caller's own open session. V99 register controls: `void_approval_amount` and `no_sale_requires_approval`."
           },
           "403": {
             "description": "Role denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
@@ -25938,6 +25938,48 @@
                 "type": "object"
               }
             }
+          }
+        }
+      }
+    },
+    "/pos/sales/{id}/print": {
+      "post": {
+        "summary": "Send, confirm or close the original receipt without changing the posted sale (V103)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Sale ID",
+            "schema": { "type": "string" }
+          },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
+          { "$ref": "#/components/parameters/CsrfToken" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["action"],
+                "properties": {
+                  "action": { "type": "string", "enum": ["PRINT", "PRINTED", "NO_RECEIPT"] },
+                  "reason": { "type": "string", "maxLength": 200 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Printable receipt with print status. PRINT includes the print_attempt number; attempt 2 onward is marked REPRINT."
+          },
+          "400": { "description": "Invalid input" },
+          "403": { "description": "Access to the till or register denied" },
+          "404": { "description": "Receipt not found or unowned" },
+          "409": {
+            "description": "RECEIPT_RESOLVED for a resolved, voided or legacy sale; counted shift, confirmation before printing or idempotency conflict."
           }
         }
       }
