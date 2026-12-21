@@ -30,6 +30,12 @@ The owner approved starting the remaining POS work. Ask for permission before ru
 | POS product images | `bakery-pos-product-photos` | Sample product photos for nine seeded bakery SKUs | Approved client photos and the managed product image workflow (MB-6g) |
 | Shop acceptance | `bakery3-payment-intake` | Device, opening balance and restore checklist | Intended installation, hardware and accountant sign-off |
 
+### Preview and regression results — 21 December 2026
+
+- The port 5200 demo runs the admin overview and sample product photos with the V105 API. Headless desktop and phone checks passed for navigation, register settings, and cashier access. A disposable cashier session rendered all nine photos and reached checkout review from a photographed item.
+- The local V106–V108 integration passed typecheck, Java and web formatting, the production web build, and all 447 web tests. The full API suite reported 1,054 tests, zero failures, and two skips. Twenty-six focused checks passed, including cake production stages, reservation expiry, supplier receipt expiry, and the multistep transfer backfill.
+- Flyway built a fresh V108 database and applied V106–V108 in order on a populated copy of the V105 demo. The integration stays separate from the shared demo release. Live payment settlement, COD remittance, and the hardware workshop remain open.
+
 ## Phase 1 technical plan
 
 1. Reproduce the occupied and earlier-day cases on the integrated build. Include a deactivated cashier, two concurrent open requests and a closed accounting period. Keep the partial unique open-session index and tenant/warehouse scope. [POS schema](../../services/erp-api/src/main/resources/db/migration/V84__point_of_sale.sql), [session checks](../../services/erp-api/src/main/java/lk/dexlanka/erp/pos/PosAccess.java)
