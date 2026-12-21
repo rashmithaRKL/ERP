@@ -22,6 +22,16 @@ export type SessionCounts = { open: number; review: number; closed: number; stal
 export type Register = Row & { cashiers: Row[] };
 export type Registers = { items: Register[]; users: Row[]; warehouses: Row[] };
 
+export function usePosSessionAlerts(enabled: boolean) {
+  return useQuery({
+    queryKey: [POS, 'session-alerts'],
+    queryFn: ({ signal }) =>
+      request<{ counts: SessionCounts }>('/pos/sessions?limit=1', undefined, undefined, { signal }),
+    enabled,
+    refetchInterval: SESSION_POLL_MS,
+  });
+}
+
 export function useRegisters() {
   return useQuery({
     queryKey: [POS, 'registers'],
@@ -31,6 +41,7 @@ export function useRegisters() {
 
 /** The Point of sale tabs, in order. */
 export const POS_VIEWS = {
+  overview: 'POS overview',
   till: 'Till',
   sessions: 'Sessions',
   'pickup-monitor': 'Pickup monitor',
@@ -47,6 +58,7 @@ export type PosView = keyof typeof POS_VIEWS;
  */
 export function posViews(can: (...roles: string[]) => boolean): PosView[] {
   const views: PosView[] = [];
+  if (can('ADMIN')) views.push('overview');
   if (can(...TILL_ROLES)) views.push('till');
   if (can(...BACK_OFFICE)) views.push('sessions');
   if (can(...MANAGERS)) views.push('pickup-monitor');

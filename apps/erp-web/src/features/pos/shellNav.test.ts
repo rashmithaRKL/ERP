@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { posViews } from './api';
-import { activeNavKey, navChange, posNavItems, posPanel } from './shellNav';
+import { activeNavKey, navChange, posNavItems, posPanel, posView } from './shellNav';
 
 const as =
   (role: string) =>
@@ -37,7 +37,7 @@ describe('POS workspace tabs per role', () => {
       'reports',
     ];
     expect(keys('SALES')).toEqual(all);
-    expect(keys('ADMIN')).toEqual(all);
+    expect(keys('ADMIN')).toEqual(['overview', ...all]);
   });
 
   it('gives finance receipts and the back office but nothing that needs the till', () => {
@@ -52,6 +52,15 @@ describe('POS workspace tabs per role', () => {
 describe('POS workspace routing', () => {
   const items = posNavItems(posViews(as('SALES')));
   const item = (key: string) => items.find((entry) => entry.key === key)!;
+
+  it('opens admin on the overview and keeps existing links to till panels and shift reviews', () => {
+    const admin = posViews(as('ADMIN'));
+    expect(posView(admin, null, null)).toBe('overview');
+    expect(posView(admin, null, 'parked')).toBe('till');
+    expect(posView(admin, 'till', null)).toBe('till');
+    expect(posView(admin, 'sessions', 'parked')).toBe('sessions');
+    expect(posView(posViews(as('CASHIER')), 'overview', null)).toBe('till');
+  });
 
   it('opens cashier sections through ?panel= and back-office views through ?tab=', () => {
     expect(navChange(item('sale'), 'till')).toEqual({ tab: null, panel: null });

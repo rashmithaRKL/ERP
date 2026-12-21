@@ -42,22 +42,40 @@ export function posPanel(raw: string | null | undefined): PosPanel | null {
   return (POS_PANELS as readonly string[]).includes(raw ?? '') ? (raw as PosPanel) : null;
 }
 
+/** Admins land on their overview, but existing links to a cashier panel still open checkout. */
+export function posView(views: readonly PosView[], tab: string | null, panel: string | null): PosView {
+  const explicitView = views.find((view) => view === tab);
+  if (explicitView) return explicitView;
+  if (posPanel(panel) && views.includes('till')) return 'till';
+  return views[0] ?? 'till';
+}
+
 /**
  * The tabs a role sees, from its views (`posViews(can)`): the till's items only with the till, Receipts with the
  * readers, and the back-office views (sessions, price book, registers, reports) for SALES, FINANCE and ADMIN.
  */
 export function posNavItems(views: readonly PosView[]): PosNavItem[] {
   const items: PosNavItem[] = [];
+  const admin = views.includes('overview');
   const till = views.includes('till');
-  if (till) items.push(tillSection('sale', 'New sale'), tillSection('parked', 'Parked bills'));
+  if (admin) items.push(pageSection('overview', 'POS overview'));
+  if (till) {
+    items.push(
+      tillSection('sale', admin ? 'Open checkout' : 'New sale'),
+      tillSection('parked', 'Parked bills'),
+    );
+  }
   if (till) items.push(tillSection('pickups', 'Cake orders'), tillSection('reservations', 'Reservations'));
   if (views.includes('receipts')) items.push(pageSection('receipts', 'Receipts'));
   if (till) items.push(tillSection('return', 'Returns'), tillSection('shift', 'My shift'));
-  if (views.includes('sessions')) items.push(pageSection('sessions', 'Sessions'));
-  if (views.includes('pickup-monitor')) items.push(pageSection('pickup-monitor', 'Pickup monitor'));
-  if (views.includes('prices')) items.push(pageSection('prices', 'Price book'));
-  if (views.includes('setup')) items.push(pageSection('setup', 'Registers & payments'));
-  if (views.includes('reports')) items.push(pageSection('reports', 'Reports'));
+  if (views.includes('sessions')) items.push(pageSection('sessions', admin ? 'Cashier shifts' : 'Sessions'));
+  if (views.includes('pickup-monitor'))
+    items.push(pageSection('pickup-monitor', admin ? 'Orders & pickups' : 'Pickup monitor'));
+  if (views.includes('prices'))
+    items.push(pageSection('prices', admin ? 'Prices & shortcuts' : 'Price book'));
+  if (views.includes('setup'))
+    items.push(pageSection('setup', admin ? 'POS settings' : 'Registers & payments'));
+  if (views.includes('reports')) items.push(pageSection('reports', admin ? 'Sales reports' : 'Reports'));
   return items;
 }
 

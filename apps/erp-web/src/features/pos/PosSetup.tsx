@@ -1,10 +1,13 @@
 import { useDeferredValue, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
+import { useUrlParams } from '../../app/urlState';
 import { useWorkspace } from '../../app/workspace';
+import { Empty } from '../../components';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
 import { text } from '../../lib/format';
+import { Tabs } from '../../motion/motion';
 import { useTaxCodes } from '../tax/api';
 import { printHtml } from '../receivables/statement';
 import { METHOD_TYPES, MANAGERS, POS, qs, usePosRefresh, useRegisters } from './api';
@@ -29,10 +32,24 @@ const voidApprovalLabel = (row: Row) => {
 };
 const noSaleLabel = (row: Row) => (noSaleNeedsApproval(row) ? 'Supervisor' : 'Cashier');
 
+const SETUP_SECTIONS = [
+  { value: 'registers', label: 'Registers & cashiers' },
+  { value: 'payments', label: 'Payment methods' },
+  { value: 'approvals', label: 'Supervisor approvals' },
+];
+
+const PRICING_SECTIONS = [
+  { value: 'prices', label: 'Selling prices' },
+  { value: 'shortcuts', label: 'Checkout shortcuts' },
+];
+
 /** Registers & payment methods tab: registers with their cashiers, payment methods and the manager's PIN. */
 export function PosRegisters() {
   const { can } = useWorkspace();
   const manage = can(...MANAGERS);
+  const admin = can('ADMIN');
+  const [params, update] = useUrlParams();
+  const section = SETUP_SECTIONS.find((item) => item.value === params.get('section'))?.value ?? 'registers';
   const [action, setAction] = useState<SetupAction | null>(null);
   const registers = useRegisters();
   const methods = useQuery({
@@ -41,7 +58,20 @@ export function PosRegisters() {
   });
   return (
     <section className="pos-pane-body">
-      {manage && (
+      {admin && (
+        <>
+          <header className="pos-settings-heading">
+            <h2>POS settings</h2>
+          </header>
+          <Tabs
+            items={SETUP_SECTIONS}
+            value={section}
+            onChange={(value) => update({ section: value === 'registers' ? null : value })}
+            label="POS settings"
+          />
+        </>
+      )}
+      {manage && (!admin || section === 'approvals') && (
         <div className="panel pos-config-card">
           <header className="panel-heading pos-config-head">
             <h3>Supervisor PIN</h3>
@@ -49,23 +79,36 @@ export function PosRegisters() {
             <button className="button secondary" onClick={() => setAction({ type: 'pin' })}>
               Set supervisor PIN
             </button>
-            <p>Managers approve discounts, price overrides, voids and cash outs with it.</p>
+            <p>Set your own PIN for approving discounts, price changes, voids and cash withdrawals.</p>
           </header>
         </div>
       )}
-      <div className="panel pos-config-card">
+      <div className="panel pos-config-card" hidden={admin && section !== 'registers'}>
         <header className="panel-heading pos-config-head">
-          <h3>Registers</h3>
+          <h3>Registers & cashiers</h3>
           <span className="pos-spacer" />
           {manage && registers.data && (
             <button className="button primary" onClick={() => setAction({ type: 'register' })}>
-              New register
+              Add register
             </button>
+          )}
+          {admin && (
+            <p>
+              Each register uses a warehouse for its stock. Assign cashiers and set its receipt options here.
+            </p>
           )}
         </header>
         {registers.isError && <p role="alert">{registers.error.message}</p>}
         {registers.isPending && <p role="status">Loading registers…</p>}
-        {registers.data && (
+        {registers.data?.items.length === 0 && (
+          <Empty
+            title="No registers yet"
+            body={
+              manage ? 'Add your first register to start selling.' : 'Registers will appear here after setup.'
+            }
+          />
+        )}
+        {!!registers.data?.items.length && (
           <PosTable
             rows={registers.data.items.map((row) => ({
               ...row,
@@ -77,7 +120,7 @@ export function PosRegisters() {
               ['Session', 'open_session'],
               ['Cashiers', 'cashiers'],
               ['Void approval', 'void_approval_amount', (row) => voidApprovalLabel(row as Row)],
-              ['No-sale', 'no_sale_requires_approval', (row) => noSaleLabel(row as Row)],
+              ['Open drawer without a sale', 'no_sale_requires_approval', (row) => noSaleLabel(row as Row)],
               ['Status', 'active', (row) => status(row as Row)],
               [
                 'Actions',
@@ -113,18 +156,30 @@ export function PosRegisters() {
           />
         )}
       </div>
-      <div className="panel pos-config-card">
+      <div className="panel pos-config-card" hidden={admin && section !== 'payments'}>
         <header className="panel-heading pos-config-head">
           <h3>Payment methods</h3>
           <span className="pos-spacer" />
           {manage && methods.data && (
             <button className="button primary" onClick={() => setAction({ type: 'method' })}>
-              New payment method
+              Add payment method
             </button>
           )}
+          {admin && <p>Choose the payment options cashiers see at checkout and the accounts they post to.</p>}
         </header>
         {methods.isError && <p role="alert">{methods.error.message}</p>}
-        {methods.data && (
+        {methods.isPending && <p role="status">Loading payment methods…</p>}
+        {methods.data?.items.length === 0 && (
+          <Empty
+            title="No payment methods"
+            body={
+              manage
+                ? 'Add a payment method to accept payments at checkout.'
+                : 'Payment methods will appear here after setup.'
+            }
+          />
+        )}
+        {!!methods.data?.items.length && (
           <PosTable
             rows={methods.data.items}
             columns={[
@@ -181,6 +236,9 @@ function priceLabel(row: Row) {
 export function PosPriceBook() {
   const { can } = useWorkspace();
   const manage = can(...MANAGERS);
+  const admin = can('ADMIN');
+  const [params, update] = useUrlParams();
+  const section = PRICING_SECTIONS.find((item) => item.value === params.get('section'))?.value ?? 'prices';
   const [action, setAction] = useState<SetupAction | null>(null);
   const [priceSearch, setPriceSearch] = useState('');
   const [cursors, setCursors] = useState(['']);
@@ -200,19 +258,31 @@ export function PosPriceBook() {
   });
   return (
     <section className="pos-pane-body">
-      <div className="panel pos-config-card">
+      {admin && (
+        <>
+          <header className="pos-settings-heading">
+            <h2>Prices & shortcuts</h2>
+          </header>
+          <Tabs
+            items={PRICING_SECTIONS}
+            value={section}
+            onChange={(value) => update({ section: value === 'prices' ? null : value })}
+            label="POS prices and shortcuts"
+          />
+        </>
+      )}
+      <div className="panel pos-config-card" hidden={admin && section !== 'prices'}>
         <header className="panel-heading pos-config-head">
-          <h3>Price book</h3>
+          <h3>Selling prices</h3>
           <span className="pos-spacer" />
           {manage && registers.data && (
             <button className="button primary" onClick={() => setAction({ type: 'price' })}>
-              New price
+              Add price
             </button>
           )}
           <p>
-            Effective-dated prices per item unit or charge, for every register or one. Each entry carries the
-            tax code the till applies; open prices take the amount the cashier enters between the minimum and
-            maximum.
+            Set what the till charges per item, pack or service. Choose when a price starts and which
+            registers use it. For an open price, the cashier enters an amount within the range you set.
           </p>
         </header>
         <div className="pos-toolbar">
@@ -273,17 +343,19 @@ export function PosPriceBook() {
           )}
         </div>
       </div>
-      <div className="panel pos-config-card">
+      <div className="panel pos-config-card" hidden={admin && section !== 'shortcuts'}>
         <header className="panel-heading pos-config-head">
-          <h3>Quick keys</h3>
+          <h3>Checkout shortcuts</h3>
           <span className="pos-spacer" />
           {manage && registers.data && (
             <button className="button primary" onClick={() => setAction({ type: 'quick-key' })}>
-              New quick key
+              Add shortcut
             </button>
           )}
+          <p>Pin the products and charges cashiers use most so they can add them in one tap.</p>
         </header>
         {quickKeys.isError && <p role="alert">{quickKeys.error.message}</p>}
+        {quickKeys.isPending && <p role="status">Loading shortcuts…</p>}
         {quickKeys.data && (
           <PosTable
             rows={quickKeys.data.items}
@@ -301,7 +373,7 @@ export function PosPriceBook() {
                       className="button secondary small"
                       onClick={() => setAction({ type: 'delete-key', row: row as Row })}
                     >
-                      Remove key
+                      Remove shortcut
                     </button>
                   ),
               ],
@@ -341,8 +413,9 @@ function SetupDialog({
     const row = action.row;
     return (
       <PosDialog
-        title={row ? 'Edit register' : 'New register'}
+        title={row ? `Edit ${text(row.name)}` : 'Add a register'}
         submit="Save register"
+        wide
         onClose={onClose}
         run={(form, key) =>
           finish(
@@ -367,122 +440,137 @@ function SetupDialog({
           )
         }
       >
-        <div className="pos-row">
-          <label>
-            Register code{' '}
-            <input
-              name="code"
-              defaultValue={text(row?.code)}
-              pattern="[A-Z0-9][A-Z0-9\-]{0,19}"
-              readOnly={!!row}
-              required
-            />
-          </label>
-          <label>
-            Name <input name="name" defaultValue={text(row?.name)} maxLength={80} required />
-          </label>
-          <label>
-            Warehouse{' '}
-            <select name="warehouseId" defaultValue={text(row?.warehouse_id)} required>
-              <option value="" disabled>
-                Select a warehouse
-              </option>
-              {registers.warehouses.map((warehouse) => (
-                <option key={warehouse.id} value={warehouse.id}>
-                  {text(warehouse.name)}
+        <fieldset className="pos-settings-section">
+          <legend>Register and stock</legend>
+          <div className="pos-row">
+            <label>
+              Register code{' '}
+              <input
+                name="code"
+                defaultValue={text(row?.code)}
+                pattern="[A-Z0-9][A-Z0-9\-]{0,19}"
+                placeholder="FRONT"
+                readOnly={!!row}
+                required
+              />
+            </label>
+            <label>
+              Counter name <input name="name" defaultValue={text(row?.name)} maxLength={80} required />
+            </label>
+            <label>
+              Stock warehouse{' '}
+              <select name="warehouseId" defaultValue={text(row?.warehouse_id)} required>
+                <option value="" disabled>
+                  Select a warehouse
                 </option>
-              ))}
-            </select>
+                {registers.warehouses.map((warehouse) => (
+                  <option key={warehouse.id} value={warehouse.id}>
+                    {text(warehouse.name)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <label className="pos-check">
+            <input type="checkbox" name="active" defaultChecked={row?.active !== false} /> Active register
+          </label>
+        </fieldset>
+        <fieldset className="pos-settings-section">
+          <legend>Printed receipts</legend>
+          <div className="pos-row">
+            <label>
+              Receipt number prefix{' '}
+              <input
+                name="prefix"
+                defaultValue={text(row?.receipt_prefix)}
+                pattern="[A-Z0-9]{1,8}"
+                readOnly={!!row}
+                required
+              />
+            </label>
+            <label>
+              Printer paper width{' '}
+              <select name="width" defaultValue={text(row?.receipt_width) || '80'}>
+                <option value="80">80 mm</option>
+                <option value="58">58 mm</option>
+              </select>
+            </label>
+          </div>
+          <label>
+            Text at the top <textarea name="header" maxLength={400} defaultValue={text(row?.header_text)} />
           </label>
           <label>
-            Receipt prefix{' '}
+            Text at the bottom{' '}
+            <textarea name="footer" maxLength={400} defaultValue={text(row?.footer_text)} />
+          </label>
+        </fieldset>
+        <fieldset className="pos-settings-section">
+          <legend>Price and approval rules</legend>
+          <div className="pos-row">
+            <label>
+              Discount limit without approval (%)
+              <input
+                name="discount"
+                type="number"
+                min="0"
+                max="100"
+                step="0.01"
+                defaultValue={text(row?.max_discount_pct)}
+              />
+            </label>
+            <label>
+              Cash difference that triggers review{' '}
+              <input
+                name="variance"
+                type="number"
+                min="0"
+                step="0.01"
+                defaultValue={text(row?.variance_threshold)}
+              />
+            </label>
+            <label>
+              Cash withdrawal approval limit{' '}
+              <input
+                name="cashOut"
+                type="number"
+                min="0"
+                step="0.01"
+                defaultValue={text(row?.cash_out_limit)}
+              />
+            </label>
+            <label>
+              Void approval from this amount{' '}
+              <input
+                name="voidApproval"
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="Never"
+                aria-describedby="pos-void-approval-hint"
+                defaultValue={text(row?.void_approval_amount)}
+              />
+              <small id="pos-void-approval-hint">
+                Enter the amount at which voids require supervisor approval.
+              </small>
+            </label>
+          </div>
+          <label className="pos-check">
+            <input type="checkbox" name="taxIncluded" defaultChecked={row?.prices_include_tax === true} />{' '}
+            Prices include tax
+          </label>
+          <label className="pos-check">
+            <input type="checkbox" name="second" defaultChecked={row?.second_person_override === true} />{' '}
+            Require a second person for approvals
+          </label>
+          <label className="pos-check">
             <input
-              name="prefix"
-              defaultValue={text(row?.receipt_prefix)}
-              pattern="[A-Z0-9]{1,8}"
-              readOnly={!!row}
-              required
-            />
+              type="checkbox"
+              name="noSaleApproval"
+              defaultChecked={row?.no_sale_requires_approval !== false}
+            />{' '}
+            Require approval to open the drawer without a sale
           </label>
-          <label>
-            Paper width{' '}
-            <select name="width" defaultValue={text(row?.receipt_width) || '80'}>
-              <option value="80">80 mm</option>
-              <option value="58">58 mm</option>
-            </select>
-          </label>
-          <label>
-            Discount limit %{' '}
-            <input
-              name="discount"
-              type="number"
-              min="0"
-              max="100"
-              step="0.01"
-              defaultValue={text(row?.max_discount_pct)}
-            />
-          </label>
-          <label>
-            Count review threshold{' '}
-            <input
-              name="variance"
-              type="number"
-              min="0"
-              step="0.01"
-              defaultValue={text(row?.variance_threshold)}
-            />
-          </label>
-          <label>
-            Cash out approval limit{' '}
-            <input
-              name="cashOut"
-              type="number"
-              min="0"
-              step="0.01"
-              defaultValue={text(row?.cash_out_limit)}
-            />
-          </label>
-          <label>
-            Void approval from amount{' '}
-            <input
-              name="voidApproval"
-              type="number"
-              min="0"
-              step="0.01"
-              placeholder="Never"
-              aria-describedby="pos-void-approval-hint"
-              defaultValue={text(row?.void_approval_amount)}
-            />
-            <small id="pos-void-approval-hint">
-              Voids of this value or more need a supervisor. Empty = never.
-            </small>
-          </label>
-        </div>
-        <label>
-          Receipt header <textarea name="header" maxLength={400} defaultValue={text(row?.header_text)} />
-        </label>
-        <label>
-          Receipt footer <textarea name="footer" maxLength={400} defaultValue={text(row?.footer_text)} />
-        </label>
-        <label className="pos-check">
-          <input type="checkbox" name="taxIncluded" defaultChecked={row?.prices_include_tax === true} />{' '}
-          Prices include tax
-        </label>
-        <label className="pos-check">
-          <input type="checkbox" name="second" defaultChecked={row?.second_person_override === true} />{' '}
-          Require a second person for approvals
-        </label>
-        <label className="pos-check">
-          <input
-            type="checkbox"
-            name="noSaleApproval"
-            defaultChecked={row?.no_sale_requires_approval !== false}
-          />{' '}
-          No-sale needs a supervisor
-        </label>
-        <label className="pos-check">
-          <input type="checkbox" name="active" defaultChecked={row?.active !== false} /> Active
-        </label>
+        </fieldset>
       </PosDialog>
     );
   }

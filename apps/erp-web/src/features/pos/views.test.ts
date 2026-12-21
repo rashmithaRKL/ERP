@@ -13,10 +13,10 @@ describe('point-of-sale tabs per role (V84)', () => {
     expect(posViews(as('CASHIER'))).toEqual(['till', 'receipts']);
   });
 
-  it('gives sales managers and administrators every tab', () => {
+  it('gives sales managers the till and administration a management overview first', () => {
     const all = ['till', 'sessions', 'pickup-monitor', 'receipts', 'prices', 'setup', 'reports'];
     expect(posViews(as('SALES'))).toEqual(all);
-    expect(posViews(as('ADMIN'))).toEqual(all);
+    expect(posViews(as('ADMIN'))).toEqual(['overview', ...all]);
   });
 
   it('gives finance sessions, receipts, configuration and reports', () => {

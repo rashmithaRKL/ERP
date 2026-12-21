@@ -1,0 +1,94 @@
+.pos-admin-home {
+  display: grid;
+  gap: 24px;
+  padding: clamp(16px, 3cqi, 32px);
+}
+
+.pos-admin-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.pos-admin-header h1,
+.pos-settings-heading h2 {
+  margin: 0;
+  color: var(--heading);
+  font-size: clamp(20px, 3cqi, 28px);
+  line-height: 1.2;
+}
+
+.pos-admin-header .button { min-height: 44px; }
+.pos-admin-section > h2 { margin: 0 0 10px; color: var(--heading); font-size: 15px; }
+
+.pos-admin-queues,
+.pos-admin-task-list {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pos-admin-queues { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+
+.pos-admin-queue,
+.pos-admin-task {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 100%;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--heading);
+  background: var(--surface);
+  text-decoration: none;
+}
+
+.pos-admin-task { min-height: 80px; }
+.pos-admin-queue { min-height: 52px; font-size: 12px; font-weight: 650; }
+.pos-admin-queue > span { flex: 1; }
+.pos-admin-queue > strong { font-size: 19px; font-variant-numeric: tabular-nums; }
+.pos-admin-queue-alert > strong,
+.pos-admin-queue-alert > svg:first-child { color: var(--tone-amber); }
+.pos-admin-queue > svg,
+.pos-admin-task > svg { flex: none; color: var(--muted); }
+
+.pos-admin-queue:hover,
+.pos-admin-task:hover { border-color: var(--red); background: var(--soft); }
+
+.pos-admin-task-icon {
+  display: grid;
+  flex: 0 0 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 7px;
+  color: var(--heading);
+  background: var(--soft);
+}
+
+.pos-admin-task-text { display: grid; flex: 1; gap: 4px; min-width: 0; line-height: 1.35; }
+.pos-admin-task-text strong { font-size: 13px; }
+.pos-admin-task-text > span { color: var(--muted); font-size: 12px; }
+
+.pos-settings-heading { padding: 10px 0 14px; }
+.pos-settings-heading h2 { font-size: 20px; }
+.pos-settings-heading p { margin: 7px 0 0; color: var(--muted); font-size: 13px; }
+.pos-config-card[hidden] { display: none; }
+.pos-admin-page-heading { padding: 16px 14px 12px; border-bottom: 1px solid var(--border); }
+.pos-settings-section { border: 0; border-top: 1px solid var(--border); padding: 12px 0 0; min-width: 0; margin: 0; }
+.pos-settings-section legend { padding: 0 8px 0 0; font-size: 13px; font-weight: 680; color: var(--heading); }
+.pos-settings-section > label { margin-top: 10px; }
+.pos-settings-section small { line-height: 1.35; }
+
+@container pos-workspace (max-width: 490px) {
+  .pos-admin-home { gap: 18px; }
+  .pos-admin-header .button { width: 100%; justify-content: center; }
+}
