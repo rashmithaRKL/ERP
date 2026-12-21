@@ -21,12 +21,16 @@ class AuditTruncationTest extends IntegrationTestBase {
                 actor.id(),
                 actor.email());
 
-        assertThatThrownBy(() -> s.db().execute("TRUNCATE TABLE audit_events"))
-                .isInstanceOf(DataAccessException.class)
-                .hasMessageContaining("Posted history is immutable");
-        assertThatThrownBy(() -> s.db().execute("TRUNCATE TABLE security_events"))
-                .isInstanceOf(DataAccessException.class)
-                .hasMessageContaining("Posted history is immutable");
+        // MB-1b: the API's runtime role holds no TRUNCATE privilege at all; the V85 guard triggers stop the schema
+        // owner (a migration or an operator with the owner's credentials).
+        for (String table : new String[] {"audit_events", "security_events"}) {
+            assertThatThrownBy(() -> s.db().execute("TRUNCATE TABLE " + table))
+                    .isInstanceOf(DataAccessException.class)
+                    .hasStackTraceContaining("permission denied");
+            assertThatThrownBy(() -> owner().execute("TRUNCATE TABLE " + table))
+                    .isInstanceOf(DataAccessException.class)
+                    .hasMessageContaining("Posted history is immutable");
+        }
 
         assertThat(count(
                         "SELECT COUNT(*) FROM audit_events WHERE tenant_id=? AND action='TEST_AUDIT_EVENT'",

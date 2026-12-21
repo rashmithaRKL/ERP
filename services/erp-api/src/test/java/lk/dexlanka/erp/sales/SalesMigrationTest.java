@@ -44,7 +44,7 @@ class SalesMigrationTest extends IntegrationTestBase {
         try {
             Files.writeString(folder.resolve("V2_1__legacy_sales.sql"), LEGACY.formatted(schema));
             Flyway.configure()
-                    .dataSource(s.db().getDataSource())
+                    .dataSource(scratchSchema(schema))
                     .schemas(schema)
                     .defaultSchema(schema)
                     .locations("classpath:db/migration", "filesystem:" + folder)
@@ -99,7 +99,7 @@ class SalesMigrationTest extends IntegrationTestBase {
                             update("UPDATE " + q + "deliveries SET sales_order_line_id=? WHERE id='d1'", otherLine))
                     .hasMessageContaining("deliveries_sales_order_line_fk");
         } finally {
-            update("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+            dropScratchSchema(schema);
             try (var files = Files.list(folder)) {
                 for (var file : files.toList()) Files.delete(file);
             }

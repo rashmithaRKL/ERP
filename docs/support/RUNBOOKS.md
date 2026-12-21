@@ -313,7 +313,7 @@ There are two kinds of demo:
 - **Hosted public demo** (separate DNS name and database from the private service). It starts with fresh sample records,
   accepts only read-only requests from sample personas, refuses password sign-in and privileged personas, and refuses to
   start against a database that holds private tenants or platform operator accounts. To refresh it, redeploy or recreate
-  the demo service and its volume only (the demo has its own database volume and its own `DEMO_DATABASE_PASSWORD`). Never
+  the demo service and its volume only (the demo has its own database volume and its own `demo_database_*_password` secret files). Never
   touch the private service's volume. There is no in-app "reset demo" button; one is not planned.
 
 Before a demonstration: check the persona switch (avatar menu), open a shift on the demo register, make sure the demo

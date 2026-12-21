@@ -62,6 +62,7 @@ If you find that the work you intended is already reserved, choose something els
 | V107 | Codex, continuing Claude (Bakery POS Phase 4 COD) | reserved 19 December 2026 | cash on delivery on `bakery4-v107-cod`: V107 SQL, delivery and courier custody, collections, remittance, outstanding report and journals |
 | V108 | Codex (Bakery POS inventory) | reserved 21 December 2026 | restore expiry on historical transfer lots and receive supplier lot expiry on `phase2-v108`: V108 SQL, procurement receipt commands and service, and the purchasing receive dialog |
 | V109 | Codex (Bakery POS payment verification) | reserved 21 December 2026 | Bank-statement-backed tender review on `phase3-v109`: V109 SQL, POS bank transfer service/controller, bank-payment configuration and checkout/verification UI |
+| — (MB-1b, no slot) | Claude Code lead (carrying Codex's queue) | built 18 December 2026, merged with main and adapted to V98–V109 on 21 December 2026; independent security review done the same day (no critical or high findings, the medium ones fixed); awaiting the full suite run | runtime/migration database role split: `compose.yaml`, `compose.hosted.yaml`, `infrastructure/docker/postgres/`, the `migrate` deploy step (`lk.dexlanka.erp.deploy.SchemaMigrate`, `db/callback/`), integration tests under the runtime role; branch `phase1-mb1b` |
 
 ## Previous plan — 17 December 2026 (Claude Code lead session)
 

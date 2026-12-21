@@ -1,27 +1,73 @@
+# MB-1b database roles (docs/deployment/OPERATIONS.md, "Database roles and the migrate step"): the PostgreSQL superuser
+# is used only by the database container's first-start script; the one-shot `migrate` service applies the migrations as
+# the schema owner (dexlanka_owner) and exits; the API connects as the least-privilege runtime role (dexlanka_app) with
+# Flyway disabled, and starts only after `migrate` succeeded. The three database passwords are Docker secrets (one file
+# each in ./secrets, or DATABASE_SECRETS_DIR), handed to the containers as files through *_FILE variables, never as
+# environment values.
+x-api-build: &api-build
+  context: .
+  dockerfile: infrastructure/docker/Dockerfile.api
 services:
   db:
     image: postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
     environment:
-      POSTGRES_DB: dexlanka
-      POSTGRES_USER: dexlanka
-      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?Generate a unique database password}
+      # Volumes created before MB-1b: their superuser is `dexlanka` (set DATABASE_SUPERUSER=dexlanka).
+      POSTGRES_USER: ${DATABASE_SUPERUSER:-postgres}
+      POSTGRES_PASSWORD_FILE: /run/secrets/database_superuser_password
+      POSTGRES_DB: postgres
+      # Read by infrastructure/docker/postgres/initdb/10-dexlanka-roles.sh.
+      DEXLANKA_DATABASE: dexlanka
+      DEXLANKA_MIGRATION_ROLE: dexlanka_owner
+      DEXLANKA_MIGRATION_PASSWORD_FILE: /run/secrets/database_migration_password
+      DEXLANKA_RUNTIME_ROLE: dexlanka_app
+      DEXLANKA_RUNTIME_PASSWORD_FILE: /run/secrets/database_runtime_password
       TZ: Asia/Colombo
+    secrets:
+      - database_superuser_password
+      - database_migration_password
+      - database_runtime_password
     volumes:
       - postgres-data:/var/lib/postgresql/data
+      - ./infrastructure/docker/postgres/initdb:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U dexlanka -d dexlanka"]
+      # Over TCP, so the check stays red while the first-start scripts run on the image's socket-only server.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -d postgres -U \"$${POSTGRES_USER}\""]
       interval: 5s
       timeout: 3s
       retries: 20
     restart: unless-stopped
-  api:
-    build:
-      context: .
-      dockerfile: infrastructure/docker/Dockerfile.api
+  migrate:
+    # The API image, run once as the schema owner: Flyway migrations, then the runtime role's grants (MB-1b).
+    build: *api-build
+    entrypoint:
+      - java
+      - -XX:MaxRAMPercentage=70
+      - -Duser.timezone=Asia/Colombo
+      - -Dloader.main=lk.dexlanka.erp.deploy.SchemaMigrate
+      - -cp
+      - app.jar
+      - org.springframework.boot.loader.launch.PropertiesLauncher
     environment:
       DATABASE_URL: jdbc:postgresql://db:5432/dexlanka
-      DATABASE_USER: dexlanka
-      DATABASE_PASSWORD: ${DATABASE_PASSWORD:?Generate a unique database password}
+      DATABASE_MIGRATION_USER: dexlanka_owner
+      DATABASE_MIGRATION_PASSWORD_FILE: /run/secrets/database_migration_password
+      DATABASE_RUNTIME_USER: dexlanka_app
+      TZ: Asia/Colombo
+    secrets:
+      - database_migration_password
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+  api:
+    build: *api-build
+    environment:
+      DATABASE_URL: jdbc:postgresql://db:5432/dexlanka
+      DATABASE_USER: dexlanka_app
+      # MB-1b: the runtime password is the secret file /run/secrets/DATABASE_PASSWORD, read as a Spring config tree (it
+      # fills ${DATABASE_PASSWORD} in application.yml). The API never migrates; the `migrate` service did, as the owner.
+      SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+      SPRING_FLYWAY_ENABLED: "false"
       BOOTSTRAP_EMAIL: ${BOOTSTRAP_EMAIL:?Set the initial administrator email}
       BOOTSTRAP_PASSWORD: ${BOOTSTRAP_PASSWORD:?Generate an initial administrator password of at least 16 characters}
       MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:?Generate a two-step sign-in key with openssl rand -base64 32}
@@ -34,9 +80,14 @@ services:
       # the Caddy gateway) reach it; their X-Forwarded-For names the real client for the sign-in limits and audit trail.
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.0/8,::1,172.16.0.0/12,192.168.0.0/16,10.0.0.0/8,fc00::/7}
       TZ: Asia/Colombo
+    secrets:
+      - source: database_runtime_password
+        target: DATABASE_PASSWORD
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     restart: unless-stopped
   web:
     build:
@@ -63,3 +114,12 @@ volumes:
   postgres-data:
   caddy-data:
   caddy-config:
+secrets:
+  # Files readable by the containers' users (chmod 444) in a directory only the operator can open (chmod 700); see
+  # docs/deployment/OPERATIONS.md, "Database roles and the migrate step (MB-1b)".
+  database_superuser_password:
+    file: ${DATABASE_SECRETS_DIR:-./secrets}/database_superuser_password
+  database_migration_password:
+    file: ${DATABASE_SECRETS_DIR:-./secrets}/database_migration_password
+  database_runtime_password:
+    file: ${DATABASE_SECRETS_DIR:-./secrets}/database_runtime_password

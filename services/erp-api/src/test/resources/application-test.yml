@@ -1,3 +1,8 @@
+spring:
+  flyway:
+    # MB-1b: like the compose `api` service, the API never migrates. lk.dexlanka.erp.TestDatabase migrates the test
+    # database as the migration role (SchemaMigrate) and gives the application the runtime role's connection.
+    enabled: false
 app:
   mfa:
     # Isolated test database only.

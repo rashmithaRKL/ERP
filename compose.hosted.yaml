@@ -1,4 +1,7 @@
 # Combine with compose.yaml for a public demo and private client workspaces on two hostnames.
+# MB-1b: the demo database has its own superuser, migration role and runtime role, with passwords separate from the
+# private service's; `demo-migrate` migrates it once as the schema owner before `demo-api` starts as the runtime role.
+# Its three passwords are Docker secrets too (demo_database_*_password files next to the private service's).
 services:
   api:
     environment:
@@ -7,20 +10,57 @@ services:
   demo-db:
     image: postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
     environment:
-      POSTGRES_DB: dexlanka_demo
-      POSTGRES_USER: dexlanka_demo
-      POSTGRES_PASSWORD: ${DEMO_DATABASE_PASSWORD:?Set a separate demo database password}
+      # Volumes created before MB-1b: their superuser is `dexlanka_demo` (set DEMO_DATABASE_SUPERUSER=dexlanka_demo).
+      POSTGRES_USER: ${DEMO_DATABASE_SUPERUSER:-postgres}
+      POSTGRES_PASSWORD_FILE: /run/secrets/demo_database_superuser_password
+      POSTGRES_DB: postgres
+      DEXLANKA_DATABASE: dexlanka_demo
+      DEXLANKA_MIGRATION_ROLE: dexlanka_demo_owner
+      DEXLANKA_MIGRATION_PASSWORD_FILE: /run/secrets/demo_database_migration_password
+      DEXLANKA_RUNTIME_ROLE: dexlanka_demo_app
+      DEXLANKA_RUNTIME_PASSWORD_FILE: /run/secrets/demo_database_runtime_password
       TZ: Asia/Colombo
+    secrets:
+      - demo_database_superuser_password
+      - demo_database_migration_password
+      - demo_database_runtime_password
     volumes:
       - demo-postgres-data:/var/lib/postgresql/data
+      - ./infrastructure/docker/postgres/initdb:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U dexlanka_demo -d dexlanka_demo"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -d postgres -U \"$${POSTGRES_USER}\""]
       interval: 5s
       timeout: 3s
       retries: 20
     networks:
       - demo-private
     restart: unless-stopped
+  demo-migrate:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.api
+    entrypoint:
+      - java
+      - -XX:MaxRAMPercentage=70
+      - -Duser.timezone=Asia/Colombo
+      - -Dloader.main=lk.dexlanka.erp.deploy.SchemaMigrate
+      - -cp
+      - app.jar
+      - org.springframework.boot.loader.launch.PropertiesLauncher
+    environment:
+      DATABASE_URL: jdbc:postgresql://demo-db:5432/dexlanka_demo
+      DATABASE_MIGRATION_USER: dexlanka_demo_owner
+      DATABASE_MIGRATION_PASSWORD_FILE: /run/secrets/demo_database_migration_password
+      DATABASE_RUNTIME_USER: dexlanka_demo_app
+      TZ: Asia/Colombo
+    secrets:
+      - demo_database_migration_password
+    depends_on:
+      demo-db:
+        condition: service_healthy
+    networks:
+      - demo-private
+    restart: "no"
   demo-api:
     build:
       context: .
@@ -28,13 +68,19 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: hosted-demo
       DATABASE_URL: jdbc:postgresql://demo-db:5432/dexlanka_demo
-      DATABASE_USER: dexlanka_demo
-      DATABASE_PASSWORD: ${DEMO_DATABASE_PASSWORD:?Set a separate demo database password}
+      DATABASE_USER: dexlanka_demo_app
+      SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+      SPRING_FLYWAY_ENABLED: "false"
       MFA_ENCRYPTION_KEY: ${DEMO_MFA_ENCRYPTION_KEY:?Generate a separate demo encryption key}
       TZ: Asia/Colombo
+    secrets:
+      - source: demo_database_runtime_password
+        target: DATABASE_PASSWORD
     depends_on:
       demo-db:
         condition: service_healthy
+      demo-migrate:
+        condition: service_completed_successfully
     networks:
       demo-private:
         aliases:
@@ -68,3 +114,10 @@ networks:
     internal: true
 volumes:
   demo-postgres-data:
+secrets:
+  demo_database_superuser_password:
+    file: ${DATABASE_SECRETS_DIR:-./secrets}/demo_database_superuser_password
+  demo_database_migration_password:
+    file: ${DATABASE_SECRETS_DIR:-./secrets}/demo_database_migration_password
+  demo_database_runtime_password:
+    file: ${DATABASE_SECRETS_DIR:-./secrets}/demo_database_runtime_password
