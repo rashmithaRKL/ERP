@@ -9,13 +9,26 @@ The [baseline audit and requirements tracker](BAKERY_POS_AUDIT.md) cover the Cak
 | 0. Audit | Both | Reconcile shared and local history, inventory current features, record findings, test the baseline and request approval. |
 | 1. Register and cashier sessions | Codex | Keep management queues usable regardless of an occupied till. Display owner and business date. Add controlled recovery and dated handovers. Test two cashiers and two tills, abandoned shifts, independent reconciliation, and duplicate and unauthorized actions. |
 | 2. Retail cashier, products, intake and inventory (approved by the owner 18 December 2026; V104 `phase6-v104`, V105 `bakery2-v105-imports`, `bakery2-till`) | Codex continuing Claude Code | Build on Products, Imports, Inventory and POS quick keys. Test retail categories, variants, real stock and prices, expiry, unit conversions, 10,000-product import, retries and opening balances. |
-| 3. Payment lifecycle and accounting | Codex | Reuse authorization, pricing, tender, advance, journal and refund logic. Add bank proof review, card outcomes, deposits, part payments, settlement and reconciliation. Coordinate MB-27d and independent financial review. |
+| 3. Payment lifecycle and accounting | Codex | Reuse authorization, pricing, tender, advance, journal and refund logic. Add bank proof review, card outcomes, deposits, part payments, settlement and reconciliation. Coordinate MB-27d and independent financial review. [Draft card settlement and bank proof contract](../api/POS_PAYMENT_SETTLEMENT.md) |
 | 4. Cake fulfillment, reservations and COD | Codex continuing Claude Code on V106 and V107 | Extend existing pickup records and queues. Add delivery and courier custody, allocation, remittance and outstanding reporting through a shared contract. Demonstrate collection, partial remittance, non-delivery, returned stock and refunds. |
 | 5. Retail release acceptance | Both | Complete P0 reliability, role, hardware and restore tests. Coordinate receipt recovery and hardware with MB-10d and MB-10e. Record independent human security and accounting acceptance. |
 | 6. P1 improvements | Claude Code owns advanced reports/promotions. Codex owns manager mobile APIs. Domain owners review | Use the [requirement tracker](BAKERY_POS_AUDIT.md#requirement-tracker). Start with mobile read APIs. Agree the authentication contract before adding sensitive actions. Test scope and revoked sessions. |
 | 7. P2 expansion | Assign after P0/P1 approval | Storefront, public orders/tracking, messaging, provider integrations, cross-branch inventory and forecasting. |
 
 Existing assignments and migration order are in [AGENTS.md](../../AGENTS.md) and the [multi-business plan](../MULTI_BUSINESS_PLAN.md). Codex integrates the existing POS branches during the handover. Each approved phase gets an owned branch/worktree and slot reservation on main. Share the API contract in [docs/api/API.md](../api/API.md) before dependent screens start.
+
+## Development checkpoint — 21 December 2026
+
+The owner approved starting the remaining POS work. Ask for permission before running tests, CI, migration rehearsals or hardware acceptance.
+
+| Workstream | Development branch | Current work | Still open |
+| --- | --- | --- | --- |
+| Cake orders and reservations | `bakery4-v106-cakes` | V106 booking details, scoped production schedule and stages, reservation expiry and stock release | Manager calendar and cashier UX, partial collection, complete payment projection |
+| COD | `bakery4-v107-cod` | V107 delivery, dispatch, outcomes and custody records | Connect pickup locking, customer collection, returns, remittance, posting and operational screens |
+| Card and bank payments | `bakery3-payment-intake` | Card outcome, bank proof and settlement contract | Agree provider and reconciliation inputs and implement MB-27d workflows |
+| Lot expiry | `phase2-v108` | Transfer lineage backfill and supplier receipt expiry entry | Ordered migration rehearsal and acceptance |
+| POS product images | `bakery-pos-product-photos` | Sample product photos for nine seeded bakery SKUs | Approved client photos and the managed product image workflow (MB-6g) |
+| Shop acceptance | `bakery3-payment-intake` | Device, opening balance and restore checklist | Intended installation, hardware and accountant sign-off |
 
 ## Phase 1 technical plan
 
@@ -61,6 +74,19 @@ Existing assignments and migration order are in [AGENTS.md](../../AGENTS.md) and
 | Cash drawer | Demo simulation and printer-triggered option | Record model and connection. Test sale, approved no-sale, receipt reprint and audit. |
 | Card terminal | Simulated reference | Record provider/terminal and settlement format. Verify test authorization, decline, lookup, refund and settlement. |
 | Touchscreen | Existing responsive layout and keyboard controls | Test the actual device, browser, orientation, scanner focus and checkout shortcuts. |
+
+### CakeRBakers physical acceptance workshop
+
+Use the target installation and shop hardware with an isolated staging workspace and an approved test payment setup. Record the candidate commit, workshop date, attendees, register/device assignments and the identified payment setup. Mark each check pass, fail or blocked with sanitized evidence, an owner and the retest result.
+
+- [ ] Use each register's actual browser, scanner, touchscreen, receipt printer, label printer and drawer profile. Scan a retail barcode with a leading zero, a pack and a weighed label. Print and rescan a product label. Print the shop receipt at actual size and record the active paper width and profile.
+- [ ] Run a cash sale with change, an approved no-sale opening and a receipt copy. Check drawer behavior against the commissioned profiles. Disconnect the printer after posting, recover the receipt, and verify the same sale, stock issue and journal.
+- [ ] On the agreed terminal and test merchant setup, run approval, decline, lost reply and refund. Recover the original transaction, replay once and compare the receipt with the terminal report. Verify one capture and payment, batch fees, net bank credit and clearing balance. Record D13 as a blocker if the real-device flow cannot be exercised.
+- [ ] Using test bank evidence, submit one valid and one conflicting proof. Check the cashier and reviewer views, verification or rejection, settlement match and duplicate-reference handling. Attach sanitized references to the evidence record. [Draft payment contract](../api/POS_PAYMENT_SETTLEMENT.md)
+- [ ] Count opening stock by SKU, base unit, warehouse and lot. Check expiry and valuation on a sample, reconcile the opening import against the approved counts and inventory accounts, and record the source totals, exceptions and resolution.
+- [ ] Count the opening float for each till and agree its funding source with the accountant. Exercise handover, the blind close count and an earlier-day recovery with distinct staff. Compare X/Z totals, the drawer, cash-on-hand and posted journals to the approved opening amounts and actual movements.
+- [ ] Restore a verified encrypted backup into a separate staging database. Confirm application sign-in and role scope, then compare stock, prior receipts, balanced journals and payment/clearing balances with the backup evidence. Record the elapsed recovery time and latest restored transaction against the agreed recovery targets. [Supported restore procedures](../deployment/OPERATIONS.md)
+- [ ] Have the store representative accept the commissioned workflow and opening records. Record accountant acceptance of opening and tender reconciliation and the independent security and accounting reviews before pilot use.
 
 ### Installation and onboarding
 
