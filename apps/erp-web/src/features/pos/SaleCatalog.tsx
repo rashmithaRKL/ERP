@@ -22,6 +22,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { useOptionalWorkspace } from '../../app/workspace';
 import { Overlay } from '../../components';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
@@ -64,6 +65,19 @@ const ICONS: Record<CategoryIcon, LucideIcon> = {
 const FIRST_PAGE = 60;
 const LAST_PAGE = 200;
 
+// Photo positions in the 3 × 3 asset for the seeded bakery demo catalogue.
+const DEMO_PRODUCT_PHOTOS = new Map([
+  ['TG-NOZ-1M', '0% 0%'],
+  ['TG-SPAT-23', '50% 0%'],
+  ['TG-MOULD-12', '100% 0%'],
+  ['CN-ICING', '0% 50%'],
+  ['CN-CREAM', '50% 50%'],
+  ['TG-BALLOON', '100% 50%'],
+  ['TG-CANDLES', '0% 100%'],
+  ['KT-HAMPER', '50% 100%'],
+  ['MT-CAKE', '100% 100%'],
+]);
+
 /** What the product side shows: everything, a shortcut list, a product category (and subcategory), or a quick-key group. */
 type View =
   | { kind: 'all' }
@@ -105,6 +119,8 @@ export function SaleCatalog({
   /** The quick actions under the grid. */
   children?: ReactNode;
 }) {
+  const tenant = useOptionalWorkspace()?.user.tenant;
+  const showDemoPhotos = tenant?.id === 'demo' && tenant.demo === true;
   const [view, setView] = useState<View>(ALL);
   const [limit, setLimit] = useState(FIRST_PAGE);
   const [active, setActive] = useState(-1);
@@ -362,6 +378,7 @@ export function SaleCatalog({
                 active={index === selected}
                 option={searching}
                 name={group.name || text(row.name || row.label)}
+                photoPosition={showDemoPhotos ? DEMO_PRODUCT_PHOTOS.get(text(row.sku)) : undefined}
                 sku={group.rows.length === 1 ? text(row.sku || row.charge_code) : ''}
                 detail={
                   group.rows.length > 1
@@ -489,6 +506,7 @@ function ProductCard({
   active,
   option,
   name,
+  photoPosition,
   sku,
   detail,
   unit,
@@ -503,6 +521,7 @@ function ProductCard({
   /** A search result (listbox option for the search field's arrow keys). */
   option: boolean;
   name: string;
+  photoPosition?: string;
   sku: string;
   detail: string;
   unit: string;
@@ -524,9 +543,17 @@ function ProductCard({
       onClick={onAdd}
     >
       <span className="pos-card-title">
-        <span className="pos-card-thumb" aria-hidden="true">
-          {initials(name)}
-        </span>
+        {photoPosition ? (
+          <span
+            className="pos-card-photo"
+            style={{ backgroundPosition: photoPosition }}
+            aria-hidden="true"
+          />
+        ) : (
+          <span className="pos-card-thumb" aria-hidden="true">
+            {initials(name)}
+          </span>
+        )}
         <span className="pos-card-name">
           <span className="sr-only">Add </span>
           {name}
