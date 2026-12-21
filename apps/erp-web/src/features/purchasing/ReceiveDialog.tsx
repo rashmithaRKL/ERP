@@ -44,6 +44,7 @@ export function ReceiveDialog({ detail, onClose }: { detail: PurchaseOrderDetail
   const [deliveryNote, setDeliveryNote] = useState('');
   const [entries, setEntries] = useState<Record<string, UnitQuantity>>({});
   const [lots, setLots] = useState<Record<string, string>>({});
+  const [expiryDates, setExpiryDates] = useState<Record<string, string>>({});
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const key = useRef(crypto.randomUUID());
@@ -82,6 +83,7 @@ export function ReceiveDialog({ detail, onClose }: { detail: PurchaseOrderDetail
             quantity: entry(l).quantity,
             unit: entry(l).unit || null,
             supplierLot: lots[text(l.id)]?.trim() || null,
+            expiryDate: expiryDates[text(l.id)] || undefined,
           })),
         },
         key.current,
@@ -187,6 +189,22 @@ export function ReceiveDialog({ detail, onClose }: { detail: PurchaseOrderDetail
                       disabled={pending}
                       onChange={(e) => {
                         setLots({ ...lots, [text(l.id)]: e.target.value });
+                        touched();
+                      }}
+                    />
+                  </label>
+                  <label className="field">
+                    <span>
+                      Expiry date<small>Optional</small>
+                    </span>
+                    <input
+                      type="date"
+                      min="0001-01-01"
+                      max="9999-12-31"
+                      value={expiryDates[text(l.id)] || ''}
+                      disabled={pending}
+                      onChange={(e) => {
+                        setExpiryDates({ ...expiryDates, [text(l.id)]: e.target.value });
                         touched();
                       }}
                     />

@@ -1,5 +1,6 @@
 package lk.dexlanka.erp.procurement;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -18,6 +19,8 @@ import java.util.List;
  * serialized in declaration order, the idempotency payload hash: never rename or reorder them.
  */
 public final class ProcurementCommands {
+    static final String EXPIRY_DATE_FORMAT = "(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}";
+
     private ProcurementCommands() {}
 
     // ------------------------------------------------------------------ original single-item contract
@@ -45,7 +48,14 @@ public final class ProcurementCommands {
             BigDecimal quantity,
 
             @NotBlank String warehouseId,
-            @NotBlank @Size(max = 80) String supplierLot) {}
+            @NotBlank @Size(max = 80) String supplierLot,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Pattern(regexp = EXPIRY_DATE_FORMAT, message = "Use YYYY-MM-DD")
+            String expiryDate) {
+        public Receive(BigDecimal quantity, String warehouseId, String supplierLot) {
+            this(quantity, warehouseId, supplierLot, null);
+        }
+    }
 
     /** Whole-receipt invoice match at the purchase price ({@code POST /api/receipts/{id}/invoice}). */
     public record Invoice(@NotBlank @Size(max = 80) String reference) {}
@@ -101,7 +111,14 @@ public final class ProcurementCommands {
             BigDecimal quantity,
 
             @Size(max = 20) String unit,
-            @Size(max = 80) String supplierLot) {}
+            @Size(max = 80) String supplierLot,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Pattern(regexp = EXPIRY_DATE_FORMAT, message = "Use YYYY-MM-DD")
+            String expiryDate) {
+        public ReceiptLine(String lineId, BigDecimal quantity, String unit, String supplierLot) {
+            this(lineId, quantity, unit, supplierLot, null);
+        }
+    }
 
     /** One goods receipt: one or more order lines delivered under one delivery note into a raw-material warehouse. */
     public record GoodsReceipt(
