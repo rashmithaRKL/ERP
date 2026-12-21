@@ -422,6 +422,7 @@ const LABELS: Record<string, string> = {
   POS_REGISTER_CREATED: 'Register created',
   POS_REGISTER_UPDATED: 'Register updated',
   POS_CASHIERS_ASSIGNED: 'Register cashiers assigned',
+  POS_COD_DELIVERY: 'COD delivery updated',
   POS_METHOD_SAVED: 'Payment method saved',
   POS_PRICE_SAVED: 'Price-book entry saved',
   POS_PRICE_ENDED: 'Price-book entry ended',
