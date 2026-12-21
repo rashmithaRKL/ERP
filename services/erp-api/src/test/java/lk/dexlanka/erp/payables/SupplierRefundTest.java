@@ -24,7 +24,8 @@ class SupplierRefundTest extends PayablesFixture {
     SupplierRefundService refunds;
 
     static SettlementCommands.Refund ofAdvance(String payment, String amount, String date) {
-        return new SettlementCommands.Refund(payment, null, date, bd(amount), "BANK_TRANSFER", null, "RF-1", "");
+        return new SettlementCommands.Refund(
+                payment, null, date, bd(amount), "BANK_TRANSFER", null, "RF-" + id().substring(0, 8), "");
     }
 
     static SettlementCommands.Refund ofNote(String note, String amount) {
@@ -61,10 +62,9 @@ class SupplierRefundTest extends PayablesFixture {
                 .andExpect(status().isConflict());
 
         String key = id();
-        var refund = json(
-                command(finance, REFUNDS, ofAdvance(pay, "200", today()), key).andExpect(status().isOk()));
-        assertThat(json(command(finance, REFUNDS, ofAdvance(pay, "200", today()), key)
-                        .andExpect(status().isOk())))
+        var body = ofAdvance(pay, "200", today());
+        var refund = json(command(finance, REFUNDS, body, key).andExpect(status().isOk()));
+        assertThat(json(command(finance, REFUNDS, body, key).andExpect(status().isOk())))
                 .containsEntry("id", refund.get("id"));
         command(finance, REFUNDS, ofAdvance(pay, "201", today()), key).andExpect(status().isConflict());
         String number = str(refund, "number");
@@ -178,6 +178,39 @@ class SupplierRefundTest extends PayablesFixture {
         command(finance, REFUNDS + "/" + refund.get("id") + "/reverse", new PayablesCommands.Reason("Closed"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value(Matchers.containsString("closed")));
+        assertThat(journalImbalance()).isZero();
+    }
+
+    /** MB-27c (V98): a transfer reference once per receiving account, a cheque once per supplier. */
+    @Test
+    void aRefundTransferReferenceIsRecordedOncePerAccountAndAChequeOncePerSupplier() throws Exception {
+        String pay = postedPayment(finance, finance2, payment(supplier, today(), "500"));
+        command(
+                        finance,
+                        REFUNDS,
+                        new SettlementCommands.Refund(
+                                pay, null, today(), bd("100"), "BANK_TRANSFER", null, "IN-55", ""))
+                .andExpect(status().isOk());
+        command(
+                        finance,
+                        REFUNDS,
+                        new SettlementCommands.Refund(
+                                pay, null, today(), bd("50"), "BANK_TRANSFER", null, "in-55 ", ""))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("DUPLICATE_REFERENCE"));
+        command(
+                        finance,
+                        REFUNDS,
+                        new SettlementCommands.Refund(pay, null, today(), bd("50"), "CHEQUE", "BANK", "IN-55", ""))
+                .andExpect(status().isOk());
+        command(
+                        finance,
+                        REFUNDS,
+                        new SettlementCommands.Refund(pay, null, today(), bd("50"), "CHEQUE", "CASH", "in-55", ""))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("DUPLICATE_REFERENCE"));
+        assertThat(count("SELECT COUNT(*) FROM supplier_refunds WHERE tenant_id=?", t))
+                .isEqualTo(2);
         assertThat(journalImbalance()).isZero();
     }
 }

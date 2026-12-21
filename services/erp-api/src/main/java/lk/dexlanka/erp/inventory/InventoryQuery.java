@@ -138,7 +138,7 @@ public class InventoryQuery {
      */
     private static final String VISIBLE_LOTS = SCOPE + """
             , visible_lots AS NOT MATERIALIZED (
-                SELECT l.tenant_id,l.id,l.warehouse_id,l.item_id,l.status,l.source_type,l.unit_cost,
+                SELECT l.tenant_id,l.id,l.warehouse_id,l.item_id,l.status,l.source_type,l.unit_cost,l.expiry_date,
                        CASE WHEN scope.restricted AND l.source_type='TRANSFER' THEN l.id ELSE l.number END AS number,
                        CASE WHEN NOT scope.restricted THEN l.source_id END AS source_id,
                        CASE WHEN scope.restricted AND l.source_type='TRANSFER'
@@ -154,6 +154,7 @@ public class InventoryQuery {
 
     private static final String LOT_COLUMNS = """
             SELECT l.id,l.number,l.status,l.source_type,l.source_id,l.unit_cost,l.created_at,l.item_id,l.warehouse_id,
+                   to_char(l.expiry_date,'YYYY-MM-DD') AS expiry_date,
                    i.sku,i.name AS item,i.type AS item_type,i.uom,
                    w.name AS warehouse,w.code AS warehouse_code,w.kind AS warehouse_kind,w.active AS warehouse_active,
                    COALESCE(b.quantity,0) AS quantity,COALESCE(b.reserved,0) AS reserved,
@@ -185,7 +186,7 @@ public class InventoryQuery {
             boolean movable,
             int limit,
             String before) {
-        return lots(a, warehouseId, itemId, status, q, includeEmpty, movable, limit, before, null, null);
+        return lots(a, warehouseId, itemId, status, q, includeEmpty, movable, limit, before, null, null, null);
     }
 
     /**
@@ -203,15 +204,20 @@ public class InventoryQuery {
             int limit,
             String before,
             String sort,
-            String direction) {
+            String direction,
+            String expiry) {
         limit(limit);
         String sortKey = blankToNull(sort);
         String sortDirection = blankToNull(direction);
+        String expiryFilter = blankToNull(expiry);
         require(sortKey == null || "warehouse".equals(sortKey), "Choose a supported lot sort");
         require(
                 sortDirection == null
                         || (sortKey != null && Set.of("asc", "desc").contains(sortDirection)),
                 "Choose a supported lot sort direction");
+        require(
+                expiryFilter == null || Set.of("expired", "expiring", "undated").contains(expiryFilter),
+                "Choose a supported lot expiry filter");
         String order = "l.created_at DESC,l.id DESC";
         String boundary = "(l.created_at,l.id) < (SELECT c.created_at,c.id FROM visible_lots c WHERE c.id=?)";
         if (sortKey != null) {
@@ -228,12 +234,19 @@ public class InventoryQuery {
         String st = blankToNull(status);
         String like = like(q);
         String cursor = blankToNull(before);
+        LocalDate today = Store.today();
         var scope = access.snapshot(a);
         var rows = s.list(
                 VISIBLE_LOTS + LOT_COLUMNS + """
                 WHERE (?::text IS NULL OR l.warehouse_id=?)
                   AND (?::text IS NULL OR l.item_id=?)
                   AND (?::text IS NULL OR l.status=?)
+                  AND CASE ?::text
+                      WHEN 'expired' THEN l.expiry_date < ?
+                      WHEN 'expiring' THEN l.expiry_date BETWEEN ? AND ?
+                      WHEN 'undated' THEN l.expiry_date IS NULL
+                      ELSE true
+                  END
                   AND (?::boolean OR COALESCE(b.quantity,0)>0)
                   AND (NOT ?::boolean OR (COALESCE(b.quantity,0)>COALESCE(b.reserved,0)
                                           AND NOT (l.status='QUARANTINE' AND l.source_type='PURCHASE')))
@@ -250,6 +263,10 @@ public class InventoryQuery {
                 i,
                 st,
                 st,
+                expiryFilter,
+                today,
+                today,
+                today.plusDays(30),
                 includeEmpty,
                 movable,
                 like,

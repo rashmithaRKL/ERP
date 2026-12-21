@@ -6,6 +6,7 @@ import type { Row, Value } from '../../lib/api';
 import { text } from '../../lib/format';
 import { ACCOUNTING } from '../accounting/api';
 import type { Chart } from '../accounting/api';
+import type { DocumentSnapshot } from '../documents/snapshot';
 
 /** Query-key prefix of every receivables read (V26); one invalidation refreshes the whole Receivables page. */
 export const RECEIVABLES = 'receivables';
@@ -76,6 +77,8 @@ export type InvoiceDetail = {
   returns: Row[];
   journal: Row[];
   activity: Row[];
+  /** V100: the details as posted; `null` for a draft or a cancelled draft. */
+  snapshot?: DocumentSnapshot | null;
 };
 
 /** `POST /receivables/invoices/preview` and the draft responses (InvoiceService.describe). */
@@ -102,8 +105,20 @@ export type Uninvoiced = { customers: Row[]; items: Row[] };
 /** `GET /receivables/customers/{id}/open-items`. */
 export type OpenItems = { customer: Row; invoices: Row[]; receipts: Row[] };
 
-export type CreditNoteDetail = { creditNote: Row; lines: Row[]; taxes: Row[]; journal: Row[] };
-export type ReceiptDetail = { receipt: Row; allocations: Row[]; journal: Row[]; activity: Row[] };
+export type CreditNoteDetail = {
+  creditNote: Row;
+  lines: Row[];
+  taxes: Row[];
+  journal: Row[];
+  snapshot?: DocumentSnapshot | null;
+};
+export type ReceiptDetail = {
+  receipt: Row;
+  allocations: Row[];
+  journal: Row[];
+  activity: Row[];
+  snapshot?: DocumentSnapshot | null;
+};
 
 /** `GET /receivables/customers`: ageing per customer as of `asOf`, with totals over every matching customer. */
 export type Ageing = { asOf: string; items: Row[]; next: string; totals: Record<string, Value> };

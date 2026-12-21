@@ -5,27 +5,25 @@ import static org.assertj.core.api.Assertions.assertThat;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.tax.TaxAdminService;
 import lk.dexlanka.erp.tax.TaxDemoSeed;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 
 /**
  * The V25 tax demo seed against a minimal {@code demo} tenant with the base seed's item, partner and administrator ids:
- * the Sri Lanka template, item and partner defaults, the exempt customer; idempotent on a second run. The tenant is
- * removed afterwards (the other demo seed tests expect none).
+ * the Sri Lanka template, item and partner defaults, the exempt customer; idempotent on a second run. An explicit
+ * demo-disabled context isolates the minimal tenant from other tests that run the base seed.
  */
+@TestPropertySource(properties = "app.demo=false")
+@DirtiesContext
 class TaxDemoSeedTest extends IntegrationTestBase {
     @Autowired
     TaxAdminService admin;
 
     @Autowired
     PlatformTransactionManager transactions;
-
-    @AfterEach
-    void removeDemoTenant() {
-        removeTenant(DemoPersonas.TENANT);
-    }
 
     @Test
     void appliesTheTemplateSetsDefaultsAndRunsOnce() {

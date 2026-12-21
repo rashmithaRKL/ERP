@@ -8,24 +8,27 @@ import static lk.dexlanka.erp.platform.Store.str;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.catalog.ItemTypes;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.receivables.PosReceivables;
 import lk.dexlanka.erp.sales.CreditControl;
+import lk.dexlanka.erp.snapshots.DocumentSnapshots;
 import lk.dexlanka.erp.tax.TaxService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.ErrorResponseException;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Checkout (V84): quotes, parked carts, cart void events, completion and reprints.
+ * Checkout (V84): quotes, parked carts, cart void events, completion and reprints; V103 (MB-10e) the print status of
+ * each sale's original receipt, which a printer failure changes without ever touching the posted sale.
  *
  * <p>Completion is one transaction under the {@code Idempotency-Key} the browser created for the pending sale (a retry
  * after a lost response returns the stored receipt). Lock order: the tenant ({@link Store#once}), the register row
@@ -123,6 +126,13 @@ public class PosSaleService {
     @Transactional
     public Map<String, Object> complete(Actor a, PosCommands.Complete c, String key) {
         a.allow(PosAccess.TILL);
+        // Keep the existing session-based checkout key. Its owner can recover a payment after close or midnight
+        // if they still have register access. Only a new sale needs an open shift today.
+        s.lock(a);
+        var originalSession = access.session(a, c.sessionId(), false);
+        require(
+                a.id().equals(originalSession.get("cashier_id")),
+                "Session " + originalSession.get("number") + " belongs to another cashier; open your own session");
         return s.once(a, key, "pos-sale:" + c.sessionId(), c, () -> {
             var session = access.openSession(a, c.sessionId());
             String registerId = str(session, "register_id");
@@ -137,6 +147,11 @@ public class PosSaleService {
                 require(
                         priced.overrides().isEmpty(),
                         "The saved order now requires approval. Cancel and rebook to change it");
+            // V104: a made-to-order item is sold only by collecting its pickup (cake) order.
+            for (var l : priced.lines())
+                require(
+                        pickup != null || !ItemTypes.madeToOrder(l.itemType()),
+                        "Book SKU " + l.sku() + " as a cake order: made-to-order items are sold through pickup orders");
             BigDecimal total = priced.total();
             require(total.signum() > 0, "A sale needs a total above zero");
             if (cents(c.expectedTotal()).compareTo(total) != 0) {
@@ -209,7 +224,7 @@ public class PosSaleService {
                             a.tenant(),
                             registerId);
             String number = register.get("receipt_prefix") + "-" + String.format("%06d", no);
-            overrides.consume(a, registerId, cart.overrideIds(), priced.overrides(), number);
+            overrides.consume(a, registerId, c.sessionId(), cart.overrideIds(), priced.overrides(), number);
 
             BigDecimal onAccount = BigDecimal.ZERO;
             BigDecimal storeCredit = BigDecimal.ZERO;
@@ -228,22 +243,24 @@ public class PosSaleService {
                                 + PosSessionService.rs(generalCredit));
             }
 
-            // Stock: item lines in (item, line) order, FEFO/FIFO within the item.
+            // Stock: what the item lines take (stocked items themselves, kits their components; services, non-stock,
+            // digital and made-to-order items nothing), in (item, line) order, FEFO/FIFO within the item.
             if (pickup != null) pickups.release(a, pickup.id());
             var issues = new HashMap<Integer, List<PosLedger.Issue>>();
             var costs = new HashMap<Integer, BigDecimal>();
-            var stockLines = new ArrayList<>(
-                    priced.lines().stream().filter(l -> l.kind().equals("ITEM")).toList());
-            stockLines.sort(Comparator.comparing(PosPricing.PricedLine::itemId)
-                    .thenComparingInt(PosPricing.PricedLine::lineNo));
-            for (var l : stockLines) {
+            var inventory = new HashMap<Integer, Map<String, BigDecimal>>();
+            for (var d : ledger.demands(a, priced.lines())) {
                 var lineIssues = ledger.issue(
-                        a, l.itemId(), l.sku(), str(register, "warehouse_id"), l.baseQuantity(), date, number);
-                issues.put(l.lineNo(), lineIssues);
+                        a, d.itemId(), d.label(), str(register, "warehouse_id"), d.quantity(), date, number);
+                issues.computeIfAbsent(d.lineNo(), k -> new ArrayList<>()).addAll(lineIssues);
                 BigDecimal cost = BigDecimal.ZERO;
                 for (var i : lineIssues) cost = cost.add(i.cost());
-                costs.put(l.lineNo(), Store.money(cost));
+                costs.merge(d.lineNo(), cost, BigDecimal::add);
+                inventory
+                        .computeIfAbsent(d.lineNo(), k -> new LinkedHashMap<>())
+                        .merge(PosLedger.inventoryAccount(d.itemType()), cost, BigDecimal::add);
             }
+            costs.replaceAll((line, cost) -> Store.money(cost));
 
             // One entry: tenders / revenue and output tax; cost of goods sold / inventory.
             var taxAccounts = new HashMap<Integer, String>();
@@ -257,8 +274,10 @@ public class PosSaleService {
                     PosLedger.add(p, taxAccounts.get(l.lineNo()), l.tax().negate());
                 BigDecimal cost = costs.getOrDefault(l.lineNo(), BigDecimal.ZERO);
                 if (cost.signum() > 0) {
+                    // A kit credits each component's inventory account (V104); any other line its own.
                     PosLedger.add(p, PosLedger.COGS, cost);
-                    PosLedger.add(p, PosLedger.inventoryAccount(l.itemType()), cost.negate());
+                    for (var e : inventory.get(l.lineNo()).entrySet())
+                        PosLedger.add(p, e.getKey(), Store.money(e.getValue()).negate());
                 }
                 costTotal = costTotal.add(cost);
             }
@@ -297,6 +316,7 @@ public class PosSaleService {
                         "An exchange sale follows a return of the same session");
                 exchange = c.exchangeReturnId();
             }
+            // receipt_status starts PENDING (V103 column default): the till prints and confirms the receipt afterwards.
             s.db().update(
                             """
                             INSERT INTO pos_sales(id,tenant_id,register_id,session_id,receipt_no,number,business_date,customer_id,
@@ -436,6 +456,9 @@ public class PosSaleService {
                     "POS_SALE",
                     saleId);
             if (pickup != null) pickups.collected(a, pickup, saleId);
+            // The on-account invoice's tax is recorded under the receipt, so capture it once the receipt is written.
+            if (invoiceId != null) DocumentSnapshots.capture(s, a, DocumentSnapshots.CUSTOMER_INVOICE, invoiceId);
+            DocumentSnapshots.capture(s, a, DocumentSnapshots.POS_SALE, saleId);
             return query.receipt(a, saleId, false);
         });
     }
@@ -513,14 +536,13 @@ public class PosSaleService {
             var pk = s.one("SELECT * FROM pos_parked_sales WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
             access.sellingRegister(a, str(pk, "register_id"), false);
             require(str(pk, "status").equals("PARKED"), "This parked sale was already resumed or cancelled");
-            require(
-                    !s.list(
-                                    "SELECT 1 FROM pos_sessions WHERE tenant_id=? AND register_id=? AND cashier_id=? AND status='OPEN'",
-                                    a.tenant(),
-                                    pk.get("register_id"),
-                                    a.id())
-                            .isEmpty(),
-                    "Open your session on this register to resume the sale");
+            var open = s.list(
+                    "SELECT number,business_date::text AS business_date FROM pos_sessions WHERE tenant_id=? AND register_id=? AND cashier_id=? AND status='OPEN'",
+                    a.tenant(),
+                    pk.get("register_id"),
+                    a.id());
+            require(!open.isEmpty(), "Open your session on this register to resume the sale");
+            PosAccess.requireToday(open.getFirst());
             s.db().update(
                             "UPDATE pos_parked_sales SET status='RESUMED',closed_by=?,closed_at=now() WHERE tenant_id=? AND id=?",
                             a.id(),
@@ -541,42 +563,157 @@ public class PosSaleService {
         });
     }
 
+    /**
+     * Cancels a parked cart. V99: logged as a CART void of the parked total in the actor's open session on the
+     * register; at or above the register's void approval amount it consumes a VOID_LINE approval (subject {@code
+     * <sessionId>:PARKED:<parkedId>}, the parked total) or answers 409 OVERRIDE_REQUIRED.
+     */
     @Transactional
-    public Map<String, Object> cancelParked(Actor a, String id, PosCommands.Cancel c, String key) {
+    public Map<String, Object> cancelParked(Actor a, String id, PosCommands.CancelParked c, String key) {
         a.allow(PosAccess.TILL);
         return s.once(a, key, "pos-park-cancel:" + id, c, () -> {
+            var probe = s.one("SELECT register_id FROM pos_parked_sales WHERE tenant_id=? AND id=?", a.tenant(), id);
+            access.sellingRegister(a, str(probe, "register_id"), false);
+            var open = s.list(
+                    "SELECT id FROM pos_sessions WHERE tenant_id=? AND register_id=? AND cashier_id=? AND status='OPEN'",
+                    a.tenant(),
+                    probe.get("register_id"),
+                    a.id());
+            require(!open.isEmpty(), "Open your session on this register to cancel the parked sale");
+            // The completion lock order: the register, the session, then the parked sale.
+            var session = access.openSession(a, str(open.getFirst(), "id"));
+            var register = access.register(a, str(session, "register_id"), false);
             var pk = s.one("SELECT * FROM pos_parked_sales WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
-            access.sellingRegister(a, str(pk, "register_id"), false);
             require(str(pk, "status").equals("PARKED"), "This parked sale was already resumed or cancelled");
+            BigDecimal total = cents(dec(pk.get("total_amount")));
+            String sessionId = str(session, "id");
+            String override = null;
+            BigDecimal threshold = threshold(register);
+            if (threshold != null && total.compareTo(threshold) >= 0)
+                override = overrides
+                        .consume(
+                                a,
+                                str(register, "id"),
+                                sessionId,
+                                blank(c.overrideId()) ? List.of() : List.of(c.overrideId()),
+                                List.of(new PosOverrideService.Requirement(
+                                        "VOID_LINE",
+                                        sessionId + ":PARKED:" + id,
+                                        total,
+                                        "cancelling a parked sale of " + PosSessionService.rs(total)
+                                                + " reaches the register limit of " + PosSessionService.rs(threshold))),
+                                str(session, "number"))
+                        .getFirst();
             s.db().update(
                             "UPDATE pos_parked_sales SET status='CANCELLED',closed_by=?,closed_at=now() WHERE tenant_id=? AND id=?",
                             a.id(),
                             a.tenant(),
                             id);
+            String note = str(pk, "note");
+            String voidId = id();
+            s.db().update(
+                            """
+                            INSERT INTO pos_void_events(id,tenant_id,register_id,session_id,kind,description,quantity,amount,reason,
+                                                        override_id,created_by)
+                            VALUES(?,?,?,?,'CART',?,0,?,?,?,?)""",
+                            voidId,
+                            a.tenant(),
+                            session.get("register_id"),
+                            sessionId,
+                            note.isEmpty() ? "Parked sale" : "Parked sale: " + note,
+                            total,
+                            c.reason().strip(),
+                            override,
+                            a.id());
             s.audit(
                     a,
                     "POS_PARKED_CANCELLED",
-                    str(pk, "note").isEmpty() ? id : str(pk, "note"),
-                    PosSessionService.rs(dec(pk.get("total_amount"))) + " · "
-                            + c.reason().strip(),
+                    note.isEmpty() ? id : note,
+                    PosSessionService.rs(total) + " · " + c.reason().strip() + (override == null ? "" : " · approved"),
                     "POS_PARKED_SALE",
                     id);
-            return Map.of("id", id, "status", "CANCELLED");
+            var out = new LinkedHashMap<String, Object>();
+            out.put("id", id);
+            out.put("status", "CANCELLED");
+            out.put("void_id", voidId);
+            out.put("override_id", override);
+            return out;
         });
     }
 
     // ------------------------------------------------------------------ void events and reprints
 
+    private static BigDecimal threshold(Map<String, Object> register) {
+        return register.get("void_approval_amount") == null ? null : dec(register.get("void_approval_amount"));
+    }
+
+    /**
+     * Logs a removed line, a reduced quantity (V99) or an abandoned cart. V99: when the register's {@code
+     * void_approval_amount} is set and the running total reaches it, the void consumes a VOID_LINE approval for its
+     * own amount or answers 409 OVERRIDE_REQUIRED. With a {@code cartId} the running total is every earlier void of the
+     * same line in the session plus this one (CART: everything voided from the cart), and the approval's subject is
+     * {@code <sessionId>:<cartId>:<lineKey>}; without one (older clients) it is this void alone, subject {@code
+     * <sessionId>:VOID}. The total is read under the register and session row locks {@code openSession} takes.
+     */
     @Transactional
     public Map<String, Object> voidEvent(Actor a, PosCommands.VoidEvent c, String key) {
         a.allow(PosAccess.TILL);
         return s.once(a, key, "pos-void-event:" + c.sessionId(), c, () -> {
             var session = access.openSession(a, c.sessionId());
+            var register = access.register(a, str(session, "register_id"), false);
+            BigDecimal amount = cents(c.amount());
+            boolean wholeCart = c.kind().equals("CART");
+            String cartId = blank(c.cartId()) ? null : c.cartId();
+            String lineKey = cartId == null ? null : wholeCart ? "*" : c.lineKey();
+            String override = null;
+            BigDecimal threshold = threshold(register);
+            if (threshold != null) {
+                BigDecimal total = amount;
+                if (cartId != null) {
+                    BigDecimal earlier = wholeCart
+                            ? s.db().queryForObject(
+                                            "SELECT COALESCE(SUM(amount),0) FROM pos_void_events WHERE tenant_id=? AND session_id=? AND cart_id=?",
+                                            BigDecimal.class,
+                                            a.tenant(),
+                                            c.sessionId(),
+                                            cartId)
+                            : s.db().queryForObject(
+                                            "SELECT COALESCE(SUM(amount),0) FROM pos_void_events WHERE tenant_id=? AND session_id=? AND cart_id=? AND line_key=?",
+                                            BigDecimal.class,
+                                            a.tenant(),
+                                            c.sessionId(),
+                                            cartId,
+                                            lineKey);
+                    total = total.add(cents(earlier));
+                }
+                if (total.compareTo(threshold) >= 0)
+                    override = overrides
+                            .consume(
+                                    a,
+                                    str(register, "id"),
+                                    c.sessionId(),
+                                    blank(c.overrideId()) ? List.of() : List.of(c.overrideId()),
+                                    List.of(new PosOverrideService.Requirement(
+                                            "VOID_LINE",
+                                            cartId == null
+                                                    ? c.sessionId() + ":VOID"
+                                                    : c.sessionId() + ":" + cartId + ":" + lineKey,
+                                            amount,
+                                            (total.compareTo(amount) == 0
+                                                            ? "a void of " + PosSessionService.rs(amount) + " reaches"
+                                                            : "voids of " + PosSessionService.rs(total)
+                                                                    + (wholeCart ? " from this sale" : " on this line")
+                                                                    + " reach")
+                                                    + " the register limit of " + PosSessionService.rs(threshold))),
+                                    str(session, "number"))
+                            .getFirst();
+            }
             String id = id();
             s.db().update(
                             """
-                            INSERT INTO pos_void_events(id,tenant_id,register_id,session_id,kind,description,quantity,amount,reason,created_by)
-                            VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                            INSERT INTO pos_void_events(id,tenant_id,register_id,session_id,kind,description,quantity,amount,reason,
+                                                        override_id,cart_id,line_key,created_by)
+                            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                             id,
                             a.tenant(),
                             session.get("register_id"),
@@ -584,28 +721,39 @@ public class PosSaleService {
                             c.kind(),
                             c.description().strip(),
                             c.quantity() == null ? BigDecimal.ZERO : c.quantity(),
-                            cents(c.amount()),
+                            amount,
                             c.reason().strip(),
+                            override,
+                            cartId,
+                            lineKey,
                             a.id());
             s.audit(
                     a,
                     "POS_VOID_RECORDED",
                     str(session, "number"),
-                    (c.kind().equals("LINE") ? "Line voided: " : "Cart cancelled: ")
-                            + c.description().strip() + " · " + PosSessionService.rs(c.amount()) + " · "
-                            + c.reason().strip(),
+                    switch (c.kind()) {
+                                case "LINE" -> "Line voided: ";
+                                case "QUANTITY" ->
+                                    "Quantity reduced by "
+                                            + c.quantity().stripTrailingZeros().toPlainString() + ": ";
+                                default -> "Cart cancelled: ";
+                            }
+                            + c.description().strip() + " · " + PosSessionService.rs(amount) + " · "
+                            + c.reason().strip() + (override == null ? "" : " · approved"),
                     "POS_SESSION",
                     c.sessionId());
-            return Map.of("id", id);
+            var out = new LinkedHashMap<String, Object>();
+            out.put("id", id);
+            out.put("override_id", override);
+            return out;
         });
     }
 
     /** Reprints a receipt (printed "COPY"); counted on the receipt and audited. */
     @Transactional
     public Map<String, Object> reprint(Actor a, String saleId, PosCommands.Reprint c, String key) {
-        a.allow(PosAccess.TILL);
+        var sale = printableSale(a, saleId);
         return s.once(a, key, "pos-reprint:" + saleId, c, () -> {
-            var sale = query.sale(a, saleId);
             s.db().update(
                             "UPDATE pos_sales SET print_count=print_count+1 WHERE tenant_id=? AND id=?",
                             a.tenant(),
@@ -621,6 +769,119 @@ public class PosSaleService {
                     "POS_SALE",
                     saleId);
             return query.receipt(a, saleId, true);
+        });
+    }
+
+    // ------------------------------------------------------------------ receipt recovery (V103, MB-10e)
+
+    /** Store.once also answers cached receipts. Check current access under its tenant lock before any replay. */
+    private Map<String, Object> printableSale(Actor a, String saleId) {
+        a.allow(PosAccess.TILL);
+        s.lock(a);
+        return query.sale(a, saleId);
+    }
+
+    /** The problem code of a print-status command on an original that is already printed or closed (or untracked). */
+    static final String RECEIPT_RESOLVED = "RECEIPT_RESOLVED";
+
+    private static ErrorResponseException resolved(String detail, Object status) {
+        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, detail);
+        problem.setProperty("code", RECEIPT_RESOLVED);
+        problem.setProperty("receipt_status", status);
+        return new ErrorResponseException(HttpStatus.CONFLICT, problem, null);
+    }
+
+    /**
+     * The print status of a sale's original receipt, never the sale: no stock, tender, journal, receipt number or sale
+     * status changes here, and the completion is never sent again. {@code PRINT} counts one more attempt and answers the
+     * printable receipt with {@code print_attempt} (from the second attempt it prints REPRINT); {@code PRINTED} confirms
+     * it came out; {@code NO_RECEIPT} closes it without one. Only while the original is PENDING and the sale's session
+     * is open, an earlier-day one included (printing posts nothing, so the V101 midnight cut-over does not stop it).
+     * Retries and a receipt closed after a print attempt are audited; a first print and a receipt the customer did not
+     * want are recorded on the sale only. Afterwards a receipt prints as a "COPY" ({@link #reprint}).
+     */
+    @Transactional
+    public Map<String, Object> receiptPrint(Actor a, String saleId, PosCommands.ReceiptPrint c, String key) {
+        printableSale(a, saleId);
+        return s.once(a, key, "pos-receipt-print:" + saleId + ":" + a.id(), c, () -> {
+            var sale = s.one("SELECT * FROM pos_sales WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), saleId);
+            String number = str(sale, "number");
+            Object status = sale.get("receipt_status");
+            if (str(sale, "status").equals("VOIDED"))
+                throw resolved(
+                        "Receipt " + number + " was voided. Print a copy from Receipts if the customer needs one.",
+                        status);
+            if (status == null)
+                throw resolved(
+                        "Receipt " + number + " was posted before receipt printing was tracked. Print a copy instead.",
+                        null);
+            if (!status.equals("PENDING"))
+                throw resolved(
+                        "Receipt " + number
+                                + (status.equals("PRINTED")
+                                        ? " was already printed."
+                                        : " was already closed without printing.")
+                                + " Print a copy instead.",
+                        status);
+            var session = s.one(
+                    "SELECT number,status FROM pos_sessions WHERE tenant_id=? AND id=?",
+                    a.tenant(),
+                    sale.get("session_id"));
+            require(
+                    str(session, "status").equals("OPEN"),
+                    "Session " + session.get("number") + " is counted. Print a copy of receipt " + number
+                            + " from Receipts instead");
+            int attempts = ((Number) sale.get("print_attempts")).intValue();
+            switch (c.action()) {
+                case "PRINT" -> {
+                    attempts++;
+                    s.db().update(
+                                    "UPDATE pos_sales SET print_attempts=? WHERE tenant_id=? AND id=?",
+                                    attempts,
+                                    a.tenant(),
+                                    saleId);
+                    if (attempts > 1)
+                        s.audit(
+                                a,
+                                "POS_RECEIPT_PRINT_RETRIED",
+                                number,
+                                "Original receipt sent to the printer again (attempt " + attempts
+                                        + ", printed REPRINT)",
+                                "POS_SALE",
+                                saleId);
+                }
+                case "PRINTED" -> {
+                    require(attempts >= 1, "Print receipt " + number + " before confirming it");
+                    s.db().update(
+                                    "UPDATE pos_sales SET receipt_status='PRINTED',receipt_resolved_at=now(),receipt_resolved_by=? WHERE tenant_id=? AND id=?",
+                                    a.id(),
+                                    a.tenant(),
+                                    saleId);
+                }
+                case "NO_RECEIPT" -> {
+                    s.db().update(
+                                    "UPDATE pos_sales SET receipt_status='NOT_PRINTED',receipt_resolved_at=now(),receipt_resolved_by=? WHERE tenant_id=? AND id=?",
+                                    a.id(),
+                                    a.tenant(),
+                                    saleId);
+                    if (attempts > 0)
+                        s.audit(
+                                a,
+                                "POS_RECEIPT_NOT_PRINTED",
+                                number,
+                                "Closed without a receipt after " + attempts + " print attempt"
+                                        + (attempts == 1 ? "" : "s")
+                                        + (blank(c.reason())
+                                                ? ""
+                                                : " · " + c.reason().strip()),
+                                "POS_SALE",
+                                saleId);
+                }
+                default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown receipt action");
+            }
+            var out = query.receipt(a, saleId, false);
+            if (c.action().equals("PRINT")) out.put("print_attempt", attempts);
+            return out;
         });
     }
 }

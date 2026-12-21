@@ -18,6 +18,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.admin.ApprovalPolicyService;
+import lk.dexlanka.erp.backdating.BackdatingControl;
+import lk.dexlanka.erp.backdating.BackdatingDocument;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import org.springframework.stereotype.Service;
@@ -72,9 +74,12 @@ public class WriteOffService {
     private final Store s;
     private final ApprovalPolicyService policies;
 
-    WriteOffService(Store s, ApprovalPolicyService policies) {
+    private final BackdatingControl backdating;
+
+    WriteOffService(Store s, ApprovalPolicyService policies, BackdatingControl backdating) {
         this.s = s;
         this.policies = policies;
+        this.backdating = backdating;
     }
 
     @Transactional
@@ -126,7 +131,7 @@ public class WriteOffService {
     public Map<String, Object> submit(Actor a, String id, String key) {
         a.allow(FINANCE);
         return s.once(a, key, "customer-write-off-submit:" + id, Map.of(), () -> {
-            submitLocked(a, locked(a, id));
+            submitLocked(a, locked(a, id), null);
             return result(a, id);
         });
     }
@@ -148,7 +153,7 @@ public class WriteOffService {
             require(
                     !a.id().equals(w.get("submitted_by")) && !a.id().equals(w.get("updated_by")),
                     "A different authorized person must approve this write-off: you edited or submitted it");
-            post(a, w, a.id());
+            post(a, w, a.id(), null);
             s.audit(
                     a,
                     "CUSTOMER_WRITE_OFF_APPROVED",
@@ -227,6 +232,7 @@ public class WriteOffService {
             var postings = ReceivablesRules.postings();
             add(postings, AR, amount);
             add(postings, BAD_DEBT, amount.negate());
+            backdating.authorise(a, BackdatingDocument.WRITE_OFF_REVERSAL, id, date, number);
             String entry = ReceivablesRules.journal(
                     s,
                     a,
@@ -294,6 +300,7 @@ public class WriteOffService {
                     "Write off at most " + SettlementCommands.MAX_SMALL_BALANCES
                             + " invoices at a time; narrow the selection");
             String batch = s.number(a, "WOB");
+            var grant = backdating.writeOffBatch(a, BackdatingDocument.CUSTOMER_WRITE_OFF_BATCH, date, batch);
             var items = new ArrayList<Map<String, Object>>();
             BigDecimal total = BigDecimal.ZERO;
             int posted = 0;
@@ -303,7 +310,7 @@ public class WriteOffService {
                 String id = insert(a, inv, date, amount, c.reason(), KIND_SMALL_BALANCE, batch);
                 var w = locked(a, id);
                 s.audit(a, "CUSTOMER_WRITE_OFF_CREATED", str(w, "number"), summary(w) + " · small balances " + batch);
-                String status = submitLocked(a, w);
+                String status = submitLocked(a, w, grant);
                 if (status.equals("POSTED")) posted++;
                 total = total.add(amount);
                 var item = new LinkedHashMap<String, Object>();
@@ -358,7 +365,7 @@ public class WriteOffService {
     // ------------------------------------------------------------------ helpers
 
     /** Sets SUBMITTED and evaluates the policy; posts at once when no second person is needed. Returns the status. */
-    private String submitLocked(Actor a, Map<String, Object> w) {
+    private String submitLocked(Actor a, Map<String, Object> w, BackdatingControl.WriteOffBatch batch) {
         require(
                 w.get("status").equals("DRAFT"),
                 "Write-off " + w.get("number") + " is " + status(w) + "; only drafts can be submitted");
@@ -379,7 +386,7 @@ public class WriteOffService {
                 rs(amount) + " of " + w.get("invoice_number") + " (" + w.get("customer") + ") on " + date
                         + (decision.approvalRequired() ? " · awaiting independent approval" : ""));
         if (decision.approvalRequired()) return "SUBMITTED";
-        post(a, locked(a, id), null);
+        post(a, locked(a, id), null, batch);
         s.audit(
                 a,
                 "CUSTOMER_WRITE_OFF_AUTO_APPROVED",
@@ -389,7 +396,7 @@ public class WriteOffService {
     }
 
     /** Posts a SUBMITTED write-off (locked by the caller): Dr BAD_DEBT_EXPENSE / Cr ACCOUNTS_RECEIVABLE. */
-    private void post(Actor a, Map<String, Object> w, String approver) {
+    private void post(Actor a, Map<String, Object> w, String approver, BackdatingControl.WriteOffBatch batch) {
         String id = str(w, "id");
         String number = str(w, "number");
         LocalDate date = LocalDate.parse(String.valueOf(w.get("write_off_date")));
@@ -411,6 +418,16 @@ public class WriteOffService {
                 "Invoice " + invoice + " was settled on " + latest + "; date the write-off on or after it");
         var account = ReceivablesRules.postable(s, a, BAD_DEBT, "Bad-debt account");
         require(str(account, "type").equals("EXPENSE"), "The bad-debt account " + BAD_DEBT + " must be an expense");
+        if (batch != null) batch.authoriseMember(number);
+        else if (approver == null) backdating.authorise(a, BackdatingDocument.CUSTOMER_WRITE_OFF, id, date, number);
+        else
+            backdating.approvedWithDocument(
+                    a,
+                    BackdatingDocument.CUSTOMER_WRITE_OFF,
+                    id,
+                    date,
+                    number,
+                    w.get("submitted_by") == null ? str(w, "created_by") : str(w, "submitted_by"));
         var postings = ReceivablesRules.postings();
         add(postings, BAD_DEBT, amount);
         add(postings, AR, amount.negate());
@@ -492,7 +509,7 @@ public class WriteOffService {
                         VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
                         id,
                         a.tenant(),
-                        s.number(a, "WO"),
+                        ReceivablesRules.number(s, a, "WO", "customer_write_offs"),
                         inv.get("id"),
                         inv.get("customer_id"),
                         kind,

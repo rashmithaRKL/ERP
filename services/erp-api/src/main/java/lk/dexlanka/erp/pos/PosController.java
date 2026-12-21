@@ -129,6 +129,16 @@ class PosController {
         return sales.reprint(Actor.of(a), id, c, k);
     }
 
+    /** V103 (MB-10e): the print status of the sale's original receipt (PRINT, PRINTED or NO_RECEIPT). */
+    @PostMapping("/sales/{id}/print")
+    Map<String, Object> receiptPrint(
+            Authentication a,
+            @PathVariable String id,
+            @Valid @RequestBody PosCommands.ReceiptPrint c,
+            @RequestHeader("Idempotency-Key") String k) {
+        return sales.receiptPrint(Actor.of(a), id, c, k);
+    }
+
     @PostMapping("/parked")
     Map<String, Object> park(
             Authentication a, @Valid @RequestBody PosCommands.Park c, @RequestHeader("Idempotency-Key") String k) {
@@ -144,7 +154,7 @@ class PosController {
     Map<String, Object> cancelParked(
             Authentication a,
             @PathVariable String id,
-            @Valid @RequestBody PosCommands.Cancel c,
+            @Valid @RequestBody PosCommands.CancelParked c,
             @RequestHeader("Idempotency-Key") String k) {
         return sales.cancelParked(Actor.of(a), id, c, k);
     }
@@ -161,6 +171,13 @@ class PosController {
             @Valid @RequestBody PosCommands.OverrideRequest c,
             @RequestHeader("Idempotency-Key") String k) {
         return overrides.grant(Actor.of(a), c, k);
+    }
+
+    /** ADMIN only (V99): clears an approver's wrong supervisor PINs, lifting a lockout before its window ends. */
+    @PostMapping("/approvers/{id}/unlock")
+    Map<String, Object> unlockApprover(
+            Authentication a, @PathVariable String id, @RequestHeader("Idempotency-Key") String k) {
+        return overrides.unlock(Actor.of(a), id, k);
     }
 
     @PostMapping("/pin")
@@ -223,6 +240,15 @@ class PosController {
             @Valid @RequestBody PosCommands.CloseSession c,
             @RequestHeader("Idempotency-Key") String k) {
         return sessions.close(Actor.of(a), id, c, k);
+    }
+
+    @PostMapping("/sessions/{id}/recover")
+    Map<String, Object> recover(
+            Authentication a,
+            @PathVariable String id,
+            @Valid @RequestBody PosCommands.CloseSession c,
+            @RequestHeader("Idempotency-Key") String key) {
+        return sessions.recover(Actor.of(a), id, c, key);
     }
 
     @PostMapping("/sessions/{id}/review")

@@ -1,12 +1,14 @@
 import { fmt, num, text } from '../../lib/format';
 import { posAmount } from './money';
 import { escapeHtml } from '../receivables/statement';
+import { withSnapshotLines, withSnapshotRegister } from '../documents/snapshot';
 import type { Rec, Receipt, ReturnReceipt } from './api';
 
 /**
  * Printable till receipts (V84) for 80 mm and 58 mm roll printers: the register's header and footer text, the lines,
  * the tax summary per code, the tenders with change, and "COPY" on every reprint. Values are escaped; the document is
- * printed from a hidden frame (`printHtml`).
+ * printed from a hidden frame (`printHtml`). V100: the seller, register texts, customer and tax codes come from the
+ * receipt's snapshot, so a reprint matches the original even after the register or the customer changed.
  */
 
 const amount = (value: unknown) => escapeHtml(posAmount(value));
@@ -83,13 +85,15 @@ function totalsRow(label: string, value: unknown, cls = '') {
   return `<tr class="${cls}"><td>${escapeHtml(label)}</td><td class="n">${amount(value)}</td></tr>`;
 }
 
-/** A sale receipt. `copy` (a reprint) prints "COPY" above and below the lines. */
+/** A sale receipt with COPY for receipt history or REPRINT for a repeat attempt at the original. */
 export function receiptHtml(receipt: Receipt): string {
-  const s = receipt.sale;
+  const s = withSnapshotRegister(receipt.sale, receipt.snapshot);
   const width = paperWidth(s.receipt_width);
-  const copy = receipt.copy ? '<div class="copy">COPY</div>' : '';
+  const attempt = receipt.print_attempt ?? 0;
+  const mark = receipt.copy ? 'COPY' : attempt > 1 ? `REPRINT · Attempt ${escapeHtml(attempt)}` : '';
+  const copy = mark ? `<div class="copy">${mark}</div>` : '';
   const voided = s.status === 'VOIDED' ? '<div class="copy">VOIDED</div>' : '';
-  const items = receipt.lines
+  const items = withSnapshotLines(receipt.lines, receipt.snapshot, receipt.sale.id)
     .map((l: Rec) => {
       const discount = num(l.line_discount) + num(l.sale_discount);
       return `<tr><td colspan="2">${escapeHtml(l.description)}${l.sku ? ` <small>${escapeHtml(l.sku)}</small>` : ''}</td></tr>
@@ -146,11 +150,11 @@ ${copy}
 
 /** A return (or post-void) receipt: the returned lines and how the money went back. */
 export function returnReceiptHtml(receipt: ReturnReceipt, copy = false): string {
-  const r = receipt.return;
+  const r = withSnapshotRegister(receipt.return, receipt.snapshot);
   const width = paperWidth(r.receipt_width);
   const copyBanner = copy ? '<div class="copy">COPY</div>' : '';
   const title = r.kind === 'POST_VOID' ? 'Post-void' : 'Return';
-  const items = receipt.lines
+  const items = withSnapshotLines(receipt.lines, receipt.snapshot, receipt.return.id)
     .map(
       (l: Rec) => `<tr><td colspan="2">${escapeHtml(l.description)}</td></tr>
 <tr class="sub"><td>${quantity(l.quantity)} ${escapeHtml(l.unit)}${l.restock === 'QUARANTINE' ? ' · quarantine' : ''}</td><td class="n">-${amount(l.gross_amount)}</td></tr>`,

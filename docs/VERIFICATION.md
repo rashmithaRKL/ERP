@@ -1,5 +1,61 @@
 # Verification record
 
+## Bakery POS Phase 2 lot expiry — 20 December 2026
+
+`bakery2-inventory-expiry` uses the existing lot expiry field. No migration is required. In Inventory → Lots,
+use the expiry filter to find expired lots, lots expiring within 30 days or lots without a recorded date.
+The lot drawer shows the recorded date. Checkout continues to apply its existing stock and expiry rules.
+New stock transfers copy the source lot expiry to each destination lot. A data repair for older transfers that
+lost the date remains open.
+
+- Fresh disposable PostgreSQL database migrated through V105. All 11 `TransferAndCountTest` cases passed,
+  including warehouse scope, the expiry boundaries for yesterday, today, day 30 and day 31, and preservation of
+  expiry on a value-neutral transfer. Spotless passed.
+- Web typecheck, Prettier and production build passed. All 446 web tests passed.
+- Brave desktop on the disposable workspace: imported three test lots through Opening stock. Verified the expired,
+  next-30-days and undated filters, lot search combined with a filter, and the same recorded date in the list and drawer.
+- On the updated demo API, posted a transfer of one unit from a two-unit expired lot. Both warehouses showed one unit
+  with the original expiry. Restarting against the populated V105 demo validated all 59 migrations.
+- Independent review confirmed warehouse scope, expiry retention and value-neutral posting. The exact release code
+  (`5765004`) passed [GitHub Verify](https://github.com/rashmithaRKL/ERP/actions/runs/50608821485) and the
+  [secret scan](https://github.com/rashmithaRKL/ERP/actions/runs/50608821567).
+
+## Bakery POS Phase 2 product intake (V105) — 19 December 2026
+
+Branch `bakery2-v105-imports` (from `8e591d9`). Migration `V105__product_import_jobs.sql`; no /api/state keys and no demo
+seed. Ledger, journal and stock posting code is unchanged: opening lots post through the existing `OpeningStockImport` path.
+
+**Automated results**
+- Targeted: `XlsxReaderTest` 5, `ProductImportJobTest` 9, `CsvImportTest` 5 (existing V8 behaviour unchanged) and
+  `AuditLabelCoverageTest` 1: 20 tests, 0 failures.
+- Full API suite (`npm run test:api`): 981 tests, 0 failures, 0 errors, 1 skipped (the gated load test; baseline on main 966 with 1 skipped).
+- Web: 391 tests in 65 files (baseline 386; +5 in `features/admin/imports/mapping.test.ts`); `npm run typecheck`,
+  `npm run build`, `npm run format:check -w apps/erp-web` and `spotless:check` pass.
+
+**Load test (10,000 products, gated)**
+- Run: `export MAVEN_OPTS=-Xmx512m JAVA_TOOL_OPTIONS=-Xmx512m; node scripts/maven.mjs -f services/erp-api/pom.xml test
+  -Dtest=ProductImportLoadTest -Derp.importLoad=true`. Without `-Derp.importLoad=true` the class is skipped, so the normal
+  suite stays fast. It builds a 10,000-row XLSX (every 10th row with an opening lot, 1,000 lots), validates it, starts the
+  job, drains every chunk and checks the totals: 10,000 items, barcodes and prices, 1,000 lots, a stock-ledger value equal to the
+  expected opening value and to the job's opening_value, and balanced journals for the import.
+- Result on this PC (Windows 11, embedded PostgreSQL, JVM heap capped at 512 MB), chunk size 100:
+  `rows=10000 xlsxBytes=359574 validate=1.1s start=1.5s import=94.4s chunks=63 slowestChunk=2.20s heapBefore=47MB
+  peakHeap=126MB`; the test took 127 s. The test loop processed 63 chunks and the scheduled V86 runner the rest.
+- With 250-row chunks the import took 88.5 s, but the slowest chunk held the workspace lock for 5.4 s (peak heap 178 MB).
+  Each chunk holds the tenant lock, which also serializes POS sales, so the default is 100 rows (about 2 s per chunk).
+
+**Covered by tests**: XLSX shared and inline strings, numbers, booleans, cached formula values, date cells,
+sheet choice, size, uncompressed-size and entry limits, `.xls` and DTD refusal; CSV and XLSX templates round trip
+(leading-zero SKU and barcode kept as text); header suggestions, synonyms, manual mapping and paste; duplicate SKU,
+barcode, lot and variant within the file and against existing records; required fields, unit, category, tax-code and
+warehouse lookups, number and date formats; a 450-row chunked import with variants and history; a crash in the middle
+of a chunk followed by the V86 retry (no duplicate items, lots or journals); failed rows, the failed-row CSV and a retry
+of failed rows only; cancel and resume; an idempotent start; ADMIN only (PLANNER and WAREHOUSE 403), cross-tenant 404, and
+an administrator demoted while the job runs.
+
+**Not verified here**: a browser walkthrough (the agent may not start the app; see the click path in the agent report),
+a real 10,000-row customer spreadsheet, and Excel files saved by LibreOffice or Google Sheets beyond the generated ones.
+
 ## MB-1b runtime/migration database roles — 18 December 2026 (built, awaiting independent security review)
 
 Branch `phase1-mb1b`. No versioned migration (the grants are a Flyway `afterMigrate` callback). Role model, migrate
@@ -880,3 +936,263 @@ Backend and web built in parallel on `phase0-v97-api` and `phase0-v97-web` from 
 - Not checked: no browser walkthrough of `/activate` or the operator console; no human security review (launch gate 15).
 - Open owner questions: void unclaimed pre-V97 temporary passwords; move the workspace-admin user reset to links too.
 
+
+## V98 TRUNCATE guards and unique external references (MB-27a, MB-27c), 16-17 December 2026
+
+Built on `phase27-v98` (first commit `ce05685`), reviewed by a separate agent, review findings fixed in the commits after
+it. V98 has not reached `main`, so `V98__truncate_guards_unique_references.sql` was edited in place.
+
+- What was built: `BEFORE TRUNCATE` statement guards (`<table>_truncate_guard`, the V85 pattern and function) on 85 tables:
+  61 posted financial, stock, period and POS tables from the first version, plus 24 append-only history tables added by
+  the review. Seven tenant-scoped partial unique indexes on `upper(btrim(reference))` (customer receipts, customer
+  refunds, supplier payments, supplier refunds, POS bank tenders; scopes and exclusions in `docs/database/MODEL.md`), a
+  409 `DUPLICATE_REFERENCE` problem (`platform.DuplicateReference`), and receivables document numbers that draw again on
+  a taken number.
+- Review findings and fixes:
+  1. High, the duplicate pre-check silently skipped an index for every workspace when any repeat existed (one Flyway WARN,
+     V98 recorded as applied). Now every index is always created. Existing repeats are grandfathered: the earliest row of
+     each repeated key stays in the index and each later row is excluded by id (`AND id <> ALL ('{...}'::text[])`, dynamic
+     SQL in a `DO` block); no row changes, so the row-mutation guards are untouched. Each excluded row is recorded in the
+     workspace's own audit trail (`audit_events`, action `REFERENCE_DUPLICATES_GRANDFATHERED`, one row per workspace and
+     index, actor `System`, table and ids in the detail; label added to `features/audit/auditLabel.ts`). The audit trail
+     was chosen because it is durable, immutable, per workspace and visible to its administrators, and V80 already writes
+     `System` rows from SQL. The table is locked against writes (`SHARE`) from the count to the index build. A new
+     startup check, `platform.ReferenceIndexCheck` (`ApplicationRunner`), logs an ERROR for each V98 index that is missing
+     or invalid.
+  2. Medium, TRUNCATE guards missed 24 tables whose row trigger uses `reject_history_mutation()`: `platform_audit_events`,
+     `telemetry_observations`, `machine_status_changes`, `machine_meter_readings`, `schedule_run_orders`,
+     `schedule_run_operations`, `schedule_run_blocks`, `inspection_readings`, `inspection_measurements`,
+     `mo_operation_reports`, `maintenance_labour`, `labour_rates`, `rework_lot_links`, `tax_regime_applications`,
+     `tax_schedule_exports`, `sales_credit_overrides`, `dunning_runs`, `dunning_letters`, `dunning_letter_lines`,
+     `import_batches`, `licence_revocations`, `workspace_subscriptions`, `industry_package_applications`,
+     `industry_package_objects` (the reviewer named 12 of them; the catalogue query found the other 12). A catalogue
+     test over `pg_trigger` now fails for any table with that row trigger and no enabled `BEFORE TRUNCATE` statement
+     trigger.
+  3. Low, `DuplicateReference` matched the index name inside the error message text (broke with a non-English
+     `lc_messages`; user text in the Detail could name an index). It now reads
+     `PSQLException.getServerErrorMessage().getConstraint()` through the cause chain and chained `SQLException`s and
+     compares exactly. `postgresql` moves from `runtime` to `compile` scope in `pom.xml` for this (same artifact and
+     managed version; no new dependency).
+  4. Low, the migration starts with `SET LOCAL lock_timeout = '30s'`, and `docs/deployment/OPERATIONS.md` says V98 needs a
+     maintenance window on large databases.
+- New and changed tests: `ReferenceIndexMigrationTest` (upgrade from V97 with seeded repeats: every index exists, old rows
+  unchanged, earliest-by-creation row kept, a new repeat refused, grandfathered rows recorded per workspace and index, 87
+  guard triggers, startup check; plus a clean database gets no audit row, and the startup check logs one ERROR per missing
+  index and none when all are present), `PostedHistoryTruncationTest` (guarded list extended to 87 tables incl. V85;
+  new catalogue test), `DuplicateReferenceTest` (constraint-name matching: other language, wrapped, batch next
+  exception, other SQLSTATE, longer name, user text in the Detail, no server message).
+- Gates on the review-fix commit: Spotless pass; web format pass; web vitest 60 files / 331 tests pass; API 920 tests in 211 classes, 0 failures, 0 errors, 1 skipped (917 on `ce05685` plus the
+  catalogue test and the two new `ReferenceIndexMigrationTest` cases; summed from the surefire reports).
+- Known follow-ups, not fixed here:
+  - Cross-table cheque numbers are not compared (a cheque number used on a customer refund and on a supplier payment from
+    the same account), and supplier payments created by a payment run are not covered by the reference index (reviewer
+    finding 4, MB-27f).
+  - The transfer and cheque scopes key on tenant and the settlement account code (`BANK`); there is no per-bank-account
+    or company dimension yet (MB-28a).
+  - No real two-request concurrency test: the indexes make a simultaneous duplicate fail one of the two inserts, but the
+    suite only proves the sequential case (MB-27g).
+- Not checked: the migration was not run against a copy of a large or production-like database, so lock time and the
+  30-second `lock_timeout` are untested at scale; no Windows PostgreSQL 17 run (embedded PostgreSQL only); no demo database
+  restart; the grandfather query for POS bank tenders ran against an empty table only (the receipts and supplier
+  payments paths ran with seeded repeats); the non-English `lc_messages` path is covered by a synthetic server error, not
+  a localised server; no browser check of the audit label.
+
+## V99 POS control fixes (MB-10a), 17 December 2026
+
+Built as `phase10-v99-api` + `phase10-v99-web`, combined on `phase10-v99`; web aligned with the built backend (cash
+refund approval now re-quoted with the chosen refunds, so card refunds need none and part-cash approvals match to the cent).
+
+- Independent review (separate agent): no critical or high findings; refund caps, tender binding and two-till
+  serialisation verified. Fixed before merge: void threshold split across several voids (now a running total per cart
+  line and per cart via `cartId`/`lineKey`); supervisor PIN lockout usable as denial of service (now per requester and
+  approver with an overall ceiling and ADMIN unlock `POST /pos/approvers/{id}/unlock`); parked-sale cancel wrote no void
+  and skipped the threshold; wrong PINs recorded against ineligible users and 404/403 leak; approvals not bound to line
+  or session; a register edit without `voidApprovalAmount` cleared the threshold.
+- Gates on `phase10-v99` (`b007f73`): Spotless, typecheck, web format, web 61 files / 358 tests, build without chunk
+  warning, API 917 tests, 0 failures, 1 skipped.
+- Design limit: the cart lives in the browser, so a client that omits or rotates `cartId`/`lineKey` gets the per-void
+  check; the audit trail stays complete.
+- Release note: `no_sale_requires_approval` defaults to true; a workspace without a manager PIN must set one or switch
+  it off. Not checked: browser walkthrough of the till; human review (launch gates 15/16).
+
+
+## V100 document snapshots (MB-27b), 18 December 2026
+
+Backend built on `phase27-v100-api` (contract `f947e3b`, published before the web side; as-built differences listed at
+the end of the contract in `docs/api/API.md`). Web built separately against the contract.
+
+- What was built: `document_snapshots` and `document_snapshot_lines` capture the party, address, tax registration,
+  seller, register texts and per-line item, price, discount, tax code and rate of every posted customer invoice, credit
+  note, receipt, supplier invoice (expense and purchase-order), debit note, POS sale and return, in the posting
+  transaction (never for drafts), once per document. Detail reads, POS reprints and return receipts print the snapshot;
+  lists and statements keep the current partner by design. Documents posted before V100 are backfilled once, flagged
+  `BACKFILL`, with one `DOCUMENT_SNAPSHOTS_BACKFILLED` audit event per workspace.
+- Tests: scenario 26 per document type (post, then rename the customer or supplier, address, tax id, item, tax code,
+  workspace and register texts, and add a later tax rate; reads and reprints show the originals and `party_changed`),
+  immutability (UPDATE, DELETE, a late line INSERT and TRUNCATE refused), idempotent replay, two concurrent posts writing
+  one snapshot and one journal entry, workspace isolation, and the backfill on a private schema migrated with legacy
+  documents (posted only, register tax rate, audit counts, later posting captured as `POSTED`).
+- Gates on `phase27-v100-api` (`2c369db` code): Spotless check, typecheck, build without chunk warning, API 947 tests,
+  0 failures, 1 skipped. The one demo-seed WARN in the log is `SalesDemoSeedTest` forcing a machine into maintenance on
+  purpose; no snapshot warnings or errors.
+- Independent review (separate agent): no critical or high findings. Fixed on `phase27-v100-api`:
+  1. Medium, POS responses exposed the customer's email, phone, address, tax id and exemption reference to CASHIER and
+     SALES: POS reads and commands now return the snapshot with those fields null (keys kept); FINANCE and ADMIN read
+     them on the on-account invoice and receipts. Test: cashier reads of sale, lookup, reprint and return.
+  2. Low-medium, a document committed between the backfill and the trigger creation got no snapshot: the triggers are
+     now created first (CREATE TRIGGER holds writers off until the migration commits).
+  3. Low-medium, "tax rates as posted" was false for tax the register does not record: lines record `rate_source`
+     (`TAX_REGISTER` or `RATE_TABLE`); a POS on-account invoice takes its receipt's register rate and is captured after
+     the receipt's tax is recorded; API.md and the web backfill note no longer claim every rate is as posted. Tests:
+     back-dated rate on a code with nothing recorded (non-recoverable supplier tax reads 20 %, `RATE_TABLE`) and a rate
+     table changed underneath (register rates stay 18 %). The database already refuses a back-dated rate once tax is
+     recorded on a component.
+  4. Low, the "lines only in the capturing transaction" guard used `captured_at = now()`: it now compares
+     `captured_txid`, stamped by the database on insert. Test: a forged id is overwritten and a later line is refused.
+  5. Low, operations: the backfill was quadratic (plans made while the tables were empty read every earlier snapshot;
+     40,000 documents took 191 s). It now analyses the snapshot tables as they grow: 40,000 documents with 60,000 lines
+     in about 13 s. Locks and run time are in `docs/deployment/OPERATIONS.md`.
+  6. Medium, IRD Schedules 01, 02 and 04 read the live partner: they now take the name and TIN from the document
+     snapshot (live partner only without one). Test: regenerated after the buyer's and supplier's TIN changed.
+  7. Test gaps closed: supplier-return debit note, POS on-account invoice, pickup-advance and store-credit receipts, and
+     backfills of every document type, created through the real services and copied into a private schema at V99
+     (`snapshots.LegacyWorkspace`).
+- Gates after the review fixes (`eaa4319`): Spotless check, typecheck, web format, web 63 files / 371 tests, build
+  without chunk warning, API 952 tests, 0 failures, 1 skipped. The one demo-seed WARN is `SalesDemoSeedTest` forcing a
+  machine into maintenance on purpose.
+- Not covered: the seller's address, tax number and logo (not stored; MB-3d); supplier payments and refunds, customer
+  refunds and write-offs; lists and statements. The receivables commands do not answer with the snapshot (read it with
+  the document's `GET`). Not checked: browser walkthrough; human review.
+
+## V101 bakery POS Phase 1: earlier-day shift recovery and cashier handover (MB-10f), 18 December 2026
+
+Built on `phase10-v101`: Codex `4cc4841` (merged with main as `8eb01f3`), continued by Claude Code. Not merged; V101
+waits for V100.
+
+- Independent review of `8eb01f3` (separate agent): no critical or high findings. Fixed with tests: the recovery count
+  was not blind for the manager (the X report of an earlier-day shift is now blind for every reader until submission);
+  a shift's own cashier could review their own count on a register without a second person (now refused on every
+  register, and never allowed to recover their own shift); the midnight 409 dropped a pending payment (now coded
+  `SHIFT_RECOVERY_REQUIRED`, and the till keeps the payment and the cart); the reason minimum counted UTF-16 units
+  (now code points, 400); the handover linked only a CLOSED predecessor and had no register check (now the latest
+  REVIEW or CLOSED shift of another cashier, with a V101 trigger for the same register); resuming a parked sale skipped
+  the business-date check; recovery had no audit action of its own (`POS_SESSION_RECOVERED`,
+  `POS_SESSION_RECOVERY_REVIEW`, labelled in the web); the till's stale-shift message hid other errors and sent a
+  manager to "ask a POS manager" (now both show, with a Recover shift link, or "ask another manager" on their own
+  shift).
+- `PosShiftRecoveryTest` (13 tests): independent review then handover; closed earlier period and blocked review;
+  concurrent opens; a deactivated cashier's shift recovered by a manager; two recoveries at once and a recovery racing
+  an open; a closed current period leaving no partial count; two cashiers on two tills reconciled independently
+  (`POS_CASH` back to zero, the shortage in `CASH_OVER_SHORT`); unauthorized, same-day, short-reason and replayed
+  recoveries; management queues (Sessions, Pickup monitor, reports) reachable while tills are occupied or stale; 409
+  `SHIFT_RECOVERY_REQUIRED` for sale completion, returns, post-void, pickup booking and cancellation, park, parked
+  cancel and resume, void events and drawer cash, while a sale recorded before midnight replays its receipt; recovery
+  outside the warehouse scope (403 over HTTP, 404 in the service) and on REVIEW and CLOSED shifts; own-shift recovery
+  and review refused; handovers from a REVIEW predecessor and none for the same cashier.
+- `PosShiftRecoveryMigrationTest`: a V99 database with an open earlier-day and a closed shift upgrades to V101 without
+  invented history; the V101 CHECKs, the replaced session guard (recovery reason and handover unchangeable, no reopening)
+  and the handover trigger (same register, counted shift) refuse bad rows.
+- `PosDemoSeedTest` and audit F02: the demo seed reproduced cash on hand at Rs. −3,836 (two Rs. 5,000 floats from an
+  unfunded `CASH`, one Rs. 6,164 count back). The seed now posts one float of opening cash; a fresh demo ends with
+  `CASH` 1,164 and `POS_CASH` 5,000. See the [bakery POS audit](workflows/BAKERY_POS_AUDIT.md#f02-trace-v101-18-december-2026).
+- Web: `shiftRecovery.test.tsx` (12 tests) covers the till, My shift and session history gating, the reason count, the
+  recovery dialog and the midnight completion handling. The register toolbar shows the shift owner and business date.
+- Gates on `phase10-v101` (`7b5dfdd`, code unchanged since): Spotless, typecheck, web format, web 62 files / 370 tests, build without chunk
+  warning, API 953 tests, 0 failures, 0 errors, 1 skipped (the Windows script case on macOS).
+- Not checked: a browser walkthrough of the till, Sessions and toolbar; the live demo database (still at Rs. −3,836
+  cash until it is re-seeded or a reviewed correction is posted); a real midnight cut-over on a running register;
+  float funding policy and opening balances (owner and accountant).
+
+## MB-32a support model, runbooks and role guides, 18 December 2026
+
+Docs only, branch `mb32a-support`. New pages under `docs/support/`: `SUPPORT_MODEL.md` (tiers, severity levels S1 to S4,
+escalation, client versus DexLanka duties, security incident outline), `RUNBOOKS.md` (eight procedures: till offline and
+printer failure, shift left open past midnight, card terminal mismatch, sign-in lockout and activation links, period
+close blocked, backup and restore drill, wrong posting corrected by reversal, demo reset) and `ROLE_GUIDES.md` (cashier,
+shop manager, accountant, administrator).
+
+- **Checked against the code** (read, not run): menu and tab names (`routes.tsx`, `AdministrationPage.tsx`,
+  `AccountingPage.tsx`, `shellNav.ts`, `PosHistory.tsx`), the till messages and buttons (`TillView.tsx`, `PayDialog.tsx`,
+  `TillActions.tsx`, `ReturnSale.tsx`, `shiftRecovery.ts`), the POS role sets (`pos/api.ts`), the V101 contract in
+  `docs/api/API.md`, the period close checklist (`PeriodCloseQuery.java`, `PeriodCloseTab.tsx`), journal reversal
+  (`EntryDialog.tsx`) and the post-void rule (`PosReturnService.java`: same session only).
+- **Taken from the existing docs and not re-run**: backup, restore, key custody and lockout figures
+  (`docs/deployment/OPERATIONS.md`). The 3 December 2026 restore drill numbers are quoted as recorded there.
+- **Proposals, not decisions**: all response and resolution targets, hours of cover, tier names and the breach outline.
+  The owner confirms them (support model section 9).
+- **Planned, not built** and marked as such in the pages: offline selling (MB-29), card payment state machine (MB-27d),
+  hardware matrix and receipt recovery (MB-10d, MB-10e), point-in-time recovery (MB-31a), e-mailed activation links
+  (MB-20a), status page, a screen to lift a sign-in lock or a supervisor PIN lockout, an in-app demo reset.
+- **Not done**: no browser walkthrough of the runbooks on a running register; no gates run (no code or web file
+  changed, so Spotless, typecheck, web format, web tests, build and API tests are unaffected).
+
+## Bakery POS Phase 2 cashier till (`bakery2-till`, no migration), 19 December 2026
+
+Faster retail till for a pilot bakery and celebration-supplies shop (P0.2a, P0.2b, P0.2c). Not merged.
+
+- New read class `PosCatalogInsights` with `GET /api/pos/insights/items` (cashier's recent items, register's 30-day
+  top sellers, top-N 1–20) and `GET /api/pos/insights/details` (sellable and expired-only stock, reorder level,
+  unit factors, category/subcategory, variant family and attributes; 1–100 ids). TILL roles on a register they may
+  sell on; `ReadAccess` gains `/api/pos/insights/*` in the till rule (the one hot-spot edit).
+- `PosCatalogInsightsTest` (5): recent is the cashier's own, frequent is per register; top-N bounds; inactive and
+  unpriced entries dropped; open-priced charges; unassigned cashier, another tenant (404) and FINANCE (403) refused;
+  expired lots and reservations excluded from sellable; categories, variants and pack factors; two parallel completions
+  with one idempotency key and a resend after a lost answer record one sale. `ReadAccessDenyByDefaultTest` and
+  `RoleAccessMatrixTest` pass.
+- Web: `scanner.test.ts` (15: quantity prefix, GTIN check digits, leading zeros and UPC-A/EAN-13 twin, unknown and
+  misread messages, wedge bursts on tiles, cart fields, dialogs and the search field, person typing, Shift, shortcuts),
+  `catalogBrowse.test.ts` (12: ranking, instant merge, categories with and without V104 fields, variants, packs,
+  availability, cart shortfall), `till.test.tsx` (16: one completion per double click or Enter, resend with the saved
+  key, reload recovery, seeded catalog render with categories, Recent/Top sellers, pack grouping and stock, current
+  sale stock notes and shortcut targets, 44 px / 390 px CSS rules, theme tokens only).
+- Gates on the branch: full API suite 971 tests, 0 failures; web 429 tests (baseline 386); typecheck, build (no chunk-size warning), Prettier and
+  Spotless pass.
+- Not verified in a browser in this slice (no app start allowed): the lead's click paths are in the branch report.
+  A physical scanner at the counter is still to be tested. Single-sale notes need a `pos_sales` column (slot to reserve).
+
+## V102 backdating approvals, 20 December 2026
+
+- 57 distinct focused API tests passed, including 12 new cases. Spotless passed. A clean schema and a populated
+  V101 upgrade both migrated to V102 and passed Flyway validation.
+- 435 web tests passed. Typecheck, Prettier and build passed. The UI provides the request dialog, settings and
+  decisions in Periods, and attention items for people who can approve.
+- Independent review confirmed the fixes for zero-cash recovery in a closed period and separate bulk write-off
+  approval. After those fixes, 13 focused API tests and eight web tests passed. Full combined regression and
+  browser acceptance remain pending.
+
+## V103 POS receipt recovery, 19 December 2026
+
+The till resumes an unprinted original from the cashier’s open shift. Retry, confirmation and closing without a
+receipt leave the posted sale, stock and ledger intact. A retry is marked REPRINT and retains the same receipt number.
+
+- 47 focused POS API tests passed, including a fresh database, V101 upgrade and Flyway validation. The final receipt
+  suite passed 8 tests after preserving compatibility with existing copy request keys.
+- 431 web tests passed. TypeScript, Prettier and production build passed. Full API and browser acceptance are pending.
+
+## V104/V105 retail intake compatibility, 20 December 2026
+
+- A retry after the original creator loses access uses the current administrator and records both actors in their
+  respective places in the audit history. Fifteen focused API tests passed before combining with V104.
+- Product previews accept the expanded item types and retail fields. They reject opening stock or planning
+  quantities for non-stock items. Twenty-one focused API tests and five web mapping tests passed on the combined
+  branch. The disposable database applied V104 and V105. Spotless and changed-file Prettier passed.
+- Repeat the 10,000-product run and browser acceptance on the final migration-order candidate before delivery.
+
+### Combined V102–V105 POS candidate, 20 December 2026
+
+- The updated V104/V105 import branch processed 10,000 XLSX products and 1,000 opening lots. Validation took
+  0.9 seconds and background import took 75.8 seconds on the disposable database.
+- The shared CI regressions passed 21 focused tests with the runner in Pacific/Pago_Pago and the ERP business date in
+  Asia/Colombo. The test covered the accounting period and quality-summary date boundaries, the isolated tax fixture
+  and the assistant's expected lot and quantity.
+- The candidate passed 60 focused API tests, including the populated V101-to-V105 upgrade and Flyway validation.
+  A separate disposable demo applied all 59 migrations to a fresh database. Spotless passed.
+- The web gates passed TypeScript, Prettier, 446 tests, and a production build without a chunk-size warning.
+- Brave on the disposable demo: sold a sample product as cashier, cancelled print preview, reloaded, found the
+  same receipt, retried printing, and closed it without a printed receipt. Receipt history showed one sale.
+  Confirmed the administrator's 30-day window and request panel. Pasted a retail product with a leading-zero
+  barcode, previewed it with zero errors, and observed the background job complete. Grouped variants displayed
+  their stock status without empty parentheses. Physical device acceptance is still open.
+- The [candidate CI run](https://github.com/rashmithaRKL/ERP/actions/runs/50579537553) passed at `37eae6b`.
+  Maven reported 1,053 API tests, zero failures or errors and two skips. The web suite, format checks, TypeScript,
+  production build and [secret scan](https://github.com/rashmithaRKL/ERP/actions/runs/50579537676) passed.

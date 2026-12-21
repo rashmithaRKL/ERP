@@ -16,6 +16,7 @@ import { Overlay, Panel, Table } from '../../components';
 import type { Row } from '../../lib/api';
 import { request } from '../../lib/api';
 import { fmt, money, text } from '../../lib/format';
+import { BackdatingPanel } from '../backdating/BackdatingPanel';
 import { FiscalYearStart } from '../accounting/yearend/FiscalYearStart';
 import { ADMIN, dateTime, longDate, previousMonthEnd, useInvalidateAdmin } from './api';
 import { QueryState, Tone } from './shared';
@@ -200,6 +201,7 @@ export function PeriodsTab() {
           </>
         )}
       </QueryState>
+      <BackdatingPanel />
       <AnimatePresence>
         {reopen && data?.latestClosed && (
           <ReopenDialog

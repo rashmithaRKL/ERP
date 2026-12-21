@@ -12,16 +12,21 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.backdating.BackdatingControl;
+import lk.dexlanka.erp.backdating.BackdatingDocument;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.pos.PosOverrideService.Requirement;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Till sessions (V84). A cashier opens a session on a register with an opening float (Dr POS_CASH / Cr the float
  * source, CASH by default) for today's business date (refused in a closed period); every document of the session posts
- * on that date. Cash in and out move money between the drawer and another account; a no-sale opening is recorded. The
+ * on that date. Cash in and out move money between the drawer and another account; a no-sale opening is recorded (V99:
+ * with a manager's NO_SALE approval unless the register's {@code no_sale_requires_approval} is off). The
  * blind close takes the counts before showing what was expected: within the register's variance threshold the session
  * closes and posts (Dr the cash destination the counted cash, Dr/Cr CASH_OVER_SHORT the difference, Cr POS_CASH what
  * was expected); outside it the session waits for a manager's review (a second person when the register requires one),
@@ -33,12 +38,15 @@ public class PosSessionService {
     private final PosAccess access;
     private final PosLedger ledger;
     private final PosOverrideService overrides;
+    private final BackdatingControl backdating;
 
-    PosSessionService(Store s, PosAccess access, PosLedger ledger, PosOverrideService overrides) {
+    PosSessionService(
+            Store s, PosAccess access, PosLedger ledger, PosOverrideService overrides, BackdatingControl backdating) {
         this.s = s;
         this.access = access;
         this.ledger = ledger;
         this.overrides = overrides;
+        this.backdating = backdating;
     }
 
     private static boolean blank(String v) {
@@ -89,8 +97,17 @@ public class PosSessionService {
                                     a.id())
                             .isEmpty(),
                     "You already have an open session on another register");
+            require(!access.recoveryPending(a, c.registerId()), "An earlier shift is waiting for recovery review");
             LocalDate date = Store.today();
             s.openPeriod(a, date);
+            // The handover link names the latest counted shift (REVIEW or CLOSED) when another cashier worked it.
+            var recent = s.list("""
+                    SELECT id,number,status,cashier_id FROM pos_sessions
+                    WHERE tenant_id=? AND register_id=? AND status IN ('REVIEW','CLOSED')
+                    ORDER BY opened_at DESC,id DESC LIMIT 1
+                    """, a.tenant(), c.registerId());
+            Map<String, Object> predecessor = recent.isEmpty() ? Map.of() : recent.getFirst();
+            boolean handover = !predecessor.isEmpty() && !a.id().equals(predecessor.get("cashier_id"));
             String source = blank(c.floatSource()) ? "CASH" : c.floatSource();
             cashAccount(a, source, "Float source");
             long no = s.db().queryForObject(
@@ -108,15 +125,27 @@ public class PosSessionService {
                 entry = ledger.post(a, number, "Opening float of till session " + number, date, p);
             }
             String id = id();
-            s.db().update("""
+            s.db().update(
+                            """
                             INSERT INTO pos_sessions(id,tenant_id,number,register_id,cashier_id,business_date,opening_float,
-                                                     float_source,open_entry_id)
-                            VALUES(?,?,?,?,?,?,?,?,?)""", id, a.tenant(), number, c.registerId(), a.id(), date, opening, source, entry);
+                                                     float_source,open_entry_id,handover_from_session_id)
+                            VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                            id,
+                            a.tenant(),
+                            number,
+                            c.registerId(),
+                            a.id(),
+                            date,
+                            opening,
+                            source,
+                            entry,
+                            handover ? predecessor.get("id") : null);
             s.audit(
                     a,
                     "POS_SESSION_OPENED",
                     number,
-                    "Register " + register.get("code") + " · float " + rs(opening) + " · business date " + date,
+                    "Register " + register.get("code") + " · float " + rs(opening) + " · business date " + date
+                            + (handover ? " · after shift " + str(predecessor, "number") : ""),
                     "POS_SESSION",
                     id);
             var out = new LinkedHashMap<String, Object>();
@@ -145,6 +174,21 @@ public class PosSessionService {
             if (c.kind().equals("NO_SALE")) {
                 require(amount.signum() == 0, "A no-sale drawer opening has no amount");
                 require(blank(c.account()), "A no-sale drawer opening has no account");
+                if (Boolean.TRUE.equals(register.get("no_sale_requires_approval")))
+                    override = overrides
+                            .consume(
+                                    a,
+                                    str(register, "id"),
+                                    sessionId,
+                                    blank(c.overrideId()) ? List.of() : List.of(c.overrideId()),
+                                    List.of(new Requirement(
+                                            "NO_SALE",
+                                            sessionId + ":NO_SALE",
+                                            BigDecimal.ZERO,
+                                            "register " + register.get("code")
+                                                    + " needs a manager's approval to open the drawer without a sale")),
+                                    number)
+                            .getFirst();
             } else {
                 require(
                         amount.signum() > 0,
@@ -164,6 +208,7 @@ public class PosSessionService {
                         var used = overrides.consume(
                                 a,
                                 str(register, "id"),
+                                sessionId,
                                 blank(c.overrideId()) ? List.of() : List.of(c.overrideId()),
                                 List.of(new Requirement(
                                         "CASH_OUT",
@@ -254,103 +299,143 @@ public class PosSessionService {
     @Transactional
     public Map<String, Object> close(Actor a, String sessionId, PosCommands.CloseSession c, String key) {
         a.allow(PosAccess.TILL);
-        return s.once(a, key, "pos-session-close:" + sessionId, c, () -> {
-            var probe = access.session(a, sessionId, false);
-            var register = access.register(a, str(probe, "register_id"), true);
-            var session = access.session(a, sessionId, true);
-            require(str(session, "status").equals("OPEN"), "Session " + session.get("number") + " is already counted");
-            require(
-                    a.id().equals(session.get("cashier_id")) || PosAccess.manager(a),
-                    "Only the session's cashier or a manager closes it");
-            var methods = new LinkedHashMap<String, Map<String, Object>>();
-            for (var m : countedMethods(a)) methods.put(str(m, "id"), m);
-            var seen = new HashSet<String>();
-            Map<String, Object> cashCount = null;
-            for (var count : c.counts()) {
-                var m = methods.get(count.methodId());
-                require(m != null, "Only cash, card and bank methods are counted");
-                require(seen.add(count.methodId()), m.get("name") + " is counted twice");
-                if (count.denominations() != null && !count.denominations().isEmpty()) {
-                    BigDecimal sum = BigDecimal.ZERO;
-                    for (var d : count.denominations())
-                        sum = sum.add(d.value().multiply(BigDecimal.valueOf(d.count())));
-                    require(
-                            PosOverrideService.cents(sum).compareTo(PosOverrideService.cents(count.counted())) == 0,
-                            "The denominations of " + m.get("name") + " add up to " + rs(sum) + ", not "
-                                    + rs(count.counted()));
-                }
-                if (str(m, "type").equals("CASH")) cashCount = Map.of("method", m, "counted", count.counted());
+        return s.once(a, key, "pos-session-close:" + sessionId, c, () -> submitCount(a, sessionId, c, null));
+    }
+
+    @Transactional
+    public Map<String, Object> recover(Actor a, String sessionId, PosCommands.CloseSession c, String key) {
+        a.allow(PosAccess.MANAGERS);
+        String reason = c.note() == null ? "" : c.note().strip();
+        // Characters as the V101 CHECK counts them (code points), so an emoji counts once.
+        if (reason.codePointCount(0, reason.length()) < 5)
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Enter a recovery reason of at least five characters");
+        return s.once(a, key, "pos-session-recover:" + sessionId, c, () -> submitCount(a, sessionId, c, reason));
+    }
+
+    private Map<String, Object> submitCount(
+            Actor a, String sessionId, PosCommands.CloseSession c, String recoveryReason) {
+        var probe = access.session(a, sessionId, false);
+        var register = access.register(a, str(probe, "register_id"), true);
+        var session = access.session(a, sessionId, true);
+        require(str(session, "status").equals("OPEN"), "Session " + session.get("number") + " is already counted");
+        require(
+                a.id().equals(session.get("cashier_id")) || PosAccess.manager(a),
+                "Only the session's cashier or a manager closes it");
+        boolean recovery = recoveryReason != null;
+        LocalDate businessDate = PosAccess.businessDate(session);
+        LocalDate today = Store.today();
+        require(
+                recovery ? businessDate.isBefore(today) : businessDate.equals(today),
+                recovery
+                        ? "Only an earlier-day open shift can be recovered"
+                        : "Use shift recovery for a different business date");
+        require(!recovery || !a.id().equals(session.get("cashier_id")), "Another manager must recover your own shift");
+        var methods = new LinkedHashMap<String, Map<String, Object>>();
+        for (var m : countedMethods(a)) methods.put(str(m, "id"), m);
+        var seen = new HashSet<String>();
+        Map<String, Object> cashCount = null;
+        for (var count : c.counts()) {
+            var m = methods.get(count.methodId());
+            require(m != null, "Only cash, card and bank methods are counted");
+            require(seen.add(count.methodId()), m.get("name") + " is counted twice");
+            if (count.denominations() != null && !count.denominations().isEmpty()) {
+                BigDecimal sum = BigDecimal.ZERO;
+                for (var d : count.denominations()) sum = sum.add(d.value().multiply(BigDecimal.valueOf(d.count())));
+                require(
+                        PosOverrideService.cents(sum).compareTo(PosOverrideService.cents(count.counted())) == 0,
+                        "The denominations of " + m.get("name") + " add up to " + rs(sum) + ", not "
+                                + rs(count.counted()));
             }
-            require(cashCount != null, "Count the cash in the drawer");
-            String destination = blank(c.cashDestination()) ? "CASH" : c.cashDestination();
-            cashAccount(a, destination, "Cash destination");
-            BigDecimal expectedCash = BigDecimal.ZERO;
-            BigDecimal countedCash = BigDecimal.ZERO;
-            for (var count : c.counts()) {
-                var m = methods.get(count.methodId());
-                BigDecimal expected = PosOverrideService.cents(expected(a, session, m));
-                BigDecimal counted = PosOverrideService.cents(count.counted());
-                if (str(m, "type").equals("CASH")) {
-                    expectedCash = expected;
-                    countedCash = counted;
-                }
-                s.db().update(
-                                """
-                                INSERT INTO pos_session_counts(id,tenant_id,session_id,method_id,method_type,expected,counted,
-                                                               denominations,counted_by)
-                                VALUES(?,?,?,?,?,?,?,?::jsonb,?)""",
-                                id(),
-                                a.tenant(),
-                                sessionId,
-                                count.methodId(),
-                                m.get("type"),
-                                expected,
-                                counted,
-                                s.encode(count.denominations() == null ? List.of() : count.denominations()),
-                                a.id());
+            if (str(m, "type").equals("CASH")) cashCount = Map.of("method", m, "counted", count.counted());
+        }
+        require(cashCount != null, "Count the cash in the drawer");
+        String destination = blank(c.cashDestination()) ? "CASH" : c.cashDestination();
+        cashAccount(a, destination, "Cash destination");
+        BigDecimal expectedCash = BigDecimal.ZERO;
+        BigDecimal countedCash = BigDecimal.ZERO;
+        for (var count : c.counts()) {
+            var m = methods.get(count.methodId());
+            BigDecimal expected = PosOverrideService.cents(expected(a, session, m));
+            BigDecimal counted = PosOverrideService.cents(count.counted());
+            if (str(m, "type").equals("CASH")) {
+                expectedCash = expected;
+                countedCash = counted;
             }
-            BigDecimal variance = countedCash.subtract(expectedCash);
-            boolean review = variance.abs().compareTo(dec(register.get("variance_threshold"))) > 0;
-            String entry = review ? null : postClose(a, session, expectedCash, countedCash, destination);
             s.db().update(
                             """
-                            UPDATE pos_sessions SET status=?,counted_by=?,counted_at=now(),expected_cash=?,counted_cash=?,variance=?,
-                                cash_destination=?,close_note=?,closed_at=CASE WHEN ? THEN NULL ELSE now() END,close_entry_id=?
-                            WHERE tenant_id=? AND id=?""",
-                            review ? "REVIEW" : "CLOSED",
-                            a.id(),
-                            expectedCash,
-                            countedCash,
-                            variance,
-                            destination,
-                            blank(c.note()) ? null : c.note().strip(),
-                            review,
-                            entry,
+                            INSERT INTO pos_session_counts(id,tenant_id,session_id,method_id,method_type,expected,counted,
+                                                           denominations,counted_by)
+                            VALUES(?,?,?,?,?,?,?,?::jsonb,?)""",
+                            id(),
                             a.tenant(),
-                            sessionId);
-            String counted = "Counted " + rs(countedCash) + " · expected " + rs(expectedCash) + " · "
-                    + (variance.signum() == 0
-                            ? "balanced"
-                            : (variance.signum() > 0 ? "over " : "short ") + rs(variance.abs()));
+                            sessionId,
+                            count.methodId(),
+                            m.get("type"),
+                            expected,
+                            counted,
+                            s.encode(count.denominations() == null ? List.of() : count.denominations()),
+                            a.id());
+        }
+        BigDecimal variance = countedCash.subtract(expectedCash);
+        boolean review = variance.abs().compareTo(dec(register.get("variance_threshold"))) > 0
+                || (recovery && Boolean.TRUE.equals(register.get("second_person_override")));
+        LocalDate postingDate = review ? null : (recovery ? today : businessDate);
+        if (recovery && !review) s.openPeriod(a, postingDate);
+        String entry = review ? null : postClose(a, session, expectedCash, countedCash, destination, postingDate);
+        s.db().update(
+                        """
+                        UPDATE pos_sessions SET status=?,counted_by=?,counted_at=now(),expected_cash=?,counted_cash=?,variance=?,
+                            cash_destination=?,close_note=?,closed_at=CASE WHEN ? THEN NULL ELSE now() END,close_entry_id=?,
+                            recovery_reason=?,close_posting_date=?
+                        WHERE tenant_id=? AND id=?""",
+                        review ? "REVIEW" : "CLOSED",
+                        a.id(),
+                        expectedCash,
+                        countedCash,
+                        variance,
+                        destination,
+                        blank(c.note()) ? null : c.note().strip(),
+                        review,
+                        entry,
+                        recoveryReason,
+                        postingDate,
+                        a.tenant(),
+                        sessionId);
+        String counted = "Counted " + rs(countedCash) + " · expected " + rs(expectedCash) + " · "
+                + (variance.signum() == 0
+                        ? "balanced"
+                        : (variance.signum() > 0 ? "over " : "short ") + rs(variance.abs()));
+        if (recovery) {
+            String shift = "Shift of " + cashierName(a, session) + " from " + businessDate + " · " + counted + " · "
+                    + recoveryReason;
             if (review)
                 s.audit(
                         a,
-                        "POS_SESSION_REVIEW",
+                        "POS_SESSION_RECOVERY_REVIEW",
                         str(session, "number"),
-                        counted + " · above the threshold, waiting for a manager's review",
+                        shift + " · waiting for another manager's review",
                         "POS_SESSION",
                         sessionId);
-            else s.audit(a, "POS_SESSION_CLOSED", str(session, "number"), counted, "POS_SESSION", sessionId);
-            var out = new LinkedHashMap<String, Object>();
-            out.put("id", sessionId);
-            out.put("number", session.get("number"));
-            out.put("status", review ? "REVIEW" : "CLOSED");
-            out.put("expected_cash", expectedCash);
-            out.put("counted_cash", countedCash);
-            out.put("variance", variance);
-            out.put("close_entry_id", entry);
-            return out;
-        });
+            else s.audit(a, "POS_SESSION_RECOVERED", str(session, "number"), shift, "POS_SESSION", sessionId);
+        } else if (review)
+            s.audit(
+                    a,
+                    "POS_SESSION_REVIEW",
+                    str(session, "number"),
+                    counted + " · waiting for a manager's review",
+                    "POS_SESSION",
+                    sessionId);
+        else s.audit(a, "POS_SESSION_CLOSED", str(session, "number"), counted, "POS_SESSION", sessionId);
+        var out = new LinkedHashMap<String, Object>();
+        out.put("id", sessionId);
+        out.put("number", session.get("number"));
+        out.put("status", review ? "REVIEW" : "CLOSED");
+        out.put("expected_cash", expectedCash);
+        out.put("counted_cash", countedCash);
+        out.put("variance", variance);
+        out.put("close_entry_id", entry);
+        return out;
     }
 
     @Transactional
@@ -363,7 +448,7 @@ public class PosSessionService {
             require(
                     str(session, "status").equals("REVIEW"),
                     "Session " + session.get("number") + " is not waiting for review");
-            require(!needsAnotherReviewer(a, register, session), "Another manager must review your own session");
+            require(!needsAnotherReviewer(a, register, session), "Another manager must review this shift");
             BigDecimal expected = dec(session.get("expected_cash"));
             BigDecimal counted = dec(session.get("counted_cash"));
             if (c.recountedCash() != null) {
@@ -381,10 +466,14 @@ public class PosSessionService {
                                 a.tenant(),
                                 sessionId);
             }
-            String entry = postClose(a, session, expected, counted, str(session, "cash_destination"));
+            boolean recovery = session.get("recovery_reason") != null;
+            LocalDate postingDate = recovery ? Store.today() : PosAccess.businessDate(session);
+            // V101 requires an open recovery date even when a balanced zero count posts no journal.
+            if (recovery) s.openPeriod(a, postingDate);
+            String entry = postClose(a, session, expected, counted, str(session, "cash_destination"), postingDate);
             s.db().update("""
                             UPDATE pos_sessions SET status='CLOSED',closed_at=now(),close_entry_id=?,reviewed_by=?,reviewed_at=now(),
-                                review_note=? WHERE tenant_id=? AND id=?""", entry, a.id(), c.note().strip(), a.tenant(), sessionId);
+                                review_note=?,close_posting_date=? WHERE tenant_id=? AND id=?""", entry, a.id(), c.note().strip(), postingDate, a.tenant(), sessionId);
             BigDecimal variance = counted.subtract(expected);
             s.audit(
                     a,
@@ -394,7 +483,11 @@ public class PosSessionService {
                             + (variance.signum() == 0
                                     ? "balanced"
                                     : (variance.signum() > 0 ? "over " : "short ") + rs(variance.abs()))
-                            + " · " + c.note().strip(),
+                            + " · " + c.note().strip()
+                            + (recovery
+                                    ? " · recovered shift of " + cashierName(a, session) + " from "
+                                            + PosAccess.businessDate(session)
+                                    : ""),
                     "POS_SESSION",
                     sessionId);
             var out = new LinkedHashMap<String, Object>();
@@ -408,8 +501,21 @@ public class PosSessionService {
         });
     }
 
+    /**
+     * V101: a shift's own cashier never reviews it. A register that needs a second person also keeps the manager who
+     * counted a recovery from approving it.
+     */
     private static boolean needsAnotherReviewer(Actor a, Map<String, Object> register, Map<String, Object> session) {
-        return Boolean.TRUE.equals(register.get("second_person_override")) && a.id().equals(session.get("cashier_id"));
+        return a.id().equals(session.get("cashier_id"))
+                || (Boolean.TRUE.equals(register.get("second_person_override"))
+                        && session.get("recovery_reason") != null
+                        && a.id().equals(session.get("counted_by")));
+    }
+
+    private String cashierName(Actor a, Map<String, Object> session) {
+        return str(
+                s.one("SELECT name FROM users WHERE tenant_id=? AND id=?", a.tenant(), session.get("cashier_id")),
+                "name");
     }
 
     /**
@@ -417,13 +523,19 @@ public class PosSessionService {
      * CASH_OVER_SHORT the difference, Cr POS_CASH what the drawer should hold. Null when there is nothing to post.
      */
     private String postClose(
-            Actor a, Map<String, Object> session, BigDecimal expected, BigDecimal counted, String destination) {
-        LocalDate date = LocalDate.parse(String.valueOf(session.get("business_date")));
+            Actor a,
+            Map<String, Object> session,
+            BigDecimal expected,
+            BigDecimal counted,
+            String destination,
+            LocalDate date) {
         var p = PosLedger.postings();
         PosLedger.add(p, destination, counted);
         PosLedger.add(p, PosLedger.OVER_SHORT, expected.subtract(counted));
         PosLedger.add(p, PosLedger.POS_CASH, expected.negate());
+        if (p.values().stream().allMatch(amount -> Store.money(amount).signum() == 0)) return null;
         String number = str(session, "number");
+        backdating.authorise(a, BackdatingDocument.POS_SESSION_CLOSE, str(session, "id"), date, number);
         return ledger.post(a, number, "Close of till session " + number, date, p);
     }
 
@@ -440,8 +552,21 @@ public class PosSessionService {
         var register = access.register(a, str(session, "register_id"), false);
         String t = a.tenant();
         boolean open = str(session, "status").equals("OPEN");
-        boolean blind = open && PosAccess.cashier(a);
+        boolean stale = open && PosAccess.businessDate(session).isBefore(Store.today());
+        // V101: whoever counts an earlier-day shift counts blind, the manager included.
+        boolean blind = open && (PosAccess.cashier(a) || stale);
         var out = new LinkedHashMap<String, Object>();
+        boolean recover = stale && PosAccess.manager(a) && !a.id().equals(session.get("cashier_id"));
+        out.put("stale", stale);
+        out.put("can_recover", recover);
+        out.put(
+                "recovery_methods",
+                recover
+                        ? countedMethods(a).stream()
+                                .map(method -> Map.of(
+                                        "id", method.get("id"), "type", method.get("type"), "name", method.get("name")))
+                                .toList()
+                        : List.of());
         out.put("kind", open ? "X" : "Z");
         out.put("blind", blind);
         out.put(
@@ -452,8 +577,10 @@ public class PosSessionService {
         var head = new LinkedHashMap<String, Object>(s.one("""
                 SELECT x.id,x.number,x.status,x.business_date::text AS business_date,x.opening_float,x.opened_at,
                        x.counted_at,x.closed_at,x.close_note,x.review_note,x.reviewed_at,x.expected_cash,x.counted_cash,
-                       x.variance,x.cash_destination,u.name AS cashier,cb.name AS counted_by_name,rb.name AS reviewed_by_name
+                       x.variance,x.cash_destination,x.recovery_reason,x.close_posting_date::text AS close_posting_date,
+                       prev.number AS handover_from_number,u.name AS cashier,cb.name AS counted_by_name,rb.name AS reviewed_by_name
                 FROM pos_sessions x JOIN users u ON u.id=x.cashier_id
+                LEFT JOIN pos_sessions prev ON prev.tenant_id=x.tenant_id AND prev.id=x.handover_from_session_id
                 LEFT JOIN users cb ON cb.id=x.counted_by LEFT JOIN users rb ON rb.id=x.reviewed_by
                 WHERE x.tenant_id=? AND x.id=?""", t, sessionId));
         if (blind) {

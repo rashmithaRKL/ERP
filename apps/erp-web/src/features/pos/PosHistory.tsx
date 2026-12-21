@@ -11,10 +11,14 @@ import { text } from '../../lib/format';
 import { Tabs } from '../../motion/motion';
 import { posMoney } from './money';
 import { printHtml } from '../receivables/statement';
+import { SnapshotNote } from '../documents/SnapshotNote';
+import { withSnapshotLines, withSnapshotRegister } from '../documents/snapshot';
 import { MANAGERS, OVERRIDE_LABELS, POS, qs, SESSION_POLL_MS, usePosRefresh, useRegisters } from './api';
 import type { Rec, Receipt, ReturnReceipt, SessionCounts, SessionReport } from './api';
 import { receiptHtml, returnReceiptHtml } from './receipt';
+import { CloseSession } from './TillActions';
 import { SESSION_FILTERS, sessionFilter } from './shellNav';
+import { reportActions } from './shiftRecovery';
 import type { SessionFilter } from './shellNav';
 import { Money, opt, PosDialog, ReasonDialog, StatusBadge, str, Variance } from './shared';
 
@@ -110,21 +114,32 @@ export function PosSessions() {
   const [params] = useUrlParams();
   const filter = sessionFilter(params.get('shiftFilter'));
   const registerId = params.get('shiftRegister') || undefined;
-  return <PosHistory kind="sessions" sessionStatus={filter} registerId={registerId} />;
+  return (
+    <PosHistory
+      kind="sessions"
+      sessionStatus={filter}
+      registerId={registerId}
+      openId={params.get('shift') || undefined}
+    />
+  );
 }
 
 export function PosHistory({
   kind,
   registerId,
   sessionStatus,
+  openId,
 }: {
   kind: History;
   registerId?: string;
   sessionStatus?: SessionFilter;
+  /** A record to open first (`?shift=` from the till's Recover shift link). */
+  openId?: string;
 }) {
+  const [, updateUrl] = useUrlParams();
   const [filter, setFilter] = useState('');
   const [cursors, setCursors] = useState(['']);
-  const [selected, setSelected] = useState('');
+  const [selected, setSelected] = useState(openId ?? '');
   const scope = `${sessionStatus ?? ''}:${registerId ?? ''}`;
   const [previousScope, setPreviousScope] = useState(scope);
   if (scope !== previousScope) {
@@ -222,7 +237,10 @@ export function PosHistory({
           kind={kind}
           id={selected}
           live={!!sessionStatus}
-          onClose={() => setSelected('')}
+          onClose={() => {
+            setSelected('');
+            if (openId) updateUrl({ shift: null });
+          }}
         />
       )}
     </section>
@@ -323,7 +341,7 @@ function HistoryDetail({
   const [, updateParams] = useUrlParams();
   const refresh = usePosRefresh();
   const path = `/pos/${kind}/${encodeURIComponent(id)}`;
-  const [action, setAction] = useState<'reprint' | 'review' | null>(null);
+  const [action, setAction] = useState<'reprint' | 'review' | 'recover' | null>(null);
   const detail = useQuery({
     queryKey: [POS, kind, id],
     queryFn: ({ signal }) =>
@@ -335,6 +353,17 @@ function HistoryDetail({
   const sale = data && 'sale' in data ? data : undefined;
   const returned = data && 'return' in data ? data : undefined;
   const report = data && 'session' in data ? data : undefined;
+  const gate = report ? reportActions(report, can(...MANAGERS)) : null;
+  if (action === 'recover' && report)
+    return (
+      <CloseSession
+        recovery
+        sessionId={id}
+        methods={report.recovery_methods ?? []}
+        onClose={() => setAction(null)}
+        onDone={() => void refresh()}
+      />
+    );
   if (action === 'review')
     return (
       <PosDialog
@@ -350,7 +379,7 @@ function HistoryDetail({
         <Facts
           rows={[
             ['Expected cash', <Money key="expected" value={report?.session.expected_cash} />],
-            ['Cashier count', <Money key="counted" value={report?.session.counted_cash} />],
+            ['Submitted count', <Money key="counted" value={report?.session.counted_cash} />],
           ]}
         />
         <label>
@@ -383,9 +412,7 @@ function HistoryDetail({
         {detail.isPending && <p role="status">Loading record…</p>}
         {detail.isError && <p role="alert">{detail.error.message}</p>}
         {report && <SessionReportView report={report} />}
-        {report?.session.status === 'REVIEW' && can(...MANAGERS) && !report.can_review && (
-          <p className="pos-muted">Another manager must review your shift.</p>
-        )}
+        {gate?.notice && <p className="pos-muted">{gate.notice}</p>}
         {sale && <SaleDetail receipt={sale} />}
         {returned && <ReturnDetail receipt={returned} />}
       </div>
@@ -414,7 +441,12 @@ function HistoryDetail({
             Print return copy
           </button>
         )}
-        {report?.can_review && (
+        {gate?.recover && (
+          <button className="button primary" onClick={() => setAction('recover')}>
+            Recover shift
+          </button>
+        )}
+        {gate?.review && (
           <button className="button primary" onClick={() => setAction('review')}>
             Review count
           </button>
@@ -438,9 +470,10 @@ function Facts({ rows }: { rows: [string, ReactNode][] }) {
 }
 
 function SaleDetail({ receipt }: { receipt: Receipt }) {
-  const s = receipt.sale;
+  const s = withSnapshotRegister(receipt.sale, receipt.snapshot);
   return (
     <>
+      <SnapshotNote snapshot={receipt.snapshot} party="Customer" />
       <Facts
         rows={[
           ['Status', <StatusBadge key="status" kind="sale" value={s.status} />],
@@ -454,7 +487,7 @@ function SaleDetail({ receipt }: { receipt: Receipt }) {
         ]}
       />
       <PosTable
-        rows={receipt.lines}
+        rows={withSnapshotLines(receipt.lines, receipt.snapshot, receipt.sale.id)}
         columns={[
           ['Item', 'description'],
           ['Quantity', 'quantity', (row) => `${text(row.quantity)} ${text(row.unit)}`],
@@ -507,9 +540,10 @@ function SaleDetail({ receipt }: { receipt: Receipt }) {
 }
 
 function ReturnDetail({ receipt }: { receipt: ReturnReceipt }) {
-  const r = receipt.return;
+  const r = withSnapshotRegister(receipt.return, receipt.snapshot);
   return (
     <>
+      <SnapshotNote snapshot={receipt.snapshot} party="Customer" />
       <Facts
         rows={[
           ['Kind', r.kind === 'POST_VOID' ? 'Void of a receipt' : 'Return'],
@@ -584,7 +618,16 @@ export function SessionReportView({ report }: { report: SessionReport }) {
               ] as [string, ReactNode][])
             : []),
           ...(s.review_note ? [['Review note', text(s.review_note)] as [string, ReactNode]] : []),
-          ...(s.close_note ? [['Count note', text(s.close_note)] as [string, ReactNode]] : []),
+          ...(s.recovery_reason ? [['Recovery reason', text(s.recovery_reason)] as [string, ReactNode]] : []),
+          ...(s.close_note && !s.recovery_reason
+            ? [['Count note', text(s.close_note)] as [string, ReactNode]]
+            : []),
+          ...(s.close_posting_date
+            ? [['Closing accounting date', text(s.close_posting_date)] as [string, ReactNode]]
+            : []),
+          ...(s.handover_from_number
+            ? [['Previous cashier shift', text(s.handover_from_number)] as [string, ReactNode]]
+            : []),
           ...(s.counted_by_name
             ? [['Count submitted by', text(s.counted_by_name)] as [string, ReactNode]]
             : []),

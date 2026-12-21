@@ -37,10 +37,16 @@ class PosSessionTest extends PosTestSupport {
                 cashier,
                 "/api/pos/sessions/" + session + "/cash",
                 new PosCommands.CashMovement("OUT", bd("200"), null, "Courier paid", null));
+        // V99: a no-sale needs a manager's approval by default.
         ok(
                 cashier,
                 "/api/pos/sessions/" + session + "/cash",
-                new PosCommands.CashMovement("NO_SALE", bd("0"), null, "Change for a note", null));
+                new PosCommands.CashMovement(
+                        "NO_SALE",
+                        bd("0"),
+                        null,
+                        "Change for a note",
+                        grant("NO_SALE", session + ":NO_SALE", bd("0"))));
         command(
                         cashier,
                         "/api/pos/sessions/" + session + "/cash",

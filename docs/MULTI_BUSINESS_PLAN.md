@@ -1074,18 +1074,18 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | ID | Release | Pri | Status | Depends on | Agent | Slot | Branch | Owned files | Reviewer | Evidence | Blockers | Prod-eligible | Done |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | MB-0g | R1 | P0 | Merged 16 Dec 2026 | D1 | Claude (Opus backend + web agents; Sonnet fix agents) | V97 | `phase0-v97` | `operator/`, `platform/AccountActivation*`, operator web, `/activate` | independent Claude review (human review at gate 15) | `docs/VERIFICATION.md` V97 section | open owner questions: void pre-V97 temporary passwords; workspace-admin user reset still shows a temporary password | no | 16 Dec 2026 |
-| MB-0a | R1 | P0 | Merged 16 Dec 2026 (local main; push pending owner approval) | — | Codex → Claude | V96 | `phase5-v96` | V96 files (hosted demo, branding) | Claude (lead review) | `docs/VERIFICATION.md` V96 section | client stack used the DB superuser: role split built on `phase1-mb1b` (MB-1b, awaiting review; blocks production until merged and run on staging) | no | 16 Dec 2026 |
+| MB-0a | R1 | P0 | Merged 16 Dec 2026 (pushed `72d94d7`) | — | Codex → Claude | V96 | `phase5-v96` | V96 files (hosted demo, branding) | Claude (lead review) | `docs/VERIFICATION.md` V96 section | client stack still uses DB superuser (fixed by MB-1b; blocks production) | no | 16 Dec 2026 |
 | MB-0b | R1 | P0 | Planned | D1, D25 | Claude A (EP-2 owner) | — | — | slot table | Codex | — | env check §13.3 not done | no | — |
-| MB-0c | R1 | P0 | Merged 16 Dec 2026 (local main; push pending owner approval) | D1 | Claude (Sonnet helper) | — | `phase0-ci` | `.github/workflows/` | Claude lead | CI now runs web format, web tests and chunk check; first GitHub run pending push | — | n/a | 16 Dec 2026 |
-| MB-0d | R1 | P0 | Merged 16 Dec 2026 (local main; push pending owner approval) | D1 | Claude (Sonnet helper) | — | `phase0-adrs` | `docs/enterprise-upgrade/15-architecture-decisions.md` | Claude lead | ADR-E9 to ADR-E22 = MB-ADR-01 to 14 | — | n/a | 16 Dec 2026 |
+| MB-0c | R1 | P0 | Merged 16 Dec 2026 (pushed `72d94d7`) | D1 | Claude (Sonnet helper) | — | `phase0-ci` | `.github/workflows/` | Claude lead | CI now runs web format, web tests and chunk check; first GitHub run pending push | — | n/a | 16 Dec 2026 |
+| MB-0d | R1 | P0 | Merged 16 Dec 2026 (pushed `72d94d7`) | D1 | Claude (Sonnet helper) | — | `phase0-adrs` | `docs/enterprise-upgrade/15-architecture-decisions.md` | Claude lead | ADR-E9 to ADR-E22 = MB-ADR-01 to 14 | — | n/a | 16 Dec 2026 |
 | MB-0e | R1 | P2 | Planned | D21 | Codex | — | — | branches only | owner | — | owner confirmation | no | — |
-| MB-0f | R1 | P0 | Merged 16 Dec 2026 | D1 | Claude (lead) | — | `main` | `AGENTS.md` | — | AGENTS.md rule 12: wave 1 integration owner = Claude lead session | — | n/a | 16 Dec 2026 |
-| MB-1a | R1 | P0 | Planned, queued 17 Dec 2026 (Claude lead carries Codex's queue) | MB-0d | Claude A for Codex | — | — | `docs/database/TABLE_CLASSES.md`, CI check | Claude A | — | — | no | — |
-| MB-1b | R1 | P0 | Built 18 Dec 2026, awaiting independent security review (Claude lead, carrying Codex's queue; Opus xhigh) | MB-0a | Claude A for Codex | — (no migration: Flyway `afterMigrate` callback) | `phase1-mb1b` | `compose*.yaml`, `infrastructure/docker/**`, `.env.example`, `scripts/backup.sh`, `scripts/restore-recovery.sh`, `lk.dexlanka.erp.deploy`, `db/callback/`, `DemoDatabase` (profile), test infrastructure (`TestDatabase`, `IntegrationTestBase`) | a different agent (security review, rule 6) | `docs/VERIFICATION.md` MB-1b section; `RuntimeRoleTest`, `SchemaMigrateSettingsTest`; whole API suite runs as the runtime role | not yet run in Docker (init script, `migrate` service, adoption of a pre-MB-1b volume) | no | — |
+| MB-0f | R1 | P0 | Merged 16 Dec 2026, POS handover 19 Dec 2026 | D1 | Codex, continuing Claude lead | — | `main` | `AGENTS.md` | — | AGENTS.md rule 12 | — | n/a | 16 Dec 2026 |
+| MB-1a | R1 | P0 | In progress, handed over 18 Dec 2026 | MB-0d | Codex | — | `mb1a-tables` | table classes, CI guard and tests | Independent reviewer | `0bdb66d`, static review | Test approval pending | no | — |
+| MB-1b | R1 | P0 | Built 18 Dec 2026, merged with main 21 Dec 2026 (adapted to V98–V109), awaiting the full suite run and an independent security review (Claude lead, carrying Codex's queue; Opus xhigh) | MB-0a | Claude A for Codex | — (no migration: Flyway `afterMigrate` callback) | `phase1-mb1b` | `compose*.yaml`, `infrastructure/docker/**`, `.env.example`, `scripts/backup.sh`, `scripts/restore-recovery.sh`, `lk.dexlanka.erp.deploy`, `db/callback/`, `DemoDatabase` (profile), test infrastructure (`TestDatabase`, `IntegrationTestBase`) | a different agent (security review, rule 6) | `docs/VERIFICATION.md` MB-1b section; `RuntimeRoleTest`, `SchemaMigrateSettingsTest`; whole API suite runs as the runtime role | not yet run in Docker (init script, `migrate` service, adoption of a pre-MB-1b volume) | no | — |
 | MB-1c | R1 | P0 | Planned | MB-1a, MB-1b | Codex | — | — | RLS migration, tenant-context component | Claude A + human (gate 15) | — | — | no | — |
 | MB-1d | R1 | P0 | Planned | MB-2a | Claude A | — | — | FK migrations (expand/contract) | Codex | — | — | no | — |
 | MB-1e | R1 | P0 | Planned | MB-1c | Codex | — | — | `jobs/`, `outbox/`, schedulers, exports, imports | Claude A | — | — | no | — |
-| MB-1f | R1 | P1 | Planned | — | Claude B | — | — | web storage keys | Codex | — | — | no | — |
+| MB-1f | R1 | P1 | In progress, handed over 18 Dec 2026 | — | Codex | — | `mb1f-storage` | web storage helper, owner scoping, offline queue and tests | Independent reviewer | `691777f`, static review | Test approval pending | no | — |
 | MB-1g | R1 | P0 | Planned | MB-1c | Codex | — | — | `src/test/.../tenancy/` | Claude A | — | — | no | — |
 | MB-2a | R1 | P0 | Planned | MB-1c, MB-28a | Claude A | — | — | `persons`, users migration, auth | Codex + human | — | — | no | — |
 | MB-2b | R1 | P0 | Planned | MB-2a, MB-20a | Codex | — | — | invitation/recovery/verification | Claude A | — | — | no | — |
@@ -1111,14 +1111,14 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-5d | R1 | P1 | Planned | MB-5a | Claude B | — | — | i18n catalogue | Codex | — | — | no | — |
 | MB-5e | R1 | P1 | Planned | MB-5c | Claude B | — | — | onboarding checklist | Codex | — | — | no | — |
 | MB-5f | R1 | P1 | Planned | MB-5c, MB-6a, MB-6e, MB-10a | Claude B | — | — | retail/grocery profile files | Claude A | — | D8 | no | — |
-| MB-6a | R1 | P1 | Planned | MB-27b | Claude A | — | — | item types (expand) | Codex | — | — | no | — |
+| MB-6a | R1 | P1 | Merged 20 Dec 2026 | MB-27b | Codex, continuing Claude lead | V104 | `phase6-v104` | item types (expand) | Independent reviewer | Focused API, migration and Brave catalogue checks passed; candidate CI [50579537553](https://github.com/rashmithaRKL/ERP/actions/runs/50579537553) | Phase 2 inventory acceptance remains open | no | 20 Dec 2026 |
 | MB-6b | R2 | P1 | Planned | MB-6a | Claude A | — | — | serial/IMEI/warranty | Codex | — | — | no | — |
 | MB-6c | R1 | P1 | Planned | MB-28c | Claude A | — | — | stock states, in-transit | Codex | — | — | no | — |
 | MB-6d | R1 | P1 | Planned | MB-6a | Claude A | — | — | suppliers per item, reorder | Codex | — | — | no | — |
 | MB-6e | R1 | P1 | Planned | MB-6a, MB-28b | Claude A | — | — | price lists | Codex | — | — | no | — |
 | MB-6f | R4 | P2 | Planned | MB-27f | Claude A | — | — | valuation methods | Codex + human | — | — | no | — |
 | MB-6g | R1 | P1 | Planned | MB-4b | Claude A | — | — | product images | Claude B | — | — | no | — |
-| MB-7a | R1 | P0 | Planned | MB-0d | Claude B | — | — | permission catalogue, `docs/api/` contract | Claude A | — | — | no | — |
+| MB-7a | R1 | P0 | In progress, handed over 18 Dec 2026 | MB-0d | Codex | — | `mb7a-perms` | permission catalogue, scanner tests and `docs/api/` contract | Independent reviewer | `1f682e2`, draft contract | Typed client and catalogue regeneration await verification | no | — |
 | MB-7b | R1/R2 | P1 | Planned | MB-7a, MB-2a | Claude A | — | — | custom roles | Codex + human | — | — | no | — |
 | MB-7c | R1 | P0 | Planned | MB-7a, MB-28b | Claude B (backend reviewed) | — | — | scopes | Claude A | — | — | no | — |
 | MB-7d | R1 | P0 | Planned | MB-7a | Claude B (backend reviewed) | — | — | sensitive permissions | Claude A | — | — | no | — |
@@ -1126,11 +1126,12 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-7f | R1 | P1 | Planned | MB-7a, MB-7c | Claude B | — | — | role admin UI | Codex | — | — | no | — |
 | MB-8 | R2 | P1 | Planned | MB-6b, MB-4b, MB-7c, MB-20b | Claude A | — | — | repairs module | Codex | — | — | no | — |
 | MB-9 | R3 | P1 | Planned | MB-6a, MB-10b, MB-27d | Claude A | — | — | food service | Codex | — | — | no | — |
-| MB-10a | R1 | P0 | Built 16 Dec 2026 as two halves, awaiting combine + review (pushed `phase10-v99-api` @ `fd20dc5`, `phase10-v99-web` @ `e0b9d54`) | — | Claude (Opus agents) | V99 (reserved) | `phase10-v99` | `pos/` returns, voids, overrides | Claude A + human (gate 16) | API 907 tests (api branch); web 350 tests (web branch) | combine, full gates, independent review | no | — |
+| MB-10a | R1 | P0 | Merged 17 Dec 2026 | — | Claude (Opus agents; Opus/Sonnet fix agents) | V99 | `phase10-v99` | POS control services, `features/pos` | independent Claude review (human review at gate 15/16) | `docs/VERIFICATION.md` V99 section | release note: no-sale approval on by default | no | 17 Dec 2026 |
 | MB-10b | R1 | P1 | Planned | MB-6e, MB-6g, MB-27d | Claude A | — | — | QR, prices, cash drops, image grid | Claude B | — | — | no | — |
 | MB-10c | R1 (promotions) / R2 | P1 | Planned | MB-10a, MB-27d | Claude A | — | — | promotions, gift cards, loyalty | Codex | — | D23 | no | — |
 | MB-10d | R1 | P1 | Planned | MB-10a | Claude B | — | — | hardware adapters, matrix | Codex | — | pilot hardware list | no | — |
-| MB-10e | R1 | P0 | Planned | — | Claude B | — | — | receipt recovery | Claude A | — | — | no | — |
+| MB-10e | R1 | P0 | Merged 20 Dec 2026 | — | Codex | V103 | `phase10-v103` | receipt print state, POS API and UI, migration and tests | Independent reviewer | API, V101 upgrade and Brave retry walkthrough passed; candidate CI [50579537553](https://github.com/rashmithaRKL/ERP/actions/runs/50579537553) | Physical printer commissioning (MB-10d) | no | 20 Dec 2026 |
+| MB-10f | R1 | P0 | Merged 18 Dec 2026 (V101; independent review, findings fixed) | MB-10a | Codex | V101 | `phase10-v101` | register ownership, earlier-day recovery, independent count review and handover. POS sessions API, till UI and tests | Claude lead | — | merged after V100 | no | — |
 | MB-11a | R1 | P0 | Planned | MB-28a | Claude A | — | — | settings store | Codex | — | — | no | — |
 | MB-11b | R1 | P0 | Planned | MB-11a, MB-28a | Claude A | — | — | numbering series | Codex + human (gate 16) | — | — | no | — |
 | MB-11c | R4 | P2 | Planned | MB-7d | Claude A | — | — | custom fields | Codex | — | — | no | — |
@@ -1162,14 +1163,14 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-24 | R4 | P3 | Planned | MB-7d, MB-22 | — | — | — | AI | — | — | privacy policy | no | — |
 | MB-25 | R4 | P3 | Planned | MB-5c | — | — | — | industry packs | — | — | demand | no | — |
 | MB-26 | all | P0 | Planned (continuous) | — | all | — | — | tests in every phase | — | — | — | no | — |
-| MB-27a | R1 | P0 | Built 16 Dec 2026, awaiting independent financial review (pushed `phase27-v98` @ `ce05685`) | — | Claude (Opus agents) | V98 (reserved) | `phase27-v98` | TRUNCATE guard migration | Codex | API 917 tests, 0 failures, 1 skip on branch | independent financial review in progress 17 Dec 2026 (Claude lead review agent; builder not the reviewer) | no | — |
-| MB-27b | R1 | P0 | In progress 17 Dec 2026 (Claude lead) | — | Claude A | V100 (reserved) | `phase27-v100` | document snapshots | a different Claude agent (Codex weekly limit) + human | — | — | no | — |
-| MB-27c | R1 | P0 | Built 16 Dec 2026, awaiting independent financial review (pushed `phase27-v98` @ `ce05685`) | — | Claude (Opus agents) | V98 (reserved) | `phase27-v98` | unique references | Codex | API 917 tests, 0 failures, 1 skip on branch | independent financial review in progress 17 Dec 2026 (Claude lead review agent; builder not the reviewer) | no | — |
-| MB-27d | R1 | P0 | Planned | MB-27c | Claude A | — | — | payment lifecycle, settlement | Codex + human (gate 16) | — | D13 | no | — |
+| MB-27a | R1 | P0 | Merged 17 Dec 2026 (`phase27-v98` @ `6dba047`, independent financial review, findings fixed) | — | Claude (Opus agents) | V98 (reserved) | `phase27-v98` | TRUNCATE guard migration | Codex | API 917 tests, 0 failures, 1 skip on branch | independent financial review done 17 Dec 2026, findings fixed; API 939 tests on merged main | no | — |
+| MB-27b | R1 | P0 | Merged 18 Dec 2026 (V100; independent financial review, findings fixed) | — | Claude A | V100 (reserved) | `phase27-v100` | document snapshots | a different Claude agent (Codex weekly limit) + human | — | — | no | — |
+| MB-27c | R1 | P0 | Merged 17 Dec 2026 (`phase27-v98` @ `6dba047`, independent financial review, findings fixed) | — | Claude (Opus agents) | V98 (reserved) | `phase27-v98` | unique references | Codex | API 917 tests, 0 failures, 1 skip on branch | independent financial review done 17 Dec 2026, findings fixed; API 939 tests on merged main | no | — |
+| MB-27d | R1 | P0 | In progress (bank transfer verification) | MB-27c | Codex | V109 | `phase3-v109` | bank transfer verification and single-use POS allocation; card lifecycle and settlement still open | Independent reviewer + human (gate 16) | — | D13 for live card settlement | no | — |
 | MB-27e | R1 | P1 | Planned | MB-14a | Claude A | — | — | lock benchmark (+ granular locks if justified) | Codex | — | — | no | — |
-| MB-27f | R1 | P0 | Planned | — | Claude A | — | — | reconciliation report | Codex + human | — | — | no | — |
-| MB-27g | R1 | P0 | Planned | — | Claude A | — | — | concurrency test pack | Codex | — | — | no | — |
-| MB-27h | R1 | P1 | Planned | — | Claude A | — | — | backdating window | Codex | — | — | no | — |
+| MB-27f | R1 | P0 | In progress, handed over 18 Dec 2026 | — | Codex | — | `mb27f-recon` | daily reconciliation and subledger balances | Independent reviewer + human | `cfa5094`, report and test sources | Test approval and UI pending | no | — |
+| MB-27g | R1 | P0 | Merged 20 Dec 2026 | — | Codex | — | `mb27g-tests` | concurrency and retry test pack | Independent reviewer | 18 focused tests and isolated fixture check passed; candidate CI [50579537553](https://github.com/rashmithaRKL/ERP/actions/runs/50579537553) | — | no | 20 Dec 2026 |
+| MB-27h | R1 | P1 | Merged 20 Dec 2026 | — | Codex | V102 | `phase27-v102` | posting approval window, posting hooks, migration and tests | Independent reviewer | Reviewed fixes, focused tests, V101 upgrade and Brave settings check passed; candidate CI [50579537553](https://github.com/rashmithaRKL/ERP/actions/runs/50579537553) | Customer accounting sign-off at launch | no | 20 Dec 2026 |
 | MB-28a | R1 | P0 | Planned | MB-0b | Claude A | — | `phase2-ep2` (to rebase) | rebased V72 company layer | Codex | — | stranded slots | no | — |
 | MB-28b | R1 | P0 | Planned | MB-28a | Claude A | — | — | branches, departments, cost centres | Codex | — | — | no | — |
 | MB-28c | R1 | P1 | Planned | MB-28a | Claude A | — | — | site-correct stock, transfers | Codex | — | — | no | — |
@@ -1179,7 +1180,7 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-30c | R4 | P2 | Planned | MB-5d | Claude B | — | — | Tamil, formats | — | — | — | no | — |
 | MB-31a | R1 | P0 | Planned | MB-14a | Codex | — | — | WAL/PITR, off-site | Claude A | — | D9, D10 | no | — |
 | MB-31b | R1 | P0 | Planned | MB-31a, MB-1c, MB-4a | Codex | — | — | workspace export/restore | Claude A + human | — | — | no | — |
-| MB-32a | R1 | P0 | Planned | — | Claude B | — | — | support model, runbooks, guides | owner | — | D11 | no | — |
+| MB-32a | R1 | P0 | Merged 18 Dec 2026 (docs; targets are proposals awaiting the owner) | — | Claude B | — | — | support model, runbooks, guides | owner | — | D11 | no | — |
 
 Completion criteria per row are the phase **Acceptance** bullets in section 7 plus: all gates green in CI, Brave walkthrough
 recorded, reviewer approval recorded in the claim row, and the row's evidence column filled.

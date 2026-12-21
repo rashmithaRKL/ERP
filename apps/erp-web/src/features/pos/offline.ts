@@ -95,6 +95,28 @@ export function uncertain(error: unknown): boolean {
   return status === undefined || status === 0 || status >= 500;
 }
 
+/**
+ * V101: the server refused a session-bound command because the shift belongs to an earlier business date (409
+ * `SHIFT_RECOVERY_REQUIRED`). A sale it refused this way was not recorded (a recorded one replays from its key first),
+ * but the till keeps the pending completion and the cart: the cashier asks a manager to recover the shift.
+ */
+export function shiftRecoveryRequired(error: unknown): boolean {
+  const failure = error as { status?: number; code?: string } | null;
+  return failure?.status === 409 && failure.code === 'SHIFT_RECOVERY_REQUIRED';
+}
+
+/**
+ * What a failed completion leaves on this device: `uncertain` keeps the pending completion to resend with its key,
+ * `recovery` keeps it and the cart until a manager recovers the shift (V101), `refused` forgets the pending completion
+ * and keeps the cart to pay again.
+ */
+export function completionFailure(error: unknown, replay = false): 'uncertain' | 'recovery' | 'refused' {
+  const status = (error as { status?: number } | null)?.status;
+  const replayAccessDenied = replay && (status === 401 || status === 403 || status === 404);
+  if (replayAccessDenied || uncertain(error)) return 'uncertain';
+  return shiftRecoveryRequired(error) ? 'recovery' : 'refused';
+}
+
 /** The browser's network state; the till disables Pay and shows a banner while offline. */
 export function useOnline(): boolean {
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
@@ -109,4 +131,33 @@ export function useOnline(): boolean {
     };
   }, []);
   return online;
+}
+
+/**
+ * The completion Pay sends now (Bakery POS Phase 2 double-submission guard): nothing while one is already in flight (a
+ * double click, a double Enter or a key repeat), the saved pending completion with its original idempotency key when
+ * one awaits an answer, and only otherwise a new one. The server replays a key it has seen, so however often the
+ * same attempt is sent, at most one sale is recorded.
+ */
+export function completionAttempt(
+  inFlight: boolean,
+  pending: PendingCompletion | null,
+  create: () => PendingCompletion,
+): PendingCompletion | null {
+  if (inFlight) return null;
+  return pending ?? create();
+}
+
+/**
+ * Whether the till resends its pending completion by itself: the network just came back (offline → online), an answer
+ * is still owed, and nothing is in flight. The resend uses the saved key, so it completes the sale once or returns the
+ * receipt already made.
+ */
+export function resendOnReconnect(
+  wasOnline: boolean,
+  online: boolean,
+  pending: PendingCompletion | null,
+  inFlight: boolean,
+): boolean {
+  return !wasOnline && online && !!pending && !inFlight;
 }

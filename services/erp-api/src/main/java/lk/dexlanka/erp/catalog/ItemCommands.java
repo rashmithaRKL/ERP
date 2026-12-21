@@ -26,9 +26,11 @@ public final class ItemCommands {
 
     /**
      * Item type codes. {@code SEMI_FINISHED}: an intermediate (sub-assembly) that is produced and consumed again;
-     * {@code SPARE_PART} (V11): maintenance stock, never a BOM component (replenished to its reorder level only).
+     * {@code SPARE_PART} (V11): maintenance stock, never a BOM component (replenished to its reorder level only). V104
+     * adds the retail types; see {@link ItemTypes} for what each one means for stock and postings.
      */
-    public static final String ITEM_TYPES = "RAW_MATERIAL|SEMI_FINISHED|FINISHED_GOOD|PACKAGING|SPARE_PART";
+    public static final String ITEM_TYPES = "RAW_MATERIAL|SEMI_FINISHED|FINISHED_GOOD|PACKAGING|SPARE_PART"
+            + "|TRADING_GOOD|CONSUMABLE|SERVICE|NON_STOCK|DIGITAL|KIT|MADE_TO_ORDER";
 
     public static final String UNIT_CODE = "[A-Za-z0-9]{1,12}";
     public static final String UNIT_KINDS = "MASS|VOLUME|LENGTH|AREA|COUNT|PACKAGE";
@@ -137,4 +139,42 @@ public final class ItemCommands {
 
     public record GenerateVariants(
             @NotEmpty @Size(max = 100) List<@Valid Variant> variants) {}
+
+    /** Storage conditions of a product (V104). */
+    public static final String STORAGE = "AMBIENT|CHILLED|FROZEN";
+
+    /**
+     * V104: changes the item's type while it has no stock, documents or postings (prices, quick keys, barcodes, unit
+     * conversions and kit lists do not fix it). Variants keep their family's type.
+     */
+    public record SetType(
+            @NotNull @Pattern(regexp = ITEM_TYPES) String type) {}
+
+    /**
+     * V104: full replacement of the retail catalogue fields. A blank brand, supplier or supplier SKU clears it. The
+     * primary supplier is an active SUPPLIER partner; {@code reorderPoint} (when stock reaches it, reorder) is at least
+     * the safety stock, and non-stocked types have none. Finished goods, kits and made-to-order items are never
+     * purchasable.
+     */
+    public record Retail(
+            @Size(max = 80) String brand,
+            @Size(max = 64) String primarySupplierId,
+            @Size(max = 60) String supplierSku,
+            @NotNull @Pattern(regexp = STORAGE) String storageCondition,
+
+            @DecimalMin("0") @Digits(integer = 12, fraction = 6)
+            BigDecimal reorderPoint,
+
+            @NotNull Boolean soldAtPos,
+            @NotNull Boolean purchasable) {}
+
+    /** One kit component: base units of a stocked item in one base unit of the kit. */
+    public record KitComponent(
+            @NotBlank @Size(max = 64) String itemId,
+
+            @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 12, fraction = 6)
+            BigDecimal quantity) {}
+
+    /** V104: full replacement of a kit's components (at most 30, each item once); an empty list removes them. */
+    public record Kit(@NotNull @Size(max = 30) List<@Valid KitComponent> components) {}
 }

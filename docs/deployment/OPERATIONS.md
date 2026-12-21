@@ -320,6 +320,39 @@ All user administration is in **Administration → Users** (ADMIN only) and is a
 
 **Administration → Approval policies** configures, per document type, whether a second person must approve, above which value, and which roles besides ADMIN may approve. The person who created a document can never approve it, including administrators. In this release the policy is in effect for stock adjustments and cycle-count variances (the Inventory page's threshold chip edits the same policy); manufacturing and purchase order approval keep their fixed rule (always, a different planner or administrator) until the integration release, and the page says so.
 
+## Point-of-sale register controls (V99)
+
+Each register (**Point of sale → Registers & payments**) has two loss-prevention settings, changed by ADMIN or SALES
+and audited with their before and after values:
+
+- **Void approval amount** (empty = never): once the voids of one cart line in a till session add up to this amount
+  or more, every further void of that line needs a manager's PIN approval at the till; for cancelling a whole cart,
+  everything already voided from that cart counts too. Splitting a void into smaller ones therefore does not avoid
+  the approval. Cancelling a parked sale counts as cancelling a cart of its total. New and upgraded registers start
+  empty. Saving a register from an older client that does not send the field keeps the current amount.
+- **No-sale needs approval** (on by default): opening the drawer without a sale needs a manager's PIN approval.
+
+> **Release note (V99 upgrade): no-sale approval is switched on for every existing register.** A workspace where no
+> active manager (ADMIN or SALES) has a supervisor PIN must either have a manager set one (*Set supervisor PIN* on the
+> same page) or switch **No-sale needs approval** off for its registers; until then cashiers cannot open the drawer
+> without a sale. Check this before or right after the upgrade.
+
+Cash refunds against a receipt are limited to the cash that receipt kept (its cash after change, less cash already
+refunded against it). Refunding more cash, for example for a card sale, needs a manager's approval of the tender
+change. Card, bank and account refunds still go back to the receipt's own payments.
+
+Supervisor PINs: five wrong PINs entered by one till user for one manager within 15 minutes stop that user's requests
+to that manager (HTTP 429) until the oldest of those wrong PINs is 15 minutes old; other till users can still ask the
+same manager. Twenty wrong PINs for one manager within 15 minutes, from any till users, stop all approvals by that
+manager the same way. A correct PIN clears the wrong PINs of that till user for that manager. Approvals are bound to
+the till session they were granted in. The counts are kept in the database, so they hold across API restarts and
+every API instance. Each counted wrong PIN appears in **Administration → Sign-in activity** as *Supervisor PIN refused*
+on the manager's account, and reaching a limit as *Supervisor PIN locked*; the PIN itself is never recorded. Choosing
+someone who cannot approve (no PIN, inactive, another role, unknown) is refused exactly like a wrong PIN and is not
+counted. A manager who signs in and sets a new PIN clears all of their own count, and an administrator can clear it
+with `POST /api/pos/approvers/{userId}/unlock` (audited as *Supervisor PIN lockout cleared*; no screen yet). The limits
+are fixed (no setting).
+
 ## Imports
 
 **Administration → Imports** (ADMIN only) loads items, customers/suppliers and opening stock from CSV files.
@@ -640,6 +673,26 @@ This Docker path has not been drilled (Docker is unavailable in the authoring en
 ## Updates and failure handling
 
 On Windows use `Update-ErpServer.ps1` and `Undo-ErpServerUpdate.ps1` (*Upgrade and rollback* above). Back up before deploying. Test each new Flyway migration against a recovery clone (a restore drill of last night's backup is exactly that); the previous checksum is immutable. PostgreSQL runs supported migrations transactionally; a migration error stops startup and rolls back the failing migration's DDL. Never repair a failed production migration by editing posted operational data. Restore/roll forward through a reviewed change and verify schema version before future synchronization.
+
+**V98 (TRUNCATE guards and unique references) needs a maintenance window on large databases:** it locks the guarded tables against writes while it builds seven unique indexes and gives up after 30 seconds of waiting for a lock (`lock_timeout`), so run it with the API stopped (as `Update-ErpServer.ps1` does) and expect it to take longer in proportion to the size of the receipts, payments, refunds and POS tender tables. If it reports repeated references, finance reviews them in the audit trail (action `REFERENCE_DUPLICATES_GRANDFATHERED`, see `docs/database/MODEL.md`, V98).
+
+**V100 (document snapshots) backfills every posted document in one transaction; plan a maintenance window.** It creates
+the snapshot tables, then the capture triggers on the seven document tables, then captures a snapshot of every posted
+customer invoice, credit note, receipt, supplier invoice, debit note, POS sale and POS return. Measured on a development
+Mac (embedded PostgreSQL): 40,000 documents with 60,000 lines in about 13 seconds, so roughly 3,000 documents a second;
+a database with a million posted documents needs about six minutes. Until it commits it holds:
+
+- `SHARE ROW EXCLUSIVE` on `tenants`, `users` and `partners` (the snapshot table's foreign keys): reads continue, but
+  anything that writes those rows waits, including customer and supplier edits and any sign-in step that updates the
+  user row;
+- `SHARE ROW EXCLUSIVE` on `customer_invoices`, `customer_credit_notes`, `customer_receipts`, `supplier_invoices`,
+  `supplier_debit_notes`, `pos_sales` and `pos_returns` (`CREATE TRIGGER`) and `SHARE` on `pos_sales` (a new index): no
+  document can be posted and no till sale completed meanwhile.
+
+It gives up after 30 seconds of waiting for a lock (`lock_timeout`) instead of queueing behind a long transaction, so run
+it with the API stopped (as `Update-ErpServer.ps1` does) and the tills closed. An instance left running during the
+upgrade is safe: a document it commits is either backfilled or captured by the new trigger. The workspace audit trail
+records `DOCUMENT_SNAPSHOTS_BACKFILLED` with the counts per document type.
 
 A persistent local server can keep accepting supported operations without public internet, provided LAN, power, browser assets, local authentication and database remain available. Browser-only disconnection from that local server is **not supported for writes**. Cloud synchronization, version negotiation, partition ownership/transfer and reconciliation are later milestones. Never mark local outbox rows acknowledged unless a future real recipient commits them.
 

@@ -1,40 +1,51 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Banknote, ChartColumn, Layers, LogOut, CirclePause } from 'lucide-react';
 import { useWorkspace } from '../../app/workspace';
 import { Overlay } from '../../components';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
 import { text } from '../../lib/format';
+import { newRequestKey } from '../../lib/idempotency';
 import { serverCents } from '../receivables/money';
 import { printHtml } from '../receivables/statement';
-import { usePosRefresh } from './api';
+import { MANAGERS, usePosRefresh } from './api';
 import type { Till } from './api';
 import { cartBody, cartFromBody, cartProblem, emptyCart } from './cart';
 import type { Approval, Cart } from './cart';
-import { OverrideDialog } from './OverrideDialog';
+import { noSaleRequirement, withApproval } from './controls';
+import { OverrideDialog, useAsk } from './OverrideDialog';
 import { drawerTicketHtml } from './receipt';
 import { Money, PosDialog, str } from './shared';
+import { RECOVERY_REASON_MAX, recoveryReasonProblem, shiftBlock } from './shiftRecovery';
 
 export function CloseSession({
   sessionId,
   methods,
+  recovery = false,
   onClose,
   onDone,
 }: {
   sessionId: string;
   methods: Row[];
+  recovery?: boolean;
   onClose: () => void;
   onDone: () => void;
 }) {
   const counted = methods.filter((method) => ['CASH', 'CARD', 'BANK'].includes(text(method.type)));
   return (
     <PosDialog
-      title="Close register session"
-      subtitle="Enter the amounts you counted. The expected cash appears after you submit."
+      title={recovery ? 'Recover earlier-day shift' : 'Close register session'}
+      subtitle={
+        recovery
+          ? 'Enter the counted amounts and why the shift remained open. The recovery posts on the current open accounting date once complete.'
+          : 'Enter the amounts you counted. The expected cash appears after you submit.'
+      }
       submit="Submit count"
       onClose={onClose}
       disabled={!counted.some((method) => method.type === 'CASH')}
       run={async (form, key) => {
+        const problem = recovery ? recoveryReasonProblem(str(form, 'note')) : null;
+        if (problem) throw new Error(problem);
         const counts = counted
           .filter((method) => str(form, method.id))
           .map((method) => ({
@@ -42,7 +53,7 @@ export function CloseSession({
             counted: str(form, method.id),
           }));
         await request(
-          `/pos/sessions/${encodeURIComponent(sessionId)}/close`,
+          `/pos/sessions/${encodeURIComponent(sessionId)}/${recovery ? 'recover' : 'close'}`,
           { counts, note: str(form, 'note') || null },
           key,
         );
@@ -56,7 +67,8 @@ export function CloseSession({
         </label>
       ))}
       <label>
-        Note <textarea name="note" maxLength={400} />
+        {recovery ? 'Recovery reason' : 'Note'}
+        <textarea name="note" required={recovery} maxLength={RECOVERY_REASON_MAX} />
       </label>
     </PosDialog>
   );
@@ -227,11 +239,13 @@ export function MyShift({
   onCloseSession: () => void;
   onOpenSession: () => void;
 }) {
+  const { can } = useWorkspace();
   const session = till.session;
   const mine = !!session && till.session_is_mine === true;
+  const block = shiftBlock(till, can(...MANAGERS));
   return (
     <div className="pos-form">
-      {!session && (
+      {!session && !till.register_recovery_pending && (
         <div className="pos-shift-actions">
           <p>No session is open on this register.</p>
           <button type="button" className="button primary" disabled={!online} onClick={onOpenSession}>
@@ -239,7 +253,8 @@ export function MyShift({
           </button>
         </div>
       )}
-      {session && !mine && (
+      {block && <p>{block.body}</p>}
+      {session && !mine && !block && (
         <p>This register's session belongs to {text(session.cashier) || 'another cashier'}.</p>
       )}
       {session && (
@@ -274,7 +289,11 @@ export function MyShift({
       )}
       {mine && (
         <div className="pos-shift-actions">
-          <button className="button secondary" disabled={!online} onClick={onCashMovement}>
+          <button
+            className="button secondary"
+            disabled={!online || till.session_stale}
+            onClick={onCashMovement}
+          >
             <Banknote size={18} aria-hidden="true" />
             Drawer activity
           </button>
@@ -283,7 +302,7 @@ export function MyShift({
           </button>
           <button
             className="button secondary"
-            disabled={!online || !canClose}
+            disabled={!online || !canClose || till.session_stale}
             title={canClose ? undefined : 'Finish or park the current sale first'}
             onClick={onCloseSession}
           >
@@ -306,6 +325,7 @@ export function CashMovement({
   registerName,
   receiptWidth,
   limit,
+  noSaleApproval,
   onClose,
   onDone,
 }: {
@@ -314,10 +334,14 @@ export function CashMovement({
   registerName: unknown;
   receiptWidth: unknown;
   limit: unknown;
+  /** V99: the register's `no_sale_requires_approval`. */
+  noSaleApproval: boolean;
   onClose: () => void;
   onDone: () => void;
 }) {
   const { user } = useWorkspace();
+  const retryKey = useRef(newRequestKey());
+  const noSale = useAsk(registerId);
   const [kind, setKind] = useState('IN');
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
@@ -371,73 +395,90 @@ export function CashMovement({
         onClose={() => setAsking(false)}
       />
     );
+  async function record(key: string) {
+    const path = `/pos/sessions/${encodeURIComponent(sessionId)}/cash`;
+    if (kind !== 'NO_SALE')
+      return request<{ number: string }>(path, { kind, amount, reason, overrideId: approval?.id }, key);
+    const sent = await withApproval(
+      (overrideId) =>
+        request<{ number: string }>(
+          path,
+          { kind, amount: '0', reason, overrideId },
+          overrideId ? retryKey.current : key,
+        ),
+      noSaleRequirement(sessionId),
+      noSale.ask,
+      noSaleApproval,
+    );
+    return sent?.result ?? null;
+  }
   return (
-    <PosDialog
-      title="Drawer activity"
-      submit="Record activity"
-      onClose={onClose}
-      closeOnSuccess={false}
-      run={async (_form, key) => {
-        if (kind === 'OUT' && serverCents(amount) > serverCents(limit) && !approval) {
-          setAsking(true);
-          return;
-        }
-        const recorded = await request<{ number: string }>(
-          `/pos/sessions/${encodeURIComponent(sessionId)}/cash`,
-          {
-            kind,
-            amount: kind === 'NO_SALE' ? '0' : amount,
-            reason,
-            overrideId: approval?.id,
-          },
-          key,
-        );
-        onDone();
-        if (kind === 'NO_SALE') setDrawerRecord(recorded.number);
-        else onClose();
-      }}
-    >
-      <label>
-        Activity{' '}
-        <select
-          value={kind}
-          onChange={(event) => {
-            setKind(event.target.value);
-            setApproval(null);
-          }}
-        >
-          <option value="IN">Cash in</option>
-          <option value="OUT">Cash out</option>
-          <option value="NO_SALE">Open drawer without a sale</option>
-        </select>
-      </label>
-      {kind !== 'NO_SALE' && (
+    <>
+      <PosDialog
+        title="Drawer activity"
+        submit={kind === 'NO_SALE' && noSaleApproval ? 'Ask a supervisor' : 'Record activity'}
+        onClose={onClose}
+        closeOnSuccess={false}
+        run={async (_form, key) => {
+          if (kind === 'OUT' && serverCents(amount) > serverCents(limit) && !approval) {
+            setAsking(true);
+            return;
+          }
+          const recorded = await record(key);
+          if (!recorded) return;
+          onDone();
+          if (kind === 'NO_SALE') setDrawerRecord(recorded.number);
+          else onClose();
+        }}
+      >
         <label>
-          Amount{' '}
-          <input
-            type="number"
-            min="0.01"
-            step="0.01"
-            value={amount}
+          Activity{' '}
+          <select
+            value={kind}
             onChange={(event) => {
-              setAmount(event.target.value);
+              setKind(event.target.value);
               setApproval(null);
             }}
+          >
+            <option value="IN">Cash in</option>
+            <option value="OUT">Cash out</option>
+            <option value="NO_SALE">Open drawer without a sale</option>
+          </select>
+        </label>
+        {kind !== 'NO_SALE' && (
+          <label>
+            Amount{' '}
+            <input
+              type="number"
+              min="0.01"
+              step="0.01"
+              value={amount}
+              onChange={(event) => {
+                setAmount(event.target.value);
+                setApproval(null);
+              }}
+              required
+            />
+          </label>
+        )}
+        <label>
+          Reason{' '}
+          <input
+            minLength={3}
+            maxLength={200}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
             required
           />
         </label>
-      )}
-      <label>
-        Reason{' '}
-        <input
-          minLength={3}
-          maxLength={200}
-          value={reason}
-          onChange={(event) => setReason(event.target.value)}
-          required
-        />
-      </label>
-      {approval && <p>Manager approval recorded. Confirm to post the cash movement.</p>}
-    </PosDialog>
+        {kind === 'NO_SALE' && noSaleApproval && (
+          <p className="pos-muted">
+            This register needs a supervisor's approval to open the drawer without a sale.
+          </p>
+        )}
+        {approval && <p>Manager approval recorded. Confirm to post the cash movement.</p>}
+      </PosDialog>
+      {noSale.dialog}
+    </>
   );
 }

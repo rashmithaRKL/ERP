@@ -1,0 +1,65 @@
+/* Bakery POS Phase 2 till: quantity prefix, subcategory drill-down, keyboard-chosen result, variant picker, stock
+   states on tiles and cart lines, shortcut help. Colours come from the theme tokens, so dark mode follows them. */
+
+.pos-till-qty {
+  display: inline-flex; align-items: center; flex-shrink: 0; min-height: 36px; padding: 0 10px; border-radius: 6px;
+  background: var(--pos-accent-soft, var(--soft)); color: var(--pos-accent, var(--red)); font-weight: 800;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+
+.pos-till-subcats, .pos-till-axis { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pos-till-axis > span { min-width: 64px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.pos-till-subcat {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid var(--border);
+  border-radius: 16px; background: var(--surface); color: var(--heading); font: inherit; font-size: 12px; font-weight: 600;
+  cursor: pointer;
+}
+.pos-till-subcat small { color: var(--muted); font-size: 11px; font-weight: 500; }
+.pos-till-subcat[aria-pressed='true'] { border-color: var(--pos-accent, var(--red)); background: var(--pos-accent-soft, var(--soft)); }
+
+.pos-card.pos-till-active { border-color: var(--pos-accent, var(--red)); box-shadow: 0 0 0 2px var(--pos-accent, var(--red)); }
+.pos-till-hint { margin-top: 6px; }
+
+.pos-stock.low { color: var(--tone-amber); font-weight: 700; }
+.pos-stock.out { color: var(--tone-red); }
+
+.pos-till-picker { display: flex; flex-direction: column; gap: 12px; padding: 4px 22px 22px; }
+.pos-till-options { display: flex; flex-direction: column; gap: 6px; max-height: 50dvh; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.pos-till-options button {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 48px; padding: 8px 12px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; text-align: left;
+  cursor: pointer;
+}
+.pos-till-options button:hover:not(:disabled) { border-color: var(--pos-accent, var(--red)); }
+.pos-till-options button > span { display: flex; flex-direction: column; min-width: 0; }
+.pos-till-options strong { color: var(--heading); font-size: 13px; }
+.pos-till-options small { color: var(--muted); font-size: 11px; }
+.pos-till-option-end { align-items: flex-end; flex-shrink: 0; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Cart line stock warning, under the line. */
+.pos-till-line-stock { grid-column: 2 / -1; margin: 0; font-size: 11px; font-weight: 600; }
+.pos-till-line-stock.low { color: var(--tone-amber); }
+.pos-till-line-stock.out { color: var(--tone-red); }
+
+/* Shortcut help. */
+.pos-till-keys { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 14px; margin: 0; padding: 4px 22px 22px; font-size: 13px; }
+.pos-till-keys dt { color: var(--heading); font-weight: 700; white-space: nowrap; }
+.pos-till-keys dd { margin: 0; color: var(--text); }
+.pos-till-keys kbd, .pos-sale-keys kbd {
+  display: inline-block; min-width: 22px; padding: 1px 5px; border: 1px solid var(--border); border-radius: 4px;
+  background: var(--soft); color: var(--heading); font: inherit; font-size: 11px; text-align: center;
+}
+.pos-till-help { padding: 0; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 10px; text-decoration: underline; cursor: pointer; }
+
+/* Tablets and phones: 44 px touch targets for everything this slice adds. */
+@media (pointer: coarse) {
+  .pos-till-subcat, .pos-till-qty { min-height: 44px; }
+  .pos-till-options button { min-height: 52px; }
+}
+/* Phones (390 px): the quantity chip and subcategories stay on one scrolling row. */
+@media (max-width: 520px) {
+  .pos-till-subcats { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+  .pos-till-subcat { flex-shrink: 0; }
+  .pos-till-picker { padding-inline: 16px; }
+  .pos-till-keys { padding-inline: 16px; }
+}

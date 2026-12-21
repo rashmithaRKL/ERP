@@ -20,8 +20,11 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.backdating.BackdatingControl;
+import lk.dexlanka.erp.backdating.BackdatingDocument;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.snapshots.DocumentSnapshots;
 import lk.dexlanka.erp.tax.TaxService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -46,9 +49,12 @@ public class InvoiceService {
     private final Store s;
     private final TaxService tax;
 
-    InvoiceService(Store s, TaxService tax) {
+    private final BackdatingControl backdating;
+
+    InvoiceService(Store s, TaxService tax, BackdatingControl backdating) {
         this.s = s;
         this.tax = tax;
+        this.backdating = backdating;
     }
 
     /** One computed invoice line; {@code info} carries display columns (delivery reference, order, product). */
@@ -103,7 +109,7 @@ public class InvoiceService {
                     Boolean.TRUE.equals(x.customer().get("active")),
                     "Inactive customers cannot be used on new documents");
             String id = id();
-            String number = s.number(a, "INV");
+            String number = ReceivablesRules.number(s, a, "INV", "customer_invoices");
             s.db().update(
                             "INSERT INTO customer_invoices(id,tenant_id,number,customer_id,invoice_date,due_date,customer_reference,notes,created_by,updated_by) VALUES(?,?,?,?,?,?,?,?,?,?)",
                             id,
@@ -182,6 +188,7 @@ public class InvoiceService {
             var t = x.tax();
             require(t.gross().signum() > 0, "The invoice total must be more than zero");
             String number = str(inv, "number");
+            backdating.authorise(a, BackdatingDocument.CUSTOMER_INVOICE, id, x.invoiceDate(), number);
 
             // Lines keep their ids: update each in place with the figures as posted.
             var ids = new HashMap<Integer, String>();
@@ -239,6 +246,7 @@ public class InvoiceService {
                             a.id(),
                             a.tenant(),
                             id);
+            DocumentSnapshots.capture(s, a, DocumentSnapshots.CUSTOMER_INVOICE, id);
             s.audit(
                     a,
                     "INVOICE_POSTED",

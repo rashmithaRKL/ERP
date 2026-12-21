@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { request } from '../../lib/api';
 import type { Row, Value } from '../../lib/api';
+import type { DocumentSnapshot } from '../documents/snapshot';
 import type { Requirement } from './cart';
 
 /** Query-key prefix of every point-of-sale read (V84). Writes invalidate it and the workspace `state`. */
@@ -62,9 +63,21 @@ export type Till = {
   register?: Row | null;
   session: Rec | null;
   session_is_mine?: boolean;
+  session_stale?: boolean;
+  register_recovery_pending?: boolean;
   methods: Row[];
   quick_keys: Row[];
   parked: Row[];
+  unprinted_receipt?: PendingReceipt | null;
+  unprinted_receipts?: number;
+};
+
+export type PendingReceipt = {
+  id: string;
+  number: string;
+  total_amount: Value;
+  change_amount: Value;
+  print_attempts: number;
 };
 
 /** `POST /pos/registers/{id}/quote`: the server's pricing of a cart. */
@@ -88,21 +101,33 @@ export type Quote = {
 /** A receipt (`GET /pos/sales/{id}`, a completed sale, a reprint). */
 export type Receipt = {
   copy: boolean;
+  print_attempt?: number;
   sale: Rec;
   lines: Rec[];
   tenders: Rec[];
   tax: Rec[];
   returns: Rec[];
+  /** V100: the seller, register, customer and lines as on the receipt when the sale completed. */
+  snapshot?: DocumentSnapshot | null;
 };
 
 /** A return receipt (`GET /pos/returns/{id}`, a return or a post-void). */
-export type ReturnReceipt = { return: Rec; lines: Rec[]; refunds: Rec[] };
+export type ReturnReceipt = {
+  return: Rec;
+  lines: Rec[];
+  refunds: Rec[];
+  snapshot?: DocumentSnapshot | null;
+};
 
 /** `GET /pos/sessions/{id}`: the X report of an open session or the Z report of a counted one. */
 export type SessionReport = {
   kind: 'X' | 'Z';
   blind: boolean;
   can_review: boolean;
+  can_recover?: boolean;
+  /** V101: an open shift of an earlier business date (its count is blind for everyone). */
+  stale?: boolean;
+  recovery_methods?: Row[];
   session: Rec;
   sales: Rec;
   returns: Rec;
@@ -132,7 +157,9 @@ export const OVERRIDE_LABELS: Record<string, string> = {
   RETURN_WITH_RECEIPT: 'Refund against a receipt',
   CANCEL_PICKUP: 'Cancel pickup order',
   CASH_OUT: 'Cash out above the limit',
-  NO_SALE: 'Drawer opened without a sale',
+  NO_SALE: 'No-sale',
+  VOID_LINE: 'Line void',
+  REFUND_TENDER_CHANGE: 'Cash refund above cash taken',
 };
 
 export const SESSION_STATUS: Record<string, { label: string; tone: string }> = {

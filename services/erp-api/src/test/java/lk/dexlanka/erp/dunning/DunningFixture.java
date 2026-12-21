@@ -118,7 +118,7 @@ abstract class DunningFixture extends IntegrationTestBase {
                                 bd(amount),
                                 "BANK_TRANSFER",
                                 null,
-                                "TT-1",
+                                "TT-" + id().substring(0, 8),
                                 "",
                                 List.of(new ReceivablesCommands.Allocation(invoice, bd(amount)))),
                         id()),

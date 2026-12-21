@@ -270,7 +270,7 @@ public class NcrQuery {
      * completed) and the top defect codes of NCRs raised in the range.
      */
     public Map<String, Object> summary(Actor a, String from, String to) {
-        LocalDate end = date(to, LocalDate.now());
+        LocalDate end = date(to, Store.today());
         LocalDate start = date(from, end.minusDays(29));
         require(!start.isAfter(end), "The start date is after the end date");
         require(start.plusYears(5).isAfter(end), "Choose a range of at most five years");

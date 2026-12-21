@@ -20,8 +20,11 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.backdating.BackdatingControl;
+import lk.dexlanka.erp.backdating.BackdatingDocument;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.snapshots.DocumentSnapshots;
 import lk.dexlanka.erp.tax.TaxService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,9 +53,12 @@ public class CreditNoteService {
     private final Store s;
     private final TaxService tax;
 
-    CreditNoteService(Store s, TaxService tax) {
+    private final BackdatingControl backdating;
+
+    CreditNoteService(Store s, TaxService tax, BackdatingControl backdating) {
         this.s = s;
         this.tax = tax;
+        this.backdating = backdating;
     }
 
     /** One credit line before tax: the invoice line, its net, the account debited and an optional quantity. */
@@ -191,7 +197,7 @@ public class CreditNoteService {
                             + rs(open) + ")");
 
             String id = id();
-            String number = s.number(a, "CN");
+            String number = ReceivablesRules.number(s, a, "CN", "customer_credit_notes");
             var postings = ReceivablesRules.postings();
             BigDecimal revenue;
             BigDecimal arAmount;
@@ -209,6 +215,7 @@ public class CreditNoteService {
                     if (code.tax().signum() != 0)
                         add(postings, code.accountCode(), code.tax().negate());
             add(postings, AR, arAmount.negate());
+            backdating.authorise(a, BackdatingDocument.CUSTOMER_CREDIT_NOTE, c.invoiceId(), date, number);
             String entry = ReceivablesRules.journal(
                     s,
                     a,
@@ -262,6 +269,7 @@ public class CreditNoteService {
                                 d.account());
             }
             if (result != null) tax.record(a, new TaxService.Source(SOURCE_TYPE, id, number, date, result));
+            DocumentSnapshots.capture(s, a, DocumentSnapshots.CUSTOMER_CREDIT_NOTE, id);
             String status = ReceivablesRules.settle(s, a, c.invoiceId(), BigDecimal.ZERO, gross);
             s.audit(
                     a,

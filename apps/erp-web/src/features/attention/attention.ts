@@ -454,6 +454,29 @@ export function buildAttention({
 
   // V24: manual journals the viewer may approve (the server applies the MANUAL_JOURNAL policy and independence).
   const accounting = data.accounting;
+  const backdating = data.backdating;
+  const periodsPath = '/accounting?tab=periods';
+  add({
+    key: 'backdating-approvals',
+    tone: 'amber',
+    icon: BookOpenCheck,
+    count: num(backdating?.awaiting_my_approval),
+    title: plural(
+      num(backdating?.awaiting_my_approval),
+      'backdating request awaits your approval',
+      'backdating requests await your approval',
+    ),
+    body: 'Review the requested posting date in Periods.',
+    action: 'Review backdating',
+    path: periodsPath,
+    rows: (backdating?.awaiting ?? []).map((row) => ({
+      key: `backdating-approval:${row.id}`,
+      title: row.subject_label || row.document_type.toLowerCase().replaceAll('_', ' '),
+      body: `${row.requested_by_name} · ${day(row.posting_date)}`,
+      path: periodsPath,
+    })),
+    more: ['backdating request', 'backdating requests'],
+  });
   const journals = accounting?.awaiting ?? [];
   add({
     key: 'journal-approvals',

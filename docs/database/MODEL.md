@@ -1,6 +1,6 @@
 # Implemented data model
 
-Migrations: `V1__manufacturing_core.sql`, `V2__approved_bom_integrity.sql`, `V3__sales_documents_partners_returns.sql`, `V4__item_master.sql` (item master; see below), `V5__inventory_operations.sql` (inventory operations, below), `V6__procurement_documents.sql` (procurement documents, below), `V7__multi_level_bom_planning.sql` (multi-level BOMs and parent/child orders, below), `V8__administration.sql` (administration, below), `V9__integration.sql` (integration, below), `V10__routings_shifts_skills_operations.sql` (routings, shift calendars, skills and operations, below), `V11__maintenance_downtime.sql` (maintenance and downtime, below), `V12__quality_management.sql` (quality management, below), `V13__finite_capacity_scheduling.sql` (finite-capacity scheduling, below), `V14__genealogy_recalls.sql` (genealogy and recalls, below), `V15__oee_utilization.sql` (OEE and utilization snapshots, below), `V16__phase2_integration.sql` (Phase 2 integration, below), `V17__mfa_credentials.sql` (two-step sign-in, below), `V24__general_ledger.sql` (general ledger, below), `V25__taxes.sql` (taxes, below), `V26__receivables.sql` (receivables, below), `V27__payables.sql` (payables, below), `V28__financial_statements_period_close.sql` (financial statements and period close, below), `V29__finance_integration.sql` (finance integration, below), `V30__operations_analytics.sql` (operations indexes, below), `V33__telemetry_observations.sql` (local telemetry, below), `V34__telemetry_work_center_history.sql` (work-center telemetry index, below), `V36__licensing.sql` (licensing, below), `V37__site_warehouse_access.sql` (sites and warehouse access, below), `V41__statutory_tax.sql` (statutory tax and withholding, below), `V42__provisioning_subscriptions.sql` (provisioning and subscriptions, below), `V46__receivables_refunds_write_offs.sql` (customer settlements, below), `V47__dunning.sql` (dunning, below), `V48__payables_settlement.sql` (supplier settlements, below), `V68__enterprise_audit_signin.sql` (audit trail attribution and sign-in protection, EP-1b, below), `V69__ledger_close_credit_controls.sql` (ledger, close and credit controls, below; EP-1c, built on branch), `V70__recall_holds_bom_maker_checker.sql` (EP-1d recall holds and BOM maker-checker, below), `V79__year_end_close.sql` (year-end close, below), `V80__bank_reconciliation.sql` (bank reconciliation, below), `V81__costing_variances.sql` (standard costs and variances, below), `V82__workforce_hr.sql` (workforce and HR basics, below), `V83__industry_starter_packages.sql` (industry starter packages, below), `V84__point_of_sale.sql` (point of sale, below), `V88__retail_scale_labels.sql` (store scale labels, below), `V89__pos_pickup_orders.sql` (cashier pickup orders, below), `V91__pos_history_approvals.sql` (cashier history approvals, below). Primary IDs are UUID strings except readable demonstration master IDs. Every tenant-owned table carries `tenant_id`; references use owner/id composites where operational records cross domains. Tenant-scoped document/SKU/lot/BOM revision uniqueness prevents duplicates.
+Migrations: `V1__manufacturing_core.sql`, `V2__approved_bom_integrity.sql`, `V3__sales_documents_partners_returns.sql`, `V4__item_master.sql` (item master; see below), `V5__inventory_operations.sql` (inventory operations, below), `V6__procurement_documents.sql` (procurement documents, below), `V7__multi_level_bom_planning.sql` (multi-level BOMs and parent/child orders, below), `V8__administration.sql` (administration, below), `V9__integration.sql` (integration, below), `V10__routings_shifts_skills_operations.sql` (routings, shift calendars, skills and operations, below), `V11__maintenance_downtime.sql` (maintenance and downtime, below), `V12__quality_management.sql` (quality management, below), `V13__finite_capacity_scheduling.sql` (finite-capacity scheduling, below), `V14__genealogy_recalls.sql` (genealogy and recalls, below), `V15__oee_utilization.sql` (OEE and utilization snapshots, below), `V16__phase2_integration.sql` (Phase 2 integration, below), `V17__mfa_credentials.sql` (two-step sign-in, below), `V24__general_ledger.sql` (general ledger, below), `V25__taxes.sql` (taxes, below), `V26__receivables.sql` (receivables, below), `V27__payables.sql` (payables, below), `V28__financial_statements_period_close.sql` (financial statements and period close, below), `V29__finance_integration.sql` (finance integration, below), `V30__operations_analytics.sql` (operations indexes, below), `V33__telemetry_observations.sql` (local telemetry, below), `V34__telemetry_work_center_history.sql` (work-center telemetry index, below), `V36__licensing.sql` (licensing, below), `V37__site_warehouse_access.sql` (sites and warehouse access, below), `V41__statutory_tax.sql` (statutory tax and withholding, below), `V42__provisioning_subscriptions.sql` (provisioning and subscriptions, below), `V46__receivables_refunds_write_offs.sql` (customer settlements, below), `V47__dunning.sql` (dunning, below), `V48__payables_settlement.sql` (supplier settlements, below), `V68__enterprise_audit_signin.sql` (audit trail attribution and sign-in protection, EP-1b, below), `V69__ledger_close_credit_controls.sql` (ledger, close and credit controls, below; EP-1c, built on branch), `V70__recall_holds_bom_maker_checker.sql` (EP-1d recall holds and BOM maker-checker, below), `V79__year_end_close.sql` (year-end close, below), `V80__bank_reconciliation.sql` (bank reconciliation, below), `V81__costing_variances.sql` (standard costs and variances, below), `V82__workforce_hr.sql` (workforce and HR basics, below), `V83__industry_starter_packages.sql` (industry starter packages, below), `V84__point_of_sale.sql` (point of sale, below), `V88__retail_scale_labels.sql` (store scale labels, below), `V89__pos_pickup_orders.sql` (cashier pickup orders, below), `V91__pos_history_approvals.sql` (cashier history approvals, below), `V98__truncate_guards_unique_references.sql` (TRUNCATE guards and unique external references, below), `V104__retail_item_types_and_kits.sql` (retail item types, retail fields and kits, below). Primary IDs are UUID strings except readable demonstration master IDs. Every tenant-owned table carries `tenant_id`; references use owner/id composites where operational records cross domains. Tenant-scoped document/SKU/lot/BOM revision uniqueness prevents duplicates.
 
 ```mermaid
 erDiagram
@@ -1042,7 +1042,8 @@ ledger.
   (unique slot per register or for all), an item and unit or a charge code.
 - `pos_manager_pins`: one bcrypt hash per manager (ADMIN or SALES), at least six digits; the PIN is never stored or
   logged. `pos_overrides`: single-use approvals bound to register, action (DISCOUNT, PRICE_OVERRIDE, VOID_SALE,
-  RETURN_NO_RECEIPT, CASH_OUT, NO_SALE), subject and amount, the requester and approver, valid for 15 minutes; a trigger
+  RETURN_NO_RECEIPT, CASH_OUT, NO_SALE; later RETURN_WITH_RECEIPT, CANCEL_PICKUP, VOID_LINE and REFUND_TENDER_CHANGE),
+  subject and amount, the requester and approver, valid for 15 minutes; a trigger
   allows only GRANTED → USED and never a change of the binding.
 - `pos_sessions` (`<register>-S00001`): register, cashier, `business_date` (drives every posting), opening float and
   its entry, status OPEN → CLOSED or OPEN → REVIEW → CLOSED, expected and counted cash, variance, cash destination,
@@ -1077,7 +1078,7 @@ nullable and unconstrained by actor, and the three new tables are unused by it.
 | Table / change | Purpose and rules |
 |---|---|
 | `audit_events` + `actor_id`, `actor_email`, `entity_type`, `entity_id`, `changes jsonb`, `request_id`, `ip`, `user_agent` | Written by every `Store.audit` call since V68: the user id and email of the actor (`actor` stays the display name at the time), the request's `X-Request-Id`, the client address behind a trusted proxy and the browser (at most 400 characters). `entity_type` (an upper-case code such as `PARTNER`, `USER`, `APPROVAL_POLICY`, `FINANCIAL_PERIOD`) and `entity_id` name the changed record. `changes` is `{"before": {...}, "after": {...}}` with only the changed fields (`before` null for a created record). It is recorded for partner details and credit limit, user name, role, activation and two-step reset, approval policies, and period close and reopen. All are NULL on older rows, which display unchanged. No foreign key on `actor_id`, so audit history never blocks a change to `users`. Partial indexes `audit_tenant_actor_id (tenant_id, actor_id, created_at DESC, id DESC)` and `audit_tenant_entity (tenant_id, entity_type, entity_id, created_at DESC)`. Document activity feeds select only the pre-V68 columns. |
-| `security_events` | Sign-in history: `id`, `tenant_id` → `tenants` (only for `kind` USER), `user_id`, `kind` (`USER`, `OPERATOR`, or `UNKNOWN` for a name matching no account), `account` (the sign-in name as entered, trimmed and lower case), `event` (`SIGN_IN_SUCCEEDED`, `SIGN_IN_FAILED`, `MFA_FAILED`, `ACCOUNT_LOCKED`, `SIGN_IN_BLOCKED`), `detail`, `request_id`, `ip`, `user_agent`, `created_at`. Never a password, code or session id. Append-only (`security_events_immutable` → `reject_history_mutation()`); indexed by tenant and by account. Written in its own transaction, so a wrong two-step code is recorded even though the code check's transaction rolled back. |
+| `security_events` | Sign-in history: `id`, `tenant_id` → `tenants` (only for `kind` USER), `user_id`, `kind` (`USER`, `OPERATOR`, or `UNKNOWN` for a name matching no account), `account` (the sign-in name as entered, trimmed and lower case), `event` (`SIGN_IN_SUCCEEDED`, `SIGN_IN_FAILED`, `MFA_FAILED`, `ACCOUNT_LOCKED`, `SIGN_IN_BLOCKED`; V97 adds the activation events, V99 `POS_PIN_FAILED` and `POS_PIN_LOCKED`), `detail`, `request_id`, `ip`, `user_agent`, `created_at`. Never a password, code or session id. Append-only (`security_events_immutable` → `reject_history_mutation()`); indexed by tenant and by account. Written in its own transaction, so a wrong two-step code is recorded even though the code check's transaction rolled back. |
 | `sign_in_attempts` | Failed password sign-ins per sign-in name (`account`, `ip`, `created_at`). Rows older than the window are deleted when the next failure is counted; a successful sign-in deletes the account's rows. Keyed by name, not user, so unknown names lock exactly like real ones. Counting runs under a transaction-scoped advisory lock per name. Not tenant data. |
 | `account_activation_tokens` | V97 (MB-0g). Single-use first-administrator activation links issued by a platform operator: `tenant_id`, `user_id` (composite FK to users), `purpose` `FIRST_ADMIN_ACTIVATION`, `token_hash` (SHA-256 hex, unique; the token itself is never stored), `created_by_operator`, `created_at`, `expires_at` (24 h), `used_at`, `revoked_at`. One open token per user and purpose; a trigger refuses deletes and any change except setting `used_at` or `revoked_at` once. |
 | `activation_attempts` | V97. Failed activation-link attempts per client address (`ip`, `created_at`) for the activation rate limit. Not tenant data. |
@@ -1144,3 +1145,179 @@ The booking advance posts debit to `POS_CASH` and credit to `CUSTOMER_ADVANCES`,
 ## Cashier history approvals (`V91__pos_history_approvals.sql`)
 
 `pos_overrides` accepts `RETURN_WITH_RECEIPT` and `CANCEL_PICKUP`. A one-use return grant binds to the chosen session, receipt, customer and returned lines through a digest and binds to the refund amount. A cancellation grant binds to the pickup ID and advance amount. Posted receipts remain in history and the authorised correction records a separate transaction.
+
+## TRUNCATE guards and unique external references (`V98__truncate_guards_unique_references.sql`, MB-27a, MB-27c)
+
+No new table. Two kinds of control on existing tables.
+
+**TRUNCATE guards (MB-27a).** Row triggers refuse UPDATE and DELETE of posted rows, but `TRUNCATE` fires no row trigger.
+V98 adds the V85 pattern, a `BEFORE TRUNCATE … FOR EACH STATEMENT EXECUTE FUNCTION reject_history_mutation()` trigger
+named `<table>_truncate_guard`, to 85 tables: 61 posted financial, stock, period and POS tables, and 24 other append-only
+history tables whose row trigger already refuses UPDATE and DELETE. A `TRUNCATE` fails with *"Posted history is immutable; use a compensating
+transaction"* (409 through the API, like every P0001 trigger). With `CASCADE`, PostgreSQL fires the trigger of every table
+it would empty, so truncating a parent such as `tenants`, `lots` or `partners` is refused as well.
+
+| Area | Guarded tables |
+|---|---|
+| General ledger | `journal_entries`, `journal_lines`, `manual_journals`, `manual_journal_lines` |
+| Period close and year end (emptying them would reopen closed periods and years) | `financial_periods`, `period_closings`, `period_close_signoffs`, `period_close_overrides`, `fiscal_years`, `fiscal_year_closings`, `fiscal_year_closing_lines` |
+| Tax | `tax_lines`, `wht_certificates` |
+| Stock | `stock_ledger`, `stock_balances` (kept by the ledger trigger), `stock_adjustments`, `stock_adjustment_lines`, `stock_transfers`, `stock_transfer_lines`, `stock_counts`, `stock_count_lines`, `maintenance_part_movements`, `rework_materials` |
+| Receivables | `customer_returns`, `customer_invoices`, `customer_invoice_lines`, `customer_credit_notes`, `customer_credit_note_lines`, `customer_receipts`, `customer_receipt_allocations`, `customer_refunds`, `customer_write_offs` |
+| Payables | `supplier_returns`, `supplier_invoices`, `supplier_invoice_lines`, `supplier_invoice_expense_lines`, `supplier_debit_notes`, `supplier_payments`, `supplier_payment_lines`, `payable_allocations`, `payment_runs`, `supplier_refunds`, `supplier_write_offs` |
+| Bank reconciliation | `bank_statement_lines`, `bank_matches`, `bank_match_ledger_lines`, `bank_reconciliations`, `bank_reconciliation_items` |
+| Point of sale | `pos_sessions`, `pos_session_counts`, `pos_cash_movements`, `pos_sales`, `pos_sale_lines`, `pos_sale_line_lots`, `pos_sale_tenders`, `pos_returns`, `pos_return_lines`, `pos_return_lots`, `pos_refunds`, `pos_void_events`, `pos_overrides` |
+| Platform audit log (V42) | `platform_audit_events` (the operators' actions across every workspace) |
+| Telemetry and machine history | `telemetry_observations`, `machine_status_changes`, `machine_meter_readings` |
+| Scheduling | `schedule_run_orders`, `schedule_run_operations`, `schedule_run_blocks` |
+| Quality and shop-floor reports | `inspection_readings`, `inspection_measurements`, `mo_operation_reports` |
+| Labour and rework | `maintenance_labour`, `labour_rates`, `rework_lot_links` |
+| Tax and statutory history | `tax_regime_applications`, `tax_schedule_exports` |
+| Credit overrides, dunning, imports, licensing, subscriptions, industry packages | `sales_credit_overrides`, `dunning_runs`, `dunning_letters`, `dunning_letter_lines`, `import_batches`, `licence_revocations`, `workspace_subscriptions`, `industry_package_applications`, `industry_package_objects` |
+
+The rule: every table that already refuses row changes through `reject_history_mutation()` gets its statement guard,
+plus `financial_periods` and `stock_balances`, whose loss would reopen periods or zero stock without a ledger entry. It
+is enforced as a catalogue test, not a list: `PostedHistoryTruncationTest` reads `pg_trigger` and fails for any table that
+has the row trigger but no enabled `BEFORE TRUNCATE` statement trigger on the same function, so a table added later
+cannot be forgotten. The review of the first version of V98 found 24 tables the posted-money list had missed (the
+platform audit log, telemetry, schedule runs, inspection and operation reports, labour, tax applications and exports,
+credit overrides, dunning, import batches, licence revocations, subscriptions, industry packages). Not guarded: tables with
+other row guards that are not append-only history (drafts and settings such as `period_close_tasks`,
+`fiscal_year_settings`, POS registers, methods, prices, parked carts and pickup orders), master data (guarded children
+make a `CASCADE` fail anyway), and the V1 documents `receipts`, `deliveries` and `production_actuals`, which have no
+row-level guard either (a separate gap). Draft-line `DELETE`s used by the services still work. Test clean-up deletes rows
+under `session_replication_role = replica` and never truncates; on Windows the API role has no `TRUNCATE` privilege at
+all (`deploy/windows/sql/grants.sql`), so the guard covers the owner and hosted deployments. The migration starts with
+`SET LOCAL lock_timeout = '30s'`: creating the triggers and indexes takes table locks, so on a large or busy database
+run it in a maintenance window (`docs/deployment/OPERATIONS.md`).
+
+**Unique external references (MB-27c).** Tenant-scoped partial unique indexes on the trimmed, upper-cased reference
+(`upper(btrim(reference))`); blank and NULL references are not indexed. A violation answers 409 problem
+`code: "DUPLICATE_REFERENCE"` (`platform.DuplicateReference`, mapped in `ApiErrors`); nothing is posted.
+
+| Index | Key | Rows indexed | Why this scope |
+|---|---|---|---|
+| `customer_receipts_transfer_reference_once` | tenant, `settlement_account`, reference | POSTED, method BANK_TRANSFER | A bank's transaction reference is unique per receiving account, not globally. One transfer paying several customers is recorded as separate references (for example a `/1`, `/2` suffix) or one receipt |
+| `customer_receipts_cheque_once` | tenant, `customer_id`, reference | POSTED, method CHEQUE | A cheque number belongs to the drawer's cheque book, so two customers can present the same number. REVERSED leaves the index: a returned cheque can be presented again |
+| `customer_refunds_reference_once` | tenant, `settlement_account`, method, reference | POSTED, method BANK_TRANSFER or CHEQUE | Our own transfer references and cheque numbers are unique per paying account |
+| `supplier_payments_reference_once` | tenant, `settlement_account`, method, reference | DRAFT, SUBMITTED or POSTED, not created by a payment run, method BANK_TRANSFER or CHEQUE | Our cheque book and transfers, caught at draft time; CANCELLED and REVERSED free the reference. A payment run gives each of its payments the run number as default reference, so run payments are left out |
+| `supplier_refunds_transfer_reference_once` | tenant, `settlement_account`, reference | POSTED, method BANK_TRANSFER | As customer receipts (money comes in) |
+| `supplier_refunds_cheque_once` | tenant, `supplier_id`, reference | POSTED, method CHEQUE | The supplier's cheque book |
+| `pos_sale_tenders_bank_reference_once` | tenant, `account`, reference | type BANK, `refunded_amount < amount` | A bank transfer or QR reference pays one receipt. A post-void refunds every tender in full, which frees the reference for the corrected sale |
+
+Not indexed, with the reason:
+
+- CASH and OTHER references: receipt-book numbers and free text; the POS writes pickup numbers (CASH) and return
+  numbers (OTHER) there.
+- CARD references and POS `approval_code`: terminal slips carry terminal IDs and batch trace numbers that restart, and
+  issuer approval codes are short codes that repeat across cards and days. A provider transaction ID per provider is
+  the unique card key; it arrives with the payment-attempt states of MB-27d.
+- `pos_refunds.reference`: a POS refund carries the sale number and repeats on partial refunds; `pos_sale_tenders` of
+  types ON_ACCOUNT and STORE_CREDIT carry a customer PO or a pickup number.
+- `bank_statement_lines.reference`: bank-supplied text (charges, standing orders, blanks) that legitimately repeats.
+  Re-imported lines are caught by the V80 line fingerprint (date, amount, reference, description) per bank account.
+- `customer_invoices.customer_reference` (a customer PO spans partial deliveries) and `supplier_debit_notes.supplier_reference`.
+  `supplier_invoices.supplier_reference` stays unique per supplier in Java (`PayablesRules.uniqueReference`).
+- Provider event IDs: `telemetry_observations` already has `UNIQUE (tenant_id, source, event_id)` (V33) and
+  `outbox_deliveries` its primary key `(consumer_key, event_id)` (V87). No payment-provider table exists yet.
+- A reference is not compared across tables (a POS bank tender and a receivables receipt into the same account).
+
+**Existing data.** Every index is always created, in every database. For each index the migration locks the table
+against writes (`SHARE`), finds the keys that already repeat among the rows the index would cover, and **grandfathers**
+the repeats: the earliest row of each repeated key (by `created_at`, then `id`; for POS tenders the sale's
+`completed_at`) stays in the index and every later row of that key is excluded from the index predicate by id
+(`… AND id <> ALL ('{id1,id2}'::text[])`, built with dynamic SQL). The index therefore refuses every new repeat, including
+a repeat of a kept row, and tolerates only the old ones. No row is changed, so the row-mutation guards are not touched. The
+excluded ids stay in the index definition (`pg_indexes.indexdef`); a later migration may drop an id once the pair is
+resolved. Because a repeat is accepted again once its kept row leaves the index (a reversal), the exclusion is a
+tolerance for history, not a second unique key.
+
+Each grandfathered group is recorded durably in the workspace's own audit trail: one `audit_events` row per workspace
+and index with action `REFERENCE_DUPLICATES_GRANDFATHERED` (actor `System`, no actor id, as the V80 bank-match audit rows
+are written), `reference` = the index name and `detail` naming the table, the number of excluded rows and each excluded
+id with the earlier id it repeats. It appears in Administration → Audit trail (label in
+`features/audit/auditLabel.ts`) and is immutable like every audit row. The migration also logs one Flyway `WARNING` per
+index. A database without repeats (every demo and test database) gets no audit row and no `WARNING`. **Follow-up for
+finance when such a row exists:** for each listed pair decide whether it is a real duplicate (reverse the later
+document) or two different payments (nothing to do).
+
+`ReferenceIndexCheck` (an `ApplicationRunner`) verifies on every start that all seven indexes exist and are valid unique
+partial indexes in the current schema and logs an ERROR naming each missing one. It never stops the start. An index can
+disappear later (dropped by hand, restored from an older dump, an interrupted rebuild); without the check duplicate
+references would be accepted silently. A violation is recognised by the PostgreSQL constraint name delivered with the
+error (`PSQLException.getServerErrorMessage().getConstraint()`), not by the message text, so it works in any
+`lc_messages` language and text a user typed cannot name an index.
+
+**Document numbers.** `customer_invoices`, `customer_credit_notes`, `customer_receipts`, `customer_refunds` and
+`customer_write_offs` already have `UNIQUE (tenant_id, number)`. `Store.number` draws six random hex characters, so a
+busy workspace meets a taken number within a year; `ReceivablesRules.number` now draws again (at most 20 times, under the
+tenant lock) instead of failing the command on that key, as payables, banking and inventory already did. Gap-free
+numbering is MB-11b.
+
+## POS control fixes (`V99__pos_control_fixes.sql`, MB-10a)
+
+| Table / change | Purpose and rules |
+|---|---|
+| `pos_registers` + `void_approval_amount numeric(14,2)`, `no_sale_requires_approval boolean` | `void_approval_amount` (NULL = never, CHECK `>= 0`): a void of this amount or more (line, quantity reduction or whole cart) needs a `VOID_LINE` approval. `no_sale_requires_approval` (NOT NULL, default true, also for existing registers): a no-sale drawer opening needs a `NO_SALE` approval. Register audit rows carry the before and after of the loss-prevention settings. |
+| `pos_overrides.action` | Also `VOID_LINE` (subject `<session>:<cartId>:<lineKey>`, `<session>:PARKED:<parkedId>` or `<session>:VOID` without a cart id; amount = the value voided), `NO_SALE` (subject `<session>:NO_SALE`, amount 0) and `REFUND_TENDER_CHANGE` (subject = the sale id, amount = the cash refunded above what the receipt can still refund in cash). Still single use and bound by the V84 trigger. |
+| `pos_void_events` + `override_id` | `kind` also `QUANTITY` (a line's quantity reduced; CHECK `quantity > 0`); `override_id` → `pos_overrides` is the `VOID_LINE` approval of a void whose running total reaches the register's amount; `cart_id` and `line_key` (nullable, client keys) group the running total per cart line (`*` = whole cart) within the session. Still append-only. |
+| `pos_returns` + `tender_override_id` | The `REFUND_TENDER_CHANGE` approval of a return whose cash refund is above the receipt's cash limit: its CASH tenders as settled (after change, `pos_sale_tenders.amount`) less the CASH `pos_refunds` of its earlier returns. Computed from those rows, so it needs no counter and covers returns posted before V99. Card, bank and account refunds still go back to the receipt's own tenders. |
+| `pos_pin_attempts` | Wrong supervisor PINs: `tenant_id`, `approver_id` (composite FK to users), `register_id`, `requested_by`, `created_at`; indexed by tenant, approver and time. Five within 15 minutes from one requester, or twenty across all requesters, refuse that approver's approvals for that requester or for everyone respectively (429); `POST /pos/approvers/{id}/unlock` (ADMIN, audited) clears them. Wrong PINs aimed at ineligible or unknown approvers are not recorded. Previously: five within 15 minutes refused that approver's approvals (429) until the oldest leaves the window. Rows older than the window are deleted when the next failure is counted; a correct PIN or a newly set PIN deletes the approver's rows. Counted in its own transaction after the refused request rolls back, under a transaction advisory lock per approver, and only while under the limit, so it holds at most five rows per approver. Shared by every API process and kept across restarts. Never the PIN. |
+| `security_events.event` | Also `POS_PIN_FAILED` (each counted wrong PIN, on the approver's account, with the register, action and requester in `detail`) and `POS_PIN_LOCKED` (once, by the failure that reaches the limit). |
+
+No `/api/state` key (range 10500–10599 unused) and no demo seed (`ORDER + 990` unused): the demo register gets the
+column defaults, and its administrator already has a supervisor PIN to approve no-sales at the till.
+
+## Document snapshots (`V100__document_snapshots.sql`, MB-27b)
+
+| Table / change | Purpose and rules |
+|---|---|
+| `document_snapshots` | One row per posted commercial document (`UNIQUE (tenant_id, document_type, document_id)`): `CUSTOMER_INVOICE` (including POS on-account invoices), `CUSTOMER_CREDIT_NOTE`, `CUSTOMER_RECEIPT` (including POS pickup advances and refunds of them), `SUPPLIER_INVOICE` (expense and purchase-order), `SUPPLIER_DEBIT_NOTE`, `POS_SALE`, `POS_RETURN`. Holds the document number; the party (`party_id`/`party_type`, null for a POS walk-in, whose `party_name` is the receipt's name), name, email, phone, billing address, tax id, registration and exemption reference; the seller (workspace name and tax regime), currency and whether prices include tax; for POS documents only (CHECK) the register code and name and the printed header and footer. `snapshot_source` `POSTED` (captured in the posting transaction, `captured_by` the poster) or `BACKFILL` (posted before V100). `captured_txid` is the capturing transaction, stamped by `document_snapshot_stamp()` on insert whatever the caller sends. No `document_id` foreign key: the seven types live in seven tables. |
+| `document_snapshot_lines` | Per document line (`UNIQUE (tenant_id, snapshot_id, line_no)`), copies without foreign keys to items or tax codes: `line_id` = the document line's own id, `kind`, item id, SKU and name, description, quantity, unit, unit price, discount percent and amount, net, the tax code id, code, name and kind, `tax_rate` (the combined percentage) with `rate_source`: `TAX_REGISTER` when the tax register recorded the line (a POS on-account invoice: its receipt's line of that code), the rate as posted, or `RATE_TABLE`, the code's component rates in force on the document date when captured (tax the register does not record, such as a supplier's non-recoverable tax); both null without a code (CHECK). Tax and gross. Receipts and supplier debit notes (one amount, no line table) have header snapshots only. |
+| Immutability | `reject_history_mutation()` on UPDATE and DELETE (row) and TRUNCATE (statement) of both tables; `document_snapshot_line_written_once()` refuses a line unless its snapshot's `captured_txid` is the current transaction. Both tables are in the TRUNCATE guard catalogue test. |
+| `capture_document_snapshot(tenant, type, document, source)` | The one definition, used by the posting commands, the deferred constraint triggers and the backfill. Returns the snapshot id; inserts with `ON CONFLICT DO NOTHING` and returns the existing id on a replay or a concurrent post; returns null for a draft or an unknown document (and for another workspace's document). |
+| `document_line_tax_rate(...)` | Helper of the capture, returning the rate and its source: the summed `tax_lines.rate` of the document line and code; for a customer invoice without its own, the summed rate of its POS receipt's first line of that code (`pos_sales.invoice_id`); else the summed component rates in force on the date (`tax_rate_periods`). The database refuses a back-dated rate once tax is recorded on a component, so register rates cannot drift. |
+| `<document>_snapshot` constraint triggers | `DEFERRABLE INITIALLY DEFERRED` on `customer_invoices` (insert or `posted_at` set), `customer_credit_notes`, `customer_receipts`, `supplier_invoices`, `supplier_debit_notes`, `pos_sales`, `pos_returns` (insert): capture at commit for posting paths that do not call it themselves, once the lines exist. |
+| Backfill | Runs after the triggers above are created (CREATE TRIGGER waits for open writers on each document table and holds new ones until the migration commits), so a document an older instance commits during the upgrade is either backfilled or captured by its trigger. Every document posted before V100 is captured once, flagged `BACKFILL`, from the partner, item, tax-code, workspace and register details current at migration time (tax rates as posted where the register recorded them, `RATE_TABLE` otherwise). One `audit_events` row `DOCUMENT_SNAPSHOTS_BACKFILLED` (actor `System`, reference `V100`, entity type `DOCUMENT_SNAPSHOT`) per workspace that had posted documents, with the counts per type. `SET LOCAL lock_timeout = '30s'`. One loop over all seven document tables; the snapshot tables are analysed as they grow (the capture's cached plans would otherwise read every earlier snapshot), about 3,000 documents a second; locks and run time in `docs/deployment/OPERATIONS.md`. |
+| `pos_sales_invoice` | Partial index `(tenant_id, invoice_id) WHERE invoice_id IS NOT NULL`, for a POS on-account invoice's receipt. |
+
+Reads: the detail reads of posted documents print the snapshot (party, address, tax id, register texts, item and
+tax-code names, rate) and add a `snapshot` key with `party_changed`; POS responses leave out the party's contact and
+tax details; IRD Schedules 01, 02 and 04 take the party's name and TIN from it; lists and statements keep the current
+partner.
+Not stored (MB-3d): the seller's address, tax number and logo. Not covered: supplier payments and refunds, customer
+refunds and write-offs (no printed party block beyond the partner name). No `/api/state` key (range 10600–10699
+unused) and no demo seed (`ORDER + 1000` unused): the demo seeds post through the same paths and are captured at commit.
+
+## Retail item types and kits (`V104__retail_item_types_and_kits.sql`, MB-6a, Bakery POS Phase 2)
+
+| Table / change | Purpose and rules |
+|---|---|
+| `items.type`, `item_templates.type` | CHECK widened to twelve types: the five manufacturing types plus `TRADING_GOOD`, `CONSUMABLE` (stocked), `SERVICE`, `NON_STOCK`, `DIGITAL`, `KIT`, `MADE_TO_ORDER` (no stock of their own). Helper functions `item_type_is_stocked(type)`, `item_type_moves_stock(type)` (stocked types plus `KIT`, whose components move) and `item_type_label(type)`. |
+| `items` retail columns | `brand` (1–80, trimmed), `primary_supplier_id` (composite FK to `partners`, a `SUPPLIER` checked by the service), `supplier_sku` (1–60; CHECK `items_supplier_sku_needs_supplier`), `storage_condition` `AMBIENT`/`CHILLED`/`FROZEN` (default `AMBIENT`), `reorder_point` (CHECK `items_reorder_point_check`: not below `reorder_level`), `sold_at_pos` (default true), `purchasable` (default true; trigger `items_purchasable_by_type` (`default_item_purchasable()`) sets false when a row is written or retyped as `FINISHED_GOOD`/`KIT`/`MADE_TO_ORDER`; CHECK `items_never_purchased`). CHECK `items_unstocked_no_planning`: types without stock keep `reorder_level`, `reorder_qty` at 0 and `reorder_point` null. Partial indexes `items_brand` `(tenant_id, lower(brand))` and `items_primary_supplier`. FK `items_primary_supplier_fk`. |
+| Backfill | Every existing item keeps its type (the five old types are all stocked); new columns take their defaults (ambient, sold at the till, purchasable) except finished goods, set `purchasable = false` (purchase orders already refused them). One `audit_events` row `ITEM_TYPES_BACKFILLED` (actor `System`, reference `V104`, entity type `ITEM`) per workspace with items, with the counts per type. Deterministic; checked from V101 by `RetailItemTypesMigrationTest`. |
+| `item_kit_components` | `(tenant_id, kit_item_id, component_item_id)` unique, `quantity > 0` (numeric 18,6), `position`; composite FKs to `items`; index `item_kit_components_component`; trigger `item_kit_component_check` (`check_item_kit_component()`): the kit is a `KIT`, the component stocked and not the kit, both in the workspace. |
+| `item_referenced_outside(tenant, item, setup[])`, `item_is_referenced`, `item_has_history` | Checks every table with a foreign key to `items.id` (found in `pg_constraint`, so future tables count automatically), except the listed setup tables. `item_is_referenced` (SKU and unit lock) leaves out `items`, conversions, barcodes, scale labels and kit components; `item_has_history` (type lock) also leaves out `pos_price_entries` and `pos_quick_keys`. |
+| `protect_item_identity` (replaced) | Keeps the V4 SKU/unit rules and adds the type: once `item_has_history` (or stock movements, or the item is a variant) the type is fixed ("SKU … keeps its type: it already has stock, documents or postings"). |
+| `item_kit_shape_guard` (`protect_item_kit_shape()`) | A kit with components keeps type `KIT` and its unit; a component keeps its unit and a stocked type. |
+| `lots_stocked_item`, `pos_sale_line_lot_item`, `pos_return_line_restock` | A lot needs a stocked item (so stock movements and counts, which name lots, do too); a receipt line issues lots of its own item, or of components for a kit, never of a kit itself; a returned item line restocks exactly when its type moves stock. The old `pos_return_lines` charge CHECK is replaced by `pos_return_lines_charge_no_restock`. |
+
+Posting (no new ledger accounts or reasons): a kit sale issues each component FEFO (`pos_sale_line_lots`, `ISSUE` movements) and credits each component's inventory account (`FG_INVENTORY` for finished goods, `RAW_INVENTORY` otherwise, including `TRADING_GOOD` and `CONSUMABLE`), Dr `COGS` with the components' issue cost; a return debits the same accounts. `SERVICE`, `NON_STOCK`, `DIGITAL` and `MADE_TO_ORDER` post revenue and output tax only. No `/api/state` key (range 11000–11099 unused); demo seed `RetailDemoSeed` at `DemoSeed.ORDER + 1040`.
+
+## Product import jobs (`V105__product_import_jobs.sql`, Bakery POS Phase 2 intake)
+
+| Table / change | Purpose and rules |
+|---|---|
+| `import_jobs` | One chunked background import (kind `PRODUCTS`): `number` (`IMP-…`, shared with `import_batches`), `file_name`, `file_format` (`CSV`, `XLSX`, `PASTE`), `content_hash` (SHA-256 of the mapped table; `UNIQUE (tenant_id, kind, content_hash)` starts the same file and mapping once per workspace), `columns` (mapped column names in file order, repeated by the failed-row export), `status` (`QUEUED`, `RUNNING`, `COMPLETED`, `COMPLETED_WITH_ERRORS`, `CANCELLED`), `total_rows`, `imported_rows`, `failed_rows`, `cancelled_rows`, `opening_value` (opening stock posted so far), `chunks` (sequence of the next chunk's V86 background job, used in its deduplication key), `retries`, `background_job_id` (the latest chunk job), `created_by`, `cancelled_by`/`cancelled_at`, `finished_at`. Checks: counters never exceed `total_rows`; `cancelled_at` set exactly when CANCELLED; `finished_at` set exactly in a final status. Index `(tenant_id, created_at DESC, id DESC)` for the keyset-paged history. |
+| `import_job_rows` | Every data row of the file (`PRIMARY KEY (tenant_id, job_id, line)`, `line` = spreadsheet row, header = 1): `row_key` (lower-case SKU; the row's domain commands use idempotency keys derived from job and line), `cells` (mapped values as JSON), `status` (`PENDING`, `IMPORTED`, `FAILED`, `CANCELLED`), `error_column`/`error_message` (set exactly when FAILED), `result` (item id, SKU, lot; set exactly when IMPORTED), `attempts`. Invalid rows of a file started with `acceptErrors` are stored as FAILED. Index `(tenant_id, job_id, status, line)` for the next chunk. |
+| `import_job_rows_imported_guard` | `BEFORE UPDATE OR DELETE`: an IMPORTED row can never be changed, reset or deleted, so a crash, a V86 retry or a user retry cannot import it twice (no duplicate items, stock or journals). |
+
+Processing (`admin.ImportJobService`, `ImportJobHandler` for the V86 job kind `ADMIN_IMPORT_CHUNK`): each chunk (100
+rows) runs in one transaction that locks the tenant row and then the job; every row runs in a savepoint, so a failing row
+is marked FAILED with its message while the others commit; the chunk's opening-stock journals post once per chunk through
+the existing opening-stock path (`OpeningStockImport`, debit `RAW_INVENTORY`/`FG_INVENTORY`, credit `OPENING_EQUITY`).
+An unexpected error rolls the whole chunk back and the V86 retry repeats it; after five attempts the job shows as
+stalled until an administrator retries it. Each chunk checks that its run requester remains an active administrator
+in the workspace. A retry records the administrator who requested that run while preserving the original creator.
+`lots.expiry_date` is now filled by opening-stock and product imports (`expiry_date` column, optional).
+No `/api/state` key (range 11100–11199 unused) and no demo seed (`ORDER + 1050` unused).

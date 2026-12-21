@@ -66,23 +66,27 @@ public class ImportService {
     @Transactional
     public Map<String, Object> preview(Actor a, String kind, AdminCommands.ImportFile f) {
         a.allow();
-        var k = kind(kind);
+        var k = directKind(kind);
         var status = TransactionAspectSupport.currentTransactionStatus();
         status.setRollbackOnly();
         s.lock(a);
-        String text = CsvFile.normalize(f.content());
-        String hash = CsvFile.sha256(text);
         var result = new LinkedHashMap<String, Object>();
         result.put("kind", k.kind());
         result.put("fileName", f.fileName());
-        result.put("contentHash", hash);
-        result.put("alreadyImported", existing(a, k.kind(), hash));
         result.put("columns", Map.of("required", k.required(), "optional", k.optional()));
         result.put("limits", Map.of("maxRows", MAX_ROWS, "maxChars", AdminCommands.MAX_FILE_CHARS));
         Run run;
+        ImportSource.Decoded source;
         try {
-            run = run(a, k, f.fileName(), text, hash, status);
+            source = decode(k, f);
+            result.put("contentHash", source.hash());
+            result.put("alreadyImported", existing(a, k.kind(), source.hash()));
+            result.put("warnings", source.warnings());
+            run = run(a, k, f.fileName(), source.table(), source.hash(), status);
         } catch (ResponseStatusException e) {
+            result.putIfAbsent("contentHash", null);
+            result.putIfAbsent("alreadyImported", null);
+            result.putIfAbsent("warnings", List.of());
             result.put("rows", 0);
             result.put("validRows", 0);
             result.put("valid", false);
@@ -113,9 +117,9 @@ public class ImportService {
     @Transactional
     public Map<String, Object> commit(Actor a, String kind, AdminCommands.ImportFile f, String key) {
         a.allow();
-        var k = kind(kind);
-        String text = CsvFile.normalize(f.content());
-        String hash = CsvFile.sha256(text);
+        var k = directKind(kind);
+        var source = decode(k, f);
+        String hash = source.hash();
         return s.once(a, key, "import:" + k.kind(), new Payload(k.kind(), f.fileName(), hash), () -> {
             var existing = existing(a, k.kind(), hash);
             if (existing != null) {
@@ -123,7 +127,8 @@ public class ImportService {
                 replay.put("duplicate", true);
                 return replay;
             }
-            var run = run(a, k, f.fileName(), text, hash, TransactionAspectSupport.currentTransactionStatus());
+            var run =
+                    run(a, k, f.fileName(), source.table(), hash, TransactionAspectSupport.currentTransactionStatus());
             if (!run.errors().isEmpty()) {
                 var first = run.errors().getFirst();
                 require(
@@ -185,6 +190,22 @@ public class ImportService {
         return kind(kind).template();
     }
 
+    /** V105: the same template as an Excel workbook; code columns are formatted as Text. */
+    public byte[] templateWorkbook(Actor a, String kind) {
+        a.allow();
+        var k = kind(kind);
+        var records = CsvFile.records(CsvFile.normalize(k.template()));
+        var rows = records.subList(1, records.size()).stream()
+                .map(CsvFile.Record::cells)
+                .toList();
+        return XlsxWriter.workbook(label(k.kind()), records.getFirst().cells(), rows, k.codeColumns());
+    }
+
+    /** V105: an import type by code (every type, including background ones). */
+    ImportKind kindOf(String kind) {
+        return kind(kind);
+    }
+
     // ------------------------------------------------------------------ internals
 
     private static final String BATCH_COLUMNS = """
@@ -196,6 +217,21 @@ public class ImportService {
         var k = kinds.get(kind);
         if (k == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown import type");
         return k;
+    }
+
+    /** A V8 import type (validate and commit in one transaction); background types use the import jobs. */
+    private ImportKind directKind(String kind) {
+        var k = kind(kind);
+        if (k.background())
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Unknown import type; " + label(k.kind()) + " are imported as background jobs");
+        return k;
+    }
+
+    private static ImportSource.Decoded decode(ImportKind k, AdminCommands.ImportFile f) {
+        return ImportSource.decode(
+                f.fileName(), f.content(), f.format(), f.sheet(), f.mapping(), MAX_ROWS, k.codeColumns());
     }
 
     private Map<String, Object> existing(Actor a, String kind, String hash) {
@@ -214,9 +250,8 @@ public class ImportService {
         return out;
     }
 
-    /** Parses, checks the columns and runs every row in a savepoint. File-level problems are a 409. */
-    private Run run(Actor a, ImportKind k, String fileName, String text, String hash, TransactionStatus status) {
-        var csv = CsvFile.parse(text, MAX_ROWS);
+    /** Checks the columns and runs every row in a savepoint. File-level problems are a 409. */
+    private Run run(Actor a, ImportKind k, String fileName, CsvFile csv, String hash, TransactionStatus status) {
         var missing =
                 k.required().stream().filter(c -> !csv.headers().contains(c)).toList();
         require(missing.isEmpty(), "Missing required column(s): " + String.join(", ", missing));
@@ -308,6 +343,7 @@ public class ImportService {
     static String label(String kind) {
         return switch (kind) {
             case "ITEMS" -> "Items";
+            case "PRODUCTS" -> "Products";
             case "PARTNERS" -> "Customers and suppliers";
             default -> "Opening stock";
         };

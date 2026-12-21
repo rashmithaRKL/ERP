@@ -70,8 +70,17 @@ class ApiErrors implements ResponseBodyAdvice<Object> {
                                 .orElse("Invalid input")));
     }
 
+    /**
+     * Constraint violations are 409. MB-27c (V98): a repeated bank transfer reference or cheque number answers a problem
+     * with {@code code} {@value DuplicateReference#CODE} that says which reference rule was hit.
+     */
     @ExceptionHandler(DataIntegrityViolationException.class)
     ResponseEntity<?> conflict(DataIntegrityViolationException e) {
+        var duplicate = DuplicateReference.problem(e);
+        if (duplicate != null)
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                    .body(duplicate);
         return ResponseEntity.status(409)
                 .body(
                         Map.of(

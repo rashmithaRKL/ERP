@@ -84,7 +84,7 @@ export function BookPickup({
       </label>
       <p className="pos-muted">
         {kind === 'CAKE'
-          ? 'Add the design, inscription and any pickup instructions. The cake must be stocked before collection.'
+          ? 'Add the design, inscription and any pickup instructions. For cakes tracked in stock, confirm availability before collection.'
           : 'Available stock is held for this customer until collection or cancellation.'}
       </p>
       <label>

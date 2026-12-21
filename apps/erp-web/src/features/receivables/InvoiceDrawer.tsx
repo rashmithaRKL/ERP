@@ -7,6 +7,8 @@ import type { Row } from '../../lib/api';
 import { date, fmt, money, num, text } from '../../lib/format';
 import { ActivityFeed, dateTime, Lifecycle, QueryState } from '../inventory/shared';
 import { ActionError, Facts } from '../quality/shared';
+import { SnapshotNote } from '../documents/SnapshotNote';
+import { withSnapshotLines, withSnapshotParty } from '../documents/snapshot';
 import {
   ALLOCATION_KINDS,
   METHODS,
@@ -28,6 +30,13 @@ import { printHtml } from './statement';
 import { Amount, CreditKindBadge, InvoiceBadge, JournalLines, Stats, TaxTable } from './shared';
 import { WriteOffDialog } from './WriteOffDialog';
 import { WriteOffBadge } from './WriteOffsTab';
+
+const CUSTOMER_KEYS = {
+  name: 'customer',
+  address: 'billing_address',
+  taxId: 'customer_tax_id',
+  email: 'customer_email',
+};
 
 const STEP: Record<string, number> = { DRAFT: 0, POSTED: 1, PARTLY_PAID: 2, PAID: 3, CREDITED: 3 };
 
@@ -62,7 +71,8 @@ export function InvoiceDrawer({
   const [writingOff, setWritingOff] = useState(false);
   const [error, setError] = useState('');
   const d = detail.data;
-  const inv = d?.invoice;
+  // V100: a posted invoice shows its customer as posted; a draft (no snapshot) the live customer.
+  const inv = d && withSnapshotParty(d.invoice, d.snapshot, CUSTOMER_KEYS);
   const status = text(inv?.status);
   const draft = status === 'DRAFT';
   const printable = canPrintInvoice(status) && can(...READERS);
@@ -129,6 +139,7 @@ export function InvoiceDrawer({
                 </div>
                 <InvoiceBadge status={status} />
               </div>
+              <SnapshotNote snapshot={d.snapshot} party="Customer" />
               {status === 'CANCELLED' ? (
                 <div className="inv-warning">
                   <div>
@@ -203,7 +214,13 @@ export function InvoiceDrawer({
                 </div>
               )}
               <h3>Lines</h3>
-              <InvoiceLines lines={draft && preview ? mergePreview(d.lines, preview) : d.lines} />
+              <InvoiceLines
+                lines={
+                  draft && preview
+                    ? mergePreview(d.lines, preview)
+                    : withSnapshotLines(d.lines, d.snapshot, d.invoice.id)
+                }
+              />
               <h3>{draft ? 'Tax (calculated now)' : 'Tax recorded'}</h3>
               <TaxTable rows={draft ? (preview?.taxes ?? []) : d.taxes} label="Tax by code" />
               {d.creditNotes.length > 0 && (
@@ -496,7 +513,7 @@ export function InvoiceLines({ lines }: { lines: Row[] }) {
           render: (l) => (
             <div className="cell-stack rcv-right">
               <Amount value={l.tax_amount} />
-              <span>{text(l.tax_code) || 'untaxed'}</span>
+              <span>{`${text(l.tax_code) || 'untaxed'}${l.tax_code && l.tax_rate != null ? ` · ${fmt(l.tax_rate, 4)} %` : ''}`}</span>
             </div>
           ),
         },

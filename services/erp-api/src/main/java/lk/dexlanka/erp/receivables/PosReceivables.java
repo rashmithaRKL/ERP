@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.util.List;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.snapshots.DocumentSnapshots;
 
 /**
  * V84: the receivables documents of point-of-sale sales and returns, written inside the POS command's transaction (the
@@ -67,7 +68,7 @@ public final class PosReceivables {
         require(gross.signum() > 0, "Nothing to invoice");
         int days = customer.get("payment_days") == null ? 30 : ((Number) customer.get("payment_days")).intValue();
         String id = id();
-        String number = s.number(a, "INV");
+        String number = ReceivablesRules.number(s, a, "INV", "customer_invoices");
         s.db().update(
                         """
                         INSERT INTO customer_invoices(id,tenant_id,number,customer_id,status,invoice_date,due_date,
@@ -155,7 +156,7 @@ public final class PosReceivables {
                 """,
                         id,
                         a.tenant(),
-                        s.number(a, "RCT"),
+                        ReceivablesRules.number(s, a, "RCT", "customer_receipts"),
                         customerId,
                         date,
                         amount,
@@ -163,6 +164,7 @@ public final class PosReceivables {
                         "Point-of-sale pickup advance " + reference,
                         entryId,
                         a.id());
+        DocumentSnapshots.capture(s, a, DocumentSnapshots.CUSTOMER_RECEIPT, id);
         return id;
     }
 
@@ -228,7 +230,7 @@ public final class PosReceivables {
                         VALUES(?,?,?,?,?,?,'OTHER','SALES_RETURNS',?,?,?,?)""",
                         id,
                         a.tenant(),
-                        s.number(a, "RCT"),
+                        ReceivablesRules.number(s, a, "RCT", "customer_receipts"),
                         customerId,
                         date,
                         amount,
@@ -236,6 +238,7 @@ public final class PosReceivables {
                         "Point-of-sale refund " + reference,
                         entryId,
                         a.id());
+        DocumentSnapshots.capture(s, a, DocumentSnapshots.CUSTOMER_RECEIPT, id);
         if (invoiceId != null) {
             var inv = s.one(
                     "SELECT status,open_amount FROM customer_invoices WHERE tenant_id=? AND id=? FOR UPDATE",

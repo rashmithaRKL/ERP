@@ -28,7 +28,7 @@ All business mutations require a unique `Idempotency-Key` header; keep it across
 | POST | `/manufacturing/{id}/complete` | Partial/final output, scrap and actual conversion cost; OPERATOR |
 | POST | `/purchases` | Original single-item contract: creates a purchase order with one base-unit line and submits it for approval; PLANNER/WAREHOUSE |
 | POST | `/purchases/{id}/approve` | Independent approval (same command as `/purchases/orders/{id}/approve`); PLANNER |
-| POST | `/purchases/{id}/receive` | Original single-lot receipt `{quantity, warehouseId, supplierLot}` of the order's only open line; WAREHOUSE |
+| POST | `/purchases/{id}/receive` | Original single-lot receipt `{quantity, warehouseId, supplierLot, expiryDate?}` of the order's only open line; WAREHOUSE |
 | POST | `/receipts/{id}/invoice` | Original whole-receipt match `{reference}` at the order price (creates a matched supplier invoice); ADMIN |
 | POST | `/quality/{id}/inspect` | Finalize pending inspection `{result, notes, measurements?}`; V12: measurements are required when an inspection plan governs it, a critical characteristic out of specification fails it, and a FAILED decision raises an NCR (see Quality management below); V70: a PASSED decision on a lot under a recall hold is recorded but leaves the lot's status unchanged and the response adds `recallHold` (the recall number) — releasing the lot from the recall applies it; QUALITY |
 | GET | `/quality/inspections?status=&type=&q=&limit=&before=` | V9: inspections, newest first, keyset-paged. `status` `all`/PENDING/PASSED/FAILED, `type` INCOMING/FINAL/RETURN/OPENING/REWORK (V12), `q` matches lot number, item name/SKU and notes. `{items, next, total, counts}`; rows add `sku`, `uom`, `lot_status` and `source_number` (MO, PO, SO or, V12, rework order number), and V12 `plan_id` (pending inspections governed by a plan), `ncr_id`, `ncr_number`; `counts` per status are tenant-wide; all roles |
@@ -48,9 +48,9 @@ All business mutations require a unique `Idempotency-Key` header; keep it across
 | GET | `/partners?type=&q=&status=&limit=&before=` | Partner directory by name, keyset-paged; `type` CUSTOMER/SUPPLIER, `status` all/active/inactive, `q` matches name/email/phone/tax ID; rows include `open_documents` and (customers) `receivables` (dispatched net less return credits) and, since V26, `open_balance` (what the customer owes now) |
 | GET | `/partners/{id}` | `{partner, documents, activity}` (last 10 orders or purchases, partner audit events) |
 | POST | `/partners/{id}` | Edit name, email, phone, addresses, tax ID, payment days, credit limit (customers), active; audited; SALES(customer), WAREHOUSE(supplier), PLANNER. EP-1c: a changed `creditLimit` is ADMIN only (403 otherwise; resend the current value unchanged), audited old → new |
-| POST | `/items` | Create item (`RAW_MATERIAL`/`SEMI_FINISHED`/`FINISHED_GOOD`/`PACKAGING`/`SPARE_PART` (V11: maintenance stock, never a BOM component), any active tenant unit, optional `description`, `categoryId`, `reorderQuantity`, `leadTimeDays`); PLANNER |
-| GET | `/items?q=&type=&category=&active=&limit=&after=` | Item page ordered by SKU (keyset cursor `after` = `next`), `total` and type/active `facets`; `q` matches SKU/name/description or an exact barcode; `category` includes sub-categories (`none` = uncategorized); all roles |
-| GET | `/items/{id}` | Item detail: usage locks, category path, units, conversions, barcodes, variant family, stock by warehouse/lot, where-used, producing BOMs, recent movements, item history; all roles |
+| POST | `/items` | Create item (`RAW_MATERIAL`/`SEMI_FINISHED`/`FINISHED_GOOD`/`PACKAGING`/`SPARE_PART` (V11: maintenance stock, never a BOM component), V104 `TRADING_GOOD`/`CONSUMABLE`/`SERVICE`/`NON_STOCK`/`DIGITAL`/`KIT`/`MADE_TO_ORDER`, any active tenant unit, optional `description`, `categoryId`, `reorderQuantity`, `leadTimeDays` and the V104 retail fields `brand`, `primarySupplierId`, `supplierSku`, `storageCondition`, `reorderPoint`, `soldAtPos`, `purchasable`; see "Retail item types and kits (V104 contract)"); PLANNER |
+| GET | `/items?q=&type=&category=&active=&brand=&limit=&after=` | Item page ordered by SKU (keyset cursor `after` = `next`), `total`, type/active `facets` (all twelve types) and (V104) `brands` `[{brand, items}]`; `q` matches SKU/name/description or an exact barcode; `category` includes sub-categories (`none` = uncategorized); V104 `brand` (case-insensitive, `none` = without a brand); rows add the V104 retail fields, `stocked`, `top_category`, `subcategory` and `kit_components`; all roles |
+| GET | `/items/{id}` | Item detail: usage locks (V104: `typeLocked` is computed, with `typeLockReason`), category path, units, conversions, barcodes, variant family, stock by warehouse/lot, where-used, producing BOMs, recent movements, item history; V104 `kit` (components with `available`), `kitAvailable` (whole kits) and `kitOf` (kits using the item); all roles |
 | GET | `/items/{id}/movements?limit=&before=` | Stock ledger of the item, newest first, keyset cursor; all roles |
 | GET | `/items/{id}/units` | Units a quantity of the item can be entered in (base, item conversions with purchase/sales flags, same-kind standard units) with factors; all roles |
 | GET | `/items/{id}/convert?quantity=&unit=` | The conversion service: `{quantity, unit, factor, baseQuantity, baseUnit, baseDecimals, exact}`, half-up at the base unit's precision; 409 when no conversion exists or the quantity has more decimals than the unit allows; all roles |
@@ -61,6 +61,9 @@ All business mutations require a unique `Idempotency-Key` header; keep it across
 | POST | `/items/{id}/conversions/{unit}/remove` | Remove a conversion (409 while a barcode scans as that unit); PLANNER |
 | POST | `/items/{id}/barcodes`, `/items/{id}/barcodes/{barcodeId}/remove` | Add `{barcode, unit?}` (unique per tenant) / remove; PLANNER |
 | POST | `/items/{id}/scale-label`, `/items/{id}/scale-label/remove` | Configure or remove a weight label for an item. Save accepts `{prefix, decimalPlaces}`. ADMIN and PLANNER. |
+| POST | `/items/{id}/type` | V104: `{type}`; 409 once the item has stock, documents, postings, an open pickup order, a parked sale, kit components or (to a type without stock) kit use; `{id, type, changes}`; PLANNER |
+| POST | `/items/{id}/retail` | V104: full replacement of `{brand, primarySupplierId, supplierSku, storageCondition, reorderPoint, soldAtPos, purchasable}`; `{id, status, changes}`; PLANNER |
+| POST | `/items/{id}/kit` | V104: `{components:[{itemId, quantity}]}` replaces a kit's components (empty clears); `{id, components}`; PLANNER |
 | GET / POST | `/units`, `/units/{code}` | List; create `{code, name, kind, decimals, ratio?}`; update `{name, decimals, active}` (decimals fixed once used); PLANNER for writes |
 | GET / POST | `/item-categories`, `/item-categories/{id}` | Tree-ordered list with paths and item counts; create `{name, parentId?, description?}`; update `{name, parentId, description, active}` (cycles rejected); PLANNER for writes |
 | GET / POST | `/item-templates`, `/item-templates/{id}` | Variant families: list/detail; create `{code, name, description, type, uom, categoryId, attributes:[{name, values}]}`; update `{name, description, categoryId, attributes}` (attribute names fixed and used values kept once variants exist); PLANNER for writes |
@@ -91,7 +94,7 @@ All business mutations require a unique `Idempotency-Key` header; keep it across
 | POST | `/purchases/orders/{id}/approve` | SUBMITTED → APPROVED by an approver role of the `PURCHASE_ORDER` policy (default PLANNER; ADMIN always; 403 otherwise) who neither created nor submitted it (409); supplier and items must still be active |
 | POST | `/purchases/orders/{id}/cancel` | `{reason}`; DRAFT/SUBMITTED/APPROVED (or PARTIAL whose receipts were all rejected) with nothing received; PLANNER, WAREHOUSE for drafts |
 | POST | `/purchases/orders/{id}/close` | `{reason}`; PARTIAL → CLOSED (close short); the remainder leaves MRP supply; PLANNER |
-| POST | `/purchases/orders/{id}/receipts` | `{warehouseId, deliveryNote, lines:[{lineId, quantity, unit?, supplierLot?}]}`: one goods receipt (shared `GRN-…` number) into an **active RAW** warehouse; per line a quarantined lot at the line's base unit cost, a `GOODS_RECEIPT` ledger entry, Dr RAW_INVENTORY / Cr GRNI and an INCOMING inspection; WAREHOUSE |
+| POST | `/purchases/orders/{id}/receipts` | `{warehouseId, deliveryNote, lines:[{lineId, quantity, unit?, supplierLot?, expiryDate?}]}`: one goods receipt (shared `GRN-…` number) into an **active RAW** warehouse; per line a quarantined lot at the line's base unit cost, a `GOODS_RECEIPT` ledger entry, Dr RAW_INVENTORY / Cr GRNI and an INCOMING inspection; WAREHOUSE |
 | POST | `/purchases/orders/{id}/invoices` | `{supplierReference, invoiceDate, notes?, lines:[{receiptId, quantity, unitPrice, unit?, taxCodeId?}], dueDate?}`; FINANCE (V27) and ADMIN. `unit` is the item's base unit (default) or the order line's purchase unit (converted exactly; price per that unit, compared with the order price in that unit); `dueDate` defaults to the invoice date + the supplier's payment days (not before the invoice date, 409); input tax is calculated, recorded and posted (see Payables). Returns `{id, number, status, amount, matchedAmount, priceVariance, taxAmount, nonRecoverableTax, totalAmount, dueDate, taxWarnings}` |
 | POST | `/purchases/receipts/{id}/returns` | `{quantity, reason, debitNote}`: released stock back to the supplier; WAREHOUSE |
 | POST | `/purchases/recommendations` | `{lines:[{itemId, quantity, supplierId?}], dueDate?}`: draft orders from planning shortages, one per supplier; returns `{purchases:[{id, number, supplierId, supplier, lines, total}], count}`; PLANNER/WAREHOUSE |
@@ -113,8 +116,12 @@ Supplier returns: only quality-released receipt lots; quantity ≤ received − 
 ```
 
 ```json
-{"warehouseId":"opaque-raw-warehouse","deliveryNote":"DN-7781","lines":[{"lineId":"opaque-line-1","quantity":"2","unit":"bag","supplierLot":"SUP-LOT-1"}]}
+{"warehouseId":"opaque-raw-warehouse","deliveryNote":"DN-7781","lines":[{"lineId":"opaque-line-1","quantity":"2","unit":"bag","supplierLot":"SUP-LOT-1","expiryDate":"2027-06-15"}]}
 ```
+
+V108 receiving additions are scheduled. On both receiving routes, `expiryDate` is an optional calendar date in
+`YYYY-MM-DD` format. Omission or `null` leaves the lot date unrecorded. An expired date can be recorded for an
+incoming inspection. The receipt goes into quarantine and checkout applies its existing expiry rules after release.
 
 ```json
 {"supplierReference":"INV-88213","invoiceDate":"2026-11-23","notes":null,"lines":[{"receiptId":"opaque-receipt","quantity":"100","unitPrice":"10.5"}]}
@@ -129,8 +136,8 @@ Supplier returns: only quality-released receipt lots; quantity ≤ received − 
 | POST | `/inventory/warehouses/{id}` | Edit `{name, code, kind, active}`; PLANNER/WAREHOUSE |
 | GET / POST | `/inventory/settings` | Read / set `{approvalThreshold}` (default 50,000) — the threshold of the `STOCK_ADJUSTMENT` approval policy (V8; `0` when the policy has no threshold). The read also returns `approvalRequired` and `approverRoles`; set is ADMIN only and keeps the policy's other fields |
 | GET | `/inventory/valuation` | Value per warehouse and quality status, and per inventory account; ADMIN/PLANNER/WAREHOUSE |
-| GET | `/inventory/lots?warehouseId&itemId&status&q&includeEmpty&movable&limit&before` | Lots with balances (available = on hand − reserved) |
-| GET | `/inventory/lots/{id}` | Lot, movements, lots transferred from it, inspections |
+| GET | `/inventory/lots?warehouseId&itemId&status&q&includeEmpty&movable&expiry&limit&before` | Lots with balances (available = on hand − reserved) and nullable `expiry_date` in `YYYY-MM-DD` |
+| GET | `/inventory/lots/{id}` | Lot with nullable `expiry_date`, movements, lots transferred from it, and inspections |
 | GET | `/inventory/ledger?warehouseId&itemId&lotId&reference&q&from&to&limit&before` | Stock ledger; dates are Asia/Colombo calendar days |
 | GET | `/inventory/adjustments?status&reason&q&limit&before`, `/inventory/adjustments/{id}` | Adjustments; detail adds lines, ledger, journal (ADMIN/PLANNER only) and audit events |
 | POST | `/inventory/adjustments` | Draft `{reason, notes, lines[]}`; WAREHOUSE/PLANNER |
@@ -143,6 +150,11 @@ Supplier returns: only quality-released receipt lots; quantity ≤ received − 
 | POST | `/inventory/counts` | Start `{warehouseId, itemId?, itemType?, blind, notes, categoryId?}`: snapshots every countable lot; V9: `categoryId` limits the count to items of that category and all of its sub-categories (combinable with `itemType`; list and detail rows carry `category_id`, `category`); WAREHOUSE/PLANNER |
 | POST | `/inventory/counts/{id}/entries` | `{entries[{lineId, countedQty}]}` while COUNTING; WAREHOUSE/PLANNER |
 | POST | `/inventory/counts/{id}/submit`, `/reopen`, `/post`, `/cancel` | COUNTING → REVIEW → POSTED (variance adjustment), REVIEW → COUNTING, cancel; WAREHOUSE/PLANNER |
+
+The optional `expiry` filter accepts `expired` (earlier than today), `expiring` (today through 30 days
+after today, inclusive), or `undated` (no date recorded). Dates use the Asia/Colombo business calendar,
+as POS checkout does. A missing or blank filter returns lots of every expiry status. Other values return 409.
+Warehouse access, stock filters, sorting and pagination apply in every view.
 
 Lists return `{items, next}`; pass `next` as `before` for the next page (keyset on `created_at, id`; `limit` 1–200, default 50). Adjustment line kinds: `DECREASE` / `INCREASE` (`lotId`, at the lot's current cost; decreases never go below the reserved quantity) and `FOUND` (`itemId`, `warehouseId`, `unitCost`, optional `lotNumber`: a new released lot). Reasons restrict kinds: `DAMAGE`, `EXPIRY`, `SAMPLE` decrease only; `FOUND` increases or adds found stock; `COUNT_VARIANCE`, `OTHER` any. The approval rule compares the **gross** value (increases + decreases) with the threshold. Posting values each line like the existing depletion (balance average value; a full depletion removes the exact remaining value) and posts one balanced journal entry per inventory account and direction against `INVENTORY_ADJUSTMENT`. Transfers post a value-neutral `TRANSFER_OUT`/`TRANSFER_IN` ledger pair and no journal (inventory accounts follow the item type, not the warehouse). Receipts awaiting incoming inspection (quarantined `PURCHASE` lots) cannot be adjusted, transferred or counted. Count posting compares each counted quantity with the lot's ledger quantity when it was counted (V70: the sum of `stock_ledger.delta` up to the line's `counted_at`; before V70 the balance at posting time, which turned movements after counting into phantom variances), applies that variance to the current balance and returns `moved` (lots that changed after the snapshot) and the generated `adjustment`. 409 when later movements leave less than a shortfall to post, or when the result would fall below the reserved quantity. The count detail shows the same `system_qty` while under review (the live balance for lines not yet counted).
 
@@ -305,6 +317,8 @@ reached again is listed once more as `repeated` and not expanded). At most 2,000
 
 ### Administration (`/admin/*`, ADMIN only; accounting periods also FINANCE since V24)
 
+V105 product intake accepts V104 item types. A blank `type` uses the variant family's type or defaults to `FINISHED_GOOD` for a standalone item. Opening quantity, safety stock and reorder quantity must be zero or blank for types without their own stock. The optional retail columns are `brand`, `primary_supplier_id` (active supplier in the workspace), `supplier_sku` (requires the supplier), `storage_condition` (`AMBIENT`, `CHILLED`, `FROZEN`), `reorder_point` (stocked items only, at least the safety stock), `sold_at_pos` and `purchasable` (`TRUE` or `FALSE`). Blank retail fields use the item creation defaults.
+
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/admin/users?q&role&status&limit&before` | Users by name (keyset on `lower(name), id`); `q` matches name/email, `status` `ACTIVE`/`INACTIVE`. Rows: `id, email, name, role, active, created_at, last_login_at, password_changed_at, deactivated_at, must_change_password, mfa_enabled, mfa_enabled_at` (the last two V17); `summary` = `{total, active, inactive, admins, pending_password}` |
@@ -314,10 +328,18 @@ reached again is listed once more as `repeated` and not expanded). At most 2,000
 | POST | `/admin/users/{id}/reset-mfa` | V17: turns off another user's two-step sign-in (lost phone): removes the encrypted secret and every recovery code and signs out the user's open sessions; returns the user row (`mfa_enabled: false`). Not for yourself (409, use the profile menu), 409 when two-step sign-in is not on, 404 for a user of another tenant; an administrator must set it up again at the next password sign-in; audited `USER_MFA_RESET` |
 | GET | `/admin/approval-policies` | `{items}`: one policy per `MANUFACTURING_ORDER`, `PURCHASE_ORDER`, `STOCK_ADJUSTMENT` (the operational documents; the V24 `MANUAL_JOURNAL` policy is read from `GET /accounting/policy` and `GET /approval-policies`) with `approvalRequired, amountThreshold, approverRoles, customized, wired, updatedAt, updatedBy` (`wired` is true for all three since V9) |
 | POST | `/admin/approval-policies/{documentType}` | `{approvalRequired, amountThreshold (null = every document), approverRoles ⊆ PLANNER, WAREHOUSE, QUALITY, SALES, OPERATOR}`; ADMIN always approves, a creator never approves their own document; audited `APPROVAL_POLICY_UPDATED`. In effect for every document type (V9): stock adjustments and count variances when posted (gross value), manufacturing orders when created (estimated cost), purchase orders when submitted (order total). A document at or below the threshold, or any document while approval is off, takes effect directly (`MO_AUTO_APPROVED` / `PO_AUTO_APPROVED` / posted adjustment); approve rights always follow the current approver roles, so a document already waiting is never stranded. V24: `documentType` may be `MANUAL_JOURNAL` (manual journals when submitted, amount = total debits; approver roles ⊆ `FINANCE`, 409 otherwise); `FINANCE` is refused (409) as an approver of the other documents. V46: `CUSTOMER_WRITE_OFF` (invoice write-offs when submitted, amount = the write-off; default approval above Rs. 1,000, approver roles ⊆ `FINANCE`, 409 otherwise) |
-| POST | `/admin/imports/{kind}/validate` | `kind` = `items`, `partners` or `opening-stock`. Dry run of `{fileName, content}` (CSV text): runs the whole import in a rolled-back transaction and returns `{rows, validRows, valid, errors:[{row, column, message}], preview, summary, alreadyImported}`; no Idempotency-Key needed, nothing is kept |
+| POST | `/admin/imports/{kind}/validate` | `kind` = `items`, `partners` or `opening-stock`. Dry run of `{fileName, content, format?, sheet?, mapping?}` (V105 upload body: `format` `CSV` (default), `PASTE` (tab-separated cells copied from a spreadsheet) or `XLSX` (base64 workbook, at most 5 MB, 64 MB uncompressed, 2,000 zip entries; `.xls` is refused); `sheet` picks a worksheet (default the first); `mapping` `{sourceHeader: column | ""}` renames or ignores columns. XLSX formulas read their cached value, dates become `yyyy-MM-dd`, and a number cell in a code column such as `sku` adds a warning because leading zeros may be lost; the response adds `warnings`): runs the whole import in a rolled-back transaction and returns `{rows, validRows, valid, errors:[{row, column, message}], preview, summary, alreadyImported}`; no Idempotency-Key needed, nothing is kept |
 | POST | `/admin/imports/{kind}/commit` | Imports the same file in one transaction, only when every row is valid (409 with the first error otherwise). Idempotent per file content: an already imported file returns its batch with `duplicate: true`. Audited `IMPORT_COMMITTED` plus the per-record audit of each created record |
 | GET | `/admin/imports?limit&before` | Committed batches, newest first |
-| GET | `/admin/imports/{kind}/template` | CSV template (`text/csv` attachment) |
+| GET | `/admin/imports/{kind}/template` | CSV template (`text/csv` attachment); V105: `?format=xlsx` returns the same headers and example row as an Excel workbook (code columns such as `sku` and `barcode` are formatted as text so leading zeros survive). Kinds include `products` |
+| POST | `/admin/imports/{kind}/inspect` | V105, any kind. `{fileName, content, format?, sheet?}` (see the upload body below); nothing is stored. Returns `{kind, fileName, format, sheets, sheet, rows, headers:[{source, key, suggested, samples}], columns:{required, optional, code}, background, limits:{maxRows, maxChars}}`: `suggested` is the import column for each spreadsheet header (exact name ignoring case, spaces and `_-./`, then synonyms such as `Item Code`→`sku`, `Retail Price`→`selling_price`; each column once) |
+| POST | `/admin/import-jobs/{kind}/validate` | V105, `kind` = `products` (the background kinds; others 404). Dry run of every row without the workspace lock: `{kind, fileName, format, sheet, contentHash, rows, validRows, errorRows, valid, errors:[{row, column, message}] (first 500), errorCount, warnings (same shape, first 500), warningCount, preview (first 200), summary {products, variants, barcodes, prices, openingLots, openingValue, accounts, creditAccount}, alreadyImported (job or null), columns, limits}`. Checks required fields, units, categories, variant families and values, tax codes, warehouses, number and date formats, and duplicate SKU, barcode, lot and variant combination within the file and against existing records |
+| POST | `/admin/import-jobs/{kind}` | V105, Idempotency-Key. Starts a chunked background import of the upload plus `acceptErrors` (boolean). 409 when no row is valid, or when rows have errors and `acceptErrors` is not true (invalid rows are then stored as FAILED). The same mapped table again returns the existing job with `duplicate: true`. Returns the job (fields below). Audited `IMPORT_JOB_STARTED` |
+| GET | `/admin/import-jobs?limit=20&before=` | V105 import jobs, newest first, keyset-paged (`{items, next}`, limit 1–200). Job fields: `id, number (IMP-…, shared with the V8 batches), kind, file_name, file_format, status (QUEUED, RUNNING, COMPLETED, COMPLETED_WITH_ERRORS, CANCELLED), total_rows, imported_rows, failed_rows, cancelled_rows, processed_rows, pending_rows, progress (0–100), opening_value, retries, columns, created_by, created_at, updated_at, finished_at, cancelled_by, cancelled_at, worker_status, worker_attempts, stalled` (`stalled`: queued or running while its background job is DEAD) |
+| GET | `/admin/import-jobs/{id}` | One job plus `errors` (first 100 failed rows: `row, sku, column, message`); another workspace's job is 404 |
+| POST | `/admin/import-jobs/{id}/cancel` | Idempotency-Key. Pending rows become CANCELLED; rows already imported stay imported (409 unless QUEUED or RUNNING). Audited `IMPORT_JOB_CANCELLED` |
+| POST | `/admin/import-jobs/{id}/retry` | Idempotency-Key. Failed and cancelled rows go back to PENDING and the job is queued again (409 unless COMPLETED_WITH_ERRORS or CANCELLED with such rows, or stalled). Imported rows are never processed again. Audited `IMPORT_JOB_RETRIED` |
+| GET | `/admin/import-jobs/{id}/failed-rows` | CSV (UTF-8 with BOM, `<number>-failed-rows.csv`) of the failed and cancelled rows: `source_row`, the mapped columns and `import_error`; formula-like cells are prefixed with `'`. The file can be corrected and imported again (the two extra columns are ignored) |
 | GET | `/admin/audit?actor&action&q&from&to&limit&before` | Audit trail, newest first (keyset on `created_at, id`); `actor` and `action` exact, `q` matches reference or detail, `from`/`to` inclusive Asia/Colombo dates. EP-1b (V68): optional exact filters `actorId`, `entityType`, `entityId`; rows add `actor_id, actor_email, actor_name` (the user's current name), `entity_type, entity_id, changes` (`{before, after}` with only the changed fields, `before` null for a created record), `request_id, ip, user_agent`. All are null on rows written before V68 |
 | GET | `/admin/audit/facets` | `{actors, actions}` for the filter pickers; EP-1b adds `people` (`[{id, name, email}]`, users with audit entries) for `actorId` |
 | GET | `/admin/audit/export?actor&action&q&from&to` | The same filter as a streamed CSV (UTF-8 with BOM, at most 50,000 rows; header `X-Export-Truncated`); formula-like cells are prefixed with `'`; the export is audited `AUDIT_EXPORTED`. EP-1b appends the columns `Actor email, Actor id, Record type, Record id, Changes, Client address, User agent, Request id` (empty for older rows) and accepts `actorId`, `entityType`, `entityId` |
@@ -808,6 +830,7 @@ Errors use HTTP 400 (invalid input), 401 (unauthenticated), 403 (role/CSRF/passw
 | Business rule (`Store.require`), unknown or foreign record (`Store.one`), bad date | 409 / 404 / 400 | `application/problem+json`: `{type, title, status, detail, instance}`; the message is in `detail` |
 | Bean Validation failure, malformed JSON, missing `Idempotency-Key` | 400 | `application/problem+json`; `detail` is generic |
 | Business rule raised by a database trigger (SQLSTATE P0001, e.g. immutable history, approved BOMs, item identity, last administrator) | 409 | `application/problem+json`; `detail` is the trigger's message |
+| Repeated external reference (MB-27c, V98): a bank transfer reference or cheque number already recorded in the workspace within its scope (customer receipt, customer refund, supplier payment, supplier refund, POS bank/QR tender; see `docs/database/MODEL.md`, V98) | 409 | `application/problem+json` `{"code":"DUPLICATE_REFERENCE","field":"reference","detail":"This bank transfer reference is already recorded on a posted receipt into the same account. …",requestId,…}`; nothing is posted. The `detail` names the rule (receipt transfer, receipt cheque, refund, supplier payment, supplier refund transfer or cheque, POS bank tender), never the index or the other workspace. The same key retried with the same `Idempotency-Key` replays the first result instead |
 | Other database constraint violation | 409 | `{"message":"This transaction violates a record, quantity or accounting constraint…"}` |
 | Role not allowed | 403 | `{"message":"Your role cannot perform this action"}` |
 | Read outside the role's pages, or a `GET` without a read rule (EP-1a) | 403 | `{"message":"Your role cannot view this information"}` |
@@ -1397,9 +1420,11 @@ warehouses (V37) gets 403 `WAREHOUSE_SCOPE_REQUIRED` on every POS call.
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/pos/till?registerId=` | Till: `{registers (the caller may sell on), register, session (open, or null), session_is_mine, methods, quick_keys (priced on the business date), parked, denominations, pin_set}` |
-| GET | `/pos/catalog?registerId=&q=&limit=` | Priced items (per sales unit) and charges matching `q`: `item_id`/`charge_code`, `name`, `sku`, `unit`, `unit_price`, `open_price`, `min_price`, `max_price`, `tax_code` |
+| GET | `/pos/till?registerId=` | Till: `{registers (the caller may sell on), register, session (open, or null), session_is_mine, methods, quick_keys (priced on the business date, excluding inactive items and items not sold at the till), parked, denominations, pin_set}` |
+| GET | `/pos/catalog?registerId=&q=&limit=` | Priced items (per sales unit) and charges matching `q`: `item_id`/`charge_code`, `name`, `sku`, `unit`, `unit_price`, `open_price`, `min_price`, `max_price`, `tax_code`, `available`; V104 adds, for items, `type`, `stocked`, `brand`, `category` and `subcategory` (an item in a child category has its parent as `category` and its own category as `subcategory`, the rule of `/pos/insights/details`), `category_id`, `top_category`, `storage_condition` and `availability` (`AVAILABLE`, `OUT_OF_STOCK` for a stocked item or kit with no sellable stock in the register's warehouse, `MADE_TO_ORDER` for a cake-order item). The catalog excludes items not sold at the till. `available` follows the sellable stock rule of `/pos/insights/details`. |
 | GET | `/pos/scan?registerId=&code=` | The priced entry for an exact barcode or a configured weight label. A weight label adds the decoded `quantity` in the selling unit. Unknown or unpriced items return 404. Invalid configured labels return 409. |
+| GET | `/pos/insights/items?registerId=&limit=` | Bakery POS Phase 2 till shortcuts (no migration): `{recent, frequent, frequent_days: 30, business_date}`. `recent` = what the caller sold last on this register (newest first, from their latest 50 completed receipts); `frequent` = the register's entries by number of completed receipts in the last 30 days (all cashiers). Rows are shaped like `/pos/catalog` rows (`kind`, `item_id`/`charge_code`, `unit`, `name`, `sku`, `unit_price`, `open_price`, `min_price`, `max_price`, items also `available` = sellable stock) plus `last_sold` or `receipts`; entries no longer priced today or inactive are left out. `limit` 1–20 (default 12; 409 outside). TILL roles on a register they may sell on (another tenant's or an unassigned register: 404; FINANCE: 403). No cost fields. V104: rows add `type`, `available` follows the `sellable` rule of `/pos/insights/details`, and items not sold at the till are left out. |
+| GET | `/pos/insights/details?registerId=&itemIds=a,b,…` | Stock and browse attributes of up to 100 items (409 above, or with none) in the register's warehouse: `{items: [{item_id, sku, uom, reorder_level, category, subcategory, family_id, family, variant (attributes, e.g. `{"Size":"500ml"}`), variant_label, sellable, expired, units}], business_date}`. `sellable` = released, unexpired, off recall hold, less reservations (what checkout can issue on the business date); `expired` = left only in released lots past their expiry date; `units` = sales unit factors (`{"box": 50}`); a category with a parent is reported as that parent's subcategory. Unknown, inactive and other tenants' ids are left out. Same access as above. V104 adds `type`; `sellable` is null for a service, non-stock, digital or made-to-order item (nothing to count) and the whole kits the components' sellable stock makes for a kit. |
 | GET | `/pos/pickups?registerId=&openOnly=&q=&kind=`, `/pos/pickups/{id}?registerId=` | Register pickup list and saved cart. Filter by `CAKE` or `RESERVATION` before the result limit. CASHIER and SALES use their authorized registers. |
 | GET | `/pos/pickups/monitor?status=&registerId=&kind=&q=&after=&limit=` | Manager-only pickup schedule across authorized registers. Status is `OPEN`, `TODAY`, `OVERDUE`, `COLLECTED`, `CANCELLED` or `ALL`. Returns `{items, next, counts: {open, today, overdue}}`. Use `next` as `after` for the next page. Totals reflect register, type and search filters. |
 | POST | `/pos/pickups` | Book `{sessionId, kind, pickupAt, instructions, advance, expectedTotal, cart}`. Kind is `CAKE` or `RESERVATION`, and pickup time is local Sri Lanka time. |
@@ -1527,3 +1552,485 @@ Additive changes; every existing request stays valid unless a register setting b
    by all API instances) and written as security events `POS_PIN_FAILED` and `POS_PIN_LOCKED`. The response stays
    429 as today.
 
+As built (V99 backend), additive to the contract above:
+
+- `POST /pos/returns/quote` also accepts optional `refunds` (`[{methodId, amount, reference?}]`, the same shape as on
+  `POST /pos/returns`, at most 10). `tender_approval` (`{action: REFUND_TENDER_CHANGE, subject: <sale id>, amount,
+  reason}`) is then sized from the cash among those refunds: the cash above `cash_refundable`. Without `refunds` the
+  quote assumes the whole total is refunded in cash. `cash_refundable` is null for a return without a receipt (no
+  cap besides the drawer). The refunds never change the `approval` subject (`RETURN_WITH_RECEIPT` binds the lines
+  only), and the quote still writes nothing.
+- `POST /pos/returns` accepts `tenderOverrideId`. When both approvals are missing, one 409 `OVERRIDE_REQUIRED` lists
+  both in `overrides` (the receipt correction first). Every V99 refusal (`VOID_LINE`, `NO_SALE`,
+  `REFUND_TENDER_CHANGE`) carries `overrides` with `action`, `subject`, `amount` and `reason`.
+- An approval is not tied to an `Idempotency-Key`: a refused void, no-sale or return is retried with the approval
+  under a new key. A `LINE` or `QUANTITY` void without a positive `quantity` is a 400.
+- `POST /pos/voids` answers `{id, override_id}`. `GET /pos/sessions/{id}/activity` adds `approved_by_name` to
+  `voids` and `movements` (null without an approval). `POST /pos/registers/{id}`: see the review fixes below for
+  `voidApprovalAmount`; `noSaleRequiresApproval` left out keeps the current value.
+- Wrong PINs are counted against the approver per workspace; a correct PIN or a newly set PIN clears the count. The
+  security events are listed in `GET /admin/security-events` (`event=POS_PIN_FAILED|POS_PIN_LOCKED`); `summary`
+  counts `POS_PIN_FAILED` in `failures` and `POS_PIN_LOCKED` in `lockouts`.
+
+Review fixes (17 December 2026, V99 still unmerged). Where they differ, they replace items 2, 3, 4 and 6 above.
+
+- **Void requests.** `POST /pos/voids` accepts optional `cartId` (the till's UUID for one cart, new after checkout or
+  a cancelled cart) and `lineKey` (stable per cart line; `"*"` for `CART`). Both are at most 64 characters matching
+  `[A-Za-z0-9:_*-]+`, and both are stored on the void event. With `cartId`, a `LINE` or `QUANTITY` void needs a
+  `lineKey` other than `"*"`, and a `CART` void takes `"*"` or no `lineKey` (stored as `"*"`). Anything else is 400.
+- **Cumulative threshold.** With `cartId`, the register's `void_approval_amount` is compared with the running total:
+  the `amount` of earlier voids in the same session with the same `cartId` and `lineKey`, plus this void. For `CART`
+  it is every earlier void in the session with that `cartId`, plus this one. Once the total reaches the threshold,
+  this void needs a `VOID_LINE` approval for **its own** `amount`, with subject `<sessionId>:<cartId>:<lineKey>` (for
+  `CART`, `<sessionId>:<cartId>:*`). Without `cartId` (older clients) each void is judged alone, with subject
+  `<sessionId>:VOID`. The total is read under the register and session row locks the command already takes.
+- **Approval binding.** The `NO_SALE` subject is `<sessionId>:NO_SALE`. Every approval is consumed only in the till
+  session it was granted in (`pos_overrides.session_id` = the command's session), in addition to the register,
+  requester, action, subject and amount.
+- **409 body.** `OVERRIDE_REQUIRED` keeps `overrides` (every missing approval) and also carries `action`, `subject` and
+  `amount` of the first missing approval at the top level. The till requests exactly those, then retries with
+  `overrideId` under a new `Idempotency-Key`.
+- **Register edits.** In `POST /pos/registers/{id}`, `voidApprovalAmount` left out keeps the current threshold. An
+  explicit JSON `null` clears it (voids never need an approval), and a number sets it. `POST /pos/registers` treats
+  left out and `null` alike (no threshold).
+- **Parked sales.** `POST /pos/parked/{id}/cancel` body `{reason, overrideId?}` needs the actor's own open session on
+  the parked sale's register (409 otherwise). It writes a `CART` void event of the parked total in that session. At or
+  above the threshold it needs a `VOID_LINE` approval with subject `<sessionId>:PARKED:<parkedId>` and amount = the
+  parked total. It answers `{id, status, void_id, override_id}`.
+- **Supervisor PINs.** Wrong PINs count per approver and requester: 5 in 15 minutes stops that requester's requests to
+  that approver. There is also a ceiling of 20 per approver in 15 minutes across all requesters. Both answer 429. A
+  correct PIN clears that requester's failures with that approver; setting a new PIN clears all of the approver's
+  failures. An approver who cannot approve (unknown id, another workspace, inactive, not ADMIN or SALES, no PIN) gets
+  the same 403 and `detail` as a wrong PIN, after a bcrypt comparison of the same cost. No attempt or security event
+  is recorded for them, and an unknown id is never a 404. `POST /pos/overrides` `subject` is now up to 200 characters.
+- **Admin unlock.** `POST /pos/approvers/{userId}/unlock` (ADMIN only, `Idempotency-Key`, no body) clears the user's
+  supervisor PIN failures, lifting both limits. It answers `{approverId, cleared}`, where `cleared` = the failures
+  still inside the window. It is audited as `POS_PIN_UNLOCKED`. A user outside the workspace answers 404, and other
+  roles get 403.
+
+### Bakery POS Phase 1 shift recovery (V101 contract)
+
+- An open till session from an earlier Asia/Colombo business date remains readable. Session-bound sales, returns, drawer transactions and pickup operations return 409 until it is recovered. A replay of an already posted command retains its original result.
+- `GET /pos/till` includes `session_stale` and `register_recovery_pending`. They are true for an earlier-day open session and a recovery awaiting review, respectively. The register cannot open a successor session during either condition.
+- `POST /pos/sessions/{id}/recover` (POS manager or administrator, CSRF and `Idempotency-Key`) accepts the existing blind close count structure with a required `note` of 5–400 characters after trimming. Cash is required. It only applies to an earlier-day open session within the actor's register scope. The original shift retains its cashier, business date and history.
+- Recovery uses the existing count and journal rules. A register that requires a second person, or a variance above its review threshold, sends the recovery to `REVIEW`. When a second person is required, the original cashier and the manager who counted cannot approve it. A recovery awaiting review keeps the register unavailable for a new shift.
+- The close journal for recovery posts on the current open accounting date when recovery completes. An unavailable posting period prevents completion. The original business date remains on the shift. No journal is created twice on a retry. Today's normal close and review keep their existing posting date and rules.
+- `GET /pos/sessions/{id}` reports `can_recover`, `recovery_methods` for eligible managers, and the session's nullable `recovery_reason`, `close_posting_date` and `handover_from_number`. A new session links to the immediately preceding closed shift at the same register if it had a different cashier. The new session belongs to its opener.
+
+As built (V101, after the independent review of `8eb01f3`), where it differs from or adds to the contract above:
+
+- **Stale-shift refusal.** Every session-bound command on an earlier-day shift answers 409 with `code`
+  `SHIFT_RECOVERY_REQUIRED` (plus `session_number` and `business_date`): sale completion, park, resume and cancel of a
+  parked sale, void events, returns, post-voids, pickup booking and cancellation, and drawer cash movements. A replay of
+  a command recorded before the cut-over answers from its `Idempotency-Key` with the original result (a sale replays its
+  receipt).
+- **Midnight cut-over.** A shift becomes stale at 00:00 Asia/Colombo. From then on its cashier can neither sell nor
+  close it (the close answers 409 "Use shift recovery for a different business date"); another POS manager recovers
+  it. The till treats `SHIFT_RECOVERY_REQUIRED` on a payment as "not recorded": it keeps the payment awaiting
+  confirmation and the cart on the device, and tells the cashier to ask a manager.
+- **Own shift.** A shift's own cashier never recovers it (409 "Another manager must recover your own shift") and never
+  reviews any count of their own shift, on every register whatever `second_person_override` says (409 "Another manager
+  must review this shift"). This tightens the contract, which only barred them where a second person is required.
+- **Reason.** The recovery `note` is trimmed and counted in characters (Unicode code points), as the V101 CHECK counts
+  them. Fewer than five answers **400** "Enter a recovery reason of at least five characters", not 409.
+- **Blind recovery count.** `GET /pos/sessions/{id}` adds `stale`. The X report of an earlier-day shift is blind for
+  every reader, the counting manager included (no `expected_cash`, `variance`, `methods` or `tax`). The expected amounts
+  appear in the recover response and in the report once the count is submitted. `can_recover` is false on one's own
+  shift.
+- **Handover.** A new session links to the register's latest counted shift (`REVIEW` or `CLOSED`) when another cashier
+  worked it. A V101 trigger refuses a link to a shift of another register or to an open shift.
+- **Audit.** A recovery is audited as `POS_SESSION_RECOVERED` (closed) or `POS_SESSION_RECOVERY_REVIEW` (waiting for
+  review), naming the original cashier and business date. `POS_SESSION_REVIEWED` names them too when it approves a
+  recovery.
+- **Web.** The register toolbar shows the shift owner, the business date and an "Earlier-day shift" or "Recovery
+  awaiting review" badge. A manager at a register held by another cashier's earlier-day shift gets a **Recover shift**
+  link to Sessions (`?tab=sessions&shiftFilter=stale&shiftRegister=…&shift=…`); on their own stale shift they are told
+  to ask another manager.
+
+## MB-27b document snapshots (V100 contract)
+
+Agreed 18 December 2026, contract first. Additive: no request changes, no new `/api/state` keys, every existing field
+stays. Names below are stable.
+
+**Documents.** One snapshot per posted document, captured in the transaction that posts it (never for a draft), and
+immutable: database triggers refuse `UPDATE`, `DELETE` and `TRUNCATE` on the snapshot tables. Snapshots are scoped to
+the workspace like their documents.
+
+| `document_type` | Document | Captured when | Party |
+|---|---|---|---|
+| `CUSTOMER_INVOICE` | Customer invoice `INV-…` (POS on-account invoices included) | the draft is posted, or the invoice is created posted | customer |
+| `CUSTOMER_CREDIT_NOTE` | Credit note `CN-…` | recorded (always posted) | customer |
+| `CUSTOMER_RECEIPT` | Cash receipt `RCT-…` | recorded (always posted) | customer |
+| `SUPPLIER_INVOICE` | Supplier invoice, purchase-order and expense | recorded (always posted) | supplier |
+| `SUPPLIER_DEBIT_NOTE` | Supplier debit note, allowance and return | recorded (always posted) | supplier |
+| `POS_SALE` | POS receipt `…-000001` | the sale completes | the named customer; `null` for a walk-in |
+| `POS_RETURN` | POS return receipt `…-R000001` | the return posts | as on the return; `null` for a walk-in |
+
+**Snapshot object.** Every endpoint listed below adds a top-level key `snapshot`. It is `null` only for a customer
+invoice that is a draft or a cancelled draft. Amounts and quantities are JSON numbers, as everywhere else.
+
+```json
+{
+  "document_type": "CUSTOMER_INVOICE",
+  "document_id": "…",
+  "document_number": "INV-000123",
+  "snapshot_source": "POSTED",
+  "captured_at": "2026-12-18T03:45:02.120Z",
+  "party_id": "…",
+  "party_type": "CUSTOMER",
+  "party_name": "Ceylon Foods Ltd",
+  "party_email": "accounts@example.lk",
+  "party_phone": "+94 11 234 5678",
+  "billing_address": "12 Galle Road, Colombo 03",
+  "tax_id": "114567890-7000",
+  "tax_registered": true,
+  "tax_exemption_reference": null,
+  "seller_name": "DexLanka Foods",
+  "seller_tax_regime": "LK",
+  "currency": "LKR",
+  "prices_include_tax": false,
+  "register_code": null,
+  "register_name": null,
+  "receipt_header": null,
+  "receipt_footer": null,
+  "party_changed": false,
+  "lines": [
+    {
+      "line_no": 1, "line_id": "…", "kind": "DELIVERY", "item_id": "…", "sku": "FG-100", "item_name": "Biscuits 400 g",
+      "description": "Biscuits 400 g", "quantity": 10, "unit": "box", "unit_price": 1250.00, "discount_pct": 5,
+      "discount_amount": 625.00, "net_amount": 11875.00, "tax_code_id": "…", "tax_code": "VAT18",
+      "tax_code_name": "VAT 18 %", "tax_kind": "STANDARD", "tax_rate": 18.0000, "rate_source": "TAX_REGISTER",
+      "tax_amount": 2137.50, "gross_amount": 14012.50
+    }
+  ]
+}
+```
+
+- `snapshot_source`: `POSTED` (captured when the document posted) or `BACKFILL` (a document posted before V100, see
+  below).
+- Party fields: the partner as it was. `tax_id` is the partner's VAT/TIN registration number (`partners.tax_id`).
+  `party_type` is `CUSTOMER`, `SUPPLIER` or `null` (POS walk-in; `party_name` is then the receipt's customer name).
+- Seller fields: the workspace name, tax regime and currency. The workspace has no address or VAT number of its own
+  yet, and the logo is not snapshotted (MB-3d); both are added here when they exist.
+- `register_code`, `register_name`, `receipt_header` and `receipt_footer`: the register and its printed header and
+  footer text, for `POS_SALE` and `POS_RETURN`; `null` otherwise.
+- `party_changed` is computed on read: `true` when the partner's current name, billing address or tax ID differs from
+  the snapshot. It lets a screen say "customer details have changed since this document was posted".
+- `lines`, one per document line in `line_no` order. Customer invoice: every line. Credit note: every credit line
+  (`quantity`, `unit` and `unit_price` are `null` for an allowance by amount). Supplier invoice: the purchase-order or
+  expense lines. POS sale and return: every line. Receipt and supplier debit note: `[]` (they have no lines).
+- `kind`: the line's own kind (`DELIVERY`, `CHARGE`, `ITEM`, `EXPENSE`, `ALLOWANCE`, `RETURN`).
+- `unit_price` is per entered unit, as charged. `discount_pct` is the line's percentage discount (`null` where the
+  document records discounts as amounts, as POS does). `discount_amount` is the discount in money (POS: line plus
+  share of the sale discount).
+- `tax_code`, `tax_code_name`, `tax_kind` (`STANDARD`, `ZERO_RATED`, `EXEMPT`): the code as it was. `tax_rate` is the
+  combined percentage applied to the line. `rate_source` (V100 review) says where it came from: `TAX_REGISTER`, the
+  sum of the component rates the tax register recorded for that line (for a POS on-account invoice, for its receipt's
+  line of the same code), the rate as posted; `RATE_TABLE`, the code's rates in force on the document date when the
+  snapshot was taken (tax the register does not record, such as a supplier's non-recoverable tax; as of V100 for a
+  backfilled document). `0` for zero-rated and exempt lines; both `null` for a line without a tax code.
+
+**Where it is exposed.** When `snapshot` is not `null`, the existing fields named here carry the snapshot's values
+instead of live master data, so a screen that already prints them shows the details as posted without changes:
+
+| Endpoint | Existing fields that now come from the snapshot |
+|---|---|
+| `GET /receivables/invoices/{id}` and the commands that answer with it (`POST /receivables/invoices/{id}/post`) | `invoice.customer`, `invoice.customer_email`, `invoice.billing_address`, `invoice.customer_tax_id`; `lines[].sku`, `lines[].product`, `lines[].tax_code`, `lines[].tax_code_name`; `taxes[].code`, `taxes[].name`. New: `lines[].tax_rate` (`null` on a draft) |
+| `GET /receivables/credit-notes/{id}` and `POST /receivables/credit-notes` | `creditNote.customer`; `lines[].tax_code` |
+| `GET /receivables/receipts/{id}` and the receipt commands | `receipt.customer` |
+| `GET /payables/invoices/{id}` | `invoice.supplier`; `lines[].item`, `lines[].sku`, `lines[].tax_code`; `taxLines[].code`, `taxLines[].code_name` |
+| `GET /payables/debit-notes/{id}` (new; same readers as `GET /payables/debit-notes`) | answers `{debitNote, snapshot}`; `debitNote.supplier` from the snapshot |
+| `GET /pos/sales/{id}`, `GET /pos/lookup`, `POST /pos/sales`, `POST /pos/sales/{id}/reprint` | `sale.company` (= `seller_name`), `sale.register_name`, `sale.header_text`, `sale.footer_text`; `lines[].tax_code`, `lines[].sku`; `tax[].code` |
+| `GET /pos/returns/{id}` and `POST /pos/returns` | `return.company`, `return.register_name`, `return.header_text`, `return.footer_text`, `return.customer_name`; `lines[].tax_code` |
+
+- Lists (`GET /receivables/invoices`, `/credit-notes`, `/receipts`, `/payables/invoices`, `/pos/sales`, …) keep the
+  partner's **current** name: lists are for finding documents and filter on the current name.
+- Customer and supplier statements are unchanged by design: the statement header is the partner's current details (a
+  statement is a new document issued today), and its lines already come from the posted documents' own numbers, dates
+  and amounts, which never change.
+- A replayed command (same `Idempotency-Key`) answers with the same snapshot. A second or concurrent post of the same
+  document finds the existing snapshot: there is never more than one per document.
+
+**Documents posted before V100: backfilled, flagged `BACKFILL`.** The migration captures a snapshot for every
+document already posted, from the data current at migration time, with `snapshot_source: "BACKFILL"` and
+`captured_at` = the migration time. Tax rates in backfilled lines are the rates as posted where the tax
+register recorded them (`rate_source: "TAX_REGISTER"`), otherwise as of the migration
+(`RATE_TABLE`); party, seller, code names and item names are as of the migration. Reason: the original details were
+never stored, so `null` would leave reprints on live data that keeps changing; a backfill freezes them from now on, and
+the flag tells the reader they are "as of V100", not "as posted". One audit event `DOCUMENT_SNAPSHOTS_BACKFILLED` per
+workspace records the counts per document type.
+
+As built (V100 backend), against the contract above (published at `f947e3b`; field names unchanged):
+
+- **Correction:** the receivables commands do not answer with the snapshot. `POST /receivables/invoices/{id}/post`,
+  `POST /receivables/credit-notes` and the receipt commands keep their short command results; the snapshot is
+  captured in the same transaction, and the client reads it with the `GET` of the document. Only the POS commands
+  (`POST /pos/sales`, `POST /pos/sales/{id}/reprint`, `POST /pos/returns`) answer with a printable receipt, and those
+  carry `snapshot`.
+- `sale.customer_name` (POS sale reads and commands) also comes from the snapshot's `party_name`, as
+  `return.customer_name` does. A walk-in sale keeps `Walk-in customer`; a return without a named customer keeps
+  `customer_name: null`.
+- `GET /pos/returns/{id}` and `POST /pos/returns`: `lines[]` now carry `id`. For every document type a snapshot line's
+  `line_id` is the document line's own `id` (supplier expense lines: the expense line's `id`), so clients match on
+  `line_id = line.id`.
+- POS `tax[]` rows carry `tax_code_id` (null for untaxed lines), so `tax[].code` is overlaid per code.
+- `GET /payables/debit-notes/{id}` is readable by FINANCE, PLANNER, WAREHOUSE and ADMIN, as the list is.
+- Documents posted by paths outside these services (purchase-order invoices from procurement, demo seeds) are captured
+  at commit by a deferred trigger with `snapshot_source: "POSTED"`; their command results do not carry the snapshot
+  either.
+- The backfill audit action `DOCUMENT_SNAPSHOTS_BACKFILLED` is written by the migration (actor `System`, reference
+  `V100`, entity type `DOCUMENT_SNAPSHOT`) only in workspaces that had posted documents; the detail ends with the
+  counts per type, e.g. `...: 12 customer invoice, 3 customer receipt, 40 pos sale`.
+
+V100 review fixes (as built, 18 December 2026):
+
+- **POS responses carry no customer contact or tax details.** On `POST /pos/sales`, `GET /pos/sales/{id}`,
+  `GET /pos/lookup`, `POST /pos/sales/{id}/reprint`, `GET /pos/returns/{id}` and `POST /pos/returns` the snapshot's
+  `party_email`, `party_phone`, `billing_address`, `tax_id` and `tax_exemption_reference` are `null` for every role (the
+  keys stay, so the type is unchanged). The till never printed them. FINANCE and ADMIN read them on the on-account
+  invoice and the receipts (`GET /receivables/...`).
+- **`lines[].rate_source`** (new, additive): `TAX_REGISTER` or `RATE_TABLE`, see the field list above. A POS on-account
+  invoice is captured after its receipt's tax is recorded, so its rate is the receipt's (`TAX_REGISTER`). A supplier's
+  non-recoverable tax is not in the register: `RATE_TABLE`. The database refuses a back-dated rate once tax is
+  recorded on a component, so a `TAX_REGISTER` rate cannot drift.
+- **IRD Schedules 01, 02 and 04** (`GET /tax/ird/schedules/{01|02|04}`) print the buyer's or supplier's name and TIN
+  from the document's snapshot; the live partner only for a document without
+  one. Regenerating an old period after a partner's TIN changes gives the TIN the document was issued with.
+- The capture-at-commit triggers are created before the backfill, and a snapshot's lines can be added only by the
+  transaction that wrote it (`captured_txid`, stamped by the database; internal, not in the API).
+
+## MB-27h backdating window (V102 contract)
+
+Agreed 18 December 2026, contract first. Additive: no existing request changes and no existing response loses a field.
+A workspace without the control switched on behaves exactly as before.
+
+**Rule.** A posting whose accounting date is earlier than the workspace's **window start** needs an approval by a
+FINANCE user or an administrator **other than the person asking for the posting**. Window start = today's business
+date (Asia/Colombo, ADR-006) minus `windowDays`; a date on or after it needs nothing. The existing period and fiscal-year
+locks are checked first and keep refusing a date inside a closed period or a closed fiscal year: an approval never
+opens a closed period, and a request for such a date is refused. Year-end closing journals (`source = CLOSING`) and
+their reversals are exempt: they are dated the year's last day by definition and have their own maker-checker (V79).
+Stock movements carry no accounting date (`stock_ledger` is dated when it is written), and every posting dated today
+is inside any window, so stock-only and today-dated postings never need an approval.
+
+**Settings** (per workspace). `enabled` (boolean) and `windowDays` (whole days, 0–366; 0 = only today). Default window
+**30 days**. Existing workspaces start **switched off** (unchanged behaviour on upgrade) until an administrator turns
+the control on; workspaces provisioned by the platform operator after V102 start **on, 30 days**; the demo workspace
+is switched on (30 days) by its V102 demo seed.
+
+| Method and path | Who | Body | Answer |
+|---|---|---|---|
+| `GET /backdating/settings` | ADMIN, FINANCE, SALES | — | `{enabled, windowDays, windowStart, today, defaultWindowDays, updatedAt, updatedByName}`; `windowStart` is null while off |
+| `POST /backdating/settings` | ADMIN | `{enabled, windowDays}` (`windowDays` 0–366, required) | the settings as above; audited `BACKDATING_WINDOW_UPDATED` with before/after |
+| `GET /backdating/requests?status=&mine=&limit=&before=` | ADMIN, FINANCE, SALES | — | keyset page `{items, next}`, newest first; FINANCE and ADMIN see all requests within their access, SALES only their own POS requests (`mine=true` narrows anyone to their own); `status` one of the states below; `limit` 1–200 (default 50) |
+| `POST /backdating/requests` | ADMIN, FINANCE, SALES | `{documentType, subjectId?, postingDate, reason}` | the request (`status: REQUESTED`) |
+| `POST /backdating/requests/{id}/approve` | ADMIN, FINANCE; never the requester | — | the request (`APPROVED`) |
+| `POST /backdating/requests/{id}/reject` | ADMIN, FINANCE; never the requester | `{reason}` | the request (`REJECTED`) |
+| `POST /backdating/requests/{id}/cancel` | the requester | — | the request (`CANCELLED`) |
+
+Every POST needs CSRF and an `Idempotency-Key`. The same user repeating the same command and body with the same key
+receives the stored answer while still authorized. Reuse by another user cannot return that answer.
+
+**Access.** ADMIN and FINANCE can request approvals for financial postings. ADMIN and SALES can request POS session
+close approvals. Requests, decisions, lists and state respect the workspace's subscribed modules and the viewer's
+current warehouse access to a session's register. The inventory-only account restriction still returns 403 before
+these handlers run. Inaccessible records return 404. A receipt subject must be a customer.
+The `documentTypes` list on settings includes the types the current user can request.
+
+**Request row** (`items[]` and every command answer): `id`, `document_type`, `subject_id` (nullable), `subject_label`
+(the document number, customer or supplier name the server resolved; nullable), `posting_date`, `window_start` and
+`window_days` when requested, `reason`, `status`, `requested_by`, `requested_by_name`, `requested_at`, `approved_by_name`,
+`approved_at`, `rejected_reason`, `used_reference` (the posted document's number), `used_at`, `used_by_name`,
+`cancelled_at`, `source` (`REQUEST`, or `DOCUMENT_APPROVAL` for a posting covered by its own independent approval,
+see below), and for the reader: `can_approve` (an approver who is not the requester, while `REQUESTED`) and
+`can_cancel` (the requester, while `REQUESTED` or `APPROVED`).
+
+**States.** `REQUESTED` → `APPROVED`, `REJECTED` or `CANCELLED`; `APPROVED` → `USED` or `CANCELLED`. `USED`,
+`REJECTED` and `CANCELLED` are final. Requests are never deleted or edited (database trigger).
+
+**Request rules** (409 with the reason in `detail` unless stated): `postingDate` must be before the current window
+start ("No approval is needed …") and inside an open period and fiscal year; the control must be on; one open
+(`REQUESTED` or `APPROVED`) request per requester, document type, subject and date; `subjectId`, when given, must be
+a record of this workspace of the kind the document type names (404 otherwise); `reason` 5–400 characters after
+trimming (400). `documentType` and its subject:
+
+| `documentType` | Posting it covers | `subjectId` |
+|---|---|---|
+| `MANUAL_JOURNAL` | a manual journal that posts on submit (its approval policy needs no second person) | the journal |
+| `JOURNAL_REVERSAL` | `POST /accounting/entries/{id}/reverse` on a chosen date | the entry reversed |
+| `CUSTOMER_INVOICE` | posting an invoice draft | the invoice |
+| `CUSTOMER_CREDIT_NOTE` | issuing a credit note | the invoice credited |
+| `CUSTOMER_RECEIPT` | recording a receipt | the customer |
+| `RECEIPT_ALLOCATION` | applying a receipt's advance | the receipt |
+| `RECEIPT_REVERSAL` | reversing a receipt | the receipt |
+| `CUSTOMER_REFUND` | refunding a receipt's advance | the receipt |
+| `REFUND_REVERSAL` | reversing a customer refund | the refund |
+| `CUSTOMER_WRITE_OFF` | one customer write-off that posts on submit | the write-off |
+| `CUSTOMER_WRITE_OFF_BATCH` | one small-balance batch of customer write-offs | omit |
+| `WRITE_OFF_REVERSAL` | reversing a customer write-off | the write-off |
+| `SUPPLIER_PAYMENT` | a supplier payment that posts on submit | the payment |
+| `SUPPLIER_WRITE_OFF` | one supplier write-off that posts on submit | the write-off for an existing draft, empty for create-and-submit |
+| `SUPPLIER_WRITE_OFF_BATCH` | one batch of supplier write-offs | omit |
+| `SUPPLIER_REFUND` | recording a supplier refund | the payment or debit note refunded |
+| `POS_SESSION_CLOSE` | a POS manager's review that posts an earlier day's session close | the session |
+
+A request without `subjectId` covers one posting of that type and date by the requester, for any accessible subject.
+The posting refusal names the subject when one exists. A supplier write-off created and submitted in one command has
+no persistent ID if the command rolls back. The requester uses an empty subject for this case.
+
+A single write-off approval, including one with an empty subject, cannot authorize a batch. The two batch types
+require an empty subject (400 if an ID is supplied). A batch approval covers the automatically posted members of one
+bulk command by the requester on that date. It does not identify specific invoices or set an amount limit. Members
+requiring independent document approval still follow that process. If all members await separate approval, the batch
+consumes no backdating approval.
+
+A POS review with no journal consumes no approval. A recovery review still requires today's period and fiscal year
+to be open even for an empty drawer. A refusal leaves the shift in review.
+
+**Using an approval.** No posting command changes. When a covered command's date is before the window start, the
+server looks for an `APPROVED` request of the **same requester** (the signed-in user posting), document type and
+posting date whose subject is the posting's subject or empty (an exact subject first, then the oldest approval). It
+marks it `USED` with the posted document's number in the same transaction (audited `BACKDATING_APPROVAL_USED`), so one
+approval covers one posting; an idempotent replay of that posting answers from its key and uses nothing. Without
+one the command is refused:
+
+```json
+HTTP 409 application/problem+json
+{"code": "BACKDATING_APPROVAL_REQUIRED",
+ "detail": "This customer receipt is dated 2026-10-01, before the backdating window that starts on 2026-11-18 (30 days). Ask a finance user or an administrator other than you to approve a backdating request, then post again.",
+ "documentType": "CUSTOMER_RECEIPT", "subjectId": "…", "subjectLabel": "Ceylon Beverage Industries",
+ "postingDate": "2026-10-01", "windowStart": "2026-11-18", "windowDays": 30,
+ "pendingRequestId": null}
+```
+
+`pendingRequestId` names the caller's open `REQUESTED` request for the same posting (the `detail` then says it is
+waiting for approval). Nothing of the refused command is written; retry it with the same or a new `Idempotency-Key`
+after the approval.
+
+**Postings covered by their own independent approval.** Manual journals, customer write-offs, supplier payments and
+supplier write-offs that wait for a second person under their approval policy (FINANCE and ADMIN approvers only, never
+the creator, editor or submitter) need no separate request: when such an approval posts a backdated document, the
+server records a `USED` row with `source: DOCUMENT_APPROVAL` (requester = the submitter, approver = the approving user)
+and audits `BACKDATING_APPROVED_WITH_DOCUMENT`. The same documents posted on submit by policy need a request.
+
+**Approve and reject.** 403 for other roles; 404 for a request of another workspace; 409 with `code`
+`BACKDATING_SELF_APPROVAL` for the requester (an administrator included); 409 unless `REQUESTED`; approving also
+re-checks that the date is still inside an open period. A request stays valid until used or cancelled, even if the
+window or the setting changes later.
+
+**Errors.** 409 `BACKDATING_APPROVAL_REQUIRED` (above), 409 `BACKDATING_SELF_APPROVAL`, 403 roles, 404 other workspace,
+409 other rules, 400 validation.
+
+**Database last line.** A trigger on `journal_entries` refuses an entry dated before the window start of a workspace
+with the control on unless the same transaction marked a matching approval `USED` and authorized that journal
+reference. The trigger clears the permission after each entry. Closing entries and their reversals are exempt.
+A refusal answers 409 with its message, like the period lock.
+
+**`/api/state` key `backdating`** (order 10800; ADMIN, FINANCE and SALES): `enabled`, `window_days`, `window_start`,
+`awaiting_approval` (all `REQUESTED`; FINANCE and ADMIN, else 0), `awaiting_my_approval` (those the viewer may approve),
+`awaiting` (up to five of those, oldest first: `id`, `document_type`, `subject_label`, `posting_date`,
+`requested_by_name`, `requested_at`), `my_requested` and `my_approved` (the viewer's own open requests).
+
+**Audit actions:** `BACKDATING_WINDOW_UPDATED`, `BACKDATING_REQUESTED`, `BACKDATING_APPROVED`, `BACKDATING_REJECTED`,
+`BACKDATING_CANCELLED`, `BACKDATING_APPROVAL_USED`, `BACKDATING_APPROVED_WITH_DOCUMENT`.
+
+**Web.** Any refused write with `BACKDATING_APPROVAL_REQUIRED` opens a dialog that explains the window and lets the
+user request the approval with a reason (or says the request is waiting). Accounting → Periods and Administration →
+Periods show the window (administrators change it) and the requests (approve, reject, cancel). The attention center
+lists requests waiting for the viewer's approval.
+
+## MB-10e receipt recovery (V103 contract)
+
+A printer failure never repeats, cancels or voids a posted sale. The sale is posted once by `POST /pos/sales` (its
+`Idempotency-Key` replays the same receipt); printing its receipt is a separate, audited step that never calls the
+completion again. The browser cannot tell a printed page from a cancelled dialog or an offline printer, so the cashier
+confirms what came out of the printer.
+
+**Print status of the original receipt** (on the sale; `GET /pos/sales/{id}`, `GET /pos/lookup`, `POST /pos/sales` and
+the commands below carry it in `sale`):
+
+| Field | Meaning |
+|---|---|
+| `receipt_status` | `PENDING` (posted, the original receipt not confirmed yet), `PRINTED` (the cashier confirmed it printed) or `NOT_PRINTED` (closed without a receipt). `null` for sales posted before V103 (not tracked; they print copies only). |
+| `print_attempts` | How many times the original was sent to the printer (0 until the first print). |
+| `receipt_resolved_at`, `receipt_resolved_by` | When and by whom it became `PRINTED` or `NOT_PRINTED` (null while `PENDING`). |
+
+`POST /pos/sales/{id}/print` (TILL roles: a cashier their own receipts, managers any receipt of a register in scope;
+CSRF and `Idempotency-Key`; a replay with the same key answers the first result) with `{action, reason?}`:
+
+| `action` | Allowed when | Effect | Audit |
+|---|---|---|---|
+| `PRINT` | `PENDING` | `print_attempts` + 1; answers the printable receipt with `copy: false` and `print_attempt` (the new count). Attempt 2 and later print **REPRINT** and the attempt number (an earlier attempt may have printed after all, so two papers never look like two sales). | `POS_RECEIPT_PRINT_RETRIED` from attempt 2 |
+| `PRINTED` | `PENDING` with `print_attempts >= 1` | `receipt_status` = `PRINTED` | none (the row records it) |
+| `NO_RECEIPT` | `PENDING` | `receipt_status` = `NOT_PRINTED` (`reason` optional, at most 200 characters) | `POS_RECEIPT_NOT_PRINTED` when a print was attempted (a printer problem), with the reason; none when the customer simply wanted no receipt |
+
+- Every action answers the receipt (`{copy, sale, lines, tenders, tax, returns, snapshot}`); only `PRINT` adds
+  `print_attempt`.
+- 409 `RECEIPT_RESOLVED` (with `receipt_status`) when the original is already `PRINTED` or `NOT_PRINTED`, was posted
+  before V103, or the sale was voided: print a copy with `POST /pos/sales/{id}/reprint` (`copy: true`, "COPY",
+  `POS_RECEIPT_REPRINTED`, unchanged). 409 when the sale's session is counted (REVIEW or CLOSED): copies only. 409
+  `PRINTED` before any `PRINT`. 400 for an unknown action or a reason over 200 characters. 404 for a receipt the actor
+  may not read.
+- Not session-bound in the V101 sense: an open shift of an earlier business date (after midnight) still prints and
+  confirms its receipts; only selling waits for the shift recovery.
+- The print status never changes the sale, its stock, tenders, journal, receipt number or `status`. A database trigger
+  allows only `PENDING` → `PRINTED` or `NOT_PRINTED`, a rising `print_attempts` while `PENDING`, and the resolution
+  fields once.
+
+`GET /pos/till` adds, for the caller's own open session on the register (also an earlier-day one):
+
+- `unprinted_receipt`: the latest `PENDING` sale of that session that is not voided, `{id, number, total_amount,
+  change_amount, completed_at, print_attempts}`, or `null`;
+- `unprinted_receipts`: how many such sales the session has.
+
+The till shows "Sale … saved · receipt not printed" with **Print receipt** / **Retry print**, **It printed** (after an
+attempt) and **No receipt**, recovers it after a reload or on another device from these fields, and asks for it to be
+resolved before the next payment. Pending completions (V84 offline key) keep priority: the till confirms the payment
+with its key first, which replays the same receipt.
+
+## Retail item types and kits (V104 contract)
+
+Bakery POS Phase 2, product slice, and MB-6a item types, for the pilot bakery and celebration-supplies shop.
+
+**Types.** Next to `RAW_MATERIAL`, `SEMI_FINISHED`, `FINISHED_GOOD`, `PACKAGING` and `SPARE_PART`:
+
+| Type | Stock | At the till |
+|---|---|---|
+| `TRADING_GOOD` | Stocked, valued in `RAW_INVENTORY` | Issued FEFO, COGS like any stocked item |
+| `CONSUMABLE` | Stocked, valued in `RAW_INVENTORY` | Same; sold by weight, volume or count |
+| `SERVICE`, `NON_STOCK`, `DIGITAL` | None: no lots, stock movements, counts, COGS or BOM use | Revenue and output tax only; a return restocks nothing |
+| `KIT` | None of its own; whole-number base unit; a list of stocked components | Issues each component FEFO; COGS = the components' issue cost, credited to each component's inventory account; returns and post-voids restore the components |
+| `MADE_TO_ORDER` | None | Only through a `CAKE` pickup order (no stock held at booking); collection posts revenue and tax, no COGS; a direct sale or a `RESERVATION` booking answers 409 |
+
+**Item fields** (create, `/items/{id}/retail`, reads): `brand` (1–80), `primarySupplierId` (a `SUPPLIER` partner;
+404 for another workspace's, 409 for a customer or a newly chosen inactive supplier), `supplierSku` (1–60, needs the
+supplier), `storageCondition` `AMBIENT` (default) / `CHILLED` / `FROZEN`, `reorderPoint` (stocked types only, not
+below `reorderLevel` = minimum/safety stock; null reorders at the minimum), `soldAtPos` (default true), `purchasable`
+(default true; never true for `FINISHED_GOOD`, `KIT`, `MADE_TO_ORDER`). Types without stock keep `reorderLevel` and
+`reorderQuantity` at 0 (409). Subcategories are child categories (`/item-categories` with `parentId`); reads add
+`top_category` and `subcategory`. Retail changes are audited `ITEM_RETAIL_UPDATED` with before/after values.
+
+**Type change** `POST /items/{id}/type` `{type}` (PLANNER; key action `item-type:{id}`). Refused with 409 and the
+reason when the item is a variant, has stock movements, is on an open pickup order or a parked/resumed till sale, is a
+kit with components, is a kit component and the new type has no stock, or has any document or posting reference
+(price-book entries and quick keys do not count); to `KIT` needs a whole-number base unit. A type without stock clears
+the planning levels, `FINISHED_GOOD`/`KIT`/`MADE_TO_ORDER` clear `purchasable`; both are listed in `changes` and in
+the `ITEM_TYPE_CHANGED` audit event. The database refuses the same change outside the API.
+
+**Kits** `POST /items/{id}/kit` `{components:[{itemId, quantity}]}` (PLANNER; up to 30; replaces the list).
+`quantity` is component base units per kit base unit, at the component unit's precision; components are active,
+stocked, distinct and not the kit; audit `ITEM_KIT_UPDATED`. While a kit has components its type and unit are fixed,
+and a component keeps its unit and a stocked type. The till checks each component's stock and names the component
+and kit in a 409 response. Catalog availability counts the whole kits the register warehouse can make from released,
+unexpired components, excluding reservations and recall holds. A receipted return restores each component's share
+of what the receipt issued, with the final return restoring the remainder. `QUARANTINE` creates one quarantine lot
+per component. A return without a receipt quarantines the current components at standard cost.
+
+**Till availability.** Catalog search and till quick keys exclude items with `soldAtPos` false. Barcode scans and
+pricing return 409 with "is not sold at the till" for those items. Pricing applies to quotes, checkout, parked carts,
+and pickup bookings. `purchasable` is recorded and shown. Procurement enforcement is pending.
+
+**Units (P0.4).** Prices are whole cents per selling unit: sell decimal kilograms at a per-kg price, or grams at a
+per-gram price of at least one cent (0.85 per g = 850 per kg). A quantity with more decimals than its unit allows, or
+part of a piece, answers 409. A pack base unit cannot be split into singles (sell singles from a `pcs` base unit with
+a `box` conversion instead).

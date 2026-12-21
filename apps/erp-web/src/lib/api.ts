@@ -47,6 +47,16 @@ export type State = {
   accounting?: AccountingSummary;
   /** V28 blockers for the previous month's period-close checklist, when it has postings. */
   period_close?: { period_end: string; closed: boolean; blocking: number; required_open: number };
+  backdating?: {
+    awaiting_my_approval: number;
+    awaiting: {
+      id: string;
+      document_type: string;
+      subject_label: string | null;
+      posting_date: string;
+      requested_by_name: string;
+    }[];
+  };
   /** V79 year-end attention (ADMIN and FINANCE only): fiscal years ended more than 60 days ago with postings and not
    * closed, and closing journals awaiting approval; the Year-end tab reads `GET /accounting/year-end/**`. */
   year_end?: YearEndSummary;
@@ -414,9 +424,16 @@ export const LICENCE_CHANGED = 'dex:licence-changed';
  * Error thrown by `request`: the server message plus its `code` (e.g. `LICENCE_READ_ONLY`), HTTP status and (EP-1b)
  * the request id the server logged it under.
  */
-export type RequestError = Error & { code?: string; status?: number; requestId?: string };
+export type RequestError = Error & {
+  code?: string;
+  status?: number;
+  requestId?: string;
+  /** The problem body's extra fields (V99: an `OVERRIDE_REQUIRED` carries `action`, `subject` and `amount`). */
+  problem?: Record<string, unknown>;
+};
 /** Window event fired by `request` when the server signed this session out or requires a password change. */
 export const SESSION_CHANGED = 'dex:session-changed';
+export const BACKDATING_REQUIRED = 'dex:backdating-required';
 let csrf: { token: string; headerName: string } | undefined;
 export async function token(signal?: AbortSignal) {
   const res = await fetch('/api/auth/csrf', { credentials: 'same-origin', signal });
@@ -488,6 +505,15 @@ export async function request<T>(
     );
     error.code = typeof err.code === 'string' ? err.code : undefined;
     error.status = res.status;
+    error.problem = err && typeof err === 'object' ? err : undefined;
+    if (
+      write &&
+      res.status === 409 &&
+      error.code === 'BACKDATING_APPROVAL_REQUIRED' &&
+      typeof window !== 'undefined'
+    ) {
+      window.dispatchEvent(new CustomEvent(BACKDATING_REQUIRED, { detail: error.problem }));
+    }
     error.requestId = requestId || undefined;
     throw error;
   }

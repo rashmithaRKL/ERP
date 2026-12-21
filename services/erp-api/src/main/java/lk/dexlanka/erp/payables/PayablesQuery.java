@@ -19,6 +19,7 @@ import java.util.Set;
 import lk.dexlanka.erp.admin.ApprovalPolicyService;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.snapshots.DocumentSnapshots;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -219,6 +220,17 @@ public class PayablesQuery {
         var writeOffs = s.list("""
                 SELECT w.id,w.number,w.kind,w.status,w.amount,w.write_off_date,w.reason,w.created_at
                 FROM supplier_write_offs w WHERE w.tenant_id=? AND w.invoice_id=? ORDER BY w.created_at,w.id""", t, id);
+        var snapshot = DocumentSnapshots.find(s, t, DocumentSnapshots.SUPPLIER_INVOICE, id);
+        DocumentSnapshots.overlay(invoice, snapshot, Map.of("supplier", "party_name"));
+        DocumentSnapshots.overlayLines(
+                lines,
+                snapshot,
+                invoice.get("kind").equals("EXPENSE")
+                        ? Map.of("tax_code", "tax_code")
+                        : Map.of("item", "item_name", "sku", "sku", "tax_code", "tax_code"),
+                List.of());
+        DocumentSnapshots.overlayLines(
+                taxLines, snapshot, Map.of("code", "tax_code", "code_name", "tax_code_name"), List.of());
         var out = new LinkedHashMap<String, Object>();
         out.put("invoice", invoice);
         out.put("lines", lines);
@@ -229,6 +241,19 @@ public class PayablesQuery {
         out.put("writeOffs", writeOffs);
         out.put("entries", entries);
         out.put("activity", activity);
+        out.put("snapshot", snapshot);
+        return out;
+    }
+
+    /** One debit note with its snapshot (V100): the supplier as it was when the note posted. */
+    public Map<String, Object> debitNote(Actor a, String id) {
+        a.allow(READERS);
+        var note = s.one(NOTE_COLUMNS + " WHERE n.tenant_id=? AND n.id=?", a.tenant(), id);
+        var snapshot = DocumentSnapshots.find(s, a.tenant(), DocumentSnapshots.SUPPLIER_DEBIT_NOTE, id);
+        DocumentSnapshots.overlay(note, snapshot, Map.of("supplier", "party_name"));
+        var out = new LinkedHashMap<String, Object>();
+        out.put("debitNote", note);
+        out.put("snapshot", snapshot);
         return out;
     }
 

@@ -21,6 +21,9 @@ import type { Quote } from './api';
 import { updateLine } from './cart';
 import type { Cart, CartLine, Requirement } from './cart';
 import { posCents, posMoney } from './money';
+import { quantityCommit } from './controls';
+import { cartBaseQuantities, lineShortfall, stockOf } from './catalogBrowse';
+import type { Details } from './catalogBrowse';
 import { cashChange, initials, stepQuantity, withSaleDiscount } from './sale';
 import type { DiscountMode, SaleEstimate, TenderTile, TileKey } from './sale';
 
@@ -54,8 +57,11 @@ export function CurrentSale({
   onCashReceived,
   onChange,
   onVoid,
+  onReduce,
   onCustomer,
   onReview,
+  details = new Map(),
+  onHelp,
 }: {
   cart: Cart;
   /** The server's quote of exactly this cart, or null while it loads, offline or when the cart has a problem. */
@@ -75,13 +81,36 @@ export function CurrentSale({
   onCashReceived: (value: string) => void;
   onChange: (cart: Cart) => void;
   onVoid: (target: CartLine | 'cart') => void;
+  /** V99: a committed quantity below the line's quantity, to be logged as a void before the cart changes. */
+  onReduce: (line: CartLine, quantity: string) => void;
   onCustomer: () => void;
   onReview: () => void;
+  /** Stock of the cart's items (`GET /pos/insights/details`): lines asking for more than can be sold are flagged. */
+  details?: Details;
+  /** Opens the keyboard shortcut list. */
+  onHelp?: () => void;
 }) {
   const [chosenMode, setMode] = useState<DiscountMode>('PCT');
   // A resumed or restored cart keeps the discount kind it was saved with.
   const mode: DiscountMode = cart.saleDiscountAmount ? 'AMOUNT' : cart.saleDiscountPct ? 'PCT' : chosenMode;
   const [open, setOpen] = useState<string | null>(null);
+  // Typed quantities are drafts until Enter or leaving the field, so a mistyped digit is never a reduction.
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const dropDraft = (key: string) =>
+    setDrafts((current) => {
+      const rest = { ...current };
+      delete rest[key];
+      return rest;
+    });
+  function commit(line: CartLine) {
+    const typed = drafts[line.key];
+    dropDraft(line.key);
+    if (typed === undefined) return;
+    const next = quantityCommit(line.quantity, typed);
+    if (next.kind === 'REMOVE') onVoid(line);
+    else if (next.kind === 'REDUCE') onReduce(line, next.quantity);
+    else if (next.kind === 'INCREASE') onChange(updateLine(cart, line.key, { quantity: next.quantity }));
+  }
   const total = quote ? serverCents(quote.total_amount) : null;
   const shownTotal = total ?? estimate.total;
   const cash = cashChange(total, cashReceived);
@@ -94,6 +123,29 @@ export function CurrentSale({
   const discount = quote ? serverCents(quote.discount_total) : estimate.discount;
   const canPay = !locked && online && !problem;
   const payLabel = lines ? `Review & Pay (${posCents(shownTotal)})` : 'Review & Pay';
+  /** A line's stock note: more than can be sold, only expired stock, or low stock. */
+  function lineStock(line: CartLine, index: number): { tone: 'out' | 'low'; text: string } | null {
+    if (!line.itemId || !details.has(line.itemId)) return null;
+    const own = cart.lines
+      .filter((other, i) => i < index && other.itemId === line.itemId)
+      .reduce((sum, other) => sum + (cartBaseQuantities([other], details).get(line.itemId!) ?? 0), 0);
+    const short = lineShortfall(line, details, own);
+    const stock = stockOf({ id: line.key, item_id: line.itemId, unit: line.unit }, details);
+    if (short !== null) {
+      const left = Math.max(0, Number(line.quantity) - short);
+      return {
+        tone: 'out',
+        text:
+          stock.state === 'expired' || (stock.sellable ?? 0) <= 0
+            ? stock.expired > 0
+              ? 'Only expired stock: cannot be sold'
+              : 'Out of stock: cannot be sold'
+            : `Only ${left.toLocaleString('en-LK', { maximumFractionDigits: 3 })} ${line.unit ?? ''} can be sold`.trim(),
+      };
+    }
+    if (stock.state === 'low') return { tone: 'low', text: 'Low stock' };
+    return null;
+  }
   return (
     <>
       <section className="pos-sale-cart" aria-label="Current sale">
@@ -142,6 +194,7 @@ export function CurrentSale({
             const price = line.unitPrice ?? (line.openPrice ? null : line.listPrice);
             const less = stepQuantity(line.quantity, -1);
             const adjusted = line.unitPrice !== null || !!line.discountPct;
+            const stockNote = lineStock(line, index);
             return (
               <li className="pos-sale-line" key={line.key}>
                 <span className="pos-sale-thumb" aria-hidden="true">
@@ -165,19 +218,31 @@ export function CurrentSale({
                   <button
                     type="button"
                     aria-label={`One less ${line.description}`}
-                    disabled={locked || !less}
-                    onClick={() => less && onChange(updateLine(cart, line.key, { quantity: less }))}
+                    disabled={locked || !less || !online}
+                    title={online ? undefined : 'Reconnect to lower a quantity'}
+                    onClick={() => less && onReduce(line, less)}
                   >
                     <Minus size={16} aria-hidden="true" />
                   </button>
                   <input
+                    id={`pos-qty-${index}`}
                     aria-label={`Quantity for ${line.description}`}
+                    aria-describedby="pos-sale-qty-hint"
                     inputMode="decimal"
-                    value={line.quantity}
+                    enterKeyHint="done"
+                    value={drafts[line.key] ?? line.quantity}
                     disabled={locked}
-                    onChange={(event) =>
-                      onChange(updateLine(cart, line.key, { quantity: event.target.value }))
-                    }
+                    onChange={(event) => setDrafts({ ...drafts, [line.key]: event.target.value })}
+                    onBlur={() => commit(line)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        commit(line);
+                      } else if (event.key === 'Escape' && drafts[line.key] !== undefined) {
+                        event.stopPropagation();
+                        dropDraft(line.key);
+                      }
+                    }}
                   />
                   <button
                     type="button"
@@ -205,6 +270,11 @@ export function CurrentSale({
                 >
                   <Trash2 size={16} aria-hidden="true" />
                 </button>
+                {stockNote && (
+                  <p className={`pos-till-line-stock ${stockNote.tone}`} role="status">
+                    {stockNote.text}
+                  </p>
+                )}
                 {expanded && (
                   <div className="pos-sale-adjust" id={`adjust-${line.key}`}>
                     <label>
@@ -236,6 +306,11 @@ export function CurrentSale({
             );
           })}
         </ul>
+        {lines > 0 && (
+          <p id="pos-sale-qty-hint" className="sr-only">
+            Lowering a quantity is logged as a void with a reason.
+          </p>
+        )}
         {lines > 0 && (
           <dl className="pos-sale-sums">
             <dt>
@@ -271,6 +346,7 @@ export function CurrentSale({
             </dt>
             <dd>
               <input
+                id="pos-sale-discount-input"
                 className="pos-sale-discount-input"
                 aria-labelledby="pos-sale-discount-label"
                 aria-describedby="pos-sale-discount-amount"
@@ -373,7 +449,13 @@ export function CurrentSale({
           {payLabel}
         </button>
         <p className="pos-sale-keys">
-          <kbd>F2</kbd> search · <kbd>F4</kbd> pay · <kbd>F8</kbd> park · <kbd>Esc</kbd> clear
+          <kbd>F2</kbd> search · <kbd>F3</kbd> qty · <kbd>F4</kbd> pay · <kbd>F7</kbd> discount ·{' '}
+          <kbd>F8</kbd> park · <kbd>F9</kbd> customer{' '}
+          {onHelp && (
+            <button type="button" className="pos-till-help" aria-keyshortcuts="F1" onClick={onHelp}>
+              All keys (F1)
+            </button>
+          )}
         </p>
       </div>
       {lines > 0 && (

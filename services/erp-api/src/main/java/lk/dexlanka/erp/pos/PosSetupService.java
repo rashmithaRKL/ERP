@@ -20,6 +20,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * POS setup (V84; ADMIN and SALES): registers and their cashiers, payment methods, the price book and quick keys.
  * The first register also creates the default payment methods (cash, card, bank/QR, on account, store credit).
+ * V99: a register's {@code void_approval_amount} (null = voids never need an approval; an edit that leaves it out keeps
+ * it, an explicit JSON null clears it) and {@code no_sale_requires_approval} (default true; an edit that leaves it out
+ * keeps it); register audit rows carry the before and after of the loss-prevention settings.
  */
 @Service
 public class PosSetupService {
@@ -45,6 +48,25 @@ public class PosSetupService {
 
     // ------------------------------------------------------------------ registers
 
+    /** The register's loss-prevention settings, for the before/after of its audit rows (V99). */
+    private static Map<String, Object> controls(Map<String, Object> r) {
+        return Store.values(
+                "max_discount_pct",
+                r.get("max_discount_pct"),
+                "second_person_override",
+                r.get("second_person_override"),
+                "variance_threshold",
+                r.get("variance_threshold"),
+                "cash_out_limit",
+                r.get("cash_out_limit"),
+                "void_approval_amount",
+                r.get("void_approval_amount"),
+                "no_sale_requires_approval",
+                r.get("no_sale_requires_approval"),
+                "active",
+                r.get("active"));
+    }
+
     @Transactional
     public Map<String, Object> createRegister(Actor a, PosCommands.Register c, String key) {
         a.allow(PosAccess.MANAGERS);
@@ -66,8 +88,8 @@ public class PosSetupService {
                             """
                             INSERT INTO pos_registers(id,tenant_id,code,name,warehouse_id,receipt_prefix,receipt_width,header_text,
                                 footer_text,prices_include_tax,max_discount_pct,second_person_override,variance_threshold,
-                                cash_out_limit,active,created_by,updated_by)
-                            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                                cash_out_limit,active,void_approval_amount,no_sale_requires_approval,created_by,updated_by)
+                            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                             id,
                             a.tenant(),
                             c.code(),
@@ -83,10 +105,22 @@ public class PosSetupService {
                             c.varianceThreshold() == null ? BigDecimal.valueOf(500) : c.varianceThreshold(),
                             c.cashOutLimit() == null ? BigDecimal.valueOf(10000) : c.cashOutLimit(),
                             c.active() == null || c.active(),
+                            c.voidApprovalAmount() == null
+                                    ? null
+                                    : c.voidApprovalAmount().orElse(null),
+                            c.noSaleRequiresApproval() == null || c.noSaleRequiresApproval(),
                             a.id(),
                             a.id());
             ensureDefaultMethods(a);
-            s.audit(a, "POS_REGISTER_CREATED", c.code(), c.name().strip(), "POS_REGISTER", id);
+            s.audit(
+                    a,
+                    "POS_REGISTER_CREATED",
+                    c.code(),
+                    c.name().strip(),
+                    "POS_REGISTER",
+                    id,
+                    null,
+                    controls(s.one("SELECT * FROM pos_registers WHERE tenant_id=? AND id=?", a.tenant(), id)));
             return Map.of("id", id, "code", c.code());
         });
     }
@@ -120,7 +154,8 @@ public class PosSetupService {
                             """
                             UPDATE pos_registers SET name=?,warehouse_id=?,receipt_width=?,header_text=?,footer_text=?,
                                 prices_include_tax=?,max_discount_pct=?,second_person_override=?,variance_threshold=?,
-                                cash_out_limit=?,active=?,updated_by=?,updated_at=now()
+                                cash_out_limit=?,active=?,void_approval_amount=?,no_sale_requires_approval=?,updated_by=?,
+                                updated_at=now()
                             WHERE tenant_id=? AND id=?""",
                             c.name().strip(),
                             c.warehouseId(),
@@ -135,10 +170,24 @@ public class PosSetupService {
                             c.varianceThreshold() == null ? r.get("variance_threshold") : c.varianceThreshold(),
                             c.cashOutLimit() == null ? r.get("cash_out_limit") : c.cashOutLimit(),
                             c.active() == null ? r.get("active") : c.active(),
+                            c.voidApprovalAmount() == null
+                                    ? r.get("void_approval_amount")
+                                    : c.voidApprovalAmount().orElse(null),
+                            c.noSaleRequiresApproval() == null
+                                    ? r.get("no_sale_requires_approval")
+                                    : c.noSaleRequiresApproval(),
                             a.id(),
                             a.tenant(),
                             id);
-            s.audit(a, "POS_REGISTER_UPDATED", c.code(), c.name().strip(), "POS_REGISTER", id);
+            s.audit(
+                    a,
+                    "POS_REGISTER_UPDATED",
+                    c.code(),
+                    c.name().strip(),
+                    "POS_REGISTER",
+                    id,
+                    controls(r),
+                    controls(s.one("SELECT * FROM pos_registers WHERE tenant_id=? AND id=?", a.tenant(), id)));
             return Map.of("id", id, "code", c.code());
         });
     }

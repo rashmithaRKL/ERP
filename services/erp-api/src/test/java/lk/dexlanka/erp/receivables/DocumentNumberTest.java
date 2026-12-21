@@ -1,0 +1,59 @@
+package lk.dexlanka.erp.receivables;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.ArrayDeque;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Test;
+
+/**
+ * MB-27c: receivables numbers ({@code INV}, {@code CN}, {@code RCT}, {@code RFD}, {@code WO}) are drawn again when the
+ * random candidate is already used in the workspace, a bounded number of times, instead of failing the command on the
+ * {@code UNIQUE (tenant_id, number)} key. Gap-free numbering is MB-11b.
+ */
+class DocumentNumberTest extends ReceivablesFixture {
+    @Test
+    void aTakenCandidateIsDrawnAgainAndAnotherWorkspaceDoesNotCount() {
+        String invoice = draft(finance, customer, today, charge("Setup", "1", "100", null));
+        String taken = str(invoice(invoice), "number");
+        var candidates = new ArrayDeque<>(List.of(taken, taken, "INV-2026-FRESH1"));
+        var drawn = new AtomicInteger();
+
+        assertThat(ReceivablesRules.number(s, finance, "customer_invoices", () -> {
+                    drawn.incrementAndGet();
+                    return candidates.poll();
+                }))
+                .isEqualTo("INV-2026-FRESH1");
+        assertThat(drawn).hasValue(3);
+
+        var elsewhere = createTenant("Other workspace");
+        var foreign = createUser(elsewhere.id(), "FINANCE");
+        assertThat(ReceivablesRules.number(s, foreign, "customer_invoices", () -> taken))
+                .isEqualTo(taken);
+    }
+
+    @Test
+    void theRetryIsBounded() {
+        String invoice = draft(finance, customer, today, charge("Setup", "1", "100", null));
+        String taken = str(invoice(invoice), "number");
+        var drawn = new AtomicInteger();
+        assertThatThrownBy(() -> ReceivablesRules.number(s, finance, "customer_invoices", () -> {
+                    drawn.incrementAndGet();
+                    return taken;
+                }))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("customer_invoices");
+        assertThat(drawn).hasValue(ReceivablesRules.NUMBER_ATTEMPTS);
+    }
+
+    @Test
+    void invoicesCreditNotesAndReceiptsGetTheirPrefixes() {
+        String invoice = posted(customer, today, charge("Setup", "1", "100", null));
+        assertThat(str(invoice(invoice), "number")).matches("INV-\\d{4}-[0-9A-F]{6}");
+        assertThat(str(receive(customer, today, "50", null), "number")).matches("RCT-\\d{4}-[0-9A-F]{6}");
+        assertThat(ReceivablesRules.number(s, finance, "CN", "customer_credit_notes"))
+                .matches("CN-\\d{4}-[0-9A-F]{6}");
+    }
+}
