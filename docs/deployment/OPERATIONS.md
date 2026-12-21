@@ -10,12 +10,12 @@ On macOS/Linux the launcher stops its owned child processes on interruption. Win
 
 ## Docker deployment candidate
 
-Prerequisites: Docker Engine/Compose, reachable DNS name and ports 80/443, protected persistent disk and a secret manager. This configuration has **not been executed here** because Docker is unavailable. Validate it on a staging host first.
+Prerequisites: Docker Engine/Compose, reachable DNS name and ports 80/443, protected persistent disk and a secret manager. This configuration has **not been executed here** because Docker is unavailable. Validate it on a staging host first: `compose.staging.yaml` runs this same stack as staging with its own secrets and hostname (see [ENVIRONMENTS.md](ENVIRONMENTS.md) for the five environments and their data rules).
 
 1. Use `.env.example` as a template for an ignored `.env`, or inject the same variables from your deployment secret manager.
-2. Generate three different random database passwords as Docker secret files (MB-1b, see *Database roles and the migrate step* below): `mkdir -m 700 secrets`, then for each of `database_superuser_password`, `database_migration_password` and `database_runtime_password` run `openssl rand -base64 32 > secrets/<name>` and finally `chmod 444 secrets/*` (the containers' own users must read them; the folder keeps everyone else out; `DATABASE_SECRETS_DIR` names another folder). Then generate an initial `BOOTSTRAP_PASSWORD` of at least 16 characters. Set `BOOTSTRAP_EMAIL` to the organization administrator and `DOMAIN` to the chosen DNS hostname. Generate `MFA_ENCRYPTION_KEY` with `openssl rand -base64 32` (V17; the API refuses to start without it) and store it in the same custody as the backup keys. No shared/default password or key is provided.
+2. Create the secret files (MB-1b, MB-14a): `scripts/init-secrets.sh` creates `./secrets` (mode 700; `DATABASE_SECRETS_DIR` names another folder) with three different random database passwords (`database_superuser_password`, `database_migration_password`, `database_runtime_password`, see *Database roles and the migrate step* below), the initial administrator's `bootstrap_password`, the two-step sign-in key `mfa_encryption_key` (V17; the API refuses to start without it) and an empty `openrouter_api_key`, each mode 444, and prints no value (see *Secrets outside the repository*). It never overwrites a file, so it is safe to re-run. Set `BOOTSTRAP_EMAIL` to the organization administrator and `DOMAIN` to the chosen DNS hostname; read the bootstrap password from its file for the first sign-in. Store a copy of `mfa_encryption_key` in the same custody as the backup keys. No shared/default password or key is provided.
 3. Run `docker compose config --quiet`, then `docker compose up --build -d`. On the first start the database container creates the two ERP roles and the database, the one-shot `migrate` container applies the migrations and exits, and only then does the API start (`docker compose ps -a` shows `migrate` as `Exited (0)`; `docker compose logs migrate` ends with `Migrated as dexlanka_owner: … privileges of dexlanka_app re-applied`).
-4. Caddy terminates HTTPS; web/API/database have no published host ports. PostgreSQL is accessible only on the internal deployment network. Caddy certificates need valid DNS and network reachability. For a private LAN use a properly installed customer certificate/trust chain; do not instruct operators to bypass browser certificate warnings.
+4. Caddy terminates HTTPS; web/API/database have no published host ports. The gateway reaches only the web container, the web container only the API, and only the API and `migrate` reach PostgreSQL, each over an internal network (MB-14a, *Network layout and firewall*). Caddy certificates need valid DNS and network reachability. For a private LAN use a properly installed customer certificate/trust chain; do not instruct operators to bypass browser certificate warnings.
 5. Check `docker compose ps` and logs, then load the HTTPS hostname. Sign in through the normal email/password form; production has no demo role entry.
 6. Configure organization, users, items, partners, work centers and BOMs. A second authorized person is required for document approval. Items, customers/suppliers and opening stock can be loaded with **Administration → Imports** (see *Imports* below); otherwise starting inventory enters through approved purchases and incoming QC.
 7. Run the workflow acceptance cases, reconciliation and recovery drill before loading real operations.
@@ -61,8 +61,8 @@ container gets all three (`POSTGRES_PASSWORD_FILE` and the two `DEXLANKA_*_PASSW
 password (`DATABASE_MIGRATION_PASSWORD_FILE`), and the API only the runtime password, as the file
 `/run/secrets/DATABASE_PASSWORD` that Spring reads as a config tree (`SPRING_CONFIG_IMPORT=configtree:/run/secrets/`).
 None of them is an environment value of a container any more, so `docker inspect` and the processes' environments do
-not show them. The bootstrap administrator password, the platform operator password and the MFA keys are still `.env`
-values.
+not show them. Since MB-14a the API's other secrets (bootstrap password, MFA keys, OpenRouter key, platform operator
+password) are secret files too; see *Secrets outside the repository*.
 
 **The migrate step.** The `migrate` service (`demo-migrate` for the demo) is the API image started with another main class,
 `lk.dexlanka.erp.deploy.SchemaMigrate`: no Spring context and no web server. It connects as the migration role, applies the
@@ -87,7 +87,9 @@ versioned migration. The API waits for `migrate` to exit successfully
    *Docker deployment candidate*: `database_superuser_password` holds the old `DATABASE_PASSWORD` value for now (it is still
    that role's password), `database_migration_password` and `database_runtime_password` new random values. Hosted demo:
    the same with `DEMO_DATABASE_SUPERUSER=dexlanka_demo` and the `demo_database_*_password` files (the superuser file holds
-   the old `DEMO_DATABASE_PASSWORD`).
+   the old `DEMO_DATABASE_PASSWORD`). `scripts/init-secrets.sh --adopt-env-file .env` (add `--hosted`) does all of this
+   before you edit `.env`: it copies `DATABASE_PASSWORD` (`DEMO_DATABASE_PASSWORD`) into the superuser file and the MB-14a
+   values (bootstrap, MFA keys, OpenRouter, platform operator) into theirs, and generates the rest.
 3. `docker compose stop api`, then `docker compose up -d db` (recreates the database container with the new variables; the
    volume is kept) and `docker compose exec db bash /docker-entrypoint-initdb.d/10-dexlanka-roles.sh`: it creates the roles,
    gives the database, the schema and every table, view, sequence and function in `public` to `dexlanka_owner`, and is safe to
@@ -108,25 +110,30 @@ SCRAM verifier, so the password reaches no log or command line. Then write the s
 passwords from them), and recreate what uses it: `docker compose up -d --force-recreate api` for the runtime role (a
 file secret is read when the container starts); the migration role is read by the next `migrate` run.
 
-**Network access to PostgreSQL (`pg_hba.conf`).** The database publishes no host port, so only containers of the same
-compose project reach it, and the image's default rule (`host all all all scram-sha-256`) accepts any role with its
-password from them. To narrow that further, give the database container its own rules file and point the server at it,
-for example `infrastructure/docker/postgres/pg_hba.conf` mounted read-only at `/etc/postgresql/pg_hba.conf` and
-`command: ["postgres", "-c", "hba_file=/etc/postgresql/pg_hba.conf"]` on the `db` service (`demo-db`: the demo names):
+**Network access to PostgreSQL (`pg_hba.conf`, MB-14a).** The database publishes no host port and sits on the internal
+`data` network with only `migrate` and the API (`demo-data` with `demo-migrate` and `demo-api`), so no other container
+can open a connection to it. The server also uses the committed client-authentication rules instead of the image's
+default `host all all all scram-sha-256`: `compose.yaml` mounts `infrastructure/docker/postgres/pg_hba.conf` read-only at
+`/etc/postgresql/pg_hba.conf` and starts the server with `-c hba_file=/etc/postgresql/pg_hba.conf` (`demo-db`:
+`pg_hba.demo.conf` with the demo names):
 
 ```text
 # TYPE  DATABASE  USER                         ADDRESS  METHOD
 local   all       all                                   trust          # the container's own socket: init script, backups, restores
 host    all       postgres,dexlanka            all      reject         # no superuser login over TCP
 host    dexlanka  dexlanka_owner,dexlanka_app  all      scram-sha-256  # the two ERP roles, their database only
+host    "/^dexlanka_recovery_[0-9]+$"  dexlanka_owner,dexlanka_app  all  scram-sha-256  # restore rehearsal databases
 host    all       all                          all      reject
+host    replication all                        all      reject
 ```
 
-The first line keeps today's socket access inside the container (`docker compose exec db …` as the superuser). The
-healthcheck still works with the reject rule: `pg_isready` reports a server that refuses the login as ready. This file is
-guidance only: it is not wired into `compose.yaml` and has not been run in Docker. Until it is, the init script's
-`REVOKE … FROM PUBLIC` on `postgres` and `template1` keeps the two ERP roles out of the cluster's other databases
-(the superuser is not limited by it).
+The socket line keeps today's access inside the container (`docker compose exec db …` as the superuser, the first-start
+script, `scripts/backup.sh` and `scripts/restore-recovery.sh`). The healthcheck still works with the reject rule:
+`pg_isready` reports a server that refuses the login as ready. The recovery-database pattern lets the restore rehearsal's
+`migrate` run reach `dexlanka_recovery_<timestamp>` (a regular expression, PostgreSQL 16 or later). A volume created
+before MB-14a needs nothing: the rules file is read at every start. A changed file takes effect on
+`docker compose restart db` (or `SELECT pg_reload_conf()`). **Not yet run in Docker**: prove it on staging with
+`docker compose exec db psql -U postgres -h 127.0.0.1` (must be refused), the API healthy, and `migrate` exiting 0.
 
 **Not yet covered:** a separate read-only backup role (the Docker backup scripts use the superuser inside the container) and
 the reporting and platform roles of plan section 5 (later MB-1 subphases).
@@ -140,10 +147,11 @@ read-only requests from sample personas. It starts with fresh sample records, re
 demo personas, and refuses to start against a database containing private tenants or platform operator accounts.
 
 1. Copy the variable names in `.env.example` into an ignored `.env` or use the host's secret store. Follow the
-   Docker setup above for the private service. Create the demo database's own three password files
-   (`secrets/demo_database_superuser_password`, `demo_database_migration_password`, `demo_database_runtime_password`;
-   MB-1b, as in step 2 of the Docker setup) and set `DEMO_MFA_ENCRYPTION_KEY`. Set `PLATFORM_OPERATOR_EMAIL` and `PLATFORM_OPERATOR_PASSWORD` to a dedicated
-   platform operator account with a different email and password from the private bootstrap administrator.
+   Docker setup above for the private service, running `scripts/init-secrets.sh --hosted`: it also creates the demo
+   database's own three password files (`demo_database_superuser_password`, `demo_database_migration_password`,
+   `demo_database_runtime_password`; MB-1b), the demo's own `demo_mfa_encryption_key` and `platform_operator_password`.
+   Set `PLATFORM_OPERATOR_EMAIL` to a dedicated platform operator account with a different email from the private
+   bootstrap administrator (its password is the file, different from the bootstrap password by construction).
 2. On the chosen host run the following commands from the repository root. Both DNS names must reach the gateway
    over ports 80 and 443 for automatic HTTPS.
 
@@ -170,6 +178,15 @@ register settings, approval policies, and optional modules to suit the client. C
 service's configured licensing and subscription rules. Arrange production licences before the evaluation expires.
 
 ## Health checks and alerts (V60)
+
+**MB-14a endpoints.** `GET /api/health/live` answers 200 while the API process can serve requests, without touching the
+database: a failure means the process is hung and should be restarted. `GET /api/health/ready` answers 200 only when the
+API can serve real work (the database answers); a failure means "send no traffic", not "restart". The API container's
+healthcheck in `compose.yaml` is the readiness endpoint, so `docker compose ps` shows `healthy` only when the API is ready
+and the web container starts only after it (`depends_on: condition: service_healthy`). Docker Compose does not restart
+an unhealthy container by itself; the external monitor below watches liveness and readiness through the public origin,
+and a hung API (liveness failing) is restarted by the operator or a supervisor (`docker compose restart api`).
+`GET /api/version` reports the deployed build. The paths are those of the MB-14a backend; `/api/health` stays as before.
 
 `GET /api/health` is an anonymous readiness check. It returns HTTP 200 with
 `{"status":"UP"}` after the API runs a query against PostgreSQL. Run the monitor
@@ -205,6 +222,210 @@ back up before enabling paging. If the ingress check fails, try the server's
 loopback health URL to distinguish ingress trouble from API or database trouble.
 Use the API and PostgreSQL service logs to narrow down a local failure.
 
+## Network layout and firewall (MB-14a)
+
+Only the gateway is reachable from outside. Every other container sits on internal Docker networks, which have no route
+to the outside and publish no port:
+
+| Network (`compose.yaml`) | Internal | Members | Carries |
+|---|---|---|---|
+| `edge` | no | gateway | published ports 80 and 443; outbound for certificate issuance |
+| `frontend` | yes | gateway, web | HTTPS-terminated requests to nginx |
+| `backend` | yes | web, api | `/api/` requests from nginx |
+| `data` | yes | api, migrate, db | PostgreSQL |
+| `egress` | no | api | outbound calls only (OpenRouter today, mail with MB-20a); remove the api from it when none is used |
+
+The hosted overlay adds `demo-ingress` (gateway, demo-web), `demo-private` (demo-web, demo-api) and `demo-data`
+(demo-api, demo-migrate, demo-db), all internal, so the demo has no route out and no path to a private container.
+Before MB-14a every service of `compose.yaml` shared Compose's `default` network, so the gateway could open a connection
+to the private `db`; that is no longer possible. Existing deployments get the new networks on the next
+`docker compose up -d` (containers are recreated; volumes are kept).
+
+**Host firewall.** Default deny inbound; allow:
+
+| Direction | Port | From / to | Why |
+|---|---|---|---|
+| in | 443/tcp | anyone (production, demo); the operators' addresses or VPN (staging) | HTTPS |
+| in | 80/tcp | anyone | certificate issuance (HTTP-01) and the redirect to HTTPS; Caddy answers nothing else there |
+| in | 22/tcp | the operators' addresses or VPN only, keys only, no root login | administration |
+| out | 443/tcp | anywhere (or the named services) | certificate authority, image registries, OpenRouter |
+| out | 53, 123 | the resolvers and time servers | DNS, NTP |
+| out | 587/tcp | the mail provider | only once MB-20a sends mail |
+
+Nothing else, in particular never 5432 or 8080. A staging host restricted to the operators' addresses keeps port 80
+open to everyone for HTTP-01, or uses a DNS-01 challenge (a provider-specific Caddy module, after D9). With a cloud
+firewall (security group), apply the same table there as well as on the host.
+
+**Docker and ufw.** Docker publishes ports through its own iptables rules, which bypass ufw's `INPUT` rules: a port
+published by a container is open whatever ufw says. That is why only the gateway publishes anything. To restrict even
+80/443 by source (staging), filter in the `DOCKER-USER` chain, for example
+`iptables -I DOCKER-USER -i <public interface> -p tcp -m multiport --dports 80,443 ! -s <allowed range> -j DROP` (or the
+nftables equivalent), persisted by the host's firewall service. On a plain ufw host:
+
+```sh
+ufw default deny incoming
+ufw default allow outgoing        # or deny, and allow the outbound rows above
+ufw allow from <operator range> to any port 22 proto tcp
+ufw allow 80/tcp
+ufw allow 443/tcp
+ufw enable
+```
+
+**PostgreSQL.** No host port, the internal `data` network, and the committed `pg_hba.conf` (*Network access to
+PostgreSQL* above): no superuser login over TCP, and the two ERP roles only on their own database.
+
+**Operator-only endpoints.** The gateway forwards every `/api/` path. The MB-14a operator metrics endpoint must refuse
+anonymous and workspace users itself; if it should not be reachable from the internet at all, add an nginx `location`
+that denies its path except from the operators' addresses (`infrastructure/docker/nginx.conf`) once its final path is
+fixed.
+
+## Secrets outside the repository (MB-14a)
+
+No secret is a value in a compose file, `.env` or an image. Each is a file in the secrets folder (`./secrets`, or
+`DATABASE_SECRETS_DIR`; staging `./secrets/staging`), ignored by git (`/secrets/`) and by the Docker build context
+(`.dockerignore`), mounted read-only under `/run/secrets/` only in the containers that need it:
+
+| File | Container | Read as |
+|---|---|---|
+| `database_superuser_password` | db | `POSTGRES_PASSWORD_FILE` (first start only) |
+| `database_migration_password` | db, migrate | `DEXLANKA_MIGRATION_PASSWORD_FILE`, `DATABASE_MIGRATION_PASSWORD_FILE` |
+| `database_runtime_password` | db, api | `DEXLANKA_RUNTIME_PASSWORD_FILE`; api: `/run/secrets/DATABASE_PASSWORD` |
+| `bootstrap_password` | api | `/run/secrets/BOOTSTRAP_PASSWORD` (first start only) |
+| `mfa_encryption_key` | api | `/run/secrets/MFA_ENCRYPTION_KEY` |
+| `openrouter_api_key` (may be empty) | api | `/run/secrets/OPENROUTER_API_KEY` |
+| `platform_operator_password` (hosted, staging) | api | `/run/secrets/PLATFORM_OPERATOR_PASSWORD` (when no operator exists) |
+| `demo_database_*_password` (hosted) | demo-db, demo-migrate, demo-api | as the private three |
+| `demo_mfa_encryption_key` (hosted) | demo-api | `/run/secrets/MFA_ENCRYPTION_KEY` |
+
+The API reads `/run/secrets/` as a Spring config tree (`SPRING_CONFIG_IMPORT=configtree:/run/secrets/`): a file named
+like a variable fills the `${VARIABLE}` placeholder in `application.yml`, exactly as the variable would. So the API needs
+no `*_FILE` support of its own. **An environment variable of the same name wins over the file**, even an empty one: never
+set these names in a compose `environment:` block or pass them with `-e`. What stays in `.env` is not secret:
+`BOOTSTRAP_EMAIL`, `PLATFORM_OPERATOR_EMAIL`, `DOMAIN`, `DEMO_DOMAIN`, model and assistant
+switches, log format, resource limits and the folder names.
+
+**Creating them.** `scripts/init-secrets.sh` (add `--hosted` for `compose.hosted.yaml`, `--dir ./secrets/staging
+--hosted` for staging) creates each missing file with 32 random bytes in base64 (the MFA key format), the OpenRouter file
+empty, folder 0700 and files 0444, and prints only the names. Files are 0444, not 0600, because Compose bind-mounts a
+file secret with its host owner and mode and the containers read it as their own non-root users (`postgres`, `erp`);
+the 0700 folder is what keeps other host users out. `SECRETS_FILE_MODE=0600` (or `--mode`) is for hosts that chown the
+files to the containers' user ids. `scripts/init-secrets.sh --check [--hosted]` reports missing, empty or
+group/world-writable files without changing anything; run it before every deploy.
+
+**Upgrading a deployment from before MB-14a** (its `.env` holds `BOOTSTRAP_PASSWORD`, `MFA_ENCRYPTION_KEY`,
+`OPENROUTER_API_KEY`, `PLATFORM_OPERATOR_PASSWORD`, `DEMO_MFA_ENCRYPTION_KEY`):
+1. Take a backup. Run `scripts/init-secrets.sh --adopt-env-file .env` (add `--hosted`): it writes the current values into
+   the new files, so the MFA key and the operator account keep working. **Do not let it generate a new MFA key for an
+   existing database**: every enrolled authenticator would become unreadable (see *Secret rotation*).
+2. Delete those five lines from `.env` (compose no longer passes them; a stray copy is one more place to leak).
+3. `docker compose up -d` (recreates the containers with the new networks and secrets). Check `migrate` exited 0, the API
+   is healthy, an administrator completes two-step sign-in with the existing authenticator, and Ask ERP still uses the
+   model when a key is set.
+
+**Writing a secret file by hand** (a provider key, a rotated password), without the value reaching the shell history or
+a process list (bash or zsh):
+
+```sh
+( umask 077; IFS= read -rs value && printf '%s' "$value" > secrets/openrouter_api_key.new ) \
+  && chmod 444 secrets/openrouter_api_key.new && mv secrets/openrouter_api_key.new secrets/openrouter_api_key
+```
+
+`read -s` takes the value from the keyboard without echoing it, `printf` is a shell built-in, and no trailing newline
+is written (an MFA key with a newline is not valid base64).
+
+**Still for the backend.** Nothing is required for MB-14a: every secret the API reads is covered by the config tree. A
+`*_FILE` variant would be needed only for a consumer outside Spring (the database container and `SchemaMigrate` already
+have theirs).
+
+## Monitoring and alerting (MB-14a)
+
+Watch these signals for production and staging (staging alerts are marked as such and page no one at night). Sources:
+the external probe (`scripts/health.mjs`), the MB-14a operator metrics endpoint (request rate, errors and latency per
+tenant, database pool, jobs, outbox; the exact metric names are in the backend's documentation), the JSON logs, and the
+host checks below. Thresholds are starting values: tune them after two weeks of real traffic and record the change.
+
+| Signal | Source | Warning | Critical (pages) | First action |
+|---|---|---|---|---|
+| Readiness (`/api/health/ready` through the public origin) | `node scripts/health.mjs --url https://<host>/api/health/ready --watch` every 30 s (it expects `{"status":"UP"}`) | one failed check | `outage`: 3 consecutive failures (about 90 s) | `docker compose ps`; check the loopback health, then the `db` and `api` logs |
+| Liveness (`/api/health/live`) | the same probe, second target | one failed check | 3 consecutive failures while the container runs | `docker compose restart api`; keep the logs of the hung process |
+| Error rate (HTTP 5xx share of `/api/` responses) | metrics endpoint, or the gateway's access log | over 1 % for 5 min | over 5 % for 5 min | find the request ids in the JSON logs; roll back if it started with a release |
+| Latency (95th percentile of `/api/` requests) | metrics endpoint | over 1 s for 10 min | over 3 s for 10 min | database pool and slow queries; heavy reports during POS hours |
+| Database pool (in use / maximum, waiting threads) | metrics endpoint | in use over 80 % for 5 min | threads waiting or connection timeouts for 5 min | long transactions (`pg_stat_activity`), the runtime role's connection limit (60) |
+| Job queue (pending jobs, age of the oldest) | metrics endpoint | oldest over 15 min | oldest over 60 min | the worker's log lines for that job type |
+| Outbox backlog (unsent events, age of the oldest) | metrics endpoint | oldest over 15 min | oldest over 60 min | the consumer's log (mail from MB-20a) and the provider's status |
+| Rate-limit rejections (HTTP 429 per tenant) | metrics endpoint, logs | a tenant over 50 a minute | sustained over 10 min | a misbehaving client or an attack; contact the tenant |
+| Disk (each file system, space and inodes) | `scripts/check-disk.sh` every 15 min | 80 % | 90 % | see *Disk* below |
+| Certificate expiry (each public origin) | `scripts/check-cert-expiry.sh` daily | under 21 days | under 7 days, expired or invalid chain | `docker compose logs gateway`, DNS and port 80 reachability |
+| Backups (age of the last good backup) | the backup job's exit status and its files | older than 26 h | older than 48 h | re-run `scripts/backup.sh`; check the off-host copy |
+| Restore drill (age) | operations log | older than 90 days | older than 120 days | schedule the drill (*Restore rehearsal*) |
+| Containers (restarts, `unhealthy`, memory near limit) | `docker compose ps`, `docker stats` | a restart, or memory over 90 % of the limit | a restart loop | the container's last log lines; raise the limit only with a reason |
+
+**Alerts reach a named person** (plan acceptance for MB-14). Fill this in before production and test it:
+
+| Role | Person | Contact (phone, chat channel) | Hours |
+|---|---|---|---|
+| Primary on call | _OWNER TO FILL_ | _OWNER TO FILL_ | _OWNER TO FILL_ |
+| Secondary (escalation after 15 min without acknowledgement) | _OWNER TO FILL_ | _OWNER TO FILL_ | _OWNER TO FILL_ |
+| Customer contact for an outage notice | _OWNER TO FILL_ | _OWNER TO FILL_ | business hours |
+
+Critical alerts page the primary person through the chosen alerting tool (any that can call or push to a phone);
+warnings go to the operations channel. Every alert names the environment, the host, the check and the first action from
+the table. Send a test page monthly and after every change of person or tool; record the delivery and the
+acknowledgement time in the operations log. The acceptance is met when a staged outage on staging (stop the API) pages
+the named person and the recovery is recorded.
+
+### Log shipping
+
+The API writes one JSON object per line (`APP_LOG_FORMAT=json`) with the timestamp, level, logger, message, the request id
+(`X-Request-Id`, also returned to the client in that response header), the tenant and the user. Containers log through
+Docker's `json-file` driver, rotated at 5 files of 20 MB each (`x-logging` in the compose files), so the host keeps
+about 100 MB per container and never fills the disk with logs. Ship them off the host; provider-neutral options:
+
+1. **An agent on the host** (Vector, Fluent Bit, Grafana Alloy, or the OpenTelemetry Collector) tails
+   `/var/lib/docker/containers/*/*-json.log`, adds the environment, host and compose service name, and sends to a
+   self-hosted store (Loki, OpenSearch) or any hosted log service. The compose files need no change; this is the
+   default recommendation.
+2. **A Docker logging driver** (`journald`, `syslog`, `fluentd`, `gelf`): change the `x-logging` anchor and drop the
+   `json-file` options, which other drivers reject (Docker 20.10 and later keep `docker compose logs` working through
+   its local cache).
+3. **The provider's agent**, once D9 chooses a provider.
+
+Requirements whatever the choice: TLS in transit; retention of at least 30 days for production and 7 for staging (longer
+only with a reason: the logs contain user ids and client addresses, which are personal data); access limited to the
+named operators; index the request id, tenant, user, level and logger; alert on the error-rate and outage signals above.
+Never ship the secrets folder, `.env` or database dumps with the logs. To trace a reported problem, search the request id
+the user saw.
+
+### Certificate expiry
+
+Caddy obtains and renews the certificates of `DOMAIN` and `DEMO_DOMAIN` automatically, about 30 days before expiry.
+Check from a host outside the server, daily:
+
+```sh
+scripts/check-cert-expiry.sh app.example.com demo.example.com        # warning under 21 days, critical under 7
+scripts/check-cert-expiry.sh --file /path/to/customer-certificate.pem # a customer-provided LAN certificate
+```
+
+It needs only `openssl`, prints one line per target (`OK`, `WARNING`, `CRITICAL`) and exits 0, 1 or 2 for the
+scheduler. Under 21 days means Caddy's renewal has failed for over a week: check `docker compose logs gateway`, that DNS
+still points at the host and that port 80 is reachable. A customer certificate is renewed by its owner; put the expiry
+in the operations calendar as well.
+
+### Disk
+
+```sh
+scripts/check-disk.sh                                   # / and /var/lib/docker
+scripts/check-disk.sh --warn 80 --crit 90 / /var/lib/docker /srv/backups
+```
+
+Run it every 15 minutes on each host, including the backup destination. It checks space and, on Linux, inodes, and
+exits 0, 1 or 2. What fills a disk here: the PostgreSQL volume (growth of the business data and WAL; check
+`SELECT pg_size_pretty(pg_database_size('dexlanka'))` weekly and graph it), old images after many releases
+(`docker image prune` after a release is accepted, never `docker system prune --volumes`), local backup copies
+(keep the agreed number, the rest off the host) and logs (bounded by the rotation above). At the critical level free
+space first by removing old images and local backup copies that are already off the host; never delete files inside the
+PostgreSQL volume. A database that runs out of space stops accepting writes: treat 90 % as an incident.
+
 ## Ask ERP and OpenRouter free models (V63)
 
 **Ask ERP** in the signed-in workspace provides local workflow help, manufacturing
@@ -231,8 +452,8 @@ the count. The resulting count sheet opens from the chat receipt.
 For local development, set the key in the ignored repository `.env` and restart
 `npm start` or `npm run api`. The launchers forward the assistant options to the
 API process. An explicitly supplied process value takes precedence over the file.
-With Compose, supply the key through the deployment secret manager or ignored
-`.env` and recreate the API container. Installed Windows servers can use the
+With Compose, write the key into the secret file `secrets/openrouter_api_key` (MB-14a,
+*Secrets outside the repository*) and recreate the API container. Installed Windows servers can use the
 protected `keys\api\app.assistant.openrouter-api-key` file and restart the API
 service. The Windows config properties for the other settings are `app.assistant.model`,
 `app.assistant.live-tenants`, and `app.assistant.enabled`.
@@ -423,7 +644,7 @@ EP-1b (V68, built on branch): new entries also show the person's email, the clie
 
 **Administration → Accounting periods** closes periods in date order once their end date has been reached. Postings are always dated today, so closing a past period protects it, and closing a period that ends today stops every posting for the rest of the day. Only the most recently closed period can be reopened, with a reason that is kept in the audit trail.
 
-The API binds to `0.0.0.0` only inside its unexposed container. In the Docker candidate the database migration/application credential still owns the schema; the Windows server (V35, below) already separates a schema owner used only for migrations from a least-privilege runtime role and a read-only backup role. Add DB TLS/certificate verification for connections that cross hosts. Enable encryption at rest in the platform/volume layer. Database health details and support access must remain private.
+The API binds to `0.0.0.0` only inside its unexposed container. In the Docker candidate the schema owner is used only by the `migrate` step and the API connects as the runtime role (MB-1b); the Windows server (V35, below) likewise separates a schema owner used only for migrations from a least-privilege runtime role and a read-only backup role. Add DB TLS/certificate verification for connections that cross hosts. Enable encryption at rest in the platform/volume layer. Database health details and support access must remain private.
 
 ## Licensing
 
@@ -818,11 +1039,11 @@ Also set: a second ruleset for tags `v*` (restrict creation, updates and deletio
 | Database backup role password (`dexlanka_backup`), PostgreSQL superuser | Windows `keys\db\backup.password`, `keys\db\postgres.password`; Docker secret `database_superuser_password` (`demo_database_superuser_password`), used only when a volume is created | 180 days | none |
 | SMTP credentials | none exists in the code yet; e-mail delivery arrives with MB-20a. From then: the mail setting in the secret store | 90 days | API |
 | Provider keys (payment, SMS, e-invoicing, card terminal; none built yet) | the secret store, one key per provider and environment | the provider's limit, at most 180 days | API |
-| `OPENROUTER_API_KEY` | `.env` or secret manager; Windows `keys\api\app.assistant.openrouter-api-key` | 90 days | API |
-| `MFA_ENCRYPTION_KEY` (and `DEMO_MFA_ENCRYPTION_KEY`) | `.env`; Windows `keys\api\app.mfa.encryption-key`; a copy offline with the backup key | no calendar: only on exposure or when a key holder leaves (see below) | API |
+| `OPENROUTER_API_KEY` | Docker secret file `openrouter_api_key` (MB-14a); Windows `keys\api\app.assistant.openrouter-api-key` | 90 days | API |
+| `MFA_ENCRYPTION_KEY` (and the demo's) | Docker secret files `mfa_encryption_key`, `demo_mfa_encryption_key` (MB-14a); Windows `keys\api\app.mfa.encryption-key`; a copy offline with the backup key | no calendar: only on exposure or when a key holder leaves (see below) | API |
 | Licence signing key (vendor Ed25519 private key) | offline in the vendor's custody; only the public key is in `vendor-keys.json` | 2 years, or on exposure | a release |
 | Backup encryption key (Windows RSA-4096 pair; Docker age identity) | private key on two USB drives offline, public key on the server | yearly, or when a custodian changes | none |
-| Bootstrap and platform operator passwords | one-time; the operator's own password with two-step sign-in | remove the bootstrap variables after first sign-in; operator password 180 days | none |
+| Bootstrap and platform operator passwords | Docker secret files `bootstrap_password`, `platform_operator_password` (MB-14a), read on a start with no tenant (no operator) only; afterwards the people's own passwords with two-step sign-in | after the first sign-in replace the files with unused random values (`rm` the file, re-run `scripts/init-secrets.sh`); operator password 180 days | none |
 
 For each rotation: announce a window, take a fresh backup first (`Backup-ErpDatabase.ps1 -Label manual` or `scripts/backup.sh`), do the steps, run the **Verify** checks, record date, operator, secret name (never the value) and result in the operations log, and keep the old value until verification passes (that is the rollback).
 
@@ -835,7 +1056,7 @@ For each rotation: announce a window, take a fresh backup first (`Backup-ErpData
 
 **SMTP and provider keys (from MB-20a and the provider phases).** Issue a second credential at the provider where it allows two live keys (most do), put it in the secret store, restart the API, send a test message or a provider test call (sandbox first), then revoke the old credential. Verify: a delivered test e-mail or a successful provider ping; the audit log shows no failed deliveries. Rollback: re-enable the old credential (do not revoke before verification) and restore the old secret. Where a provider allows only one live key, rotate in a quiet window and queue outgoing messages during the restart.
 
-**OpenRouter key (`OPENROUTER_API_KEY`).** Create a new key in the OpenRouter dashboard with a spend limit of zero or a small cap (only free models are used). Set it (Compose: `.env` or secret manager, then recreate the API container; Windows: the protected `keys\api\app.assistant.openrouter-api-key` file, then restart the API service). Verify: Ask ERP answers a help question that needs a model explanation (local answers work with no key, so test one that does not); the OpenRouter dashboard shows the request on the new key. Then delete the old key. Rollback: keep the old key until the verification passes; restoring it is a variable change and a restart. A leaked key costs at most its spend cap and exposes no ERP data (live facts reach OpenRouter only for tenants listed in `APP_ASSISTANT_LIVE_TENANTS`).
+**OpenRouter key (`OPENROUTER_API_KEY`).** Create a new key in the OpenRouter dashboard with a spend limit of zero or a small cap (only free models are used). Set it (Compose: write it into `secrets/openrouter_api_key` as in *Writing a secret file by hand*, then `docker compose up -d --force-recreate api`; Windows: the protected `keys\api\app.assistant.openrouter-api-key` file, then restart the API service). Verify: Ask ERP answers a help question that needs a model explanation (local answers work with no key, so test one that does not); the OpenRouter dashboard shows the request on the new key. Then delete the old key. Rollback: keep the old key until the verification passes; restoring it is a variable change and a restart. A leaked key costs at most its spend cap and exposes no ERP data (live facts reach OpenRouter only for tenants listed in `APP_ASSISTANT_LIVE_TENANTS`).
 
 **`MFA_ENCRYPTION_KEY`.** This key encrypts the authenticator secrets (`users.mfa_secret`, `platform_operators.mfa_secret`). **Rotation is not supported yet**: there is no key id and no re-encryption job, so replacing the key makes every stored secret unreadable. Do not rotate it on a calendar. When it must change (exposure, or a key holder with access leaves): (1) take a backup and announce that every person with two-step sign-in must enrol again; (2) generate the new key (`openssl rand -base64 32`), store it with the backup keys; (3) with the API stopped, clear every stored secret under change control (for each of the two tables: `UPDATE <table> SET mfa_secret=NULL, mfa_enabled_at=NULL, mfa_last_step=NULL` and `DELETE FROM mfa_recovery_codes`, plus `session_version=session_version+1` on `users`, as in *Users and passwords*; confirm column names in `docs/database/MODEL.md` first); (4) start the API with the new key; (5) each administrator and operator enrols again at sign-in and stores new recovery codes. **Verify**: an administrator and an operator complete two-step sign-in with a new authenticator; no user can sign in with an old authenticator code. **Rollback**: restore the pre-change backup together with the old key (the key is not in the database backup). A key-id based dual-key read and background re-encryption would remove the forced re-enrolment; it is not built and needs its own subphase.
 
@@ -853,7 +1074,9 @@ For each rotation: announce a window, take a fresh backup first (`Backup-ErpData
 ## Platform operator bootstrap (V42)
 
 Set `PLATFORM_OPERATOR_EMAIL` and `PLATFORM_OPERATOR_PASSWORD` together in the private API
-environment to create the first platform operator. Use a dedicated email address and a unique
+environment to create the first platform operator (Docker since MB-14a: the email in `.env`, the
+password the secret file `platform_operator_password` from `scripts/init-secrets.sh --hosted`;
+after the first sign-in replace the file with an unused random value instead of removing it). Use a dedicated email address and a unique
 password of at least 16 characters and at most 72 UTF-8 bytes. Startup uses these settings once
 and can run without them. Remove both variables from the startup environment after confirming
 the operator can sign in and has stored the recovery codes securely. The operator must enroll

@@ -1,7 +1,7 @@
 # MB-14a staging: the production stack of compose.yaml, run as a separate project with its own secrets, volumes,
-# networks and hostname (docs/deployment/ENVIRONMENTS.md, "Staging"). Everything not set here is production's own
-# setting: images and their digests, networks, healthchecks, resource limits, the database role split and the migrate
-# step. Keep it that way: a difference added here is a difference staging can no longer prove.
+# networks and hostname (DOMAIN in its own .env.staging; docs/deployment/ENVIRONMENTS.md, "Staging mirrors
+# production"). Everything not set here is production's own setting: images and their digests, networks, healthchecks,
+# resource limits, the database role split and the migrate step. Keep it that way: a difference added here is a difference staging can no longer prove.
 #
 #   scripts/init-secrets.sh --dir ./secrets/staging --hosted
 #   docker compose --env-file .env.staging -f compose.yaml -f compose.staging.yaml config --quiet
@@ -25,10 +25,6 @@ services:
     secrets:
       - source: platform_operator_password
         target: PLATFORM_OPERATOR_PASSWORD
-  gateway:
-    environment:
-      # A name of its own, so staging can never answer on the production hostname.
-      DOMAIN: ${STAGING_DOMAIN:?Set the staging DNS hostname, different from production}
 secrets:
   # Its own folder, never production's (DATABASE_SECRETS_DIR is ignored here on purpose).
   database_superuser_password:
