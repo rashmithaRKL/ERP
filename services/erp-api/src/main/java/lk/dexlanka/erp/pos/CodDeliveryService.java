@@ -40,8 +40,12 @@ class CodDeliveryService {
             @NotBlank @Size(max = 500) String address,
             @Size(max = 500) String instructions,
             @NotNull LocalDateTime promisedAt,
-            @NotNull @DecimalMin("0") @Digits(integer = 12, fraction = 2) BigDecimal deliveryCharge,
-            @NotNull @DecimalMin("0.01") @Digits(integer = 12, fraction = 2) BigDecimal expectedTotal) {}
+
+            @NotNull @DecimalMin("0") @Digits(integer = 12, fraction = 2)
+            BigDecimal deliveryCharge,
+
+            @NotNull @DecimalMin("0.01") @Digits(integer = 12, fraction = 2)
+            BigDecimal expectedTotal) {}
 
     record Dispatch(
             @NotBlank @Size(max = 80) String courierId,
@@ -49,7 +53,9 @@ class CodDeliveryService {
             @NotNull LocalDateTime handedOverAt) {}
 
     record Outcome(
-            @NotBlank @Pattern(regexp = "FAILED|REFUSED|DISPATCHED") String status,
+            @NotBlank @Pattern(regexp = "FAILED|REFUSED|DISPATCHED")
+            String status,
+
             @NotNull LocalDateTime occurredAt,
             @Size(max = 400) String reason) {}
 
@@ -94,11 +100,15 @@ class CodDeliveryService {
             requireOpen(pickup);
             require(c.promisedAt().isAfter(now()), "The promised delivery time must be in the future");
             require(
-                    s.list("SELECT 1 FROM pos_cod_deliveries WHERE tenant_id=? AND pickup_id=?", a.tenant(), c.pickupId())
+                    s.list(
+                                    "SELECT 1 FROM pos_cod_deliveries WHERE tenant_id=? AND pickup_id=?",
+                                    a.tenant(),
+                                    c.pickupId())
                             .isEmpty(),
                     "This pickup already has a delivery");
             BigDecimal goods = integration().remainingGoodsTotal(a, c.pickupId(), c.deliveryCharge());
-            require(goods.signum() > 0 && goods.add(c.deliveryCharge()).compareTo(c.expectedTotal()) == 0,
+            require(
+                    goods.signum() > 0 && goods.add(c.deliveryCharge()).compareTo(c.expectedTotal()) == 0,
                     "Review the remaining goods and delivery charge before booking");
             String id = Store.id();
             s.db().update(
@@ -135,15 +145,18 @@ class CodDeliveryService {
                            date_trunc('minute',created_at AT TIME ZONE 'Asia/Colombo') AS planned_at
                     FROM pos_cod_deliveries WHERE tenant_id=? AND id=? FOR UPDATE
                     """, a.tenant(), id);
-            require(s.list("SELECT 1 FROM pos_cod_events WHERE tenant_id=? AND delivery_id=?", a.tenant(), id)
+            require(
+                    s.list("SELECT 1 FROM pos_cod_events WHERE tenant_id=? AND delivery_id=?", a.tenant(), id)
                             .isEmpty(),
                     "This delivery has already been handed over");
             checkTime(c.handedOverAt(), delivery, "planned_at");
             String tracking = c.tracking().strip();
-            require(s.list("""
+            require(
+                    s.list("""
                     SELECT 1 FROM pos_cod_events
                     WHERE tenant_id=? AND courier_id=? AND event_no=1 AND lower(btrim(tracking))=lower(?)
-                    """, a.tenant(), c.courierId(), tracking).isEmpty(), "This tracking reference is already in use");
+                    """, a.tenant(), c.courierId(), tracking).isEmpty(),
+                    "This tracking reference is already in use");
             String pickupId = str(pickup, "id");
             BigDecimal goods =
                     integration().remainingGoodsTotal(a, pickupId, Store.dec(delivery.get("delivery_charge")));
@@ -229,7 +242,8 @@ class CodDeliveryService {
     private static void requireOpen(Map<String, Object> pickup) {
         require("OPEN".equals(pickup.get("status")), "The pickup has already closed");
         require(Boolean.TRUE.equals(pickup.get("active")), "The pickup register is inactive");
-        require(pickup.get("warehouse_id").equals(pickup.get("register_warehouse")),
+        require(
+                pickup.get("warehouse_id").equals(pickup.get("register_warehouse")),
                 "The register no longer belongs to the pickup warehouse");
     }
 

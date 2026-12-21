@@ -138,9 +138,13 @@ class CodDeliveryQuery {
         boolean more = rows.size() > limit;
         var items = more ? rows.subList(0, limit) : rows;
         return Map.of(
-                "items", items,
-                "next", more ? items.getLast().get("id") : "",
-                "totals", totals,
-                "balancesAvailable", false);
+                "items",
+                items,
+                "next",
+                more ? items.getLast().get("id") : "",
+                "totals",
+                totals,
+                "balancesAvailable",
+                false);
     }
 }
