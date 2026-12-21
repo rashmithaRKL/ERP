@@ -56,7 +56,7 @@ an administrator demoted while the job runs.
 **Not verified here**: a browser walkthrough (the agent may not start the app; see the click path in the agent report),
 a real 10,000-row customer spreadsheet, and Excel files saved by LibreOffice or Google Sheets beyond the generated ones.
 
-## MB-1b runtime/migration database roles — 18 December 2026 (built, awaiting independent security review)
+## MB-1b runtime/migration database roles — 18 December 2026 (built; security review 21 December 2026, findings fixed; suite run pending)
 
 Branch `phase1-mb1b`. No versioned migration (the grants are a Flyway `afterMigrate` callback). Role model, migrate
 step, adoption of older volumes and password rotation: `docs/deployment/OPERATIONS.md`, "Database roles and the migrate
@@ -72,7 +72,13 @@ through the same `SchemaMigrate` code and callback as the compose `migrate` serv
   history; 13 DDL/TRUNCATE/SET ROLE/`session_replication_role` probes refused; a table and a sequence created later by
   the owner are usable without a re-grant (no `setval`, no TRUNCATE, no ALTER); a re-run migrate removes a drifted
   `GRANT TRUNCATE`; the callback refuses a BYPASSRLS role, a member of the owner, a member of a superuser role, a missing
-  role and the owner itself, and the role name is checked before any SQL.
+  role and the owner itself, and the role name is checked before any SQL. After the review (below): views are SELECT-only
+  (checked by catalogue, a write through the updatable `machine_downtime` view is refused, a drifted view grant is
+  removed by the next migrate), and members of `pg_monitor`, `pg_read_all_data` and `pg_signal_backend` are refused.
+- `RuntimeRoleCheckTest` (6, added after the review): the runtime role passes; the migration role, the superuser, a
+  BYPASSRLS role and a member of the migration role are refused with the reason; the check is inactive in the test
+  context and declared for `!demo & !test`; `application.yml` defaults to `dexlanka_app` with Flyway off and the demo
+  profile turns Flyway on.
 - `SchemaMigrateSettingsTest` (3): environment and `*_FILE` secrets, role-name validation, password never printed.
 - Changes the runtime role forced, all test-only (no production code needed DDL, TRUNCATE, temporary tables, sequence
   resets or ownership): nine scratch-schema migration tests now migrate as the owner into a schema with runtime default
@@ -113,14 +119,47 @@ folder on ports 55433/55434; the Windows service was not touched; script outside
   runtime checks passed and the old row was readable.
 
 **Also checked:** `docker compose config` (CLI only, no daemon) accepts `compose.yaml` and
-`compose.yaml` + `compose.hosted.yaml` with placeholder values and refuses a missing `DATABASE_RUNTIME_PASSWORD`;
+`compose.yaml` + `compose.hosted.yaml` with placeholder values and refuses a missing `DATABASE_RUNTIME_PASSWORD` (18
+December, before the review moved the passwords to secret files);
 `bash -n` / `sh -n` on the init and backup scripts; Spotless.
+
+**Independent security review (21 December 2026, a separate agent; no critical or high findings).** Fixed on the branch
+after the merge with main; Spotless and `test-compile` pass; no test, build or `docker compose config` was run for these
+fixes (tests on hold by the owner; no Docker CLI on this Mac):
+1. *Medium, superuser fallback:* `application.yml` defaulted to `DATABASE_USER=dexlanka` with Flyway on. Now
+   `dexlanka_app` with Flyway off; `application-demo.yml` turns Flyway on for the embedded demo (test profile unchanged).
+   New `lk.dexlanka.erp.deploy.RuntimeRoleCheck` (active outside `demo` and `test`) refuses to start when `current_user`
+   is a superuser, has BYPASSRLS, owns a relation in the schema directly or through a role, or is or belongs to the
+   schema or database owner; `RuntimeRoleCheckTest`.
+2. *Medium, adoption left the old superuser's password with the API's old value:* adoption step 3 in OPERATIONS now
+   rotates it (`\password dexlanka`, then the secret file). `pg_hba.conf` guidance added (no superuser over TCP, the ERP
+   roles limited to their database); documented, not wired into compose, not run.
+3. *Callback memberships:* the callback now refuses any membership of the runtime role (`pg_auth_members`), which covers
+   predefined roles and `INHERIT FALSE`/`SET TRUE` grants; `RuntimeRoleTest` covers `pg_monitor`, `pg_read_all_data` and
+   `pg_signal_backend`.
+4. *Cluster databases:* `10-dexlanka-roles.sh` revokes `PUBLIC`'s `CONNECT` and `TEMPORARY` on `postgres` and
+   `template1`.
+5. *Views:* grep confirmed the API only reads `machine_downtime`, `lot_genealogy_links` and `tax_rate_periods`; the
+   callback grants them `SELECT` only and checks it as a postcondition. `security_invoker` needs PostgreSQL 15: recorded
+   as an MB-1c note in `docs/database/MODEL.md` instead of code.
+6. *Password statements in the log:* the init script sets `log_min_error_statement = panic` before `ALTER ROLE … PASSWORD`.
+7. *Passwords in container environments:* compose `secrets:` (files in `./secrets` or `DATABASE_SECRETS_DIR`, gitignored)
+   for all six database passwords, delivered through `POSTGRES_PASSWORD_FILE`, `DEXLANKA_*_PASSWORD_FILE` and
+   `DATABASE_MIGRATION_PASSWORD_FILE`; the API reads `/run/secrets/DATABASE_PASSWORD` as a Spring config tree
+   (`SPRING_CONFIG_IMPORT`). `.env.example` and OPERATIONS updated. Both compose files parse (SnakeYAML) and every
+   service's secret is declared; `docker compose config` was not run here.
+8. *Restore:* `restore-recovery.sh` revokes `PUBLIC`'s `CONNECT` and `TEMPORARY` on the recovery database; OPERATIONS says to
+   pass `-e DEXLANKA_DATABASE=<recovery db>` to the init script to re-own it (without it the script works on `dexlanka`).
+9. *Callback header:* corrected: the callback runs after the versioned migrations have committed, in its own
+   transaction.
 
 **Only a real Docker run can prove:** the postgres image running the script from `/docker-entrypoint-initdb.d` (executed or
 sourced, socket-only init server), the TCP healthcheck staying red during init, `service_completed_successfully` ordering
 and the API's start as `dexlanka_app` with `SPRING_FLYWAY_ENABLED=false`, the launcher inside the image, the hosted
 `demo-migrate` on the internal network, the adoption procedure on a real old volume, and the backup scripts'
-`printenv POSTGRES_USER`.
+`printenv POSTGRES_USER`; since the review also the compose secret files (their permissions for the containers' users,
+the API's config-tree import), `RuntimeRoleCheck` passing for `dexlanka_app`, the init script's new `REVOKE`s, and
+the `pg_hba.conf` guidance.
 
 ## MB-14d supply-chain security — 17 December 2026 (built, awaiting the first GitHub run)
 

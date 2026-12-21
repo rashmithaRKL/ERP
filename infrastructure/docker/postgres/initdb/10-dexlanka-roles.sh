@@ -62,9 +62,10 @@ dexlanka_roles() {
 	DEXLANKA_PSQL_MIGRATION_PASSWORD="$migration_password" DEXLANKA_PSQL_RUNTIME_PASSWORD="$runtime_password" \
 		psql -v ON_ERROR_STOP=1 --no-psqlrc --username "$POSTGRES_USER" --dbname postgres \
 		--set db="$database" --set owner="$migration_role" --set app="$runtime_role" <<-'SQL'
-		-- Keep the role statements (they carry passwords) out of the server log.
+		-- Keep the role statements (they carry passwords) out of the server log, also when one fails.
 		SET log_statement = 'none';
 		SET log_min_duration_statement = -1;
+		SET log_min_error_statement = panic;
 		\getenv migration_password DEXLANKA_PSQL_MIGRATION_PASSWORD
 		\getenv runtime_password DEXLANKA_PSQL_RUNTIME_PASSWORD
 
@@ -84,6 +85,9 @@ dexlanka_roles() {
 		ALTER DATABASE :"db" OWNER TO :"owner";
 		REVOKE ALL ON DATABASE :"db" FROM PUBLIC;
 		GRANT CONNECT ON DATABASE :"db" TO :"app";
+		-- The cluster's own databases are not for the ERP roles either (the superuser keeps its access).
+		REVOKE CONNECT, TEMPORARY ON DATABASE postgres FROM PUBLIC;
+		REVOKE CONNECT, TEMPORARY ON DATABASE template1 FROM PUBLIC;
 
 		\connect :"db"
 		ALTER SCHEMA public OWNER TO :"owner";

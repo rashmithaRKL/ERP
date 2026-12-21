@@ -716,8 +716,16 @@ Docker and the hosted stack (MB-1b) use the same owner/runtime split (`dexlanka_
 database `dexlanka_demo_owner`/`dexlanka_demo_app`), created by `infrastructure/docker/postgres/initdb/10-dexlanka-roles.sh`
 when the volume is created. Their runtime privileges come from the Flyway callback
 `db/callback/afterMigrate__runtime_role_grants.sql`, run by the `migrate` service after every migrate: the table above
-without `TEMPORARY` and with `USAGE, SELECT` only on sequences; no backup role yet. The integration tests use the same
-split (`TestDatabase`), so the whole suite runs as the runtime role.
+without `TEMPORARY`, with `USAGE, SELECT` only on sequences and with `SELECT` only on the three views
+(`machine_downtime`, `lot_genealogy_links`, `tax_rate_periods`; the API never writes through them); no role membership
+and no backup role yet. The integration tests use the same split (`TestDatabase`), so the whole suite runs as the
+runtime role.
+
+*MB-1c note (row-level security):* a view reads its tables with its owner's privileges, and the owner
+(`dexlanka_owner`) is exempt from row-level security on its own tables unless they are `FORCE ROW LEVEL SECURITY`.
+`security_invoker` views, which check the caller instead, need PostgreSQL 15 (the embedded test database is 14), so
+MB-1c must either force RLS on the tables behind these views, give the views a tenant predicate of their own, or move to
+`security_invoker` once every path runs on PostgreSQL 15 or later.
 
 ## Sites and warehouse access (`V37__site_warehouse_access.sql`)
 

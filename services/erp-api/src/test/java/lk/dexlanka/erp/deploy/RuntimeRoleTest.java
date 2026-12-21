@@ -72,12 +72,20 @@ class RuntimeRoleTest extends IntegrationTestBase {
 
     @Test
     void theRuntimeRoleHasDataPrivilegesOnlyAndNoTruncateOnGuardedTables() {
-        String tables =
-                PUBLIC_RELATIONS + " AND c.relkind IN ('r','p','v','m','f') AND c.relname<>'flyway_schema_history'";
+        String tables = PUBLIC_RELATIONS + " AND c.relkind IN ('r','p','f') AND c.relname<>'flyway_schema_history'";
         assertThat(count("SELECT COUNT(*) " + tables
                         + " AND NOT (has_table_privilege(c.oid,'SELECT') AND has_table_privilege(c.oid,'INSERT')"
                         + " AND has_table_privilege(c.oid,'UPDATE') AND has_table_privilege(c.oid,'DELETE'))"))
                 .as("tables without full DML for the runtime role")
+                .isZero();
+        // Views are read-only: the API never writes through them.
+        String views = PUBLIC_RELATIONS + " AND c.relkind IN ('v','m')";
+        assertThat(s.db().queryForList("SELECT c.relname::text " + views + " ORDER BY 1", String.class))
+                .contains("lot_genealogy_links", "machine_downtime", "tax_rate_periods");
+        assertThat(count("SELECT COUNT(*) " + views
+                        + " AND (NOT has_table_privilege(c.oid,'SELECT') OR has_table_privilege(c.oid,'INSERT')"
+                        + " OR has_table_privilege(c.oid,'UPDATE') OR has_table_privilege(c.oid,'DELETE'))"))
+                .as("views the runtime role cannot read or can write through")
                 .isZero();
         assertThat(count("SELECT COUNT(*) " + PUBLIC_RELATIONS
                         + " AND c.relkind IN ('r','p','v','m','f','S') AND (has_table_privilege(c.oid,'TRUNCATE')"
@@ -133,6 +141,8 @@ class RuntimeRoleTest extends IntegrationTestBase {
                 "SET session_replication_role = replica",
                 "SET ROLE " + MIGRATION_ROLE,
                 "DELETE FROM flyway_schema_history WHERE false",
+                // machine_downtime is an automatically updatable view over downtime_events.
+                "DELETE FROM machine_downtime WHERE false",
                 "UPDATE flyway_schema_history SET checksum=checksum WHERE false"))
             assertThatThrownBy(() -> s.db().execute(sql))
                     .as(sql)
@@ -170,6 +180,7 @@ class RuntimeRoleTest extends IntegrationTestBase {
     @Test
     void everyMigrateReappliesTheGrantsAndRemovesDrift() {
         owner().execute("GRANT TRUNCATE, REFERENCES ON audit_events TO " + RUNTIME_ROLE);
+        owner().execute("GRANT INSERT, UPDATE, DELETE ON machine_downtime TO " + RUNTIME_ROLE);
         assertThat(s.db().queryForObject("SELECT has_table_privilege('audit_events','TRUNCATE')", Boolean.class))
                 .isTrue();
 
@@ -182,6 +193,12 @@ class RuntimeRoleTest extends IntegrationTestBase {
                 .isFalse();
         assertThat(s.db().queryForObject("SELECT has_table_privilege('audit_events','INSERT')", Boolean.class))
                 .isTrue();
+        assertThat(s.db().queryForObject(
+                                "SELECT has_table_privilege('machine_downtime','INSERT') OR has_table_privilege('machine_downtime','DELETE')",
+                                Boolean.class))
+                .isFalse();
+        assertThat(s.db().queryForObject("SELECT has_table_privilege('machine_downtime','SELECT')", Boolean.class))
+                .isTrue();
     }
 
     @Test
@@ -191,12 +208,20 @@ class RuntimeRoleTest extends IntegrationTestBase {
             superuser.execute("CREATE ROLE mb1b_bypass LOGIN BYPASSRLS");
             superuser.execute("CREATE ROLE mb1b_member LOGIN IN ROLE " + MIGRATION_ROLE);
             superuser.execute("CREATE ROLE mb1b_super_member LOGIN IN ROLE postgres");
+            // Any membership is refused, predefined roles included (review finding 3).
+            superuser.execute("CREATE ROLE mb1b_monitor LOGIN IN ROLE pg_monitor");
+            superuser.execute("CREATE ROLE mb1b_reader LOGIN IN ROLE pg_read_all_data");
+            superuser.execute("CREATE ROLE mb1b_signal LOGIN IN ROLE pg_signal_backend");
             assertThatThrownBy(() -> SchemaMigrate.migrate(owner().getDataSource(), "mb1b_bypass"))
                     .hasStackTraceContaining("must be NOSUPERUSER NOBYPASSRLS");
             assertThatThrownBy(() -> SchemaMigrate.migrate(owner().getDataSource(), "mb1b_member"))
                     .hasStackTraceContaining("is a member of the migration role");
             assertThatThrownBy(() -> SchemaMigrate.migrate(owner().getDataSource(), "mb1b_super_member"))
-                    .hasStackTraceContaining("is a member of a privileged role");
+                    .hasStackTraceContaining("is a member of role(s) postgres");
+            for (String role : List.of("mb1b_monitor", "mb1b_reader", "mb1b_signal"))
+                assertThatThrownBy(() -> SchemaMigrate.migrate(owner().getDataSource(), role))
+                        .as(role)
+                        .hasStackTraceContaining("is a member of role(s) pg_");
             assertThatThrownBy(() -> SchemaMigrate.migrate(owner().getDataSource(), "mb1b_missing"))
                     .hasStackTraceContaining("does not exist");
             assertThatThrownBy(() -> SchemaMigrate.migrate(owner().getDataSource(), MIGRATION_ROLE))
@@ -205,7 +230,8 @@ class RuntimeRoleTest extends IntegrationTestBase {
             assertThatThrownBy(() -> SchemaMigrate.migrate(owner().getDataSource(), "x\"; DROP TABLE tenants; --"))
                     .isInstanceOf(IllegalArgumentException.class);
         } finally {
-            for (String role : List.of("mb1b_bypass", "mb1b_member", "mb1b_super_member"))
+            for (String role : List.of(
+                    "mb1b_bypass", "mb1b_member", "mb1b_super_member", "mb1b_monitor", "mb1b_reader", "mb1b_signal"))
                 superuser.execute("DROP ROLE IF EXISTS " + role);
         }
         // The refused runs changed nothing: the API's role still works and still cannot truncate.

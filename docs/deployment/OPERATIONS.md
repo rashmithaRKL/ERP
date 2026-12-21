@@ -13,7 +13,7 @@ On macOS/Linux the launcher stops its owned child processes on interruption. Win
 Prerequisites: Docker Engine/Compose, reachable DNS name and ports 80/443, protected persistent disk and a secret manager. This configuration has **not been executed here** because Docker is unavailable. Validate it on a staging host first.
 
 1. Use `.env.example` as a template for an ignored `.env`, or inject the same variables from your deployment secret manager.
-2. Generate three different random database passwords, `DATABASE_SUPERUSER_PASSWORD`, `DATABASE_MIGRATION_PASSWORD` and `DATABASE_RUNTIME_PASSWORD` (MB-1b, see *Database roles and the migrate step* below), and an initial `BOOTSTRAP_PASSWORD` of at least 16 characters. Set `BOOTSTRAP_EMAIL` to the organization administrator and `DOMAIN` to the chosen DNS hostname. Generate `MFA_ENCRYPTION_KEY` with `openssl rand -base64 32` (V17; the API refuses to start without it) and store it in the same custody as the backup keys. No shared/default password or key is provided.
+2. Generate three different random database passwords as Docker secret files (MB-1b, see *Database roles and the migrate step* below): `mkdir -m 700 secrets`, then for each of `database_superuser_password`, `database_migration_password` and `database_runtime_password` run `openssl rand -base64 32 > secrets/<name>` and finally `chmod 444 secrets/*` (the containers' own users must read them; the folder keeps everyone else out; `DATABASE_SECRETS_DIR` names another folder). Then generate an initial `BOOTSTRAP_PASSWORD` of at least 16 characters. Set `BOOTSTRAP_EMAIL` to the organization administrator and `DOMAIN` to the chosen DNS hostname. Generate `MFA_ENCRYPTION_KEY` with `openssl rand -base64 32` (V17; the API refuses to start without it) and store it in the same custody as the backup keys. No shared/default password or key is provided.
 3. Run `docker compose config --quiet`, then `docker compose up --build -d`. On the first start the database container creates the two ERP roles and the database, the one-shot `migrate` container applies the migrations and exits, and only then does the API start (`docker compose ps -a` shows `migrate` as `Exited (0)`; `docker compose logs migrate` ends with `Migrated as dexlanka_owner: … privileges of dexlanka_app re-applied`).
 4. Caddy terminates HTTPS; web/API/database have no published host ports. PostgreSQL is accessible only on the internal deployment network. Caddy certificates need valid DNS and network reachability. For a private LAN use a properly installed customer certificate/trust chain; do not instruct operators to bypass browser certificate warnings.
 5. Check `docker compose ps` and logs, then load the HTTPS hostname. Sign in through the normal email/password form; production has no demo role entry.
@@ -26,10 +26,17 @@ Prerequisites: Docker Engine/Compose, reachable DNS name and ports 80/443, prote
 Every deployment path separates the **migration role** (owns the database, the schema and every table; runs Flyway; never
 used by the API) from the **runtime role** the API connects as: `NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION
 NOBYPASSRLS`, owner of nothing, member of no role, `CONNECT` on the database, `USAGE` on the schema, `SELECT, INSERT,
-UPDATE, DELETE` on tables and views, `USAGE, SELECT` on sequences (no `setval`), `EXECUTE` on functions and read-only
-access to `flyway_schema_history`. It has no `CREATE` or `TEMPORARY` on the database, no `CREATE` on the schema and no
-`TRUNCATE`, `REFERENCES` or `TRIGGER` on any table, so the TRUNCATE guards (V85, V98) are a second line behind a missing
+UPDATE, DELETE` on tables, `SELECT` only on views (`machine_downtime`, `lot_genealogy_links`, `tax_rate_periods`: the
+API never writes through them), `USAGE, SELECT` on sequences (no `setval`), `EXECUTE` on functions and read-only access to
+`flyway_schema_history`. It has no `CREATE` or `TEMPORARY` on the database, no `CREATE` on the schema and no `TRUNCATE`,
+`REFERENCES` or `TRIGGER` on any table, so the TRUNCATE guards (V85, V98, V100, V102) are a second line behind a missing
 privilege, and DDL (`CREATE`, `ALTER`, `DROP`) fails with "must be owner" or "permission denied".
+
+**The API refuses a privileged connection.** Outside the loopback demo and the tests, `RuntimeRoleCheck` stops the API at
+start, before any startup task touches data, when its database user is a superuser, has `BYPASSRLS`, owns a relation in
+the schema (itself or through a role it belongs to), or is or belongs to the owner of the schema or the database. The
+message names the problem and says to connect as `dexlanka_app`. The shipped defaults match: `DATABASE_USER` defaults to
+`dexlanka_app` and Spring's Flyway is off unless a profile turns it on (only the `demo` profile does).
 
 | Path | Superuser | Migration role (runs Flyway) | Runtime role (the API) | How migrations run |
 |---|---|---|---|---|
@@ -41,11 +48,21 @@ privilege, and DDL (`CREATE`, `ALTER`, `DROP`) fails with "must be owner" or "pe
 
 **The database container (first start).** `infrastructure/docker/postgres/initdb/10-dexlanka-roles.sh` runs once, as the
 image's superuser, when the postgres image creates a new volume. It creates both login roles with the passwords from the
-service's environment (`DEXLANKA_MIGRATION_PASSWORD`, `DEXLANKA_RUNTIME_PASSWORD`, filled from `.env`; a `*_FILE`
-variable naming a Docker secret file works instead), creates the database owned by the migration role, hands it the
-`public` schema, and revokes `PUBLIC` access to both. Passwords reach `psql` through its environment, not its command
-line, and the role statements run with statement logging off. The superuser is not used again by the stack (the Docker
-backup scripts use it inside the container, over the local socket).
+Docker secret files (`DEXLANKA_MIGRATION_PASSWORD_FILE`, `DEXLANKA_RUNTIME_PASSWORD_FILE`; the plain variables still
+work for a manual run), creates the database owned by the migration role, hands it the `public` schema, revokes `PUBLIC`
+access to both, and revokes `PUBLIC`'s `CONNECT` and `TEMPORARY` on the cluster's `postgres` and `template1` databases.
+Passwords reach `psql` through its environment, not its command line, and the role statements run with statement logging
+off and `log_min_error_statement = panic`, so a failing statement is not logged with its password either. The superuser
+is not used again by the stack (the Docker backup scripts use it inside the container, over the local socket).
+
+**Secrets.** The three passwords of each database are compose `secrets:` (files, see step 2 of *Docker deployment
+candidate*), mounted read-only under `/run/secrets/` in the containers that need them and nowhere else: the database
+container gets all three (`POSTGRES_PASSWORD_FILE` and the two `DEXLANKA_*_PASSWORD_FILE`), `migrate` only the migration
+password (`DATABASE_MIGRATION_PASSWORD_FILE`), and the API only the runtime password, as the file
+`/run/secrets/DATABASE_PASSWORD` that Spring reads as a config tree (`SPRING_CONFIG_IMPORT=configtree:/run/secrets/`).
+None of them is an environment value of a container any more, so `docker inspect` and the processes' environments do
+not show them. The bootstrap administrator password, the platform operator password and the MFA keys are still `.env`
+values.
 
 **The migrate step.** The `migrate` service (`demo-migrate` for the demo) is the API image started with another main class,
 `lk.dexlanka.erp.deploy.SchemaMigrate`: no Spring context and no web server. It connects as the migration role, applies the
@@ -53,8 +70,10 @@ pending migrations (`outOfOrder=false`, validate on migrate, clean disabled), th
 `db/callback/afterMigrate__runtime_role_grants.sql`, which revokes everything the runtime role holds in the schema and grants
 exactly the privileges above again, sets the migration role's default privileges (so tables of later migrations are granted
 automatically), and fails the step when the runtime role is unsafe (superuser or another elevated attribute, the migration
-role itself, a member of it or of a privileged role, or the owner of anything). The callback runs on every `migrate`, also
-when nothing was pending, and is not a versioned migration. The API waits for `migrate` to exit successfully
+role itself, a member of any role at all, or the owner of anything). Flyway runs the callback after the versioned
+migrations have committed, in its own transaction: if it fails, the new migrations stay applied, the step exits with 1
+and the next run grants again. The callback runs on every `migrate`, also when nothing was pending, and is not a
+versioned migration. The API waits for `migrate` to exit successfully
 (`depends_on: condition: service_completed_successfully`); a failed migration leaves the API stopped and
 `docker compose logs migrate` shows the reason.
 
@@ -64,24 +83,50 @@ when nothing was pending, and is not a versioned migration. The API waits for `m
 
 **Adopting a volume created before MB-1b** (its tables belong to the superuser `dexlanka`, and the API used that superuser):
 1. Take a backup (`scripts/backup.sh`).
-2. In `.env`: set `DATABASE_SUPERUSER=dexlanka` and `DATABASE_SUPERUSER_PASSWORD` to the old `DATABASE_PASSWORD` value (it is
-   still that role's password), add new random `DATABASE_MIGRATION_PASSWORD` and `DATABASE_RUNTIME_PASSWORD`, and remove
-   `DATABASE_PASSWORD`. Hosted demo: the same with `DEMO_DATABASE_SUPERUSER=dexlanka_demo`, `DEMO_DATABASE_SUPERUSER_PASSWORD`
-   (the old `DEMO_DATABASE_PASSWORD`), `DEMO_DATABASE_MIGRATION_PASSWORD` and `DEMO_DATABASE_RUNTIME_PASSWORD`.
+2. In `.env`: set `DATABASE_SUPERUSER=dexlanka` and remove `DATABASE_PASSWORD`. Create the secret files of step 2 of
+   *Docker deployment candidate*: `database_superuser_password` holds the old `DATABASE_PASSWORD` value for now (it is still
+   that role's password), `database_migration_password` and `database_runtime_password` new random values. Hosted demo:
+   the same with `DEMO_DATABASE_SUPERUSER=dexlanka_demo` and the `demo_database_*_password` files (the superuser file holds
+   the old `DEMO_DATABASE_PASSWORD`).
 3. `docker compose stop api`, then `docker compose up -d db` (recreates the database container with the new variables; the
    volume is kept) and `docker compose exec db bash /docker-entrypoint-initdb.d/10-dexlanka-roles.sh`: it creates the roles,
    gives the database, the schema and every table, view, sequence and function in `public` to `dexlanka_owner`, and is safe to
-   repeat. Hosted demo: `docker compose -f compose.yaml -f compose.hosted.yaml stop demo-api`, `… up -d demo-db` and
-   `… exec demo-db bash /docker-entrypoint-initdb.d/10-dexlanka-roles.sh`.
+   repeat. Then **rotate the old superuser's password**, which the API held in its environment until now:
+   `docker compose exec db psql -U dexlanka -c '\password dexlanka'` (it asks for a new random value and sends only its SCRAM
+   verifier) and write the same value into `secrets/database_superuser_password`. Hosted demo:
+   `docker compose -f compose.yaml -f compose.hosted.yaml stop demo-api`, `… up -d demo-db`,
+   `… exec demo-db bash /docker-entrypoint-initdb.d/10-dexlanka-roles.sh` and
+   `… exec demo-db psql -U dexlanka_demo -c '\password dexlanka_demo'` (then `secrets/demo_database_superuser_password`).
 4. `docker compose up --build -d` (with `-f compose.yaml -f compose.hosted.yaml` for the hosted stack). Check that `migrate`
-   exited with 0 and `/api/health` is UP, then sign in and read a report. The old superuser keeps its password but no
-   service uses it any more; treat it as the break-glass superuser.
+   exited with 0 and `/api/health` is UP, then sign in and read a report. No service uses the old superuser any more; with
+   its new password it is the break-glass superuser (keep the secret file in the same custody as the backup keys).
 
 **Rotating the two passwords** follows *Secret rotation* below (Database passwords). In Docker, use `docker compose exec db
 psql -U <superuser> -c '\password dexlanka_app'` (or `dexlanka_owner`): `psql` asks for the new value and sends only its
-SCRAM verifier, so the password reaches no log or command line. Then put the same value in `.env` (the init script, when
-re-run, sets both passwords from it), and recreate what uses it: `docker compose up -d api` for the runtime role; the
-migration role is read by the next `migrate` run.
+SCRAM verifier, so the password reaches no log or command line. Then write the same value into its secret file
+(`secrets/database_runtime_password` or `secrets/database_migration_password`; the init script, when re-run, sets both
+passwords from them), and recreate what uses it: `docker compose up -d --force-recreate api` for the runtime role (a
+file secret is read when the container starts); the migration role is read by the next `migrate` run.
+
+**Network access to PostgreSQL (`pg_hba.conf`).** The database publishes no host port, so only containers of the same
+compose project reach it, and the image's default rule (`host all all all scram-sha-256`) accepts any role with its
+password from them. To narrow that further, give the database container its own rules file and point the server at it,
+for example `infrastructure/docker/postgres/pg_hba.conf` mounted read-only at `/etc/postgresql/pg_hba.conf` and
+`command: ["postgres", "-c", "hba_file=/etc/postgresql/pg_hba.conf"]` on the `db` service (`demo-db`: the demo names):
+
+```text
+# TYPE  DATABASE  USER                         ADDRESS  METHOD
+local   all       all                                   trust          # the container's own socket: init script, backups, restores
+host    all       postgres,dexlanka            all      reject         # no superuser login over TCP
+host    dexlanka  dexlanka_owner,dexlanka_app  all      scram-sha-256  # the two ERP roles, their database only
+host    all       all                          all      reject
+```
+
+The first line keeps today's socket access inside the container (`docker compose exec db …` as the superuser). The
+healthcheck still works with the reject rule: `pg_isready` reports a server that refuses the login as ready. This file is
+guidance only: it is not wired into `compose.yaml` and has not been run in Docker. Until it is, the init script's
+`REVOKE … FROM PUBLIC` on `postgres` and `template1` keeps the two ERP roles out of the cluster's other databases
+(the superuser is not limited by it).
 
 **Not yet covered:** a separate read-only backup role (the Docker backup scripts use the superuser inside the container) and
 the reporting and platform roles of plan section 5 (later MB-1 subphases).
@@ -95,9 +140,9 @@ read-only requests from sample personas. It starts with fresh sample records, re
 demo personas, and refuses to start against a database containing private tenants or platform operator accounts.
 
 1. Copy the variable names in `.env.example` into an ignored `.env` or use the host's secret store. Follow the
-   Docker setup above for the private service. Set the demo database's own three passwords
-   (`DEMO_DATABASE_SUPERUSER_PASSWORD`, `DEMO_DATABASE_MIGRATION_PASSWORD`, `DEMO_DATABASE_RUNTIME_PASSWORD`; MB-1b) and
-   `DEMO_MFA_ENCRYPTION_KEY`. Set `PLATFORM_OPERATOR_EMAIL` and `PLATFORM_OPERATOR_PASSWORD` to a dedicated
+   Docker setup above for the private service. Create the demo database's own three password files
+   (`secrets/demo_database_superuser_password`, `demo_database_migration_password`, `demo_database_runtime_password`;
+   MB-1b, as in step 2 of the Docker setup) and set `DEMO_MFA_ENCRYPTION_KEY`. Set `PLATFORM_OPERATOR_EMAIL` and `PLATFORM_OPERATOR_PASSWORD` to a dedicated
    platform operator account with a different email and password from the private bootstrap administrator.
 2. On the chosen host run the following commands from the repository root. Both DNS names must reach the gateway
    over ports 80 and 443 for automatic HTTPS.
@@ -666,7 +711,7 @@ A temporary plaintext dump is created with mode 0600, cleaned on exit, and shoul
 ./scripts/restore-recovery.sh /absolute/path/to/backup.dump.age
 ```
 
-This command verifies checksum/authenticated decryption and restores into a **new** `dexlanka_recovery_<timestamp>` database (owned by the container's superuser; a staging API against it needs the MB-1b roles: hand it to the migration role and run the migrate step first). It never overwrites the running `dexlanka` database. Review unbalanced-journal and unreconciled-lot counts (both must be zero), tenant totals, quantities, WIP and dispatch references. Reconcile active reservation totals independently. Boot a separate staging API against the restored database, test representative workflows and record duration. Production cutover requires a separate reviewed operational decision; the script performs none.
+This command verifies checksum/authenticated decryption and restores into a **new** `dexlanka_recovery_<timestamp>` database, owned by the container's superuser and closed to every other role (the script revokes `PUBLIC`'s `CONNECT` and `TEMPORARY` on it). A staging API against it needs the MB-1b roles: hand it to the migration role with the init script, naming the recovery database explicitly, `docker compose exec -e DEXLANKA_DATABASE=dexlanka_recovery_<timestamp> db bash /docker-entrypoint-initdb.d/10-dexlanka-roles.sh` (without `-e` the script works on `dexlanka`, the live database), then run the migrate step against it (`docker compose run --rm -e DATABASE_URL=jdbc:postgresql://db:5432/dexlanka_recovery_<timestamp> migrate`). It never overwrites the running `dexlanka` database. Review unbalanced-journal and unreconciled-lot counts (both must be zero), tenant totals, quantities, WIP and dispatch references. Reconcile active reservation totals independently. Boot a separate staging API against the restored database, test representative workflows and record duration. Production cutover requires a separate reviewed operational decision; the script performs none.
 
 This Docker path has not been drilled (Docker is unavailable in the authoring environment). The Windows path was drilled; see *Recorded restore drill* above. Agree and then prove RPO/RTO on the customer's own data; do not market untested guarantees.
 
@@ -768,9 +813,9 @@ Also set: a second ruleset for tags `v*` (restrict creation, updates and deletio
 
 | Secret | Where it lives | Interval | Restart needed |
 |---|---|---|---|
-| Database runtime password (`dexlanka_app`; Docker `DATABASE_RUNTIME_PASSWORD`, hosted demo `DEMO_DATABASE_RUNTIME_PASSWORD` for `dexlanka_demo_app`) | Windows `keys\api\spring.datasource.password` and PostgreSQL; Docker `.env` or secret manager | 180 days | API |
-| Database migration/owner password (`dexlanka_owner`; Docker `DATABASE_MIGRATION_PASSWORD`, hosted demo `DEMO_DATABASE_MIGRATION_PASSWORD` for `dexlanka_demo_owner`) | Windows `keys\db\owner.password`; used by migration, upgrade and restore scripts only; Docker `.env`, read only by the `migrate` services | 180 days | none (next upgrade or `migrate` run reads it) |
-| Database backup role password (`dexlanka_backup`), PostgreSQL superuser | Windows `keys\db\backup.password`, `keys\db\postgres.password`; Docker `DATABASE_SUPERUSER_PASSWORD` (`DEMO_DATABASE_SUPERUSER_PASSWORD`), used only when a volume is created | 180 days | none |
+| Database runtime password (`dexlanka_app`; Docker secret `database_runtime_password`, hosted demo `demo_database_runtime_password` for `dexlanka_demo_app`) | Windows `keys\api\spring.datasource.password` and PostgreSQL; Docker secret file (`secrets/`) | 180 days | API |
+| Database migration/owner password (`dexlanka_owner`; Docker secret `database_migration_password`, hosted demo `demo_database_migration_password` for `dexlanka_demo_owner`) | Windows `keys\db\owner.password`; used by migration, upgrade and restore scripts only; Docker secret file, read only by the `migrate` services | 180 days | none (next upgrade or `migrate` run reads it) |
+| Database backup role password (`dexlanka_backup`), PostgreSQL superuser | Windows `keys\db\backup.password`, `keys\db\postgres.password`; Docker secret `database_superuser_password` (`demo_database_superuser_password`), used only when a volume is created | 180 days | none |
 | SMTP credentials | none exists in the code yet; e-mail delivery arrives with MB-20a. From then: the mail setting in the secret store | 90 days | API |
 | Provider keys (payment, SMS, e-invoicing, card terminal; none built yet) | the secret store, one key per provider and environment | the provider's limit, at most 180 days | API |
 | `OPENROUTER_API_KEY` | `.env` or secret manager; Windows `keys\api\app.assistant.openrouter-api-key` | 90 days | API |
@@ -783,7 +828,7 @@ For each rotation: announce a window, take a fresh backup first (`Backup-ErpData
 
 **Database passwords (runtime and migration roles).**
 1. Generate a new random password (32 bytes, `openssl rand -base64 32` or the Windows script's generator). Never type it on a command line that is logged.
-2. Windows: delete the password file to rotate (`keys\db\owner.password` for the migration role, `keys\api\spring.datasource.password` for the runtime role, `keys\db\backup.password` for the backup role), run `Install-ErpLayout.ps1` (it generates the missing secret and re-applies the access lists), then `Initialize-ErpPostgres.ps1 -ConfigFile <file>`: it re-applies `sql\roles.sql`, which sets each role's password from its file as a SCRAM verifier handed to `psql` through the environment, so no plain password reaches a log or a command line. The superuser password in `keys\db\postgres.password` is used only by `initdb`: change it in `psql` (`\password postgres`) and then replace the file. Docker (MB-1b): the passwords in `.env` are applied to the roles only when the volume is created (or when `10-dexlanka-roles.sh` is re-run), so changing `.env` alone does not change a role: run `docker compose exec db psql -U <superuser> -c '\password <role>'` (`dexlanka_app`, `dexlanka_owner`, or the superuser itself; hosted demo: `demo-db` with the `dexlanka_demo_*` roles), which sends only a SCRAM verifier, then put the same value in `.env` or the secret manager (`DATABASE_RUNTIME_PASSWORD`, `DATABASE_MIGRATION_PASSWORD`, `DATABASE_SUPERUSER_PASSWORD`). See *Database roles and the migrate step (MB-1b)*.
+2. Windows: delete the password file to rotate (`keys\db\owner.password` for the migration role, `keys\api\spring.datasource.password` for the runtime role, `keys\db\backup.password` for the backup role), run `Install-ErpLayout.ps1` (it generates the missing secret and re-applies the access lists), then `Initialize-ErpPostgres.ps1 -ConfigFile <file>`: it re-applies `sql\roles.sql`, which sets each role's password from its file as a SCRAM verifier handed to `psql` through the environment, so no plain password reaches a log or a command line. The superuser password in `keys\db\postgres.password` is used only by `initdb`: change it in `psql` (`\password postgres`) and then replace the file. Docker (MB-1b): the secret files are applied to the roles only when the volume is created (or when `10-dexlanka-roles.sh` is re-run), so changing a file alone does not change a role: run `docker compose exec db psql -U <superuser> -c '\password <role>'` (`dexlanka_app`, `dexlanka_owner`, or the superuser itself; hosted demo: `demo-db` with the `dexlanka_demo_*` roles), which sends only a SCRAM verifier, then write the same value into its file in `secrets/` (`database_runtime_password`, `database_migration_password`, `database_superuser_password`; hosted demo `demo_database_*`) and recreate the API container for the runtime role. See *Database roles and the migrate step (MB-1b)*.
 3. Restart the API (it reads the password at start; Docker: `docker compose up -d api`, which also re-runs the idempotent `migrate` step). A migration-role change needs no restart: the next upgrade or `migrate` run reads it. From the moment the role has the new password, new connections made with the old one fail, so the outage is the gap until the API restart finishes: do both back to back (open connections keep running until recycled).
 4. **Verify**: `GET /api/health` is UP; sign in; read a report; `Backup-ErpDatabase.ps1 -Label manual` succeeds (backup role); for the owner role run `flyway validate` through the next upgrade or a staging migration; the old password is refused (`psql` with the old value fails).
 5. **Rollback**: while the old value is still held, `ALTER ROLE … PASSWORD '<old>'`, restore the old secret file or variable, restart the API. If the API cannot connect after a restore from backup, the clean cluster's passwords from `Install-ErpLayout.ps1` apply (passwords are not part of the backup).

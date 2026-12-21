@@ -18,6 +18,8 @@ age --decrypt --identity "$BACKUP_IDENTITY" --output "$DEX_TEMP" "$DEX_INPUT"
 # MB-1b: the database container's superuser (postgres, or dexlanka on a volume created before MB-1b), over its socket.
 DEX_SUPERUSER=$(docker compose exec -T db printenv POSTGRES_USER | tr -d '\r\n')
 docker compose exec -T db createdb -U "$DEX_SUPERUSER" "$DEX_DATABASE"
+# MB-1b: the recovery copy is closed to every other role until an operator hands it over (docs/deployment/OPERATIONS.md).
+docker compose exec -T db psql -U "$DEX_SUPERUSER" -d postgres -v ON_ERROR_STOP=1 -c "REVOKE CONNECT, TEMPORARY ON DATABASE \"$DEX_DATABASE\" FROM PUBLIC;"
 docker compose exec -T db pg_restore -U "$DEX_SUPERUSER" --exit-on-error --single-transaction --no-owner -d "$DEX_DATABASE" < "$DEX_TEMP"
 docker compose exec -T db psql -U "$DEX_SUPERUSER" -d "$DEX_DATABASE" -v ON_ERROR_STOP=1 -c "SELECT COUNT(*) AS unbalanced_journals FROM (SELECT entry_id FROM journal_lines GROUP BY entry_id HAVING SUM(debit)<>SUM(credit)) e; SELECT COUNT(*) AS unreconciled_lots FROM stock_balances b LEFT JOIN (SELECT tenant_id,lot_id,SUM(delta) AS qty,SUM(value_delta) AS val FROM stock_ledger GROUP BY tenant_id,lot_id) l USING(tenant_id,lot_id) WHERE b.quantity<>COALESCE(l.qty,0) OR b.value_amount<>COALESCE(l.val,0);"
 printf 'Restored into isolated database %s. Review validation results before any separate recovery cutover.\n' "$DEX_DATABASE"

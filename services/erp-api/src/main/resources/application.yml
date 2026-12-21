@@ -13,10 +13,14 @@ spring:
     name: dexlanka-manufacturing-pro
   datasource:
     url: ${DATABASE_URL:jdbc:postgresql://127.0.0.1:5432/dexlanka}
-    username: ${DATABASE_USER:dexlanka}
+    # MB-1b: the least-privilege runtime role. lk.dexlanka.erp.deploy.RuntimeRoleCheck refuses to start on a superuser,
+    # BYPASSRLS or owner connection; migrations run separately as the migration role (SchemaMigrate, the Windows
+    # server tool). The password may also come from a config tree file named DATABASE_PASSWORD (compose secrets).
+    username: ${DATABASE_USER:dexlanka_app}
     password: ${DATABASE_PASSWORD:}
   flyway:
-    enabled: true
+    # MB-1b: the API never migrates (the demo profile does, on its own embedded database).
+    enabled: false
   jackson:
     serialization:
       write-dates-as-timestamps: false
