@@ -72,11 +72,15 @@ class PosCakeProduction {
             Actor a, String from, String to, String registerId, String makerId, String stage, String after, int limit) {
         a.allow(PosAccess.MANAGERS);
         require(limit >= 1 && limit <= 100, "Choose a page size between 1 and 100");
-        require(stage.isEmpty() || STAGES.contains(stage) || List.of("COLLECTED", "RELEASED").contains(stage),
+        require(
+                stage.isEmpty()
+                        || STAGES.contains(stage)
+                        || List.of("COLLECTED", "RELEASED").contains(stage),
                 "Choose a cake fulfilment status");
         LocalDateTime start = localTime(from);
         LocalDateTime end = localTime(to);
-        require(start != null && end != null && end.isAfter(start) && !end.isAfter(start.plusDays(93)),
+        require(
+                start != null && end != null && end.isAfter(start) && !end.isAfter(start.plusDays(93)),
                 "Choose a production date range of up to 93 days");
         var scope = warehouses.snapshot(a);
         String filtered = "SELECT * FROM (" + SUMMARY + ", " + SCHEDULE_TIME + " AS scheduled_at " + SCOPED_ORDERS
@@ -101,7 +105,8 @@ class PosCakeProduction {
             item.remove("scheduled_at");
             unpack(item);
         }
-        return Map.of("items", items, "next", rows.size() > limit ? items.getLast().get("id") : "");
+        return Map.of(
+                "items", items, "next", rows.size() > limit ? items.getLast().get("id") : "");
     }
 
     @Transactional(readOnly = true)
@@ -114,18 +119,22 @@ class PosCakeProduction {
     public Map<String, Object> update(Actor a, String id, ObjectNode command, String key) {
         a.allow(PosAccess.MANAGERS);
         JsonNode version = command.path("expectedVersion");
-        require(version.isIntegralNumber() && version.canConvertToInt() && version.intValue() >= 0,
+        require(
+                version.isIntegralNumber() && version.canConvertToInt() && version.intValue() >= 0,
                 "Send the current pickup version");
-        require(command.has("productionAt") || command.has("makerId") || command.has("fulfilmentStatus"),
+        require(
+                command.has("productionAt") || command.has("makerId") || command.has("fulfilmentStatus"),
                 "Choose a production change");
         String action = "pos-cake-production:" + a.id() + ":" + id;
         s.lock(a);
         var scope = warehouses.lockedSnapshot(a);
         var order = find(a, scope, id, true);
         return s.once(a, key, action, command, () -> {
-            require("CAKE".equals(order.get("kind")) && "OPEN".equals(order.get("status")),
+            require(
+                    "CAKE".equals(order.get("kind")) && "OPEN".equals(order.get("status")),
                     "Only an open cake order can be updated");
-            require(version.intValue() == ((Number) order.get("version")).intValue(),
+            require(
+                    version.intValue() == ((Number) order.get("version")).intValue(),
                     "The pickup changed. Refresh the order and try again");
             var productionAt = command.has("productionAt")
                     ? productionTime(text(command, "productionAt", 16), localTime(str(order, "pickup_at")))
@@ -135,8 +144,10 @@ class PosCakeProduction {
                     : (String) order.get("maker_id");
             String currentStage = str(order, "fulfilment_status");
             String stage = command.has("fulfilmentStatus") ? text(command, "fulfilmentStatus", 24) : currentStage;
-            require(stage != null && (stage.equals(currentStage)
-                            || STAGES.indexOf(stage) == STAGES.indexOf(currentStage) + 1),
+            require(
+                    stage != null
+                            && (stage.equals(currentStage)
+                                    || STAGES.indexOf(stage) == STAGES.indexOf(currentStage) + 1),
                     "Move the cake to the next production stage");
             String reason = text(command, "reason", 200);
             s.db().update("""
@@ -144,7 +155,8 @@ class PosCakeProduction {
                     WHERE tenant_id=? AND id=?
                     """, productionAt, maker, stage, a.tenant(), id);
             String audit = currentStage + " → " + stage;
-            if (command.has("productionAt")) audit += ". Production time: " + (productionAt == null ? "cleared" : productionAt);
+            if (command.has("productionAt"))
+                audit += ". Production time: " + (productionAt == null ? "cleared" : productionAt);
             if (command.has("makerId")) audit += ". Maker: " + (maker == null ? "cleared" : maker);
             if (reason != null && !reason.isBlank()) audit += ". " + reason;
             s.audit(a, "POS_CAKE_PRODUCTION_UPDATED", str(order, "number"), audit, "POS_PICKUP", id);
@@ -155,8 +167,10 @@ class PosCakeProduction {
     private Map<String, Object> find(Actor a, WarehouseScope.Snapshot scope, String id, boolean lock) {
         var args = scopeArgs(a, scope);
         args.add(id);
-        var rows = s.list(SUMMARY + ", p.production_at,p.maker_id " + SCOPED_ORDERS + " AND p.id=?"
-                + (lock ? " FOR UPDATE OF p,r" : ""), args.toArray());
+        var rows = s.list(
+                SUMMARY + ", p.production_at,p.maker_id " + SCOPED_ORDERS + " AND p.id=?"
+                        + (lock ? " FOR UPDATE OF p,r" : ""),
+                args.toArray());
         if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Pickup order not found");
         return rows.getFirst();
     }
@@ -180,7 +194,8 @@ class PosCakeProduction {
     String validMaker(Actor a, String warehouse, String maker) {
         if (maker == null || maker.isBlank()) return null;
         String makerId = maker.strip();
-        require(!s.list("""
+        require(
+                !s.list("""
                 SELECT u.id
                 FROM users u JOIN warehouses w ON w.tenant_id=u.tenant_id AND w.id=?
                 WHERE u.tenant_id=? AND u.id=? AND u.active
@@ -189,7 +204,8 @@ class PosCakeProduction {
                                   WHERE g.tenant_id=u.tenant_id AND g.user_id=u.id AND g.site_id=w.factory_id)
                        OR EXISTS (SELECT 1 FROM user_warehouse_grants g
                                   WHERE g.tenant_id=u.tenant_id AND g.user_id=u.id AND g.warehouse_id=w.id))
-                """, warehouse, a.tenant(), makerId).isEmpty(), "Choose an active maker assigned to this warehouse");
+                """, warehouse, a.tenant(), makerId).isEmpty(),
+                "Choose an active maker assigned to this warehouse");
         return makerId;
     }
 
