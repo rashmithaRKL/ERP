@@ -341,7 +341,25 @@ public final class PosCommands {
             @NotNull @DecimalMin("0") @Digits(integer = 12, fraction = 2)
             BigDecimal expectedTotal,
 
-            @NotNull @Valid Cart cart) {}
+            @NotNull @Valid Cart cart,
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Size(max = 120) String customerReference,
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Valid CakeDetails cake,
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Size(max = 16) String expiresAt) {
+        public BookPickup(
+                String sessionId, String kind, String pickupAt, String instructions,
+                BigDecimal advance, BigDecimal expectedTotal, Cart cart) {
+            this(sessionId, kind, pickupAt, instructions, advance, expectedTotal, cart, null, null, null);
+        }
+    }
+
+    public record CakeDetails(
+            @Size(max = 120) String event,
+            @Pattern(regexp = "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$") String productionAt,
+            @Size(max = 1000) String design,
+            @Size(max = 120) String flavour,
+            @Size(max = 120) String size,
+            @Size(max = 1000) String allergens,
+            @Size(max = 80) String makerId) {}
 
     public record CancelPickup(
             @NotBlank @Size(max = 80) String sessionId,
