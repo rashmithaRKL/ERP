@@ -81,6 +81,20 @@ through the same `SchemaMigrate` code and callback as the compose `migrate` serv
   in `CreditControlTest`, a damaged journal in `PeriodCloseChecklistTest`) use the test-only superuser helper
   (`withTriggersOff`, `removeTenant`); `AuditTruncationTest` now asserts "permission denied" for the runtime role and the
   V85 guard message for the owner.
+- Merge with main on 21 December 2026 (V98–V105 tests and MB-27g), the same treatment, again test-only: seven more
+  migration tests (`ReferenceIndexMigrationTest`, `PosControlMigrationTest`, `DocumentSnapshotMigrationTest`,
+  `PosShiftRecoveryMigrationTest`, `BackdatingMigrationTest`, `PosReceiptRecoveryMigrationTest`,
+  `RetailItemTypesMigrationTest`) and the `LegacyWorkspace` helper of the three V100 backfill tests migrate into owner
+  scratch schemas, with `DROP INDEX` as the owner; the `LegacyWorkspace` copy and `force`, `RetailDemoSeedTest`'s
+  clean-up and the planted rows in `PosReceiptRecoveryTest` and `PosShiftRecoveryTest` use the superuser helper
+  (`TestDatabase.Access` now carries the helpers so classes outside `IntegrationTestBase` can use them);
+  `PostedHistoryTruncationTest`, `DocumentSnapshotTest` and `ReferenceIndexMigrationTest` assert "permission denied" for
+  the runtime role and the guard message for the owner (in a rolled-back owner transaction on the shared schema);
+  `RuntimeRoleTest` checks every V85/V98/V100 guarded table by name plus V102's two. `TaxDemoSeedTest` took main's
+  isolated context. The MB-27g race helper (`pg_stat_activity`, `pg_blocking_pids`) needs nothing: every connection in
+  it is the runtime role. No production code added since 18 December needs DDL, TRUNCATE, temporary tables, sequence
+  resets or ownership (V98–V105 services, demo seeds, imports, receipt recovery, backdating); V98–V105 contain no
+  statement the non-superuser migration role cannot run.
 
 **PostgreSQL 17 rehearsal of the Docker path** (this PC's PostgreSQL 17 binaries, two throwaway clusters in a temporary
 folder on ports 55433/55434; the Windows service was not touched; script outside the repository):

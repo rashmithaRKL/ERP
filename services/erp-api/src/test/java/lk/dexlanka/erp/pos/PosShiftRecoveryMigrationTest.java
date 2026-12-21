@@ -33,7 +33,7 @@ class PosShiftRecoveryMigrationTest extends IntegrationTestBase {
                     .containsEntry("close_posting_date", null);
             checksAndTriggers(schema);
         } finally {
-            update("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+            dropScratchSchema(schema);
         }
     }
 
@@ -159,7 +159,7 @@ class PosShiftRecoveryMigrationTest extends IntegrationTestBase {
 
     private Flyway flyway(String schema, String target) {
         return Flyway.configure()
-                .dataSource(s.db().getDataSource())
+                .dataSource(scratchSchema(schema))
                 .schemas(schema)
                 .defaultSchema(schema)
                 .locations("classpath:db/migration")

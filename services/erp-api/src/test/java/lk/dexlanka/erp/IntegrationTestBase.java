@@ -19,7 +19,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
@@ -28,7 +27,6 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Base class for API integration tests: the full Spring context on a real embedded PostgreSQL ({@code test} profile,
@@ -252,6 +250,11 @@ public abstract class IntegrationTestBase {
         return new JdbcTemplate(database.owner());
     }
 
+    /** Test-only: the migration role and superuser connections, for helpers outside this class hierarchy. */
+    protected TestDatabase.Access testDatabase() {
+        return database;
+    }
+
     /**
      * Test-only: an empty scratch schema owned by the migration role, where the tables and sequences the migrations
      * create are granted to the runtime role (as the afterMigrate callback does for {@code public}), so {@link #row},
@@ -259,18 +262,11 @@ public abstract class IntegrationTestBase {
      * migrates as the deploy step does. Idempotent (a test may migrate in steps); remove with {@link #dropScratchSchema}.
      */
     protected DataSource scratchSchema(String schema) {
-        var owner = owner();
-        owner.execute("CREATE SCHEMA IF NOT EXISTS " + schema);
-        owner.execute("GRANT USAGE ON SCHEMA " + schema + " TO " + TestDatabase.RUNTIME_ROLE);
-        owner.execute("ALTER DEFAULT PRIVILEGES IN SCHEMA " + schema
-                + " GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO " + TestDatabase.RUNTIME_ROLE);
-        owner.execute("ALTER DEFAULT PRIVILEGES IN SCHEMA " + schema + " GRANT USAGE, SELECT ON SEQUENCES TO "
-                + TestDatabase.RUNTIME_ROLE);
-        return database.owner();
+        return database.scratchSchema(schema);
     }
 
     protected void dropScratchSchema(String schema) {
-        owner().execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+        database.dropScratchSchema(schema);
     }
 
     /** Test-only: the embedded cluster's superuser, connected to the test database (role set-up checks only). */
@@ -284,11 +280,15 @@ public abstract class IntegrationTestBase {
      * accept or to remove a demo tenant. The runtime role cannot switch them off, by design.
      */
     protected void withTriggersOff(Consumer<JdbcTemplate> work) {
-        var superuser = superuser();
-        new TransactionTemplate(new DataSourceTransactionManager(database.superuser())).executeWithoutResult(tx -> {
-            superuser.execute("SET LOCAL session_replication_role = replica");
-            work.accept(superuser);
-        });
+        database.withTriggersOff(work);
+    }
+
+    /**
+     * Test-only: runs {@code work} as the migration role in one transaction that is always rolled back, for owner-only
+     * statements that must not change the shared database (a TRUNCATE the guard triggers are expected to refuse).
+     */
+    protected void asOwnerRolledBack(Consumer<JdbcTemplate> work) {
+        database.asOwnerRolledBack(work);
     }
 
     /**

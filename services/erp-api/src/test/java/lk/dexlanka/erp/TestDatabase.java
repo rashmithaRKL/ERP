@@ -1,12 +1,15 @@
 package lk.dexlanka.erp;
 
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
+import java.util.function.Consumer;
 import javax.sql.DataSource;
 import lk.dexlanka.erp.deploy.SchemaMigrate;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * MB-1b: the integration tests' database has the deployment's role split. The embedded cluster's superuser creates
@@ -29,8 +32,52 @@ public class TestDatabase {
     public static final String RUNTIME_ROLE = SchemaMigrate.DEFAULT_RUNTIME_ROLE;
     private static final String SUPERUSER = "postgres";
 
-    /** Test-only connections other than the application's (see the class comment). */
-    public record Access(DataSource owner, DataSource superuser) {}
+    /**
+     * Test-only connections other than the application's (see the class comment), and the test-only work done on them.
+     * {@code IntegrationTestBase} delegates here; helpers outside the test class hierarchy take an {@code Access}.
+     */
+    public record Access(DataSource owner, DataSource superuser) {
+        /**
+         * An empty scratch schema owned by the migration role, where the tables and sequences the migrations create
+         * are granted to the runtime role (as the afterMigrate callback does for {@code public}). Returns the migration
+         * role's data source for Flyway. Idempotent; remove with {@link #dropScratchSchema}.
+         */
+        public DataSource scratchSchema(String schema) {
+            var db = new JdbcTemplate(owner);
+            db.execute("CREATE SCHEMA IF NOT EXISTS " + schema);
+            db.execute("GRANT USAGE ON SCHEMA " + schema + " TO " + RUNTIME_ROLE);
+            db.execute("ALTER DEFAULT PRIVILEGES IN SCHEMA " + schema
+                    + " GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO " + RUNTIME_ROLE);
+            db.execute("ALTER DEFAULT PRIVILEGES IN SCHEMA " + schema + " GRANT USAGE, SELECT ON SEQUENCES TO "
+                    + RUNTIME_ROLE);
+            return owner;
+        }
+
+        public void dropScratchSchema(String schema) {
+            new JdbcTemplate(owner).execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+        }
+
+        /**
+         * Runs {@code work} in one transaction on the superuser's connection with triggers and foreign-key checks off
+         * ({@code session_replication_role = replica}). The runtime role cannot switch them off, by design.
+         */
+        public void withTriggersOff(Consumer<JdbcTemplate> work) {
+            var db = new JdbcTemplate(superuser);
+            new TransactionTemplate(new DataSourceTransactionManager(superuser)).executeWithoutResult(tx -> {
+                db.execute("SET LOCAL session_replication_role = replica");
+                work.accept(db);
+            });
+        }
+
+        /** Runs {@code work} as the migration role in one transaction that is always rolled back. */
+        public void asOwnerRolledBack(Consumer<JdbcTemplate> work) {
+            var db = new JdbcTemplate(owner);
+            new TransactionTemplate(new DataSourceTransactionManager(owner)).executeWithoutResult(tx -> {
+                tx.setRollbackOnly();
+                work.accept(db);
+            });
+        }
+    }
 
     @Bean(destroyMethod = "close")
     EmbeddedPostgres embeddedPostgres() throws Exception {

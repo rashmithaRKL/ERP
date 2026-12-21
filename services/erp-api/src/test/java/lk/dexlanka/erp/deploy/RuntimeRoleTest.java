@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 import lk.dexlanka.erp.IntegrationTestBase;
+import lk.dexlanka.erp.accounting.PostedHistoryTruncationTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessException;
 
@@ -84,14 +85,17 @@ class RuntimeRoleTest extends IntegrationTestBase {
                 .as("relations with TRUNCATE, REFERENCES or TRIGGER for the runtime role")
                 .isZero();
 
-        // The tables protected by a TRUNCATE guard trigger (V85 audit, V98 posted history when merged).
+        // The tables protected by a TRUNCATE guard trigger: V85 audit, V98 posted history, V100 snapshots, V102
+        // backdating (the catalogue, so a guard added later is checked too).
         var guarded = s.db().queryForList(
                         "SELECT DISTINCT c.relname FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid"
                                 + " JOIN pg_namespace n ON n.oid=c.relnamespace"
                                 + " WHERE n.nspname='public' AND NOT t.tgisinternal AND (t.tgtype & 32)<>0"
                                 + " ORDER BY 1",
                         String.class);
-        assertThat(guarded).contains("audit_events", "security_events");
+        assertThat(guarded)
+                .containsAll(PostedHistoryTruncationTest.GUARDED)
+                .contains("backdating_approvals", "backdating_settings");
         for (String table : guarded)
             assertThat(s.db().queryForObject("SELECT has_table_privilege(?::text, 'TRUNCATE')", Boolean.class, table))
                     .as("TRUNCATE on " + table)
