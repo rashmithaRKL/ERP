@@ -4,12 +4,49 @@
 # Flyway disabled, and starts only after `migrate` succeeded. The three database passwords are Docker secrets (one file
 # each in ./secrets, or DATABASE_SECRETS_DIR), handed to the containers as files through *_FILE variables, never as
 # environment values.
+#
+# MB-14a production operations (docs/deployment/ENVIRONMENTS.md, OPERATIONS.md "Network layout and firewall"):
+# - Networks: only the gateway publishes ports. `frontend` joins gateway and web, `backend` web and api, `data` api,
+#   migrate and db; all three are internal (no route out). The api alone also joins `egress` for outbound calls
+#   (OpenRouter today, mail later). The gateway cannot reach the api or the database, the web container cannot reach
+#   the database.
+# - Every secret is a file: the database passwords as *_FILE variables, the API's own secrets (bootstrap password, MFA
+#   key, OpenRouter key) as files in /run/secrets/ that Spring reads as a config tree under the variable's own name.
+#   `scripts/init-secrets.sh` creates the missing files.
+# - The API's container healthcheck is its readiness endpoint (/api/health/ready), which `depends_on` waits for; the
+#   liveness endpoint (/api/health/live) is for external monitors and a supervisor that restarts a hung process.
+# - JSON logs (APP_LOG_FORMAT), rotated container logs, memory and CPU limits (override with the *_MEMORY_LIMIT and
+#   *_CPU_LIMIT variables of .env.example). compose.staging.yaml runs this same file as staging.
 x-api-build: &api-build
   context: .
   dockerfile: infrastructure/docker/Dockerfile.api
+x-logging: &logging
+  # Docker's default driver, rotated so container logs cannot fill the disk. A log shipper reads these files (see
+  # OPERATIONS.md, "Log shipping"); to use another driver, change it here and drop the json-file options.
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+x-api-healthcheck: &api-healthcheck
+  # Readiness over bash's /dev/tcp, so the JRE image needs neither curl nor wget.
+  test:
+    - CMD
+    - bash
+    - -c
+    - >-
+      exec 3<>/dev/tcp/127.0.0.1/8080
+      && printf 'GET /api/health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3
+      && head -n 1 <&3 | grep -Eq '^HTTP/1\.[01] 200'
+  interval: 15s
+  timeout: 5s
+  retries: 4
+  start_period: 180s
 services:
   db:
     image: postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
+    # MB-14a: the committed client-authentication rules: no superuser login over TCP, the two ERP roles on their own
+    # database only (infrastructure/docker/postgres/pg_hba.conf).
+    command: ["postgres", "-c", "hba_file=/etc/postgresql/pg_hba.conf"]
     environment:
       # Volumes created before MB-1b: their superuser is `dexlanka` (set DATABASE_SUPERUSER=dexlanka).
       POSTGRES_USER: ${DATABASE_SUPERUSER:-postgres}
@@ -29,12 +66,22 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./infrastructure/docker/postgres/initdb:/docker-entrypoint-initdb.d:ro
+      - ./infrastructure/docker/postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
     healthcheck:
       # Over TCP, so the check stays red while the first-start scripts run on the image's socket-only server.
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -d postgres -U \"$${POSTGRES_USER}\""]
       interval: 5s
       timeout: 3s
       retries: 20
+    shm_size: 256m
+    deploy:
+      resources:
+        limits:
+          cpus: "${DB_CPU_LIMIT:-2}"
+          memory: ${DB_MEMORY_LIMIT:-2g}
+    logging: *logging
+    networks:
+      - data
     restart: unless-stopped
   migrate:
     # The API image, run once as the schema owner: Flyway migrations, then the runtime role's grants (MB-1b).
@@ -58,6 +105,16 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "${MIGRATE_CPU_LIMIT:-1}"
+          memory: ${MIGRATE_MEMORY_LIMIT:-1g}
+    logging: *logging
+    networks:
+      - data
     restart: "no"
   api:
     build: *api-build
@@ -66,13 +123,14 @@ services:
       DATABASE_USER: dexlanka_app
       # MB-1b: the runtime password is the secret file /run/secrets/DATABASE_PASSWORD, read as a Spring config tree (it
       # fills ${DATABASE_PASSWORD} in application.yml). The API never migrates; the `migrate` service did, as the owner.
+      # MB-14a: BOOTSTRAP_PASSWORD, MFA_ENCRYPTION_KEY and OPENROUTER_API_KEY arrive the same way (secrets below). Do not
+      # also set them here: an environment value, even an empty one, wins over the config tree.
       SPRING_CONFIG_IMPORT: configtree:/run/secrets/
       SPRING_FLYWAY_ENABLED: "false"
       BOOTSTRAP_EMAIL: ${BOOTSTRAP_EMAIL:?Set the initial administrator email}
-      BOOTSTRAP_PASSWORD: ${BOOTSTRAP_PASSWORD:?Generate an initial administrator password of at least 16 characters}
-      MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:?Generate a two-step sign-in key with openssl rand -base64 32}
       COOKIE_SECURE: "true"
-      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      # MB-14a: one JSON object per log line with request id, tenant and user (text: the plain console format).
+      APP_LOG_FORMAT: ${APP_LOG_FORMAT:-json}
       APP_ASSISTANT_MODEL: ${APP_ASSISTANT_MODEL:-~recursive/flint-latest:free}
       APP_ASSISTANT_ENABLED: ${APP_ASSISTANT_ENABLED:-true}
       APP_ASSISTANT_LIVE_TENANTS: ${APP_ASSISTANT_LIVE_TENANTS:-}
@@ -83,18 +141,54 @@ services:
     secrets:
       - source: database_runtime_password
         target: DATABASE_PASSWORD
+      - source: bootstrap_password
+        target: BOOTSTRAP_PASSWORD
+      - source: mfa_encryption_key
+        target: MFA_ENCRYPTION_KEY
+      - source: openrouter_api_key
+        target: OPENROUTER_API_KEY
     depends_on:
       db:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+    healthcheck: *api-healthcheck
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "${API_CPU_LIMIT:-2}"
+          memory: ${API_MEMORY_LIMIT:-2g}
+    logging: *logging
+    networks:
+      - backend
+      - data
+      - egress
     restart: unless-stopped
   web:
     build:
       context: .
       dockerfile: infrastructure/docker/Dockerfile.web
     depends_on:
-      - api
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "${WEB_CPU_LIMIT:-0.5}"
+          memory: ${WEB_MEMORY_LIMIT:-256m}
+    logging: *logging
+    networks:
+      - frontend
+      - backend
     restart: unless-stopped
   gateway:
     image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
@@ -109,17 +203,45 @@ services:
       - caddy-config:/config
     depends_on:
       - web
+    deploy:
+      resources:
+        limits:
+          cpus: "${GATEWAY_CPU_LIMIT:-1}"
+          memory: ${GATEWAY_MEMORY_LIMIT:-256m}
+    logging: *logging
+    networks:
+      - edge
+      - frontend
     restart: unless-stopped
+networks:
+  # The only network with published ports and a route out (certificate issuance); the gateway alone joins it.
+  edge: {}
+  frontend:
+    internal: true
+  backend:
+    internal: true
+  data:
+    internal: true
+  # Outbound only: nothing publishes a port here. Remove the api from it if no outbound integration is used.
+  egress: {}
 volumes:
   postgres-data:
   caddy-data:
   caddy-config:
 secrets:
   # Files readable by the containers' users (chmod 444) in a directory only the operator can open (chmod 700); see
-  # docs/deployment/OPERATIONS.md, "Database roles and the migrate step (MB-1b)".
+  # docs/deployment/OPERATIONS.md, "Database roles and the migrate step (MB-1b)". scripts/init-secrets.sh creates them.
   database_superuser_password:
     file: ${DATABASE_SECRETS_DIR:-./secrets}/database_superuser_password
   database_migration_password:
     file: ${DATABASE_SECRETS_DIR:-./secrets}/database_migration_password
   database_runtime_password:
     file: ${DATABASE_SECRETS_DIR:-./secrets}/database_runtime_password
+  # MB-14a: the API's own secrets, in the same folder.
+  bootstrap_password:
+    file: ${DATABASE_SECRETS_DIR:-./secrets}/bootstrap_password
+  mfa_encryption_key:
+    file: ${DATABASE_SECRETS_DIR:-./secrets}/mfa_encryption_key
+  # May be an empty file: Ask ERP then uses local help and read-only lookups only.
+  openrouter_api_key:
+    file: ${DATABASE_SECRETS_DIR:-./secrets}/openrouter_api_key

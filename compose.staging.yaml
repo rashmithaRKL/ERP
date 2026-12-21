@@ -1,0 +1,47 @@
+# MB-14a staging: the production stack of compose.yaml, run as a separate project with its own secrets, volumes,
+# networks and hostname (docs/deployment/ENVIRONMENTS.md, "Staging"). Everything not set here is production's own
+# setting: images and their digests, networks, healthchecks, resource limits, the database role split and the migrate
+# step. Keep it that way: a difference added here is a difference staging can no longer prove.
+#
+#   scripts/init-secrets.sh --dir ./secrets/staging --hosted
+#   docker compose --env-file .env.staging -f compose.yaml -f compose.staging.yaml config --quiet
+#   docker compose --env-file .env.staging -f compose.yaml -f compose.staging.yaml up --build -d
+#
+# (or export COMPOSE_FILE=compose.yaml:compose.staging.yaml and COMPOSE_ENV_FILES=.env.staging, so plain
+# `docker compose` commands and scripts/backup.sh act on staging). Never combine with compose.hosted.yaml: the public
+# demo is its own environment. Staging holds no real customer data (anonymised copies only, see ENVIRONMENTS.md).
+name: dexlanka-staging
+services:
+  api:
+    environment:
+      # Pinned here so a value left in .env.staging cannot turn the demo or plain logs on.
+      SPRING_PROFILES_ACTIVE: staging
+      APP_DEMO: "false"
+      APP_LOG_FORMAT: json
+      # Staging provisions workspaces as production does: a staging-only operator account.
+      PLATFORM_OPERATOR_EMAIL: ${PLATFORM_OPERATOR_EMAIL:?Set a staging platform operator email}
+      # Live tenant facts never leave staging for the assistant model.
+      APP_ASSISTANT_LIVE_TENANTS: ""
+    secrets:
+      - source: platform_operator_password
+        target: PLATFORM_OPERATOR_PASSWORD
+  gateway:
+    environment:
+      # A name of its own, so staging can never answer on the production hostname.
+      DOMAIN: ${STAGING_DOMAIN:?Set the staging DNS hostname, different from production}
+secrets:
+  # Its own folder, never production's (DATABASE_SECRETS_DIR is ignored here on purpose).
+  database_superuser_password:
+    file: ${STAGING_SECRETS_DIR:-./secrets/staging}/database_superuser_password
+  database_migration_password:
+    file: ${STAGING_SECRETS_DIR:-./secrets/staging}/database_migration_password
+  database_runtime_password:
+    file: ${STAGING_SECRETS_DIR:-./secrets/staging}/database_runtime_password
+  bootstrap_password:
+    file: ${STAGING_SECRETS_DIR:-./secrets/staging}/bootstrap_password
+  mfa_encryption_key:
+    file: ${STAGING_SECRETS_DIR:-./secrets/staging}/mfa_encryption_key
+  openrouter_api_key:
+    file: ${STAGING_SECRETS_DIR:-./secrets/staging}/openrouter_api_key
+  platform_operator_password:
+    file: ${STAGING_SECRETS_DIR:-./secrets/staging}/platform_operator_password
