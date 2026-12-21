@@ -62,7 +62,7 @@ Branch `phase1-mb1b`. No versioned migration (the grants are a Flyway `afterMigr
 step, adoption of older volumes and password rotation: `docs/deployment/OPERATIONS.md`, "Database roles and the migrate
 step (MB-1b)".
 
-**API suite under the runtime role** (`npm run test:api`, embedded PostgreSQL 14.15): SUITE_RESULT. Every integration
+**API suite under the runtime role** (`npm run test:api`, embedded PostgreSQL 14.15): 1,070 tests, 0 failures, 0 errors, 2 skipped (21 December 2026, branch `phase1-mb1b` @ `5404dc6` merged with main `90aae60`; run with the owner's permission). Every integration
 test now connects as `dexlanka_app` (non-owner, no elevated attribute) on a database migrated by `dexlanka_owner`
 through the same `SchemaMigrate` code and callback as the compose `migrate` service (`TestDatabase`).
 - `RuntimeRoleTest` (7): the API's `current_user` is the runtime role; both roles are NOSUPERUSER, NOBYPASSRLS,
