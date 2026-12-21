@@ -544,11 +544,7 @@ function ProductCard({
     >
       <span className="pos-card-title">
         {photoPosition ? (
-          <span
-            className="pos-card-photo"
-            style={{ backgroundPosition: photoPosition }}
-            aria-hidden="true"
-          />
+          <span className="pos-card-photo" style={{ backgroundPosition: photoPosition }} aria-hidden="true" />
         ) : (
           <span className="pos-card-thumb" aria-hidden="true">
             {initials(name)}
