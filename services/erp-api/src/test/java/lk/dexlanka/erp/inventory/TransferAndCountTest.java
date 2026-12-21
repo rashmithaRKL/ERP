@@ -7,6 +7,7 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -15,9 +16,46 @@ import lk.dexlanka.erp.quality.QualityCommands;
 import lk.dexlanka.erp.quality.QualityService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.security.access.AccessDeniedException;
 
 class TransferAndCountTest extends InventoryTestSupport {
+    @Test
+    void expiryBackfillRepairsMultiplePostedTransfersWithoutChangingStock() throws Exception {
+        LocalDate expiry = Store.today().minusDays(1);
+        update("UPDATE lots SET expiry_date=? WHERE tenant_id=? AND id=?", expiry, t, resinLot);
+        String mid = newWarehouse("Packaging store", "PKG", "RAW");
+        String first = transferDraft(warehouse, raw, mid, resinLot, "20");
+        transfers.post(warehouse, first, id());
+        String child = str(
+                row(
+                        "SELECT destination_lot_id FROM stock_transfer_lines WHERE tenant_id=? AND transfer_id=?",
+                        t,
+                        first),
+                "destination_lot_id");
+        String second = transferDraft(warehouse, mid, finished, child, "5");
+        transfers.post(warehouse, second, id());
+        String grandchild = str(
+                row(
+                        "SELECT destination_lot_id FROM stock_transfer_lines WHERE tenant_id=? AND transfer_id=?",
+                        t,
+                        second),
+                "destination_lot_id");
+        update("UPDATE lots SET expiry_date=NULL WHERE tenant_id=? AND id IN (?,?)", t, child, grandchild);
+
+        var migration = new ClassPathResource("db/migration/V108__restore_transferred_lot_expiry.sql");
+        String sql = migration.getContentAsString(StandardCharsets.UTF_8);
+        s.db().execute(sql);
+        s.db().execute(sql);
+        for (String lot : List.of(child, grandchild)) {
+            assertThat(row("SELECT expiry_date::text AS expiry_date FROM lots WHERE tenant_id=? AND id=?", t, lot))
+                    .containsEntry("expiry_date", expiry.toString());
+        }
+        assertThat(quantity(resinLot)).isEqualByComparingTo("80");
+        assertThat(quantity(child)).isEqualByComparingTo("15");
+        assertThat(quantity(grandchild)).isEqualByComparingTo("5");
+    }
+
     @Autowired
     QualityService quality;
 
