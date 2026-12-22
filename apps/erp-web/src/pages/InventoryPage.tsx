@@ -1,5 +1,5 @@
 import { useTabParam } from '../app/urlState';
-import { useStateData } from '../app/workspace';
+import { useStateData, useWorkspace } from '../app/workspace';
 import { Panel, TruncatedNotice } from '../components';
 import { AdjustmentsTab } from '../features/inventory/AdjustmentsTab';
 import { usePaged } from '../features/inventory/api';
@@ -8,6 +8,8 @@ import { LedgerTab } from '../features/inventory/LedgerTab';
 import { LotsTab } from '../features/inventory/LotsTab';
 import { TransfersTab } from '../features/inventory/TransfersTab';
 import { WarehousesTab } from '../features/inventory/WarehousesTab';
+import { SOURCING_READ_ROLES } from '../features/sourcing/api';
+import { ReorderTab } from '../features/sourcing/ReorderTab';
 import '../features/inventory/inventory.css';
 import { money, num } from '../lib/format';
 import { shows } from '../lib/rows';
@@ -22,11 +24,16 @@ const TABS = [
   { value: 'warehouses', label: 'Warehouses' },
 ];
 
-/** Route `/inventory` (`?tab=ledger|adjustments|transfers|counts|warehouses`): lots, ledger, adjustments, transfers, cycle counts and warehouses. */
+/** MB-6d: reorder suggestions and stock levels for the roles that read them. */
+const REORDER_TAB = { value: 'reorder', label: 'Reorder' };
+
+/** Route `/inventory` (`?tab=ledger|adjustments|transfers|counts|warehouses|reorder`): lots, ledger, adjustments, transfers, cycle counts, warehouses and reorder. */
 export default function InventoryPage() {
   const data = useStateData();
+  const { allowed } = useWorkspace();
+  const tabs = allowed(SOURCING_READ_ROLES) ? [...TABS, REORDER_TAB] : TABS;
   const [tab, setTab] = useTabParam(
-    TABS.map((t) => t.value),
+    tabs.map((t) => t.value),
     'lots',
   );
   const approvals = usePaged('adjustments', '/inventory/adjustments', {
@@ -71,7 +78,7 @@ export default function InventoryPage() {
       <Panel className="inventory-panel">
         <Tabs
           label="Inventory views"
-          items={TABS.map((t) => ({
+          items={tabs.map((t) => ({
             ...t,
             count:
               t.value === 'adjustments' && pending
@@ -89,6 +96,7 @@ export default function InventoryPage() {
         {tab === 'transfers' && <TransfersTab />}
         {tab === 'counts' && <CountsTab open={counting} />}
         {tab === 'warehouses' && <WarehousesTab />}
+        {tab === 'reorder' && <ReorderTab />}
       </Panel>
     </>
   );
