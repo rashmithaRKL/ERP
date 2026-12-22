@@ -322,7 +322,9 @@ public final class ReadAccess {
             // Administration → Industry packages applies; planners review the BOM and routing drafts it creates.
             Map.entry("industry_packages", roles("PLANNER")),
             Map.entry("pos", roles("SALES", "FINANCE")),
-            Map.entry("backdating", roles("FINANCE", "SALES")));
+            Map.entry("backdating", roles("FINANCE", "SALES")),
+            // V111 (MB-6d): reorder attention for the purchasing and inventory roles.
+            Map.entry("replenishment", PURCHASING_PAGE));
 
     /** Hidden sections that the web app types as required arrays: an empty array keeps shared pages working. */
     public static final Set<String> STATE_PLACEHOLDERS = Set.of("sales", "purchases", "mrp", "boms", "bomLines");

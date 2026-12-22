@@ -60,7 +60,7 @@ export function ReplenishDialog({ onClose, onCreated }: { onClose: () => void; o
     setPending(true);
     setError('');
     try {
-      const result = await request<{ count: number }>(
+      const result = await request<{ count: number; skipped?: { reason: string }[] }>(
         '/purchases/recommendations',
         {
           lines: chosen.map((m) => ({
@@ -73,8 +73,10 @@ export function ReplenishDialog({ onClose, onCreated }: { onClose: () => void; o
         key.current,
       );
       await Promise.all([invalidatePurchasing(qc), refresh()]);
+      const skipped = (result.skipped || []).map((r) => r.reason);
       notify(
-        `Created ${result.count} draft purchase ${result.count === 1 ? 'order' : 'orders'} successfully. Review and submit them for approval.`,
+        `Created ${result.count} draft purchase ${result.count === 1 ? 'order' : 'orders'} successfully. Review and submit them for approval.` +
+          (skipped.length ? ` Left out: ${skipped.join(' ')}` : ''),
       );
       onCreated();
       onClose();

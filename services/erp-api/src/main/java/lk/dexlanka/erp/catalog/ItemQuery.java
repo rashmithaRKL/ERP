@@ -27,6 +27,18 @@ import org.springframework.web.server.ResponseStatusException;
 public class ItemQuery {
     static final Set<String> TYPES = Set.copyOf(ItemTypes.ALL);
 
+    /**
+     * V111 lifecycle details only the item's sourcing panel shows (why, by whom, the replacement); whole-row item reads
+     * drop them and keep {@code lifecycle_status}.
+     */
+    static final List<String> LIFECYCLE_DETAIL =
+            List.of("lifecycle_reason", "lifecycle_replacement_id", "lifecycle_changed_at", "lifecycle_changed_by");
+
+    static List<Map<String, Object>> withoutLifecycleDetail(List<Map<String, Object>> rows) {
+        for (var r : rows) LIFECYCLE_DETAIL.forEach(r::remove);
+        return rows;
+    }
+
     /** Stock figures per item: on hand, reserved, released-and-unreserved, value. */
     static final String STOCK = """
             LEFT JOIN LATERAL (

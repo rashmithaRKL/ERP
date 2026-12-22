@@ -43,6 +43,9 @@ import type { ItemDetail } from './itemMaster';
 import { ProductMark } from './ProductMark';
 import { ScaleLabelSection } from './ScaleLabelSection';
 import { ItemTaxSection } from '../tax/TaxProfiles';
+import { SOURCING_READ_ROLES } from '../sourcing/api';
+import { LifecycleBadge } from '../sourcing/LifecycleBadge';
+import { SourcingSection } from '../sourcing/SourcingSection';
 
 /** Item master side drawer: overview, units & conversions, barcodes, variants, stock, where-used, movements. */
 export function ItemDrawer({
@@ -92,7 +95,7 @@ function ItemBody({
   onOpenFamily: (id: string) => void;
 }) {
   const workspace = useWorkspace();
-  const { can, busy, mutate, user } = workspace;
+  const { allowed, can, busy, mutate, user } = workspace;
   const [tab, setTab] = useState('overview');
   const item = data.item;
   const uom = text(item.uom);
@@ -112,6 +115,7 @@ function ItemBody({
       count: data.whereUsed.length + data.producedBy.length + (data.kitOf || []).length,
     },
     { value: 'movements', label: 'Movements' },
+    ...(allowed(SOURCING_READ_ROLES) ? [{ value: 'sourcing', label: 'Suppliers & reorder' }] : []),
   ];
   return (
     <div className="item-drawer">
@@ -122,6 +126,7 @@ function ItemBody({
             <h2>{text(item.name)}</h2>
             <div className="item-drawer-meta">
               <ItemTypeBadge type={item.type} />
+              <LifecycleBadge status={item.lifecycle_status} quiet />
               <span>{data.categoryPath.map((c) => text(c.name)).join(' / ') || 'No category'}</span>
               {data.variants && (
                 <span className="chip">
@@ -259,6 +264,7 @@ function ItemBody({
         {tab === 'stock' && <Stock data={data} />}
         {tab === 'used' && <WhereUsed data={data} />}
         {tab === 'movements' && <Movements itemId={item.id} />}
+        {tab === 'sourcing' && <SourcingSection data={data} onOpenItem={onOpenItem} />}
       </div>
       {editable && (
         <div className="dialog-footer detail-footer">

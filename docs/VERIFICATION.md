@@ -1503,3 +1503,63 @@ An independent review found no critical or high issues. These findings were fixe
     scale), the first `:root` rule and the appended attribute-gated block.
 - **Still not run:** the full API suite, Brave browser QA and a live demo restart.
 
+## V111 item suppliers and reorder (MB-6d, backend), 22 December 2026
+
+Branch `mb6d-v111-api`. Only targeted tests ran; the lead runs the full suite.
+
+- `ItemSourcingTest`: 6 tests, 0 failures, 0 errors. Covers one preferred supplier per item (promotion on removal,
+  write-back to the V104 primary supplier), reorder maths with reserved stock, approved orders as on order and
+  drafts as pending (so they are not suggested twice), supplier pack rounding, stock-level validation and list fields (`sku`, `name`,
+  `uom`, `warehouse`), lifecycle refusals as 409 problems with a readable `detail` (purchase-order create and submit,
+  sales-order create, point-of-sale line insert), one-way substitutes and compatibility search, roles, tenant
+  isolation, idempotent retries and the `replenishment` state section.
+- `SourcingDemoSeedTest`: 1 test, 0 failures, 0 errors. The base, tax, POS, retail and V111 demo seeds ran on a
+  fresh database without the "demo data (V111) was not added" warning, and a second run added nothing.
+- Regression of the touched areas in one run: 60 tests, 0 failures, 0 errors (`RoleAccessMatrixTest` 3,
+  `ReadAccessDenyByDefaultTest` 6, `DemoSeedChainTest` 1, `PostedHistoryTruncationTest` 3, `RuntimeRoleTest` 7,
+  `RetailItemTypesTest` 7, `RetailItemTypesMigrationTest` 1, `PurchaseOrderDocumentsTest` 8,
+  `PlanningRecommendationsTest` 2, `PosCheckoutTest` 9, `SalesDocumentsTest` 13).
+- Test compile and Spotless passed. `.openapi/openapi.json` still parses after the 16 new paths and 5 schemas.
+- Not run: the full API suite, the web gates (the screens are on `mb6d-v111-web`), browser acceptance, a populated
+  upgrade from V110 and a migration of the disposable demo database.
+
+### V111 review fixes (MB-6d, combined branch `mb6d-v111`), 22 December 2026
+
+Each review finding, its fix and the test that covers it. `ItemSourcingReviewTest` (sourcing) and `PosLifecycleTest`
+(pos) are new.
+
+| Finding | Fix | Covered by |
+|---|---|---|
+| HIGH: BLOCKED goods could still be sold — the sales trigger fired only on line insert, a draft edit re-inserted its lines (edit refused, confirm passed), confirm and dispatch did not look, kit components were never checked | `SalesService.confirm` and dispatch read the lines' items `FOR SHARE` and refuse BLOCKED; draft lines are checked in the service, and a draft edit keeps a line it already had (same id, same item); the triggers now cover lines of orders past DRAFT. Till pricing (`PosPricing`) refuses a blocked item or a kit with a blocked component for quote, sale, parked cart, pickup booking and collection; `pos_sale_lines_item_lifecycle` checks kit components too | `ItemSourcingReviewTest.blockedGoodsStayOnDraftsButAreNeverConfirmedNorDispatched`, `PosLifecycleTest` (both tests) |
+| MEDIUM: conversion drift — a link's purchase unit could lose its conversion or factor | Trigger `item_unit_conversions_purchase_links` refuses changing the factor or purchase flag of, or removing, a conversion a link buys in. The planner keeps the supplier of a drifted link but plans in the base unit without its pack, minimum or price, and sets `link_warning` | `aConversionALinkBuysInKeepsItsFactorAndDriftIsFlagged` (drift planted with triggers off) |
+| MEDIUM: V104 primary supplier and links could diverge | `ItemSupplierSync` from `ItemService.writeRetail` (item create, item form, product import): the primary supplier's link is created or promoted, its code follows the supplier SKU; clearing it while links exist is a 409. The first link on an item that names only a V104 supplier first creates that supplier's link. Restricting the preferred flag to PLANNER/ADMIN was **not** applied: the contract grants WAREHOUSE the links and WAREHOUSE already picks the supplier of its purchase orders; recorded in the API contract as an owner decision | `thePrimarySupplierOfTheItemFormIsThePreferredLink`, `ProductImportJobTest.validatesAndImportsRetailTypesFieldsAndStockRules` (link assertion added) |
+| MEDIUM: shallow lifecycle hooks | MRP drafts skip DISCONTINUED and BLOCKED materials and list them in `skipped` (the batch is no longer refused); MRP and `/purchases/sources` take the supplier from the V111 preferred link, then the next active link, then the last order; sources add `lifecycle_status`. Pickup bookings and parked carts are refused at booking, so no advance is taken. Web: the contract now says what is enforced — purchase, sales and till screens show the server's 409 `detail`, no pre-warning; the replenish dialog names the skipped items | `discontinuedItemsStayOnDraftsButAreNeverApprovedNorDraftedFromPlanning`, `PosLifecycleTest.aBlockedItemIsNotQuotedSoldParkedBookedOrCollected` |
+| MEDIUM: performance — the state key ran the full planner; suggestions were unbounded | `replenishment` is one SQL aggregate of counts on available stock (`top` and `supplier_groups` removed; no screen read them). `GET /purchases/reorder-suggestions` takes `limit` (default 500, 1–2000) and answers `truncated` and `totalLineCount`; the reorder tab says when the list is cut | `suggestionsFallBackFromAnInactiveSupplierPriceForeignTermsAndAreCapped`, `ItemSourcingTest` state assertions |
+| LOW: `i.*` exposed lifecycle reason, replacement and author | `ItemQuery.withoutLifecycleDetail` on `/api/state` `items` and `/lookups/items`; the sourcing panel keeps them | `financeAndScopedSessionsAreRefusedAndPricesAndLifecycleDetailsAreGuarded` |
+| LOW: lifecycle triggers read items without a lock | `FOR SHARE` on the item in the purchase-line, purchase-order status, sales-line and till-line triggers, and in sales confirm and dispatch | The lifecycle tests above (no concurrent test was run) |
+| LOW: an inactive preferred supplier fell back to the V104 field | The next link with an active supplier (`supplier_source: "ALTERNATE"`, its own terms), then the V104 supplier | `suggestionsFallBack…` |
+| LOW: `agreed_price`, `last_price`, `estimated_value` not classed; `unit_price` read as a customer price | Added to `FieldAccess.FIELDS` as `PURCHASE_PRICE`; `unit_price` scoped as `PURCHASE_PRICE` on `/api/purchases/reorder-suggestions` | `financeAndScoped…` (hidden for SALES, shown to WAREHOUSE and PLANNER, redaction of a suggestions body) |
+| LOW: inactive warehouses planned; no lock timeout; compatibility read by item had no plain index; `to_jsonb(NEW)` in a trigger | Stock-level rows of inactive warehouses skipped; `SET LOCAL lock_timeout = '30s'` like V98; index `item_compatibility_item (tenant_id, item_id)`; per-table trigger functions without `to_jsonb` | `suggestionsFallBack…` (inactive warehouse) |
+
+Also covered: a foreign-currency agreed price is shown but the order is costed at the standard cost, then at the last
+purchase price; FINANCE gets 403 on reads and writes; a warehouse-scoped PLANNER gets 403
+`WAREHOUSE_SCOPE_REQUIRED` on reads and writes.
+
+**Merge check.** V111 replaces `item_is_referenced` and `item_has_history` (`CREATE OR REPLACE`) with the V104 lists
+plus its own tables. V106–V110 are not on `main` yet. If any of them adds a table to either function, the V111
+definition must include that table too, or it is silently dropped. Before merging, compare the functions'
+final bodies (`grep -n "item_is_referenced\|item_has_history"` over the migrations).
+
+Tests run on the combined branch, targeted only:
+
+- `ItemSourcingReviewTest` 6, `PosLifecycleTest` 2, `ItemSourcingTest` 6: 14 tests, 0 failures, 0 errors.
+- Regression in one run, 24 classes, 137 tests, 0 failures, 0 errors: `CostFieldVisibilityTest` 2,
+  `ReadAccessDenyByDefaultTest` 6, `RoleAccessMatrixTest` 3, `PostedHistoryTruncationTest` 3, `ProductImportJobTest`
+  11, `ItemMasterTest` 13, `LookupSearchTest` 6, `RetailItemTypesMigrationTest` 1, `RetailItemTypesTest` 7,
+  `DemoSeedChainTest` 1, `ItemMasterDemoSeedTest` 1, `SourcingDemoSeedTest` 1, `RuntimeRoleTest` 7,
+  `WarehouseScopeTest` 6, `FieldAccessTest` 5, `PosCheckoutTest` 9, `PosPickupTest` 5, `PosRetailTypesTest` 9,
+  `PlanningRecommendationsTest` 2, `PurchaseOrderDocumentsTest` 8, `CreditControlTest` 6, `SalesDocumentsTest` 13,
+  `SalesUnitsTest` 5, `RecallHoldTest` 7.
+- Web: vitest 71 files, 457 tests passed; typecheck, Prettier check and production build passed.
+- Spotless passed. `.openapi/openapi.json` parses after adding `limit`.
+- Not run: the full API suite, browser acceptance, a concurrency test of the share locks, a populated upgrade from V110.

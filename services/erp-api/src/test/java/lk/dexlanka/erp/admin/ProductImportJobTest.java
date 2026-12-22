@@ -754,6 +754,13 @@ class ProductImportJobTest extends AdminTestSupport {
                 .containsEntry("purchasable", true);
         assertThat(decimal("SELECT reorder_point FROM items WHERE tenant_id=? AND sku='TRADE'", t))
                 .isEqualByComparingTo("2");
+        // V111: the imported primary supplier is the item's preferred supplier link.
+        assertThat(row(
+                        "SELECT s.supplier_id,s.preferred,s.supplier_item_code FROM item_suppliers s JOIN items i ON i.id=s.item_id WHERE i.tenant_id=? AND i.sku='TRADE'",
+                        t))
+                .containsEntry("supplier_id", supplier)
+                .containsEntry("preferred", true)
+                .containsEntry("supplier_item_code", "00129");
         assertThat(row("SELECT type,brand,sold_at_pos FROM items WHERE tenant_id=? AND sku='DIGITAL'", t))
                 .containsEntry("type", "DIGITAL")
                 .containsEntry("brand", "Digital brand")
