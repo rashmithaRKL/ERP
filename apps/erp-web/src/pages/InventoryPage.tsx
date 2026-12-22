@@ -1,5 +1,5 @@
 import { useTabParam } from '../app/urlState';
-import { useStateData } from '../app/workspace';
+import { useStateData, useWorkspace } from '../app/workspace';
 import { Panel, TruncatedNotice } from '../components';
 import { AdjustmentsTab } from '../features/inventory/AdjustmentsTab';
 import { usePaged } from '../features/inventory/api';
@@ -8,25 +8,29 @@ import { LedgerTab } from '../features/inventory/LedgerTab';
 import { LotsTab } from '../features/inventory/LotsTab';
 import { TransfersTab } from '../features/inventory/TransfersTab';
 import { WarehousesTab } from '../features/inventory/WarehousesTab';
+import { hasModule } from '../features/subscription/modules';
 import '../features/inventory/inventory.css';
 import { money, num } from '../lib/format';
 import { shows } from '../lib/rows';
 import { Tabs } from '../motion/motion';
 
-const TABS = [
+/** Transfers and warehouse set-up belong to the V113 Warehouses module; the other tabs to Inventory. */
+const TABS: { value: string; label: string; module?: string }[] = [
   { value: 'lots', label: 'Lots' },
   { value: 'ledger', label: 'Ledger' },
   { value: 'adjustments', label: 'Adjustments' },
-  { value: 'transfers', label: 'Transfers' },
+  { value: 'transfers', label: 'Transfers', module: 'WAREHOUSE' },
   { value: 'counts', label: 'Counts' },
-  { value: 'warehouses', label: 'Warehouses' },
+  { value: 'warehouses', label: 'Warehouses', module: 'WAREHOUSE' },
 ];
 
 /** Route `/inventory` (`?tab=ledger|adjustments|transfers|counts|warehouses`): lots, ledger, adjustments, transfers, cycle counts and warehouses. */
 export default function InventoryPage() {
   const data = useStateData();
+  const { user } = useWorkspace();
+  const visible = TABS.filter((t) => hasModule(user, t.module));
   const [tab, setTab] = useTabParam(
-    TABS.map((t) => t.value),
+    visible.map((t) => t.value),
     'lots',
   );
   const approvals = usePaged('adjustments', '/inventory/adjustments', {
@@ -71,7 +75,7 @@ export default function InventoryPage() {
       <Panel className="inventory-panel">
         <Tabs
           label="Inventory views"
-          items={TABS.map((t) => ({
+          items={visible.map((t) => ({
             ...t,
             count:
               t.value === 'adjustments' && pending

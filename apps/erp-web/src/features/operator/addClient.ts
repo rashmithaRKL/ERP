@@ -63,12 +63,13 @@ export async function createClient(
   access: AccessChoice,
   planModules: string[],
   keys: { provision: string; modules: string },
+  list: CatalogModule[] = catalog,
 ): Promise<{ access: AdminActivation; warning?: string }> {
   const created = await provisionWorkspace(values, keys.provision);
   const result = { adminEmail: created.adminEmail, activation: created.activation };
-  const wanted = requestedModules(access);
+  const wanted = requestedModules(access, list);
   if (!wanted) return { access: result };
-  const change = moduleChange(planModules, wanted);
+  const change = moduleChange(planModules, wanted, list);
   if (!change.added.length && !change.removed.length) return { access: result };
   try {
     const state = await operatorApi.modules(created.id);
