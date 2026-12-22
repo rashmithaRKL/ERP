@@ -9,10 +9,17 @@
 -- * item_substitutes (one-way, with a priority) and item_compatibility (item <-> item, stored once per pair, or a
 --   free-text model).
 -- * items.lifecycle_status ACTIVE, PHASE_OUT, DISCONTINUED, BLOCKED with an append-only history. DISCONTINUED and
---   BLOCKED items cannot go on new purchase-order lines nor on orders being submitted or approved; BLOCKED items
---   cannot go on new sales-order or point-of-sale lines. Receipts, invoices and returns of existing lines are never
---   refused.
--- * All four setup tables (and the lifecycle history) are item setup: they never fix an item's SKU, unit or type.
+--   BLOCKED items cannot go on purchase-order lines nor on orders being submitted or approved; BLOCKED items cannot
+--   go on sales-order or point-of-sale lines (a kit not with a blocked component). The services check draft lines
+--   (an edit may keep a line the draft already had) and confirming and dispatching sales orders; the triggers below
+--   cover every other line. Receipts, invoices and returns of existing lines are never refused.
+-- * All four setup tables (and the lifecycle history) are item setup: they never fix an item's SKU, unit or type. A
+--   unit conversion a supplier link buys in keeps its factor and purchase flag while the link uses it.
+
+-- Locks: ALTER TABLE items and CREATE TRIGGER wait for writers to finish and block new ones meanwhile. On a busy or
+-- large database run this migration in a maintenance window (docs/deployment/OPERATIONS.md); it gives up after 30
+-- seconds of waiting for a lock instead of queueing behind a long transaction.
+SET LOCAL lock_timeout = '30s';
 
 -- ------------------------------------------------------------------ lifecycle
 ALTER TABLE items
@@ -119,6 +126,30 @@ BEGIN
 END $$;
 CREATE TRIGGER item_suppliers_identity BEFORE UPDATE ON item_suppliers
   FOR EACH ROW EXECUTE FUNCTION protect_item_supplier_identity();
+
+-- A conversion a link buys in keeps its factor and purchase flag (pack, minimum order and agreed price are per purchase
+-- unit, so a changed factor would silently reprice the link).
+CREATE FUNCTION protect_purchase_unit_conversion() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE l record;
+BEGIN
+  IF TG_OP = 'UPDATE' AND NEW.factor = OLD.factor AND NEW.unit_code = OLD.unit_code
+     AND (NEW.purchase OR NOT OLD.purchase) THEN
+    RETURN NEW;
+  END IF;
+  SELECT i.sku, p.name INTO l
+  FROM item_suppliers s
+  JOIN items i ON i.tenant_id = s.tenant_id AND i.id = s.item_id
+  JOIN partners p ON p.tenant_id = s.tenant_id AND p.id = s.supplier_id
+  WHERE s.tenant_id = OLD.tenant_id AND s.item_id = OLD.item_id AND s.purchase_unit = OLD.unit_code
+  ORDER BY p.name LIMIT 1;
+  IF FOUND THEN
+    RAISE EXCEPTION 'SKU % is bought in % from %; change that supplier link''s purchase unit first',
+      l.sku, OLD.unit_code, l.name;
+  END IF;
+  RETURN CASE TG_OP WHEN 'DELETE' THEN OLD ELSE NEW END;
+END $$;
+CREATE TRIGGER item_unit_conversions_purchase_links BEFORE UPDATE OR DELETE ON item_unit_conversions
+  FOR EACH ROW EXECUTE FUNCTION protect_purchase_unit_conversion();
 
 -- Items that already name a primary supplier (V104) keep it as their preferred link.
 INSERT INTO item_suppliers(id, tenant_id, item_id, supplier_id, supplier_item_code, purchase_unit, currency,
@@ -231,6 +262,7 @@ CREATE UNIQUE INDEX item_compatibility_pair ON item_compatibility(
   WHERE compatible_item_id IS NOT NULL;
 CREATE UNIQUE INDEX item_compatibility_model ON item_compatibility(tenant_id, item_id, lower(btrim(model)))
   WHERE model IS NOT NULL;
+CREATE INDEX item_compatibility_item ON item_compatibility(tenant_id, item_id);
 CREATE INDEX item_compatibility_other ON item_compatibility(tenant_id, compatible_item_id)
   WHERE compatible_item_id IS NOT NULL;
 CREATE INDEX item_compatibility_model_search ON item_compatibility(tenant_id, lower(model)) WHERE model IS NOT NULL;
@@ -259,11 +291,15 @@ CREATE FUNCTION item_lifecycle_label(p_status text) RETURNS text LANGUAGE sql IM
     ELSE lower(p_status) END
 $$;
 
--- No DISCONTINUED or BLOCKED item on a new purchase-order line (drafts included).
+-- No DISCONTINUED or BLOCKED item on a purchase-order line once the order has left DRAFT (the service checks draft
+-- lines, letting an edit keep a line the draft already had; submitting or approving refuses it below).
 CREATE FUNCTION check_purchase_line_lifecycle() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE it record;
 BEGIN
-  SELECT sku, lifecycle_status INTO it FROM items WHERE tenant_id = NEW.tenant_id AND id = NEW.item_id;
+  IF (SELECT status FROM purchase_orders WHERE tenant_id = NEW.tenant_id AND id = NEW.purchase_order_id) = 'DRAFT' THEN
+    RETURN NEW;
+  END IF;
+  SELECT sku, lifecycle_status INTO it FROM items WHERE tenant_id = NEW.tenant_id AND id = NEW.item_id FOR SHARE;
   IF it.lifecycle_status IN ('DISCONTINUED', 'BLOCKED') THEN
     RAISE EXCEPTION 'SKU % is %; it cannot be put on new purchase orders', it.sku, item_lifecycle_label(it.lifecycle_status);
   END IF;
@@ -272,12 +308,18 @@ END $$;
 CREATE TRIGGER purchase_order_lines_item_lifecycle BEFORE INSERT OR UPDATE OF item_id ON purchase_order_lines
   FOR EACH ROW EXECUTE FUNCTION check_purchase_line_lifecycle();
 
--- Nor on an order being submitted or approved (a draft written before the item was discontinued).
+-- Nor on an order being submitted or approved (a draft written before the item was discontinued). The order's items
+-- are share-locked first, so a concurrent lifecycle change waits for this order or is seen by it.
 CREATE FUNCTION check_purchase_order_lifecycle() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE l record;
 BEGIN
   IF NEW.status IN ('SUBMITTED', 'APPROVED') AND NEW.status IS DISTINCT FROM OLD.status
      AND OLD.status IN ('DRAFT', 'SUBMITTED') THEN
+    PERFORM 1 FROM items i
+    WHERE i.tenant_id = NEW.tenant_id
+      AND i.id IN (SELECT pl.item_id FROM purchase_order_lines pl
+                   WHERE pl.tenant_id = NEW.tenant_id AND pl.purchase_order_id = NEW.id)
+    ORDER BY i.id FOR SHARE;
     SELECT i.sku, i.lifecycle_status INTO l
     FROM purchase_order_lines pl JOIN items i ON i.tenant_id = pl.tenant_id AND i.id = pl.item_id
     WHERE pl.tenant_id = NEW.tenant_id AND pl.purchase_order_id = NEW.id
@@ -294,18 +336,42 @@ END $$;
 CREATE TRIGGER purchase_orders_item_lifecycle BEFORE UPDATE OF status ON purchase_orders
   FOR EACH ROW EXECUTE FUNCTION check_purchase_order_lifecycle();
 
--- No BLOCKED item on a new sales-order or point-of-sale line. TG_ARGV[0] names the item column.
-CREATE FUNCTION check_item_sellable() RETURNS trigger LANGUAGE plpgsql AS $$
+-- No BLOCKED item on a line of a sales order past DRAFT (the service checks draft lines, confirming and dispatching).
+CREATE FUNCTION check_sales_line_sellable() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE it record;
 BEGIN
-  SELECT sku, lifecycle_status INTO it FROM items
-  WHERE tenant_id = NEW.tenant_id AND id = to_jsonb(NEW) ->> TG_ARGV[0];
-  IF FOUND AND it.lifecycle_status = 'BLOCKED' THEN
+  IF (SELECT status FROM sales_orders WHERE tenant_id = NEW.tenant_id AND id = NEW.sales_order_id) = 'DRAFT' THEN
+    RETURN NEW;
+  END IF;
+  SELECT sku, lifecycle_status INTO it FROM items WHERE tenant_id = NEW.tenant_id AND id = NEW.product_id FOR SHARE;
+  IF it.lifecycle_status = 'BLOCKED' THEN
     RAISE EXCEPTION 'SKU % is blocked; it cannot be sold', it.sku;
   END IF;
   RETURN NEW;
 END $$;
 CREATE TRIGGER sales_order_lines_item_lifecycle BEFORE INSERT OR UPDATE OF product_id ON sales_order_lines
-  FOR EACH ROW EXECUTE FUNCTION check_item_sellable('product_id');
+  FOR EACH ROW EXECUTE FUNCTION check_sales_line_sellable();
+
+-- No BLOCKED item on a new point-of-sale line, nor a kit with a blocked component (the till checks the cart first).
+CREATE FUNCTION check_pos_line_sellable() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE it record;
+BEGIN
+  IF NEW.item_id IS NULL THEN
+    RETURN NEW;
+  END IF;
+  SELECT sku, lifecycle_status INTO it FROM items WHERE tenant_id = NEW.tenant_id AND id = NEW.item_id FOR SHARE;
+  IF it.lifecycle_status = 'BLOCKED' THEN
+    RAISE EXCEPTION 'SKU % is blocked; it cannot be sold', it.sku;
+  END IF;
+  SELECT c.sku INTO it
+  FROM item_kit_components k JOIN items c ON c.tenant_id = k.tenant_id AND c.id = k.component_item_id
+  WHERE k.tenant_id = NEW.tenant_id AND k.kit_item_id = NEW.item_id AND c.lifecycle_status = 'BLOCKED'
+  ORDER BY k.position LIMIT 1;
+  IF FOUND THEN
+    RAISE EXCEPTION 'SKU % in kit % is blocked; the kit cannot be sold',
+      it.sku, (SELECT sku FROM items WHERE tenant_id = NEW.tenant_id AND id = NEW.item_id);
+  END IF;
+  RETURN NEW;
+END $$;
 CREATE TRIGGER pos_sale_lines_item_lifecycle BEFORE INSERT ON pos_sale_lines
-  FOR EACH ROW EXECUTE FUNCTION check_item_sellable('item_id');
+  FOR EACH ROW EXECUTE FUNCTION check_pos_line_sellable();

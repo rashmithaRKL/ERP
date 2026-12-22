@@ -172,8 +172,12 @@ public class SourcingQuery {
                 ORDER BY i.sku,c.model,o.sku,c.id LIMIT ?""", a.tenant(), like, like, like, like, like, limit));
     }
 
-    public Map<String, Object> suggestions(Actor a, String warehouseId, String supplierId, boolean includePhaseOut) {
+    public Map<String, Object> suggestions(
+            Actor a, String warehouseId, String supplierId, boolean includePhaseOut, int limit) {
         a.allow("PLANNER", "WAREHOUSE");
+        require(
+                limit >= 1 && limit <= ReorderPlanner.MAX_LIMIT,
+                "Choose between 1 and " + ReorderPlanner.MAX_LIMIT + " suggestion lines");
         if (warehouseId != null && !warehouseId.isBlank())
             s.one("SELECT id FROM warehouses WHERE tenant_id=? AND id=?", a.tenant(), warehouseId.strip());
         if (supplierId != null && !supplierId.isBlank())
@@ -182,7 +186,8 @@ public class SourcingQuery {
                 a.tenant(),
                 warehouseId == null || warehouseId.isBlank() ? null : warehouseId.strip(),
                 supplierId == null || supplierId.isBlank() ? null : supplierId.strip(),
-                includePhaseOut);
+                includePhaseOut,
+                limit);
     }
 
     private static String like(String q) {

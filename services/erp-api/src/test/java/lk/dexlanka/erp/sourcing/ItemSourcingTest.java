@@ -268,10 +268,14 @@ class ItemSourcingTest extends IntegrationTestBase {
         // The state key carries the attention counts for planners and warehouse staff only.
         var state = json(query(warehouse, "/api/state").andExpect(status().isOk()));
         var replenishment = (Map<String, Object>) state.get("replenishment");
-        // Without the reservation only B-FIN is short (A-RAW keeps the open orders); cartons are discontinued.
-        assertThat(replenishment.get("below_reorder_point")).isEqualTo(1);
-        assertThat(replenishment.get("discontinued_items")).isEqualTo(1);
-        assertThat(list(replenishment, "top")).extracting(r -> r.get("sku")).contains("RM-1");
+        // Cheap counts on available stock before open orders: A-RAW (100 at 120) and B-FIN (0 at 10); cartons are
+        // discontinued. The suggestions above net the open orders.
+        assertThat(replenishment)
+                .containsEntry("below_reorder_point", 2)
+                .containsEntry("below_min", 0)
+                .containsEntry("without_supplier", 0)
+                .containsEntry("discontinued_items", 1)
+                .doesNotContainKey("top");
         assertThat(json(query(salesRep, "/api/state").andExpect(status().isOk())))
                 .doesNotContainKey("replenishment");
     }

@@ -19,6 +19,7 @@ import java.util.stream.Collectors;
 import lk.dexlanka.erp.catalog.UnitService;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.sourcing.ItemLifecycle;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -139,10 +140,12 @@ public class SalesService {
             require(so.get("status").equals("DRAFT"), "Only draft sales orders can be edited");
             activeCustomer(a, c.customerId());
             var existing = s
-                    .list("SELECT id FROM sales_order_lines WHERE tenant_id=? AND sales_order_id=?", a.tenant(), id)
+                    .list(
+                            "SELECT id,product_id FROM sales_order_lines WHERE tenant_id=? AND sales_order_id=?",
+                            a.tenant(),
+                            id)
                     .stream()
-                    .map(r -> str(r, "id"))
-                    .collect(Collectors.toSet());
+                    .collect(Collectors.toMap(r -> str(r, "id"), r -> str(r, "product_id")));
             s.db().update("DELETE FROM sales_order_lines WHERE tenant_id=? AND sales_order_id=?", a.tenant(), id);
             writeLines(a, id, c.lines(), existing);
             s.db().update(
@@ -167,14 +170,20 @@ public class SalesService {
             require(so.get("status").equals("DRAFT"), "Only draft sales orders can be confirmed");
             var customer = activeCustomer(a, str(so, "customer_id"));
             var lines = s.list(
-                    "SELECT l.line_no,i.sku,i.active FROM sales_order_lines l JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.product_id WHERE l.tenant_id=? AND l.sales_order_id=? ORDER BY l.line_no",
+                    "SELECT l.line_no,i.sku,i.active,i.lifecycle_status FROM sales_order_lines l JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.product_id WHERE l.tenant_id=? AND l.sales_order_id=? ORDER BY l.line_no FOR SHARE OF i",
                     a.tenant(),
                     id);
             require(!lines.isEmpty(), "Add at least one line before confirming the order");
-            for (var l : lines)
+            for (var l : lines) {
                 require(
                         Boolean.TRUE.equals(l.get("active")),
                         "Product " + l.get("sku") + " on line " + l.get("line_no") + " is inactive");
+                // V111: a draft may keep a line whose item was blocked later; confirming it is refused.
+                require(
+                        !"BLOCKED".equals(l.get("lifecycle_status")),
+                        "Sales order " + so.get("number") + " has SKU " + l.get("sku")
+                                + ", which is blocked; remove the line before the order is confirmed");
+            }
             var warnings = creditWarnings(a, customer, dec(so.get("total")));
             String override = credit.enforce(a, customer, so, CreditControl.CONFIRM, id, dec(so.get("total")));
             s.db().update(
@@ -287,13 +296,16 @@ public class SalesService {
         s.openPeriod(a);
         var so = locked(a, id);
         var line = s.one(
-                "SELECT l.*,i.uom,i.sku FROM sales_order_lines l JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.product_id WHERE l.tenant_id=? AND l.sales_order_id=? AND l.id=?",
+                "SELECT l.*,i.uom,i.sku,i.lifecycle_status FROM sales_order_lines l JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.product_id WHERE l.tenant_id=? AND l.sales_order_id=? AND l.id=? FOR SHARE OF i",
                 a.tenant(),
                 id,
                 lineId);
         require(
                 Set.of("CONFIRMED", "PARTIAL").contains(str(so, "status")),
                 "Only confirmed sales orders with an open quantity can be dispatched");
+        require(
+                !"BLOCKED".equals(line.get("lifecycle_status")),
+                "SKU " + line.get("sku") + " is blocked; it cannot be dispatched");
         String override = credit.enforce(
                 a,
                 s.one("SELECT * FROM partners WHERE tenant_id=? AND id=?", a.tenant(), so.get("customer_id")),
@@ -428,10 +440,11 @@ public class SalesService {
     /**
      * Inserts lines 1..n in the given order and returns the product rows. Each quantity is converted to the product's
      * base unit exactly ({@link UnitService#toBaseExact}); a unit other than the base unit must be a conversion the
-     * product may be sold in (or a standard unit of the same kind). {@code keep}: ids allowed to be reused.
+     * product may be sold in (or a standard unit of the same kind). {@code keep}: ids allowed to be reused, with their
+     * product; a kept line of a product blocked since (V111) stays on the draft, a new one is refused.
      */
     private List<Map<String, Object>> writeLines(
-            Actor a, String orderId, List<SalesCommands.Line> lines, Set<String> keep) {
+            Actor a, String orderId, List<SalesCommands.Line> lines, Map<String, String> keep) {
         var products = new ArrayList<Map<String, Object>>();
         var ids = new HashSet<String>();
         int number = 0;
@@ -440,6 +453,8 @@ public class SalesService {
                     "SELECT * FROM items WHERE tenant_id=? AND id=? AND type='FINISHED_GOOD' AND active=true",
                     a.tenant(),
                     l.productId());
+            boolean kept = keep != null && l.id() != null && l.productId().equals(keep.get(l.id()));
+            if (!kept) ItemLifecycle.requireSellable(item);
             String base = str(item, "uom");
             String unit =
                     l.unit() == null || l.unit().isBlank() ? base : l.unit().strip();
@@ -462,7 +477,7 @@ public class SalesService {
             require(baseQuantity.signum() > 0, "Line " + (number + 1) + " converts to zero " + base);
             String lineId = id();
             if (keep != null && l.id() != null && !l.id().isBlank()) {
-                require(keep.contains(l.id()), "A line does not belong to this sales order");
+                require(keep.containsKey(l.id()), "A line does not belong to this sales order");
                 lineId = l.id();
             }
             require(ids.add(lineId), "Each line can appear only once");

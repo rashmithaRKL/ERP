@@ -24,7 +24,9 @@ import org.springframework.transaction.annotation.Transactional;
  * approved/partial lines first ({@code on_order}), then draft/submitted lines ({@code pending}). A row is suggested when
  * {@code position = available + on_order + pending} is at or below its reorder point; the quantity brings it to the
  * maximum (else the reorder quantity, at least the shortfall), at least the supplier's minimum order, in whole supplier
- * packs. The supplier is the item's preferred link, else its V104 primary supplier, else none.
+ * packs. The supplier is the item's preferred link, else its next link with an active supplier, else its V104 primary
+ * supplier, else none. Rows of inactive warehouses are not planned. A link whose purchase unit has lost its conversion
+ * keeps its supplier but none of its unit, pack, minimum or agreed price, and the line says so in {@code link_warning}.
  */
 @Service
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -50,7 +52,7 @@ public class ReorderPlanner {
                 FROM lots lt JOIN stock_balances b ON b.tenant_id=lt.tenant_id AND b.lot_id=lt.id
                 WHERE lt.tenant_id=l.tenant_id AND lt.item_id=l.item_id AND lt.warehouse_id=l.warehouse_id
                   AND lt.status IN ('RELEASED','QUARANTINE')) st ON true
-            WHERE l.tenant_id=?
+            WHERE l.tenant_id=? AND w.active
             ORDER BY l.item_id,w.code,l.id""";
     private static final String ITEM_ROWS = "SELECT i.id AS item_id,NULL::text AS warehouse_id,"
             + "NULL::text AS warehouse_code,NULL::text AS warehouse,i.reorder_level AS min_qty,"
@@ -74,8 +76,8 @@ public class ReorderPlanner {
             JOIN purchase_orders po ON po.tenant_id=l.tenant_id AND po.id=l.purchase_order_id
             WHERE l.tenant_id=? AND po.status IN ('DRAFT','SUBMITTED','APPROVED','PARTIAL')
             GROUP BY l.item_id""";
-    private static final String PREFERRED = """
-            SELECT s.id,s.item_id,s.supplier_id,p.name AS supplier,p.active AS supplier_active,s.supplier_item_code,
+    private static final String LINKS = """
+            SELECT s.id,s.item_id,s.supplier_id,p.name AS supplier,s.preferred,s.supplier_item_code,
                    s.purchase_unit,CASE WHEN s.purchase_unit=i.uom THEN 1 ELSE c.factor END AS purchase_factor,
                    s.pack_size,s.min_order_qty,s.agreed_price,s.currency,s.lead_time_days
             FROM item_suppliers s
@@ -83,7 +85,10 @@ public class ReorderPlanner {
             JOIN items i ON i.tenant_id=s.tenant_id AND i.id=s.item_id
             LEFT JOIN item_unit_conversions c
               ON c.tenant_id=s.tenant_id AND c.item_id=s.item_id AND c.unit_code=s.purchase_unit
-            WHERE s.tenant_id=? AND s.preferred""";
+            WHERE s.tenant_id=? AND p.active
+            ORDER BY s.item_id,s.preferred DESC,s.created_at,s.id""";
+    static final int DEFAULT_LIMIT = 500;
+    static final int MAX_LIMIT = 2000;
     private static final String LAST_PRICES = """
             SELECT DISTINCT ON (l.item_id,po.supplier_id) l.item_id,po.supplier_id,l.base_unit_cost
             FROM purchase_order_lines l
@@ -100,15 +105,25 @@ public class ReorderPlanner {
         this.rules = rules;
     }
 
-    /** {@code GET /api/purchases/reorder-suggestions} for the tenant (role checks are the caller's). */
+    /** {@link #plan(String, String, String, boolean, int)} with the default line cap. */
     public Map<String, Object> plan(String tenant, String warehouseId, String supplierId, boolean includePhaseOut) {
+        return plan(tenant, warehouseId, supplierId, includePhaseOut, DEFAULT_LIMIT);
+    }
+
+    /**
+     * {@code GET /api/purchases/reorder-suggestions} for the tenant (role checks are the caller's): at most {@code limit}
+     * lines in answer order (supplier, then SKU and warehouse), {@code truncated} when more were due.
+     */
+    public Map<String, Object> plan(
+            String tenant, String warehouseId, String supplierId, boolean includePhaseOut, int limit) {
         String currency = rules.currency(tenant);
         var today = Store.today();
         var supply = new HashMap<String, BigDecimal[]>();
         for (var r : s.list(SUPPLY, tenant))
             supply.put(str(r, "item_id"), new BigDecimal[] {dec(r.get("on_order")), dec(r.get("pending"))});
-        var preferred = new HashMap<String, Map<String, Object>>();
-        for (var r : s.list(PREFERRED, tenant)) preferred.put(str(r, "item_id"), r);
+        // The first link with an active supplier: the preferred one, else the oldest other.
+        var chosenLinks = new HashMap<String, Map<String, Object>>();
+        for (var r : s.list(LINKS, tenant)) chosenLinks.putIfAbsent(str(r, "item_id"), r);
 
         var byItem = new LinkedHashMap<String, List<Map<String, Object>>>();
         for (var r : s.list(LEVEL_ROWS, tenant))
@@ -216,15 +231,14 @@ public class ReorderPlanner {
             var r = (Map<String, Object>) line.remove("_row");
             BigDecimal raw = (BigDecimal) line.remove("_raw");
             String itemId = str(line, "item_id");
-            var link = preferred.get(itemId);
-            if (link != null && !Boolean.TRUE.equals(link.get("supplier_active"))) link = null;
+            var link = chosenLinks.get(itemId);
             String supplier = null;
             String supplierName = null;
             String source = null;
             if (link != null) {
                 supplier = str(link, "supplier_id");
                 supplierName = str(link, "supplier");
-                source = "PREFERRED";
+                source = Boolean.TRUE.equals(link.get("preferred")) ? "PREFERRED" : "ALTERNATE";
             } else if (r.get("primary_supplier_id") != null && Boolean.TRUE.equals(r.get("primary_supplier_active"))) {
                 supplier = str(r, "primary_supplier_id");
                 supplierName = str(r, "primary_supplier");
@@ -233,14 +247,20 @@ public class ReorderPlanner {
             if (supplierId != null && !supplierId.equals(supplier)) continue;
 
             int decimals = ((Number) r.get("decimals")).intValue();
-            boolean linkUnit = link != null && link.get("purchase_factor") != null;
-            BigDecimal factor = linkUnit ? dec(link.get("purchase_factor")) : BigDecimal.ONE;
-            String unit = linkUnit ? str(link, "purchase_unit") : str(r, "uom");
-            BigDecimal pack = link == null ? null : dec(link.get("pack_size"));
-            BigDecimal minOrder = link == null ? BigDecimal.ZERO : dec(link.get("min_order_qty"));
+            String linkWarning = null;
+            var terms = link;
+            if (link != null && link.get("purchase_factor") == null) {
+                linkWarning = "The supplier link buys in " + link.get("purchase_unit") + ", which SKU " + r.get("sku")
+                        + " no longer converts; fix the link's purchase unit";
+                terms = null;
+            }
+            BigDecimal factor = terms != null ? dec(terms.get("purchase_factor")) : BigDecimal.ONE;
+            String unit = terms != null ? str(terms, "purchase_unit") : str(r, "uom");
+            BigDecimal pack = terms == null ? null : dec(terms.get("pack_size"));
+            BigDecimal minOrder = terms == null ? BigDecimal.ZERO : dec(terms.get("min_order_qty"));
             BigDecimal purchaseQty;
             BigDecimal baseQty;
-            if (link != null) {
+            if (terms != null) {
                 BigDecimal packBase = pack.multiply(factor);
                 BigDecimal wanted = raw.max(minOrder.multiply(factor));
                 purchaseQty = wanted.divide(packBase, 0, RoundingMode.CEILING).multiply(pack);
@@ -256,10 +276,10 @@ public class ReorderPlanner {
             BigDecimal unitPrice;
             String priceSource;
             String priceCurrency = currency;
-            if (link != null && link.get("agreed_price") != null) {
-                unitPrice = dec(link.get("agreed_price"));
+            if (terms != null && terms.get("agreed_price") != null) {
+                unitPrice = dec(terms.get("agreed_price"));
                 priceSource = "AGREED";
-                priceCurrency = str(link, "currency");
+                priceCurrency = str(terms, "currency");
             } else if (lastPerUnit != null) {
                 unitPrice = lastPerUnit;
                 priceSource = "LAST";
@@ -280,6 +300,7 @@ public class ReorderPlanner {
             line.put("supplier_source", source);
             line.put("supplier_link_id", link == null ? null : link.get("id"));
             line.put("supplier_item_code", link == null ? null : link.get("supplier_item_code"));
+            line.put("link_warning", linkWarning);
             line.put("purchase_unit", unit);
             line.put("purchase_factor", q(factor));
             line.put("pack_size", pack == null ? null : q(pack));
@@ -316,18 +337,35 @@ public class ReorderPlanner {
         sorted.sort(
                 Comparator.comparing((Map<String, Object> g) -> g.get("supplier_id") == null, Comparator.naturalOrder())
                         .thenComparing(g -> str(g, "supplier").toLowerCase()));
+        int kept = 0;
+        var returned = new ArrayList<Map<String, Object>>();
         for (var g : sorted) {
             @SuppressWarnings("unchecked")
             var groupLines = (List<Map<String, Object>>) g.get("lines");
             groupLines.sort(Comparator.comparing((Map<String, Object> l) -> str(l, "sku"))
                     .thenComparing(l -> str(l, "warehouse_code")));
+            if (kept >= limit) continue;
+            if (kept + groupLines.size() > limit) {
+                var head = new ArrayList<>(groupLines.subList(0, limit - kept));
+                g.put("lines", head);
+                g.put("line_count", head.size());
+                g.put(
+                        "estimated_value",
+                        head.stream()
+                                .map(l -> (BigDecimal) l.get("estimated_value"))
+                                .reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add));
+            }
+            kept += ((List<?>) g.get("lines")).size();
+            returned.add(g);
         }
 
         var out = new LinkedHashMap<String, Object>();
         out.put("asOf", today.toString());
         out.put("currency", currency);
-        out.put("groups", sorted);
-        out.put("lineCount", count);
+        out.put("groups", returned);
+        out.put("lineCount", kept);
+        out.put("totalLineCount", count);
+        out.put("truncated", kept < count);
         out.put("skipped", skipped);
         return out;
     }

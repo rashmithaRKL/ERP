@@ -37,6 +37,9 @@ export type ReorderSuggestions = {
   currency: string;
   groups: ReorderGroup[];
   lineCount: number;
+  /** Lines due before the `limit` cap (default 500); `truncated` when more than `lineCount`. */
+  totalLineCount?: number;
+  truncated?: boolean;
   skipped: Record<'phase_out' | 'discontinued' | 'blocked' | 'inactive' | 'not_purchasable', number>;
 };
 export type ReorderFilters = { warehouseId: string; supplierId: string; includePhaseOut: boolean };

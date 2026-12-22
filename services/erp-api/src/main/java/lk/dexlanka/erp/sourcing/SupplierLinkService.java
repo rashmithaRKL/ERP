@@ -17,7 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
  * V111 supplier links of an item: supplier item code, purchase unit, pack size, minimum order, agreed price and
  * currency, lead time. An item with links has exactly one preferred link (the first one, until another is marked
  * preferred; removing it promotes the oldest remaining link), written through to the V104 item fields
- * {@code primary_supplier_id} and {@code supplier_sku}. PLANNER or WAREHOUSE (the purchasing roles), ADMIN.
+ * {@code primary_supplier_id} and {@code supplier_sku} (and kept from them by {@link ItemSupplierSync}). PLANNER or
+ * WAREHOUSE (the purchasing roles; WAREHOUSE already chooses the supplier of the orders it raises), ADMIN.
  */
 @Service
 public class SupplierLinkService {
@@ -47,6 +48,13 @@ public class SupplierLinkService {
             var unit = rules.purchaseUnit(a, item, c.purchaseUnit());
             boolean first = s.list("SELECT 1 FROM item_suppliers WHERE tenant_id=? AND item_id=?", a.tenant(), itemId)
                     .isEmpty();
+            // An item still naming only its V104 primary supplier keeps it: that link is created first, as preferred.
+            Object primary = item.get("primary_supplier_id");
+            if (first && primary != null && !primary.equals(c.supplierId())) {
+                ItemSupplierSync.fromItem(
+                        s, a, itemId, str(item, "primary_supplier_id"), (String) item.get("supplier_sku"));
+                first = false;
+            }
             boolean preferred = first || Boolean.TRUE.equals(c.preferred());
             if (preferred && !first) demote(a, itemId);
             String id = id();

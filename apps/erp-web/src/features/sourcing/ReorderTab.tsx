@@ -120,6 +120,8 @@ function Suggestions() {
         {result && (
           <p className="muted inv-small">
             {fmt(result.lineCount)} {result.lineCount === 1 ? 'line' : 'lines'} as of {date(result.asOf)}
+            {result.truncated &&
+              ` · the first ${fmt(result.lineCount)} of ${fmt(result.totalLineCount)}; filter by warehouse or supplier for the rest`}
             {query.isFetching && <LoaderCircle size={12} className="spin" />}
           </p>
         )}
@@ -249,7 +251,9 @@ function SuggestionGroups({ result }: { result: ReorderSuggestions }) {
                       </strong>
                       <span>
                         {text(r.sku)} · {r.scope === 'ITEM' ? 'all warehouses' : text(r.warehouse)}
+                        {r.supplier_source === 'ALTERNATE' && ' · preferred supplier inactive, next supplier used'}
                       </span>
+                      {r.link_warning && <span className="negative">{text(r.link_warning)}</span>}
                     </div>
                   ),
                 },

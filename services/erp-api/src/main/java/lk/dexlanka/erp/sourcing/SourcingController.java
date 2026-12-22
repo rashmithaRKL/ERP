@@ -65,8 +65,9 @@ class SourcingController {
             Authentication a,
             @RequestParam(required = false) String warehouseId,
             @RequestParam(required = false) String supplierId,
-            @RequestParam(defaultValue = "false") boolean includePhaseOut) {
-        return query.suggestions(Actor.of(a), warehouseId, supplierId, includePhaseOut);
+            @RequestParam(defaultValue = "false") boolean includePhaseOut,
+            @RequestParam(defaultValue = "500") int limit) {
+        return query.suggestions(Actor.of(a), warehouseId, supplierId, includePhaseOut, limit);
     }
 
     // ------------------------------------------------------------------ supplier links
