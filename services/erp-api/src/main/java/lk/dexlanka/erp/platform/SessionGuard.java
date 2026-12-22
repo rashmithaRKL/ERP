@@ -54,6 +54,11 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * costs no revalidation query. While the password-change or two-step set-up gate holds, this filter marks the session
  * ({@link RequestRateLimit#SESSION_SCOPED}) so the limit counts it on its own, like a session whose code is pending.
  *
+ * <p>V114 (MB-0i): an operator session also follows {@link OperatorSessions}: 15 minutes idle, 8 hours absolute, and
+ * one current session (the marker in {@code platform_operators.session_marker}). A session ended for one of these
+ * reasons continues anonymously like any revoked session; the 401 then names the reason ({@code
+ * OPERATOR_SESSION_ENDED}).
+ *
  * <p>A per-user version in the database (rather than an in-memory session registry) works across restarts and several
  * API processes. Added to the security filter chain by {@link SecurityConfig}; deliberately not a Spring bean.
  */
@@ -128,12 +133,14 @@ class SessionGuard extends OncePerRequestFilter {
     private final JdbcTemplate db;
     private final MfaPolicy mfa;
     private final boolean demo;
+    private final OperatorSessions operatorSessions;
     private final HttpSessionSecurityContextRepository sessions = new HttpSessionSecurityContextRepository();
 
-    SessionGuard(JdbcTemplate db, MfaPolicy mfa, boolean demo) {
+    SessionGuard(JdbcTemplate db, MfaPolicy mfa, boolean demo, OperatorSessions operatorSessions) {
         this.db = db;
         this.mfa = mfa;
         this.demo = demo;
+        this.operatorSessions = operatorSessions;
     }
 
     @Override
@@ -225,7 +232,7 @@ class SessionGuard extends OncePerRequestFilter {
     private boolean operator(HttpServletRequest req, HttpServletResponse res, OperatorUser principal)
             throws IOException {
         var rows = db.queryForList(
-                "SELECT email,name,active,session_version,mfa_enabled_at FROM platform_operators WHERE id=?",
+                "SELECT email,name,active,session_version,mfa_enabled_at,session_marker FROM platform_operators WHERE id=? AND retired_at IS NULL",
                 principal.operator().id());
         var row = rows.isEmpty() ? null : rows.getFirst();
         var session = req.getSession(false);
@@ -237,6 +244,21 @@ class SessionGuard extends OncePerRequestFilter {
             return true;
         }
         var op = principal.operator();
+        boolean demoPersona = demo
+                && OperatorBootstrap.DEMO_ID.equals(op.id())
+                && "platform".equals(session.getAttribute(OperatorMfaService.DEMO_PERSONA));
+        boolean verified = session.getAttribute(OperatorMfaService.VERIFIED) != null || demoPersona;
+        // V114: idle and absolute timeouts, and one current session (OperatorSessions).
+        String ended = operatorSessions.check(
+                session,
+                (String) row.get("session_marker"),
+                verified && session.getAttribute(MfaService.PENDING) == null,
+                demoPersona);
+        if (ended != null) {
+            req.setAttribute(OperatorSessions.ENDED, ended);
+            end(req);
+            return true;
+        }
         if (!op.email().equals(row.get("email")) || !op.name().equals(row.get("name"))) {
             var fresh = new OperatorUser(
                     new Operator(op.id(), Objects.toString(row.get("email")), Objects.toString(row.get("name"))),
@@ -264,10 +286,6 @@ class SessionGuard extends OncePerRequestFilter {
             deny(res, "Enter the code from your authenticator app to finish signing in", "MFA_REQUIRED");
             return false;
         }
-        boolean verified = session.getAttribute(OperatorMfaService.VERIFIED) != null
-                || (demo
-                        && OperatorBootstrap.DEMO_ID.equals(op.id())
-                        && "platform".equals(session.getAttribute(OperatorMfaService.DEMO_PERSONA)));
         if (!verified) {
             if (session.getAttribute(MfaService.PASSWORD_SESSION) == null || row.get("mfa_enabled_at") != null) {
                 // Fail closed: an operator session that is neither verified nor setting up two-step sign-in ends.

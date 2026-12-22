@@ -270,14 +270,16 @@ public class SignInProtection {
                                 Long.class,
                                 ip,
                                 Timestamp.from(now.minus(OPERATOR_WINDOW)));
-                String detail = failures + " failed operator passwords from " + ip + " within 24 hours; this address waits "
-                        + minutes(delay) + " min before the next attempt is checked";
+                String detail =
+                        failures + " failed operator passwords from " + ip + " within 24 hours; this address waits "
+                                + minutes(delay) + " min before the next attempt is checked";
                 events.record(SecurityEvents.ACCOUNT_LOCKED, owner, account, detail, req);
                 audit.log(null, "OPERATOR_SIGN_IN_DELAYED", null, ip, detail);
             }
             return delay;
         } catch (DataAccessException e) {
-            log.warn("Could not record a failed operator sign-in (request id {})", RequestCorrelation.requestId(req), e);
+            log.warn(
+                    "Could not record a failed operator sign-in (request id {})", RequestCorrelation.requestId(req), e);
             return Duration.ZERO;
         }
     }

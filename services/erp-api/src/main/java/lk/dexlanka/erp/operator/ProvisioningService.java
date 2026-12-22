@@ -151,7 +151,19 @@ public class ProvisioningService {
                     "WORKSPACE_PROVISIONED",
                     tenant,
                     name,
-                    detail + "; currency " + c.currency() + ", tax regime " + c.taxRegime());
+                    detail + "; currency " + c.currency() + ", tax regime " + c.taxRegime(),
+                    null,
+                    Store.values(
+                            "name",
+                            name,
+                            "plan",
+                            str(plan, "code"),
+                            "trialEndsOn",
+                            trial == null ? null : trial.toString(),
+                            "firstAdmin",
+                            email,
+                            "status",
+                            "ACTIVE"));
             var result = new LinkedHashMap<String, Object>();
             result.put("id", tenant);
             result.put("name", name);
@@ -201,7 +213,14 @@ public class ProvisioningService {
             String email = str(user, "email");
             String detail = reason + " (valid until " + issued[0].expiresAt() + "; earlier links no longer work)";
             s.audit(tenantActor(op, tenant), "WORKSPACE_ADMIN_ACTIVATION_LINK_ISSUED", email, detail);
-            audit.log(op, "WORKSPACE_ADMIN_ACTIVATION_LINK_ISSUED", tenant, email, detail);
+            audit.log(
+                    op,
+                    "WORKSPACE_ADMIN_ACTIVATION_LINK_ISSUED",
+                    tenant,
+                    email,
+                    detail,
+                    Store.values("passwordSet", false),
+                    Store.values("passwordSet", false, "activationLink", "NEW"));
             var result = new LinkedHashMap<String, Object>();
             result.put("id", tenant);
             result.put("adminId", admin);

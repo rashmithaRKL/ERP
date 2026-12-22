@@ -53,8 +53,8 @@ public class OperatorAccess {
             try {
                 n = new TrustedProxies(allowedNetworks);
             } catch (IllegalStateException e) {
-                throw new IllegalStateException(e.getMessage()
-                        .replace("app.security.trusted-proxies", "app.operator.allowed-networks"));
+                throw new IllegalStateException(
+                        e.getMessage().replace("app.security.trusted-proxies", "app.operator.allowed-networks"));
             }
         }
         this.host = h.isEmpty() ? null : h;

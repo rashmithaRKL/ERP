@@ -33,6 +33,11 @@ import org.springframework.stereotype.Component;
 public class OperatorSessions {
     public static final int IDLE_MINUTES = 15;
     public static final int ABSOLUTE_HOURS = 8;
+    /**
+     * The web's "Stay signed in": renews the idle timer (as every operator request does) without a step-up or a
+     * business action. The absolute limit is never renewed.
+     */
+    public static final String KEEP_ALIVE = "/api/operator/session/keep-alive";
 
     static final String STARTED = "dex.operator.started";
     static final String LAST_SEEN = "dex.operator.last-seen";
@@ -62,6 +67,7 @@ public class OperatorSessions {
         session.setAttribute(STARTED, now);
         session.setAttribute(LAST_SEEN, now);
         session.removeAttribute(MARKER);
+        session.removeAttribute(OperatorStepUp.CONFIRMED);
         session.setMaxInactiveInterval((int) Duration.ofMinutes(IDLE_MINUTES).toSeconds());
     }
 
@@ -100,19 +106,24 @@ public class OperatorSessions {
         if (now - last > IDLE_MILLIS) return "IDLE";
         if (verified && !demoPersona) {
             Object marker = session.getAttribute(MARKER);
-            if (!(marker instanceof String m) || storedMarker == null || !Store.sha256(m).equals(storedMarker))
-                return "REPLACED";
+            if (!(marker instanceof String m)
+                    || storedMarker == null
+                    || !Store.sha256(m).equals(storedMarker)) return "REPLACED";
         }
         session.setAttribute(LAST_SEEN, now);
         return null;
     }
 
     /** {@code session} of {@code GET /api/auth/me}: start, absolute end, idle minutes and the step-up's end. */
-    Map<String, Object> describe(HttpSession session) {
+    public Map<String, Object> describe(HttpSession session) {
         var m = new LinkedHashMap<String, Object>();
         Object started = session == null ? null : session.getAttribute(STARTED);
         m.put("startedAt", started instanceof Long t ? Instant.ofEpochMilli(t).toString() : null);
-        m.put("expiresAt", started instanceof Long t ? Instant.ofEpochMilli(t + ABSOLUTE_MILLIS).toString() : null);
+        m.put(
+                "expiresAt",
+                started instanceof Long t
+                        ? Instant.ofEpochMilli(t + ABSOLUTE_MILLIS).toString()
+                        : null);
         m.put("idleTimeoutMinutes", IDLE_MINUTES);
         var until = session == null ? null : stepUp.until(session);
         m.put("stepUpUntil", until == null ? null : until.toString());

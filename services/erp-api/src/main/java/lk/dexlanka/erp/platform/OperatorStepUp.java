@@ -23,7 +23,8 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
  * {@value #CODE}.
  *
  * <p><b>Where it applies.</b> This interceptor covers every unsafe request ({@code POST}, {@code PUT}, {@code PATCH},
- * {@code DELETE}) under {@code /api/operator/**} except the step-up route itself, so a new console controller (for
+ * {@code DELETE}) under {@code /api/operator/**} except the step-up route itself and the session keep-alive ({@link
+ * OperatorSessions#KEEP_ALIVE}), so a new console controller (for
  * example MB-0h's {@code OperatorModulesController}) is covered without any code of its own. A dangerous operator
  * action outside {@code /api/operator/**} calls {@link #require(HttpServletRequest)} first (the operator's recovery-code
  * regeneration in {@code MfaController} does). The check runs before the request body is read and before the
@@ -53,7 +54,9 @@ public class OperatorStepUp implements HandlerInterceptor, WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(this).addPathPatterns("/api/operator/**").excludePathPatterns(ROUTE);
+        registry.addInterceptor(this)
+                .addPathPatterns("/api/operator/**")
+                .excludePathPatterns(ROUTE, OperatorSessions.KEEP_ALIVE);
     }
 
     @Override
@@ -82,7 +85,7 @@ public class OperatorStepUp implements HandlerInterceptor, WebMvcConfigurer {
     }
 
     /** Marks a step-up confirmed now in {@code session}. */
-    void confirm(HttpSession session) {
+    public void confirm(HttpSession session) {
         session.setAttribute(CONFIRMED, clock.getAsLong());
     }
 

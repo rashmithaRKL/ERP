@@ -90,21 +90,42 @@ class OperatorQuery {
     }
 
     @Transactional
-    public Page audit(Operator op, int requestedLimit, String cursor) {
+    public Page audit(Operator op, int requestedLimit, String cursor, String workspaceId) {
         int limit = limit(requestedLimit);
+        String workspace = workspaceId == null || workspaceId.isBlank() ? null : workspaceId.strip();
+        if (workspace != null && !workspace.matches("[a-zA-Z0-9_-]{1,120}"))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid workspace id");
         String select = """
-                SELECT id,operator_name AS "operatorName",action,workspace_id AS "workspaceId",reference,detail,
-                       created_at AS "createdAt"
+                SELECT id,chain_no AS "chainNo",operator_name AS "operatorName",action,workspace_id AS "workspaceId",
+                       reference,detail,changes::text AS changes,ip,request_id AS "requestId",created_at AS "createdAt"
                 FROM platform_audit_events
                 """;
         String order = " ORDER BY seq DESC LIMIT ?";
-        var rows = cursor == null
-                ? s.list(select + order, limit + 1)
-                : s.list(
-                        select + "WHERE seq < (SELECT seq FROM platform_audit_events WHERE id=?)" + order,
-                        cursor(cursor),
-                        limit + 1);
-        audit.log(op, "PLATFORM_AUDIT_VIEWED", null, "Platform audit", "Viewed a platform audit page");
+        // V114: optional workspace filter, applied before paging (the cursor is the last row id of the previous page).
+        var where = new java.util.ArrayList<String>();
+        var args = new java.util.ArrayList<Object>();
+        if (workspace != null) {
+            where.add("workspace_id=?");
+            args.add(workspace);
+        }
+        if (cursor != null) {
+            where.add("seq < (SELECT seq FROM platform_audit_events WHERE id=?)");
+            args.add(cursor(cursor));
+        }
+        args.add(limit + 1);
+        var rows = s.list(
+                select + (where.isEmpty() ? "" : "WHERE " + String.join(" AND ", where)) + order, args.toArray());
+        // V114: changes is {before, after} (or null), decoded like the workspace audit's.
+        for (var row : rows) {
+            Object changes = row.get("changes");
+            row.put("changes", changes == null ? null : s.decode(changes.toString()));
+        }
+        audit.log(
+                op,
+                "PLATFORM_AUDIT_VIEWED",
+                workspace,
+                "Platform audit",
+                workspace == null ? "Viewed a platform audit page" : "Viewed a platform audit page for one workspace");
         return page(rows, limit);
     }
 

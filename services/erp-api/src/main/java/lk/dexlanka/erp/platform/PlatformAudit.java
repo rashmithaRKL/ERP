@@ -6,9 +6,9 @@ import java.security.NoSuchAlgorithmException;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.HexFormat;
 import org.springframework.stereotype.Component;
 
 /**
@@ -128,13 +128,10 @@ public class PlatformAudit {
         Broken broken = null;
         long after = 0;
         while (true) {
-            var page = s.list(
-                    """
+            var page = s.list("""
                     SELECT chain_no,id,operator_id,operator_name,action,workspace_id,reference,detail,changes::text AS changes,
                            ip,request_id,created_at,prev_hash,row_hash
-                    FROM platform_audit_events WHERE chain_no>? ORDER BY chain_no LIMIT ?""",
-                    after,
-                    PAGE);
+                    FROM platform_audit_events WHERE chain_no>? ORDER BY chain_no LIMIT ?""", after, PAGE);
             if (page.isEmpty()) break;
             for (var r : page) {
                 long no = ((Number) r.get("chain_no")).longValue();
