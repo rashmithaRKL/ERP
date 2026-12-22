@@ -791,7 +791,7 @@ partial work on failure.
 | Too many wrong two-step sign-in codes (`MfaAttemptLimit`, per account, V17) | 429 | `application/problem+json`, `detail` "Too many incorrect codes. Try again in N minutes." |
 | Unusable activation link (`AccountActivation`, V97) | 400 | `application/problem+json`, `code` `ACTIVATION_INVALID`, the same `detail` for every reason |
 | Too many invalid activation links (`ActivationAttemptLimit`, per client address, V97) | 429 | `application/problem+json`, `detail` "Too many invalid activation links. Try again in N minutes." and `Retry-After`; only for a link that is not usable, from an address that has reached the limit; a valid, eligible link is never refused by it |
-| Workspace over its request limit (`WorkspaceRequestContext` + `operations.WorkspaceRateLimit`, per workspace, in memory, MB-14a) | 429 | `application/problem+json`, `code` `WORKSPACE_RATE_LIMITED`, `detail` and `message`, `requestId`, and `Retry-After` |
+| User or workspace over its request limit (`RequestRateLimit` before `SessionGuard` + `operations.WorkspaceRateLimit`, per user, then per workspace, or per session; in memory, MB-14a) | 429 | `application/problem+json`, `code` `USER_RATE_LIMITED` (the user's or session's own bucket) or `WORKSPACE_RATE_LIMITED`, `detail` and `message`, `requestId`, and `Retry-After` |
 | Too many activation requests (`ActivationRateLimit`, per client address, in memory, V97) | 429 | `application/problem+json`, `detail` and `message` "Too many activation requests. Try again in a minute." and `Retry-After`; nothing is read or written |
 | Database trigger `RAISE EXCEPTION` (SQLSTATE P0001) | 409 | `application/problem+json`, the trigger's message in `detail` |
 | Repeated bank transfer reference or cheque number (V98 reference indexes) | 409 | `application/problem+json`, `code` `DUPLICATE_REFERENCE`, `field` `reference`, `detail` naming the rule |
@@ -819,22 +819,27 @@ shipping, alerts) is in `docs/deployment/OPERATIONS.md`. In short:
 |---|---|---|
 | `GET /api/health` | open | unchanged V1 check (`{"status":"UP"}`), for existing monitors |
 | `GET /api/health/live` | open | liveness, no database |
-| `GET /api/health/ready` | open | readiness: database within `APP_READINESS_TIMEOUT` (2 s), migrations at this build's version, `APP_READINESS_MIN_FREE_DISK_MB` (512) free on `APP_READINESS_DISK_PATHS`; 503 when a check is `DOWN` |
-| `GET /api/version` | signed in | `{version, commit, buildTime}` from `META-INF/build-info.properties`; pass `-Dgit.commit=<sha>` to the Maven build or `APP_BUILD_COMMIT` at run time |
+| `GET /api/health/ready` | open | readiness: database within `APP_READINESS_TIMEOUT` (2 s), migrations at this build's version, `APP_READINESS_MIN_FREE_DISK_MB` (512) free on `APP_READINESS_DISK_PATHS`; 503 when a check is `DOWN` (or `CHECKING` before the first probe); served from a probe thread's last result (3 s cache), never waiting more than 100 ms |
+| `GET /api/version` | signed in | `{version}`; administrators and platform operators also get `commit` and `buildTime` (never in the hosted demo), from `META-INF/build-info.properties`; pass `-Dgit.commit=<sha>` to the Maven build or `APP_BUILD_COMMIT` at run time |
 | `GET /api/operator/metrics` | verified platform operators | in-memory, per-process metrics: per-workspace request counts and latency buckets, errors, throttling, HikariCP pool, readiness details with disk space, job queue depth, outbox backlog, JVM |
 
 Rules for new code:
 
-- `RequestCorrelation` puts `requestId` and `route` into the logging context and `WorkspaceRequestContext` (right after
-  `SessionGuard` in the security chain) adds `tenantId` and `userId`. Work on another thread opens its own context with
+- `RequestCorrelation` puts `requestId` and `route` into the logging context (an inbound `X-Request-Id` only from a
+  trusted proxy) and `WorkspaceRequestContext` (right after `SessionGuard` in the security chain) adds `tenantId` and
+  `userId`. Work on another thread opens its own context with
   `try (var context = LogContext.open(id, tenant, null, "KIND"))`, as `BackgroundJobRunner` (`job-<id>-<attempt>`) and
   `OutboxRelay` (`outbox-<uuid>`) do. Never put a secret, token, email address or request body into it or into a log
   line; the route has no query string.
 - `APP_LOG_FORMAT=json` (default in the `staging` profile) gives one ECS JSON object per line with those keys as
   fields; text is the default for local runs, the demo and the tests.
-- The per-workspace limit (`app.operations.rate-limit.*`, defaults 3000 a minute, burst 600; off in the test profile)
-  never applies to health probes, signed-out requests or platform operators. `WorkspaceRateLimitTest` switches it on
-  for itself; a test that sends many requests from one workspace needs nothing.
+- The request limit (`app.operations.rate-limit.*`: per user 600 a minute, burst 200, checked first; per workspace 3000,
+  burst 600; sessions still finishing sign-in, and every hosted-demo session, on their own; off in the test profile)
+  runs in `RequestRateLimit`, just before `SessionGuard`, so a throttled principal costs no revalidation query. It never
+  applies to health probes, `/api/auth/**`, signed-out requests or platform operators. `WorkspaceRateLimitTest`
+  switches it on for itself; a test that sends many requests from one workspace needs nothing.
+- Readiness checks run on a probe thread (`Readiness`): a new check must not block a request thread either; the test
+  profile sets `min-free-disk-mb: 1` and `answer-wait: 2s`, so the suite neither needs 512 MB free nor sees `CHECKING`.
 - New health probes go under `/api/health/` so they stay unlimited and uncounted (`RequestCorrelation.isHealthProbe`).
 - Secrets are explicit `${NAME:default}` placeholders in `application.yml`, so an environment variable or a config-tree
   file of that name (`SPRING_CONFIG_IMPORT=configtree:/run/secrets/`) fills them; a new secret follows the same shape.

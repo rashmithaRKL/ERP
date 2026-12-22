@@ -10,7 +10,7 @@ On macOS/Linux the launcher stops its owned child processes on interruption. Win
 
 ## Docker deployment candidate
 
-Prerequisites: Docker Engine/Compose, reachable DNS name and ports 80/443, protected persistent disk and a secret manager. This configuration has **not been executed here** because Docker is unavailable. Validate it on a staging host first: `compose.staging.yaml` runs this same stack as staging with its own secrets and hostname (see [ENVIRONMENTS.md](ENVIRONMENTS.md) for the five environments and their data rules).
+Prerequisites: Docker Engine/Compose, reachable DNS name and ports 80/443, protected persistent disk and a secret manager. This configuration has **not been executed here** because Docker is unavailable. Validate it on a staging host first: `compose.staging.yaml` runs this same stack as staging with its own secrets and hostname (`STAGING_DOMAIN` in `.env.staging`; a staging command without `--env-file .env.staging` stops instead of using production's `DOMAIN`; see [ENVIRONMENTS.md](ENVIRONMENTS.md) for the five environments and their data rules).
 
 1. Use `.env.example` as a template for an ignored `.env`, or inject the same variables from your deployment secret manager.
 2. Create the secret files (MB-1b, MB-14a): `scripts/init-secrets.sh` creates `./secrets` (mode 700; `DATABASE_SECRETS_DIR` names another folder) with three different random database passwords (`database_superuser_password`, `database_migration_password`, `database_runtime_password`, see *Database roles and the migrate step* below), the initial administrator's `bootstrap_password`, the two-step sign-in key `mfa_encryption_key` (V17; the API refuses to start without it) and an empty `openrouter_api_key`, each mode 444, and prints no value (see *Secrets outside the repository*). It never overwrites a file, so it is safe to re-run. Set `BOOTSTRAP_EMAIL` to the organization administrator and `DOMAIN` to the chosen DNS hostname; read the bootstrap password from its file for the first sign-in. Store a copy of `mfa_encryption_key` in the same custody as the backup keys. No shared/default password or key is provided.
@@ -160,6 +160,9 @@ demo personas, and refuses to start against a database containing private tenant
    docker compose -f compose.yaml -f compose.hosted.yaml up --build -d
    ```
 
+   The gateway does not wait for the demo (no `depends_on` on `demo-web` or `demo-api`): if the demo fails to start,
+   the private origin still comes up and only the demo hostname answers 502 until `demo-web` runs.
+
 3. Check `/api/health` on both HTTPS origins. On the demo, confirm the public sample workspace opens and the profile
    offers sample roles. On the private origin, confirm the sign-in screen appears and a workspace session cannot open
    the platform console. Test backups and TLS on the host before admitting client data.
@@ -181,12 +184,18 @@ service's configured licensing and subscription rules. Arrange production licenc
 
 **MB-14a endpoints.** `GET /api/health/live` answers 200 while the API process can serve requests, without touching the
 database: a failure means the process is hung and should be restarted. `GET /api/health/ready` answers 200 only when the
-API can serve real work (the database answers); a failure means "send no traffic", not "restart". The API container's
+API can serve real work (the database answers); a failure means "send no traffic", not "restart". It is answered from
+the last probe (a probe thread checks the database, migrations and disk; the result is reused for 3 s,
+`APP_READINESS_CACHE`), so a burst of probes never queues on a slow database: a request waits at most 100 ms for a new
+probe and otherwise gets the last known answer, or 503 with every check `CHECKING` right after start. A probe that hangs
+(a network partition) counts as `DOWN` after `APP_READINESS_TIMEOUT` and is abandoned and replaced after three
+timeouts, so readiness recovers by itself once the database is reachable again. The API container's
 healthcheck in `compose.yaml` is the readiness endpoint, so `docker compose ps` shows `healthy` only when the API is ready
 and the web container starts only after it (`depends_on: condition: service_healthy`). Docker Compose does not restart
 an unhealthy container by itself; the external monitor below watches liveness and readiness through the public origin,
 and a hung API (liveness failing) is restarted by the operator or a supervisor (`docker compose restart api`).
-`GET /api/version` reports the deployed build. The paths are those of the MB-14a backend; `/api/health` stays as before.
+`GET /api/version` reports the deployed build (the commit and build time to workspace administrators and platform
+operators only). The paths are those of the MB-14a backend; `/api/health` stays as before.
 
 `GET /api/health` is an anonymous readiness check. It returns HTTP 200 with
 `{"status":"UP"}` after the API runs a query against PostgreSQL. Run the monitor
@@ -316,7 +325,11 @@ group/world-writable files without changing anything; run it before every deploy
 `OPENROUTER_API_KEY`, `PLATFORM_OPERATOR_PASSWORD`, `DEMO_MFA_ENCRYPTION_KEY`):
 1. Take a backup. Run `scripts/init-secrets.sh --adopt-env-file .env` (add `--hosted`): it writes the current values into
    the new files, so the MFA key and the operator account keep working. **Do not let it generate a new MFA key for an
-   existing database**: every enrolled authenticator would become unreadable (see *Secret rotation*).
+   existing database**: every enrolled authenticator would become unreadable (see *Secret rotation*). The script
+   refuses to: while `.env` (or the file named with `--env-file`) still sets a non-empty `MFA_ENCRYPTION_KEY` or
+   `DEMO_MFA_ENCRYPTION_KEY`, a run without `--adopt-env-file` creates nothing and says why; `--new-mfa-key` overrides
+   that on purpose. The adopt step reads the file as Compose does (`export`, `"double"` and `'single'` quotes, an inline
+   ` # comment` after an unquoted value), and an interrupted run leaves no temporary file in the secrets folder.
 2. Delete those five lines from `.env` (compose no longer passes them; a stray copy is one more place to leak).
 3. `docker compose up -d` (recreates the containers with the new networks and secrets). Check `migrate` exited 0, the API
    is healthy, an administrator completes two-step sign-in with the existing authenticator, and Ask ERP still uses the
@@ -353,7 +366,7 @@ host checks below. Thresholds are starting values: tune them after two weeks of 
 | Database pool (in use / maximum, waiting threads) | metrics endpoint | in use over 80 % for 5 min | threads waiting or connection timeouts for 5 min | long transactions (`pg_stat_activity`), the runtime role's connection limit (60) |
 | Job queue (pending jobs, age of the oldest) | metrics endpoint | oldest over 15 min | oldest over 60 min | the worker's log lines for that job type |
 | Outbox backlog (unsent events, age of the oldest) | metrics endpoint | oldest over 15 min | oldest over 60 min | the consumer's log (mail from MB-20a) and the provider's status |
-| Rate-limit rejections (HTTP 429 per tenant) | metrics endpoint, logs | a tenant over 50 a minute | sustained over 10 min | a misbehaving client or an attack; contact the tenant |
+| Rate-limit rejections (HTTP 429 per tenant) | metrics endpoint (`rateLimit.refusedSinceStart`, `refusedUsersSinceStart`; `throttled` per workspace), `WORKSPACE_RATE_LIMITED`/`USER_RATE_LIMITED` WARN lines | a tenant over 50 a minute | sustained over 10 min | a misbehaving client or an attack: `USER_RATE_LIMITED` names the one user (the rest of the workspace still works); contact the tenant |
 | Disk (each file system, space and inodes) | `scripts/check-disk.sh` every 15 min | 80 % | 90 % | see *Disk* below |
 | Certificate expiry (each public origin) | `scripts/check-cert-expiry.sh` daily | under 21 days | under 7 days, expired or invalid chain | `docker compose logs gateway`, DNS and port 80 reachability |
 | Backups (age of the last good backup) | the backup job's exit status and its files | older than 26 h | older than 48 h | re-run `scripts/backup.sh`; check the off-host copy |
@@ -377,7 +390,10 @@ the named person and the recovery is recorded.
 ### Log shipping
 
 The API writes one JSON object per line (`APP_LOG_FORMAT=json`) with the timestamp, level, logger, message, the request id
-(`X-Request-Id`, also returned to the client in that response header), the tenant and the user. Containers log through
+(`X-Request-Id`, also returned to the client in that response header), the tenant and the user. The request id starts at
+the gateway: Caddy replaces any client value with its own UUID (`header_up X-Request-Id {http.request.uuid}`), nginx
+passes a well-formed id on (or sets its own `$request_id`), and the API keeps an inbound id only from a trusted proxy
+(`TRUSTED_PROXIES`); a client that reaches the API directly cannot choose the id its log lines are found by. Containers log through
 Docker's `json-file` driver, rotated at 5 files of 20 MB each (`x-logging` in the compose files), so the host keeps
 about 100 MB per container and never fills the disk with logs. Ship them off the host; provider-neutral options:
 
@@ -406,8 +422,11 @@ scripts/check-cert-expiry.sh app.example.com demo.example.com        # warning u
 scripts/check-cert-expiry.sh --file /path/to/customer-certificate.pem # a customer-provided LAN certificate
 ```
 
-It needs only `openssl`, prints one line per target (`OK`, `WARNING`, `CRITICAL`) and exits 0, 1 or 2 for the
-scheduler. Under 21 days means Caddy's renewal has failed for over a week: check `docker compose logs gateway`, that DNS
+It needs only `openssl` (1.1.0 or newer), prints one line per target (`OK`, `WARNING`, `CRITICAL`) and exits 0, 1 or 2
+for the scheduler. The chain is verified against the system trust store and the certificate must match the host name
+(`-verify_hostname`; an IP target `-verify_ip`); a missing verification result is `CRITICAL`, and each handshake is cut
+off after 20 seconds (`timeout`, or a watchdog where that command is missing). Targets are `host`, `host:port`, `[IPv6]`
+or `[IPv6]:port`; anything else is refused. Under 21 days means Caddy's renewal has failed for over a week: check `docker compose logs gateway`, that DNS
 still points at the host and that port 80 is reachable. A customer certificate is renewed by its owner; put the expiry
 in the operations calendar as well.
 

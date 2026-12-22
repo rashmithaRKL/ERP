@@ -102,7 +102,13 @@ services:
       SPRING_CONFIG_IMPORT: configtree:/run/secrets/
       SPRING_FLYWAY_ENABLED: "false"
       APP_LOG_FORMAT: ${APP_LOG_FORMAT:-json}
-      APP_READINESS_DISK_PATHS: /app,/tmp
+      # MB-14a: the same readiness settings and build commit as the private api (compose.yaml). The demo's request limit
+      # is the hosted-demo profile's (one bucket per session), not the private service's APP_RATE_LIMIT_* values.
+      APP_READINESS_TIMEOUT: ${APP_READINESS_TIMEOUT:-2s}
+      APP_READINESS_MIN_FREE_DISK_MB: ${APP_READINESS_MIN_FREE_DISK_MB:-512}
+      APP_READINESS_CACHE: ${APP_READINESS_CACHE:-3s}
+      APP_READINESS_DISK_PATHS: ${APP_READINESS_DISK_PATHS:-/app,/tmp}
+      APP_BUILD_COMMIT: ${APP_BUILD_COMMIT:-}
       TZ: Asia/Colombo
     secrets:
       - source: demo_database_runtime_password
@@ -171,9 +177,9 @@ services:
       DEMO_DOMAIN: ${DEMO_DOMAIN:?Set a public demo hostname different from DOMAIN}
     volumes:
       - ./infrastructure/docker/Caddyfile.hosted:/etc/caddy/Caddyfile:ro
-    depends_on:
-      demo-web:
-        condition: service_started
+    # MB-14a: deliberately no depends_on on demo-web (nor, through it, on demo-api's health): a broken demo must never
+    # keep the private service's ingress from starting. Caddy resolves demo-web when a demo request arrives, so until
+    # the demo is up only the demo hostname answers 502. compose.yaml's dependency on the private `web` stays.
     # Added to compose.yaml's edge and frontend networks.
     networks:
       - demo-ingress

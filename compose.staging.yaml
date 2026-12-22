@@ -1,6 +1,8 @@
 # MB-14a staging: the production stack of compose.yaml, run as a separate project with its own secrets, volumes,
-# networks and hostname (DOMAIN in its own .env.staging; docs/deployment/ENVIRONMENTS.md, "Staging mirrors
-# production"). Everything not set here is production's own setting: images and their digests, networks, healthchecks,
+# networks and hostname (STAGING_DOMAIN in its own .env.staging; docs/deployment/ENVIRONMENTS.md, "Staging mirrors
+# production"). The gateway takes its hostname from STAGING_DOMAIN only, which production's .env never sets: a command
+# that forgets `--env-file .env.staging` stops at that variable instead of starting staging on production's DOMAIN.
+# .env.staging also sets DOMAIN (compose.yaml requires it before this file overrides it): `DOMAIN=${STAGING_DOMAIN}`. Everything not set here is production's own setting: images and their digests, networks, healthchecks,
 # resource limits, the database role split and the migrate step. Keep it that way: a difference added here is a difference staging can no longer prove.
 #
 #   scripts/init-secrets.sh --dir ./secrets/staging --hosted
@@ -25,6 +27,9 @@ services:
     secrets:
       - source: platform_operator_password
         target: PLATFORM_OPERATOR_PASSWORD
+  gateway:
+    environment:
+      DOMAIN: ${STAGING_DOMAIN:?set STAGING_DOMAIN in .env.staging (and run with --env-file .env.staging)}
 secrets:
   # Its own folder, never production's (DATABASE_SECRETS_DIR is ignored here on purpose).
   database_superuser_password:

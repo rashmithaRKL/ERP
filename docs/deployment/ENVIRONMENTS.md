@@ -24,7 +24,7 @@ authoring host). The first staging host is the proof; record it in `docs/VERIFIC
 | **Secrets** | none real: the demo profile's published development key; no customer credential ever | published test fixtures only (allow-listed in `.gitleaks.toml`); CI holds no secret | own folder `./secrets/staging` (`STAGING_SECRETS_DIR`), created by `scripts/init-secrets.sh --dir ./secrets/staging --hosted`; never a copy of a production value | the `demo_*` secret files, separate from the private service's | `./secrets` (or `DATABASE_SECRETS_DIR`) on the host, created by `scripts/init-secrets.sh`, master copies in the owner's secret manager |
 | **Access** | the developer | developers, CI | the owner, named operators and the release engineer; reached only from the operators' addresses or VPN | anyone (read-only sample personas); operators administer the host | customers' own users (two-step sign-in for administrators); the owner and named operators on the host; agents never |
 | **Backup and restore** | none: disposable (`.local/` is never backed up or shared) | none | daily encrypted backup, kept 7 days; a restore drill on every release candidate and before each production migration that needs a maintenance window | configuration only: the data is re-seeded, so a lost volume is recreated, not restored | daily encrypted backup (`scripts/backup.sh`) copied off the host, retention agreed with the customer; restore drill at least every 90 days; WAL archiving and point-in-time recovery arrive with MB-31a |
-| **URL pattern** | `http://localhost:5173` (loopback only) | none | `https://staging.<domain>` (`DOMAIN` in `.env.staging`) | `https://demo.<domain>` (`DEMO_DOMAIN`) | `https://app.<domain>` (`DOMAIN`) or the customer's own hostname |
+| **URL pattern** | `http://localhost:5173` (loopback only) | none | `https://staging.<domain>` (`STAGING_DOMAIN` in `.env.staging`) | `https://demo.<domain>` (`DEMO_DOMAIN`) | `https://app.<domain>` (`DOMAIN`) or the customer's own hostname |
 
 `<domain>` is the operator's DNS domain. Each origin is a separate DNS name with its own certificate; staging and demo
 never share a hostname, cookie scope or certificate with production.
@@ -81,7 +81,7 @@ What may and must differ:
 
 | Differs | Why |
 |---|---|
-| hostname (`DOMAIN` in staging's own `.env.staging`) | staging never answers on the production name or shares its certificate |
+| hostname (`STAGING_DOMAIN` in staging's own `.env.staging`) | staging never answers on the production name or shares its certificate; a command that forgets `--env-file .env.staging` stops at the missing `STAGING_DOMAIN` instead of using production's `DOMAIN` |
 | every secret (`./secrets/staging`) | a leaked staging secret opens nothing in production |
 | data (synthetic or anonymised) | data rule 1 |
 | compose project name `dexlanka-staging` | separate volumes and networks even on a shared Docker host |
@@ -89,6 +89,16 @@ What may and must differ:
 | platform operator account | a staging-only operator |
 | host size | may be smaller, but the same CPU architecture and operating system family; performance figures from a smaller host are not production figures |
 | inbound access | restricted to the operators' addresses or VPN (OPERATIONS.md *Network layout and firewall*) |
+
+**The staging env file.** `compose.staging.yaml` takes the gateway's hostname from `STAGING_DOMAIN` only
+(`${STAGING_DOMAIN:?…}`), a variable production's `.env` never sets. Without `--env-file .env.staging` (or
+`COMPOSE_ENV_FILES=.env.staging`) Compose reads `.env`, finds no `STAGING_DOMAIN` and stops before creating anything.
+`compose.yaml` itself still requires `DOMAIN`, so `.env.staging` sets both:
+
+```sh
+STAGING_DOMAIN=staging.example.com
+DOMAIN=${STAGING_DOMAIN}
+```
 
 Do not run the public demo (`compose.hosted.yaml`) with staging: the demo is its own environment. To rehearse a hosted
 SaaS release, staging still runs the private service with its platform operator, which is what production's client

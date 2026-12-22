@@ -133,8 +133,20 @@ services:
       COOKIE_SECURE: "true"
       # MB-14a: one JSON object per log line with request id, tenant and user (text: the plain console format).
       APP_LOG_FORMAT: ${APP_LOG_FORMAT:-json}
+      # MB-14a operations settings, passed through with application.yml's defaults (docs/api/API.md, "Production
+      # operations (MB-14a)"): the request limit per workspace and per user, readiness, and the commit /api/version
+      # reports when the image was built without GIT_COMMIT.
+      APP_RATE_LIMIT_ENABLED: ${APP_RATE_LIMIT_ENABLED:-true}
+      APP_RATE_LIMIT_PER_MINUTE: ${APP_RATE_LIMIT_PER_MINUTE:-3000}
+      APP_RATE_LIMIT_BURST: ${APP_RATE_LIMIT_BURST:-600}
+      APP_RATE_LIMIT_USER_PER_MINUTE: ${APP_RATE_LIMIT_USER_PER_MINUTE:-600}
+      APP_RATE_LIMIT_USER_BURST: ${APP_RATE_LIMIT_USER_BURST:-200}
+      APP_READINESS_TIMEOUT: ${APP_READINESS_TIMEOUT:-2s}
+      APP_READINESS_MIN_FREE_DISK_MB: ${APP_READINESS_MIN_FREE_DISK_MB:-512}
+      APP_READINESS_CACHE: ${APP_READINESS_CACHE:-3s}
       # The API container mounts no data or backup volume (the database and backups live elsewhere): check its own disk.
-      APP_READINESS_DISK_PATHS: /app,/tmp
+      APP_READINESS_DISK_PATHS: ${APP_READINESS_DISK_PATHS:-/app,/tmp}
+      APP_BUILD_COMMIT: ${APP_BUILD_COMMIT:-}
       APP_ASSISTANT_MODEL: ${APP_ASSISTANT_MODEL:-~recursive/flint-latest:free}
       APP_ASSISTANT_ENABLED: ${APP_ASSISTANT_ENABLED:-true}
       APP_ASSISTANT_LIVE_TENANTS: ${APP_ASSISTANT_LIVE_TENANTS:-}
