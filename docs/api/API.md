@@ -2034,3 +2034,124 @@ and pickup bookings. `purchasable` is recorded and shown. Procurement enforcemen
 per-gram price of at least one cent (0.85 per g = 850 per kg). A quantity with more decimals than its unit allows, or
 part of a piece, answers 409. A pack base unit cannot be split into singles (sell singles from a `pcs` base unit with
 a `box` conversion instead).
+
+## MB-6b serial numbers and warranty (V112 contract)
+
+MB-6b (R2 electronics): serial/IMEI tracking — one unit, one location, unique per item, sold once — with warranty
+terms per item and a warranty registration per sale. Package `lk.dexlanka.erp.serials`; every route is under `/api/serials`,
+every write takes an `Idempotency-Key` and answers 403 (role), 404 (another workspace's record) and 409 (rule).
+JSON names below are stable.
+
+**Unit statuses.** `IN_STOCK` (in a warehouse, sellable), `RESERVED` (assigned to a draft stock transfer), `SOLD`
+(no location; one open sale), `RETURNED` (back from a customer, awaiting inspection), `DEFECTIVE` (in a warehouse,
+not sellable), `SCRAPPED` (final). Allowed moves: `IN_STOCK → RESERVED | SOLD | DEFECTIVE | SCRAPPED`;
+`RESERVED → IN_STOCK` (transfer posted, cancelled or reassigned); `SOLD → RETURNED` (till return) or `→ IN_STOCK`
+(post-void of the receipt); `RETURNED → IN_STOCK | DEFECTIVE` (inspection); `DEFECTIVE → IN_STOCK | SCRAPPED`. The
+database refuses every other change, deleting a unit and changing its item or serial; the event history is append-only.
+
+**Serial format.** Serials are trimmed and upper-cased; `ANY` = 1–60 of `A–Z 0–9 . _ / -`; `IMEI` = exactly 15 digits
+with a valid Luhn check digit (409 `"… is not a valid IMEI (15 digits, Luhn check)"`). A serial is unique per item in a
+workspace (database unique index); a repeated serial in one request is a 409.
+
+### Item settings
+
+`POST /api/serials/items/{itemId}/settings` (PLANNER; key action `serial-settings:{itemId}`)
+`{serialTracked: boolean, serialFormat: "ANY"|"IMEI", warrantyMonths: 1–120 | null, warrantyType: "MANUFACTURER"|"SELLER" | null}`
+→ `{itemId, serialTracked, serialFormat, warrantyMonths, warrantyType}`. Rules (409): tracking needs a stocked item type
+(not `SERVICE`, `NON_STOCK`, `DIGITAL`, `KIT`, `MADE_TO_ORDER`) with a whole-piece base unit (`pcs`); tracking is
+switched off only while no unit is `IN_STOCK`, `RESERVED`, `RETURNED` or `DEFECTIVE`; `serialFormat` changes only while the
+item has no units; `warrantyMonths` and `warrantyType` are both set or both null. Warranty terms apply to sales from
+then on (a registration keeps the terms it was sold with). The columns `serial_tracked`, `serial_format`,
+`warranty_months`, `warranty_type` appear on `items` rows (state `items`, item reads). Audit `ITEM_SERIAL_SETTINGS_UPDATED`
+with before/after.
+
+### Receiving: register serials on a lot
+
+Receipts, opening stock and production output post their lots exactly as before; the serials are then registered
+against the lot (best during the incoming inspection, before release):
+
+`POST /api/serials/registrations` (WAREHOUSE; key action `serial-register:{lotId}`)
+`{lotId, serials: [string] (1–500)}` → `{id, lotId, lotNumber, itemId, warehouseId, count, units: [{id, serial}]}`.
+Rules (409): the lot's item is serial-tracked; the lot has no registration and no units yet (units of a transferred lot
+arrive with the transfer; a returned unit comes back with its return); **the serial count must equal the lot's
+on-hand quantity**; every serial is valid for the item's format and new for the item. Units start `IN_STOCK` in the
+lot's warehouse with `lot_id` = the lot. Audit `SERIALS_REGISTERED`.
+
+`GET /api/serials/pending-lots` (WAREHOUSE, PLANNER, QUALITY, SALES) → `{items: [{lot_id, lot_number, item_id, sku,
+item_name, warehouse_id, warehouse_name, quantity, source_type, lot_status, created_at}]}`: lots of serial-tracked items
+with stock on hand and no serials yet (up to 200, oldest first).
+
+### Transfers: choose the units that move
+
+A stock transfer is created as before (`POST /api/inventory/transfers`); while it is a DRAFT the serials of each line
+of a serial-tracked item are assigned, and posting moves them:
+
+`POST /api/serials/transfers/{transferId}` (WAREHOUSE, PLANNER; key action `serial-transfer:{transferId}`)
+`{lines: [{lineId, serials: [string]}]}` → `{transferId, lines: [{line_id, line_no, item_id, sku, quantity, serials: [string]}]}`.
+Replaces the transfer's assignment: units released from it go back to `IN_STOCK`, the new ones become `RESERVED` for
+the transfer. Rules (409): the transfer is a DRAFT; each line is of a serial-tracked item; serial count = the line's
+quantity; each unit is `IN_STOCK` (or already reserved for this transfer) in the source warehouse, of the line's item,
+named once. Audit `TRANSFER_SERIALS_ASSIGNED`.
+
+`GET /api/serials/transfers/{transferId}` → the same shape. **Posting** (`POST /api/inventory/transfers/{id}/post`)
+refuses with 409 `"Line N: assign the serial numbers of SKU … before posting"` while a serial-tracked line is not fully
+assigned, then moves each unit to the destination warehouse and the line's destination lot (`RESERVED → IN_STOCK`,
+event `TRANSFERRED`). **Cancelling** the draft releases its units (`IN_STOCK`).
+
+### Point of sale: sell and return serials
+
+**Sale.** `PosCommands.Line` gains an optional last field `serials: [string]` (0–200; left out of JSON when null, so
+existing idempotency hashes are unchanged) on `POST /api/pos/sales` (`cart.lines[]`; also kept with parked carts).
+For a line of a serial-tracked item the serial count must equal the line's base quantity and each serial must be
+`IN_STOCK` in the register's warehouse; a line of an untracked item must not carry serials; a kit whose components
+include a serial-tracked item is refused (sell the item on its own line). Inside the checkout transaction each unit
+is locked (`FOR UPDATE`), becomes `SOLD` and gets one open sale row; the partial unique index
+`serial_sales_one_open` (one open sale per unit) makes a second sale of the same unit impossible even outside the API,
+so two registers can never sell the same IMEI (the second checkout answers 409 `"Serial … of SKU … is already sold"`
+and posts nothing). With item warranty terms the sale registers a warranty: `starts_on` = the receipt's business date,
+`ends_on` = `starts_on` + `warrantyMonths` − 1 day (the last covered day), customer = the receipt's customer (walk-in:
+none until linked).
+
+**Return.** `PosCommands.ReturnLine` gains an optional last field `serials: [string]` (same rules) on
+`POST /api/pos/returns`. A returned line of a serial-tracked item that restocks (`ORIGINAL_LOT` or `QUARANTINE`) names
+exactly its base quantity of serials; each unit must be `SOLD` — with a receipt, on that receipt line. The open sale is
+closed (`RETURNED`), the warranty becomes `VOID` (reason `RETURNED`), and the unit becomes `RETURNED` in the
+register's warehouse until it is inspected. **Post-void** (`POST /api/pos/sales/{id}/post-void`) puts the receipt's
+units straight back `IN_STOCK` (sale closed `VOIDED`, warranty `VOID`).
+
+### Inspection, defects and scrap
+
+`POST /api/serials/units/{unitId}/status` (WAREHOUSE, QUALITY, SALES; `SCRAPPED` WAREHOUSE and QUALITY only; key action
+`serial-status:{unitId}`) `{status: "IN_STOCK"|"DEFECTIVE"|"SCRAPPED", note: 3–400}` → the unit row. Inspection of
+a `RETURNED` unit = `IN_STOCK` (resellable) or `DEFECTIVE`. Stock quantities are not changed by this command: write a
+scrapped unit's stock off with an inventory adjustment. Audit `SERIAL_STATUS_CHANGED`.
+
+### Warranty
+
+`POST /api/serials/warranties/{warrantyId}/customer` (SALES, CASHIER; key action `warranty-customer:{warrantyId}`)
+`{customerId: string|null, customerName: 1–120|null, customerPhone: 3–30|null}` (a customer partner, or a name for a
+walk-in) → the warranty row. Only an `ACTIVE` registration. Audit `WARRANTY_CUSTOMER_LINKED`.
+
+Warranty row: `{id, unit_id, serial, item_id, sku, item_name, sale_id, sale_number, customer_id, customer_name,
+customer_phone, warranty_type, months, starts_on, ends_on, status: "ACTIVE"|"VOID", void_reason, coverage:
+"IN_WARRANTY"|"EXPIRED"|"VOID", days_left, created_at}`; `coverage` and `days_left` against today's business date.
+
+### Reads (every role but OPERATOR, MAINTENANCE and HR)
+
+* `GET /api/serials/units?itemId=&warehouseId=&status=&q=&limit=1–200&before=` → `{items, next}` (keyset on
+  `created_at, id`, newest first; `q` = serial prefix). Unit row: `{id, serial, item_id, sku, item_name, status,
+  warehouse_id, warehouse_name, lot_id, lot_number, reserved_transfer_id, created_at, updated_at}`.
+* `GET /api/serials/units/{unitId}` → the unit row plus `events` (oldest first: `{seq, event, from_status, to_status,
+  warehouse_id, warehouse_name, reference, source_type, source_id, note, actor_name, created_at}`), `sales`
+  (`{id, sale_id, sale_number, sale_line_id, customer_id, customer_name, sold_on, ended_at, end_reason, return_id}`) and
+  `warranties` (warranty rows).
+* `GET /api/serials/lookup?serial=…` (service desk; exact serial, any item) → `{items: [unit detail as above]}`.
+
+Events: `REGISTERED`, `TRANSFER_RESERVED`, `TRANSFER_RELEASED`, `TRANSFERRED`, `SOLD`, `SALE_VOIDED`, `RETURNED`,
+`STATUS_CHANGED`, `WARRANTY_CUSTOMER_LINKED`.
+
+**State** `serials` (order 11800; ADMIN, WAREHOUSE, QUALITY, SALES): `{lots_awaiting_serials, returned_awaiting_inspection,
+defective}` for the attention center.
+
+**Demo** (`ORDER + 1120`, keys `demo-v112-…`): a serial-tracked phone item with IMEI format and a 12-month seller
+warranty, a few registered IMEIs in stock and, when the demo till is set up, one sold with its warranty.
