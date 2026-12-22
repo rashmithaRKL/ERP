@@ -120,7 +120,7 @@
 .motion-preview { padding: 17px; background: var(--soft); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
 .motion-preview-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .motion-preview-card { display: flex; flex-direction: column; gap: 9px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 12px; box-shadow: 0 2px 5px #10182704; }
-.motion-preview-step { font-family: 'Manrope Variable', sans-serif; font-size: 10px; color: #b48088; }
+.motion-preview-step { font-family: var(--font-heading); font-size: 10px; color: #b48088; }
 .motion-preview-card > span:nth-child(2) { font-size: 11px; color: var(--secondary); }
 .motion-preview-card i { background: var(--soft); height: 3px; width: 75%; border-radius: 2px; margin-top: 2px; }
 .motion-settings-body > .button { justify-self: end; align-self: center; }

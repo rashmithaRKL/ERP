@@ -1409,3 +1409,97 @@ receipt leave the posted sale, stock and ledger intact. A retry is marked REPRIN
 - The [candidate CI run](https://github.com/rashmithaRKL/ERP/actions/runs/50579537553) passed at `37eae6b`.
   Maven reported 1,053 API tests, zero failures or errors and two skips. The web suite, format checks, TypeScript,
   production build and [secret scan](https://github.com/rashmithaRKL/ERP/actions/runs/50579537676) passed.
+
+## V110 workspace theme tokens (MB-3a), 22 December 2026
+
+Built on `mb3a-v110` (from `a8c199b`). Only targeted API tests ran: the full API suite was running elsewhere on
+this Mac at the time, and only one copy may run at once.
+
+- `WorkspaceThemeTest`, 26 tests, 0 failures. The tests cover these points:
+  - The defaults come back unchanged and produce no contrast warnings, and sending every default stores `{}`.
+  - Saving normalizes the theme, all members get it from `/auth/me`, and it is audited with before and after values.
+  - Idempotent replay works, and reusing a key with a different body returns 409.
+  - Reset works.
+  - A planner gets 403 on reads and on writes.
+  - Tenant isolation holds.
+  - Low contrast is saved with warnings, and the dark-navigation pair is skipped for light navigation.
+  - 19 invalid or injected bodies return 409 and store nothing: CSS in a colour, `rgb()`, `#abc`, an unknown colour or
+    mode, a font with a `url()`, out-of-range or fractional numbers, `<script>`, an unknown `css` key, or no `tokens`.
+  - The database check refuses 8 unsafe token documents written around the API.
+- Related classes passed with 0 failures. Together with `WorkspaceThemeTest`, the 7 classes ran 78 tests:
+  - `ProvisioningIntegrationTest`, 14 tests (V96 branding and `/auth/me`).
+  - `ManufacturingIntegrationTest`, 21 tests (includes the migration rollback test).
+  - `RuntimeRoleTest`, 7 tests (the new table and function under the runtime role's grants).
+  - `HostedDemoTest`, `WarehouseScopeTest` and `ScopedSubscriptionAccessTest`.
+- `spotless:check` passed.
+- The web checks passed:
+  - Vitest ran 453 tests in 71 files, including the 7 new `themeTokens.test.ts` cases. These check that the TypeScript
+    defaults match the custom properties in `styles.css` in light and dark mode, and that an empty or all-default theme
+    sets nothing. They also check that mode-specific colours apply and that cleanup removes only the theme's own
+    properties, so the V96 accent survives. Other cases cover sanitising injected values, the sign-in cache (a tampered
+    cache is dropped) and the contrast message. The last case checks that `styles.css` has no literal font sizes,
+    radii or font names left.
+  - `npm run typecheck`, `npm run format:check -w apps/erp-web` and `npm run build` all passed, and the build shows no
+    chunk-size warning.
+- Same rendered result. A script took the refactored stylesheets, put the default values back in for every new token,
+  and compared the result with `a8c199b`. The stylesheets were `styles.css`, `adaptiveWorkspace.css` and the ten
+  feature stylesheets whose font names became `var(--font-heading)`/`var(--font-body)`. Only two parts differed:
+  - The first `:root` rule. It now reads `var(--font-body)`, `var(--text)` and `var(--bg)` and defines the new tokens
+    with today's values.
+  - The appended V110 block. Its rules only take effect with `data-density`, `data-nav` or `data-sign-in`, which are
+    set only for non-default choices.
+  - **Correction (review, 22 December 2026).** The comparison hid a problem: it mapped the sign-in panel's new
+    `var(--sidebar)` back to its literal colour. The default look was identical, but `data-nav='light'` redefined
+    `--sidebar` on `:root`. That made the sign-in, activation, two-step and password-change panels unreadable, and the
+    selected POS tile in `pos-sale.css` as well. The review fixes below correct it.
+- Not run:
+  - The full API suite (`npm run test:api`).
+  - Browser QA in Brave. Still to check: the light and dark themes with and without a theme, the density, light
+    navigation and sign-in layouts, the form at phone width, and that the console has no errors.
+  - A live demo restart.
+- Leave the demo running until V106–V109 are merged, because Flyway applies migrations in order.
+
+### V110 review fixes, 22 December 2026
+
+An independent review found no critical or high issues. These findings were fixed on `mb3a-v110`:
+
+- **The light navigation recoloured other screens.** The sidebar now reads its own variables, `--nav-bg` and
+  `--nav-text`. The theme's `sidebar` and `sidebarText` tokens set only these, and `data-nav='light'` redefines them
+  on `.sidebar` itself. `--sidebar` never changes, so POS styles are untouched and no POS stylesheet was edited. The
+  sign-in panel has its own `--login-panel` (`#111b2b`). With the light navigation the web skips the sidebar tokens.
+- **Unreadable themes are now refused.** A core pair below 3:1 returns 409 and names each failing pair. The core pairs
+  are `text` on `surface`, `background` and `soft`, `heading` on `background`, and `sidebarText` on `sidebar` with the
+  dark navigation. The new pairs `text`/`soft` and `muted`/`background` are checked, and AA warnings stay advisory.
+  There are three ways back:
+  - `?theme=default` ignores the theme and its cache for one page load.
+  - `POST /api/operator/workspaces/{id}/theme/reset` lets the platform operator remove a workspace's theme. It is
+    recorded in the platform audit as `WORKSPACE_THEME_RESET`.
+  - Signing out, and operator sessions, clear the sign-in cache.
+- **Lost updates and empty saves.** `expectedRevision` is optional, and a mismatch returns 409. The admin form sends
+  it. An identical save is a no-op: same revision, no audit entry, `changed: false`.
+- **Hardening.**
+  - Phone form fields stay at 16 px or more at any text size (`max(16px, …)`).
+  - Density rules use `:where()`, so a component's own padding takes precedence.
+  - The API.md wording now says which stylesheets the font scale covers.
+  - `ThemeTokens.colors()` and `luminance()` ignore values that are not hex colours.
+  - The V110 database check (not yet merged or applied anywhere) also requires every `colors.<mode>` value to be a
+    hex colour string.
+- **Tests.** `WorkspaceThemeTest` now has 33 tests, 0 failures. The new cases cover:
+  - unreadable pairs are refused, including the sidebar pair accepted with the light navigation;
+  - `expectedRevision` and the no-op save;
+  - three concurrent saves from revision 0, which give exactly one 200, revision 1 and one audit row;
+  - no session, no CSRF token, no `Idempotency-Key`, and an ended trial (403 `SUBSCRIPTION_EXPIRED`, with reads still
+    allowed);
+  - operator sessions refused on the admin route, and the operator reset with its audit and 404;
+  - Java defaults equal to the TypeScript `defaultColors` and `themeDefaults`, read from `themeTokens.ts`;
+  - a number stored as a colour, refused by the database and ignored by reads.
+- **Other results.**
+  - `ProvisioningIntegrationTest` (14) and `RuntimeRoleTest` (7) passed, and `spotless:apply` left nothing to change.
+  - Vitest passed 457 tests in 71 files. The four new cases cover: light navigation rules target only `.sidebar` and
+    never redefine `--sidebar`, so the sign-in panel and the POS tile are unaffected; sidebar tokens are skipped with
+    the light navigation; `?theme=default`; and 16 px phone fields.
+  - Typecheck, Prettier and the build passed, with no chunk-size warning.
+  - The rerun of the equivalence script differs only in the three `max(16px, …)` field rules (16 px at the default
+    scale), the first `:root` rule and the appended attribute-gated block.
+- **Still not run:** the full API suite, Brave browser QA and a live demo restart.
+

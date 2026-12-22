@@ -1362,6 +1362,56 @@ unsafe HTTP methods with 403 `DEMO_READ_ONLY`.
 Branding commands take an `Idempotency-Key` and a JSON object with `accentColor` (six-digit hex) and `logo`
 (PNG or JPEG data URI, up to 192 KB and 1024 × 1024 pixels). Set either value to null to restore its default.
 
+### Workspace theme tokens (MB-3a, V110)
+
+`GET /auth/me` adds `theme`: the workspace's theme tokens that differ from the defaults (`{}` for today's look). The web
+applies them as CSS custom properties in light and dark mode. The V96 accent colour and logo are unchanged and stay in
+`branding`.
+
+| Method | Route | Use |
+|---|---|---|
+| GET | `/admin/workspace-theme` | ADMIN. `{schema: 1, tokens, defaults, revision, updatedAt, updatedBy, warnings, choices}`. `revision` is 0 before the first save; `choices` lists the colour keys, font ids, densities, navigation styles, sign-in layouts and the numeric ranges. |
+| POST | `/admin/workspace-theme` | ADMIN, CSRF, `Idempotency-Key`. Body `{tokens: {...}, expectedRevision?}` replaces the whole theme (`{tokens: {}}` resets it). When `expectedRevision` is sent and is not the current revision (0 before the first save), the response is 409 and nothing changes. Returns `{saved: true, changed, revision, tokens, warnings}`. Saving the theme already stored returns `changed: false` with the same revision and writes no audit entry. Any other save writes audit `WORKSPACE_THEME_CHANGED` (entity `WORKSPACE_THEME`) with the changed tokens before and after. Refused with 403 `SUBSCRIPTION_EXPIRED` while the workspace is read-only. |
+| POST | `/operator/workspaces/{id}/theme/reset` | Platform operator, CSRF, `Idempotency-Key`, no body. Removes the workspace's theme so it shows the defaults, for a theme that locked its users out. Recorded in the platform audit as `WORKSPACE_THEME_RESET`. Returns 404 for an unknown workspace. |
+
+Token object (schema 1). Every key is optional; a value equal to its default is dropped and not stored:
+
+| Key | Values | Default |
+|---|---|---|
+| `colors.light`, `colors.dark` | objects keyed by `background`, `surface`, `soft`, `border`, `text`, `heading`, `muted`, `secondary`, `focus`, `success`, `warning`, `danger`, `info`, `sidebar`, `sidebarText`; each a six-digit hex colour (`#1a2b3c`, stored lower case) | today's palette (light `text` `#243047`, dark `background` `#101724`, …; `GET` returns all) |
+| `fontBody`, `fontHeading` | `DM_SANS`, `MANROPE`, `SYSTEM`, `HUMANIST`, `SERIF` (ids; the web maps them to its own font stacks, no font URLs) | `DM_SANS`, `MANROPE` |
+| `fontScale` | whole number 90–120: per cent of the font sizes in the shell stylesheets (`styles.css`, which holds the navigation, header, tables, forms, dialogs and badges, and `adaptiveWorkspace.css`). The 39 feature stylesheets keep their own sizes for now. Phone form fields stay at 16 px or more. | 100 |
+| `radius` | whole number 0–12 (pixels for controls; panels and dialogs scale with it) | 5 |
+| `density` | `COMPACT`, `COMFORTABLE`, `SPACIOUS`: the vertical padding of shared table cells, navigation items, buttons and form fields. A component's own padding, such as tables in dialogs, takes precedence. | `COMFORTABLE` |
+| `navigation` | `DARK`, `LIGHT`. With `LIGHT`, only the sidebar takes the surface and secondary colours, and the `sidebar`/`sidebarText` tokens are not used. Those two tokens colour only the sidebar, never the sign-in panel or POS screens. | `DARK` |
+| `signInLayout` | `SPLIT`, `SPLIT_REVERSED`, `CENTERED` | `SPLIT` |
+
+An unknown key or colour name, a colour in another format (`red`, `#abc`, `rgb()`), a font that is not an id, a
+non-integer or out-of-range number, or a missing `tokens` object answers 409 and stores nothing.
+
+**Contrast.** `warnings` lists WCAG 2.2 AA shortfalls in both modes as `{mode, foreground, background, ratio, minimum,
+blocking}`:
+
+- 4.5:1 for `text` on `surface`, `background` and `soft`.
+- 4.5:1 for `heading` on `surface` and `background`.
+- 4.5:1 for `muted` on `surface` and `background`.
+- 4.5:1 for `secondary` and the four status colours on `surface`.
+- 4.5:1 for `sidebarText` on `sidebar`, checked only with the dark navigation.
+- 3:1 for `focus` on `surface`.
+
+The core pairs are `text` on `surface`, `background` and `soft`, `heading` on `background`, and `sidebarText` on
+`sidebar` with the dark navigation. A core pair below **3:1** is unreadable: the save is refused with 409, and the
+message names each such pair. Every other shortfall is advisory. Secondary buttons are `text` on `surface`. Primary
+buttons use the V96 accent with a black or white label chosen for contrast. The defaults produce no warnings.
+
+**Recovery.**
+
+- Opening any page with `?theme=default` shows the default look for that page load. The page ignores both the theme
+  and its cached copy.
+- The web caches the last theme it loaded (`localStorage` `dex-workspace-theme`) for the sign-in page. Signing out and
+  operator sessions clear that cache.
+- The platform operator's reset above removes a workspace's theme.
+
 ### First-administrator activation links (MB-0g, V97)
 
 No API response contains a password, a password hash or a reusable secret. A provisioned workspace's first

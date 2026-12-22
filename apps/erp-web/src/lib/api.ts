@@ -1,4 +1,6 @@
 import type { WorkspaceAppearance } from '../features/branding/branding';
+import { cacheTheme } from '../features/branding/themeTokens';
+import type { ThemeTokens } from '../features/branding/themeTokens';
 import { newRequestKey } from './idempotency';
 
 export type Value = string | number | boolean | null;
@@ -404,6 +406,8 @@ export type User = Account & {
   role: string;
   tenant: Row;
   branding?: WorkspaceAppearance;
+  /** V110: the workspace's theme tokens that differ from the defaults (`{}` for today's look). */
+  theme?: ThemeTokens;
   publicDemo?: boolean;
   /** V37: this account uses the warehouse-scoped inventory workspace. */
   warehouseScoped?: boolean;
@@ -460,6 +464,8 @@ export async function request<T>(
   options: RequestOptions = {},
 ): Promise<T> {
   const write = body !== undefined || options.serializedBody !== undefined;
+  // V110: signing out forgets the workspace theme cached for the sign-in page.
+  if (url === '/auth/logout') cacheTheme({});
   if (write && !csrf) await token(options.signal);
   const res = await fetch(`/api${url}`, {
     method: write ? 'POST' : 'GET',
