@@ -1,5 +1,60 @@
 # Verification record
 
+## Security hardening review — 22 December 2026
+
+**Test run (22 December 2026, with the owner's permission, branch `sec-hardening` @ `ec6fbbb`, merged with main `f57f4ee` incl. MB-14a):** API `npm run test:api` 1,152 tests, 0 failures, 0 errors, 2 skipped; web typecheck, format check, 71 files / 449 tests and build (no chunk-size warning) pass. nginx/Caddy configs not validated (no Docker here).
+
+Whole-app review of the API, the web app and the nginx/Caddy gateways at `a8c199b`, fixed on branch `sec-hardening`
+(no migration, no new or upgraded dependency). Two HIGH findings were release blockers under AGENTS.md rule 11; both
+were first reproduced with failing tests, then fixed.
+
+| # | Finding | Fix |
+|---|---|---|
+| H1 | `LoginRateLimit` compared the raw request URI with `/api/auth/login`, while the form login matches the decoded path: `POST /api/auth/l%6Fgin` escaped the 10-a-minute per-address limit and the account lock (only enforced in that filter), so credential stuffing and bcrypt CPU load were unlimited. `ActivationRateLimit` had the same flaw. | Three layers. (a) `LockAwareAuthentication` (the chain's only authentication manager, no parent, so a password is checked once) refuses a locked name before loading the account; the failure handler answers it with the same 429 `ACCOUNT_LOCKED` and `Retry-After`, records `SIGN_IN_BLOCKED` and does not count another failure. (b) Both limits match with `PathPatternRequestMatcher` (decoded path). (c) `CanonicalApiPath`, a servlet filter right after `RequestCorrelation`, answers 400 problem+json to any request whose decoded path is under `/api` when the raw path has a `%` escape, `;`, `\`, a malformed escape, or differs from the container's normalised path. |
+| H2 | `FieldAccessAdvice` skipped cost/price redaction when the raw URI did not start with `/api/` (`/%61pi/state`), while MVC still routed it: OPERATOR and the other restricted roles received `standard_cost`, `unit_cost`, stock values (SEC-004/SEC-050). `SessionGuard` checked `uri.startsWith("/api/operator/")` on the raw URI too. | `FieldAccessAdvice` uses the handler pattern or else the decoded path; `SessionGuard` uses the decoded path for every route check. `CanonicalApiPath` refuses the encoded spellings before any handler. |
+| M1 | `GET /api/auth/csrf`, any signed-out write (the deferred CSRF token was saved) and the saved request on a 401 each created a 30-minute Tomcat session: memory exhaustion by unauthenticated requests. | `NullRequestCache` on the API chain; `SessionLimits.CsrfTokens` starts a session only for `GET /api/auth/csrf`, with a 10-minute idle time (`app.security.sessions.anonymous-timeout`, `SESSION_ANONYMOUS_TIMEOUT`) that a sign-in raises to `server.servlet.session.timeout` (form login and `AuthController.signIn`); Tomcat `maxActiveSessions` = `app.security.sessions.max-active` (`SESSION_MAX_ACTIVE`, 10,000), and at the cap the token route answers 503 while signed-in users keep working. nginx: `limit_req` of 20 a minute (burst 10) per client on `/api/auth/{login,csrf,password,activation,activation/check,mfa/verify}`, keyed on the X-Forwarded-For Caddy sets. Caddy has no built-in rate limit (it needs a custom build with a plugin), so none was added there. |
+| L1 | No HSTS; `location /assets/` replaced the server's security headers (nginx `add_header` inheritance); the CSP allowed Google Fonts although the fonts are bundled (`@fontsource-variable/dm-sans`, `manrope`). | `Strict-Transport-Security: max-age=31536000` on both Caddy sites (no `includeSubDomains`: the customer's other hostnames are unknown); `/assets/` repeats the three headers; CSP `font-src 'self' data:`, `style-src 'self' 'unsafe-inline'`, as in the packaged web app. `server.forward-headers-strategy` deliberately stays unset: client addresses come from `TrustedProxies`, `native` would let Tomcat's RemoteIpValve rewrite them first with its own trusted list, `framework` believes X-Forwarded-* from anyone, and no code reads the scheme (noted in `application.yml`). |
+| L4 | The local demo (persona switching without a password, the platform operator included) would start on any address, and the published demo MFA key was accepted under any profile. | `LoopbackDemo` refuses `app.demo=true` unless `server.address` is a loopback address (the hosted demo is exempt: dedicated database without private workspaces or operators, read-only filter, no admin/operator persona, its own `DEMO_MFA_ENCRYPTION_KEY`). `MfaSecrets` accepts the published demo key only under `demo` and the published test key only under `test` (recognised by SHA-256 of the key bytes). |
+| L5 | Ask ERP's report store had one global capacity of 300, so one user could evict every other workspace's reports; `/api/assistant/ask` had no rate limit (database time, AI provider quota). | `ReportStore`: at most 20 reports per user and 60 per workspace, and when all 300 places are taken the largest workspace's oldest report goes. `AskRateLimit`: 30 questions per user per minute (`app.assistant.max-asks-per-minute`), 429 with `Retry-After`, bounded table of 10,000 users. |
+
+Checked and found sound (no change): Spring Security's `StrictHttpFirewall` already refuses encoded `/`, `.`, `%`,
+`;`, `\` and `//`; `ReadAccessInterceptor` and `EntitlementInterceptor` decide on the handler pattern; the hosted demo's
+read-only filter, the packaged web app's public-page matcher and the operator allow-list in `SessionGuard` failed closed
+on encoded paths; `TrustedProxies` reads X-Forwarded-For right to left from trusted proxies only and Caddy replaces a
+client-sent X-Forwarded-For; every API route and path variable the web app sends uses unreserved characters only
+(UUIDs, unit and defect codes, dates), so the canonical-path rule refuses no legitimate request; session cookies are
+HttpOnly, SameSite=Strict and Secure outside the demo.
+
+Tests (targeted runs on the macOS dev machine, embedded PostgreSQL; the full suite is the lead's):
+
+- Before the fix: `EncodedPathTest` 2 of 2 and `EncodedPathFieldAccessTest` 1 of 1 failed (encoded sign-in answered 401
+  instead of 400/429; a locked account signed in with 200 through the encoded path; `/%61pi/state` gave an operator
+  `hourly_rate`, `standard_cost`, `stock_value`, `unit_cost`, `value_amount`).
+- After the fix, one run of 20 classes, 93 tests, 0 failures, 0 errors: the new `SecurityHardeningTest` (13, each layer
+  on its own), `AssistantLimitsTest` (4), `EncodedPathTest` (2), `EncodedPathFieldAccessTest` (1), and the existing
+  `SignInProtectionTest`, `AccountActivationTest`, `CostFieldVisibilityTest`, `FieldAccessTest`, `MfaTest`,
+  `DemoPersonaSwitchTest`, `HostedDemoTest`, `DemoSeedChainTest`, `AssistantIntegrationTest`, `AssistantReportTest`,
+  `RequestCorrelationTest`, `TrustedProxiesTest`, `PackagedWebTest`, `ProductionConfigTest`,
+  `ReadAccessDenyByDefaultTest`, `RoleAccessMatrixTest`. No new WARN lines (only the negative tests' 404s).
+  `spotless:check` and `test-compile` pass. The nginx and Caddy files were not run (`nginx -t` and Caddy are not
+  installed here); check them in the next Docker run.
+
+Follow-ups for the owner (out of scope here):
+
+- **M2 dependency upgrades.** The API is on Spring Boot 3.5.7. Spring Boot 3.5's free (OSS) support ended on 30 June
+  2026; its last OSS patch is 3.5.16 (25 June 2026), commercial support runs to 2032 (endoflife.date, read 22 December
+  2026). Plan: approve 3.5.16 now (patch-level, same APIs), then a migration to 4.1 or 4.2 (Spring Framework 7, Spring
+  Security 7, Jackson 3) as its own work item, with the full suite and a Docker run.
+- **L2 lockout DoS.** Anyone who knows a sign-in name can keep it locked (5 wrong passwords per 15 minutes). Options:
+  lock per name and address pair with a slower global back-off, or a CAPTCHA/second factor before the lock.
+- **L3 case-insensitive unique email.** Sign-in matches `lower(email)`, but uniqueness is on `email` as stored; add a
+  unique index on `lower(email)` (needs a migration slot).
+- **L6 shared devices.** Sign-out ends the session, but data the browser keeps (cached query results, the offline write
+  queue) may stay on the device; review and clear it on sign-out for shared tills and kiosks.
+- Merging with `mb14a`: both branches change `nginx.conf` (its request-id map is at the top and its header in the
+  `/api/` location; the `limit_req` lines here open that location and the rate-limit maps sit at the end of the file),
+  the Caddyfiles, `SecurityConfig`, `SessionGuard`, `AuthController`, `application.yml` and this file.
+
 ## MB-14a production operations, backend — 22 December 2026 (built, reviewed, tested)
 
 **Test run (22 December 2026, with the owner's permission, branch `mb14a` @ `6f989cb`):** API `npm run test:api` 1,132 tests, 0 failures, 0 errors, 2 skipped (22 min); web 71 files, 449 tests passed; `npm run build` with no chunk-size warning. The notes below saying "not run" were written before this run.

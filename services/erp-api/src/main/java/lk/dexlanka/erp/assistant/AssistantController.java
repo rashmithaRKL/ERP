@@ -38,6 +38,7 @@ class AssistantController {
     private final OpenRouterAssistant openRouter;
     private final ReportBuilder reports;
     private final ReportStore store;
+    private final AskRateLimit asks;
     private final ReportPdf pdf;
     private final Store s;
     private final boolean enabled;
@@ -47,6 +48,7 @@ class AssistantController {
             OpenRouterAssistant openRouter,
             ReportBuilder reports,
             ReportStore store,
+            AskRateLimit asks,
             ReportPdf pdf,
             Store s,
             @Value("${app.assistant.enabled:true}") boolean enabled) {
@@ -54,6 +56,7 @@ class AssistantController {
         this.openRouter = openRouter;
         this.reports = reports;
         this.store = store;
+        this.asks = asks;
         this.pdf = pdf;
         this.s = s;
         this.enabled = enabled;
@@ -130,6 +133,7 @@ class AssistantController {
     Answer ask(Authentication authentication, @Valid @RequestBody Ask ask) {
         Actor actor = Actor.of(authentication);
         if (!enabled) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Ask ERP is disabled");
+        asks.admit(actor);
         String question = reportFollowUp(ask.question().strip(), ask.contextQuestion());
         if (question == null)
             question = AssistantEvidence.resolve(ask.question().strip(), ask.contextQuestion());

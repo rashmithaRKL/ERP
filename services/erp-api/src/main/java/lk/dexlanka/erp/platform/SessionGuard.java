@@ -47,6 +47,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * every gate and to operator sessions: they neither need nor change a session, so a browser that happens to be signed
  * in elsewhere can still activate an account.
  *
+ * <p>Security hardening review, 22 December 2026 (H2): the route checks use the decoded path ({@link
+ * CanonicalApiPath#decodedPath}), never the raw request URI, so an encoded spelling of {@code /api/operator/} is refused
+ * to a workspace user like the plain one.
  * <p>MB-14a: the request limit ({@link RequestRateLimit}) runs just before this filter, so a principal over its limit
  * costs no revalidation query. While the password-change or two-step set-up gate holds, this filter marks the session
  * ({@link RequestRateLimit#SESSION_SCOPED}) so the limit counts it on its own, like a session whose code is pending.
@@ -178,7 +181,7 @@ class SessionGuard extends OncePerRequestFilter {
                     if (req.getSession(false) != null) sessions.saveContext(context, req, res);
                 }
                 var session = req.getSession(false);
-                String uri = req.getRequestURI().substring(req.getContextPath().length());
+                String uri = CanonicalApiPath.decodedPath(req);
                 if (uri.startsWith(CONSOLE)) {
                     deny(res, "Only platform operators can use the operator console", "OPERATOR_ONLY");
                     return;
@@ -245,7 +248,7 @@ class SessionGuard extends OncePerRequestFilter {
             SecurityContextHolder.setContext(context);
             sessions.saveContext(context, req, res);
         }
-        String uri = req.getRequestURI().substring(req.getContextPath().length());
+        String uri = CanonicalApiPath.decodedPath(req);
         // Even incomplete operator sign-ins cannot reach a tenant handler.
         if (!(uri.startsWith(CONSOLE) || OPERATOR_PATHS.contains(uri))) {
             deny(res, "Platform operators cannot open workspace data", "OPERATOR_FORBIDDEN");

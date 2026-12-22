@@ -1,6 +1,10 @@
 server:
   address: ${BIND_ADDRESS:127.0.0.1}
   port: ${PORT:8080}
+  # Security review 22 December 2026 (L1): forward-headers-strategy stays unset. Client addresses come from
+  # TrustedProxies (X-Forwarded-For only from app.security.trusted-proxies); Tomcat's RemoteIpValve (`native`) would
+  # rewrite them first with its own list, and `framework` believes the header from anyone. Nothing reads the scheme;
+  # HSTS is set by the Caddy gateway.
   servlet:
     session:
       timeout: 30m
@@ -63,6 +67,13 @@ app:
     # X-Forwarded-For is believed only from these addresses or CIDR ranges (empty = never; the connection address is
     # then the client). Loopback covers a reverse proxy on the same computer; compose.yaml adds the Docker networks.
     trusted-proxies: ${TRUSTED_PROXIES:127.0.0.0/8,::1}
+    # Security review 22 December 2026 (lk.dexlanka.erp.platform.SessionLimits): sessions live in this process's memory.
+    # Only GET /api/auth/csrf starts a signed-out session, which expires after anonymous-timeout without a request; a
+    # sign-in raises it to server.servlet.session.timeout. Beyond max-active sessions a new visitor gets 503 until
+    # sessions expire; signed-in users keep working.
+    sessions:
+      anonymous-timeout: ${SESSION_ANONYMOUS_TIMEOUT:10m}
+      max-active: ${SESSION_MAX_ACTIVE:10000}
     sign-in:
       # Per sign-in name, from any address, stored in the database: this many wrong passwords within the window lock
       # the name for lock-minutes. The per-address limit (10 attempts a minute) applies on top.

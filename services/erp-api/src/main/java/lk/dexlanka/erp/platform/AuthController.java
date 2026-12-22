@@ -277,9 +277,9 @@ class AuthController {
         return Map.of("authenticated", true);
     }
 
-    /** Stores {@code u} as the session principal under a fresh session id. */
+    /** Stores {@code u} as the session principal under a fresh session id, with the signed-in idle time. */
     static void signIn(UserDetails u, HttpServletRequest req, HttpServletResponse res) {
-        req.getSession();
+        SessionLimits.signedIn(req.getSession());
         req.changeSessionId();
         var ctx = SecurityContextHolder.createEmptyContext();
         ctx.setAuthentication(new UsernamePasswordAuthenticationToken(u, null, u.getAuthorities()));

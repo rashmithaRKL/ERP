@@ -1,9 +1,11 @@
 package lk.dexlanka.erp.platform;
 
+import java.time.Duration;
 import lk.dexlanka.erp.operations.WorkspaceRateLimit;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -12,9 +14,10 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.csrf.CsrfException;
-import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
+import org.springframework.security.web.savedrequest.NullRequestCache;
 
 /**
  * Session authentication (form login at {@code /api/auth/login}), CSRF on every unsafe method, JSON error bodies, the
@@ -30,6 +33,10 @@ import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
  * sign-in on, when the code step completes, in {@code MfaController}), {@code SIGN_IN_FAILED} for a wrong password, an
  * unknown or deactivated account and a suspended workspace.
  *
+ * <p>Security hardening review, 22 December 2026: the chain's authentication manager is {@link LockAwareAuthentication}
+ * alone (the account lock holds inside authentication too, H1); {@link CanonicalApiPath} refuses encoded API paths before
+ * this chain; no request is saved on a 401 and only {@code GET /api/auth/csrf} starts a signed-out session, with a short
+ * idle time that a sign-in raises ({@link SessionLimits}, M1).
  * <p>MB-14a: the liveness and readiness probes ({@code /api/health/live}, {@code /api/health/ready}) are open like
  * {@code /api/health}; the request limit ({@link RequestRateLimit}) runs right before {@link SessionGuard}, so a throttled
  * principal costs no revalidation query, and {@link WorkspaceRequestContext} right after it (the logging context's
@@ -90,7 +97,8 @@ class SecurityConfig {
             @Value("${app.demo:false}") boolean demo,
             @Value("${app.hosted-demo:false}") boolean hostedDemo,
             @Value("${app.security.activation.max-requests-per-minute:" + ActivationRateLimit.DEFAULT_PER_MINUTE + "}")
-                    int activationPerMinute)
+                    int activationPerMinute,
+            @Value("${app.security.sessions.anonymous-timeout:10m}") Duration anonymousTimeout)
             throws Exception {
         http.authorizeHttpRequests(a -> a.requestMatchers(
                                 "/api/auth/csrf",
@@ -104,12 +112,16 @@ class SecurityConfig {
                         .permitAll()
                         .anyRequest()
                         .authenticated())
-                .csrf(c -> c.csrfTokenRepository(new HttpSessionCsrfTokenRepository()))
+                .authenticationManager(
+                        new ProviderManager(new LockAwareAuthentication(users(store), passwordEncoder(), signIns)))
+                .csrf(c -> c.csrfTokenRepository(new SessionLimits.CsrfTokens(anonymousTimeout)))
+                .requestCache(c -> c.requestCache(new NullRequestCache()))
                 .sessionManagement(s -> s.sessionFixation(f -> f.changeSessionId()))
                 .formLogin(f -> f.loginProcessingUrl("/api/auth/login")
                         .usernameParameter("email")
                         .successHandler((req, res, auth) -> {
                             var session = req.getSession();
+                            SessionLimits.signedIn(session);
                             // A password sign-in starts afresh: no earlier code step or demo persona carries over.
                             session.removeAttribute(OperatorMfaService.VERIFIED);
                             session.removeAttribute(OperatorMfaService.DEMO_PERSONA);
@@ -166,12 +178,7 @@ class SecurityConfig {
                                     .write("{\"authenticated\":true,\"kind\":\"TENANT\",\"mfaRequired\":" + second
                                             + ",\"mustChangePassword\":" + change + "}");
                         })
-                        .failureHandler((req, res, e) -> {
-                            signIns.failed(req.getParameter("email"), req);
-                            res.setStatus(401);
-                            res.setContentType("application/json");
-                            res.getWriter().write("{\"message\":\"Email or password is incorrect\"}");
-                        })
+                        .failureHandler(signInFailed(signIns))
                         .permitAll())
                 .logout(l -> l.logoutUrl("/api/auth/logout").logoutSuccessHandler((req, res, auth) -> {
                     if (auth != null && auth.getPrincipal() instanceof OperatorUser operator) {
@@ -214,5 +221,24 @@ class SecurityConfig {
         http.addFilterBefore(new SessionGuard(store.db(), policy, demo), AuthorizationFilter.class);
         http.addFilterBefore(new WorkspaceRequestContext(), AuthorizationFilter.class);
         return http.build();
+    }
+
+    /**
+     * A refused password sign-in: a name locked inside authentication ({@link LockAwareAuthentication}) gets the same
+     * 429 {@code ACCOUNT_LOCKED} as from {@link LoginRateLimit} and is not counted again; anything else is a failure
+     * that counts toward the lockout.
+     */
+    static AuthenticationFailureHandler signInFailed(SignInProtection signIns) {
+        return (req, res, e) -> {
+            if (e instanceof LoginRateLimit.Locked locked) {
+                signIns.blocked(req.getParameter("email"), locked.left(), req);
+                LoginRateLimit.refuseLocked(res, locked.left());
+                return;
+            }
+            signIns.failed(req.getParameter("email"), req);
+            res.setStatus(401);
+            res.setContentType("application/json");
+            res.getWriter().write("{\"message\":\"Email or password is incorrect\"}");
+        };
     }
 }
