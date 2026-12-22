@@ -33,7 +33,7 @@ class PosSerialTest extends PosTestSupport {
         phone = item("PH-1", "Phone", "TRADING_GOOD", "pcs", "50000");
         price(phone, "pcs", "65000.00");
         ok(
-                manager,
+                admin,
                 "/api/serials/items/" + phone + "/settings",
                 new SerialCommands.Settings(true, "IMEI", 12, "SELLER"));
         lot = lot(phone, "3", "50000", null);

@@ -1249,3 +1249,19 @@ receipt leave the posted sale, stock and ledger intact. A retry is marked REPRIN
 - The [candidate CI run](https://github.com/rashmithaRKL/ERP/actions/runs/50579537553) passed at `37eae6b`.
   Maven reported 1,053 API tests, zero failures or errors and two skips. The web suite, format checks, TypeScript,
   production build and [secret scan](https://github.com/rashmithaRKL/ERP/actions/runs/50579537676) passed.
+
+## V112 MB-6b serial numbers and warranty (backend, `mb6b-v112-api`), 22 December 2026
+
+- Targeted API tests on the embedded PostgreSQL: `SerialFormatTest` 3, `SerialTrackingTest` 5, `PosSerialTest` 4,
+  `SerialDemoSeedTest` 1 — 13 tests, 0 failures. Covered: IMEI Luhn and serial normalisation, settings rules, count
+  must equal the lot's on-hand quantity, uniqueness per item (API and database index), idempotent retry and key reuse,
+  transfer assignment/post/cancel, inspection/defect/scrap, database guards on history, tenant isolation, warranty
+  dates, sale/return/inspect/resale history, post-void, receipt-line serials and the till catalog flags, and the
+  sold-once race: two registers checking out the same IMEI at once give one 200 and one 409, and a direct second open
+  `serial_sales` row is refused by `serial_sales_one_open`.
+- Regression of the touched flows: `TransferAndCountTest` 11, `ReadAccessDenyByDefaultTest` 6, `RoleAccessMatrixTest`
+  3, `PostedHistoryTruncationTest` 3, `PosCheckoutTest` 9, `PosReturnTest` 4, `PosConcurrencyRetryTest` 4,
+  `PosDocumentSnapshotTest` 4, `PosPickupTest` 5, `PosRetailTypesTest` 9 — 58 tests, 0 failures. Spotless and
+  test-compile passed.
+- Not run here: the full API suite (the lead runs it), the web gates and browser acceptance, and the demo database
+  start-up log (the seed was exercised through `SerialDemoSeedTest`, not on `.local/postgres`).

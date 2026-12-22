@@ -2058,7 +2058,8 @@ workspace (database unique index); a repeated serial in one request is a 409.
 `POST /api/serials/items/{itemId}/settings` (PLANNER; key action `serial-settings:{itemId}`)
 `{serialTracked: boolean, serialFormat: "ANY"|"IMEI", warrantyMonths: 1–120 | null, warrantyType: "MANUFACTURER"|"SELLER" | null}`
 → `{itemId, serialTracked, serialFormat, warrantyMonths, warrantyType}`. Rules (409): tracking needs a stocked item type
-(not `SERVICE`, `NON_STOCK`, `DIGITAL`, `KIT`, `MADE_TO_ORDER`) with a whole-piece base unit (`pcs`); tracking is
+(not `SERVICE`, `NON_STOCK`, `DIGITAL`, `KIT`, `MADE_TO_ORDER`) with a whole count base unit (a `COUNT` unit with
+0 decimals, such as `pcs`); tracking is
 switched off only while no unit is `IN_STOCK`, `RESERVED`, `RETURNED` or `DEFECTIVE`; `serialFormat` changes only while the
 item has no units; `warrantyMonths` and `warrantyType` are both set or both null. Warranty terms apply to sales from
 then on (a registration keeps the terms it was sold with). The columns `serial_tracked`, `serial_format`,
@@ -2158,7 +2159,12 @@ customer_phone, warranty_type, months, starts_on, ends_on, status: "ACTIVE"|"VOI
 * `GET /api/serials/lookup?serial=…` (service desk; exact serial, any item) → `{items: [unit detail as above]}`.
 
 Events: `REGISTERED`, `TRANSFER_RESERVED`, `TRANSFER_RELEASED`, `TRANSFERRED`, `SOLD`, `SALE_VOIDED`, `RETURNED`,
-`STATUS_CHANGED`, `WARRANTY_CUSTOMER_LINKED`.
+`STATUS_CHANGED`, `WARRANTY_CUSTOMER_LINKED`. Audit actions: `ITEM_SERIAL_SETTINGS_UPDATED`, `SERIALS_REGISTERED`,
+`TRANSFER_SERIALS_ASSIGNED`, `SERIALS_TRANSFERRED`, `SERIALS_SOLD`, `SERIALS_RETURNED`, `SERIALS_SALE_VOIDED`,
+`SERIAL_STATUS_CHANGED`, `WARRANTY_CUSTOMER_LINKED`.
+
+**Not hooked yet** (stock moves, units do not): sales-order dispatch, supplier returns, inventory adjustments and
+counts, production issues. Use the status command and an inventory adjustment for a lost or scrapped unit.
 
 **State** `serials` (order 11800; ADMIN, WAREHOUSE, QUALITY, SALES): `{lots_awaiting_serials, returned_awaiting_inspection,
 defective}` for the attention center.
