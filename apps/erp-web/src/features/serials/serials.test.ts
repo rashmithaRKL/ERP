@@ -19,6 +19,7 @@ import { settingsBody, trackingBlocker } from './forms';
 import { lineFactor, lineSerialProps, prefillReturn, returnSerials, withFactors } from './PosSerials';
 import { trackedLines, unassignedLines } from './TransferSerials';
 import { addToCart, cartBody, cartProblem, emptyCart } from '../pos/cart';
+import { auditLabel } from '../audit/auditLabel';
 import type { Details } from '../pos/catalogBrowse';
 import { toEntry } from '../pos/sale';
 
@@ -289,5 +290,12 @@ describe('customer data in serial reads', () => {
     expect(customerHidden({ sale_id: null, customer_name: null })).toBe(true);
     expect(customerHidden({ sale_id: 'S1', customer_name: null })).toBe(false);
     expect(customerHidden({ serial: 'X' })).toBe(false);
+  });
+});
+
+describe('serial audit labels', () => {
+  it('reads the V112 audit actions', () => {
+    expect(auditLabel('SERIALS_REGISTERED')).toBe('Serial numbers registered on a lot');
+    expect(auditLabel('WARRANTY_CUSTOMER_LINKED')).toBe('Warranty customer linked');
   });
 });
