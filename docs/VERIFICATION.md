@@ -2,6 +2,8 @@
 
 ## Security hardening review — 22 December 2026
 
+**Test run (22 December 2026, with the owner's permission, branch `sec-hardening` @ `ec6fbbb`, merged with main `f57f4ee` incl. MB-14a):** API `npm run test:api` 1,152 tests, 0 failures, 0 errors, 2 skipped; web typecheck, format check, 71 files / 449 tests and build (no chunk-size warning) pass. nginx/Caddy configs not validated (no Docker here).
+
 Whole-app review of the API, the web app and the nginx/Caddy gateways at `a8c199b`, fixed on branch `sec-hardening`
 (no migration, no new or upgraded dependency). Two HIGH findings were release blockers under AGENTS.md rule 11; both
 were first reproduced with failing tests, then fixed.
