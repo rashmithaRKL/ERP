@@ -1487,3 +1487,67 @@ reconciled.
 - Web: TypeScript, Prettier, 480 tests in 75 files (31 in the four operator test files) and a production build without
   a chunk-size warning.
 - Not run: the full API suite (`npm run test:api`, lead), the demo upgrade and browser QA.
+
+### MB-0h/0i security review fixes (`mb0-super-admin`), 22 December 2026
+
+Each finding of the review, its fix and the test that covers it.
+
+- **M1, Unicode case folding.** The operator checks lower-cased the typed name in Java while the account lookup let
+  PostgreSQL's `lower()` fold it, so with a libc-locale database a spelling such as `admİn@…` could load the operator
+  while the host/network gate and the address delay missed it. Fix: one folding (`SecurityEvents.account`: NFKC, trim,
+  Java root-locale lower case) used by the lookup (`lower(email)=?`), the lockout, the delay and the gate; after the
+  account is loaded, `LockAwareAuthentication.additionalAuthenticationChecks` applies the gate and the delay again
+  from the loaded account (outside: refused like a wrong password after hashing the password, not counted; waiting:
+  429), and a failure of that account is counted as the operator's. Tests: `OperatorSecurityReviewTest`
+  (`signInNamesAreFoldedOnce…`, `theOperatorGateAndDelayFollowTheLoadedAccount…` with an `İ` spelling and a lookup
+  that folds like such a database, `aCompatibilitySpellingOfTheOperatorsNameMeetsTheSameGate` end to end).
+- **M2, recovery link in Docker's logs.** The link went to standard output, which Docker's json-file driver keeps.
+  Fix: the script adds `infrastructure/docker/compose.recovery.yaml` (`logging: driver: none`) after the deployment's
+  compose files; the runner never logs the link and can write it instead to a new owner-only file
+  (`app.operator.recovery.link-file`); OPERATIONS.md no longer claims "never to the log" and says what to do on a
+  plain Java install. Test: `theRecoveryLinkFileIsNewAndReadableOnlyByItsOwner` (0600, refuses an existing file). Not
+  run: the script against a Docker stack.
+- **M3, distributed and IPv6 guessing.** Fix: IPv6 failures counted per `/64`; above 30 failures an hour every address
+  waits until the hour's failures are back at 30, except `OPERATOR_ALLOWED_NETWORKS` and the addresses of the
+  operator's last two completed sign-ins within 30 days; the name is still never locked. Tests:
+  `ipv6FailuresAreCountedPerSlash64` (end to end), `aDistributedAttackDelaysEveryAddressButTheOperatorsOwn`.
+- **M4, password change without step-up.** Fix: `AuthController` calls `OperatorStepUp.require` for the operator.
+  Test: `theOperatorsPasswordChangeNeedsAFreshStepUp`.
+- **M5, operator-issued links as impersonation.** Decision kept: links are still answered until MB-20a. Fix: no
+  notification table existed, so the existing attention model is used: the ADMIN-only `subscription` state section
+  adds `providerActions` (the last 7 days of the operator's administrator-login actions, from the workspace's own audit
+  trail, never the link) and the web shows them in the attention center and overview (*Your service provider changed
+  administrator logins*, linking to the audit trail); the console's link dialog says so. Documented as accepted risk in
+  API.md and OPERATIONS.md ("deliver to the mailbox only once MB-20a exists"). Tests: `OperatorReviewFixesTest`
+  (`everyProviderChangeToAnAdministratorLogin…`: added and link issued reach the admins, not planners, not other
+  workspaces, no token), web `attention.test.ts`.
+- **L1, chain inserts under REPEATABLE READ.** Fix: `OperatorModules.read` and `OperatorQuery.workspace` read in a
+  read-only snapshot (`PlatformAudit.snapshot`) and write their audit entry after it; `PlatformAudit` refuses a write
+  inside a REPEATABLE READ or SERIALIZABLE transaction with a clear error instead of a sporadic `chain_no` violation.
+  Tests: `thePlatformAuditIsNeverWrittenInsideASnapshot`; `snapshotReadsAuditTheirViewsUnderConcurrentWriters`
+  (8 threads, 40 mixed reads and writes, all succeed and the chain verifies).
+- **L2, `OPERATOR_SIGN_IN_DELAYED` flooding the chain.** Fix: the chained entry marks only the start of an address's
+  wait (once per address and 24 hours, none during a global wait) plus at most one global entry an hour; every failure
+  stays a security event. Test: `theChainedAuditGetsOnlyTheStartOfAWaitAndOneGlobalEntryAnHour`.
+- **L3, chain head anchor.** Fix, no new dependency: `GET /operator/audit/verify?anchorChainNo=&anchorHash=` checks a
+  head written down earlier; OPERATIONS.md has a weekly routine with the backup check. Test:
+  `anAnchoredHeadIsCheckedOnVerify`.
+- **L4, module gaps.** Fix: without `INVENTORY` the item routes answer no stock figures, `/admin/imports` refuses
+  opening stock (403 `MODULE_NOT_ENTITLED`, any spelling of the kind) and product rows with an opening quantity; the
+  `metrics` section nulls figures of sections that are off; `ANALYTICS` requires `INVENTORY` and its counts and the
+  shipment forecast follow their sections. Test: `aWorkspaceWithoutInventorySeesNoStockFiguresAndCannotImportOpeningStock`.
+- **L5, per-process limits.** Documented (API.md, OPERATIONS.md, risk R13).
+- **L6, empty `OPERATOR_ALLOWED_NETWORKS`.** Decision: a `SECURITY:` WARN at startup outside the demo profiles; the
+  API still starts (ENVIRONMENTS.md). Not covered by a test (log output).
+- **Integration gap.** `GET /operator/workspaces` applies `q` (name, code, package, administrator email; text, not a
+  pattern) and `status` before paging. Test: `theWorkspaceListFiltersByNameCodeEmailAndStatusBeforePaging`.
+- **Owner decision, Base only.** The *Add client* form accepts no ticked section (the API already did). Test: web
+  `addClient.test.ts`.
+- Targeted API run: the integration run's 36 classes (180 tests) plus the new `OperatorSecurityReviewTest` (10) and
+  `OperatorReviewFixesTest` (4) and the classes of the other changed areas (`CsvImportTest`, `ProductImportJobTest`,
+  `ItemMasterTest`, `LookupSearchTest`, `OperationsAnalyticsTest`, `ForecastQueryTest`, `PagedListsTest`; 46 tests):
+  45 classes, 240 tests, 0 failures, 0 errors, 0 skipped (the 180 among them all pass). Spotless check passed.
+- Web: Prettier check, TypeScript, 481 tests in 75 files and a production build without a chunk-size warning.
+- Not run: the full API suite (`npm run test:api`, lead), the recovery script against Docker, browser QA of the new
+  attention item and the workspace filters, and a database with a libc (non-C) collation for M1 (the test simulates its
+  folding).

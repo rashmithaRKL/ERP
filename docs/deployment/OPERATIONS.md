@@ -1176,15 +1176,23 @@ reaches. It then:
 
 - ends every operator session, makes the password unusable, turns two-step sign-in off and deletes the recovery codes;
 - clears the operator's sign-in delays;
-- issues **one** activation link, valid for **30 minutes**, printed on the terminal only (never to the log; only its
-  hash is stored);
+- issues **one** activation link, valid for **30 minutes** (only its hash is stored), printed on the terminal;
+  the link never goes through the application's logger, and the script gives the one-off container Docker's `none`
+  log driver (`infrastructure/docker/compose.recovery.yaml`, added after the deployment's own compose files), so the
+  output is not kept in Docker's json-file logs (security review, 22 December 2026: before that fix the printed link
+  also reached `docker logs`; if a recovery ran before it, the link has long expired, but rotate the container logs of
+  that run if they are kept);
 - records `OPERATOR_RECOVERED` in the platform audit with before and after values, and exits.
 
 Open the link on the operator's own device (`https://<operator host>/activate#token=...`), set a new password, sign
 in, set up two-step sign-in again and store the new recovery codes. The use of the link is audited as
 `OPERATOR_ACTIVATED`. On a Windows server or a plain Java install, run the same with
 `java -jar app.jar --spring.config.import=... --app.operator.recovery.enabled=true --server.address=127.0.0.1
---server.port=0` (the command refuses to run on any address other than loopback). Whoever can run commands on the
+--server.port=0` (the command refuses to run on any address other than loopback) from an interactive terminal, and do
+not redirect its output to a file or a log collector (a service manager that captures standard output, such as a
+Windows service wrapper or `systemd`, would keep the link). To keep the link off the terminal too, add
+`--app.operator.recovery.link-file=<new file>`: the link is then written only to that file, created new and readable by
+its owner alone, and the terminal shows the file's path; delete the file once the link is used. Whoever can run commands on the
 server can do this, which is why host access is limited to named people (see "Network layout and firewall").
 
 ### Operator console hardening (V114)
@@ -1198,24 +1206,41 @@ server can do this, which is why host access is limited to named people (see "Ne
   minutes. A stolen session alone cannot change anything.
 - **Sign-in delays, never a lock.** The operator's name is never locked, so a stranger cannot lock DexLanka out.
   Wrong operator passwords are counted per client address over 24 hours: after 3 the address waits 1 minute, then 2,
-  4, 8 ... up to 60 minutes (`OPERATOR_SIGN_IN_*` settings in `application.yml`). If more than 30 wrong operator
-  passwords arrive in an hour from all addresses together, every address waits after its first one. A delayed address
-  is in the platform audit (`OPERATOR_SIGN_IN_DELAYED`). A recovery code at the code step is accepted even while
-  authenticator codes are refused for too many wrong tries.
+  4, 8 ... up to 60 minutes (`OPERATOR_SIGN_IN_*` settings in `application.yml`); IPv6 addresses are counted per
+  `/64`, so rotating addresses inside one network does not reset the count. If more than 30 wrong operator passwords
+  arrive in an hour from all addresses together, every address waits until the hour's failures are back under 30,
+  except the addresses in `OPERATOR_ALLOWED_NETWORKS` and those of the operator's last two completed sign-ins within
+  30 days: from there the operator can still sign in during an attack (set `OPERATOR_ALLOWED_NETWORKS` so this always
+  holds; otherwise a sign-in from a new address may have to wait up to an hour, and the break-glass recovery stays
+  available). The start of an address's wait, and of a global wait (at most one entry an hour), is in the platform
+  audit (`OPERATOR_SIGN_IN_DELAYED`); every wrong password is a security event. A recovery code at the code step is
+  accepted even while authenticator codes are refused for too many wrong tries.
+- **Per-process limits (risk R13).** The 10-a-minute sign-in limit per address and the password and code attempt
+  limits are kept in memory by each API process and start again at zero after a restart; with two API processes each
+  counts on its own. The workspace lockout and the operator's address delays are in the database and hold across both.
+  Run one API process until MB-14's shared store exists.
+- **Startup warning.** Outside the demo profiles the API logs a `SECURITY:` warning at startup while
+  `OPERATOR_ALLOWED_NETWORKS` is empty (the console then answers from any address). It still starts.
 - **Host and networks.** Set `OPERATOR_HOST` (for example `ops.example.com`) and `OPERATOR_ALLOWED_NETWORKS` (office
   or VPN addresses, CIDR) to answer the console and the operator's sign-in only there; see
   `docs/deployment/ENVIRONMENTS.md`, "Operator console". Both are empty (off) by default.
 - **Tamper-evident platform audit.** Each platform audit row stores a SHA-256 hash over its content and the previous
   row's hash; the database refuses changing, deleting or truncating rows. **Verify audit chain** in the console (`GET
   /api/operator/audit/verify`) recomputes the chain and names the first row that does not fit. Someone with the
-  database superuser can still rewrite the whole chain consistently: write down the head (`head.chainNo` and
-  `head.hash` from the check) somewhere outside the server, for example once a week in the owner's password manager,
-  and compare it later.
+  database superuser can still rewrite the whole chain consistently. Weekly routine, with the backup check: run the
+  verify, write the head (`head.chainNo` and `head.hash`) somewhere outside the server (the owner's password manager
+  or the off-site backup log), and check the head written down the previous week with
+  `GET /api/operator/audit/verify?anchorChainNo=<number>&anchorHash=<hash>`: `anchor.matches` must be `true` and
+  `intact` `true`. A rewritten chain cannot reproduce a hash recorded before the rewrite.
 - **Client administrators.** The console lists a workspace's administrators (metadata only) and can add one, disable
   or enable a login, force a password reset, turn off two-step sign-in, clear a sign-in lock and issue a new activation
   link. It never sets or shows a password and cannot sign in as a client: a new administrator, or one whose password
   was reset, sets their own password with a single-use link handed over as above. Each action is in the platform audit
-  and the workspace's own audit trail, shown there as done by "(service provider)".
+  and the workspace's own audit trail, shown there as done by "(service provider)", and for 7 days in the attention
+  list of every administrator of that workspace (*Your service provider changed administrator logins*). Accepted risk
+  until e-mail delivery (MB-20a): the operator sees the links it hands over and could use one first; the notice to the
+  client's administrators, the audit trail and the owner's own failed sign-in after a reset make that visible. Once
+  MB-20a exists, links go to the administrator's mailbox only.
 
 ## Industry starter packages: adding or updating a version (V83)
 

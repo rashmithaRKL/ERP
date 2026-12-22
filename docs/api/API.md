@@ -1544,6 +1544,56 @@ is required and expires; a second operator session ends the first; a second oper
 deleted; a changed audit row is reported by `/operator/audit/verify`; host and network limits refuse as above.
 (`OperatorHardeningTest`, `OperatorClientAdminsTest`.)
 
+#### Security review fixes (22 December 2026)
+
+- **One folding of sign-in names.** The entered email is NFKC-normalised, trimmed and lower-cased with Java's root
+  locale once (`SecurityEvents.account`); the account lookup compares that value with `lower(email)` and the lockout,
+  the operator's address delay and the operator host/network gate use the same value. The database never folds what
+  was typed. After the account is loaded, and before its password is checked, the operator rules are applied again
+  from the loaded account (not the typed spelling): outside `OPERATOR_HOST`/`OPERATOR_ALLOWED_NETWORKS` the sign-in
+  answers like a wrong password (the password is still hashed, so the answer takes as long) and is not counted; a
+  waiting address answers 429 `ACCOUNT_LOCKED`; a workspace account on the operator host answers like a wrong password.
+- **Operator sign-in delays.** Failures are counted per client address, and for IPv6 per `/64`
+  (`2001:db8:1:2::/64`). Above `app.operator.sign-in.global-failures-per-hour` (30) failures within an hour from all
+  addresses, every address waits (429 `ACCOUNT_LOCKED`, `Retry-After`) until the failures of the last hour fall back to
+  the ceiling; refused attempts are not counted, so a distributed attack gets about 30 guesses an hour. Never delayed
+  by that global wait: addresses inside `OPERATOR_ALLOWED_NETWORKS` and the addresses of the operator's last two
+  completed sign-ins within 30 days (their own failures still count). The operator's name is still never locked.
+  The platform audit records only the start of an address's wait (`OPERATOR_SIGN_IN_DELAYED`, once per address and
+  24 hours, none during a global wait) and at most one global entry an hour (reference `all addresses`); every
+  failure stays a security event.
+- **Limits per process (risk R13).** The per-address sign-in limit (`LoginRateLimit`, 10 a minute), the activation
+  request limit (`ActivationRateLimit`), and the password and authenticator-code attempt limits (`PasswordAttemptLimit`,
+  `MfaAttemptLimit`, used by sign-in codes and the step-up) are kept in memory per API process: they start at zero on
+  a restart, and two API processes each allow their own count. The workspace lockout, the operator's address delays and
+  the invalid-activation-link limit are in the database and hold across processes and restarts.
+- **Operator password change.** `POST /auth/password` by the operator needs a current step-up (401
+  `STEP_UP_REQUIRED`, as above), like the console's other dangerous actions.
+- **Audit anchor.** `GET /operator/audit/verify?anchorChainNo=&anchorHash=` adds `anchor: {chainNo, found, matches}`:
+  whether that row still has the hash written down earlier, outside the server (both parameters or neither, else 400).
+- **Workspace list filters.** `GET /operator/workspaces` takes `q` (part of the name, code, package code or name, or an
+  administrator's email; case ignored; searched as text, never as a pattern; at most 100 characters, else 400) and
+  `status` (`ACTIVE` or `SUSPENDED`, else 400). Both are applied before paging; pass them again with the `cursor`. The
+  `WORKSPACES_VIEWED` entry names the filters.
+- **Client-administrator notices (accepted risk until MB-20a).** The console still answers activation links for the
+  administrators it adds or resets, so the operator could open such a link before the administrator does. Every
+  operator action on a workspace's administrator logins (`WORKSPACE_ADMIN_ADDED`, `_DISABLED`, `_ENABLED`,
+  `_PASSWORD_RESET`, `_MFA_RESET`, `_UNLOCKED`, `_ACTIVATION_LINK_ISSUED`) is therefore shown to that workspace's
+  administrators: the ADMIN-only `subscription` state section adds `providerActions` (the last 7 days, newest first,
+  at most 20: `{id, action, account, detail, by, at}`, from the workspace's own audit trail, never the link) and
+  `attention.providerActions` (their number); the web lists them in the attention center and on the overview, linking
+  to the audit trail. A taken-over login also stops working for its owner (a reset replaces the password), so it is
+  noticed. Deliver links to the administrator's mailbox only once MB-20a exists; then stop answering them.
+- **Module gaps.** Without `INVENTORY`, `GET /items` and `GET /items/{id}` answer `on_hand`, `reserved`, `available`
+  and `stock_value` as null (also on variant rows and `GET /items/by-barcode`), `stock` and `movements` empty and
+  `kitAvailable` null; opening-stock imports (`/admin/imports/opening-stock/…` and `/admin/imports/…/inspect` for that
+  kind) answer 403 `{"code":"MODULE_NOT_ENTITLED","module":"INVENTORY",…}`, and a product-import row with an opening
+  quantity is a row error. The `metrics` state section keeps its keys: `active_orders`, `output`, `scrap` and
+  `overdue` are null without `MANUFACTURING`, `pending_qc` null without `INVENTORY`. `ANALYTICS` requires `INVENTORY`;
+  its operations counts follow their own sections (sales orders and deliveries zero without `SALES_PROCUREMENT`,
+  production zero without `MANUFACTURING`), and a shipment forecast has no history without `SALES_PROCUREMENT`.
+- **Base only.** A client may be added with no optional section (`modules: []`): the workspace has the base only.
+
 ### Point of sale (`/pos/*`, V84)
 
 POS plan module (403 `MODULE_NOT_ENTITLED` otherwise). Roles: till = CASHIER, SALES (a CASHIER only on the registers
@@ -2263,7 +2313,7 @@ client's data stays in its own workspace; a module only decides what the workspa
 | `MAINTENANCE` | Maintenance | `MANUFACTURING` | unchanged | unchanged |
 | `SCHEDULING_PERFORMANCE` | Scheduling and performance | `MANUFACTURING` | unchanged | unchanged |
 | `FINANCE` | Finance and accounting | — | unchanged | unchanged |
-| `ANALYTICS` | Analytics and forecasting | — | unchanged | unchanged |
+| `ANALYTICS` | Analytics and forecasting | `INVENTORY` (security review, 22 December 2026: every figure it shows comes from stock, sales or production; counts of a section that is off read as zero) | unchanged | unchanged |
 | `TELEMETRY` | Telemetry | `MANUFACTURING` | unchanged | unchanged |
 | `WORKFORCE` | Workforce and HR basics | `MANUFACTURING` | unchanged | unchanged |
 | `POS` | Point of sale | `INVENTORY` | unchanged | unchanged |

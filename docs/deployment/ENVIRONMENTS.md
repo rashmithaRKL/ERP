@@ -125,7 +125,14 @@ private API (both empty, that is off, by default; `compose.yaml` passes them thr
 
 A console request that fails either check is answered `404 {"message":"Not found"}`, the same as a route that does not
 exist; an operator session that arrives on the wrong host or from the wrong address is ended. The operator's sign-in
-from outside is answered like a wrong password and is not checked or counted.
+from outside is answered like a wrong password and is not counted. This is decided from the account the sign-in name
+resolves to, so another spelling of the operator's e-mail (upper case, full-width or other Unicode forms) meets the
+same check (security review, 22 December 2026).
+
+Outside the demo profiles the API logs a `SECURITY:` warning at every startup while `OPERATOR_ALLOWED_NETWORKS` is
+empty; it still starts. Set it in production: addresses inside it are also never held back by the global operator
+sign-in delay during a distributed password-guessing attack (`docs/deployment/OPERATIONS.md`, "Operator console
+hardening").
 
 To use a host of its own: add a DNS name, set `OPERATOR_HOST` to it, set `OPERATOR_DOMAIN` in `.env` and uncomment the
 operator block in `infrastructure/docker/Caddyfile` (or `Caddyfile.hosted`). That block can also refuse other
