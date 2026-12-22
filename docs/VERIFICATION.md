@@ -1,5 +1,110 @@
 # Verification record
 
+## MB-14a production operations, backend — 22 December 2026 (built, reviewed, tested)
+
+**Test run (22 December 2026, with the owner's permission, branch `mb14a` @ `6f989cb`):** API `npm run test:api` 1,132 tests, 0 failures, 0 errors, 2 skipped (22 min); web 71 files, 449 tests passed; `npm run build` with no chunk-size warning. The notes below saying "not run" were written before this run.
+
+Branch `mb14a-api` (the hosting side, compose and `docs/deployment/`, is branch `mb14a-infra`), combined on `mb14a`
+with the review fixes below. No migration, no new
+Maven or npm dependency (the `build-info` goal of the existing spring-boot-maven-plugin writes
+`META-INF/build-info.properties`). Contract: `docs/api/API.md`, "Production operations (MB-14a)"; conventions:
+`services/erp-api/README.md`, "Observability endpoints (MB-14a)".
+
+**Tests are written but have not been run**: the owner put test runs on hold, and the API suite, vitest and the build
+wait for the owner's permission. Run only so far, on 22 December 2026: `spotless:check` (pass), `test-compile` (pass:
+main and test sources compile), `npm run typecheck` (pass) and `npm run format:check -w apps/erp-web` (pass). Nothing
+below is verified behaviour until `npm run test:api` and `npm run test -w apps/erp-web` pass.
+
+Tests waiting for their first run:
+- `operations.ReadinessTest`: the migrated test database is ready and the public body names only the three checks; a
+  database behind the build is not ready, one ahead is ready with `migrationsAhead`; an unreachable database is `DOWN`
+  without the error in the body; a database that hangs is answered within the timeout and two checks share one probe; a
+  disk below the threshold or a missing folder is `DOWN`; Flyway version order; the history table name is validated.
+- `operations.WorkspaceRateLimitTest` (switches the limit on for itself with a controlled clock): 429 with `Retry-After`,
+  `WORKSPACE_RATE_LIMITED` and the response's `requestId` over the burst; other workspaces and the health probes are
+  unaffected; waiting the `Retry-After` is enough; one `WORKSPACE_RATE_LIMITED` entry per 10 minutes in the workspace
+  audit trail (naming the user) and the platform audit; per-workspace overrides and exemption; signed-out requests and a
+  switched-off limit are never refused; continuous refill capped at the bucket size; the bucket table is bounded and
+  fails open until idle buckets are dropped.
+- `operations.RequestMetricsTest`, `LogContextTest`, `LogFormatEnvironmentTest` (text default, `json`/`ecs`/`logstash`,
+  an unknown value stops the start, registered in `spring.factories`, the staging profile turns JSON on with the demo
+  off and the secure defaults kept), `BuildVersionTest` (commit validation and override, no build information) and
+  `SecretsConfigTreeTest` (application.yml resolved against a real config tree: `DATABASE_PASSWORD`,
+  `BOOTSTRAP_PASSWORD`, `MFA_ENCRYPTION_KEY`, `OPENROUTER_API_KEY`, `PLATFORM_OPERATOR_PASSWORD` files fill their
+  properties with the trailing new line removed; environment variables still work; absent secrets stay empty).
+- `platform.OperationsEndpointsTest`: live and ready open, uncached and `UP`; `/api/health` unchanged; a failed check is
+  503; `/api/version` 401 signed out, 200 for a workspace user and a platform operator, `/api/auth/config` carries only
+  the release number; health probes are not counted, other requests are counted by workspace.
+- `platform.OperatorMetricsEndpointTest`: an operator sees requests, pool, jobs, outbox, readiness with disks, build and
+  JVM, never a workspace name or email address, and the view is audited `OPERATIONS_METRICS_VIEWED`; a workspace user
+  gets 403 `OPERATOR_ONLY`, a signed-out client 401.
+- `platform.RequestLogContextTest`: `requestId` and `route` (no query string, long paths cut) during a request and
+  cleared afterwards; `tenantId`/`userId` for a workspace user and an operator, none signed out; the 429 body and
+  `Retry-After`; health probes, operators and signed-out requests are never limited.
+- `jobs.BackgroundJobLogContextTest` and `outbox.OutboxRelayLogContextTest`: jobs log under `job-<id>-<attempt>` with
+  the workspace and kind, the outbox relay under one `outbox-<uuid>` per pass; the thread's context is restored, also
+  after a failure.
+- `AuditLabelCoverageTest` (existing) now also covers `WORKSPACE_RATE_LIMITED`; `ReadAccessDenyByDefaultTest`
+  (existing) covers the new GET routes' read rule.
+- Web: `app/BuildVersion.test.ts` (the profile dialog's build line).
+
+### Independent review of the combined branch `mb14a` — 22 December 2026 (fixed; tested in the run above)
+
+The review of the merged backend and hosting branches found no critical issue. Each finding and its fix:
+
+| # | Finding | Fix |
+|---|---|---|
+| M1 | One principal could exhaust its workspace's bucket and starve everyone in it; MFA-pending and password-change sessions drew on the workspace; `/api/auth/me` and `/api/auth/mfa/verify` could be refused; the hosted demo's visitors shared one bucket | A per-user bucket (600 a minute, burst 200) is checked before the workspace's, and a token taken from it is given back when the workspace refuses, so a refused request takes nothing. A session still finishing its sign-in (code pending, password change, two-step set-up; `SessionGuard` marks the latter two) has a bucket of its own and never touches the workspace's. `/api/auth/**` is never limited. The `hosted-demo` profile sets `per-session: true`: one bucket per session, no workspace bucket. Workspace, user and session tables are bounded (`max-workspaces`, `max-sessions`), drop idle buckets first and fail open; the record of who was throttled is bounded too. Refusals answer `USER_RATE_LIMITED` or `WORKSPACE_RATE_LIMITED`; a throttled user is recorded once per 10 minutes in the workspace audit trail (`USER_RATE_LIMITED`, web label added). |
+| M2 | `SessionGuard`'s `users`/`tenants` query ran before the limiter | **Moved the check earlier** (new `RequestRateLimit` filter, right before `SessionGuard`). Safe because the principal comes from the server-side session, the limit needs nothing the revalidation could change, and a revoked session is counted for at most the one request on which `SessionGuard` ends it (then it is signed out, and signed-out requests are not limited). A revalidation cache was rejected: many code paths bump `session_version` (password, MFA, activation, deactivation, suspension), a missed invalidation hook would delay a revocation, and several API processes cannot share it. `WorkspaceRequestContext` now only sets the logging identity. Still unlimited by design: `/api/auth/**`, whose own attempt limits apply. |
+| M3 | `/api/health/ready` blocked request threads on the database | Probes run on a probe thread; the result serves for `cache` (3 s); a request waits at most `answer-wait` (100 ms) for a probe it started, otherwise gets the last known answer (up to 60 s old), or 503 with every check `CHECKING` before the first probe. The bean warms up on `ApplicationReadyEvent`. The disk check moved onto the probe thread too (a hung mount). |
+| M4 | A probe hung on a dead connection blocked readiness for good (single-thread executor) | `Connection.setNetworkTimeout` (the timeout) on the probe connection, restored afterwards; a probe past its timeout is `DOWN` (`Timeout`); one older than 3× the timeout is abandoned (thread interrupted, late answer ignored) and replaced on a new thread; at most 4 abandoned probes may live, then no new one starts until one ends. Operator metrics show `checkedAt` and probes started, abandoned and still alive. |
+| M5 | The hosted gateway waited for `demo-web`, hence for `demo-api`'s health | `compose.hosted.yaml` drops that `depends_on`; Caddy resolves `demo-web` per request, so a broken demo only makes its own hostname answer 502. |
+| L1 | `/api/version` gave the commit and build time to every signed-in user | Workspace administrators and platform operators get `{version, commit, buildTime}`; other roles `{version}`; in the hosted demo (any visitor can pick the administrator persona) nobody gets the commit. The profile dialog shows what it receives (`BuildInfo` fields optional). |
+| L2 | An inbound `X-Request-Id` was believed from anyone | Kept only when the connection comes from a trusted proxy (`TrustedProxies`), still validated (a line break or an overlong value is replaced). Caddy sets `header_up X-Request-Id {http.request.uuid}` (both Caddyfiles); nginx passes a well-formed id on, else sets `$request_id` (the gateway is the only container that reaches it and always replaces the client's value). |
+| L3 | `init-secrets.sh` could generate a new MFA key next to a key still in `.env`; no temp-file clean-up; naive `.env` parsing | Refuses (exit 2, nothing created) while `.env` or `--env-file FILE` sets a non-empty `MFA_ENCRYPTION_KEY`/`DEMO_MFA_ENCRYPTION_KEY`, unless `--adopt-env-file` or `--new-mfa-key`; `trap` removes the temporary file on exit, INT, TERM and HUP; the parser (awk) handles `export`, double quotes with `\"`/`\\`, single quotes, inline ` # comments`, CR line ends, and never puts a value on a command line. |
+| L4 | `APP_RATE_LIMIT_*`, `APP_READINESS_*`, `APP_BUILD_COMMIT` did not reach the api | Passed through `compose.yaml` in `${VAR:-default}` form with application.yml's defaults (readiness and commit also for `demo-api`, whose limit stays the profile's). `Dockerfile.api` already has `ARG GIT_COMMIT` and `-Dgit.commit` (874a550); both compose builds pass `GIT_COMMIT`. |
+| L5 | `check-cert-expiry.sh` did not check the host name, accepted an empty verify result, had no timeout without `timeout`, globbed targets | `-verify_hostname` with `-servername` (an IP target `-verify_ip`, no SNI), refuses an openssl without `-verify_hostname`; an empty verify result is `CRITICAL`; a background watchdog kills the handshake after 20 s where `timeout` is missing; `set -f`, targets validated (`host`, `host:port`, `[IPv6]`, `[IPv6]:port`) and kept newline-separated and quoted. |
+| L6 | A staging command without `--env-file` used production's `DOMAIN` | `compose.staging.yaml` sets the gateway's `DOMAIN` from `${STAGING_DOMAIN:?set STAGING_DOMAIN in .env.staging …}`, which production's `.env` never sets; `.env.staging` also sets `DOMAIN=${STAGING_DOMAIN}` (compose.yaml requires it). ENVIRONMENTS.md, OPERATIONS.md and `.env.example` say so. |
+
+Test disk threshold: the test profile sets `app.operations.readiness.min-free-disk-mb: 1` (and `answer-wait: 2s`, so
+the suite never sees `CHECKING` while a connection to the embedded database opens); `ReadinessTest`'s own instances use
+0 or a temporary folder.
+
+Tests written for these fixes, **not run** (tests are on hold):
+- `operations.WorkspaceRateLimitTest`: the workspace limit reached by a second user (`WORKSPACE_RATE_LIMITED`,
+  `Retry-After`, `requestId`, the user's token given back); **per-user bucket isolation** (one user refused
+  `USER_RATE_LIMITED` while a colleague still gets the workspace's tokens; recorded once per user in the workspace
+  audit trail, not the platform audit); **`/api/auth/**` exempt** (`/api/auth/me`, `/api/auth/csrf` and
+  `/api/auth/mfa/verify` never 429 for a throttled session); a password-change session limited on its own, the
+  workspace untouched; hosted-demo sessions of one persona isolated; the token given back on a workspace refusal;
+  session buckets never touch the workspace; overrides scale user buckets; bounded workspace and session tables.
+- `operations.ReadinessTest`: **readiness does not block** (two answers within 1 s against a database that hangs,
+  `CHECKING` before the first probe, one probe thread only, `DOWN` with `Timeout` after the timeout); **a hung probe
+  recovers** (a connection attempt that ignores interrupts until released: abandoned after 3 timeouts, a new probe
+  finds the database, the stuck one counted until it ends and its late failure ignored); the probe connection's
+  network timeout set and restored; answers served from the cache without new probes; settings bounds.
+- `platform.RequestLogContextTest`: **a CRLF or overlong `X-Request-Id` is replaced**, so is a well-formed one from an
+  untrusted client or with no trusted proxy configured; **the MDC is cleared when the filter chain throws** (answered
+  500, and rethrown once committed); `RequestRateLimit` asks the user bucket for a signed-in user and the session bucket
+  for a code-pending or marked session, answers 429 with the right code and message, and never limits health probes,
+  `/api/auth/**`, operators or signed-out requests.
+- `platform.OperationsEndpointsTest`: commit and build time for an administrator and an operator, version only for
+  OPERATOR, PLANNER and WAREHOUSE users, nobody in the hosted demo.
+- Web: `app/BuildVersion.test.ts` adds the version-only label.
+
+Checks run on 22 December 2026 after the fixes: `spotless:check` (pass), `test-compile` (pass), `npm run typecheck`
+(pass), `npm run format:check -w apps/erp-web` (pass), `sh -n` and `bash -n` on `init-secrets.sh` and
+`check-cert-expiry.sh` (pass), the three compose files parsed as YAML with Ruby (pass). Not run: the API suite, vitest,
+the build, Docker (`docker compose config`, nginx `-t`, Caddy `validate`) and the scripts themselves.
+
+Follow-ups (out of scope here):
+- Per-tenant quotas (storage, users, documents) need the MB-4 plan entitlements.
+- Error monitoring (Sentry or similar) needs a new dependency and the owner's approval.
+- Hosted demo: `/api/auth/demo` has no per-address limit, so a client that keeps starting new demo sessions gets a fresh
+  session bucket each time; a per-address bucket for that route (or for hosted-demo sessions) would close it.
+- Validate the nginx `map`, the Caddy `header_up` placeholder and `STAGING_DOMAIN` with `nginx -t`, `caddy validate`
+  and `docker compose config` on the first staging host.
+
 ## Bakery POS Phase 2 lot expiry — 20 December 2026
 
 `bakery2-inventory-expiry` uses the existing lot expiry field. No migration is required. In Inventory → Lots,

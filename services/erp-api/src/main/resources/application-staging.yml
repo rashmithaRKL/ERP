@@ -1,0 +1,12 @@
+# MB-14a: the staging environment (docs/deployment/OPERATIONS.md, environment matrix). Staging mirrors production: the
+# secure defaults of application.yml apply (runtime database role, Flyway off, licensing enforced, secure cookies); never
+# combine it with the demo profile. Only the log format differs by default: JSON lines for the log collector.
+app:
+  demo: false
+  hosted-demo: false
+  log-format: ${APP_LOG_FORMAT:json}
+logging:
+  structured:
+    ecs:
+      service:
+        environment: staging

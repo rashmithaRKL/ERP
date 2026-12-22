@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.demo.DemoPersonas;
+import lk.dexlanka.erp.operations.BuildVersion;
 import lk.dexlanka.erp.sites.SiteAccessDemoSeed;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -42,6 +43,7 @@ class AuthController {
     private final PlatformAudit audit;
     private final SecurityEvents events;
     private final WorkspaceBranding branding;
+    private final BuildVersion build;
     private final boolean demo;
     private final boolean hostedDemo;
 
@@ -58,6 +60,7 @@ class AuthController {
             PlatformAudit audit,
             SecurityEvents events,
             WorkspaceBranding branding,
+            BuildVersion build,
             @Value("${app.demo:false}") boolean demo,
             @Value("${app.hosted-demo:false}") boolean hostedDemo) {
         this.s = s;
@@ -69,6 +72,7 @@ class AuthController {
         this.audit = audit;
         this.events = events;
         this.branding = branding;
+        this.build = build;
         this.demo = demo;
         this.hostedDemo = hostedDemo;
     }
@@ -92,10 +96,11 @@ class AuthController {
         return Map.of("status", "UP");
     }
 
+    /** MB-14a: {@code version} is the build's release number (only that; {@code /api/version} has the rest). */
     @WarehouseScopedRoute
     @GetMapping("/api/auth/config")
     Map<String, Object> config() {
-        return Map.of("demo", demo, "publicDemo", hostedDemo, "version", "0.1.0");
+        return Map.of("demo", demo, "publicDemo", hostedDemo, "version", build.version());
     }
 
     @WarehouseScopedRoute

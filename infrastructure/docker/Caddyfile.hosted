@@ -1,9 +1,17 @@
 {$DOMAIN} {
   encode zstd gzip
-  reverse_proxy web:8080
+  # Prometheus metrics are for the private network only.
+  @metrics path /api/operator/metrics*
+  respond @metrics 404
+  # MB-14a: a request id of the gateway's own (any client value is replaced), passed through nginx to the API's logs.
+  reverse_proxy web:8080 {
+    header_up X-Request-Id {http.request.uuid}
+  }
 }
 
 {$DEMO_DOMAIN} {
   encode zstd gzip
-  reverse_proxy demo-web:8080
+  reverse_proxy demo-web:8080 {
+    header_up X-Request-Id {http.request.uuid}
+  }
 }

@@ -6,6 +6,11 @@ app:
   licensing:
     enforce: false
     trust-dev-keys: false
+  operations:
+    rate-limit:
+      # MB-14a: every visitor of the public demo works in the one demo workspace with the same personas, so a workspace
+      # or user bucket would be shared by all of them: each session has its own bucket at the user rate instead.
+      per-session: true
 server:
   servlet:
     session:
