@@ -1,6 +1,8 @@
 # Verification record
 
-## MB-14a production operations, backend — 22 December 2026 (built; tests written, not run)
+## MB-14a production operations, backend — 22 December 2026 (built, reviewed, tested)
+
+**Test run (22 December 2026, with the owner's permission, branch `mb14a` @ `6f989cb`):** API `npm run test:api` 1,132 tests, 0 failures, 0 errors, 2 skipped (22 min); web 71 files, 449 tests passed; `npm run build` with no chunk-size warning. The notes below saying "not run" were written before this run.
 
 Branch `mb14a-api` (the hosting side, compose and `docs/deployment/`, is branch `mb14a-infra`), combined on `mb14a`
 with the review fixes below. No migration, no new
@@ -46,7 +48,7 @@ Tests waiting for their first run:
   (existing) covers the new GET routes' read rule.
 - Web: `app/BuildVersion.test.ts` (the profile dialog's build line).
 
-### Independent review of the combined branch `mb14a` — 22 December 2026 (fixed; tests written, not run)
+### Independent review of the combined branch `mb14a` — 22 December 2026 (fixed; tested in the run above)
 
 The review of the merged backend and hosting branches found no critical issue. Each finding and its fix:
 
