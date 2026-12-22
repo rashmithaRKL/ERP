@@ -6,7 +6,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Locale;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -31,6 +34,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
  */
 @Component
 public class OperatorAccess {
+    private static final Logger log = LoggerFactory.getLogger(OperatorAccess.class);
+
     private volatile String host;
     private volatile TrustedProxies networks;
     private final Store s;
@@ -38,9 +43,32 @@ public class OperatorAccess {
     OperatorAccess(
             Store s,
             @Value("${app.operator.host:}") String host,
-            @Value("${app.operator.allowed-networks:}") String networks) {
+            @Value("${app.operator.allowed-networks:}") String networks,
+            @Value("${app.demo:false}") boolean demo,
+            @Value("${app.hosted-demo:false}") boolean hostedDemo) {
         this.s = s;
         configure(host, networks);
+        // Security review 22 December 2026 (L6): warn loudly, but start: the console then answers from any address.
+        if (!demo && !hostedDemo && this.networks == null)
+            log.warn(
+                    "SECURITY: OPERATOR_ALLOWED_NETWORKS is empty, so the platform operator console and the operator's sign-in answer from any address. Set it to the operator's office or VPN ranges (docs/deployment/ENVIRONMENTS.md, \"Operator console\").");
+    }
+
+    /**
+     * The operator's account used outside the operator host or networks, or a workspace account on the operator host:
+     * the sign-in is answered exactly like a wrong password and not counted (V114 M1, thrown by {@link
+     * LockAwareAuthentication} after the account is loaded).
+     */
+    static final class Refused extends BadCredentialsException {
+        Refused() {
+            super("Email or password is incorrect");
+        }
+    }
+
+    /** Whether {@code address} is inside {@code app.operator.allowed-networks} (false when none are set). */
+    boolean allowedNetwork(String address) {
+        var n = networks;
+        return n != null && address != null && n.trusted(address);
     }
 
     /** Applies the two settings (also used by tests). Blank = off. Refuses a network that is not an IP or CIDR. */

@@ -50,8 +50,10 @@ class OperatorController {
     OperatorQuery.Page workspaces(
             Authentication auth,
             @RequestParam(defaultValue = "25") int limit,
-            @RequestParam(required = false) String cursor) {
-        return query.workspaces(Operator.of(auth), limit, cursor);
+            @RequestParam(required = false) String cursor,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) String status) {
+        return query.workspaces(Operator.of(auth), limit, cursor, q, status);
     }
 
     @GetMapping("/workspaces/{id}")

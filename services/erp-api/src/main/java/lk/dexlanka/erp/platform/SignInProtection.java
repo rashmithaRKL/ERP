@@ -1,6 +1,9 @@
 package lk.dexlanka.erp.platform;
 
 import jakarta.servlet.http.HttpServletRequest;
+import java.net.Inet6Address;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -31,8 +34,18 @@ import org.springframework.transaction.support.TransactionTemplate;
  * failure, then 2, 4, 8 ... up to {@code max-delay-minutes} (60) before the operator password is checked from it again
  * (the same 429 {@code ACCOUNT_LOCKED} answer and {@code Retry-After}). Under a distributed attack (more than {@code
  * global-failures-per-hour}, 30, operator failures from all addresses within an hour) every address waits after its
- * first failure. An address with no failures, the operator's own, is never delayed by others; a correct password
- * clears only its own address's failures.
+ * first failure. A correct password clears only its own address's failures.
+ *
+ * <p>Security review 22 December 2026 (M3): IPv6 failures are counted per {@code /64} (one subscriber's network), so
+ * rotating addresses inside it does not reset the count; IPv4 per address. Above the global ceiling every address
+ * waits, not only those that failed, until the failures of the last hour fall back to the ceiling (refused attempts
+ * are not counted, so a distributed attack gets at most about the ceiling's number of guesses an hour). The operator
+ * is never locked out: addresses inside {@code app.operator.allowed-networks} and the addresses of the operator's last
+ * two completed sign-ins within 30 days skip that global wait (their own failures still count), and a recovery code
+ * and the server-side recovery always work. (L2) Only the start of an address's wait, and of a global wait, is written
+ * to the hash-chained platform audit, so a flood of wrong passwords cannot flood that audit; every failure stays a
+ * security event. (L5) The per-address attempt limit in front ({@link LoginRateLimit}) and the code limits are per API
+ * process; these database counts hold across processes.
  */
 @Component
 public class SignInProtection {
@@ -53,10 +66,19 @@ public class SignInProtection {
     /** How long failed operator passwords are remembered per address. */
     static final Duration OPERATOR_WINDOW = Duration.ofHours(24);
 
+    /** How long the address of a completed operator sign-in skips the global wait. */
+    static final Duration KNOWN_ADDRESS = Duration.ofDays(30);
+
+    /** Request attribute set once the entered name resolved to the platform operator's account (M1). */
+    static final String OPERATOR_ATTEMPT = "dex.sign-in.operator";
+
+    private final OperatorAccess access;
+
     SignInProtection(
             Store s,
             SecurityEvents events,
             PlatformAudit audit,
+            OperatorAccess access,
             PlatformTransactionManager transactions,
             @Value("${app.security.sign-in.max-failures:5}") int maxFailures,
             @Value("${app.security.sign-in.window-minutes:15}") long windowMinutes,
@@ -71,6 +93,7 @@ public class SignInProtection {
         this.s = s;
         this.events = events;
         this.audit = audit;
+        this.access = access;
         this.tx = new TransactionTemplate(transactions);
         this.maxFailures = maxFailures;
         this.window = Duration.ofMinutes(windowMinutes);
@@ -96,7 +119,7 @@ public class SignInProtection {
     public Duration lockedFor(String entered) {
         String account = SecurityEvents.account(entered);
         if (account == null) return Duration.ZERO;
-        if (operator(account)) return operatorDelay(address(RequestCorrelation.current()));
+        if (operator(account)) return operatorDelay(RequestCorrelation.current());
         Instant now = clock.get();
         var rows = s.list("SELECT locked_until FROM sign_in_lockouts WHERE account=?", account);
         if (rows.isEmpty()) return Duration.ZERO;
@@ -121,7 +144,8 @@ public class SignInProtection {
     public Duration failed(String entered, HttpServletRequest req) {
         String account = SecurityEvents.account(entered);
         if (account == null) return Duration.ZERO;
-        if (operator(account)) return operatorFailed(account, req);
+        if ((req != null && req.getAttribute(OPERATOR_ATTEMPT) != null) || operator(account))
+            return operatorFailed(account, req);
         String ip = RequestCorrelation.clientAddress(req);
         if (ip != null && ip.length() > 64) ip = ip.substring(0, 64);
         String address = ip;
@@ -211,14 +235,50 @@ public class SignInProtection {
         }
     }
 
-    /** The address the operator failures are counted under: the client behind a trusted proxy. */
+    /**
+     * The key operator failures are counted under: the client address behind a trusted proxy; for IPv6 its {@code /64}
+     * network (M3), written {@code 2001:db8:1:2::/64}.
+     */
     static String address(HttpServletRequest req) {
-        String ip = req == null ? null : RequestCorrelation.clientAddress(req);
-        if (ip == null || ip.isBlank()) return "unknown";
-        return ip.length() > 64 ? ip.substring(0, 64) : ip;
+        return addressKey(req == null ? null : RequestCorrelation.clientAddress(req));
     }
 
-    /** How long {@code ip} must still wait before the operator's password is checked from it (V114). */
+    static String addressKey(String ip) {
+        if (ip == null || ip.isBlank()) return "unknown";
+        String a = ip.strip();
+        if (a.indexOf(':') >= 0 && a.matches("[0-9A-Fa-f:.]+")) {
+            try {
+                var parsed = InetAddress.getByName(a);
+                if (parsed instanceof Inet6Address v6) {
+                    byte[] b = v6.getAddress();
+                    var key = new StringBuilder();
+                    for (int i = 0; i < 8; i += 2) {
+                        if (i > 0) key.append(':');
+                        key.append(Integer.toHexString(((b[i] & 0xff) << 8) | (b[i + 1] & 0xff)));
+                    }
+                    return key.append("::/64").toString();
+                }
+                a = parsed.getHostAddress();
+            } catch (UnknownHostException e) {
+                // not an address literal: counted as written
+            }
+        }
+        return a.length() > 64 ? a.substring(0, 64) : a;
+    }
+
+    /**
+     * How long the current request's client must still wait before the operator's password is checked from it (V114,
+     * M3): its own failures, and the global wait unless the address is exempt.
+     */
+    Duration operatorDelay(HttpServletRequest req) {
+        String ip = address(req);
+        String raw = req == null ? null : RequestCorrelation.clientAddress(req);
+        var own = operatorDelay(ip);
+        var global = exempt(ip, raw) ? Duration.ZERO : globalDelay();
+        return own.compareTo(global) >= 0 ? own : global;
+    }
+
+    /** The wait of one address key from its own failures. */
     Duration operatorDelay(String ip) {
         Instant now = clock.get();
         var row = s.db().queryForMap(
@@ -227,15 +287,63 @@ public class SignInProtection {
                         Timestamp.from(now.minus(OPERATOR_WINDOW)));
         long n = ((Number) row.get("n")).longValue();
         if (n == 0) return Duration.ZERO;
-        long global = s.db().queryForObject(
-                        "SELECT count(*) FROM platform_operator_sign_in_failures WHERE created_at>?",
-                        Long.class,
-                        Timestamp.from(now.minus(Duration.ofHours(1))));
-        long free = global > operatorGlobalPerHour ? 1 : operatorFree;
+        long free = globalFailures(now) > operatorGlobalPerHour ? 1 : operatorFree;
         if (n < free) return Duration.ZERO;
         long minutes = Math.min(operatorMaxDelayMinutes, 1L << Math.min(n - free, 30));
         Instant until = ((Timestamp) row.get("last")).toInstant().plus(Duration.ofMinutes(minutes));
         return until.isAfter(now) ? Duration.between(now, until) : Duration.ZERO;
+    }
+
+    private long globalFailures(Instant now) {
+        return s.db().queryForObject(
+                        "SELECT count(*) FROM platform_operator_sign_in_failures WHERE created_at>?",
+                        Long.class,
+                        Timestamp.from(now.minus(Duration.ofHours(1))));
+    }
+
+    /**
+     * M3: while more than the ceiling of operator failures arrived within the last hour, every address that is not
+     * exempt waits until enough of them are an hour old to bring the count back to the ceiling.
+     */
+    Duration globalDelay() {
+        Instant now = clock.get();
+        long g = globalFailures(now);
+        if (g <= operatorGlobalPerHour) return Duration.ZERO;
+        var oldest = s.db().queryForList(
+                        "SELECT created_at FROM platform_operator_sign_in_failures WHERE created_at>? ORDER BY created_at OFFSET ? LIMIT 1",
+                        Timestamp.class,
+                        Timestamp.from(now.minus(Duration.ofHours(1))),
+                        g - operatorGlobalPerHour - 1);
+        if (oldest.isEmpty()) return Duration.ZERO;
+        Instant until = oldest.getFirst().toInstant().plus(Duration.ofHours(1));
+        return until.isAfter(now) ? Duration.between(now, until) : Duration.ZERO;
+    }
+
+    /**
+     * Addresses that never wait for the global ceiling (M3): inside the operator's allowed networks, or the address
+     * of one of the operator's last two completed sign-ins within {@link #KNOWN_ADDRESS}.
+     */
+    boolean exempt(String key, String raw) {
+        if (raw != null && access.allowedNetwork(raw)) return true;
+        try {
+            var rows = s.list("""
+                    SELECT last_login_ip,last_login_at,previous_login_ip,previous_login_at
+                    FROM platform_operators WHERE retired_at IS NULL""");
+            if (rows.isEmpty()) return false;
+            var r = rows.getFirst();
+            Instant since = clock.get().minus(KNOWN_ADDRESS);
+            return known(key, r.get("last_login_ip"), r.get("last_login_at"), since)
+                    || known(key, r.get("previous_login_ip"), r.get("previous_login_at"), since);
+        } catch (DataAccessException e) {
+            return false;
+        }
+    }
+
+    private static boolean known(String key, Object ip, Object at, Instant since) {
+        return ip != null
+                && at instanceof Timestamp t
+                && t.toInstant().isAfter(since)
+                && key.equals(addressKey(ip.toString()));
     }
 
     /** A wrong operator password: counted for the client address, never against the name (V114). */
@@ -258,6 +366,7 @@ public class SignInProtection {
             s.db().update(
                             "DELETE FROM platform_operator_sign_in_failures WHERE created_at<?",
                             Timestamp.from(now.minus(OPERATOR_WINDOW)));
+            long before = globalFailures(now);
             s.db().update(
                             "INSERT INTO platform_operator_sign_in_failures(id,ip,created_at) VALUES(?,?,?)",
                             Store.id(),
@@ -274,8 +383,18 @@ public class SignInProtection {
                         failures + " failed operator passwords from " + ip + " within 24 hours; this address waits "
                                 + minutes(delay) + " min before the next attempt is checked";
                 events.record(SecurityEvents.ACCOUNT_LOCKED, owner, account, detail, req);
-                audit.log(null, "OPERATOR_SIGN_IN_DELAYED", null, ip, detail);
+                // L2: the chained audit gets the start of an address's wait only, not every later failure.
+                long free = before + 1 > operatorGlobalPerHour ? 1 : operatorFree;
+                if (failures == free) audit.log(null, "OPERATOR_SIGN_IN_DELAYED", null, ip, detail);
             }
+            if (before == operatorGlobalPerHour)
+                audit.log(
+                        null,
+                        "OPERATOR_SIGN_IN_DELAYED",
+                        null,
+                        "all addresses",
+                        "More than " + operatorGlobalPerHour
+                                + " failed operator passwords within an hour: every address outside the operator's networks and known sign-in addresses waits");
             return delay;
         } catch (DataAccessException e) {
             log.warn(

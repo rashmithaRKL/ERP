@@ -26,4 +26,10 @@ read -r DEX_CONFIRM
 set -- --server.address=127.0.0.1 --server.port=0 --app.operator.recovery.enabled=true
 [ -n "$DEX_EMAIL" ] && set -- "$@" "--app.operator.recovery.email=$DEX_EMAIL"
 [ -n "$DEX_NAME" ] && set -- "$@" "--app.operator.recovery.name=$DEX_NAME"
-docker compose run --rm --no-deps -e APP_LOG_FORMAT=text api "$@"
+# Security review 22 December 2026 (M2): the link is printed on this terminal only. The deployment's compose files (the
+# shell's COMPOSE_FILE, else .env's, else compose.yaml) plus compose.recovery.yaml, which gives this one-off container
+# the `none` log driver, so Docker keeps no copy of its output in its json-file logs.
+DEX_FILES=${COMPOSE_FILE:-$(sed -n 's/^COMPOSE_FILE=//p' .env 2>/dev/null | tail -n 1)}
+DEX_FILES=${DEX_FILES:-compose.yaml}
+COMPOSE_FILE="$DEX_FILES${COMPOSE_PATH_SEPARATOR:-:}infrastructure/docker/compose.recovery.yaml" \
+  docker compose run --rm --no-deps -e APP_LOG_FORMAT=text api "$@"

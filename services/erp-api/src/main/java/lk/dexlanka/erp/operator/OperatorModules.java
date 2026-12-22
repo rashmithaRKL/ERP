@@ -16,8 +16,9 @@ import lk.dexlanka.erp.platform.Store;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.ErrorResponseException;
 
 /**
@@ -45,11 +46,13 @@ class OperatorModules {
     private final Store s;
     private final ModuleCatalog catalog;
     private final PlatformAudit audit;
+    private final TransactionTemplate snapshot;
 
-    OperatorModules(Store s, ModuleCatalog catalog, PlatformAudit audit) {
+    OperatorModules(Store s, ModuleCatalog catalog, PlatformAudit audit, PlatformTransactionManager transactions) {
         this.s = s;
         this.catalog = catalog;
         this.audit = audit;
+        this.snapshot = PlatformAudit.snapshot(transactions);
     }
 
     /** The catalog: every module with its label, requirements and the modules that require it. */
@@ -70,9 +73,9 @@ class OperatorModules {
         return Map.of("modules", rows);
     }
 
-    @Transactional(isolation = Isolation.REPEATABLE_READ)
+    /** The module state, read in one snapshot; the audit entry is written after it (L1, see {@link PlatformAudit}). */
     public Map<String, Object> read(Operator op, String id) {
-        var state = state(id);
+        var state = snapshot.execute(status -> state(id));
         audit.log(op, "WORKSPACE_MODULES_VIEWED", id, str(state, "workspaceName"), "Viewed the workspace's modules");
         return state;
     }

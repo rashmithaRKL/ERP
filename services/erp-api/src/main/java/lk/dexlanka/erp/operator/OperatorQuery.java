@@ -1,8 +1,11 @@
 package lk.dexlanka.erp.operator;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import lk.dexlanka.erp.platform.Entitlements;
 import lk.dexlanka.erp.platform.ModuleCatalog;
 import lk.dexlanka.erp.platform.Operator;
@@ -10,8 +13,9 @@ import lk.dexlanka.erp.platform.PlatformAudit;
 import lk.dexlanka.erp.platform.Store;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -34,11 +38,13 @@ class OperatorQuery {
     private final Store s;
     private final PlatformAudit audit;
     private final ModuleCatalog catalog;
+    private final TransactionTemplate snapshot;
 
-    OperatorQuery(Store s, PlatformAudit audit, ModuleCatalog catalog) {
+    OperatorQuery(Store s, PlatformAudit audit, ModuleCatalog catalog, PlatformTransactionManager transactions) {
         this.s = s;
         this.audit = audit;
         this.catalog = catalog;
+        this.snapshot = PlatformAudit.snapshot(transactions);
     }
 
     /** V113: the effective modules in catalog order (the base is implied). */
@@ -48,21 +54,65 @@ class OperatorQuery {
         return result;
     }
 
+    /** Filters longer than this are refused. */
+    static final int SEARCH_MAX = 100;
+
+    /**
+     * One page of workspaces, newest first. Security review 22 December 2026 (integration): {@code q} (a part of the
+     * name, code, package or an administrator's email, case ignored) and {@code status} ({@code ACTIVE} or {@code
+     * SUSPENDED}) are applied here, before paging, so every page holds only matching workspaces.
+     */
     @Transactional
-    public Page workspaces(Operator op, int requestedLimit, String cursor) {
+    public Page workspaces(Operator op, int requestedLimit, String cursor, String q, String status) {
         int limit = limit(requestedLimit);
-        var rows = cursor == null
-                ? s.list(WORKSPACES + "ORDER BY t.created_at DESC,t.id DESC LIMIT ?", limit + 1)
-                : s.list(WORKSPACES + """
-                        WHERE (t.created_at,t.id) < (SELECT created_at,id FROM tenants WHERE id=?)
-                        ORDER BY t.created_at DESC,t.id DESC LIMIT ?
-                        """, cursor(cursor), limit + 1);
-        audit.log(op, "WORKSPACES_VIEWED", null, "Workspaces", "Viewed a workspace list page");
+        String needle = q == null || q.isBlank() ? null : q.strip().toLowerCase(Locale.ROOT);
+        if (needle != null && needle.length() > SEARCH_MAX)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use a search of at most 100 characters");
+        String state = status == null || status.isBlank() ? null : status.strip();
+        if (state != null && !STATUSES.contains(state))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use a status of ACTIVE or SUSPENDED");
+        var where = new ArrayList<String>();
+        var args = new ArrayList<Object>();
+        if (state != null) {
+            where.add("t.status=?");
+            args.add(state);
+        }
+        if (needle != null) {
+            where.add("""
+                    (strpos(lower(t.name),?)>0 OR strpos(lower(t.id),?)>0 OR strpos(lower(p.plan_code),?)>0
+                     OR strpos(lower(p.plan_name),?)>0
+                     OR EXISTS (SELECT 1 FROM users u WHERE u.tenant_id=t.id AND u.role='ADMIN'
+                                AND strpos(lower(u.email),?)>0))""");
+            for (int i = 0; i < 5; i++) args.add(needle);
+        }
+        if (cursor != null) {
+            where.add("(t.created_at,t.id) < (SELECT created_at,id FROM tenants WHERE id=?)");
+            args.add(cursor(cursor));
+        }
+        args.add(limit + 1);
+        var rows = s.list(
+                WORKSPACES + (where.isEmpty() ? "" : "WHERE " + String.join(" AND ", where) + "\n")
+                        + "ORDER BY t.created_at DESC,t.id DESC LIMIT ?",
+                args.toArray());
+        String filters =
+                (state == null ? "" : "; status " + state) + (needle == null ? "" : "; search \"" + needle + "\"");
+        audit.log(op, "WORKSPACES_VIEWED", null, "Workspaces", "Viewed a workspace list page" + filters);
         return page(rows.stream().map(this::withModules).toList(), limit);
     }
 
-    @Transactional(isolation = Isolation.REPEATABLE_READ)
+    private static final Set<String> STATUSES = Set.of("ACTIVE", "SUSPENDED");
+
+    /**
+     * One workspace. Its rows are read in one {@code REPEATABLE READ} snapshot; the platform audit entry is written
+     * afterwards, outside it (L1, security review 22 December 2026: the audit chain needs {@code READ COMMITTED}).
+     */
     public Map<String, Object> workspace(Operator op, String id) {
+        var result = snapshot.execute(status -> read(id));
+        audit.log(op, "WORKSPACE_VIEWED", id, Store.str(result, "name"), "Viewed workspace subscription history");
+        return result;
+    }
+
+    private Map<String, Object> read(String id) {
         var result = withModules(s.one(WORKSPACES + "WHERE t.id=?", id));
         var admins = s.list("""
                 SELECT u.id,u.name,u.email,u.active,u.must_change_password AS "mustChangePassword",
@@ -82,7 +132,6 @@ class OperatorQuery {
                 CROSS JOIN LATERAL workspace_plan(w.tenant_id,platform_business_date()) active
                 WHERE w.tenant_id=? ORDER BY w.effective_from DESC,w.seq DESC
                 """, id));
-        audit.log(op, "WORKSPACE_VIEWED", id, Store.str(result, "name"), "Viewed workspace subscription history");
         return result;
     }
 

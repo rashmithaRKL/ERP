@@ -49,6 +49,9 @@ class SecurityHardeningTest extends IntegrationTestBase {
     @Autowired
     OperatorSessions operatorSessions;
 
+    @Autowired
+    OperatorAccess operatorAccess;
+
     @AfterEach
     void clearContext() {
         SecurityContextHolder.clearContext();
@@ -147,7 +150,7 @@ class SecurityHardeningTest extends IntegrationTestBase {
 
     @Test
     void authenticationRefusesALockedNameWhetherOrNotItHasAnAccount() {
-        var authentication = new LockAwareAuthentication(users, passwords, protection);
+        var authentication = new LockAwareAuthentication(users, passwords, protection, operatorAccess);
         var user = createUser(createTenant("Lock inside authentication").id(), "PLANNER", PASSWORD);
         var colleague = createUser(user.tenant(), "PLANNER", PASSWORD);
         String nobody = "nobody-" + Store.id() + "@example.test";

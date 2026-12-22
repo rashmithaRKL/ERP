@@ -58,11 +58,15 @@ class SecurityConfig {
      */
     @Bean
     UserDetailsService users(Store s) {
-        return email -> {
-            var rows = s.list("SELECT * FROM users WHERE lower(email)=lower(?) AND active=true", email);
+        return entered -> {
+            // M1 (security review 22 December 2026): the entered name is folded once, in Java, and the same value is
+            // what the lockout, the operator delay and the operator gate use (SecurityEvents.account).
+            String email = SecurityEvents.account(entered);
+            if (email == null) throw new UsernameNotFoundException("Invalid credentials");
+            var rows = s.list("SELECT * FROM users WHERE lower(email)=? AND active=true", email);
             if (rows.isEmpty()) {
                 var operators = s.list(
-                        "SELECT * FROM platform_operators WHERE lower(email)=lower(?) AND active=true AND retired_at IS NULL",
+                        "SELECT * FROM platform_operators WHERE lower(email)=? AND active=true AND retired_at IS NULL",
                         email);
                 if (operators.isEmpty()) throw new UsernameNotFoundException("Invalid credentials");
                 var o = operators.getFirst();
@@ -118,8 +122,8 @@ class SecurityConfig {
                         .permitAll()
                         .anyRequest()
                         .authenticated())
-                .authenticationManager(
-                        new ProviderManager(new LockAwareAuthentication(users(store), passwordEncoder(), signIns)))
+                .authenticationManager(new ProviderManager(
+                        new LockAwareAuthentication(users(store), passwordEncoder(), signIns, operatorAccess)))
                 .csrf(c -> c.csrfTokenRepository(new SessionLimits.CsrfTokens(anonymousTimeout)))
                 .requestCache(c -> c.requestCache(new NullRequestCache()))
                 .sessionManagement(s -> s.sessionFixation(f -> f.changeSessionId()))
@@ -249,7 +253,9 @@ class SecurityConfig {
                 LoginRateLimit.refuseLocked(res, locked.left());
                 return;
             }
-            signIns.failed(req.getParameter("email"), req);
+            // V114 M1: the operator's account outside its host or networks: answered like a wrong password, not
+            // counted.
+            if (!(e instanceof OperatorAccess.Refused)) signIns.failed(req.getParameter("email"), req);
             res.setStatus(401);
             res.setContentType("application/json");
             res.getWriter().write("{\"message\":\"Email or password is incorrect\"}");

@@ -10,6 +10,10 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * V42: the platform audit log ({@code platform_audit_events}): every platform operator action, separate from the
@@ -64,6 +68,17 @@ public class PlatformAudit {
         insert(operator, action, workspaceId, reference, detail, Store.changes(before, after));
     }
 
+    /**
+     * A read-only {@code REPEATABLE READ} transaction for a consistent multi-query read whose platform audit entry is
+     * then written outside it (L1).
+     */
+    public static TransactionTemplate snapshot(PlatformTransactionManager transactions) {
+        var t = new TransactionTemplate(transactions);
+        t.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        t.setReadOnly(true);
+        return t;
+    }
+
     private void insert(
             Operator operator,
             String action,
@@ -71,6 +86,14 @@ public class PlatformAudit {
             String reference,
             String detail,
             Map<String, Object> changes) {
+        // Security review 22 December 2026 (L1): the chain trigger reads the newest row after taking its advisory lock;
+        // in a REPEATABLE READ or SERIALIZABLE transaction its snapshot predates the lock, so a row committed meanwhile
+        // is
+        // invisible and the insert fails on chain_no. Refuse at once rather than fail under load.
+        Integer isolation = TransactionSynchronizationManager.getCurrentTransactionIsolationLevel();
+        if (isolation != null && isolation >= TransactionDefinition.ISOLATION_REPEATABLE_READ)
+            throw new IllegalStateException(
+                    "The platform audit is written under READ COMMITTED; read in a snapshot first, then log");
         var req = RequestCorrelation.current();
         String ip = req == null ? null : RequestCorrelation.clientAddress(req);
         if (ip != null && ip.length() > 64) ip = ip.substring(0, 64);

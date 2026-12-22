@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.Entitlements;
 import lk.dexlanka.erp.platform.Store;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -80,13 +81,38 @@ public class ItemQuery {
     private final ItemService items;
     private final VariantService variants;
     private final ScaleLabels scaleLabels;
+    private final Entitlements entitlements;
 
-    ItemQuery(Store s, UnitService units, ItemService items, VariantService variants, ScaleLabels scaleLabels) {
+    ItemQuery(
+            Store s,
+            UnitService units,
+            ItemService items,
+            VariantService variants,
+            ScaleLabels scaleLabels,
+            Entitlements entitlements) {
         this.s = s;
         this.units = units;
         this.items = items;
         this.variants = variants;
         this.scaleLabels = scaleLabels;
+        this.entitlements = entitlements;
+    }
+
+    /** The stock figures of an item row. */
+    static final List<String> STOCK_FIELDS = List.of("on_hand", "reserved", "available", "stock_value");
+
+    /**
+     * Security review 22 December 2026 (L4): the item master is part of the base, but stock is the Inventory section's.
+     * Without it the item routes answer the stock figures as null and the stock, movement and kit-availability lists
+     * empty, so a workspace without Inventory sees no on-hand quantities or stock value.
+     */
+    private boolean stock(Actor a) {
+        return entitlements.of(a.tenant()).includes("INVENTORY");
+    }
+
+    private static <T extends Map<String, Object>> T withoutStock(T row) {
+        for (var field : STOCK_FIELDS) if (row.containsKey(field)) row.put(field, null);
+        return row;
     }
 
     // ------------------------------------------------------------------ item list
@@ -151,6 +177,7 @@ public class ItemQuery {
                 pageArgs.toArray());
         boolean more = rows.size() > limit;
         var page = more ? rows.subList(0, limit) : rows;
+        if (!stock(a)) page.forEach(ItemQuery::withoutStock);
         var facets = new LinkedHashMap<String, Object>();
         long activeCount = 0;
         long inactiveCount = 0;
@@ -242,6 +269,20 @@ public class ItemQuery {
                 WHERE tenant_id=? AND reference=? AND (action LIKE 'ITEM%')
                 ORDER BY created_at DESC,id DESC
                 LIMIT 25""", t, item.get("sku")));
+        if (!stock(a)) {
+            withoutStock(item);
+            result.put("stock", List.of());
+            result.put("movements", List.of());
+            result.put("kitAvailable", null);
+            kit.forEach(c -> c.put("available", null));
+            if (result.get("variants") instanceof Map<?, ?> family
+                    && family.get("items") instanceof List<?> variantItems)
+                for (var v : variantItems) {
+                    @SuppressWarnings("unchecked")
+                    var row = (Map<String, Object>) v;
+                    withoutStock(row);
+                }
+        }
         return result;
     }
 
@@ -262,6 +303,7 @@ public class ItemQuery {
                 LIMIT ?""", a.tenant(), id, before, before, limit + 1);
         boolean more = rows.size() > limit;
         var page = more ? rows.subList(0, limit) : rows;
+        if (!stock(a)) page.forEach(ItemQuery::withoutStock);
         return Map.of("items", page, "next", more ? page.getLast().get("id") : "");
     }
 
@@ -394,7 +436,7 @@ public class ItemQuery {
         result.put("unit", unit);
         result.put("baseQuantity", weighed == null ? scanQuantity(a, itemId, unit) : weighed.quantity());
         result.put("baseUnit", item.get("uom"));
-        result.put("item", item);
+        result.put("item", stock(a) ? item : withoutStock(item));
         if (weighed != null) {
             result.put("quantity", weighed.quantity());
             result.put("barcodeType", "SCALE_WEIGHT");

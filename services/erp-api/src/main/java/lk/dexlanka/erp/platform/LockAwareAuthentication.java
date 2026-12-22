@@ -1,8 +1,10 @@
 package lk.dexlanka.erp.platform;
 
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -18,11 +20,37 @@ import org.springframework.security.crypto.password.PasswordEncoder;
  */
 class LockAwareAuthentication extends DaoAuthenticationProvider {
     private final SignInProtection accounts;
+    private final OperatorAccess access;
 
-    LockAwareAuthentication(UserDetailsService users, PasswordEncoder passwords, SignInProtection accounts) {
+    LockAwareAuthentication(
+            UserDetailsService users, PasswordEncoder passwords, SignInProtection accounts, OperatorAccess access) {
         super(users);
         setPasswordEncoder(passwords);
         this.accounts = accounts;
+        this.access = access;
+    }
+
+    /**
+     * Security review 22 December 2026 (M1): once the account is loaded, and before its password is checked, the rules
+     * that depend on <i>whose</i> account it is are applied again from the loaded principal, not from the entered name:
+     * the platform operator's account only on the operator host and networks ({@link OperatorAccess}, refused like a
+     * wrong password and not counted) and only when its address is not waiting ({@link
+     * SignInProtection#operatorDelay(HttpServletRequest)}); a workspace account never on the operator host. A failure
+     * is then counted for the operator whatever spelling of its name was entered.
+     */
+    @Override
+    protected void additionalAuthenticationChecks(UserDetails user, UsernamePasswordAuthenticationToken authentication)
+            throws AuthenticationException {
+        var req = RequestCorrelation.current();
+        if (req != null) {
+            if (user instanceof OperatorUser) {
+                req.setAttribute(SignInProtection.OPERATOR_ATTEMPT, Boolean.TRUE);
+                if (!access.consoleAllowed(req)) throw new OperatorAccess.Refused();
+                var left = accounts.operatorDelay(req);
+                if (!left.isZero()) throw new LoginRateLimit.Locked(left);
+            } else if (access.onOperatorHost(req)) throw new OperatorAccess.Refused();
+        }
+        super.additionalAuthenticationChecks(user, authentication);
     }
 
     @Override

@@ -45,6 +45,7 @@ class AuthController {
     private final WorkspaceBranding branding;
     private final BuildVersion build;
     private final OperatorSessions operatorSessions;
+    private final OperatorStepUp stepUp;
     private final boolean demo;
     private final boolean hostedDemo;
 
@@ -63,6 +64,7 @@ class AuthController {
             WorkspaceBranding branding,
             BuildVersion build,
             OperatorSessions operatorSessions,
+            OperatorStepUp stepUp,
             @Value("${app.demo:false}") boolean demo,
             @Value("${app.hosted-demo:false}") boolean hostedDemo) {
         this.s = s;
@@ -76,6 +78,7 @@ class AuthController {
         this.branding = branding;
         this.build = build;
         this.operatorSessions = operatorSessions;
+        this.stepUp = stepUp;
         this.demo = demo;
         this.hostedDemo = hostedDemo;
     }
@@ -214,6 +217,8 @@ class AuthController {
             HttpServletRequest req,
             HttpServletResponse res) {
         if (auth != null && auth.getPrincipal() instanceof OperatorUser) {
+            // Security review 22 December 2026 (M4): the operator's password change needs a current step-up too.
+            stepUp.require(req);
             var op = Operator.of(auth);
             var result = operatorMfa.changePassword(op, c, k);
             signIn(users.loadUserByUsername(op.email()), req, res);

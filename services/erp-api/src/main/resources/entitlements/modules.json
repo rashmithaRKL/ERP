@@ -289,7 +289,9 @@
       "description": "Operations analytics and demand forecasts.",
       "group": "Other",
       "core": false,
-      "requires": [],
+      "requires": [
+        "INVENTORY"
+      ],
       "pages": [
         "/analytics",
         "/forecasts"
