@@ -1409,3 +1409,27 @@ receipt leave the posted sale, stock and ledger intact. A retry is marked REPRIN
 - The [candidate CI run](https://github.com/rashmithaRKL/ERP/actions/runs/50579537553) passed at `37eae6b`.
   Maven reported 1,053 API tests, zero failures or errors and two skips. The web suite, format checks, TypeScript,
   production build and [secret scan](https://github.com/rashmithaRKL/ERP/actions/runs/50579537676) passed.
+
+## V113 client modules (MB-0h), 22 December 2026
+
+- Branch `mb0h-v113`, targeted runs only (the lead runs the full suites). New tests: `platform.ModuleRouteCoverageTest`
+  (3: every tenant `/api` route belongs to one module or is declared Base, no route claimed twice, every catalog
+  pattern and state section reaches something; for each optional module a workspace without it, and without the
+  modules that require it, gets 403 `MODULE_NOT_ENTITLED` with that module on every one of its routes and methods,
+  over 300 routes, and `/api/state` shows none of its sections or an empty array), `platform.ClientModulesTest` (4:
+  catalog, read, set, idempotent replay, no-op, `STALE_REVISION`, `MODULE_DEPENDENCY`, `CORE`/duplicate/unknown codes,
+  plan requirements, apply-template, use-plan, platform and workspace audit, data kept while a module is off, the
+  delete guard, provisioning with modules, list and detail `modules`/`modulesSource`/`lastActivityAt`),
+  `platform.ClientModulesMigrationTest` (1: populated upgrade from the newest earlier migration, every plan and
+  workspace keeps the former core, `workspace_plan` prefers the workspace set, the module check) and
+  `operator.ClientModulesDemoSeedTest` (1: the trial persona on POS + Accounts + Inventory, idempotent).
+- Existing tests updated where they meant "the old core": `ProvisioningIntegrationTest` (three new module rows, core
+  check on items and partners), `ScopedSubscriptionAccessTest` and `IndustryPackageTest` (plans with the three
+  former-core modules), `AccountActivationTest` (provisioning answer adds `modules`).
+- One run of 27 classes, 135 tests: 134 passed, one expected-key failure in `AccountActivationTest`, fixed and rerun
+  (15 passed). A second run of 7 classes (operator metrics, request logs, hosted demo, security hardening, encoded
+  paths, MFA, manufacturing integration): 58 passed. Spotless check passed.
+- Web: TypeScript, Prettier, 451 tests in 71 files (two new module tests: a POS + Accounts + Inventory client's pages,
+  Warehouses adding only tabs, the new-order action needing Manufacturing, requirements inside the catalog) and a
+  production build without a chunk-size warning.
+- Not run: the full API suite, the demo upgrade of `.local` and browser QA (lead steps).

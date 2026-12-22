@@ -72,7 +72,8 @@ class AccountActivationTest extends IntegrationTestBase {
         String tenant = str(created, "id");
         String admin = str(created, "adminId");
         assertThat(created)
-                .containsOnlyKeys("id", "name", "planCode", "trialEndsOn", "adminId", "adminEmail", "activation");
+                .containsOnlyKeys(
+                        "id", "name", "planCode", "trialEndsOn", "adminId", "adminEmail", "activation", "modules");
         assertThat(token).matches("[A-Za-z0-9_-]{43}");
         Instant expires = Instant.parse(str(activationOf(created), "expiresAt"));
         assertThat(Duration.between(Instant.now(), expires)).isBetween(Duration.ofHours(23), Duration.ofHours(24));

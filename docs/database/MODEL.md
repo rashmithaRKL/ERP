@@ -1329,3 +1329,32 @@ stalled until an administrator retries it. Each chunk checks that its run reques
 in the workspace. A retry records the administrator who requested that run while preserving the original creator.
 `lots.expiry_date` is now filled by opening-stock and product imports (`expiry_date` column, optional).
 No `/api/state` key (range 11100–11199 unused) and no demo seed (`ORDER + 1050` unused).
+
+## Client modules (`V113__client_modules.sql`, MB-0h)
+
+The V42 core is split: **Base** (`CORE`, always on: overview, products and the item master, settings and
+administration, users, partners, taxes, approval policies, units, lookups, Ask ERP) and three optional modules,
+`INVENTORY` (lots, ledger, adjustments, counts, receipt inspections), `WAREHOUSE` (requires Inventory: creating and
+editing warehouses, transfers, warehouse access per user) and `MANUFACTURING` (requires Inventory: orders, planning,
+BOMs, routings, shop floor, work centers, costing and the cost register). The catalog (`entitlements/modules.json`)
+now lists each module's `requires` and a display `group`; `SALES_PROCUREMENT`, `QUALITY` and `POS` require Inventory,
+`MAINTENANCE`, `SCHEDULING_PERFORMANCE`, `TELEMETRY` and `WORKFORCE` require Manufacturing. Every plan, workspace set
+and provisioning request is checked against the requirements (409 `MODULE_DEPENDENCY`).
+
+| Table / change | Purpose and rules |
+|---|---|
+| `subscription_plans_modules_check` | Extended in place (V84 pattern) with `INVENTORY`, `WAREHOUSE`, `MANUFACTURING`. |
+| backfill | Every existing plan, the protected `STANDARD` plan included, gets the three modules (appended), so no workspace loses anything. Workspaces without a subscription keep `STANDARD` (everything). |
+| `workspace_modules` | One row per workspace whose modules the operator chose: `tenant_id` (primary key, FK `tenants`), `modules` (optional codes; `NULL` = follow the plan again), `revision` (≥ 1, +1 per change, never reset; the operator's `expectedRevision`), `template_plan_id` (FK `subscription_plans`, the plan copied by apply-template, only with `modules`), `reason` (5–400), `updated_by` (FK `platform_operators`), `updated_at`. `workspace_modules_modules_check` allows the same codes as plans. Written only by operator commands (`OperatorModules`, provisioning); `BEFORE DELETE` row and `BEFORE TRUNCATE` statement guards (`reject_history_mutation()`) stop a lost row from widening a workspace back to its plan's modules. |
+| `workspace_plan(tenant, day)` | Same signature and plan resolution; `modules` is now `COALESCE(workspace_modules.modules, plan.modules)`. Seat limit and trial still come from the plan, so `enforce_seat_limit` and the trial rules are unchanged. |
+
+Design: the per-workspace set **persists** across plan edits and plan changes until the operator chooses *use plan*
+(`modules = NULL`); a workspace that never had a set follows its plan, later edits included. Turning a module off only
+hides its pages and state sections and refuses its routes (403 `MODULE_NOT_ENTITLED`); no data is deleted, and turning
+it on again shows everything as before. History of changes is in the platform audit and the workspace's own audit
+trail (`WORKSPACE_MODULES_CHANGED`, before/after), so there is no separate history table. The runtime role's grants
+come from the `afterMigrate` callback (MB-1b), which already covers new tables. `/api/state` answers `[]` instead of
+omitting `orders`, `machines`, `boms`, `bomLines`, `mrp`, `trend`, `lots`, `inspections`, `sales` and `purchases`
+when their module is off (the web types them as required arrays). No new `/api/state` key (range 11900–11999 unused);
+demo seed `ClientModulesDemoSeed` at `DemoSeed.ORDER + 1130` (templates `RETAIL_POS` and `RETAIL_POS_WAREHOUSE`, the
+`trial` persona's workspace on `RETAIL_POS`).
