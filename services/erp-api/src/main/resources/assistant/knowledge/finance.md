@@ -38,6 +38,22 @@ Statuses:
 A posted invoice cannot be edited. Correct it with a credit note or a write-off.
 
 ---
+id: finance.cancel-customer-invoice
+title: Cancel or correct a customer invoice
+module: FINANCE
+page: /receivables
+roles: ADMIN, FINANCE, SALES
+keywords: cancel invoice, cancel draft invoice, delete invoice, void invoice, wrong invoice, correct posted invoice
+---
+An invoice is never deleted. A draft can be cancelled; a posted invoice cannot be changed, so finance corrects it with a credit note or a write-off.
+
+1. Open Receivables and select the invoice on the Invoices tab.
+2. For a draft, choose Cancel draft, enter a reason and confirm. Its delivery lines can then be billed again.
+3. For a posted invoice with an open amount, a finance user chooses Credit note to reduce it, or Write off for an amount that cannot be collected.
+
+A cancelled draft stays on record with its reason.
+
+---
 id: finance.customer-receipt
 title: Record a customer receipt (payment received)
 module: FINANCE

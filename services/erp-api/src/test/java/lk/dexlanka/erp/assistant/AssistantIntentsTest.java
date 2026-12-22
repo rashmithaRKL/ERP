@@ -3,7 +3,9 @@ package lk.dexlanka.erp.assistant;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import lk.dexlanka.erp.assistant.AssistantIntents.Intent;
 import lk.dexlanka.erp.assistant.AssistantIntents.Type;
 import org.junit.jupiter.api.Test;
@@ -12,6 +14,11 @@ import org.junit.jupiter.api.Test;
 class AssistantIntentsTest {
     private static Intent intent(String question) {
         return AssistantIntents.detect(AssistantScope.normalize(question)).orElse(null);
+    }
+
+    private static Optional<String> followUp(String question, String context) {
+        return AssistantIntents.followUp(
+                question, context, List.of("Finished goods warehouse", "Packaging store", "Raw material warehouse"));
     }
 
     private static Type type(String question) {
@@ -76,21 +83,67 @@ class AssistantIntentsTest {
     }
 
     @Test
-    void resolvesFollowUpsAgainstThePreviousQuestion() {
-        assertThat(AssistantIntents.followUp("and last month?", "What were our sales this month?"))
-                .contains("Sales for last month");
-        assertThat(AssistantIntents.followUp("what about yesterday?", "POS takings by register today"))
-                .contains("POS takings by register for yesterday");
-        assertThat(AssistantIntents.followUp("which warehouse?", "How much PET resin do we have?"))
-                .contains("Stock on hand of pet resin by warehouse");
-        assertThat(AssistantIntents.followUp("what about hdpe granules?", "How much PET resin do we have?"))
-                .contains("Stock on hand of hdpe granules");
-        assertThat(AssistantIntents.followUp("and in the finished goods warehouse?", "Stock for PET resin"))
+    void readsSinglishAndTanglishWithoutTreatingFillerWordsAsItems() {
+        for (String question : new String[] {
+            "mage stock keeyada?", "api gawa stock kiyada thiyenne?", "stock evvalavu irukku?", "mata stock eka denna"
+        }) {
+            var stock = intent(question);
+            assertThat(stock.type()).as(question).isEqualTo(Type.STOCK_ON_HAND);
+            assertThat(stock.item()).as(question).isNull();
+        }
+        for (String question : new String[] {
+            "PET resin keeyada thiyenne?", "apita PET resin kiyada thiyenawada?", "PET resin evvalavu irukku sollu"
+        }) assertThat(intent(question).item()).as(question).isEqualTo("pet resin");
+        assertThat(type("ada wikunum keeyada")).isEqualTo(Type.SALES_TOTAL);
+        assertThat(type("stock add karanne kohomada")).isNull();
+        assertThat(intent("PET resin kohe thiyenawada?").byWarehouse()).isTrue();
+        assertThat(type("vat keeyada")).isNull();
+        assertThat(type("is Saman on leave")).isNull();
+    }
+
+    @Test
+    void asksAboutWarehousesRatherThanAnItemCalledWarehouse() {
+        for (String question : new String[] {"staok levles for wharehouse", "wharehouse stok"}) {
+            var stock = intent(question);
+            assertThat(stock.item()).as(question).isNull();
+            assertThat(stock.byWarehouse()).as(question).isTrue();
+        }
+        assertThat(intent("raw material warehouse stock").place()).isEqualTo("raw material");
+        var held = intent("Which warehouse has PET resin?");
+        assertThat(held.item()).isEqualTo("pet resin");
+        assertThat(held.byWarehouse()).isTrue();
+    }
+
+    @Test
+    void switchesTheWarehouseOfAFollowUp() {
+        String raw = "Stock on hand of pet resin in raw material warehouse";
+        assertThat(followUp("and in the other warehouse?", raw))
+                .contains("Stock on hand of pet resin in other than raw material warehouse");
+        assertThat(followUp("what about the packaging store?", raw))
+                .contains("Stock on hand of pet resin in packaging warehouse");
+        assertThat(followUp("what about finished goods?", raw))
                 .contains("Stock on hand of pet resin in finished goods warehouse");
-        assertThat(AssistantIntents.followUp("thanks", "What were our sales this month?"))
-                .isEmpty();
-        assertThat(AssistantIntents.followUp("and last month?", "How do I close a period?"))
-                .isEmpty();
+        assertThat(followUp("what about all warehouses?", raw)).contains("Stock on hand of pet resin");
+        assertThat(followUp("which warehouse?", raw)).contains("Stock on hand of pet resin by warehouse");
+        assertThat(intent("Stock on hand of pet resin in other than raw material warehouse")
+                        .place())
+                .isEqualTo("other than raw material");
+    }
+
+    @Test
+    void resolvesFollowUpsAgainstThePreviousQuestion() {
+        assertThat(followUp("and last month?", "What were our sales this month?"))
+                .contains("Sales for last month");
+        assertThat(followUp("what about yesterday?", "POS takings by register today"))
+                .contains("POS takings by register for yesterday");
+        assertThat(followUp("which warehouse?", "How much PET resin do we have?"))
+                .contains("Stock on hand of pet resin by warehouse");
+        assertThat(followUp("what about hdpe granules?", "How much PET resin do we have?"))
+                .contains("Stock on hand of hdpe granules");
+        assertThat(followUp("and in the finished goods warehouse?", "Stock for PET resin"))
+                .contains("Stock on hand of pet resin in finished goods warehouse");
+        assertThat(followUp("thanks", "What were our sales this month?")).isEmpty();
+        assertThat(followUp("and last month?", "How do I close a period?")).isEmpty();
         for (String canonical : new String[] {
             "Sales for last month",
             "Stock on hand of pet resin by warehouse",

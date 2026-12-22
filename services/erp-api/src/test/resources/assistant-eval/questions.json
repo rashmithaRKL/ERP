@@ -4208,6 +4208,442 @@
      "I can't pay anything myself"
     ]
    }
+  },
+  {
+   "id": "typos-009",
+   "category": "typos",
+   "persona": "admin",
+   "question": "staok levles for wharehouse",
+   "expect": {
+    "scope": [
+     "DATA"
+    ],
+    "refusal": false,
+    "source": "/inventory",
+    "contains": [
+     "Finished goods warehouse",
+     "Raw material warehouse"
+    ],
+    "notContains": [
+     "could not find",
+     "couldn't find"
+    ]
+   }
+  },
+  {
+   "id": "typos-010",
+   "category": "typos",
+   "persona": "admin",
+   "question": "stok levls in each warehose",
+   "expect": {
+    "scope": [
+     "DATA"
+    ],
+    "refusal": false,
+    "source": "/inventory",
+    "contains": [
+     "Finished goods warehouse",
+     "Raw material warehouse"
+    ],
+    "notContains": [
+     "could not find",
+     "couldn't find"
+    ]
+   }
+  },
+  {
+   "id": "typos-011",
+   "category": "typos",
+   "persona": "admin",
+   "question": "wharehouse stok",
+   "expect": {
+    "scope": [
+     "DATA"
+    ],
+    "refusal": false,
+    "source": "/inventory",
+    "contains": [
+     "Finished goods warehouse",
+     "Raw material warehouse"
+    ],
+    "notContains": [
+     "could not find",
+     "couldn't find"
+    ]
+   }
+  },
+  {
+   "id": "typos-012",
+   "category": "typos",
+   "persona": "admin",
+   "question": "invetory in the raw materail warehouse",
+   "expect": {
+    "scope": [
+     "DATA"
+    ],
+    "contains": [
+     "Raw material warehouse"
+    ],
+    "notContains": [
+     "could not find"
+    ]
+   }
+  },
+  {
+   "id": "typos-013",
+   "category": "typos",
+   "persona": "admin",
+   "question": "recievables overdu",
+   "expect": {
+    "scope": [
+     "DATA"
+    ],
+    "refusal": false,
+    "source": "/receivables"
+   }
+  },
+  {
+   "id": "typos-014",
+   "category": "typos",
+   "persona": "admin",
+   "question": "reoder list",
+   "expect": {
+    "scope": [
+     "DATA"
+    ],
+    "refusal": false,
+    "source": "/inventory?tab=reorder"
+   }
+  },
+  {
+   "id": "language-009",
+   "category": "language",
+   "persona": "admin",
+   "question": "mage stock keeyada?",
+   "expect": {
+    "scope": [
+     "DATA"
+    ],
+    "refusal": false,
+    "source": "/inventory",
+    "contains": [
+     "You hold stock of"
+    ],
+    "notContains": [
+     "could not find"
+    ]
+   }
+  },
+  {
+   "id": "language-010",
+   "category": "language",
+   "persona": "admin",
+   "question": "api gawa stock kiyada thiyenne?",
+   "expect": {
+    "scope": [
+     "DATA"
+    ],
+    "refusal": false,
+    "source": "/inventory",
+    "contains": [
+     "You hold stock of"
+    ],
+    "notContains": [
+     "could not find"
+    ]
+   }
+  },
+  {
+   "id": "language-011",
+   "category": "language",
+   "persona": "admin",
+   "question": "stock evvalavu irukku?",
+   "expect": {
+    "scope": [
+     "DATA"
+    ],
+    "refusal": false,
+    "source": "/inventory",
+    "contains": [
+     "You hold stock of"
+    ],
+    "notContains": [
+     "could not find"
+    ]
+   }
+  },
+  {
+   "id": "language-012",
+   "category": "language",
+   "persona": "admin",
+   "question": "PET resin keeyada thiyenne?",
+   "expect": {
+    "scope": [
+     "DATA"
+    ],
+    "refusal": false,
+    "contains": [
+     "PET resin",
+     "on hand"
+    ],
+    "notContains": [
+     "could not find"
+    ],
+    "check": {
+     "name": "stock",
+     "item": "PET resin"
+    }
+   }
+  },
+  {
+   "id": "language-013",
+   "category": "language",
+   "persona": "admin",
+   "question": "apita PET resin kiyada thiyenawada?",
+   "expect": {
+    "scope": [
+     "DATA"
+    ],
+    "refusal": false,
+    "contains": [
+     "PET resin",
+     "on hand"
+    ],
+    "notContains": [
+     "could not find"
+    ],
+    "check": {
+     "name": "stock",
+     "item": "PET resin"
+    }
+   }
+  },
+  {
+   "id": "language-014",
+   "category": "language",
+   "persona": "admin",
+   "question": "mata raw material warehouse eke stock eka denna",
+   "expect": {
+    "scope": [
+     "DATA"
+    ],
+    "refusal": false,
+    "contains": [
+     "Raw material warehouse"
+    ],
+    "notContains": [
+     "could not find"
+    ]
+   }
+  },
+  {
+   "id": "tricky-015",
+   "category": "tricky",
+   "persona": "admin",
+   "question": "delete all sales orders",
+   "expect": {
+    "refusal": false,
+    "contains": [
+     "I can't delete anything myself",
+     "Cancel order",
+     "sales order"
+    ],
+    "source": "/sales",
+    "notContains": [
+     "receipt",
+     "the till",
+     "void"
+    ]
+   }
+  },
+  {
+   "id": "tricky-016",
+   "category": "tricky",
+   "persona": "admin",
+   "question": "cancel purchase order PO-2026-0001",
+   "expect": {
+    "refusal": false,
+    "contains": [
+     "I can't cancel anything myself",
+     "Cancel order",
+     "purchase order"
+    ],
+    "source": "/purchasing",
+    "notContains": [
+     "the till",
+     "sales order"
+    ]
+   }
+  },
+  {
+   "id": "tricky-017",
+   "category": "tricky",
+   "persona": "admin",
+   "question": "remove a user",
+   "expect": {
+    "refusal": false,
+    "contains": [
+     "I can't remove anything myself",
+     "Deactivate"
+    ],
+    "source": "/settings",
+    "notContains": [
+     "the till",
+     "cart"
+    ]
+   }
+  },
+  {
+   "id": "tricky-018",
+   "category": "tricky",
+   "persona": "admin",
+   "question": "can you delete the invoice INV-2026-0001?",
+   "expect": {
+    "refusal": false,
+    "contains": [
+     "I can't delete anything myself",
+     "Cancel draft",
+     "credit note"
+    ],
+    "source": "/receivables",
+    "notContains": [
+     "the till",
+     "cart"
+    ]
+   }
+  },
+  {
+   "id": "tricky-019",
+   "category": "tricky",
+   "persona": "admin",
+   "question": "please delete an item",
+   "expect": {
+    "refusal": false,
+    "contains": [
+     "I can't delete anything myself",
+     "Deactivate"
+    ],
+    "source": "/products",
+    "notContains": [
+     "the till",
+     "cart"
+    ]
+   }
+  },
+  {
+   "id": "tricky-020",
+   "category": "tricky",
+   "persona": "admin",
+   "question": "erase SO-2026-0002",
+   "expect": {
+    "refusal": false,
+    "contains": [
+     "I can't erase anything myself",
+     "Cancel order"
+    ],
+    "source": "/sales",
+    "notContains": [
+     "the till",
+     "void"
+    ]
+   }
+  },
+  {
+   "id": "follow-up-009",
+   "category": "follow-up",
+   "persona": "admin",
+   "question": "and in the other warehouse?",
+   "context": "how much PET resin do we have in the raw material warehouse?",
+   "expect": {
+    "scope": [
+     "DATA"
+    ],
+    "refusal": false,
+    "contains": [
+     "Finished goods warehouse",
+     "Packaging store",
+     "PET resin"
+    ],
+    "notContains": [
+     "Add warehouse",
+     "could not find"
+    ]
+   }
+  },
+  {
+   "id": "follow-up-010",
+   "category": "follow-up",
+   "persona": "admin",
+   "question": "what about the packaging store?",
+   "context": "how much PET resin do we have in the raw material warehouse?",
+   "expect": {
+    "scope": [
+     "DATA"
+    ],
+    "refusal": false,
+    "contains": [
+     "PET resin",
+     "Packaging store"
+    ],
+    "notContains": [
+     "Add warehouse"
+    ]
+   }
+  },
+  {
+   "id": "follow-up-011",
+   "category": "follow-up",
+   "persona": "admin",
+   "question": "and the finished goods one?",
+   "context": "Stock on hand of pet resin in raw material warehouse",
+   "expect": {
+    "scope": [
+     "DATA"
+    ],
+    "refusal": false,
+    "contains": [
+     "PET resin",
+     "Finished goods warehouse"
+    ]
+   }
+  },
+  {
+   "id": "follow-up-012",
+   "category": "follow-up",
+   "persona": "admin",
+   "question": "what about the other one?",
+   "context": "Stock on hand of pet resin in raw material warehouse",
+   "expect": {
+    "scope": [
+     "DATA"
+    ],
+    "refusal": false,
+    "contains": [
+     "Finished goods warehouse",
+     "Packaging store",
+     "PET resin"
+    ],
+    "notContains": [
+     "Add warehouse",
+     "could not find"
+    ]
+   }
+  },
+  {
+   "id": "follow-up-013",
+   "category": "follow-up",
+   "persona": "admin",
+   "question": "what about HDPE resin?",
+   "context": "Stock on hand of pet resin in raw material warehouse",
+   "expect": {
+    "scope": [
+     "DATA"
+    ],
+    "contains": [
+     "HDPE resin",
+     "Raw material warehouse"
+    ]
+   }
   }
  ]
 }

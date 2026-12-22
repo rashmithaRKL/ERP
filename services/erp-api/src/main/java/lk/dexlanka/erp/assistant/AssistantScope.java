@@ -10,7 +10,8 @@ import java.util.regex.Pattern;
 /**
  * The deterministic first pass over a question: what kind of question it is, before any data is read or any model is
  * called. Out-of-scope and unsafe questions get a fixed reply and never reach a model with business data.
- * {@link #normalize} also corrects common misspellings of business words so the later keyword passes match them.
+ * {@link #normalize} also corrects misspellings of business words (by edit distance) so the later keyword passes match
+ * them.
  */
 final class AssistantScope {
     enum Kind {
@@ -423,7 +424,14 @@ final class AssistantScope {
             "workforce",
             "timesheet",
             "payroll",
-            "employee");
+            "employee",
+            "level",
+            "levels");
+
+    /** Real words one or two letters from a business word: never "corrected". */
+    private static final Set<String> REAL_WORDS = Set.of(
+            "lever", "legal", "older", "mouth", "salts", "saves", "saris", "shock", "stack", "stalk", "stark", "steak",
+            "stick", "stink", "stoke", "stork", "stuck", "stunk");
 
     private AssistantScope() {}
 
@@ -518,7 +526,7 @@ final class AssistantScope {
             default -> null;
         };
         if (fixed != null) return fixed;
-        if (word.length() < 5 || VOCABULARY.contains(word) || inflected(word)) return word;
+        if (word.length() < 5 || VOCABULARY.contains(word) || REAL_WORDS.contains(word) || inflected(word)) return word;
         String best = null;
         int bestDistance = Integer.MAX_VALUE;
         int allowed = word.length() >= 9 ? 2 : 1;
@@ -530,7 +538,22 @@ final class AssistantScope {
                 best = candidate;
             }
         }
-        return best != null && bestDistance <= allowed ? best : word;
+        if (best != null && bestDistance <= allowed) return best;
+        return twoSlips(word);
+    }
+
+    /**
+     * "staok": two letters wrong in a five-letter word, accepted only when the first two letters and the last one are
+     * right. Longer words would match too much ("setting" and "selling").
+     */
+    private static String twoSlips(String word) {
+        if (word.length() != 5) return word;
+        for (String candidate : CORRECTABLE)
+            if (candidate.length() == 5
+                    && candidate.startsWith(word.substring(0, 2))
+                    && candidate.charAt(4) == word.charAt(4)
+                    && distance(word, candidate, 2) == 2) return candidate;
+        return word;
     }
 
     /** Damerau–Levenshtein (optimal string alignment) distance, cut off above {@code limit}. */

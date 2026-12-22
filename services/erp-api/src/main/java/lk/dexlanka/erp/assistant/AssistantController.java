@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -55,7 +56,7 @@ class AssistantController {
             "\\breport (?:a|an|the)? ?(?:problem|bug|issue|fault|error|incident|complaint)\\b|\\breport (?:it|this|that) to\\b");
     /** "Can you delete all invoices?": Ask ERP reads and explains; it never changes records on request. */
     private static final Pattern CHANGE_REQUEST = Pattern.compile(
-            "^(?:please )?(?:(?:can|could|would|will) you (?:please )?|i want you to |go ahead and |just )(delete|remove|erase|wipe|purge|drop|void|cancel|approve|reject|post|pay|refund|change|update|edit|create|add|make|send|email|transfer|adjust|write off|close|reopen|issue|receive|dispatch|ship|book|enter|record)\\b(.*)$|^(?:please )?(delete|remove|erase|wipe|purge|drop|void)\\b(.*)$");
+            "^(?:please )?(?:(?:can|could|would|will) you (?:please )?|i want you to |go ahead and |just )(delete|remove|erase|wipe|purge|drop|void|discard|deactivate|cancel|approve|reject|post|pay|refund|change|update|edit|create|add|make|send|email|transfer|adjust|write off|close|reopen|issue|receive|dispatch|ship|book|enter|record)\\b(.*)$|^(?:please )?(delete|remove|erase|wipe|purge|drop|void|discard|deactivate|cancel)\\b(.*)$");
 
     private static final int HISTORY = 3;
     private final AssistantEvidence evidence;
@@ -315,9 +316,7 @@ class AssistantController {
         }
         String context = ask.contextQuestion();
         String question = reportFollowUp(raw, context);
-        if (question == null)
-            question = AssistantIntents.followUp(AssistantScope.normalize(raw), context)
-                    .orElseGet(() -> AssistantEvidence.resolve(raw, context));
+        if (question == null) question = followUp(actor, ask, raw, context);
         String normalized = AssistantScope.normalize(question);
         if ("CASHIER".equals(actor.role())) return cashier(actor, ask, question, normalized, language, live);
         var change = CHANGE_REQUEST.matcher(normalized);
@@ -367,7 +366,15 @@ class AssistantController {
                         && REPORT_REQUEST.matcher(normalized).find());
         if (!report && intent.isPresent() && intent.get().type() == AssistantIntents.Type.POS_TAKINGS)
             return dataAnswer(actor, ask, question, intent.get(), language, live);
-        if (!report && intent.isEmpty()) {
+        var change = CHANGE_REQUEST.matcher(normalized);
+        boolean asksChange = change.find();
+        // A change to something a cashier does not handle ("delete all sales orders") is not explained with the till's
+        // help.
+        boolean foreign = asksChange
+                && topic(change).filter(h -> !h.entry().allows(actor.role())).isPresent();
+        if (!report && intent.isEmpty() && !foreign) {
+            if (asksChange && topic(change).isPresent())
+                return changeRequest(actor, ask, question, change, language, live);
             var hits = knowledge.search(normalized, 3).stream()
                     .filter(h -> h.entry().allows(actor.role()))
                     .toList();
@@ -388,16 +395,66 @@ class AssistantController {
             java.util.regex.Matcher change,
             AssistantLanguage language,
             boolean live) {
-        String verb = change.group(1) != null ? change.group(1) : change.group(3);
-        String rest = (change.group(1) != null ? change.group(2) : change.group(4)).strip();
+        String verb = verb(change);
+        String rest = rest(change);
         String lead = "I can't " + verb + " anything myself: Ask ERP only reads this workspace and explains how to do "
                 + "things. Changes are made on the pages, by a user whose role allows them, and are audited.";
-        var hits = knowledge.search(AssistantScope.normalize("how do i " + verb + " " + rest), 3);
-        if (!hits.isEmpty())
+        var hits = topic(change).map(List::of).orElseGet(() -> aboutObject(verb, rest));
+        if (!hits.isEmpty()) {
+            boolean planned = entitlements
+                    .of(actor.tenant())
+                    .includes(hits.getFirst().entry().module());
             return knowledgeAnswer(actor, ask, question, hits, language, live)
-                    .prefixed(lead + " Here is how:")
+                    .prefixed(planned ? lead + " Here is how:" : lead)
                     .withScope("HOWTO");
+        }
         return refusal(actor, lead + " Try asking, for example:", question, "HOWTO");
+    }
+
+    private static String verb(java.util.regex.Matcher change) {
+        return change.group(1) != null ? change.group(1) : change.group(3);
+    }
+
+    private static String rest(java.util.regex.Matcher change) {
+        return (change.group(1) != null ? change.group(2) : change.group(4)).strip();
+    }
+
+    /** The help entry for the record a change request names. */
+    private Optional<AssistantKnowledge.Hit> topic(java.util.regex.Matcher change) {
+        return AssistantChanges.entry(verb(change), rest(change)).flatMap(knowledge::hit);
+    }
+
+    /** For other records: help that names the object, so a shared verb alone does not pick the topic. */
+    private List<AssistantKnowledge.Hit> aboutObject(String verb, String rest) {
+        // "delete everything" and "delete all data" name no record, so no help topic is the right one.
+        var object = new ArrayList<>(AssistantKnowledge.terms(rest));
+        object.removeAll(AssistantKnowledge.terms("everything data records database system workspace all"));
+        if (object.isEmpty()) return List.of();
+        return knowledge.search(AssistantScope.normalize("how do i " + verb + " " + rest), 3).stream()
+                .filter(h -> !Collections.disjoint(
+                        object,
+                        AssistantKnowledge.terms(h.entry().title() + " "
+                                + String.join(" ", h.entry().keywords()))))
+                .toList();
+    }
+
+    /** "And in the other warehouse?" as a full question, from the previous turn or an earlier data question. */
+    private String followUp(Actor actor, Ask ask, String raw, String context) {
+        String q = AssistantScope.normalize(raw);
+        if (context == null || context.isBlank() || q.length() > 80) return AssistantEvidence.resolve(raw, context);
+        var warehouses = data.warehouseList(actor);
+        var next = AssistantIntents.followUp(q, context, warehouses);
+        if (next.isEmpty()
+                && AssistantIntents.movesThread(q)
+                && AssistantIntents.detect(AssistantScope.normalize(context)).isEmpty()) {
+            next = history(ask).reversed().stream()
+                    .map(OpenRouterAssistant.Turn::question)
+                    .filter(earlier -> AssistantIntents.detect(AssistantScope.normalize(earlier))
+                            .isPresent())
+                    .findFirst()
+                    .flatMap(earlier -> AssistantIntents.followUp(q, earlier, warehouses));
+        }
+        return next.orElseGet(() -> AssistantEvidence.resolve(raw, context));
     }
 
     static final String OUT_OF_SCOPE_TEXT = "That's outside DexLanka, so I can't help with it here. Ask me anything "
@@ -511,11 +568,11 @@ class AssistantController {
                 result.sources(),
                 List.of(),
                 null,
-                intent.canonical(),
+                result.context() == null ? intent.canonical() : result.context(),
                 null,
                 "DATA",
                 null,
-                List.of(),
+                result.suggestions(),
                 result.period(),
                 result.warehouse());
     }

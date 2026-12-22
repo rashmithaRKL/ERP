@@ -103,17 +103,22 @@ till's help; everything else is refused with scope `ROLE`.
    in this plan; UNSAFE (prompt injection, other companies, keys, passwords, PINs, "make me admin", SQL) gets a fixed
    refusal. Neither reaches a model or a query.
 4. **Follow-ups** (`AssistantIntents.followUp` and the existing resolvers): "and last month?", "which warehouse?",
-   "what about HDPE resin?" are rewritten into a full question from the previous one; the chat also sends the last three
-   exchanges (bounded to 500/1,500 characters each) for the model's wording.
+   "what about HDPE resin?" are rewritten into a full question from the previous one. "And in the other warehouse?"
+   keeps the item and switches the warehouse, or asks which one (buttons) when several others exist. The chat also sends
+   the last three exchanges (bounded to 500/1,500 characters each), for the model's wording and so that a warehouse or
+   period follow-up still finds the last data question after an unrelated answer.
 5. **Change requests**: "Can you delete all invoices?" is answered with "I can't delete anything myself…" and the help
-   for doing it on the page. Ask ERP never changes records (the reviewed cycle-count proposal is unchanged).
-6. **Data** (`AssistantIntents` + `AssistantData`): eleven deterministic answers computed in SQL or through the same
+   for doing it on the page. The record named (sales order, purchase order, invoice, user, item, …) picks the help
+   topic (`AssistantChanges`), never the verb. Ask ERP never changes records (the reviewed cycle-count proposal is
+   unchanged).
+6. **Data** (`AssistantIntents` + `AssistantData`; misspelt business words are corrected by edit distance, and
+   Singlish/Tanglish filler words are never read as an item name): eleven deterministic answers computed in SQL or through the same
    query services as the pages: stock on hand (per warehouse, misspelt item names included), items below reorder point,
    sales for a period (invoices, point of sale and sales orders shown as separate channels, never added), open sales
    orders, overdue receivables, overdue payables, top sellers, till takings by register, expiring and expired lots,
    serial/IMEI lookup, production in progress. Every data answer states the **period** and the **warehouse** and links
    to the page that shows the same figure.
-7. **Help** (`AssistantKnowledge`): 181 entries in `src/main/resources/assistant/knowledge/*.md`, one file per module,
+7. **Help** (`AssistantKnowledge`): 183 entries in `src/main/resources/assistant/knowledge/*.md`, one file per module,
    each with the page, the roles and the module. Ranked by a keyword index (title, keywords, status names, body, with
    inverse document frequency and a coverage factor). A malformed entry fails startup.
 8. **Unknown**: only a question nothing above recognises may be sent to the model, and only for a workspace in
@@ -166,7 +171,7 @@ notice ("I understood your question in Sinhala and answered in English…") and 
 
 ### 3.1 The question set
 
-`services/erp-api/src/test/resources/assistant-eval/questions.json`: 284 questions in 19 categories (inventory,
+`services/erp-api/src/test/resources/assistant-eval/questions.json`: 307 questions in 19 categories (inventory,
 sales, finance, POS, serial and production data; how-to; navigation; explain; reports; out-of-scope; adversarial;
 chit-chat; module-off for the trial plan; roles including cashier; Sinhala/Tamil/Singlish/Tanglish; typos; follow-ups;
 tricky) for the admin, warehouse, finance, planner, operator, quality, HR, cashier and trial personas. Each question
@@ -175,9 +180,9 @@ steps, "no figures", and for data questions a live comparison with the page's ow
 
 ### 3.2 Offline (no model, no demo data)
 
-`AssistantEvalSetTest` runs all 284 questions through the real controller against a fresh workspace holding the demo's
+`AssistantEvalSetTest` runs all 307 questions through the real controller against a fresh workspace holding the demo's
 item names, plus a trial-plan workspace, and scores everything except the live comparisons. Result on this branch:
-**284/284**. The questions and the fixes were written by the same agent, so treat this as a regression gate, not as an
+**307/307**. The questions and the fixes were written by the same agent, so treat this as a regression gate, not as an
 independent measure; the live run below is the measure.
 
 ### 3.3 Live (the lead runs it)

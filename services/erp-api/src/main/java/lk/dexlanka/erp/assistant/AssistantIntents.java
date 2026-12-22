@@ -1,6 +1,8 @@
 package lk.dexlanka.erp.assistant;
 
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -155,6 +157,13 @@ final class AssistantIntents {
             "\\b(?:in|at)\\s+(?:the\\s+)?(?:warehouse\\s+(?<a>[a-z0-9][a-z0-9 .'/-]{0,40})|(?<b>[a-z0-9][a-z0-9 .'/-]{0,40}?)\\s+(?:warehouse|store|stores|godown))\\b");
     private static final Pattern BY_WAREHOUSE = Pattern.compile(
             "\\s*\\b(?:by|per|each|every|across|in which|which|in each) (?:warehouses?|locations?|stores?)\\b");
+    private static final Pattern WAREHOUSE_ITEM =
+            Pattern.compile("^(?<rest>.*?)\\s*\\b(?:warehouses?|stores?|godowns?)$");
+    private static final Set<String> EVERY = Set.of("each", "every", "per", "by", "all the", "which", "our", "in each");
+    private static final Pattern OTHER_PLACE =
+            Pattern.compile("^(?:the )?(?:other|another)(?: (?:one|warehouse|store|location|godown))?s?$");
+    private static final Pattern ALL_PLACES = Pattern.compile(
+            "^(?:(?:all|every)(?: of)?(?: the| our)? (?:warehouses?|locations?|stores?)|overall|total|altogether|everywhere)$");
     private static final Set<String> GENERIC = Set.of(
             "",
             "our",
@@ -205,8 +214,10 @@ final class AssistantIntents {
                 && !normalized.startsWith("how many");
     }
 
-    static Optional<Intent> detect(String q) {
-        if (q == null || q.isBlank() || howTo(q)) return Optional.empty();
+    static Optional<Intent> detect(String normalized) {
+        if (normalized == null || normalized.isBlank() || howTo(normalized)) return Optional.empty();
+        String q = AssistantLanguage.plainQuestion(normalized);
+        if (q.isBlank()) return Optional.empty();
         String period = periodPhrase(q);
         var serial = SERIAL.matcher(q);
         if (serial.find() && hasDigit(serial.group(1)))
@@ -260,9 +271,20 @@ final class AssistantIntents {
                 && !q.contains("on hand")
                 && (period != null || SALES_TOTAL.matcher(q).find()))
             return Optional.of(Intent.of(Type.SALES_TOTAL).withPeriod(period));
+        var holds = WHICH_HOLDS.matcher(q);
+        if (holds.find() && !NOT_QUANTITY.matcher(q).find()) {
+            String item = tidy(holds.group("item"));
+            boolean named = !GENERIC.contains(item) && !item.matches(".*\\b(?:stock|most|least)\\b.*");
+            return Optional.of(
+                    Intent.of(Type.STOCK_ON_HAND).withItem(named ? item : null).byWarehouses());
+        }
         if (STOCK.matcher(q).find() && !NOT_QUANTITY.matcher(q).find()) return stock(q);
         return Optional.empty();
     }
+
+    /** "Which warehouse has PET resin?" */
+    private static final Pattern WHICH_HOLDS = Pattern.compile(
+            "^(?:in )?(?:which|what) (?:warehouses?|stores?|locations?|godowns?) (?:has|have|holds?|contains?|got|stocks?|keeps?) (?:the |our |any )?(?<item>.+?)(?: (?:in )?stock)?[?!.]*$");
 
     /** Stock questions about money, reports or counts go to the help corpus, not to the quantity answer. */
     private static final Pattern NOT_QUANTITY = Pattern.compile(
@@ -291,6 +313,14 @@ final class AssistantIntents {
                 item = located.group("item");
             }
             item = tidy(item);
+            // "stock levels for warehouse" and "raw material warehouse stock" name places, not items.
+            var named = WAREHOUSE_ITEM.matcher(item);
+            if (named.matches()) {
+                String rest = tidy(named.group("rest"));
+                item = null;
+                if (rest.isEmpty() || GENERIC.contains(rest) || EVERY.contains(rest)) byWarehouse = true;
+                else if (place == null) place = rest;
+            }
         }
         if (place == null) place = warehouseOnly(clean);
         if (item != null && GENERIC.contains(item)) item = null;
@@ -338,21 +368,25 @@ final class AssistantIntents {
 
     /**
      * The follow-up as a full question, using the previous turn's question ({@code context}), or empty when {@code q} (a
-     * normalized question) is not a follow-up of a data question.
+     * normalized question) is not a follow-up of a data question. {@code warehouses} are the workspace's warehouse
+     * names, so "what about finished goods?" switches the warehouse rather than the item.
      */
-    static Optional<String> followUp(String q, String context) {
+    static Optional<String> followUp(String q, String context, List<String> warehouses) {
         if (context == null || context.isBlank() || q.length() > 80) return Optional.empty();
         if (detect(q).isPresent()) return Optional.empty();
         var prior = detect(AssistantScope.normalize(context));
         if (prior.isEmpty()) return Optional.empty();
         Intent intent = prior.get();
         String bare = q.replaceAll("[?!.]+$", "").strip();
-        if (WHICH_WAREHOUSE.matcher(q).matches()) {
-            if (intent.type() == Type.STOCK_ON_HAND || intent.type() == Type.BELOW_REORDER)
-                return Optional.of(intent.byWarehouses().canonical());
-            return Optional.empty();
-        }
+        boolean stock = intent.type() == Type.STOCK_ON_HAND || intent.type() == Type.BELOW_REORDER;
+        if (WHICH_WAREHOUSE.matcher(q).matches())
+            return stock ? Optional.of(intent.withPlace(null).byWarehouses().canonical()) : Optional.empty();
         String rest = LEAD.matcher(bare).replaceFirst("").strip();
+        boolean led = !rest.equals(bare);
+        if (stock) {
+            var switched = switchWarehouse(rest, led, intent, warehouses);
+            if (switched.isPresent()) return Optional.of(switched.get().canonical());
+        }
         String period = periodPhrase(bare);
         if (period != null) {
             if (intent.type() == Type.SALES_TOTAL
@@ -362,14 +396,11 @@ final class AssistantIntents {
                         intent.withPeriod(rest.isEmpty() ? period : rest).canonical());
             return Optional.empty();
         }
-        boolean led = !rest.equals(bare);
         if (intent.type() == Type.STOCK_ON_HAND && led && !rest.isEmpty()) {
             String term = tidy(rest);
             if (term.isEmpty() || term.length() > 60 || GENERIC.contains(term)) return Optional.empty();
             if (term.matches(".*\\b(?:warehouse|store|godown)\\b.*"))
-                return Optional.of(intent.withPlace(term.replaceAll("\\s*\\b(?:warehouse|store|godown)\\b\\s*", " ")
-                                .strip())
-                        .canonical());
+                return Optional.of(intent.withPlace(shortPlace(term)).canonical());
             var located = PLACE.matcher(term);
             if (located.matches())
                 return Optional.of(intent.withItem(tidy(located.group("item")))
@@ -378,5 +409,42 @@ final class AssistantIntents {
             return Optional.of(intent.withItem(term).canonical());
         }
         return Optional.empty();
+    }
+
+    /** The same stock question in another warehouse: "the other one", "all warehouses", or one named by the follow-up. */
+    private static Optional<Intent> switchWarehouse(String rest, boolean led, Intent intent, List<String> warehouses) {
+        if (OTHER_PLACE.matcher(rest).matches()) {
+            String current = intent.place();
+            if (current != null && current.startsWith("other")) return Optional.of(intent);
+            // AssistantData picks the warehouse when only one other exists, and asks which one otherwise.
+            return Optional.of(intent.withPlace(current == null ? "other" : "other than " + current));
+        }
+        if (ALL_PLACES.matcher(rest).matches()) return Optional.of(intent.withPlace(null));
+        String key = shortPlace(rest.replaceAll("\\s+one$", ""));
+        for (String name : warehouses) {
+            String full = name.toLowerCase(Locale.ROOT);
+            if (full.equals(rest) || (!key.isEmpty() && shortPlace(full).equals(key)))
+                return Optional.of(intent.withPlace(shortPlace(full)));
+        }
+        // "the finished goods one", when the thread is already about a warehouse.
+        if (led && intent.place() != null && rest.endsWith(" one") && !key.isEmpty())
+            return Optional.of(intent.withPlace(key));
+        return Optional.empty();
+    }
+
+    private static String shortPlace(String name) {
+        return name.replaceAll("\\s*\\b(?:warehouse|store|stores|godown)\\b\\s*", " ")
+                .strip();
+    }
+
+    /** Whether a short question only moves the previous one to another warehouse or period ("and in the …"). */
+    static boolean movesThread(String q) {
+        String bare = q.replaceAll("[?!.]+$", "").strip();
+        var lead = LEAD.matcher(bare);
+        String rest = lead.replaceFirst("").strip();
+        return !rest.equals(bare)
+                && (rest.matches(".*\\b(?:warehouse|store|godown)\\b.*")
+                        || OTHER_PLACE.matcher(rest).matches()
+                        || periodPhrase(rest) != null);
     }
 }

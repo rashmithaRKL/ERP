@@ -81,6 +81,12 @@ class AssistantEvalSetTest extends IntegrationTestBase {
         var demo = createTenant("Lanka Precision Packaging");
         update("UPDATE warehouses SET name='Raw material warehouse' WHERE id=?", demo.rawWarehouse());
         update("UPDATE warehouses SET name='Finished goods warehouse' WHERE id=?", demo.finishedWarehouse());
+        String packaging = id();
+        update(
+                "INSERT INTO warehouses(id,tenant_id,factory_id,name,code,kind) VALUES(?,?,?,'Packaging store','PKG','RAW')",
+                packaging,
+                demo.id(),
+                demo.plant());
         var trial = createTenant("Serendib Workshop");
         update(
                 "INSERT INTO workspace_modules(tenant_id,modules,revision,reason) "
@@ -114,6 +120,7 @@ class AssistantEvalSetTest extends IntegrationTestBase {
                     i[2],
                     bd("10"));
             openingStock(admin, item, "raw".equals(i[3]) ? demo.rawWarehouse() : demo.finishedWarehouse(), "25", "10");
+            if (i[0].startsWith("PK-")) openingStock(admin, item, packaging, "5", "10");
         }
 
         var controller = new AssistantController(

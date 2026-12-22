@@ -158,6 +158,23 @@ A submitted purchase order needs approval by someone other than the person who c
 By default planners and administrators approve; Administration sets the approver roles and an amount threshold. Orders at or below the threshold, or when approval is switched off, are auto-approved by policy. Approval commits the order and adds it to material planning supply.
 
 ---
+id: sales-procurement.cancel-close-purchase-order
+title: Cancel a purchase order or close it short
+module: SALES_PROCUREMENT
+page: /purchasing
+roles: ADMIN, PLANNER, WAREHOUSE
+keywords: cancel purchase order, cancel PO, discard draft purchase order, close short purchase order, delete purchase order, stop supplier order
+---
+A purchase order is never deleted. While nothing has been received it can be discarded or cancelled; once part is received you close it short instead. Both need a reason.
+
+1. Open Purchasing and select the order to open its drawer.
+2. For a Draft, choose Discard draft (planners and warehouse users).
+3. For a Submitted or Approved order with nothing received, a planner chooses Cancel order, enters the Cancellation reason and confirms.
+4. For a partially received order, a planner chooses Close short, enters the Reason for closing short and chooses Close order short.
+
+The status becomes CANCELLED or CLOSED. The quantity no longer expected leaves material planning supply; receipts, invoices and returns are kept, and a cancelled order cannot be reopened.
+
+---
 id: sales-procurement.purchase-order-statuses
 title: What purchase order statuses mean
 module: SALES_PROCUREMENT

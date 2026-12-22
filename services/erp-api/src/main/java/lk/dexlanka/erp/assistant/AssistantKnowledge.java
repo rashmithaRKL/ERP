@@ -11,6 +11,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import lk.dexlanka.erp.assistant.AssistantEvidence.Fact;
@@ -273,6 +274,11 @@ class AssistantKnowledge {
 
     String version() {
         return version;
+    }
+
+    /** The entry with this id, as a certain hit. */
+    Optional<Hit> hit(String id) {
+        return entries.stream().filter(e -> e.id().equals(id)).findFirst().map(e -> new Hit(e, 100));
     }
 
     /** The best entries for a (normalized) question, best first, above a relevance floor. */

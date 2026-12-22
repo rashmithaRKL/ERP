@@ -13,6 +13,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 import lk.dexlanka.erp.assistant.AssistantEvidence.Fact;
 import lk.dexlanka.erp.assistant.AssistantEvidence.Source;
 import lk.dexlanka.erp.assistant.AssistantIntents.Intent;
@@ -111,11 +112,27 @@ class AssistantData {
     private final ManufacturingQuery orders;
 
     /**
-     * A deterministic answer. {@code figures} is false for notes (no access, not in the plan, nothing found): those
+     * A deterministic answer. {@code context} is the question it really answered when that differs from the one asked
+     * (the next turn's context). {@code figures} is false for notes (no access, not in the plan, nothing found): those
      * carry no business numbers and need no model.
      */
     record Data(
-            String summary, List<Fact> facts, List<Source> sources, String period, String warehouse, boolean figures) {}
+            String summary,
+            List<Fact> facts,
+            List<Source> sources,
+            String period,
+            String warehouse,
+            boolean figures,
+            List<String> suggestions,
+            String context) {
+        Data(String summary, List<Fact> facts, List<Source> sources, String period, String warehouse, boolean figures) {
+            this(summary, facts, sources, period, warehouse, figures, List.of(), null);
+        }
+
+        Data answering(String question) {
+            return new Data(summary, facts, sources, period, warehouse, figures, suggestions, question);
+        }
+    }
 
     private record Gate(boolean open, String reason) {}
 
@@ -211,6 +228,9 @@ class AssistantData {
 
     private record Place(String id, String name) {}
 
+    /** "other than raw material": the follow-up "and in the other warehouse?". */
+    private static final Pattern OTHER_WAREHOUSE = Pattern.compile("^other(?: than (?<than>.+))?$");
+
     /** The warehouse a free-text place names (name or code), or null. */
     private Place warehouse(Actor a, String place) {
         if (place == null || place.isBlank()) return null;
@@ -230,17 +250,46 @@ class AssistantData {
         var gate = gate(a, "/api/inventory/lots", "stock figures");
         if (!gate.open()) return note(gate.reason(), HOME);
         var visible = scope.snapshot(a);
-        Place place = warehouse(a, intent.place());
+        String named = intent.place();
         String item = intent.item();
-        if (intent.place() != null && place == null)
-            return note(
-                    "I could not find a warehouse called “" + intent.place() + "”. Your warehouses are "
-                            + warehouseNames(a) + ". Ask again with one of these names.",
-                    Sources.INVENTORY_WAREHOUSES);
+        var other = OTHER_WAREHOUSE.matcher(named == null ? "" : named);
+        if (other.matches()) {
+            var rest = otherWarehouses(a, other.group("than"));
+            if (rest.size() != 1) return whichWarehouse(intent, rest);
+            named = rest.getFirst();
+        }
+        Place place = warehouse(a, named);
+        // Singlish puts the place before the item with no "in": "raw material warehouse PET resin".
+        if (place == null && item == null && named != null) {
+            var split = split(a, named);
+            if (split != null) {
+                item = split.item();
+                place = split.place();
+            }
+        } else if (place == null
+                && named == null
+                && item != null
+                && items(a, item).isEmpty()) {
+            var split = split(a, item);
+            if (split != null) {
+                item = split.item();
+                place = split.place();
+            }
+        }
+        if (named != null && place == null) return unknownWarehouse(a, intent);
         if (place != null) visible.requireWarehouse(place.id());
+        var data = stockIn(a, visible, item, place, intent.byWarehouse());
+        // "the other warehouse" and a place found inside the item: the next follow-up starts from what was answered.
+        boolean wasOther = intent.place() != null && intent.place().startsWith("other");
+        if (place == null || (Objects.equals(item, intent.item()) && !wasOther)) return data;
+        return data.answering(
+                intent.withItem(item).withPlace(briefName(place.name())).canonical());
+    }
+
+    private Data stockIn(Actor a, WarehouseScope.Snapshot visible, String item, Place place, boolean byWarehouse) {
         String where = place == null ? "all warehouses" : place.name();
         String asOf = "as of " + today();
-        if (item == null) return stockOverview(a, place, where, asOf, intent.byWarehouse());
+        if (item == null) return stockOverview(a, place, where, asOf, byWarehouse);
 
         var matches = items(a, item);
         if (matches.isEmpty()) {
@@ -275,8 +324,19 @@ class AssistantData {
             facts.add(new Fact("Reserved", qty(r.get("reserved"), unit)));
             facts.add(new Fact("Available (released, not reserved)", qty(r.get("available"), unit)));
             facts.add(new Fact("Lots with stock", count(r.get("lots"))));
-            if (place == null && dec(r.get("on_hand")).signum() > 0)
-                facts.addAll(byWarehouse(a, Store.str(r, "id"), unit, visible));
+            if (place == null && dec(r.get("on_hand")).signum() > 0) {
+                var held = byWarehouse(a, Store.str(r, "id"), unit, visible);
+                if (byWarehouse) {
+                    facts.addAll(held);
+                    summary += " Held in "
+                            + String.join(
+                                    ", ",
+                                    held.stream()
+                                            .map(f -> f.label().substring("In ".length()))
+                                            .toList())
+                            + ".";
+                } else if (held.size() > 1) facts.addAll(held);
+            }
         } else {
             summary = matches.size() + (matches.size() > LIST ? "+" : "") + " items match “" + item
                     + "”. Stock on hand in " + where + " (" + asOf + "):";
@@ -298,7 +358,6 @@ class AssistantData {
                 JOIN warehouses w ON w.tenant_id=l.tenant_id AND w.id=l.warehouse_id
                 WHERE l.tenant_id=? AND l.item_id=? AND b.quantity>0 AND COALESCE(l.warehouse_id = ANY(?::text[]), true)
                 GROUP BY w.name ORDER BY SUM(b.quantity) DESC,w.name LIMIT 6""", a.tenant(), itemId, visible.warehouseIds());
-        if (rows.size() < 2) return List.of();
         return rows.stream()
                 .map(r -> new Fact(
                         "In " + Store.str(r, "name"),
@@ -361,7 +420,14 @@ class AssistantData {
                 + ")" + (values ? ", worth " + Report.money(cur, total) + " at cost." : ".")
                 + " Ask for one item, for example “How much PET resin do we have?”, to see its quantity.";
         if (byWarehouse) summary = summary.replace(" Ask for one item", " Name an item");
-        return new Data(summary, List.copyOf(facts), List.of(Sources.INVENTORY_LOTS), asOf, where, true);
+        var names = place == null ? warehouseList(a) : List.<String>of();
+        var next = names.size() < 2
+                ? List.<String>of()
+                : names.stream()
+                        .limit(4)
+                        .map(n -> "Show stock in the " + asWarehouse(n))
+                        .toList();
+        return new Data(summary, List.copyOf(facts), List.of(Sources.INVENTORY_LOTS), asOf, where, true, next, null);
     }
 
     /** Active items whose SKU or name matches, best match first (at most {@link #LIST} + 1). */
@@ -436,9 +502,10 @@ class AssistantData {
         return scored.stream().limit(LIST + 1).map(Map.Entry::getValue).toList();
     }
 
-    private String warehouseNames(Actor a) {
+    /** The names of the active warehouses this user can see, for follow-ups and suggestions. */
+    List<String> warehouseList(Actor a) {
         var visible = scope.snapshot(a);
-        var names = s
+        return s
                 .list(
                         "SELECT name FROM warehouses WHERE tenant_id=? AND active AND COALESCE(id = ANY(?::text[]), true) ORDER BY name LIMIT 12",
                         a.tenant(),
@@ -446,7 +513,94 @@ class AssistantData {
                 .stream()
                 .map(r -> Store.str(r, "name"))
                 .toList();
+    }
+
+    private String warehouseNames(Actor a) {
+        var names = warehouseList(a);
         return names.isEmpty() ? "not set up yet" : String.join(", ", names);
+    }
+
+    private List<String> otherWarehouses(Actor a, String than) {
+        Place current = warehouse(a, than);
+        return warehouseList(a).stream()
+                .filter(n -> current == null || !n.equals(current.name()))
+                .toList();
+    }
+
+    private Data whichWarehouse(Intent intent, List<String> names) {
+        if (names.isEmpty()) return note("There is no other warehouse to look in.", Sources.INVENTORY_WAREHOUSES);
+        String about = intent.type() == AssistantIntents.Type.BELOW_REORDER
+                ? "the reorder list"
+                : intent.item() == null ? "stock" : intent.item();
+        String choices = names.size() == 1
+                ? names.getFirst()
+                : String.join(", ", names.subList(0, names.size() - 1)) + " or " + names.getLast();
+        return new Data(
+                "Which warehouse do you mean for " + about + ": " + choices + "?",
+                List.of(),
+                List.of(Sources.INVENTORY_LOTS),
+                null,
+                null,
+                false,
+                names.stream().limit(4).map(n -> ask(intent, n)).toList(),
+                null);
+    }
+
+    private Data unknownWarehouse(Actor a, Intent intent) {
+        return new Data(
+                "I could not find a warehouse called “" + intent.place() + "”. Your warehouses are " + warehouseNames(a)
+                        + ". Ask again with one of these names.",
+                List.of(),
+                List.of(Sources.INVENTORY_WAREHOUSES),
+                null,
+                null,
+                false,
+                warehouseList(a).stream().limit(4).map(n -> ask(intent, n)).toList(),
+                null);
+    }
+
+    /** The same question about one warehouse, as a suggestion {@link AssistantIntents#detect} reads. */
+    private static String ask(Intent intent, String warehouse) {
+        String place = asWarehouse(warehouse);
+        if (intent.type() == AssistantIntents.Type.BELOW_REORDER)
+            return "Which items are below their reorder point in the " + place + "?";
+        return intent.item() == null
+                ? "Show stock in the " + place
+                : "How much " + intent.item() + " do we have in the " + place + "?";
+    }
+
+    private static String asWarehouse(String name) {
+        return name.toLowerCase(Locale.ROOT).matches(".*\\b(?:warehouse|store|stores|godown)\\b.*")
+                ? name
+                : name + " warehouse";
+    }
+
+    /** "Raw material warehouse" as a question names it: "raw material". */
+    private static String briefName(String name) {
+        return name.toLowerCase(Locale.ROOT)
+                .replaceAll("\\s*\\b(?:warehouse|store|stores|godown)\\b\\s*", " ")
+                .strip();
+    }
+
+    private record Split(String item, Place place) {}
+
+    private Split split(Actor a, String text) {
+        for (String name : warehouseList(a)) {
+            String full = name.toLowerCase(Locale.ROOT);
+            String brief = briefName(name);
+            if (brief.isEmpty()) continue;
+            var m = Pattern.compile("\\b(?:" + Pattern.quote(full) + "|" + Pattern.quote(brief)
+                            + "(?: (?:warehouse|store|godown))?)\\b")
+                    .matcher(text);
+            if (!m.find()) continue;
+            String rest = (text.substring(0, m.start()) + " " + text.substring(m.end()))
+                    .replaceAll("\\s+", " ")
+                    .strip()
+                    .replaceAll("^(?:in|at|from|of|the)\\b\\s*|\\s*\\b(?:in|at|from|of|the)$", "")
+                    .strip();
+            return new Split(rest.isEmpty() ? null : rest, warehouse(a, name));
+        }
+        return null;
     }
 
     // ------------------------------------------------------------------ reorder
@@ -460,12 +614,15 @@ class AssistantData {
                             + ") cannot see them.",
                     HOME);
         var visible = scope.snapshot(a);
-        Place place = warehouse(a, intent.place());
-        if (intent.place() != null && place == null)
-            return note(
-                    "I could not find a warehouse called “" + intent.place() + "”. Your warehouses are "
-                            + warehouseNames(a) + ".",
-                    Sources.INVENTORY_WAREHOUSES);
+        String named = intent.place();
+        var other = OTHER_WAREHOUSE.matcher(named == null ? "" : named);
+        if (other.matches()) {
+            var rest = otherWarehouses(a, other.group("than"));
+            if (rest.size() != 1) return whichWarehouse(intent, rest);
+            named = rest.getFirst();
+        }
+        Place place = warehouse(a, named);
+        if (named != null && place == null) return unknownWarehouse(a, intent);
         var rows = s.list(REORDER_ROWS, a.tenant(), a.tenant(), a.tenant()).stream()
                 .filter(r -> place == null || place.id().equals(r.get("warehouse_id")))
                 .filter(r -> !visible.restricted()

@@ -217,6 +217,8 @@ Customers live in the Customer directory at the bottom of the Sales orders page.
 
 Only finance users and administrators set a customer's credit limit.
 
+Customers are never deleted. To stop using one, edit it, set Status to Inactive and save; it can no longer be used on new documents.
+
 ---
 id: base.add-supplier
 title: Add or edit a supplier
@@ -232,6 +234,8 @@ Suppliers live in the Supplier directory at the bottom of the Purchasing page. I
 3. Enter Company name, Contact email, Phone, Tax ID / VAT number and Payment terms (days).
 4. Choose Add supplier.
 5. To change one later, use the edit (pencil) button on its row and choose Save changes.
+
+Suppliers are never deleted. To stop using one, edit it, set Status to Inactive and save; it can no longer be used on new documents.
 
 ---
 id: base.credit-limit

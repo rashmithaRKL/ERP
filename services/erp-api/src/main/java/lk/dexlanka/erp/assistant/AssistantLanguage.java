@@ -1,7 +1,9 @@
 package lk.dexlanka.erp.assistant;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -25,7 +27,7 @@ enum AssistantLanguage {
     }
 
     private static final Pattern SINGLISH_WORDS = Pattern.compile(
-            "\\b(?:mokakda|mokadda|mokada|kiyada|keeyada|kiyakda|thiyenawa|thiyenne|tiyenawa|thiyanawada|denna|pennanna|kohomada|kohenda|monawada|ithuru|thoga|wikunum|vikunum|vikinum|gabadawa|gabada|salli|badu|ganudenu|karanne|karanna|puluwan|ona|oney|ayubowan|sthuthi|stuthi|istuti)\\b");
+            "\\b(?:mokakda|mokadda|mokada|kiyada|keeyada|kiyakda|thiyenawa|thiyenne|tiyenawa|thiyanawada|denna|pennanna|kohomada|kohenda|monawada|ithuru|thoga|wikunum|vikunum|vikinum|gabadawa|gabadawe|gabadawata|gabada|salli|badu|ganudenu|karanne|karanna|puluwan|ona|oney|ayubowan|sthuthi|stuthi|istuti)\\b");
     private static final Pattern TANGLISH_WORDS = Pattern.compile(
             "\\b(?:evvalavu|evlo|enna|ennaku|eppadi|irukku|irukka|kaattu|kattungal|virpanai|vitpanai|panam|kadan|kidangu|saamaan|saman|seyya|sollunga|vanakkam|vanakam|nandri|nanri|inniku|indru|netru)\\b");
 
@@ -52,6 +54,173 @@ enum AssistantLanguage {
     /** Whether the user wrote in Sinhala or Tamil script (the answer needs a translating model or a note). */
     boolean nativeScript() {
         return this == SINHALA || this == TAMIL;
+    }
+
+    /** Romanised words for "is there", "do we have". */
+    private static final Set<String> HAVE = Set.of(
+            "thiyenawa",
+            "thiyenawada",
+            "thiyenne",
+            "thiyenneda",
+            "thiyanawa",
+            "thiyanawada",
+            "thiyanne",
+            "tiyenawa",
+            "tiyenawada",
+            "tiyenne",
+            "irukku",
+            "irukka",
+            "irukkuthu",
+            "irukkirathu");
+
+    /** Romanised words that are never English: any one of them says the sentence is Singlish or Tanglish. */
+    private static final Set<String> ROMANISED = Set.of(
+            "mage",
+            "mata",
+            "apita",
+            "apage",
+            "oyage",
+            "gawa",
+            "langa",
+            "eke",
+            "eka",
+            "ekak",
+            "wala",
+            "denna",
+            "pennanna",
+            "balanna",
+            "kiyanna",
+            "monawada",
+            "mokakda",
+            "mokadda",
+            "mokada",
+            "kohomada",
+            "badu",
+            "thiyena",
+            "tiyena",
+            "enga",
+            "engal",
+            "namma",
+            "kitta",
+            "enakku",
+            "ennaku",
+            "engalukku",
+            "enna",
+            "sollu",
+            "sollunga",
+            "kaattu",
+            "kattu",
+            "kattungal",
+            "kohe",
+            "koheda",
+            "enge",
+            "engey",
+            "saamaan");
+
+    /** Words dropped from a romanised question before looking for an item name. */
+    private static final Set<String> FILLERS = Set.of(
+            "api",
+            "ape",
+            "oya",
+            "mama",
+            "ekata",
+            "karunakara",
+            "pls",
+            "please",
+            "kohe",
+            "koheda",
+            "enge",
+            "engey",
+            "kohomada",
+            "monawada",
+            "mokakda",
+            "mokadda",
+            "mokada",
+            "enna",
+            "sollu",
+            "sollunga",
+            "kaattu",
+            "kattu",
+            "kattungal",
+            "denna",
+            "pennanna",
+            "balanna",
+            "kiyanna",
+            "mage",
+            "mata",
+            "apita",
+            "apage",
+            "oyage",
+            "gawa",
+            "langa",
+            "eke",
+            "eka",
+            "ekak",
+            "wala",
+            "thiyena",
+            "tiyena",
+            "enga",
+            "engal",
+            "namma",
+            "kitta",
+            "enakku",
+            "ennaku",
+            "engalukku",
+            "how",
+            "much",
+            "many");
+
+    /** "karanne kohomada", "eppadi seyya": how to do something, not a question about the records. */
+    private static final Set<String> HOW_TO_DO = Set.of(
+            "karanne",
+            "karanna",
+            "karannam",
+            "hadanne",
+            "hadanna",
+            "seyya",
+            "seiya",
+            "pannanum",
+            "pannuvathu",
+            "panrathu",
+            "pannurathu");
+
+    /** "where", which for stock means "in which warehouse". */
+    private static final Set<String> WHERE = Set.of("kohe", "koheda", "enge", "engey");
+
+    /** Goods in general: the question is about stock, not about an item of that name. ("Saman" is also a person.) */
+    private static final Set<String> STOCK_WORDS =
+            Set.of("stock", "stocks", "inventory", "badu", "saamaan", "available");
+
+    /** Words that make a romanised question about something other than a quantity of stock. */
+    private static final Pattern OTHER_SUBJECT = Pattern.compile(
+            "\\b(?:sales?|sold|sell|selling|takings|invoices?|orders?|customers?|suppliers?|owe|overdue|payables?|receivables?|reorder|expir\\w*|serial|imei|production|reports?|prices?|costs?|value|worth|users?|profit|count|counts|transfer\\w*|adjust\\w*|vat|tax\\w*|sscl|discounts?|leave|salar\\w*|payroll|limit|credit)\\b");
+
+    /**
+     * A normalized Singlish or Tanglish question as plain English for the keyword passes, without its filler words:
+     * "mage stock how much?" is "stock on hand", "pet resin how much thiyenne?" is "how much pet resin do we have".
+     * Other questions come back unchanged; a "how do I do it" question comes back empty, because it asks no figures.
+     */
+    static String plainQuestion(String normalized) {
+        String text = normalized.replaceAll("[?!.]+$", "").strip();
+        var words = AssistantScope.words(text);
+        boolean romanised = words.stream().anyMatch(w -> ROMANISED.contains(w) || HAVE.contains(w))
+                || text.endsWith("how much")
+                || text.endsWith("how many");
+        if (!romanised) return normalized;
+        if (words.stream().anyMatch(HOW_TO_DO::contains)) return "";
+        boolean quantity = text.contains("how much")
+                || text.contains("how many")
+                || words.stream().anyMatch(HAVE::contains);
+        var content = new ArrayList<>(words);
+        content.removeIf(w -> FILLERS.contains(w) || HAVE.contains(w));
+        boolean stock = content.stream().anyMatch(STOCK_WORDS::contains) || text.contains("on hand");
+        if (!quantity && !stock) return normalized;
+        String rest = String.join(" ", content);
+        if (OTHER_SUBJECT.matcher(rest).find()) return (quantity ? "how much " : "") + rest;
+        content.removeIf(STOCK_WORDS::contains);
+        rest = String.join(" ", content).replaceAll("\\bon hand\\b", "").strip();
+        String where = words.stream().anyMatch(WHERE::contains) ? " by warehouse" : "";
+        return (rest.isEmpty() ? "stock on hand" : "how much " + rest + " do we have") + where;
     }
 
     static String toEnglish(String lower) {
@@ -121,6 +290,8 @@ enum AssistantLanguage {
         words.put("vikunum", "sales");
         words.put("vikinum", "sales");
         words.put("gabadawa", "warehouse");
+        words.put("gabadawe", "warehouse");
+        words.put("gabadawata", "warehouse");
         words.put("thoga", "stock");
         words.put("ithuru", "on hand");
         words.put("virpanai", "sales");
@@ -134,6 +305,7 @@ enum AssistantLanguage {
         words.put("keeyada", "how much");
         words.put("kiyada", "how much");
         words.put("kiyakda", "how much");
+        words.put("kiyak", "how many");
         words.put("evvalavu", "how much");
         words.put("evlo", "how much");
         return words;

@@ -116,6 +116,12 @@ class AssistantScopeTest {
         assertThat(AssistantScope.normalize("stok in the warehose")).isEqualTo("stock in the warehouse");
         assertThat(AssistantScope.normalize("todays seles")).isEqualTo("today sales");
         assertThat(AssistantScope.normalize("invetory")).isEqualTo("inventory");
+        assertThat(AssistantScope.normalize("staok levles for wharehouse")).isEqualTo("stock levels for warehouse");
+        assertThat(AssistantScope.normalize("recievables, reoder, warehose"))
+                .isEqualTo("receivables, reorder, warehouse");
+        // Real words close to a business word stay as they are.
+        assertThat(AssistantScope.normalize("legal setting stack shock stark"))
+                .isEqualTo("legal setting stack shock stark");
         assertThat(AssistantScope.normalize("Customer “Ruwan”’s balance")).contains("\"ruwan\"'s");
     }
 
