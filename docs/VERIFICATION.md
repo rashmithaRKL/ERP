@@ -1455,3 +1455,35 @@ contract in `docs/api/API.md`, "MB-0i super-admin and client admins (V114 contra
 - Test change: operator tests share the one operator through `platform.OperatorFixture` instead of inserting their own.
 - Not checked: the migration on a copy of a production database with several operators; a browser walkthrough of the
   console; the recovery script against a running Docker stack; no human security review.
+
+### MB-0h/0i integration (`mb0-super-admin`), 22 December 2026
+
+Branch `mb0-super-admin`: `main` 135339e merged with `mb0h-v113`, `mb0i-v114` and `mb0-super-admin-web` (3268aca), then
+reconciled.
+
+- Web on the final contracts: *Add client* is one `POST /operator/workspaces` with `modules` (the
+  provision-then-save fallback is gone); the client list and page use the API's `modules`, `modulesSource` and
+  `lastActivityAt`; module headings are the catalog's `group` (the web's own grouping is gone); a client's Activity tab
+  uses `GET /operator/audit?workspaceId=` (no page filtering in the browser); *Stay signed in* calls
+  `POST /operator/session/keep-alive` (CSRF, no `Idempotency-Key`, nothing on a timer) and keeps its `session`; the
+  step-up dialog reads `stepUpValidMinutes` from the 401 `STEP_UP_REQUIRED` problem, `POST /operator/step-up` goes
+  without an `Idempotency-Key`, and a command repeated after a step-up reuses its key even when the caller gave none;
+  client-administrator calls use the V114 routes and answer types (the pre-V114 404 fallback, the unused
+  `WorkspaceDrawer` and the old provisioning and activation-link forms are removed); the header shows
+  `previousSignIn` and `lastLoginAddress`. TypeScript failed on a duplicate `WORKSPACE_MODULES_CHANGED` label; one
+  label is kept and every V113/V114 platform and workspace audit code has one.
+- Backend: `WORKSPACE_MODULES_CHANGED`, `PLAN_CREATED`/`PLAN_UPDATED` and `WORKSPACE_PLAN_CHANGED` write before/after
+  to the platform audit; `WORKSPACE_PROVISIONED`'s after adds `modules` and `modulesSource`.
+  `ClientModulesDemoSeed` runs as the one operator (`retired_at IS NULL`, as `ProvisioningDemoSeed`).
+  `ClientModulesTest` and `ClientModulesDemoSeedTest` use `OperatorFixture` (stepped-up session) and assert the
+  module change's before/after. `OperatorClientAdminsTest`'s two-seat plan adds `INVENTORY` (V113 requires it for
+  sales and procurement).
+- Targeted API run: every `platform`, `operator`, `deploy` and `audit` class (`ModuleRouteCoverageTest`,
+  `ProvisioningIntegrationTest`, `AccountActivationTest`, `HostedDemoTest`, `DemoPersonaSwitchTest`,
+  `SecurityHardeningTest` and the V113 classes among them) plus `ScopedSubscriptionAccessTest`, `IndustryPackageTest`,
+  `ReadAccessDenyByDefaultTest`, `RoleAccessMatrixTest` and `AuditLabelCoverageTest`: 36 classes, 180 tests. First run
+  1 failure (the seat-plan test above), after the fix 180 passed, 0 failures, 0 errors, 0 skipped. Spotless check
+  passed.
+- Web: TypeScript, Prettier, 480 tests in 75 files (31 in the four operator test files) and a production build without
+  a chunk-size warning.
+- Not run: the full API suite (`npm run test:api`, lead), the demo upgrade and browser QA.
