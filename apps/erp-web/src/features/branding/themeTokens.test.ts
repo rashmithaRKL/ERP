@@ -12,6 +12,7 @@ import {
   themeStyle,
   THEME_CACHE,
 } from './themeTokens';
+import { safeMode } from './useWorkspaceTheme';
 
 /** A stand-in for <html>: inline custom properties and data attributes (Vitest runs without a DOM). */
 function fakeRoot() {
@@ -184,6 +185,51 @@ describe('V110 theme tokens', () => {
     expect(css).not.toMatch(/border-radius: ?(3|4|5|6|7|8|10)px/);
     expect(css.split('\n').slice(1).join('\n')).not.toMatch(/'(Manrope|DM Sans) Variable'/);
     expect(css).toContain(":root[data-sign-in='centered'] .login-story { display: none; }");
-    expect(css).toContain(":root[data-nav='light'] { --sidebar: var(--surface);");
+    expect(css).toContain(
+      ":root[data-nav='light'] .sidebar { --nav-bg: var(--surface); --nav-text: var(--secondary);",
+    );
+  });
+
+  it('light navigation recolours only the sidebar: the sign-in panel and POS keep their colours', async () => {
+    const css = await stylesheet('../../styles.css');
+    const rules = [...css.replaceAll(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+    for (const [, head, body] of rules.filter(([, head]) => head.includes("data-nav='light'"))) {
+      // Every light-navigation rule targets .sidebar or something inside it, and none redefines --sidebar itself.
+      for (const selector of head.split(/,(?![^(]*\))/)) expect(selector, selector).toMatch(/\.sidebar\b/);
+      expect(body).not.toMatch(/--sidebar\s*:/);
+      expect(body).not.toMatch(/--login-panel/);
+    }
+    expect(declarations(css, ':root')['--login-panel']).toBe('#111b2b');
+    expect(css).toContain('.login-story{background:var(--login-panel);');
+    // The POS selected tile reads --sidebar, which no theme token and no navigation style changes.
+    const pos = await stylesheet('../pos/pos-sale.css');
+    expect(pos).toMatch(/var\(--sidebar\)/);
+    expect(Object.values(colorVariables)).not.toContain('--sidebar');
+  });
+
+  it('skips the sidebar colours with the light navigation', () => {
+    const colors = { light: { sidebar: '#ffffff', sidebarText: '#f4f4f4', text: '#101010' } };
+    expect(themeStyle({ colors }, 'light').properties).toEqual({
+      '--nav-bg': '#ffffff',
+      '--nav-text': '#f4f4f4',
+      '--text': '#101010',
+    });
+    expect(themeStyle({ colors, navigation: 'LIGHT' }, 'light')).toEqual({
+      properties: { '--text': '#101010' },
+      attributes: { nav: 'light' },
+    });
+  });
+
+  it('?theme=default turns the theme off for the page load', () => {
+    expect(safeMode('?theme=default')).toBe(true);
+    expect(safeMode('?x=1&theme=default')).toBe(true);
+    expect(safeMode('?theme=dark')).toBe(false);
+    expect(safeMode('')).toBe(false);
+  });
+
+  it('keeps phone form fields at 16px or more at any text size (no iOS zoom on focus)', async () => {
+    const css = await stylesheet('../../app/adaptiveWorkspace.css');
+    expect(css).not.toMatch(/font-size: calc\(16px \* var\(--font-scale\)\)/);
+    expect(css.match(/font-size: max\(16px, calc\(16px \* var\(--font-scale\)\)\)/g)).toHaveLength(3);
   });
 });

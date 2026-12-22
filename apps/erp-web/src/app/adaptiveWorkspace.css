@@ -92,7 +92,7 @@
   border: 0;
   color: var(--text);
   background: transparent;
-  font-size: calc(16px * var(--font-scale));
+  font-size: max(16px, calc(16px * var(--font-scale)));
 }
 
 .adaptive-directory {
@@ -442,7 +442,7 @@
   .login-form { padding: 24px 20px calc(26px + var(--erp-safe-bottom)); }
   :is(.login-form, .dialog, .panel) :is(.field input, .field select, .field textarea, .search-input input) {
     min-width: 0;
-    font-size: calc(16px * var(--font-scale));
+    font-size: max(16px, calc(16px * var(--font-scale)));
   }
   :is(.login-form, .dialog, .panel) :is(.field input, .field select, .search-input input),
   :is(.adaptive-workspace, .scoped-workspace) .inv-toolbar select {
@@ -479,7 +479,7 @@
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 8px;
-    font-size: calc(16px * var(--font-scale));
+    font-size: max(16px, calc(16px * var(--font-scale)));
   }
 
   .table-scroll.adaptive-table {

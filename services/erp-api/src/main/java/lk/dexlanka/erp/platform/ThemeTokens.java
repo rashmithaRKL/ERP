@@ -58,21 +58,30 @@ public final class ThemeTokens {
     private static final Set<String> KEYS =
             Set.of("colors", "fontBody", "fontHeading", "fontScale", "radius", "density", "navigation", "signInLayout");
 
-    /** Text needs 4.5:1 (WCAG 2.2 AA, 1.4.3); the focus ring and other non-text indicators 3:1 (1.4.11). */
-    private record Pair(String foreground, String background, double minimum) {}
+    /**
+     * Text needs 4.5:1 (WCAG 2.2 AA, 1.4.3) and the focus ring 3:1 (1.4.11); falling short is a warning. A core pair
+     * ({@code block} 3) below 3:1 would leave body text or the navigation unreadable and refuses the save. Secondary
+     * buttons are text on surface; primary buttons use the V96 accent with a black or white label chosen for contrast.
+     */
+    private record Pair(String foreground, String background, double minimum, double block) {}
 
     private static final List<Pair> PAIRS = List.of(
-            new Pair("text", "surface", 4.5),
-            new Pair("text", "background", 4.5),
-            new Pair("heading", "surface", 4.5),
-            new Pair("muted", "surface", 4.5),
-            new Pair("secondary", "surface", 4.5),
-            new Pair("success", "surface", 4.5),
-            new Pair("warning", "surface", 4.5),
-            new Pair("danger", "surface", 4.5),
-            new Pair("info", "surface", 4.5),
-            new Pair("focus", "surface", 3),
-            new Pair("sidebarText", "sidebar", 4.5));
+            new Pair("text", "surface", 4.5, 3),
+            new Pair("text", "background", 4.5, 3),
+            new Pair("text", "soft", 4.5, 3),
+            new Pair("heading", "surface", 4.5, 0),
+            new Pair("heading", "background", 4.5, 3),
+            new Pair("muted", "surface", 4.5, 0),
+            new Pair("muted", "background", 4.5, 0),
+            new Pair("secondary", "surface", 4.5, 0),
+            new Pair("success", "surface", 4.5, 0),
+            new Pair("warning", "surface", 4.5, 0),
+            new Pair("danger", "surface", 4.5, 0),
+            new Pair("info", "surface", 4.5, 0),
+            new Pair("focus", "surface", 3, 0),
+            new Pair("sidebarText", "sidebar", 4.5, 3));
+
+    private static final java.util.regex.Pattern HEX = java.util.regex.Pattern.compile("#[0-9a-fA-F]{6}");
 
     private ThemeTokens() {}
 
@@ -140,14 +149,19 @@ public final class ThemeTokens {
     public static Map<String, String> colors(Map<String, ?> tokens, String mode) {
         var result = new LinkedHashMap<>(mode.equals("dark") ? DARK : LIGHT);
         if (tokens.get("colors") instanceof Map<?, ?> modes && modes.get(mode) instanceof Map<?, ?> chosen) {
-            chosen.forEach((k, v) -> result.put(String.valueOf(k), String.valueOf(v)));
+            chosen.forEach((k, v) -> {
+                if (result.containsKey(String.valueOf(k))
+                        && v instanceof String hex
+                        && HEX.matcher(hex).matches()) result.put(String.valueOf(k), hex.toLowerCase(Locale.ROOT));
+            });
         }
         return result;
     }
 
     /**
-     * WCAG contrast warnings for a normalized theme, in both modes. A warning never blocks the save (MB-3c's publish
-     * step will); with the light navigation the sidebar uses the surface and secondary colours, checked above.
+     * WCAG contrast shortfalls of a theme in both modes; {@code blocking} marks a core pair below 3:1, which
+     * {@link #requireReadable} refuses. With the light navigation the sidebar uses the surface and secondary colours
+     * (checked above), so the sidebar pair is skipped.
      */
     public static List<Map<String, Object>> contrastWarnings(Map<String, ?> tokens) {
         var warnings = new ArrayList<Map<String, Object>>();
@@ -164,6 +178,7 @@ public final class ThemeTokens {
                     warning.put("background", pair.background());
                     warning.put("ratio", Math.floor(ratio * 100) / 100);
                     warning.put("minimum", pair.minimum());
+                    warning.put("blocking", ratio + 1e-9 < pair.block());
                     warnings.add(warning);
                 }
             }
@@ -171,13 +186,27 @@ public final class ThemeTokens {
         return warnings;
     }
 
+    /** Refuses (409) a theme with a core pair below 3:1, naming every such pair. */
+    public static void requireReadable(Map<String, ?> tokens) {
+        var unreadable = contrastWarnings(tokens).stream()
+                .filter(w -> Boolean.TRUE.equals(w.get("blocking")))
+                .map(w -> w.get("mode") + " " + w.get("foreground") + " on " + w.get("background") + " is "
+                        + w.get("ratio") + ":1")
+                .toList();
+        require(
+                unreadable.isEmpty(),
+                "These colors would be unreadable (at least 3:1 is required): " + String.join(", ", unreadable));
+    }
+
     /** One level of keys ({@code light.text}, {@code fontScale}) for the audit trail's before and after values. */
     static Map<String, Object> flat(Map<String, ?> tokens) {
         var result = new TreeMap<String, Object>();
         tokens.forEach((key, value) -> {
             if (value instanceof Map<?, ?> modes) {
-                modes.forEach((mode, colors) ->
-                        ((Map<?, ?>) colors).forEach((token, hex) -> result.put(mode + "." + token, hex)));
+                modes.forEach((mode, colors) -> {
+                    if (colors instanceof Map<?, ?> chosen)
+                        chosen.forEach((token, hex) -> result.put(mode + "." + token, hex));
+                });
             } else {
                 result.put(key, value);
             }
@@ -191,6 +220,7 @@ public final class ThemeTokens {
     }
 
     static double luminance(String hex) {
+        if (hex == null || !HEX.matcher(hex).matches()) return Double.NaN;
         double[] linear = new double[3];
         for (int i = 0; i < 3; i++) {
             double channel = Integer.parseInt(hex.substring(1 + 2 * i, 3 + 2 * i), 16) / 255.0;

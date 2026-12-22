@@ -1334,8 +1334,8 @@ No `/api/state` key (range 11100–11199 unused) and no demo seed (`ORDER + 1050
 
 | Table / change | Purpose and rules |
 |---|---|
-| `workspace_themes` | One row per workspace (`tenant_id` primary key, references `tenants`): `tokens` (jsonb, only the theme tokens that differ from the defaults; see the token table in [API.md](../api/API.md#workspace-theme-tokens-mb-3a-v110)), `token_schema` (catalogue version, 1), `revision` (counts saves, from 1), `updated_by` (composite foreign key to `users`), `updated_at`. No row is the default look. |
-| `workspace_theme_tokens_safe(jsonb)` | Immutable check on `tokens`: an object of at most 4 KB whose every leaf is a number or a string of 1–32 letters, digits, `_` or `#` (hex colours and ids); no arrays, booleans or nulls. A second guard behind the API's catalogue validation, so no stored value can carry CSS, URLs or markup. |
+| `workspace_themes` | One row per workspace (`tenant_id` primary key, references `tenants`): `tokens` (jsonb, only the theme tokens that differ from the defaults; see the token table in [API.md](../api/API.md#workspace-theme-tokens-mb-3a-v110)), `token_schema` (catalogue version, 1), `revision` (counts changing saves, from 1; the operator reset removes the row), `updated_by` (composite foreign key to `users`), `updated_at`. No row is the default look. |
+| `workspace_theme_tokens_safe(jsonb)` | Immutable check on `tokens`: an object of at most 4 KB whose every leaf is a number or a string of 1–32 letters, digits, `_` or `#` (hex colours and ids); no arrays, booleans or nulls; `colors` is an object of mode objects whose every value is a six-digit hex colour string. A second guard behind the API's catalogue validation, so no stored value can carry CSS, URLs or markup. |
 
 MB-3c (draft, publish, history, rollback) adds a versions table keyed by `(tenant_id, revision)` and treats this row as
 the published theme. The V96 `tenants.brand_color` and `tenants.brand_logo` columns are unchanged. No `/api/state`

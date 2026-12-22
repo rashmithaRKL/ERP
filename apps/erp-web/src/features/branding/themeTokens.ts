@@ -55,8 +55,8 @@ export const colorVariables: Record<ThemeColor, string> = {
   warning: '--tone-amber',
   danger: '--tone-red',
   info: '--tone-blue',
-  sidebar: '--sidebar',
-  sidebarText: '--sidebar-text',
+  sidebar: '--nav-bg',
+  sidebarText: '--nav-text',
 };
 
 export const defaultColors: Record<ThemeMode, Record<ThemeColor, string>> = {
@@ -164,6 +164,8 @@ export function themeStyle(theme: ThemeTokens, mode: ThemeMode) {
   const properties: Record<string, string> = {};
   const attributes: Record<string, string> = {};
   for (const [token, value] of Object.entries(theme.colors?.[mode] ?? {})) {
+    // The light navigation takes the surface colours; the sidebar colours are for the dark navigation only.
+    if (theme.navigation === 'LIGHT' && (token === 'sidebar' || token === 'sidebarText')) continue;
     if (value && value !== defaultColors[mode][token as ThemeColor]) {
       properties[colorVariables[token as ThemeColor]] = value;
     }

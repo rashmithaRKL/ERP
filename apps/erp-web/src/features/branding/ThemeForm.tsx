@@ -25,6 +25,7 @@ export type ContrastWarning = {
   background: ThemeColor;
   ratio: number;
   minimum: number;
+  blocking?: boolean;
 };
 type ThemeResponse = { tokens: ThemeTokens; revision: number; warnings: ContrastWarning[] };
 
@@ -114,6 +115,8 @@ function ThemeFields({
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState<{ message: string; error?: boolean }>();
   const [warnings, setWarnings] = useState(saved.warnings);
+  // Sent back on save: the server refuses it (409) when another administrator saved in between.
+  const [revision, setRevision] = useState(saved.revision);
   const pendingRequest = useRef<{ payload: string; key: string } | undefined>(undefined);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
   const setColor = (mode: ThemeMode, token: ThemeColor, value: string) =>
@@ -123,13 +126,14 @@ function ThemeFields({
     setPending(true);
     setFeedback(undefined);
     try {
-      const body = { tokens };
+      const body = { tokens, expectedRevision: revision };
       const payload = JSON.stringify(body);
       const key = pendingRequest.current?.payload === payload ? pendingRequest.current.key : newRequestKey();
       pendingRequest.current = { payload, key };
       const result = await request<ThemeResponse>('/admin/workspace-theme', body, key);
       pendingRequest.current = undefined;
       setWarnings(result.warnings);
+      setRevision(result.revision);
       setFeedback({ message });
       await onSaved();
     } catch (error) {

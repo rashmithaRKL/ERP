@@ -1288,9 +1288,58 @@ this Mac at the time, and only one copy may run at once.
     with today's values.
   - The appended V110 block. Its rules only take effect with `data-density`, `data-nav` or `data-sign-in`, which are
     set only for non-default choices.
+  - **Correction (review, 22 December 2026).** The comparison hid a problem: it mapped the sign-in panel's new
+    `var(--sidebar)` back to its literal colour. The default look was identical, but `data-nav='light'` redefined
+    `--sidebar` on `:root`. That made the sign-in, activation, two-step and password-change panels unreadable, and the
+    selected POS tile in `pos-sale.css` as well. The review fixes below correct it.
 - Not run:
   - The full API suite (`npm run test:api`).
   - Browser QA in Brave. Still to check: the light and dark themes with and without a theme, the density, light
     navigation and sign-in layouts, the form at phone width, and that the console has no errors.
   - A live demo restart.
 - Leave the demo running until V106–V109 are merged, because Flyway applies migrations in order.
+
+### V110 review fixes, 22 December 2026
+
+An independent review found no critical or high issues. These findings were fixed on `mb3a-v110`:
+
+- **The light navigation recoloured other screens.** The sidebar now reads its own variables, `--nav-bg` and
+  `--nav-text`. The theme's `sidebar` and `sidebarText` tokens set only these, and `data-nav='light'` redefines them
+  on `.sidebar` itself. `--sidebar` never changes, so POS styles are untouched and no POS stylesheet was edited. The
+  sign-in panel has its own `--login-panel` (`#111b2b`). With the light navigation the web skips the sidebar tokens.
+- **Unreadable themes are now refused.** A core pair below 3:1 returns 409 and names each failing pair. The core pairs
+  are `text` on `surface`, `background` and `soft`, `heading` on `background`, and `sidebarText` on `sidebar` with the
+  dark navigation. The new pairs `text`/`soft` and `muted`/`background` are checked, and AA warnings stay advisory.
+  There are three ways back:
+  - `?theme=default` ignores the theme and its cache for one page load.
+  - `POST /api/operator/workspaces/{id}/theme/reset` lets the platform operator remove a workspace's theme. It is
+    recorded in the platform audit as `WORKSPACE_THEME_RESET`.
+  - Signing out, and operator sessions, clear the sign-in cache.
+- **Lost updates and empty saves.** `expectedRevision` is optional, and a mismatch returns 409. The admin form sends
+  it. An identical save is a no-op: same revision, no audit entry, `changed: false`.
+- **Hardening.**
+  - Phone form fields stay at 16 px or more at any text size (`max(16px, …)`).
+  - Density rules use `:where()`, so a component's own padding takes precedence.
+  - The API.md wording now says which stylesheets the font scale covers.
+  - `ThemeTokens.colors()` and `luminance()` ignore values that are not hex colours.
+  - The V110 database check (not yet merged or applied anywhere) also requires every `colors.<mode>` value to be a
+    hex colour string.
+- **Tests.** `WorkspaceThemeTest` now has 33 tests, 0 failures. The new cases cover:
+  - unreadable pairs are refused, including the sidebar pair accepted with the light navigation;
+  - `expectedRevision` and the no-op save;
+  - three concurrent saves from revision 0, which give exactly one 200, revision 1 and one audit row;
+  - no session, no CSRF token, no `Idempotency-Key`, and an ended trial (403 `SUBSCRIPTION_EXPIRED`, with reads still
+    allowed);
+  - operator sessions refused on the admin route, and the operator reset with its audit and 404;
+  - Java defaults equal to the TypeScript `defaultColors` and `themeDefaults`, read from `themeTokens.ts`;
+  - a number stored as a colour, refused by the database and ignored by reads.
+- **Other results.**
+  - `ProvisioningIntegrationTest` (14) and `RuntimeRoleTest` (7) passed, and `spotless:apply` left nothing to change.
+  - Vitest passed 457 tests in 71 files. The four new cases cover: light navigation rules target only `.sidebar` and
+    never redefine `--sidebar`, so the sign-in panel and the POS tile are unaffected; sidebar tokens are skipped with
+    the light navigation; `?theme=default`; and 16 px phone fields.
+  - Typecheck, Prettier and the build passed, with no chunk-size warning.
+  - The rerun of the equivalence script differs only in the three `max(16px, …)` field rules (16 px at the default
+    scale), the first `:root` rule and the appended attribute-gated block.
+- **Still not run:** the full API suite, Brave browser QA and a live demo restart.
+

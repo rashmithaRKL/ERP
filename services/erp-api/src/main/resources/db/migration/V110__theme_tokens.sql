@@ -5,7 +5,8 @@
 --
 -- The API validates every token against its catalogue (lk.dexlanka.erp.platform.ThemeTokens). The database adds a
 -- second, structural guard so that no stored value can carry CSS or markup: every leaf is a number or a short string
--- of letters, digits, '_' and '#' (hex colours and enum ids); no arrays, booleans or nulls; at most 4 KB.
+-- of letters, digits, '_' and '#' (hex colours and enum ids); no arrays, booleans or nulls; at most 4 KB; and every
+-- value under colors.<mode> is a six-digit hex colour string.
 --
 -- MB-3c (theme editor with draft, publish and history) will add a versions table keyed by (tenant_id, revision) and
 -- treat this row as the published theme; `revision` already counts every saved change and `token_schema` names the
@@ -17,6 +18,9 @@ SELECT jsonb_typeof(tokens) = 'object'
    AND octet_length(tokens::text) <= 4096
    AND NOT jsonb_path_exists(tokens, 'strict $.** ? (@.type() == "array" || @.type() == "boolean" || @.type() == "null")')
    AND NOT jsonb_path_exists(tokens, 'strict $.** ? (@.type() == "string" && !(@ like_regex "^[#A-Za-z0-9_]{1,32}$"))')
+   AND (tokens->'colors' IS NULL OR jsonb_typeof(tokens->'colors') = 'object')
+   AND NOT jsonb_path_exists(tokens, 'lax $.colors.* ? (@.type() != "object")')
+   AND NOT jsonb_path_exists(tokens, 'lax $.colors.*.* ? (@.type() != "string" || !(@ like_regex "^#[0-9a-fA-F]{6}$"))')
 $$;
 
 CREATE TABLE workspace_themes (
