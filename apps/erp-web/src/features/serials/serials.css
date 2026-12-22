@@ -13,6 +13,7 @@
 .serial-flag { font-size: 12px; }
 .serial-flag.valid { color: var(--tone-green); }
 .serial-flag.invalid { color: var(--tone-red); }
+.serial-flag.warn { color: var(--tone-amber); }
 .serial-feedback { font-size: 13px; }
 .serial-feedback.valid { color: var(--tone-green); }
 .serial-feedback.invalid { color: var(--tone-red); }

@@ -1,18 +1,23 @@
 /**
  * V112 (MB-6b) serial and IMEI helpers shared by the serial entry dialog, the Serial numbers tab and the warranty
- * lookup. The server is the authority on uniqueness and status; these checks give the cashier or storekeeper
- * immediate feedback while scanning.
+ * lookup. They mirror the API's format rules (docs/api/API.md, "MB-6b serial numbers and warranty"): serials are
+ * trimmed and upper-cased; `ANY` = 1–60 of `A–Z 0–9 . _ / -`; `IMEI` = exactly 15 digits with a valid Luhn check
+ * digit. The server stays the authority on uniqueness and unit status.
  */
 
-/** A scanned or typed serial without surrounding blanks; inner spaces are kept (some makers print them). */
+export type SerialFormat = 'ANY' | 'IMEI';
+
+export const SERIAL_STATUSES = ['IN_STOCK', 'RESERVED', 'SOLD', 'RETURNED', 'DEFECTIVE', 'SCRAPPED'] as const;
+
+/** A scanned or typed serial as the server stores it: trimmed and upper-cased. */
 export function normalizeSerial(value: string): string {
-  return value.trim();
+  return value.trim().toUpperCase();
 }
 
-/** Splits pasted text (one serial per line, or separated by commas, semicolons or tabs) into serials. */
+/** Splits pasted text (one serial per line, or separated by commas, semicolons, tabs or spaces) into serials. */
 export function splitSerials(value: string): string[] {
   return value
-    .split(/[\n\r,;\t]+/)
+    .split(/[\s,;]+/)
     .map(normalizeSerial)
     .filter(Boolean);
 }
@@ -35,27 +40,47 @@ export function luhnValid(digits: string): boolean {
 export type ImeiCheck = { kind: 'valid' | 'invalid' | 'none'; message: string };
 
 /**
- * IMEI feedback for one serial. A 15-digit number (spaces, dashes and slashes ignored) is read as an IMEI and must pass
- * the Luhn check digit; 14 or 16 digits look like a mistyped IMEI (an IMEISV has 16 and no check digit, so it is
- * accepted). Anything else is a plain serial number.
+ * IMEI feedback for one serial: a 15-digit number is read as an IMEI and must pass the Luhn check digit; 14 or 16
+ * digits look like a mistyped IMEI. Anything else is a plain serial number.
  */
 export function imeiCheck(serial: string): ImeiCheck {
-  const digits = serial.replace(/[\s\-/]/g, '');
-  if (!/^\d+$/.test(digits)) return { kind: 'none', message: '' };
-  if (digits.length === 15)
-    return luhnValid(digits)
+  const value = normalizeSerial(serial);
+  if (!/^\d+$/.test(value)) return { kind: 'none', message: '' };
+  if (value.length === 15)
+    return luhnValid(value)
       ? { kind: 'valid', message: 'IMEI check digit is correct.' }
       : { kind: 'invalid', message: 'Not a valid IMEI: the check digit does not match.' };
-  if (digits.length === 14) return { kind: 'invalid', message: 'An IMEI has 15 digits; this has 14.' };
+  if (value.length === 14 || value.length === 16)
+    return { kind: 'invalid', message: `An IMEI has 15 digits; this has ${value.length}.` };
   return { kind: 'none', message: '' };
 }
 
-/** Whether every serial of the list must be an IMEI (the item requires it) and this one is not valid. */
-export function imeiProblem(serial: string, imeiRequired: boolean): string {
-  const check = imeiCheck(serial);
-  if (check.kind === 'invalid') return check.message;
-  if (imeiRequired && check.kind !== 'valid') return 'This item needs a 15-digit IMEI.';
+/** Why the server would refuse this serial for the item's format, in words ('' when it is acceptable). */
+export function formatProblem(serial: string, format: SerialFormat = 'ANY'): string {
+  const value = normalizeSerial(serial);
+  if (format === 'IMEI') {
+    if (!/^\d{15}$/.test(value)) return 'Not a valid IMEI: it needs exactly 15 digits.';
+    if (!luhnValid(value)) return 'Not a valid IMEI: the check digit does not match.';
+    return '';
+  }
+  if (!value) return 'Enter a serial.';
+  if (value.length > 60) return 'A serial has at most 60 characters.';
+  if (!/^[A-Z0-9._/-]+$/.test(value)) return 'Use only letters, digits and . _ / - in a serial.';
   return '';
+}
+
+/**
+ * Feedback for one serial: a blocking `problem` (the server would refuse it) and a non-blocking `warning` (a
+ * 15-digit number on an `ANY` item that fails the IMEI check is accepted, but is probably a mis-scan).
+ */
+export function serialFeedback(serial: string, format: SerialFormat = 'ANY') {
+  const problem = formatProblem(serial, format);
+  const imei = imeiCheck(serial);
+  return {
+    problem,
+    warning: !problem && imei.kind === 'invalid' ? imei.message : '',
+    imeiValid: imei.kind === 'valid',
+  };
 }
 
 /** Whole units expected from a quantity; null when the quantity is not a positive whole number. */
@@ -67,44 +92,79 @@ export function expectedCount(quantity: string | number): number | null {
 
 /**
  * The first problem of a serial list for a quantity, in words ('' when it can be sent): the quantity must be whole, the
- * count must match it, serials must be distinct and pass the IMEI check.
+ * count must match it, serials must be distinct and valid for the format.
  */
 export function serialListProblem(
   serials: string[],
   quantity: string | number,
-  imeiRequired = false,
+  format: SerialFormat = 'ANY',
 ): string {
   const expected = expectedCount(quantity);
   if (expected === null) return 'A serial-tracked item is counted in whole units.';
   const seen = new Set<string>();
-  for (const serial of serials) {
-    const key = serial.toUpperCase();
-    if (seen.has(key)) return `${serial} is entered twice.`;
-    seen.add(key);
-    const imei = imeiProblem(serial, imeiRequired);
-    if (imei) return `${serial}: ${imei}`;
+  for (const raw of serials) {
+    const serial = normalizeSerial(raw);
+    if (seen.has(serial)) return `${serial} is entered twice.`;
+    seen.add(serial);
+    const problem = formatProblem(serial, format);
+    if (problem) return `${serial}: ${problem}`;
   }
-  if (serials.length < expected)
-    return `Scan ${expected - serials.length} more serial${expected - serials.length === 1 ? '' : 's'}: ${serials.length} of ${expected} entered.`;
-  if (serials.length > expected)
-    return `Too many serials: ${serials.length} entered for a quantity of ${expected}. Remove ${serials.length - expected}.`;
+  const missing = expected - serials.length;
+  if (missing > 0)
+    return `Scan ${missing} more serial${missing === 1 ? '' : 's'}: ${serials.length} of ${expected} entered.`;
+  if (missing < 0)
+    return `Too many serials: ${serials.length} entered for a quantity of ${expected}. Remove ${-missing}.`;
   return '';
 }
 
-/** Adds scanned serials to a list, skipping blanks and ones already present (case-insensitive); reports duplicates. */
+/** Adds scanned serials to a list (normalized), skipping blanks and ones already present; reports duplicates. */
 export function addSerials(list: string[], incoming: string[]): { list: string[]; duplicates: string[] } {
-  const seen = new Set(list.map((s) => s.toUpperCase()));
+  const seen = new Set(list);
   const next = list.slice();
   const duplicates: string[] = [];
   for (const raw of incoming) {
     const serial = normalizeSerial(raw);
     if (!serial) continue;
-    if (seen.has(serial.toUpperCase())) {
+    if (seen.has(serial)) {
       duplicates.push(serial);
       continue;
     }
-    seen.add(serial.toUpperCase());
+    seen.add(serial);
     next.push(serial);
   }
   return { list: next, duplicates };
+}
+
+/** Warranty coverage label and badge tone of a warranty row (`coverage` and `days_left` come from the server). */
+export function coverageLabel(row: { coverage?: unknown; days_left?: unknown; void_reason?: unknown }): {
+  label: string;
+  tone: 'green' | 'amber' | 'red' | 'gray';
+} {
+  const days = Number(row.days_left);
+  if (row.coverage === 'IN_WARRANTY')
+    return Number.isFinite(days)
+      ? {
+          label: `In warranty · ${days} day${days === 1 ? '' : 's'} left`,
+          tone: days <= 30 ? 'amber' : 'green',
+        }
+      : { label: 'In warranty', tone: 'green' };
+  if (row.coverage === 'EXPIRED') return { label: 'Expired', tone: 'red' };
+  if (row.coverage === 'VOID')
+    return {
+      label: row.void_reason
+        ? `Void · ${String(row.void_reason).toLowerCase().replaceAll('_', ' ')}`
+        : 'Void',
+      tone: 'gray',
+    };
+  return { label: 'No warranty', tone: 'gray' };
+}
+
+/** Status moves a person may make with `POST /serials/units/{id}/status` from a unit's current status. */
+export function statusMoves(status: string, role: { scrap: boolean }): string[] {
+  const moves: Record<string, string[]> = {
+    IN_STOCK: ['DEFECTIVE', 'SCRAPPED'],
+    RETURNED: ['IN_STOCK', 'DEFECTIVE'],
+    DEFECTIVE: ['IN_STOCK', 'SCRAPPED'],
+  };
+  return (moves[status] || []).filter((s) => s !== 'SCRAPPED' || role.scrap);
 }

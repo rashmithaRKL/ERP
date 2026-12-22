@@ -2,30 +2,47 @@ import { useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import { CheckCircle2, LoaderCircle, ScanBarcode, Trash2, TriangleAlert } from 'lucide-react';
 import { Overlay } from '../../components';
-import {
-  addSerials,
-  expectedCount,
-  imeiCheck,
-  imeiProblem,
-  serialListProblem,
-  splitSerials,
-} from './serials';
+import { addSerials, expectedCount, serialFeedback, serialListProblem, splitSerials } from './serials';
+import type { SerialFormat } from './serials';
 import './serials.css';
+
+type Feedback = { tone: 'valid' | 'invalid' | 'warn'; text: string };
+
+/** What the entry box says about the serials just added (pure, for tests). */
+export function entryFeedback(
+  added: string[],
+  duplicates: string[],
+  format: SerialFormat,
+  serverProblems: Record<string, string> = {},
+): Feedback | null {
+  if (duplicates.length) return { tone: 'warn', text: `Already entered: ${duplicates.join(', ')}.` };
+  const last = added[added.length - 1];
+  if (!last) return null;
+  const check = serialFeedback(last, format);
+  const server = serverProblems[last];
+  if (check.problem) return { tone: 'invalid', text: `${last}: ${check.problem}` };
+  if (server) return { tone: 'invalid', text: `${last}: ${server}` };
+  if (check.warning) return { tone: 'warn', text: `${last}: ${check.warning}` };
+  if (check.imeiValid) return { tone: 'valid', text: `${last}: IMEI check digit is correct.` };
+  return { tone: 'valid', text: `${last} added.` };
+}
 
 /**
  * V112 (MB-6b) serial entry for one line of a serial-tracked item: scan (a wedge scanner types the serial and Enter) or
- * type serials, paste several at once, and confirm when the count matches the quantity. 15-digit numbers get IMEI
- * check-digit feedback as they are entered. `check` (optional) asks the server about one serial (e.g. "in stock at this
- * warehouse") and returns a problem in words or ''.
+ * type serials, paste several at once, and confirm when the count matches the quantity. Each serial gets format and
+ * IMEI check-digit feedback as it is entered. `check` (optional) asks the server about one serial (e.g. "in stock at
+ * this warehouse") and resolves to a problem in words or ''.
  */
 export function SerialEntryDialog({
   title,
   item,
   quantity,
   initial = [],
-  imeiRequired = false,
+  format = 'ANY',
   check,
   confirmLabel = 'Use these serials',
+  pending = false,
+  error: outerError = '',
   onConfirm,
   onClose,
 }: {
@@ -34,61 +51,52 @@ export function SerialEntryDialog({
   item: string;
   quantity: string | number;
   initial?: string[];
-  imeiRequired?: boolean;
+  format?: SerialFormat;
   check?: (serial: string) => Promise<string>;
   confirmLabel?: string;
+  /** The caller is saving the confirmed serials. */
+  pending?: boolean;
+  /** The caller's save failed (shown under the list). */
+  error?: string;
   onConfirm: (serials: string[]) => void;
   onClose: () => void;
 }) {
   const [serials, setSerials] = useState<string[]>(initial);
   const [draft, setDraft] = useState('');
-  const [feedback, setFeedback] = useState<{ tone: 'valid' | 'invalid' | 'warn'; text: string } | null>(null);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [problems, setProblems] = useState<Record<string, string>>({});
-  const [checking, setChecking] = useState(false);
+  const [checking, setChecking] = useState(0);
   const [error, setError] = useState('');
   const input = useRef<HTMLInputElement>(null);
   const expected = expectedCount(quantity);
 
   async function add(raw: string) {
     const incoming = splitSerials(raw);
+    setDraft('');
     if (!incoming.length) return;
     const { list, duplicates } = addSerials(serials, incoming);
     const added = list.slice(serials.length);
     setSerials(list);
-    setDraft('');
     setError('');
-    const last = added[added.length - 1];
-    if (duplicates.length) setFeedback({ tone: 'warn', text: `Already entered: ${duplicates.join(', ')}.` });
-    else if (last) {
-      const imei = imeiCheck(last);
-      const problem = imeiProblem(last, imeiRequired);
-      setFeedback(
-        problem
-          ? { tone: 'invalid', text: `${last}: ${problem}` }
-          : imei.kind === 'valid'
-            ? { tone: 'valid', text: `${last}: ${imei.message}` }
-            : { tone: 'valid', text: `${last} added.` },
-      );
-    }
-    if (check && added.length) {
-      setChecking(true);
-      try {
-        const results = await Promise.all(
-          added.map(async (s) => [s, await check(s).catch((e: Error) => e.message)] as const),
-        );
-        const found = results.filter(([, p]) => p);
-        setProblems((prev) => ({ ...prev, ...Object.fromEntries(results) }));
-        if (found.length) setFeedback({ tone: 'invalid', text: `${found[0][0]}: ${found[0][1]}` });
-      } finally {
-        setChecking(false);
-      }
-    }
+    setFeedback(entryFeedback(added, duplicates, format));
     input.current?.focus();
+    const toCheck = check ? added.filter((s) => !serialFeedback(s, format).problem) : [];
+    if (!check || !toCheck.length) return;
+    setChecking((n) => n + 1);
+    try {
+      const results = await Promise.all(
+        toCheck.map(async (s) => [s, await check(s).catch((e: Error) => e.message)] as const),
+      );
+      const found = Object.fromEntries(results.filter(([, p]) => p));
+      setProblems((prev) => ({ ...prev, ...Object.fromEntries(results) }));
+      if (Object.keys(found).length) setFeedback(entryFeedback(added, [], format, found));
+    } finally {
+      setChecking((n) => n - 1);
+    }
   }
 
   function remove(serial: string) {
-    setSerials(serials.filter((s) => s !== serial));
-    setProblems(({ [serial]: _removed, ...rest }) => rest);
+    setSerials((list) => list.filter((s) => s !== serial));
     setFeedback(null);
     setError('');
   }
@@ -106,7 +114,7 @@ export function SerialEntryDialog({
       void add(draft);
       return;
     }
-    const problem = serialListProblem(serials, quantity, imeiRequired);
+    const problem = serialListProblem(serials, quantity, format);
     if (problem) return setError(problem);
     const server = serials.find((s) => problems[s]);
     if (server) return setError(`${server}: ${problems[server]}`);
@@ -119,8 +127,13 @@ export function SerialEntryDialog({
       : expected !== null && serials.length > expected
         ? 'over'
         : '';
+  const shownError = error || outerError;
   return (
-    <Overlay title={title || 'Serial numbers'} subtitle={`${item} · one serial per unit`} onClose={onClose}>
+    <Overlay
+      title={title || 'Serial numbers'}
+      subtitle={`${item} · one serial per unit`}
+      onClose={() => !pending && onClose()}
+    >
       <form onSubmit={submit}>
         <div className="serial-entry">
           <div className="serial-entry-head">
@@ -129,18 +142,19 @@ export function SerialEntryDialog({
                 ? 'Enter a whole quantity first'
                 : `${serials.length} of ${expected} serial${expected === 1 ? '' : 's'}`}
             </span>
-            {imeiRequired && <span className="chip">IMEI required</span>}
-            {checking && <LoaderCircle className="spin" size={14} aria-label="Checking" />}
+            {format === 'IMEI' && <span className="chip">IMEI (15 digits)</span>}
+            {checking > 0 && <LoaderCircle className="spin" size={14} aria-label="Checking serials" />}
           </div>
           <div className="serial-scan">
             <label className="field">
-              <span>Scan or type a serial / IMEI</span>
+              <span>Scan or type a serial{format === 'IMEI' ? ' / IMEI' : ''}</span>
               <input
                 ref={input}
                 value={draft}
                 autoComplete="off"
                 spellCheck={false}
-                maxLength={4000}
+                maxLength={20000}
+                disabled={pending}
                 placeholder="Scan, or paste several separated by new lines or commas"
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={onKey}
@@ -153,7 +167,12 @@ export function SerialEntryDialog({
                 }}
               />
             </label>
-            <button type="button" className="button secondary" onClick={() => void add(draft)}>
+            <button
+              type="button"
+              className="button secondary"
+              disabled={pending}
+              onClick={() => void add(draft)}
+            >
               <ScanBarcode size={15} />
               Add
             </button>
@@ -166,17 +185,17 @@ export function SerialEntryDialog({
           {serials.length > 0 && (
             <ol className="serial-list" aria-label="Entered serials">
               {serials.map((serial) => {
-                const imei = imeiCheck(serial);
-                const problem = imeiProblem(serial, imeiRequired) || problems[serial] || '';
+                const check = serialFeedback(serial, format);
+                const problem = check.problem || problems[serial] || '';
                 return (
                   <li key={serial} className={problem ? 'invalid' : undefined}>
                     <code>{serial}</code>
-                    {problem ? (
-                      <span className="serial-flag invalid" title={problem}>
-                        <TriangleAlert size={13} aria-hidden="true" /> {problem}
+                    {problem || check.warning ? (
+                      <span className={`serial-flag ${problem ? 'invalid' : 'warn'}`}>
+                        <TriangleAlert size={13} aria-hidden="true" /> {problem || check.warning}
                       </span>
                     ) : (
-                      imei.kind === 'valid' && (
+                      check.imeiValid && (
                         <span className="serial-flag valid">
                           <CheckCircle2 size={13} aria-hidden="true" /> IMEI
                         </span>
@@ -186,6 +205,7 @@ export function SerialEntryDialog({
                       type="button"
                       className="icon-button"
                       aria-label={`Remove ${serial}`}
+                      disabled={pending}
                       onClick={() => remove(serial)}
                     >
                       <Trash2 size={14} />
@@ -195,23 +215,29 @@ export function SerialEntryDialog({
               })}
             </ol>
           )}
-          {error && (
+          {shownError && (
             <div className="form-error" role="alert">
-              {error}
+              {shownError}
             </div>
           )}
         </div>
         <div className="dialog-footer">
           {serials.length > 0 && (
-            <button type="button" className="button danger-ghost" onClick={() => setSerials([])}>
+            <button
+              type="button"
+              className="button danger-ghost"
+              disabled={pending}
+              onClick={() => setSerials([])}
+            >
               Clear
             </button>
           )}
           <span className="grow" />
-          <button type="button" className="button secondary" onClick={onClose}>
+          <button type="button" className="button secondary" disabled={pending} onClick={onClose}>
             Cancel
           </button>
-          <button className="button primary" disabled={checking}>
+          <button className="button primary" disabled={pending || checking > 0}>
+            {pending && <LoaderCircle className="spin" size={15} />}
             {confirmLabel}
           </button>
         </div>
