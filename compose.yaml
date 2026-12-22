@@ -20,6 +20,8 @@
 x-api-build: &api-build
   context: .
   dockerfile: infrastructure/docker/Dockerfile.api
+  args:
+    GIT_COMMIT: ${GIT_COMMIT:-unknown}
 x-logging: &logging
   # Docker's default driver, rotated so container logs cannot fill the disk. A log shipper reads these files (see
   # OPERATIONS.md, "Log shipping"); to use another driver, change it here and drop the json-file options.
@@ -131,6 +133,8 @@ services:
       COOKIE_SECURE: "true"
       # MB-14a: one JSON object per log line with request id, tenant and user (text: the plain console format).
       APP_LOG_FORMAT: ${APP_LOG_FORMAT:-json}
+      # The API container mounts no data or backup volume (the database and backups live elsewhere): check its own disk.
+      APP_READINESS_DISK_PATHS: /app,/tmp
       APP_ASSISTANT_MODEL: ${APP_ASSISTANT_MODEL:-~recursive/flint-latest:free}
       APP_ASSISTANT_ENABLED: ${APP_ASSISTANT_ENABLED:-true}
       APP_ASSISTANT_LIVE_TENANTS: ${APP_ASSISTANT_LIVE_TENANTS:-}

@@ -9,6 +9,8 @@
 x-demo-api-build: &demo-api-build
   context: .
   dockerfile: infrastructure/docker/Dockerfile.api
+  args:
+    GIT_COMMIT: ${GIT_COMMIT:-unknown}
 x-logging: &logging
   driver: json-file
   options:
@@ -100,6 +102,7 @@ services:
       SPRING_CONFIG_IMPORT: configtree:/run/secrets/
       SPRING_FLYWAY_ENABLED: "false"
       APP_LOG_FORMAT: ${APP_LOG_FORMAT:-json}
+      APP_READINESS_DISK_PATHS: /app,/tmp
       TZ: Asia/Colombo
     secrets:
       - source: demo_database_runtime_password

@@ -1,5 +1,8 @@
 {$DOMAIN} {
   encode zstd gzip
+  # Prometheus metrics are for the private network only.
+  @metrics path /api/operator/metrics*
+  respond @metrics 404
   reverse_proxy web:8080
 }
 
