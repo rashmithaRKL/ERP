@@ -1249,3 +1249,23 @@ receipt leave the posted sale, stock and ledger intact. A retry is marked REPRIN
 - The [candidate CI run](https://github.com/rashmithaRKL/ERP/actions/runs/50579537553) passed at `37eae6b`.
   Maven reported 1,053 API tests, zero failures or errors and two skips. The web suite, format checks, TypeScript,
   production build and [secret scan](https://github.com/rashmithaRKL/ERP/actions/runs/50579537676) passed.
+
+## V111 item suppliers and reorder (MB-6d, backend), 22 December 2026
+
+Branch `mb6d-v111-api`. Only targeted tests ran; the lead runs the full suite.
+
+- `ItemSourcingTest`: 6 tests, 0 failures, 0 errors. Covers one preferred supplier per item (promotion on removal,
+  write-back to the V104 primary supplier), reorder maths with reserved stock and approved and draft purchase orders,
+  draft purchase orders created from a suggestion group, stock-level validation and list fields (`sku`, `name`,
+  `uom`, `warehouse`), lifecycle refusals as 409 problems with a readable `detail` (purchase-order create and submit,
+  sales-order create, point-of-sale line insert), one-way substitutes and compatibility search, roles, tenant
+  isolation, idempotent retries and the `replenishment` state section.
+- `SourcingDemoSeedTest`: 1 test, 0 failures, 0 errors. The base, tax, POS, retail and V111 demo seeds ran on a
+  fresh database without the "demo data (V111) was not added" warning, and a second run added nothing.
+- Regression of the touched areas in one run: 60 tests, 0 failures, 0 errors (`RoleAccessMatrixTest` 3,
+  `ReadAccessDenyByDefaultTest` 6, `DemoSeedChainTest` 1, `PostedHistoryTruncationTest` 3, `RuntimeRoleTest` 7,
+  `RetailItemTypesTest` 7, `RetailItemTypesMigrationTest` 1, `PurchaseOrderDocumentsTest` 8,
+  `PlanningRecommendationsTest` 2, `PosCheckoutTest` 9, `SalesDocumentsTest` 13).
+- Test compile and Spotless passed. `.openapi/openapi.json` still parses after the 16 new paths and 5 schemas.
+- Not run: the full API suite, the web gates (the screens are on `mb6d-v111-web`), browser acceptance, a populated
+  upgrade from V110 and a migration of the disposable demo database.
