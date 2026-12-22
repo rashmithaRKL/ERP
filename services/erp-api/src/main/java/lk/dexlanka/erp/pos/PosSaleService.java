@@ -446,7 +446,9 @@ public class PosSaleService {
             }
             // V112 (MB-6b): serial-tracked lines sell their scanned serials exactly once (409 rolls the sale back).
             serials.posSaleCompleted(
-                    a, saleId, cart.lines().stream().map(PosCommands.Line::serials).toList());
+                    a,
+                    saleId,
+                    cart.lines().stream().map(PosCommands.Line::serials).toList());
             s.audit(
                     a,
                     "POS_SALE_COMPLETED",

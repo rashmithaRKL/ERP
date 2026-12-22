@@ -42,7 +42,9 @@ public final class SerialCommands {
 
     /** Inspection of a returned unit, a defect or a scrap decision. */
     public record Status(
-            @NotNull @Pattern(regexp = "IN_STOCK|DEFECTIVE|SCRAPPED") String status,
+            @NotNull @Pattern(regexp = "IN_STOCK|DEFECTIVE|SCRAPPED")
+            String status,
+
             @NotBlank @Size(min = 3, max = 400) String note) {}
 
     /** The customer of a warranty: a customer partner, or a name and phone for a walk-in. */

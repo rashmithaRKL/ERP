@@ -45,7 +45,8 @@ public final class SerialFormat {
         else
             require(
                     s.matches("[A-Z0-9._/-]{1,60}"),
-                    "Serial " + s + " of SKU " + sku + " may use only letters, digits and . _ / - (1 to 60 characters)");
+                    "Serial " + s + " of SKU " + sku
+                            + " may use only letters, digits and . _ / - (1 to 60 characters)");
         return s;
     }
 

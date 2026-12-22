@@ -48,38 +48,28 @@ public class SerialHooks {
      * register's warehouse or already sold, or serials are sent for an untracked item.
      */
     public void posSaleCompleted(Actor a, String saleId, List<List<String>> serialsByLine) {
-        var sale = s.one(
-                """
+        var sale = s.one("""
                 SELECT s.id,s.number,s.business_date,s.customer_id,s.customer_name,r.warehouse_id
                 FROM pos_sales s JOIN pos_registers r ON r.tenant_id=s.tenant_id AND r.id=s.register_id
-                WHERE s.tenant_id=? AND s.id=?""",
-                a.tenant(),
-                saleId);
+                WHERE s.tenant_id=? AND s.id=?""", a.tenant(), saleId);
         String warehouse = str(sale, "warehouse_id");
         String number = str(sale, "number");
         LocalDate soldOn = LocalDate.parse(String.valueOf(sale.get("business_date")));
         var used = new HashSet<String>();
-        for (var line : s.list(
-                """
+        for (var line : s.list("""
                 SELECT l.id,l.line_no,l.kind,l.item_id,l.base_quantity,i.sku,i.type,i.serial_tracked,i.serial_format,
                        i.warranty_months,i.warranty_type
                 FROM pos_sale_lines l LEFT JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
-                WHERE l.tenant_id=? AND l.sale_id=? ORDER BY l.line_no""",
-                a.tenant(),
-                saleId)) {
+                WHERE l.tenant_id=? AND l.sale_id=? ORDER BY l.line_no""", a.tenant(), saleId)) {
             int no = ((Number) line.get("line_no")).intValue();
             var sent = serials(serialsByLine, no);
             String prefix = "Line " + no + ": ";
             String sku = str(line, "sku");
             if ("KIT".equals(line.get("type")))
                 require(
-                        s.list(
-                                        """
+                        s.list("""
                                         SELECT 1 FROM item_kit_components k JOIN items c ON c.tenant_id=k.tenant_id AND c.id=k.component_item_id
-                                        WHERE k.tenant_id=? AND k.kit_item_id=? AND c.serial_tracked LIMIT 1""",
-                                        a.tenant(),
-                                        line.get("item_id"))
-                                .isEmpty(),
+                                        WHERE k.tenant_id=? AND k.kit_item_id=? AND c.serial_tracked LIMIT 1""", a.tenant(), line.get("item_id")).isEmpty(),
                         prefix + "kit " + sku
                                 + " contains a serial-tracked item; sell that item on its own line with its serial number");
             if (!Boolean.TRUE.equals(line.get("serial_tracked"))) {
@@ -92,9 +82,7 @@ public class SerialHooks {
                 var unit = units.lock(a, str(line, "item_id"), serial);
                 require(unit != null, prefix + "serial " + serial + " of SKU " + sku + " is not registered");
                 require(used.add(str(unit, "id")), "Serial " + serial + " of SKU " + sku + " is on the receipt twice");
-                require(
-                        !"SOLD".equals(unit.get("status")),
-                        "Serial " + serial + " of SKU " + sku + " is already sold");
+                require(!"SOLD".equals(unit.get("status")), "Serial " + serial + " of SKU " + sku + " is already sold");
                 require(
                         "IN_STOCK".equals(unit.get("status")),
                         prefix + "serial " + serial + " of SKU " + sku + " is "
@@ -158,24 +146,18 @@ public class SerialHooks {
      * the posted return; {@code serialsByLine.get(n - 1)} are the serials of return line {@code n}.
      */
     public void posReturnPosted(Actor a, String returnNumber, List<List<String>> serialsByLine) {
-        var ret = s.one(
-                """
+        var ret = s.one("""
                 SELECT t.id,t.number,r.warehouse_id
                 FROM pos_returns t JOIN pos_registers r ON r.tenant_id=t.tenant_id AND r.id=t.register_id
-                WHERE t.tenant_id=? AND t.number=?""",
-                a.tenant(),
-                returnNumber);
+                WHERE t.tenant_id=? AND t.number=?""", a.tenant(), returnNumber);
         String number = str(ret, "number");
         String returnId = str(ret, "id");
         var used = new HashSet<String>();
-        for (var line : s.list(
-                """
+        for (var line : s.list("""
                 SELECT l.id,l.line_no,l.kind,l.item_id,l.sale_line_id,l.base_quantity,l.restock,i.sku,i.serial_tracked,
                        i.serial_format
                 FROM pos_return_lines l LEFT JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
-                WHERE l.tenant_id=? AND l.return_id=? ORDER BY l.line_no""",
-                a.tenant(),
-                returnId)) {
+                WHERE l.tenant_id=? AND l.return_id=? ORDER BY l.line_no""", a.tenant(), returnId)) {
             int no = ((Number) line.get("line_no")).intValue();
             var sent = serials(serialsByLine, no);
             String prefix = "Line " + no + ": ";
@@ -231,13 +213,10 @@ public class SerialHooks {
 
     /** A post-voided receipt never happened: its units go straight back IN_STOCK and their warranties become VOID. */
     public void posSaleVoided(Actor a, String saleId, String returnId) {
-        var sale = s.one(
-                """
+        var sale = s.one("""
                 SELECT s.number,r.warehouse_id FROM pos_sales s
                 JOIN pos_registers r ON r.tenant_id=s.tenant_id AND r.id=s.register_id
-                WHERE s.tenant_id=? AND s.id=?""",
-                a.tenant(),
-                saleId);
+                WHERE s.tenant_id=? AND s.id=?""", a.tenant(), saleId);
         int n = 0;
         for (var open : s.list(
                 "SELECT * FROM serial_sales WHERE tenant_id=? AND pos_sale_id=? AND ended_at IS NULL ORDER BY id FOR UPDATE",
@@ -293,31 +272,27 @@ public class SerialHooks {
      * a serial-tracked line is not fully assigned. Call after the destination lots are written.
      */
     public void transferPosted(Actor a, String transferId) {
-        var t = s.one("SELECT number,to_warehouse_id FROM stock_transfers WHERE tenant_id=? AND id=?", a.tenant(), transferId);
+        var t = s.one(
+                "SELECT number,to_warehouse_id FROM stock_transfers WHERE tenant_id=? AND id=?",
+                a.tenant(),
+                transferId);
         String number = str(t, "number");
         int n = 0;
-        for (var line : s.list(
-                """
+        for (var line : s.list("""
                 SELECT tl.line_no,tl.quantity,tl.destination_lot_id,i.sku,i.serial_tracked,
                        (SELECT COUNT(*) FROM serial_transfer_units x
                         WHERE x.tenant_id=tl.tenant_id AND x.transfer_id=tl.transfer_id AND x.line_no=tl.line_no) AS assigned
                 FROM stock_transfer_lines tl JOIN items i ON i.tenant_id=tl.tenant_id AND i.id=tl.item_id
-                WHERE tl.tenant_id=? AND tl.transfer_id=? ORDER BY tl.line_no""",
-                a.tenant(),
-                transferId)) {
+                WHERE tl.tenant_id=? AND tl.transfer_id=? ORDER BY tl.line_no""", a.tenant(), transferId)) {
             long assigned = ((Number) line.get("assigned")).longValue();
             if (!Boolean.TRUE.equals(line.get("serial_tracked")) && assigned == 0) continue;
             require(
                     dec(line.get("quantity")).compareTo(BigDecimal.valueOf(assigned)) == 0,
                     "Line " + line.get("line_no") + ": assign the serial numbers of SKU " + line.get("sku")
                             + " before posting");
-            for (var unit : s.list(
-                    """
+            for (var unit : s.list("""
                     SELECT u.* FROM serial_units u JOIN serial_transfer_units x ON x.tenant_id=u.tenant_id AND x.unit_id=u.id
-                    WHERE x.tenant_id=? AND x.transfer_id=? AND x.line_no=? ORDER BY u.serial_no FOR UPDATE OF u""",
-                    a.tenant(),
-                    transferId,
-                    line.get("line_no"))) {
+                    WHERE x.tenant_id=? AND x.transfer_id=? AND x.line_no=? ORDER BY u.serial_no FOR UPDATE OF u""", a.tenant(), transferId, line.get("line_no"))) {
                 require(
                         "RESERVED".equals(unit.get("status")) && transferId.equals(unit.get("reserved_transfer_id")),
                         "Serial " + unit.get("serial_no") + " is no longer reserved for transfer " + number);
@@ -374,7 +349,8 @@ public class SerialHooks {
     private static void requireCount(String prefix, String sku, BigDecimal base, int count) {
         require(
                 base.compareTo(BigDecimal.valueOf(count)) == 0,
-                prefix + "SKU " + sku + " is serial-tracked: scan " + base.stripTrailingZeros().toPlainString()
-                        + " serial number" + (base.compareTo(BigDecimal.ONE) == 0 ? "" : "s") + ", not " + count);
+                prefix + "SKU " + sku + " is serial-tracked: scan "
+                        + base.stripTrailingZeros().toPlainString() + " serial number"
+                        + (base.compareTo(BigDecimal.ONE) == 0 ? "" : "s") + ", not " + count);
     }
 }

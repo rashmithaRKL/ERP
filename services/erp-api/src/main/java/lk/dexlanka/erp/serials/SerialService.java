@@ -124,15 +124,12 @@ public class SerialService {
     public Map<String, Object> register(Actor a, SerialCommands.Registration c, String key) {
         a.allow("WAREHOUSE");
         return s.once(a, key, "serial-register:" + c.lotId(), c, () -> {
-            var lot = s.one(
-                    """
+            var lot = s.one("""
                     SELECT l.*,i.sku,i.serial_tracked,i.serial_format,i.uom,COALESCE(b.quantity,0) AS on_hand
                     FROM lots l
                     JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
                     LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
-                    WHERE l.tenant_id=? AND l.id=? FOR UPDATE OF l""",
-                    a.tenant(),
-                    c.lotId());
+                    WHERE l.tenant_id=? AND l.id=? FOR UPDATE OF l""", a.tenant(), c.lotId());
             String sku = str(lot, "sku");
             String number = str(lot, "number");
             require(
@@ -177,13 +174,7 @@ public class SerialService {
             var created = new ArrayList<Map<String, Object>>();
             for (var serial : serials) {
                 String unit = units.create(
-                        a,
-                        str(lot, "item_id"),
-                        serial,
-                        str(lot, "warehouse_id"),
-                        c.lotId(),
-                        registration,
-                        number);
+                        a, str(lot, "item_id"), serial, str(lot, "warehouse_id"), c.lotId(), registration, number);
                 var u = new LinkedHashMap<String, Object>();
                 u.put("id", unit);
                 u.put("serial", serial);
@@ -216,25 +207,25 @@ public class SerialService {
             Actor a, String transferId, SerialCommands.TransferSerials c, String key) {
         a.allow("WAREHOUSE", "PLANNER");
         return s.once(a, key, "serial-transfer:" + transferId, c, () -> {
-            var t = s.one("SELECT * FROM stock_transfers WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), transferId);
+            var t = s.one(
+                    "SELECT * FROM stock_transfers WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), transferId);
             require("DRAFT".equals(t.get("status")), "Only a draft transfer's serial numbers can change");
             String number = str(t, "number");
             String from = str(t, "from_warehouse_id");
-            var fromName = str(
-                    s.one("SELECT name FROM warehouses WHERE tenant_id=? AND id=?", a.tenant(), from), "name");
-            s.db().update("DELETE FROM serial_transfer_units WHERE tenant_id=? AND transfer_id=?", a.tenant(), transferId);
+            var fromName =
+                    str(s.one("SELECT name FROM warehouses WHERE tenant_id=? AND id=?", a.tenant(), from), "name");
+            s.db().update(
+                            "DELETE FROM serial_transfer_units WHERE tenant_id=? AND transfer_id=?",
+                            a.tenant(),
+                            transferId);
             var seenLines = new HashSet<String>();
             var assigned = new HashSet<String>();
             int total = 0;
             for (var l : c.lines()) {
-                var line = s.list(
-                        """
+                var line = s.list("""
                         SELECT tl.*,i.sku,i.serial_tracked,i.serial_format FROM stock_transfer_lines tl
                         JOIN items i ON i.tenant_id=tl.tenant_id AND i.id=tl.item_id
-                        WHERE tl.tenant_id=? AND tl.transfer_id=? AND tl.id=?""",
-                        a.tenant(),
-                        transferId,
-                        l.lineId());
+                        WHERE tl.tenant_id=? AND tl.transfer_id=? AND tl.id=?""", a.tenant(), transferId, l.lineId());
                 require(!line.isEmpty(), "Line " + l.lineId() + " is not a line of transfer " + number);
                 var row = line.getFirst();
                 String prefix = "Line " + row.get("line_no") + ": ";
@@ -293,8 +284,7 @@ public class SerialService {
             for (var unit : s.list(
                     "SELECT * FROM serial_units WHERE tenant_id=? AND reserved_transfer_id=? FOR UPDATE",
                     a.tenant(),
-                    transferId))
-                if (!assigned.contains(str(unit, "id"))) release(a, unit, number, transferId);
+                    transferId)) if (!assigned.contains(str(unit, "id"))) release(a, unit, number, transferId);
             s.audit(
                     a,
                     "TRANSFER_SERIALS_ASSIGNED",
@@ -334,13 +324,12 @@ public class SerialService {
             String from = str(unit, "status");
             String to = c.status();
             require(!from.equals(to), "Serial " + serial + " is already " + SerialQuery.statusLabel(to));
-            boolean allowed =
-                    switch (from) {
-                        case "RETURNED" -> to.equals("IN_STOCK") || to.equals("DEFECTIVE");
-                        case "IN_STOCK" -> to.equals("DEFECTIVE") || to.equals("SCRAPPED");
-                        case "DEFECTIVE" -> to.equals("IN_STOCK") || to.equals("SCRAPPED");
-                        default -> false;
-                    };
+            boolean allowed = switch (from) {
+                case "RETURNED" -> to.equals("IN_STOCK") || to.equals("DEFECTIVE");
+                case "IN_STOCK" -> to.equals("DEFECTIVE") || to.equals("SCRAPPED");
+                case "DEFECTIVE" -> to.equals("IN_STOCK") || to.equals("SCRAPPED");
+                default -> false;
+            };
             require(
                     allowed,
                     "Serial " + serial + " is " + SerialQuery.statusLabel(from) + "; it cannot become "
@@ -381,7 +370,9 @@ public class SerialService {
         a.allow("SALES", "CASHIER");
         return s.once(a, key, "warranty-customer:" + warrantyId, c, () -> {
             var w = s.one(
-                    "SELECT * FROM warranty_registrations WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), warrantyId);
+                    "SELECT * FROM warranty_registrations WHERE tenant_id=? AND id=? FOR UPDATE",
+                    a.tenant(),
+                    warrantyId);
             require("ACTIVE".equals(w.get("status")), "This warranty registration is void");
             String customerId = blank(c.customerId()) ? null : c.customerId().strip();
             String name = blank(c.customerName()) ? null : c.customerName().strip();

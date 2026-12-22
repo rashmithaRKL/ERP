@@ -2078,7 +2078,7 @@ on-hand quantity**; every serial is valid for the item's format and new for the 
 lot's warehouse with `lot_id` = the lot. Audit `SERIALS_REGISTERED`.
 
 `GET /api/serials/pending-lots` (WAREHOUSE, PLANNER, QUALITY, SALES) → `{items: [{lot_id, lot_number, item_id, sku,
-item_name, warehouse_id, warehouse_name, quantity, source_type, lot_status, created_at}]}`: lots of serial-tracked items
+item_name, serial_format, warehouse_id, warehouse_name, quantity, source_type, lot_status, created_at}]}`: lots of serial-tracked items
 with stock on hand and no serials yet (up to 200, oldest first).
 
 ### Transfers: choose the units that move
@@ -2087,7 +2087,9 @@ A stock transfer is created as before (`POST /api/inventory/transfers`); while i
 of a serial-tracked item are assigned, and posting moves them:
 
 `POST /api/serials/transfers/{transferId}` (WAREHOUSE, PLANNER; key action `serial-transfer:{transferId}`)
-`{lines: [{lineId, serials: [string]}]}` → `{transferId, lines: [{line_id, line_no, item_id, sku, quantity, serials: [string]}]}`.
+`{lines: [{lineId, serials: [string]}]}` → `{transferId, lines: [{line_id, line_no, item_id, sku, serial_tracked,
+serial_format, quantity, serials: [string]}]}`. The response (and the read below) lists **every** line of the transfer,
+tracked or not; a tracked line without serials yet has `serials: []`.
 Replaces the transfer's assignment: units released from it go back to `IN_STOCK`, the new ones become `RESERVED` for
 the transfer. Rules (409): the transfer is a DRAFT; each line is of a serial-tracked item; serial count = the line's
 quantity; each unit is `IN_STOCK` (or already reserved for this transfer) in the source warehouse, of the line's item,
@@ -2102,7 +2104,8 @@ event `TRANSFERRED`). **Cancelling** the draft releases its units (`IN_STOCK`).
 
 **Sale.** `PosCommands.Line` gains an optional last field `serials: [string]` (0–200; left out of JSON when null, so
 existing idempotency hashes are unchanged) on `POST /api/pos/sales` (`cart.lines[]`; also kept with parked carts).
-For a line of a serial-tracked item the serial count must equal the line's base quantity and each serial must be
+For a line of a serial-tracked item the serial count must equal the line's **base** quantity (entered quantity ×
+the unit's factor: 2 of a `box` of 5 needs 10 serials; the till should convert before asking) and each serial must be
 `IN_STOCK` in the register's warehouse; a line of an untracked item must not carry serials; a kit whose components
 include a serial-tracked item is refused (sell the item on its own line). Inside the checkout transaction each unit
 is locked (`FOR UPDATE`), becomes `SOLD` and gets one open sale row; the partial unique index
@@ -2112,8 +2115,15 @@ and posts nothing). With item warranty terms the sale registers a warranty: `sta
 `ends_on` = `starts_on` + `warrantyMonths` − 1 day (the last covered day), customer = the receipt's customer (walk-in:
 none until linked).
 
-**Return.** `PosCommands.ReturnLine` gains an optional last field `serials: [string]` (same rules) on
-`POST /api/pos/returns`. A returned line of a serial-tracked item that restocks (`ORIGINAL_LOT` or `QUARANTINE`) names
+**What the till reads.** `serial_tracked` and `serial_format` are on the rows of `GET /api/pos/catalog`,
+`GET /api/pos/scan`, the till's `quick_keys` (`GET /api/pos/till`) and on receipt lines. Receipt lines
+(`POST /api/pos/sales` response, `GET /api/pos/sales/{id}`, `GET /api/pos/lookup`) also carry `factor`,
+`base_quantity`, `serials` (every serial sold on the line) and `returnable_serials` (still sold on it: not yet returned
+or voided), so a return can prefill them; lines without serials have empty lists.
+
+**Return.** `PosCommands.ReturnLine` gains an optional last field `serials: [string]` (same rules, counted against the
+returned base quantity) on `POST /api/pos/returns`; send the same `serials` to `POST /api/pos/returns/quote`, because a
+receipted return's approval is bound to its lines. A returned line of a serial-tracked item that restocks (`ORIGINAL_LOT` or `QUARANTINE`) names
 exactly its base quantity of serials; each unit must be `SOLD` — with a receipt, on that receipt line. The open sale is
 closed (`RETURNED`), the warranty becomes `VOID` (reason `RETURNED`), and the unit becomes `RETURNED` in the
 register's warehouse until it is inspected. **Post-void** (`POST /api/pos/sales/{id}/void`) puts the receipt's

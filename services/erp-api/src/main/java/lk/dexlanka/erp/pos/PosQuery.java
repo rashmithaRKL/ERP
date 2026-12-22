@@ -17,6 +17,7 @@ import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.FieldAccess;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.platform.WarehouseScope;
+import lk.dexlanka.erp.serials.SerialLines;
 import lk.dexlanka.erp.snapshots.DocumentSnapshots;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -176,7 +177,8 @@ public class PosQuery {
         LocalDate date = session == null ? Store.today() : LocalDate.parse(str(session, "business_date"));
         var keys = new ArrayList<Map<String, Object>>();
         for (var k : s.list("""
-                SELECT k.id,k.register_id,k.category,k.position,k.label,k.item_id,k.unit,k.charge_code,i.sku
+                SELECT k.id,k.register_id,k.category,k.position,k.label,k.item_id,k.unit,k.charge_code,i.sku,
+                       i.serial_tracked,i.serial_format
                 FROM pos_quick_keys k LEFT JOIN items i ON i.tenant_id=k.tenant_id AND i.id=k.item_id
                 WHERE k.tenant_id=? AND (k.register_id=? OR k.register_id IS NULL)
                   AND (k.item_id IS NULL OR (i.active AND i.sold_at_pos))
@@ -230,7 +232,7 @@ public class PosQuery {
                        i.type,CASE WHEN i.id IS NOT NULL THEN item_type_is_stocked(i.type) END AS stocked,
                        i.brand,i.category_id,COALESCE(parent.name,cat.name) AS category,
                        CASE WHEN parent.id IS NOT NULL THEN cat.name END AS subcategory,rc.top_category,
-                       i.storage_condition
+                       i.storage_condition,i.serial_tracked,i.serial_format
                 FROM pos_price_entries e
                 LEFT JOIN items i ON i.tenant_id=e.tenant_id AND i.id=e.item_id
                 LEFT JOIN tax_codes t ON t.tenant_id=e.tenant_id AND t.id=e.tax_code_id
@@ -294,11 +296,15 @@ public class PosQuery {
             out.remove("sold_at_pos");
         }
         // V104: the item's type, and items kept off the till (sold_at_pos false) are refused.
-        var item =
-                s.one("SELECT type,sold_at_pos FROM items WHERE tenant_id=? AND id=?", a.tenant(), str(out, "item_id"));
+        var item = s.one(
+                "SELECT type,sold_at_pos,serial_tracked,serial_format FROM items WHERE tenant_id=? AND id=?",
+                a.tenant(),
+                str(out, "item_id"));
         require(Boolean.TRUE.equals(item.get("sold_at_pos")), "SKU " + out.get("sku") + " is not sold at the till");
         out.put("type", item.get("type"));
         out.put("stocked", ItemTypes.stocked(item.get("type")));
+        out.put("serial_tracked", item.get("serial_tracked")); // V112 (MB-6b)
+        out.put("serial_format", item.get("serial_format"));
         var e = pricing.entry(a, registerId, str(out, "item_id"), str(out, "unit"), null, businessDate(a, registerId));
         if (e == null)
             throw new ResponseStatusException(
@@ -506,10 +512,12 @@ public class PosQuery {
         var lines = s.list("""
                 SELECT l.id,l.line_no,l.kind,l.item_id,l.charge_code,l.description,l.unit,l.quantity,l.list_price,l.unit_price,
                        l.line_discount,l.sale_discount,l.amount,l.net_amount,l.tax_amount,l.gross_amount,c.code AS tax_code,
-                       l.cost_amount,l.returned_quantity,l.quantity-l.returned_quantity AS returnable,i.sku
+                       l.cost_amount,l.returned_quantity,l.quantity-l.returned_quantity AS returnable,i.sku,
+                       l.factor,l.base_quantity,i.serial_tracked,i.serial_format
                 FROM pos_sale_lines l LEFT JOIN tax_codes c ON c.tenant_id=l.tenant_id AND c.id=l.tax_code_id
                 LEFT JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
                 WHERE l.tenant_id=? AND l.sale_id=? ORDER BY l.line_no""", t, saleId);
+        SerialLines.addSoldSerials(s, t, lines); // V112 (MB-6b): serials and returnable_serials per line
         var tax = s.list("""
                 SELECT l.tax_code_id,COALESCE(c.code,'Untaxed') AS code,SUM(l.net_amount) AS net_amount,SUM(l.tax_amount) AS tax_amount
                 FROM pos_sale_lines l LEFT JOIN tax_codes c ON c.tenant_id=l.tenant_id AND c.id=l.tax_code_id

@@ -282,7 +282,9 @@ public class PosReturnService {
                     priced.date());
             // V112 (MB-6b): returned serial units come back RETURNED, awaiting inspection.
             serials.posReturnPosted(
-                    a, number, c.lines().stream().map(PosCommands.ReturnLine::serials).toList());
+                    a,
+                    number,
+                    c.lines().stream().map(PosCommands.ReturnLine::serials).toList());
             return posted;
         });
     }

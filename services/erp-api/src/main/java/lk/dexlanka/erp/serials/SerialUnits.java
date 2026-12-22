@@ -61,18 +61,9 @@ class SerialUnits {
             String registrationId,
             String reference) {
         String unit = id();
-        s.db().update(
-                        """
+        s.db().update("""
                         INSERT INTO serial_units(id,tenant_id,item_id,serial_no,status,warehouse_id,lot_id,registration_id,created_by)
-                        VALUES(?,?,?,?,'IN_STOCK',?,?,?,?)""",
-                        unit,
-                        a.tenant(),
-                        itemId,
-                        serial,
-                        warehouseId,
-                        lotId,
-                        registrationId,
-                        a.id());
+                        VALUES(?,?,?,?,'IN_STOCK',?,?,?,?)""", unit, a.tenant(), itemId, serial, warehouseId, lotId, registrationId, a.id());
         event(a, unit, 1, "REGISTERED", null, "IN_STOCK", warehouseId, reference, "LOT", lotId, "");
         return unit;
     }
@@ -82,8 +73,7 @@ class SerialUnits {
      * database refuses a move outside the status machine.
      */
     void change(Actor a, Map<String, Object> unit, Change c) {
-        List<Integer> version = s.db()
-                .queryForList(
+        List<Integer> version = s.db().queryForList(
                         """
                         UPDATE serial_units SET status=?,warehouse_id=?,lot_id=?,reserved_transfer_id=?
                         WHERE tenant_id=? AND id=? AND status=? RETURNING version""",
