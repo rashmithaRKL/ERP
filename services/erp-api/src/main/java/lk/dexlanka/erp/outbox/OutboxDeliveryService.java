@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.OffsetDateTime;
+import java.util.Map;
 import lk.dexlanka.erp.jobs.BackgroundJob;
 import lk.dexlanka.erp.jobs.BackgroundJobQueue;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -106,6 +107,19 @@ public class OutboxDeliveryService {
         if (delivery.delivered()) return;
         consumer.receive(delivery.event());
         db.update("UPDATE outbox_deliveries SET delivered_at=clock_timestamp() WHERE job_id=?", job.id());
+    }
+
+    /**
+     * MB-14a, operator metrics: deliveries across every workspace not yet handed to a job ({@code unrelayed}, with the
+     * oldest capture time) and handed over but not yet delivered ({@code undelivered}). No event content.
+     */
+    public Map<String, Object> backlog() {
+        return db.queryForMap("""
+                SELECT count(*) FILTER (WHERE job_id IS NULL) AS unrelayed,
+                       min(captured_at) FILTER (WHERE job_id IS NULL) AS oldest_unrelayed_at,
+                       count(*) FILTER (WHERE job_id IS NOT NULL) AS undelivered
+                FROM outbox_deliveries WHERE delivered_at IS NULL
+                """);
     }
 
     private String encodedTypes(OutboxConsumer consumer) {

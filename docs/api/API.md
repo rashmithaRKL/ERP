@@ -823,7 +823,7 @@ Sales lines (V9) store the entered `quantity`, `unit`, `factor` (base units per 
 
 Units: stock, BOM quantities and documents are stored in the item's base unit. `GET /items/{id}/convert?quantity=3&unit=bag` returns `{"baseQuantity":75,"baseUnit":"kg","exact":true,...}`. Other features convert with `catalog.UnitService.toBase(actor, itemId, quantity, unit)` (or `toBaseExact`, which refuses rounding) inside their own transaction; purchase-order lines and goods receipts use it since V6, sales-order lines since V9 (supplier invoice lines are still entered in the base unit).
 
-Errors use HTTP 400 (invalid input), 401 (unauthenticated), 403 (role/CSRF/password change required/two-step sign-in code or set-up required), 404 (missing/unowned record), 409 (business state/quantity/reference conflict), 429 (login limit; account sign-in lockout, EP-1b; repeated wrong current passwords; repeated wrong two-step sign-in codes), and sanitized 500s. The body depends on where the error is raised:
+Errors use HTTP 400 (invalid input), 401 (unauthenticated), 403 (role/CSRF/password change required/two-step sign-in code or set-up required), 404 (missing/unowned record), 409 (business state/quantity/reference conflict), 429 (login limit; account sign-in lockout, EP-1b; repeated wrong current passwords; repeated wrong two-step sign-in codes; the per-user and per-workspace request limit, MB-14a), and sanitized 500s. The body depends on where the error is raised:
 
 | Cause | Status | Body |
 |---|---|---|
@@ -844,13 +844,14 @@ Errors use HTTP 400 (invalid input), 401 (unauthenticated), 403 (role/CSRF/passw
 | Unexpected server fault (EP-1b) | 500 | `application/problem+json`; `detail` "The request could not be completed. Try again or contact your administrator."; logged once at ERROR with the stack trace and the `requestId` |
 | Password change attempt limit (V9) | 429 | `application/problem+json`; `detail` "Too many incorrect current passwords. Try again in N minutes." |
 | Two-step sign-in code attempt limit (V17) | 429 | `application/problem+json`; `detail` "Too many incorrect codes. Try again in N minutes." |
+| Request limit (MB-14a) | 429 | `application/problem+json` `{"title":"Too Many Requests","status":429,"detail":"Your workspace is sending too many requests. Wait a moment and try again.","message":(same),"code":"WORKSPACE_RATE_LIMITED",requestId}` with `Retry-After` (whole seconds); when the user's (or session's) own bucket refused, `"code":"USER_RATE_LIMITED"` and `"detail":"You are sending too many requests. Wait a moment and try again."`; see Production operations (MB-14a) |
 | Business write while the licence makes the workspace read-only (V36) | 403 | `{"message":"Read-only: … Your data is safe and can still be viewed and exported. …","code":"LICENCE_READ_ONLY","state":"EXPIRED"}` (`state` EXPIRED, MISSING or INVALID) |
 | Creating or reactivating a user beyond the licence's `maxActiveUsers` (V36, trigger) | 409 | `application/problem+json`; `detail` "Your licence allows N active users and N are active. Deactivate a user or install a licence with more users." |
 | Rejected licence file (V36) | 422 / 413 | `{"message","code"}`, `code` `LICENCE_…` (see Licensing) |
 
 Clients should show `message`, falling back to `detail`. A lost response is resolved by retrying with the same key, not creating another logical transaction.
 
-Request ids (EP-1b): every response carries an `X-Request-Id` header. A client may send its own (8–128 characters: letters, digits, `.`, `_`, `:`, `-`, starting with a letter or digit); any other value is replaced by a generated UUID. Every `application/problem+json` body also carries it as `requestId`, and every server log line of that request carries it in brackets. Audit entries and sign-in events store it as `request_id`.
+Request ids (EP-1b): every response carries an `X-Request-Id` header. A trusted proxy (`TRUSTED_PROXIES`; MB-14a: the gateway and nginx set it) may send one (8–128 characters: letters, digits, `.`, `_`, `:`, `-`, starting with a letter or digit); any other value, and any id sent by a client directly, is replaced by a generated UUID. Every `application/problem+json` body also carries it as `requestId`, and every server log line of that request carries it in brackets. Audit entries and sign-in events store it as `request_id`. MB-14a: with JSON logs, every log line of the request also carries `tenantId` (the workspace), `userId` (the user or platform operator id, never an email address) and `route` (`METHOD /path`, no query string) as fields; background jobs log under `job-<job id>-<attempt>` and the outbox relay under `outbox-<uuid>`.
 
 `/state` key `purchases` is one summary row per purchase order (supplier, status, total, `line_count`, aggregated item names as `item`, summed base `quantity`/`received`/`returned` with `uom` when all lines share one); it replaces the former single-item rows. MRP `incoming` = open base quantity on lines of APPROVED/PARTIAL orders.
 `/state` key `bomCosts` (V7) carries the roll-up of every revision (`bom_id, unitCost, singleLevelCost, levels, depth, missingBoms, cycle, active, source_bom_id, source_revision, semi_finished`); `orders` rows carry `parent_order_id`; `mrp` rows keep their original columns and add the multi-level ones listed above (without `pegging`).
@@ -1332,6 +1333,7 @@ All commands below require CSRF and an idempotency key. Lists return `{rows,next
 | POST | `/operator/workspaces/{id}/change-plan` | `{planCode,effectiveFrom,trialEndsOn?,reason}` appends a dated assignment. |
 | GET, POST | `/operator/plans` | List plans or save `{code,name,modules,seatLimit?,trialDays?,active}`. |
 | GET | `/operator/audit` | Paged platform audit, including operator access to workspace metadata. |
+| GET | `/operator/metrics` | MB-14a: the operations metrics of this API process (see Production operations (MB-14a)); `Cache-Control: no-store`; audited `OPERATIONS_METRICS_VIEWED`. |
 
 Absent modules return HTTP 403 with `MODULE_NOT_ENTITLED` and the module code. The
 `/state` response omits unavailable optional sections and keeps sales and purchase arrays empty
@@ -2245,3 +2247,75 @@ above (they always carried `sku`, `name`, `uom`, `warehouse`); the raw quantity 
 price before the standard cost; a group's `estimated_value` sums all its lines; packs and minimum order apply only with
 a supplier link. Every refusal in the tables above is a 409 `application/problem+json` whose `detail` is the sentence
 quoted (business rules) or the database trigger's message (lifecycle); PHASE_OUT never refuses anything.
+
+## Production operations (MB-14a)
+
+Provider-neutral endpoints and behaviour for hosting (D9 is open). All in-memory parts are per API process and start
+again at zero on every restart; two API processes each count and limit on their own (risk R13).
+
+| Method | Path | Who | Answer |
+|---|---|---|---|
+| GET | `/health` | anyone | Unchanged V1 answer `{"status":"UP"}` after a query against PostgreSQL; kept for existing monitors (`scripts/health.mjs`). |
+| GET | `/health/live` | anyone | Liveness: 200 `{"status":"UP"}` while the process serves requests. Touches no database, so a slow database never gets a healthy process restarted. `Cache-Control: no-store`. |
+| GET | `/health/ready` | anyone | Readiness: 200 `{"status":"UP","checks":{"database":"UP","migrations":"UP","disk":"UP"}}`, or 503 with `"status":"DOWN"` and the failed check(s) `DOWN`; right after start, before the first probe has finished, 503 with every check `CHECKING`. Answered from the last probe: a probe thread runs the checks (one at a time) and its result serves for `APP_READINESS_CACHE` (3 s); a later request starts one new probe and waits at most 100 ms for it (`app.operations.readiness.answer-wait`), otherwise it gets the last known answer (up to 60 s old). `database`: `SELECT 1` within `app.operations.readiness.timeout` (`APP_READINESS_TIMEOUT`, 2 s, connection wait included; the probe connection gets that as its network timeout); a probe still running after the timeout is `DOWN`, and after three timeouts it is abandoned and replaced, so readiness recovers after a network partition. `migrations`: the newest successful Flyway migration equals the newest this build ships and none failed; a database ahead of the build (an expand step) is `UP` and adds `"migrationsAhead":true`, one behind is `DOWN`. `disk`: every `APP_READINESS_DISK_PATHS` folder (comma-separated; the JVM temporary folder by default) has `APP_READINESS_MIN_FREE_DISK_MB` (512) free. The body names no version, path, size or error. `Cache-Control: no-store`. |
+| GET | `/version` | signed-in users and platform operators | Workspace administrators and platform operators: `{"version":"0.1.0","commit":"1a2b3c4d5e6f","buildTime":"2026-12-22T02:25:38.631Z"}` from `META-INF/build-info.properties` (spring-boot-maven-plugin `build-info`); `commit` is the build's `-Dgit.commit=<sha>` or `APP_BUILD_COMMIT` at run time (7–40 hex digits, shown as 12), else `unknown`; `buildTime` is `null` without build information. Every other role, and everyone in the hosted demo: `{"version":"0.1.0"}`. Signed out: 401. Shown at the foot of the web profile dialog. |
+| GET | `/auth/config` | anyone | `version` is now the build's release number (was a fixed `"0.1.0"`); the commit and build time stay behind sign-in. |
+| GET | `/operator/metrics` | verified platform operators | See below. Workspace users 403 `OPERATOR_ONLY`; signed out 401. |
+
+**Why `/version` needs a session.** The release number is public through `/auth/config` (the sign-in page shows it),
+but the exact commit and build time tell an attacker which fixes a server lacks, so they are for the people who report
+problems and run the service: workspace administrators (the profile dialog, support requests) and platform operators.
+In the hosted demo any visitor can pick the administrator persona, so nobody gets them there. The probes are anonymous because load balancers and container
+healthchecks cannot sign in; they reveal only UP/DOWN.
+
+**Request ids.** `X-Request-Id` (8–128 characters: letters, digits, `.`, `_`, `:`, `-`, starting with a letter or
+digit) is kept when valid and sent by a trusted proxy (`TRUSTED_PROXIES`: the Caddy gateway sets its own UUID and
+nginx passes it on, or sets its own), and generated (UUID) otherwise, so a line break, an overlong value or an id a
+client chose never reaches the logs. It is echoed in the response header and in every problem body as `requestId` (the
+429 below included), and put into the logging context with `tenantId`, `userId` and `route`.
+
+**Logs.** Console text by default; `APP_LOG_FORMAT=json` (or the `staging` profile) switches to one JSON object per line
+in Elastic Common Schema (Spring Boot's built-in structured logging, no extra library), carrying the logging-context
+keys as fields. `ecs`, `logstash` and `gelf` name a layout directly; any other value stops the start with a message.
+Query strings, request bodies, passwords, codes and tokens are never logged.
+
+**Request limit.** Token buckets in memory, per user and per workspace. A signed-in user's request takes a token from
+the user's own bucket first (`APP_RATE_LIMIT_USER_BURST`, 200, at once; `APP_RATE_LIMIT_USER_PER_MINUTE`, 600,
+sustained), then from the workspace's (`APP_RATE_LIMIT_BURST`, 600; `APP_RATE_LIMIT_PER_MINUTE`, 3000), so one user
+reaches their own limit (`USER_RATE_LIMITED`) long before the workspace's (`WORKSPACE_RATE_LIMITED`) and cannot starve
+their colleagues. Over either the request is answered 429 with `Retry-After` in whole seconds before the session is
+revalidated or a controller runs; a refused request takes no token from either bucket, so waiting the `Retry-After` is
+always enough. A session still finishing its sign-in (two-step code pending, forced password change, two-step set-up)
+has a bucket of its own at the user rate and never draws on the workspace's. In the hosted demo, where every visitor
+shares the demo workspace and its personas, every session has its own bucket instead (`per-session`); the workspace
+bucket is not used there. Never limited: health probes, `/api/auth/**` (identity, CSRF, sign-out, password change and
+the two-step code always answer; those routes have their own attempt limits), signed-out requests and platform
+operators. Per-workspace overrides go in the configuration file (`app.operations.rate-limit.workspaces.<workspace id>:
+<per minute>`, the workspace bucket and its users' buckets scaling in proportion; `0` exempts the workspace and its
+users); a user bucket is never larger than its workspace's. `APP_RATE_LIMIT_ENABLED=false` switches it off (the test
+profile does). At most `app.operations.rate-limit.max-workspaces` (10,000) workspace buckets and `max-sessions`
+(50,000) user and session buckets (each table on its own) are kept; idle buckets are dropped first and a key that still
+finds no room is let through (fail open, logged at most once a minute). The first refusal per workspace per 10 minutes
+is recorded as the rate-limited security event `WORKSPACE_RATE_LIMITED`: in the workspace's audit trail
+(Administration → Audit, naming the user whose request hit the limit), in the platform audit (operator console) and as
+a WARN log line; the first per user as `USER_RATE_LIMITED` in the workspace's audit trail and the log; a throttled
+session only in the log (never with its session id).
+
+**Why the limit runs before the session check.** The principal it counts is the one the server stored in the session
+(a client cannot choose it), and counting needs nothing the per-request revalidation could change. A revoked session
+is counted for at most the one request on which the session check ends it, and is signed out (never limited)
+afterwards; in exchange, a principal over its limit costs no `users`/`tenants` query at all. `/api/auth/**` and
+requests within the limit still run that query.
+
+**Operator metrics** (`GET /operator/metrics`): `{generatedAt, processStartedAt, inMemoryCountersResetOnRestart, build,
+requests, rateLimit, connectionPool, readiness, jobs, outbox, jvm}`. `requests` has totals, `signedOut`,
+`platformOperators`, and per workspace (by id, never by name; at most `app.operations.metrics.max-workspaces`, 500,
+then counted together as `otherWorkspaces`) the request count, 4xx, 5xx, 429 (`throttled`), average milliseconds and
+latency buckets (`latencyBucketsMillis`: <=50, <=100, <=250, <=500, <=1000, <=2500, <=5000, <=10000, >10000); health
+probes are not counted. `rateLimit` has the settings, the bucket counts and the refusals by workspace, user and
+session. `connectionPool` is HikariCP's
+active/idle/total/waiting (`pooled:false` for the unpooled demo and test data sources). `readiness` adds the migration
+versions, the database error class, each disk's free and total MB, when the probe ran (`checkedAt`) and the probes
+started, abandoned and still alive after abandonment. `jobs` is the background-job queue depth across
+workspaces (`queued`, `due`, `oldestDueAt`, `running`, `dead`) and `outbox` the delivery backlog (`unrelayed`,
+`oldestUnrelayedAt`, `undelivered`). No payload, workspace name or email address appears.
