@@ -24,6 +24,15 @@ import org.springframework.transaction.support.TransactionTemplate;
  * account exists. The per-address limit ({@link LoginRateLimit}) still applies on top. Each failure is recorded as a
  * {@code SIGN_IN_FAILED} security event; reaching the limit as {@code ACCOUNT_LOCKED}; a refused attempt while locked
  * as {@code SIGN_IN_BLOCKED} ({@link SecurityEvents}).
+ *
+ * <p>V114 (MB-0i): the platform operator's sign-in name is never locked, so a stranger who knows it cannot lock
+ * DexLanka out. Its failures are counted per client address instead ({@code platform_operator_sign_in_failures}, 24
+ * hours): after {@code app.operator.sign-in.free-failures} (3) failures an address waits 1 minute after its last
+ * failure, then 2, 4, 8 ... up to {@code max-delay-minutes} (60) before the operator password is checked from it again
+ * (the same 429 {@code ACCOUNT_LOCKED} answer and {@code Retry-After}). Under a distributed attack (more than {@code
+ * global-failures-per-hour}, 30, operator failures from all addresses within an hour) every address waits after its
+ * first failure. An address with no failures, the operator's own, is never delayed by others; a correct password
+ * clears only its own address's failures.
  */
 @Component
 public class SignInProtection {
@@ -35,23 +44,40 @@ public class SignInProtection {
     private final int maxFailures;
     private final Duration window;
     private final Duration lock;
+    private final PlatformAudit audit;
+    private final int operatorFree;
+    private final long operatorMaxDelayMinutes;
+    private final int operatorGlobalPerHour;
     private Supplier<Instant> clock = Instant::now;
+
+    /** How long failed operator passwords are remembered per address. */
+    static final Duration OPERATOR_WINDOW = Duration.ofHours(24);
 
     SignInProtection(
             Store s,
             SecurityEvents events,
+            PlatformAudit audit,
             PlatformTransactionManager transactions,
             @Value("${app.security.sign-in.max-failures:5}") int maxFailures,
             @Value("${app.security.sign-in.window-minutes:15}") long windowMinutes,
-            @Value("${app.security.sign-in.lock-minutes:15}") long lockMinutes) {
+            @Value("${app.security.sign-in.lock-minutes:15}") long lockMinutes,
+            @Value("${app.operator.sign-in.free-failures:3}") int operatorFree,
+            @Value("${app.operator.sign-in.max-delay-minutes:60}") long operatorMaxDelayMinutes,
+            @Value("${app.operator.sign-in.global-failures-per-hour:30}") int operatorGlobalPerHour) {
         if (maxFailures < 1 || windowMinutes < 1 || lockMinutes < 1)
             throw new IllegalStateException("app.security.sign-in limits must be positive");
+        if (operatorFree < 1 || operatorMaxDelayMinutes < 1 || operatorGlobalPerHour < 1)
+            throw new IllegalStateException("app.operator.sign-in limits must be positive");
         this.s = s;
         this.events = events;
+        this.audit = audit;
         this.tx = new TransactionTemplate(transactions);
         this.maxFailures = maxFailures;
         this.window = Duration.ofMinutes(windowMinutes);
         this.lock = Duration.ofMinutes(lockMinutes);
+        this.operatorFree = operatorFree;
+        this.operatorMaxDelayMinutes = operatorMaxDelayMinutes;
+        this.operatorGlobalPerHour = operatorGlobalPerHour;
     }
 
     public int maxFailures() {
@@ -70,6 +96,7 @@ public class SignInProtection {
     public Duration lockedFor(String entered) {
         String account = SecurityEvents.account(entered);
         if (account == null) return Duration.ZERO;
+        if (operator(account)) return operatorDelay(address(RequestCorrelation.current()));
         Instant now = clock.get();
         var rows = s.list("SELECT locked_until FROM sign_in_lockouts WHERE account=?", account);
         if (rows.isEmpty()) return Duration.ZERO;
@@ -94,6 +121,7 @@ public class SignInProtection {
     public Duration failed(String entered, HttpServletRequest req) {
         String account = SecurityEvents.account(entered);
         if (account == null) return Duration.ZERO;
+        if (operator(account)) return operatorFailed(account, req);
         String ip = RequestCorrelation.clientAddress(req);
         if (ip != null && ip.length() > 64) ip = ip.substring(0, 64);
         String address = ip;
@@ -152,6 +180,16 @@ public class SignInProtection {
     public void succeeded(String entered) {
         String account = SecurityEvents.account(entered);
         if (account == null) return;
+        if (operator(account)) {
+            try {
+                s.db().update(
+                                "DELETE FROM platform_operator_sign_in_failures WHERE ip=?",
+                                address(RequestCorrelation.current()));
+            } catch (DataAccessException e) {
+                log.warn("Could not clear failed operator sign-ins", e);
+            }
+            return;
+        }
         try {
             s.db().update("DELETE FROM sign_in_attempts WHERE account=?", account);
             s.db().update(
@@ -160,6 +198,87 @@ public class SignInProtection {
                             Timestamp.from(clock.get()));
         } catch (DataAccessException e) {
             log.warn("Could not clear failed sign-ins", e);
+        }
+    }
+
+    /** Whether {@code account} is the platform operator's sign-in name (V114). */
+    boolean operator(String account) {
+        try {
+            return !s.list("SELECT 1 FROM platform_operators WHERE lower(email)=? AND retired_at IS NULL", account)
+                    .isEmpty();
+        } catch (DataAccessException e) {
+            return false;
+        }
+    }
+
+    /** The address the operator failures are counted under: the client behind a trusted proxy. */
+    static String address(HttpServletRequest req) {
+        String ip = req == null ? null : RequestCorrelation.clientAddress(req);
+        if (ip == null || ip.isBlank()) return "unknown";
+        return ip.length() > 64 ? ip.substring(0, 64) : ip;
+    }
+
+    /** How long {@code ip} must still wait before the operator's password is checked from it (V114). */
+    Duration operatorDelay(String ip) {
+        Instant now = clock.get();
+        var row = s.db().queryForMap(
+                        "SELECT count(*) AS n,max(created_at) AS last FROM platform_operator_sign_in_failures WHERE ip=? AND created_at>?",
+                        ip,
+                        Timestamp.from(now.minus(OPERATOR_WINDOW)));
+        long n = ((Number) row.get("n")).longValue();
+        if (n == 0) return Duration.ZERO;
+        long global = s.db().queryForObject(
+                        "SELECT count(*) FROM platform_operator_sign_in_failures WHERE created_at>?",
+                        Long.class,
+                        Timestamp.from(now.minus(Duration.ofHours(1))));
+        long free = global > operatorGlobalPerHour ? 1 : operatorFree;
+        if (n < free) return Duration.ZERO;
+        long minutes = Math.min(operatorMaxDelayMinutes, 1L << Math.min(n - free, 30));
+        Instant until = ((Timestamp) row.get("last")).toInstant().plus(Duration.ofMinutes(minutes));
+        return until.isAfter(now) ? Duration.between(now, until) : Duration.ZERO;
+    }
+
+    /** A wrong operator password: counted for the client address, never against the name (V114). */
+    private Duration operatorFailed(String account, HttpServletRequest req) {
+        String ip = address(req);
+        SecurityEvents.Owner owner;
+        try {
+            owner = events.owner(account);
+        } catch (DataAccessException e) {
+            owner = SecurityEvents.Owner.UNKNOWN;
+        }
+        events.record(
+                SecurityEvents.SIGN_IN_FAILED,
+                owner,
+                account,
+                "Wrong password (platform operator; counted for this address)",
+                req);
+        try {
+            Instant now = clock.get();
+            s.db().update(
+                            "DELETE FROM platform_operator_sign_in_failures WHERE created_at<?",
+                            Timestamp.from(now.minus(OPERATOR_WINDOW)));
+            s.db().update(
+                            "INSERT INTO platform_operator_sign_in_failures(id,ip,created_at) VALUES(?,?,?)",
+                            Store.id(),
+                            ip,
+                            Timestamp.from(now));
+            var delay = operatorDelay(ip);
+            if (!delay.isZero()) {
+                long failures = s.db().queryForObject(
+                                "SELECT count(*) FROM platform_operator_sign_in_failures WHERE ip=? AND created_at>?",
+                                Long.class,
+                                ip,
+                                Timestamp.from(now.minus(OPERATOR_WINDOW)));
+                String detail = failures + " failed operator passwords from " + ip + " within 24 hours; this address waits "
+                        + minutes(delay) + " min before the next attempt is checked";
+                events.record(SecurityEvents.ACCOUNT_LOCKED, owner, account, detail, req);
+                audit.log(null, "OPERATOR_SIGN_IN_DELAYED", null, ip, detail);
+            }
+            return delay;
+        } catch (DataAccessException e) {
+            log.warn("Could not record a failed operator sign-in (request id {})", RequestCorrelation.requestId(req), e);
+            return Duration.ZERO;
         }
     }
 
