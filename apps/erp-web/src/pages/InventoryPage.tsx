@@ -16,14 +16,17 @@ import '../features/inventory/inventory.css';
 import { money, num } from '../lib/format';
 import { shows } from '../lib/rows';
 import { Tabs } from '../motion/motion';
+import { useWorkspace } from '../app/workspace';
+import { hasModule } from '../features/subscription/modules';
 
-const TABS = [
+const TABS: { value: string; label: string; module?: string }[] = [
   { value: 'lots', label: 'Lots' },
   { value: 'ledger', label: 'Ledger' },
   { value: 'adjustments', label: 'Adjustments' },
-  { value: 'transfers', label: 'Transfers' },
+  // V113: moving stock between warehouses and managing them is the Warehouses module.
+  { value: 'transfers', label: 'Transfers', module: 'WAREHOUSE' },
   { value: 'counts', label: 'Counts' },
-  { value: 'warehouses', label: 'Warehouses' },
+  { value: 'warehouses', label: 'Warehouses', module: 'WAREHOUSE' },
 ];
 // V112: serial units and warranty lookup, for every role that reads serials.
 const SERIALS_TAB = { value: 'serials', label: 'Serials' };
@@ -35,13 +38,13 @@ const REORDER_TAB = { value: 'reorder', label: 'Reorder' };
 export default function InventoryPage() {
   const data = useStateData();
   const { user, allowed } = useWorkspace();
-  const tabs = [
-    ...TABS,
+  const visible = [
+    ...TABS.filter((t) => hasModule(user, t.module)),
     ...(allowed(SOURCING_READ_ROLES) ? [REORDER_TAB] : []),
     ...(mayReadSerials(user.role) ? [SERIALS_TAB] : []),
   ];
   const [tab, setTab] = useTabParam(
-    tabs.map((t) => t.value),
+    visible.map((t) => t.value),
     'lots',
   );
   const approvals = usePaged('adjustments', '/inventory/adjustments', {
@@ -86,12 +89,13 @@ export default function InventoryPage() {
       <Panel className="inventory-panel">
         <Tabs
           label="Inventory views"
-          items={tabs.map((t) => ({
-            ...t,
+          items={visible.map(({ value, label }) => ({
+            value,
+            label,
             count:
-              t.value === 'adjustments' && pending
+              value === 'adjustments' && pending
                 ? pending
-                : t.value === 'counts' && counting
+                : value === 'counts' && counting
                   ? counting
                   : undefined,
           }))}

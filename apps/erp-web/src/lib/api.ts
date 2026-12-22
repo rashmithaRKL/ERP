@@ -397,8 +397,20 @@ export type SubscriptionEntitlements = {
   status: 'ACTIVE' | 'SUSPENDED';
 };
 
+/** MB-0i security review (M5): the service provider's change to one of this workspace's administrator logins. */
+export type ProviderAction = {
+  id: string;
+  action: string;
+  account: string;
+  detail: string;
+  by: string;
+  at: string;
+};
+
 export type SubscriptionSummary = SubscriptionEntitlements & {
-  attention: { trialEnding: boolean; seatsFull: boolean };
+  attention: { trialEnding: boolean; seatsFull: boolean; providerActions?: number };
+  /** The last 7 days' provider changes to administrator logins, newest first (at most 20). */
+  providerActions?: ProviderAction[];
 };
 
 export type User = Account & {
@@ -418,6 +430,12 @@ export type OperatorUser = Account & {
   kind: 'OPERATOR';
   role: 'PLATFORM_OPERATOR';
   tenant: { id: null; name: string; currency: null; demo: boolean };
+  /** MB-0i (V114): the address of this sign-in. */
+  lastLoginAddress?: string | null;
+  /** MB-0i: the completed sign-in before this one, shown so the operator notices one that was not theirs. */
+  previousSignIn?: { at: string; address: string | null } | null;
+  /** MB-0i: idle (15 minutes) and absolute (8 hours) limits of this operator session. */
+  session?: { startedAt: string; expiresAt: string; idleTimeoutMinutes: number; stepUpUntil: string | null };
 };
 
 export type Session = User | OperatorUser;
@@ -456,6 +474,8 @@ type RequestOptions = {
   headers?: Record<string, string>;
   serializedBody?: string;
   refreshSessionOnError?: boolean;
+  /** False for the few writes that take no `Idempotency-Key` (MB-0i operator step-up and keep-alive). */
+  idempotencyKey?: boolean;
 };
 export async function request<T>(
   url: string,
@@ -477,7 +497,7 @@ export async function request<T>(
           ...options.headers,
           'Content-Type': 'application/json',
           [csrf!.headerName]: csrf!.token,
-          'Idempotency-Key': key || newRequestKey(),
+          ...(options.idempotencyKey === false ? {} : { 'Idempotency-Key': key || newRequestKey() }),
         },
     body: write ? (options.serializedBody ?? JSON.stringify(body)) : undefined,
   });
@@ -487,6 +507,8 @@ export async function request<T>(
     // password or the two-step sign-in code first: let the app shell re-check the session instead of showing errors on every request.
     if (
       options.refreshSessionOnError !== false &&
+      // MB-0i: a step-up refusal keeps the session; the operator console asks for the password and code instead.
+      err.code !== 'STEP_UP_REQUIRED' &&
       ((res.status === 401 && !url.startsWith('/auth/')) ||
         [
           'PASSWORD_CHANGE_REQUIRED',

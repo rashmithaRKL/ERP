@@ -1615,3 +1615,144 @@ Known limits: a SCRAPPED unit keeps counting against its lot until its stock is 
 conservative); on a receipted return the units go with the lots the stock went back to, so with several issued lots a
 unit can land in another lot of the same line; the web transfer form checks status and warehouse, the source lot is
 checked by the API on save. Not run: the full API suite, browser acceptance, the demo database start-up log.
+## V113 client modules (MB-0h), 22 December 2026
+
+- Branch `mb0h-v113`, targeted runs only (the lead runs the full suites). New tests: `platform.ModuleRouteCoverageTest`
+  (3: every tenant `/api` route belongs to one module or is declared Base, no route claimed twice, every catalog
+  pattern and state section reaches something; for each optional module a workspace without it, and without the
+  modules that require it, gets 403 `MODULE_NOT_ENTITLED` with that module on every one of its routes and methods,
+  over 300 routes, and `/api/state` shows none of its sections or an empty array), `platform.ClientModulesTest` (4:
+  catalog, read, set, idempotent replay, no-op, `STALE_REVISION`, `MODULE_DEPENDENCY`, `CORE`/duplicate/unknown codes,
+  plan requirements, apply-template, use-plan, platform and workspace audit, data kept while a module is off, the
+  delete guard, provisioning with modules, list and detail `modules`/`modulesSource`/`lastActivityAt`),
+  `platform.ClientModulesMigrationTest` (1: populated upgrade from the newest earlier migration, every plan and
+  workspace keeps the former core, `workspace_plan` prefers the workspace set, the module check) and
+  `operator.ClientModulesDemoSeedTest` (1: the trial persona on POS + Accounts + Inventory, idempotent).
+- Existing tests updated where they meant "the old core": `ProvisioningIntegrationTest` (three new module rows, core
+  check on items and partners), `ScopedSubscriptionAccessTest` and `IndustryPackageTest` (plans with the three
+  former-core modules), `AccountActivationTest` (provisioning answer adds `modules`).
+- One run of 27 classes, 135 tests: 134 passed, one expected-key failure in `AccountActivationTest`, fixed and rerun
+  (15 passed). A second run of 7 classes (operator metrics, request logs, hosted demo, security hardening, encoded
+  paths, MFA, manufacturing integration): 58 passed. Spotless check passed.
+- Web: TypeScript, Prettier, 451 tests in 71 files (two new module tests: a POS + Accounts + Inventory client's pages,
+  Warehouses adding only tabs, the new-order action needing Manufacturing, requirements inside the catalog) and a
+  production build without a chunk-size warning.
+- Not run: the full API suite, the demo upgrade of `.local` and browser QA (lead steps).
+
+## V114 super-admin hardening and client admins (MB-0i), 22 December 2026
+
+Backend on `mb0i-v114` (from `main` 135339e); the web console is built separately on `mb0-super-admin-web` against the
+contract in `docs/api/API.md`, "MB-0i super-admin and client admins (V114 contract)".
+
+- Behaviour: exactly one platform operator (database index and trigger; bootstrap never creates a second; break-glass
+  recovery only on the server, `scripts/operator-recovery.sh`); step-up (password and authenticator code within five
+  minutes) for every unsafe `/api/operator/**` request and the operator's recovery-code regeneration; operator
+  sessions end after 15 idle minutes or 8 hours and a completed sign-in ends the other session; the operator's name is
+  never locked, wrong passwords delay only the address that sent them; optional `OPERATOR_HOST` and
+  `OPERATOR_ALLOWED_NETWORKS`; hash-chained platform audit with before/after, address and request id, and
+  `GET /api/operator/audit/verify`; `GET /api/operator/audit?workspaceId=`; `POST /api/operator/session/keep-alive`;
+  client-administrator management under `/api/operator/workspaces/{id}/admins` (links instead of passwords, no
+  impersonation).
+- Tests on `mb0i-v114`: new `OperatorHardeningTest` (12) and `OperatorClientAdminsTest` (3). Targeted run of every
+  `platform`, `operator`, `deploy` and `audit` test class plus `ReadAccessDenyByDefaultTest`, `RoleAccessMatrixTest`,
+  `EncodedPathFieldAccessTest`, `PostedHistoryTruncationTest` and `AuditLabelCoverageTest`: 159 tests, 0 failures,
+  0 errors, 0 skipped. Spotless clean. The full API suite was not run by the feature agent (lead's serial run).
+- Test change: operator tests share the one operator through `platform.OperatorFixture` instead of inserting their own.
+- Not checked: the migration on a copy of a production database with several operators; a browser walkthrough of the
+  console; the recovery script against a running Docker stack; no human security review.
+
+### MB-0h/0i integration (`mb0-super-admin`), 22 December 2026
+
+Branch `mb0-super-admin`: `main` 135339e merged with `mb0h-v113`, `mb0i-v114` and `mb0-super-admin-web` (3268aca), then
+reconciled.
+
+- Web on the final contracts: *Add client* is one `POST /operator/workspaces` with `modules` (the
+  provision-then-save fallback is gone); the client list and page use the API's `modules`, `modulesSource` and
+  `lastActivityAt`; module headings are the catalog's `group` (the web's own grouping is gone); a client's Activity tab
+  uses `GET /operator/audit?workspaceId=` (no page filtering in the browser); *Stay signed in* calls
+  `POST /operator/session/keep-alive` (CSRF, no `Idempotency-Key`, nothing on a timer) and keeps its `session`; the
+  step-up dialog reads `stepUpValidMinutes` from the 401 `STEP_UP_REQUIRED` problem, `POST /operator/step-up` goes
+  without an `Idempotency-Key`, and a command repeated after a step-up reuses its key even when the caller gave none;
+  client-administrator calls use the V114 routes and answer types (the pre-V114 404 fallback, the unused
+  `WorkspaceDrawer` and the old provisioning and activation-link forms are removed); the header shows
+  `previousSignIn` and `lastLoginAddress`. TypeScript failed on a duplicate `WORKSPACE_MODULES_CHANGED` label; one
+  label is kept and every V113/V114 platform and workspace audit code has one.
+- Backend: `WORKSPACE_MODULES_CHANGED`, `PLAN_CREATED`/`PLAN_UPDATED` and `WORKSPACE_PLAN_CHANGED` write before/after
+  to the platform audit; `WORKSPACE_PROVISIONED`'s after adds `modules` and `modulesSource`.
+  `ClientModulesDemoSeed` runs as the one operator (`retired_at IS NULL`, as `ProvisioningDemoSeed`).
+  `ClientModulesTest` and `ClientModulesDemoSeedTest` use `OperatorFixture` (stepped-up session) and assert the
+  module change's before/after. `OperatorClientAdminsTest`'s two-seat plan adds `INVENTORY` (V113 requires it for
+  sales and procurement).
+- Targeted API run: every `platform`, `operator`, `deploy` and `audit` class (`ModuleRouteCoverageTest`,
+  `ProvisioningIntegrationTest`, `AccountActivationTest`, `HostedDemoTest`, `DemoPersonaSwitchTest`,
+  `SecurityHardeningTest` and the V113 classes among them) plus `ScopedSubscriptionAccessTest`, `IndustryPackageTest`,
+  `ReadAccessDenyByDefaultTest`, `RoleAccessMatrixTest` and `AuditLabelCoverageTest`: 36 classes, 180 tests. First run
+  1 failure (the seat-plan test above), after the fix 180 passed, 0 failures, 0 errors, 0 skipped. Spotless check
+  passed.
+- Web: TypeScript, Prettier, 480 tests in 75 files (31 in the four operator test files) and a production build without
+  a chunk-size warning.
+- Not run: the full API suite (`npm run test:api`, lead), the demo upgrade and browser QA.
+
+### MB-0h/0i security review fixes (`mb0-super-admin`), 22 December 2026
+
+Each finding of the review, its fix and the test that covers it.
+
+- **M1, Unicode case folding.** The operator checks lower-cased the typed name in Java while the account lookup let
+  PostgreSQL's `lower()` fold it, so with a libc-locale database a spelling such as `admİn@…` could load the operator
+  while the host/network gate and the address delay missed it. Fix: one folding (`SecurityEvents.account`: NFKC, trim,
+  Java root-locale lower case) used by the lookup (`lower(email)=?`), the lockout, the delay and the gate; after the
+  account is loaded, `LockAwareAuthentication.additionalAuthenticationChecks` applies the gate and the delay again
+  from the loaded account (outside: refused like a wrong password after hashing the password, not counted; waiting:
+  429), and a failure of that account is counted as the operator's. Tests: `OperatorSecurityReviewTest`
+  (`signInNamesAreFoldedOnce…`, `theOperatorGateAndDelayFollowTheLoadedAccount…` with an `İ` spelling and a lookup
+  that folds like such a database, `aCompatibilitySpellingOfTheOperatorsNameMeetsTheSameGate` end to end).
+- **M2, recovery link in Docker's logs.** The link went to standard output, which Docker's json-file driver keeps.
+  Fix: the script adds `infrastructure/docker/compose.recovery.yaml` (`logging: driver: none`) after the deployment's
+  compose files; the runner never logs the link and can write it instead to a new owner-only file
+  (`app.operator.recovery.link-file`); OPERATIONS.md no longer claims "never to the log" and says what to do on a
+  plain Java install. Test: `theRecoveryLinkFileIsNewAndReadableOnlyByItsOwner` (0600, refuses an existing file). Not
+  run: the script against a Docker stack.
+- **M3, distributed and IPv6 guessing.** Fix: IPv6 failures counted per `/64`; above 30 failures an hour every address
+  waits until the hour's failures are back at 30, except `OPERATOR_ALLOWED_NETWORKS` and the addresses of the
+  operator's last two completed sign-ins within 30 days; the name is still never locked. Tests:
+  `ipv6FailuresAreCountedPerSlash64` (end to end), `aDistributedAttackDelaysEveryAddressButTheOperatorsOwn`.
+- **M4, password change without step-up.** Fix: `AuthController` calls `OperatorStepUp.require` for the operator.
+  Test: `theOperatorsPasswordChangeNeedsAFreshStepUp`.
+- **M5, operator-issued links as impersonation.** Decision kept: links are still answered until MB-20a. Fix: no
+  notification table existed, so the existing attention model is used: the ADMIN-only `subscription` state section
+  adds `providerActions` (the last 7 days of the operator's administrator-login actions, from the workspace's own audit
+  trail, never the link) and the web shows them in the attention center and overview (*Your service provider changed
+  administrator logins*, linking to the audit trail); the console's link dialog says so. Documented as accepted risk in
+  API.md and OPERATIONS.md ("deliver to the mailbox only once MB-20a exists"). Tests: `OperatorReviewFixesTest`
+  (`everyProviderChangeToAnAdministratorLogin…`: added and link issued reach the admins, not planners, not other
+  workspaces, no token), web `attention.test.ts`.
+- **L1, chain inserts under REPEATABLE READ.** Fix: `OperatorModules.read` and `OperatorQuery.workspace` read in a
+  read-only snapshot (`PlatformAudit.snapshot`) and write their audit entry after it; `PlatformAudit` refuses a write
+  inside a REPEATABLE READ or SERIALIZABLE transaction with a clear error instead of a sporadic `chain_no` violation.
+  Tests: `thePlatformAuditIsNeverWrittenInsideASnapshot`; `snapshotReadsAuditTheirViewsUnderConcurrentWriters`
+  (8 threads, 40 mixed reads and writes, all succeed and the chain verifies).
+- **L2, `OPERATOR_SIGN_IN_DELAYED` flooding the chain.** Fix: the chained entry marks only the start of an address's
+  wait (once per address and 24 hours, none during a global wait) plus at most one global entry an hour; every failure
+  stays a security event. Test: `theChainedAuditGetsOnlyTheStartOfAWaitAndOneGlobalEntryAnHour`.
+- **L3, chain head anchor.** Fix, no new dependency: `GET /operator/audit/verify?anchorChainNo=&anchorHash=` checks a
+  head written down earlier; OPERATIONS.md has a weekly routine with the backup check. Test:
+  `anAnchoredHeadIsCheckedOnVerify`.
+- **L4, module gaps.** Fix: without `INVENTORY` the item routes answer no stock figures, `/admin/imports` refuses
+  opening stock (403 `MODULE_NOT_ENTITLED`, any spelling of the kind) and product rows with an opening quantity; the
+  `metrics` section nulls figures of sections that are off; `ANALYTICS` requires `INVENTORY` and its counts and the
+  shipment forecast follow their sections. Test: `aWorkspaceWithoutInventorySeesNoStockFiguresAndCannotImportOpeningStock`.
+- **L5, per-process limits.** Documented (API.md, OPERATIONS.md, risk R13).
+- **L6, empty `OPERATOR_ALLOWED_NETWORKS`.** Decision: a `SECURITY:` WARN at startup outside the demo profiles; the
+  API still starts (ENVIRONMENTS.md). Not covered by a test (log output).
+- **Integration gap.** `GET /operator/workspaces` applies `q` (name, code, package, administrator email; text, not a
+  pattern) and `status` before paging. Test: `theWorkspaceListFiltersByNameCodeEmailAndStatusBeforePaging`.
+- **Owner decision, Base only.** The *Add client* form accepts no ticked section (the API already did). Test: web
+  `addClient.test.ts`.
+- Targeted API run: the integration run's 36 classes (180 tests) plus the new `OperatorSecurityReviewTest` (10) and
+  `OperatorReviewFixesTest` (4) and the classes of the other changed areas (`CsvImportTest`, `ProductImportJobTest`,
+  `ItemMasterTest`, `LookupSearchTest`, `OperationsAnalyticsTest`, `ForecastQueryTest`, `PagedListsTest`; 46 tests):
+  45 classes, 240 tests, 0 failures, 0 errors, 0 skipped (the 180 among them all pass). Spotless check passed.
+- Web: Prettier check, TypeScript, 481 tests in 75 files and a production build without a chunk-size warning.
+- Not run: the full API suite (`npm run test:api`, lead), the recovery script against Docker, browser QA of the new
+  attention item and the workspace filters, and a database with a libc (non-C) collation for M1 (the test simulates its
+  folding).

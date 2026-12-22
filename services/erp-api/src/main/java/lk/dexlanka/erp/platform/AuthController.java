@@ -45,6 +45,8 @@ class AuthController {
     private final WorkspaceBranding branding;
     private final BuildVersion build;
     private final WorkspaceTheme theme;
+    private final OperatorSessions operatorSessions;
+    private final OperatorStepUp stepUp;
     private final boolean demo;
     private final boolean hostedDemo;
 
@@ -63,6 +65,8 @@ class AuthController {
             WorkspaceBranding branding,
             BuildVersion build,
             WorkspaceTheme theme,
+            OperatorSessions operatorSessions,
+            OperatorStepUp stepUp,
             @Value("${app.demo:false}") boolean demo,
             @Value("${app.hosted-demo:false}") boolean hostedDemo) {
         this.s = s;
@@ -76,6 +80,8 @@ class AuthController {
         this.branding = branding;
         this.build = build;
         this.theme = theme;
+        this.operatorSessions = operatorSessions;
+        this.stepUp = stepUp;
         this.demo = demo;
         this.hostedDemo = hostedDemo;
     }
@@ -157,10 +163,13 @@ class AuthController {
 
     /**
      * {@code /api/auth/me} for a platform operator (V42). {@code tenant} is a placeholder naming the platform, so the
-     * shared sign-in screens can address the operator; it carries no workspace.
+     * shared sign-in screens can address the operator; it carries no workspace. V114 adds {@code lastLoginAddress},
+     * {@code previousSignIn} (the completed sign-in before this one) and {@code session} ({@link OperatorSessions}).
      */
     private Map<String, Object> operator(Operator op, HttpServletRequest req) {
-        var account = s.one("SELECT last_login_at,password_changed_at FROM platform_operators WHERE id=?", op.id());
+        var account = s.one(
+                "SELECT last_login_at,last_login_ip,previous_login_at,previous_login_ip,password_changed_at FROM platform_operators WHERE id=?",
+                op.id());
         var result = new LinkedHashMap<String, Object>();
         result.put("id", op.id());
         result.put("name", op.name());
@@ -175,10 +184,19 @@ class AuthController {
         result.put("tenant", tenant);
         result.put("mustChangePassword", false);
         result.put("lastLoginAt", account.get("last_login_at"));
+        result.put("lastLoginAddress", account.get("last_login_ip"));
+        if (account.get("previous_login_at") == null) result.put("previousSignIn", null);
+        else {
+            var previous = new LinkedHashMap<String, Object>();
+            previous.put("at", account.get("previous_login_at"));
+            previous.put("address", account.get("previous_login_ip"));
+            result.put("previousSignIn", previous);
+        }
         result.put("passwordChangedAt", account.get("password_changed_at"));
         var status = operatorMfa.status(op);
         result.putAll(status);
         var session = req.getSession(false);
+        result.put("session", operatorSessions.describe(session));
         result.put("mfaPending", session != null && session.getAttribute(MfaService.PENDING) != null);
         result.put(
                 "mfaSetupRequired",
@@ -203,6 +221,8 @@ class AuthController {
             HttpServletRequest req,
             HttpServletResponse res) {
         if (auth != null && auth.getPrincipal() instanceof OperatorUser) {
+            // Security review 22 December 2026 (M4): the operator's password change needs a current step-up too.
+            stepUp.require(req);
             var op = Operator.of(auth);
             var result = operatorMfa.changePassword(op, c, k);
             signIn(users.loadUserByUsername(op.email()), req, res);
@@ -267,6 +287,8 @@ class AuthController {
         session.removeAttribute(OperatorMfaService.VERIFIED);
         session.setAttribute(OperatorMfaService.DEMO_PERSONA, role);
         if (u instanceof OperatorUser operator) {
+            // V114: the demo persona gets the operator session clocks, not the one-session rule (several visitors).
+            operatorSessions.begin(session);
             s.db().update(
                             "UPDATE platform_operators SET last_login_at=now() WHERE id=?",
                             operator.operator().id());

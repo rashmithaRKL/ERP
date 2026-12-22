@@ -46,6 +46,12 @@ class SecurityHardeningTest extends IntegrationTestBase {
     @Autowired
     MfaPolicy mfaPolicy;
 
+    @Autowired
+    OperatorSessions operatorSessions;
+
+    @Autowired
+    OperatorAccess operatorAccess;
+
     @AfterEach
     void clearContext() {
         SecurityContextHolder.clearContext();
@@ -144,7 +150,7 @@ class SecurityHardeningTest extends IntegrationTestBase {
 
     @Test
     void authenticationRefusesALockedNameWhetherOrNotItHasAnAccount() {
-        var authentication = new LockAwareAuthentication(users, passwords, protection);
+        var authentication = new LockAwareAuthentication(users, passwords, protection, operatorAccess);
         var user = createUser(createTenant("Lock inside authentication").id(), "PLANNER", PASSWORD);
         var colleague = createUser(user.tenant(), "PLANNER", PASSWORD);
         String nobody = "nobody-" + Store.id() + "@example.test";
@@ -234,7 +240,7 @@ class SecurityHardeningTest extends IntegrationTestBase {
         var response = new MockHttpServletResponse();
         var chain = new MockFilterChain();
 
-        new SessionGuard(s.db(), mfaPolicy, false)
+        new SessionGuard(s.db(), mfaPolicy, false, operatorSessions)
                 .doFilter(request("GET", "/api/%6Fperator/workspaces"), response, chain);
 
         assertThat(chain.getRequest()).isNull();

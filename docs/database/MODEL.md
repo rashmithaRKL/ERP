@@ -770,6 +770,29 @@ the idempotency result. The command uses the existing stock count snapshots and 
   are selected by Colombo business date, with an immutable sequence breaking ties. The system
   `STANDARD` plan provides all modules to existing tenants.
 - The active-user limit trigger checks the active subscription cap alongside signed-licence limits.
+
+### V114 operator hardening (`V114__operator_hardening.sql`, MB-0i)
+
+- `platform_operators` gains `retired_at`, `session_marker` (SHA-256 hex of the current session's marker: one operator
+  session), `last_login_ip`, `previous_login_at`, `previous_login_ip`. **Exactly one** row has `retired_at IS NULL`
+  (`platform_operators_exactly_one`, a unique index on the constant `true` over those rows); `retired_at` is set only by
+  this migration (extra inactive accounts, audited `OPERATOR_RETIRED`) and a trigger
+  (`guard_platform_operator_identity`) refuses deletes, inserting a retired row and any later change of `retired_at`.
+  A check keeps retired rows inactive. TRUNCATE is refused (`platform_operators_truncate_guard`).
+- `platform_operator_activation_tokens`: the operator's break-glass links, issued only by the server-side recovery
+  command: `operator_id`, `token_hash` (SHA-256 hex, unique), `created_at`, `expires_at` (30 minutes), `used_at`,
+  `revoked_at`; one open link per operator; never deleted, only `used_at` or `revoked_at` set once (trigger).
+- `account_activation_tokens.purpose` also allows `ADMIN_ACTIVATION` (administrators the operator added or whose
+  password it reset).
+- `platform_operator_sign_in_failures` (`ip`, `created_at`): wrong operator passwords per client address for the
+  progressive delay; operational state, rows older than 24 hours are deleted by the API. The operator's name is never
+  locked in `sign_in_lockouts`.
+- `platform_audit_events` gains `changes jsonb` (`{before, after}`), `ip`, `request_id`, and the hash chain:
+  `chain_no` (unique, 1, 2, 3 …), `prev_hash` (unique; 64 zeros for the first row) and `row_hash`, all set by the
+  `BEFORE INSERT` trigger `platform_audit_events_chain` under a transaction advisory lock. `row_hash` is
+  `platform_audit_hash(...)`: SHA-256 of a versioned, length-prefixed text of every column plus `prev_hash`
+  (`PlatformAudit.canonical` recomputes the same in Java for `GET /api/operator/audit/verify`). Existing rows were
+  chained in `seq` order by the migration. UPDATE, DELETE (V42) and TRUNCATE (V98) stay refused.
   A verified state payload includes only sections available to both the user role and the plan.
 
 ## Browser write queue (V43)
@@ -1092,6 +1115,8 @@ nullable and unconstrained by actor, and the three new tables are unused by it.
 | `sign_in_attempts` | Failed password sign-ins per sign-in name (`account`, `ip`, `created_at`). Rows older than the window are deleted when the next failure is counted; a successful sign-in deletes the account's rows. Keyed by name, not user, so unknown names lock exactly like real ones. Counting runs under a transaction-scoped advisory lock per name. Not tenant data. |
 | `account_activation_tokens` | V97 (MB-0g). Single-use first-administrator activation links issued by a platform operator: `tenant_id`, `user_id` (composite FK to users), `purpose` `FIRST_ADMIN_ACTIVATION`, `token_hash` (SHA-256 hex, unique; the token itself is never stored), `created_by_operator`, `created_at`, `expires_at` (24 h), `used_at`, `revoked_at`. One open token per user and purpose; a trigger refuses deletes and any change except setting `used_at` or `revoked_at` once. |
 | `activation_attempts` | V97. Failed activation-link attempts per client address (`ip`, `created_at`) for the activation rate limit. Not tenant data. |
+| `platform_operator_sign_in_failures` | V114. Wrong platform-operator passwords per client address (`ip`, `created_at`, 24 hours) for the operator's progressive sign-in delay. Not tenant data. |
+| `platform_operator_activation_tokens` | V114. The operator's break-glass activation links (server-side recovery only); same storage rules as `account_activation_tokens`. |
 | `sign_in_lockouts` | `account` (primary key), `failures`, `locked_at`, `locked_until` (`> locked_at`). Inserted or extended when the failures within the window reach the limit. The account is refused until `locked_until` passes (time-based unlock that survives a restart). The next successful sign-in removes an expired row. |
 
 Settings: `app.security.sign-in.max-failures` (5), `window-minutes` (15) and `lock-minutes` (15); environment
@@ -1386,3 +1411,31 @@ cancel), and the till issues a tracked line from its units' lots (`PosLedger.iss
 `SET LOCAL lock_timeout = '30s'` (it alters `items`). All six tables are in `PostedHistoryTruncationTest`'s guarded
 list. State key `serials` (order 11800; ADMIN, WAREHOUSE, QUALITY, SALES). Demo seed `serials.SerialDemoSeed` at
 `DemoSeed.ORDER + 1120`.
+## Client modules (`V113__client_modules.sql`, MB-0h)
+
+The V42 core is split: **Base** (`CORE`, always on: overview, products and the item master, settings and
+administration, users, partners, taxes, approval policies, units, lookups, Ask ERP) and three optional modules,
+`INVENTORY` (lots, ledger, adjustments, counts, receipt inspections), `WAREHOUSE` (requires Inventory: creating and
+editing warehouses, transfers, warehouse access per user) and `MANUFACTURING` (requires Inventory: orders, planning,
+BOMs, routings, shop floor, work centers, costing and the cost register). The catalog (`entitlements/modules.json`)
+now lists each module's `requires` and a display `group`; `SALES_PROCUREMENT`, `QUALITY` and `POS` require Inventory,
+`MAINTENANCE`, `SCHEDULING_PERFORMANCE`, `TELEMETRY` and `WORKFORCE` require Manufacturing. Every plan, workspace set
+and provisioning request is checked against the requirements (409 `MODULE_DEPENDENCY`).
+
+| Table / change | Purpose and rules |
+|---|---|
+| `subscription_plans_modules_check` | Extended in place (V84 pattern) with `INVENTORY`, `WAREHOUSE`, `MANUFACTURING`. |
+| backfill | Every existing plan, the protected `STANDARD` plan included, gets the three modules (appended), so no workspace loses anything. Workspaces without a subscription keep `STANDARD` (everything). |
+| `workspace_modules` | One row per workspace whose modules the operator chose: `tenant_id` (primary key, FK `tenants`), `modules` (optional codes; `NULL` = follow the plan again), `revision` (≥ 1, +1 per change, never reset; the operator's `expectedRevision`), `template_plan_id` (FK `subscription_plans`, the plan copied by apply-template, only with `modules`), `reason` (5–400), `updated_by` (FK `platform_operators`), `updated_at`. `workspace_modules_modules_check` allows the same codes as plans. Written only by operator commands (`OperatorModules`, provisioning); `BEFORE DELETE` row and `BEFORE TRUNCATE` statement guards (`reject_history_mutation()`) stop a lost row from widening a workspace back to its plan's modules. |
+| `workspace_plan(tenant, day)` | Same signature and plan resolution; `modules` is now `COALESCE(workspace_modules.modules, plan.modules)`. Seat limit and trial still come from the plan, so `enforce_seat_limit` and the trial rules are unchanged. |
+
+Design: the per-workspace set **persists** across plan edits and plan changes until the operator chooses *use plan*
+(`modules = NULL`); a workspace that never had a set follows its plan, later edits included. Turning a module off only
+hides its pages and state sections and refuses its routes (403 `MODULE_NOT_ENTITLED`); no data is deleted, and turning
+it on again shows everything as before. History of changes is in the platform audit and the workspace's own audit
+trail (`WORKSPACE_MODULES_CHANGED`, before/after), so there is no separate history table. The runtime role's grants
+come from the `afterMigrate` callback (MB-1b), which already covers new tables. `/api/state` answers `[]` instead of
+omitting `orders`, `machines`, `boms`, `bomLines`, `mrp`, `trend`, `lots`, `inspections`, `sales` and `purchases`
+when their module is off (the web types them as required arrays). No new `/api/state` key (range 11900–11999 unused);
+demo seed `ClientModulesDemoSeed` at `DemoSeed.ORDER + 1130` (templates `RETAIL_POS` and `RETAIL_POS_WAREHOUSE`, the
+`trial` persona's workspace on `RETAIL_POS`).

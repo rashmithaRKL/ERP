@@ -37,19 +37,29 @@ class ProvisioningDemoSeed implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        var row = s.one("SELECT id,email,name FROM platform_operators WHERE id='demo-platform-operator'");
+        // V114: the database's one platform operator (the demo persona on a fresh demo database).
+        var row = s.one("SELECT id,email,name FROM platform_operators WHERE retired_at IS NULL");
         var op = new Operator(Store.str(row, "id"), Store.str(row, "email"), Store.str(row, "name"));
         subscriptions.savePlan(
                 op,
                 new OperatorCommands.Plan(
-                        "DEMO_TRIAL", "Manufacturing trial", List.of("SALES_PROCUREMENT"), 3, 14, true),
-                "demo-v42-trial-plan");
+                        "DEMO_TRIAL",
+                        "Manufacturing trial",
+                        // V113: the former core is three modules now; the trial keeps what it had.
+                        List.of("INVENTORY", "WAREHOUSE", "MANUFACTURING", "SALES_PROCUREMENT"),
+                        3,
+                        14,
+                        true),
+                "demo-v113-trial-plan");
         subscriptions.savePlan(
                 op,
                 new OperatorCommands.Plan(
                         "DEMO_GROWTH",
                         "Manufacturing growth",
                         List.of(
+                                "INVENTORY",
+                                "WAREHOUSE",
+                                "MANUFACTURING",
                                 "SALES_PROCUREMENT",
                                 "QUALITY",
                                 "MAINTENANCE",
@@ -60,7 +70,7 @@ class ProvisioningDemoSeed implements ApplicationRunner {
                         25,
                         null,
                         true),
-                "demo-v42-growth-plan");
+                "demo-v113-growth-plan");
         var workspace = provisioning.provision(
                 op,
                 new OperatorCommands.Provision(
@@ -72,6 +82,7 @@ class ProvisioningDemoSeed implements ApplicationRunner {
                         "demo.trial@dexlanka.test",
                         null,
                         "Galle, Sri Lanka",
+                        null,
                         null),
                 "demo-v42-workspace");
         if (workspace.get("activation") != null) {

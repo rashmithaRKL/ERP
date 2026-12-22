@@ -103,21 +103,23 @@ function ItemBody({
   const editable = can('PLANNER');
   const kit = item.type === 'KIT';
   const stocked = isStockedType(item.type);
+  // V113: stock and movements belong to the Inventory module.
+  const inventory = hasModule(user, 'INVENTORY');
   const tabs = [
     { value: 'overview', label: 'Overview' },
     ...(kit ? [{ value: 'kit', label: 'Components', count: (data.kit || []).length }] : []),
     { value: 'units', label: 'Units', count: data.units.length },
     { value: 'barcodes', label: 'Barcodes', count: data.barcodes.length + Number(!!data.scaleLabel) },
     ...(data.variants ? [{ value: 'variants', label: 'Variants', count: data.variants.items.length }] : []),
-    { value: 'stock', label: 'Stock', count: data.stock.lots.length },
-    ...(stocked ? [{ value: 'serials', label: 'Serials' }] : []),
+    ...(inventory ? [{ value: 'stock', label: 'Stock', count: data.stock.lots.length }] : []),
+    ...(inventory && stocked ? [{ value: 'serials', label: 'Serials' }] : []),
     {
       value: 'used',
       label: 'Where used',
       count: data.whereUsed.length + data.producedBy.length + (data.kitOf || []).length,
     },
-    { value: 'movements', label: 'Movements' },
-    ...(allowed(SOURCING_READ_ROLES) ? [{ value: 'sourcing', label: 'Suppliers & reorder' }] : []),
+    ...(inventory ? [{ value: 'movements', label: 'Movements' }] : []),
+    ...(inventory && allowed(SOURCING_READ_ROLES) ? [{ value: 'sourcing', label: 'Suppliers & reorder' }] : []),
   ];
   return (
     <div className="item-drawer">
@@ -266,8 +268,8 @@ function ItemBody({
         {tab === 'stock' && <Stock data={data} />}
         {tab === 'serials' && stocked && <ItemSerialsSection item={item} />}
         {tab === 'used' && <WhereUsed data={data} />}
-        {tab === 'movements' && <Movements itemId={item.id} />}
-        {tab === 'sourcing' && <SourcingSection data={data} onOpenItem={onOpenItem} />}
+        {tab === 'movements' && inventory && <Movements itemId={item.id} />}
+        {tab === 'sourcing' && inventory && <SourcingSection data={data} onOpenItem={onOpenItem} />}
       </div>
       {editable && (
         <div className="dialog-footer detail-footer">

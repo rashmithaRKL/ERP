@@ -80,7 +80,8 @@ src/
 `App` completes account gates from `/api/auth/me` before mounting a surface (`app/session.ts`). Tenant sessions
 get the workspace shell and its `/api/state` query, or the V37 warehouse-scoped inventory when `warehouseScoped`
 is set. Platform operator sessions open `/operator`, where the console reads `/api/operator` endpoints. Switching
-principal, workspace, role or warehouse scope clears cached queries from the previous session. Tenant admin
+principal, workspace, role or warehouse scope clears cached queries from the previous session (see
+"Super-admin console" below for the operator side). Tenant admin
 subscription details are under **Administration → Subscription**. A trial expiry can make the workspace
 read-only independently of the signed licence.
 
@@ -88,6 +89,32 @@ The public V97 activation page `/activate` (`pages/ActivationPage.tsx`, `feature
 `App` renders before and without a session: it does not read `/api/auth/me`, so opening an activation link never
 starts a demo session. The token arrives in the fragment (`/activate#token=…`), is kept only in memory and is removed
 from the address bar with `history.replaceState` on first render; a reload therefore shows the invalid-link message.
+
+## Super-admin console (MB-0h, MB-0i)
+
+`/operator` (`pages/OperatorPage.tsx`, lazy) is DexLanka's console: **Clients** (search, status, sections, users,
+last activity; *Add client*), a client page (`?client=<id>&section=overview|modules|admins|branding|activity`),
+**Packages** (subscription plans as reusable section sets) and the **Activity log** with *Verify chain*.
+
+- Every operator call goes through `features/operator/api.ts` → `operatorRequest`. A 401 `STEP_UP_REQUIRED` opens one
+  password + code dialog (`StepUpDialog.tsx`, shared by requests refused together) and repeats the request once with
+  the same idempotency key (`stepUp.ts`; the dialog states the refusal's `stepUpValidMinutes`). `lib/api.ts` does not
+  treat that 401 as a sign-out. `POST /operator/step-up` and `/operator/session/keep-alive` are sent without an
+  `Idempotency-Key` (`request(…, { idempotencyKey: false })`).
+- *Add client* is one `POST /operator/workspaces`, with `modules` only when sections are hand-picked. The list and
+  the client page show the API's `modules`, `modulesSource` and `lastActivityAt`; a client's Activity tab asks the API
+  for `GET /operator/audit?workspaceId=` (filtered before paging).
+- Sections use the shared catalog's `requires` (`moduleCatalog.ts`, `ModulePicker.tsx`): ticking adds what a module
+  needs, a module another one needs cannot be unticked, and a save shows added/removed/unchanged and sends
+  `expectedRevision` (409 `STALE_REVISION` shows a reload banner). Group headings are the catalog's own `group`.
+- Destructive commands use `ConfirmDialog` naming the client and the administrator, with an audited reason.
+- The session clock (`session.ts`, `SessionGuard.tsx`) follows `/auth/me` → `session` (15-minute idle, absolute end)
+  and warns one minute before; *Stay signed in* calls `POST /operator/session/keep-alive` (never on a timer: every
+  operator request renews the idle period). The header shows `previousSignIn` (and this sign-in's
+  `lastLoginAddress`). Sign-out clears the react-query cache. Nothing operator-related is stored in
+  `localStorage`, and the activation link lives only in the dialog that shows it once.
+- Tenant tabs can carry a `module` (Inventory transfers/warehouses and Administration → Site access are `WAREHOUSE`);
+  `hasModule` treats a code the catalog does not list as included.
 
 ## Warehouse-scoped inventory (V37)
 

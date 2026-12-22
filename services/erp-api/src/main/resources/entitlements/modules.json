@@ -1,35 +1,147 @@
 {
-  "$comment": "V42 module catalog shared by the API and web app. Optional modules list web pages, Spring API path patterns, core exceptions and /api/state sections. A new module also requires updating the subscription plan constraint and the STANDARD plan in a migration.",
+  "$comment": "V42 module catalog shared by the API and web app; V113 (MB-0h) split the core into Base, Inventory, Warehouses and Manufacturing. Optional modules list web pages, Spring API path patterns, except patterns (a path matching one is checked against the next modules), /api/state sections and the modules they require. CORE's api list declares the routes that are deliberately part of the base: every tenant /api route must match a module or CORE (ModuleRouteCoverageTest). A new module also requires extending subscription_plans_modules_check and workspace_modules_modules_check and the STANDARD plan in a migration.",
   "modules": [
     {
       "code": "CORE",
-      "label": "Manufacturing core",
-      "description": "Overview, inventory, manufacturing orders, material planning, bills of materials, routings and shifts, the shop floor, quality inspections, work centers, products, costs and reports, taxes and administration. Every plan includes it.",
+      "label": "Base",
+      "description": "Overview, products and materials, customers and suppliers, users and administration, approval policies, taxes, imports, the audit trail, Ask ERP reports, backdating approval and the licence. Every workspace includes it.",
+      "group": "Base",
       "core": true,
+      "requires": [],
       "pages": [
         "/",
+        "/products",
+        "/settings"
+      ],
+      "api": [
+        "/api/auth/**",
+        "/api/health/**",
+        "/api/version/**",
+        "/api/state/**",
+        "/api/licence/**",
+        "/api/organization/**",
+        "/api/users/**",
+        "/api/admin/**",
+        "/api/approval-policies/**",
+        "/api/items/**",
+        "/api/item-categories/**",
+        "/api/item-templates/**",
+        "/api/units/**",
+        "/api/lookups/**",
+        "/api/partners/**",
+        "/api/tax/**",
+        "/api/quality/defect-codes/**",
+        "/api/backdating/**",
+        "/api/assistant/**"
+      ],
+      "except": [],
+      "state": []
+    },
+    {
+      "code": "INVENTORY",
+      "label": "Inventory",
+      "description": "Stock on hand by lot, the stock ledger, adjustments with approval, cycle counts (stocktakes), stock valuation and the release of quarantined lots (inspections of purchase receipts, opening stock and returns).",
+      "group": "Stock",
+      "core": false,
+      "requires": [],
+      "pages": [
         "/inventory",
+        "/quality"
+      ],
+      "api": [
+        "/api/inventory/**",
+        "/api/items/*/movements",
+        "/api/quality/inspections/**",
+        "/api/quality/*/inspect"
+      ],
+      "except": [
+        "/api/inventory/warehouses/**",
+        "/api/inventory/transfers/**"
+      ],
+      "state": [
+        "lots",
+        "inspections"
+      ]
+    },
+    {
+      "code": "WAREHOUSE",
+      "label": "Warehouses",
+      "description": "More than one warehouse: add and edit warehouses, transfers between them and per-warehouse user access (site access).",
+      "group": "Stock",
+      "core": false,
+      "requires": [
+        "INVENTORY"
+      ],
+      "pages": [],
+      "api": [
+        "/api/inventory/warehouses/**",
+        "/api/inventory/transfers/**",
+        "/api/admin/site-access/**"
+      ],
+      "except": [],
+      "state": [
+        "site_access"
+      ]
+    },
+    {
+      "code": "MANUFACTURING",
+      "label": "Manufacturing",
+      "description": "Manufacturing orders, material planning (MRP), bills of materials, routings and shift calendars, skills, the shop floor, work centers, standard costs and variances, and the production cost register.",
+      "group": "Production",
+      "core": false,
+      "requires": [
+        "INVENTORY"
+      ],
+      "pages": [
         "/manufacturing",
         "/planning",
         "/boms",
         "/routings",
         "/shopfloor",
-        "/quality",
         "/machines",
-        "/products",
-        "/reports",
         "/costing",
-        "/settings"
+        "/reports"
       ],
-      "api": [],
+      "api": [
+        "/api/manufacturing/**",
+        "/api/operations/**",
+        "/api/planning/**",
+        "/api/boms/**",
+        "/api/routings/**",
+        "/api/calendars/**",
+        "/api/skills/**",
+        "/api/machines/**",
+        "/api/maintenance/machines",
+        "/api/maintenance/machines/*",
+        "/api/maintenance/machines/*/status",
+        "/api/maintenance/machines/*/meter",
+        "/api/schedule/next",
+        "/api/schedule/orders/*",
+        "/api/costing/**",
+        "/api/reports/costs/**"
+      ],
       "except": [],
-      "state": []
+      "state": [
+        "machines",
+        "orders",
+        "boms",
+        "bomLines",
+        "bomCosts",
+        "mrp",
+        "trend",
+        "costing",
+        "industry_packages"
+      ]
     },
     {
       "code": "SALES_PROCUREMENT",
       "label": "Sales and procurement",
       "description": "Multi-line sales orders, dispatch and customer returns; purchase orders, goods receipts, supplier invoices and supplier returns.",
+      "group": "Sales & POS",
       "core": false,
+      "requires": [
+        "INVENTORY"
+      ],
       "pages": [
         "/sales",
         "/purchasing"
@@ -51,8 +163,12 @@
     {
       "code": "QUALITY",
       "label": "Quality management and traceability",
-      "description": "Inspection plans, nonconformances and dispositions, rework, CAPA, the quality cost summary, lot genealogy and recalls. Inspections themselves (releasing lots) are part of the core.",
+      "description": "Inspection plans, nonconformances and dispositions, rework, CAPA, the quality cost summary, lot genealogy and recalls. Inspections themselves (releasing lots) are part of Inventory.",
+      "group": "Production",
       "core": false,
+      "requires": [
+        "INVENTORY"
+      ],
       "pages": [
         "/traceability"
       ],
@@ -78,8 +194,12 @@
     {
       "code": "MAINTENANCE",
       "label": "Maintenance",
-      "description": "Maintenance work orders, preventive plans, spare parts, downtime and maintenance metrics. Work-center status and meter readings stay in the core.",
+      "description": "Maintenance work orders, preventive plans, spare parts, downtime and maintenance metrics. Work-center status and meter readings belong to Manufacturing.",
+      "group": "Production",
       "core": false,
+      "requires": [
+        "MANUFACTURING"
+      ],
       "pages": [
         "/maintenance"
       ],
@@ -99,8 +219,12 @@
     {
       "code": "SCHEDULING_PERFORMANCE",
       "label": "Scheduling and performance",
-      "description": "Finite-capacity scheduling (runs, Gantt, pins, estimates) and OEE and utilization. The shop floor's next operations and an order's projection stay readable in the core.",
+      "description": "Finite-capacity scheduling (runs, Gantt, pins, estimates) and OEE and utilization. The shop floor's next operations and an order's projection belong to Manufacturing.",
+      "group": "Production",
       "core": false,
+      "requires": [
+        "MANUFACTURING"
+      ],
       "pages": [
         "/schedule",
         "/performance"
@@ -122,7 +246,9 @@
       "code": "FINANCE",
       "label": "Finance and accounting",
       "description": "General ledger, manual journals, financial statements, period and year-end close, bank reconciliation, receivables and payables.",
+      "group": "Finance",
       "core": false,
+      "requires": [],
       "pages": [
         "/accounting",
         "/receivables",
@@ -161,7 +287,11 @@
       "code": "ANALYTICS",
       "label": "Analytics and forecasting",
       "description": "Operations analytics and demand forecasts.",
+      "group": "Other",
       "core": false,
+      "requires": [
+        "INVENTORY"
+      ],
       "pages": [
         "/analytics",
         "/forecasts"
@@ -177,7 +307,11 @@
       "code": "TELEMETRY",
       "label": "Telemetry",
       "description": "Work-center observation imports and their history (Administration and the work-center drawer).",
+      "group": "Production",
       "core": false,
+      "requires": [
+        "MANUFACTURING"
+      ],
       "pages": [],
       "api": [
         "/api/telemetry/**"
@@ -189,7 +323,11 @@
       "code": "WORKFORCE",
       "label": "Workforce and HR basics",
       "description": "Employee records, weekly rosters on the shift calendars, attendance and timesheet approval, leave, labour cost rates and the payroll preparation export.",
+      "group": "Other",
       "core": false,
+      "requires": [
+        "MANUFACTURING"
+      ],
       "pages": [
         "/workforce"
       ],
@@ -205,7 +343,11 @@
       "code": "POS",
       "label": "Point of sale",
       "description": "Counter sales at registers: price book and quick keys, till sessions with blind close and over/short, split tenders, on-account and store-credit sales, returns, post-voids, supervisor overrides, printed receipts and sales reports.",
+      "group": "Sales & POS",
       "core": false,
+      "requires": [
+        "INVENTORY"
+      ],
       "pages": [
         "/pos"
       ],
