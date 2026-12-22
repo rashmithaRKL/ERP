@@ -12,21 +12,26 @@ import '../features/inventory/inventory.css';
 import { money, num } from '../lib/format';
 import { shows } from '../lib/rows';
 import { Tabs } from '../motion/motion';
+import { useWorkspace } from '../app/workspace';
+import { hasModule } from '../features/subscription/modules';
 
-const TABS = [
+const TABS: { value: string; label: string; module?: string }[] = [
   { value: 'lots', label: 'Lots' },
   { value: 'ledger', label: 'Ledger' },
   { value: 'adjustments', label: 'Adjustments' },
-  { value: 'transfers', label: 'Transfers' },
+  // V113: moving stock between warehouses and managing them is the Warehouses module.
+  { value: 'transfers', label: 'Transfers', module: 'WAREHOUSE' },
   { value: 'counts', label: 'Counts' },
-  { value: 'warehouses', label: 'Warehouses' },
+  { value: 'warehouses', label: 'Warehouses', module: 'WAREHOUSE' },
 ];
 
 /** Route `/inventory` (`?tab=ledger|adjustments|transfers|counts|warehouses`): lots, ledger, adjustments, transfers, cycle counts and warehouses. */
 export default function InventoryPage() {
   const data = useStateData();
+  const { user } = useWorkspace();
+  const visible = TABS.filter((t) => hasModule(user, t.module));
   const [tab, setTab] = useTabParam(
-    TABS.map((t) => t.value),
+    visible.map((t) => t.value),
     'lots',
   );
   const approvals = usePaged('adjustments', '/inventory/adjustments', {
@@ -71,12 +76,13 @@ export default function InventoryPage() {
       <Panel className="inventory-panel">
         <Tabs
           label="Inventory views"
-          items={TABS.map((t) => ({
-            ...t,
+          items={visible.map(({ value, label }) => ({
+            value,
+            label,
             count:
-              t.value === 'adjustments' && pending
+              value === 'adjustments' && pending
                 ? pending
-                : t.value === 'counts' && counting
+                : value === 'counts' && counting
                   ? counting
                   : undefined,
           }))}
