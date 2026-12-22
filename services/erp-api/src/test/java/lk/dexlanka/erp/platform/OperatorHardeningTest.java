@@ -135,7 +135,14 @@ class OperatorHardeningTest extends IntegrationTestBase {
                 .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
                 .andExpect(jsonPath("$.code").value(OperatorStepUp.CODE))
                 .andExpect(jsonPath("$.stepUpValidMinutes").value(5))
-                .andExpect(jsonPath("$.message").value(OperatorStepUp.MESSAGE));
+                .andExpect(jsonPath("$.message").value(OperatorStepUp.MESSAGE))
+                .andExpect(jsonPath("$.detail").value(OperatorStepUp.MESSAGE))
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.title").value("Unauthorized"))
+                .andExpect(jsonPath("$.instance").value(suspend))
+                .andExpect(jsonPath("$.requestId").isNotEmpty());
+        // Still signed in: a read works.
+        mvc.perform(get(CONSOLE + "/plans").session(session)).andExpect(status().isOk());
         command(session, suspend, REASON).andExpect(status().isUnauthorized());
         // The same through an encoded spelling of the route.
         int encoded = mvc.perform(post(URI.create(CONSOLE + "/workspaces/" + tenant + "/susp%65nd"))
@@ -230,7 +237,14 @@ class OperatorHardeningTest extends IntegrationTestBase {
 
         long time = enrolled.time() + 60_000;
         mfa.clock(() -> time);
-        command(second, "/api/auth/mfa/verify", Map.of("code", Totp.code(enrolled.secret(), time / 1000 / 30)))
+        // The sign-in is complete (and recorded with this address) at the code step.
+        mvc.perform(commandRequest(
+                                "/api/auth/mfa/verify", Map.of("code", Totp.code(enrolled.secret(), time / 1000 / 30)))
+                        .session(second)
+                        .with(r -> {
+                            r.setRemoteAddr("10.20.30.40");
+                            return r;
+                        }))
                 .andExpect(status().isOk());
         mvc.perform(get(CONSOLE + "/plans").session(second)).andExpect(status().isOk());
         mvc.perform(get(CONSOLE + "/plans").session(first))
@@ -240,7 +254,8 @@ class OperatorHardeningTest extends IntegrationTestBase {
 
         var me = json(mvc.perform(get("/api/auth/me").session(second)).andExpect(status().isOk()));
         assertThat(me).containsKeys("lastLoginAddress", "previousSignIn", "session");
-        assertThat(str(me, "lastLoginAddress")).startsWith("10.");
+        assertThat(me).containsEntry("lastLoginAddress", "10.20.30.40");
+        assertThat(me.get("previousSignIn")).isNotNull();
         @SuppressWarnings("unchecked")
         var info = (Map<String, Object>) me.get("session");
         assertThat(info).containsEntry("idleTimeoutMinutes", 15).containsKeys("startedAt", "expiresAt", "stepUpUntil");

@@ -768,6 +768,29 @@ the idempotency result. The command uses the existing stock count snapshots and 
   are selected by Colombo business date, with an immutable sequence breaking ties. The system
   `STANDARD` plan provides all modules to existing tenants.
 - The active-user limit trigger checks the active subscription cap alongside signed-licence limits.
+
+### V114 operator hardening (`V114__operator_hardening.sql`, MB-0i)
+
+- `platform_operators` gains `retired_at`, `session_marker` (SHA-256 hex of the current session's marker: one operator
+  session), `last_login_ip`, `previous_login_at`, `previous_login_ip`. **Exactly one** row has `retired_at IS NULL`
+  (`platform_operators_exactly_one`, a unique index on the constant `true` over those rows); `retired_at` is set only by
+  this migration (extra inactive accounts, audited `OPERATOR_RETIRED`) and a trigger
+  (`guard_platform_operator_identity`) refuses deletes, inserting a retired row and any later change of `retired_at`.
+  A check keeps retired rows inactive. TRUNCATE is refused (`platform_operators_truncate_guard`).
+- `platform_operator_activation_tokens`: the operator's break-glass links, issued only by the server-side recovery
+  command: `operator_id`, `token_hash` (SHA-256 hex, unique), `created_at`, `expires_at` (30 minutes), `used_at`,
+  `revoked_at`; one open link per operator; never deleted, only `used_at` or `revoked_at` set once (trigger).
+- `account_activation_tokens.purpose` also allows `ADMIN_ACTIVATION` (administrators the operator added or whose
+  password it reset).
+- `platform_operator_sign_in_failures` (`ip`, `created_at`): wrong operator passwords per client address for the
+  progressive delay; operational state, rows older than 24 hours are deleted by the API. The operator's name is never
+  locked in `sign_in_lockouts`.
+- `platform_audit_events` gains `changes jsonb` (`{before, after}`), `ip`, `request_id`, and the hash chain:
+  `chain_no` (unique, 1, 2, 3 …), `prev_hash` (unique; 64 zeros for the first row) and `row_hash`, all set by the
+  `BEFORE INSERT` trigger `platform_audit_events_chain` under a transaction advisory lock. `row_hash` is
+  `platform_audit_hash(...)`: SHA-256 of a versioned, length-prefixed text of every column plus `prev_hash`
+  (`PlatformAudit.canonical` recomputes the same in Java for `GET /api/operator/audit/verify`). Existing rows were
+  chained in `seq` order by the migration. UPDATE, DELETE (V42) and TRUNCATE (V98) stay refused.
   A verified state payload includes only sections available to both the user role and the plan.
 
 ## Browser write queue (V43)
@@ -1090,6 +1113,8 @@ nullable and unconstrained by actor, and the three new tables are unused by it.
 | `sign_in_attempts` | Failed password sign-ins per sign-in name (`account`, `ip`, `created_at`). Rows older than the window are deleted when the next failure is counted; a successful sign-in deletes the account's rows. Keyed by name, not user, so unknown names lock exactly like real ones. Counting runs under a transaction-scoped advisory lock per name. Not tenant data. |
 | `account_activation_tokens` | V97 (MB-0g). Single-use first-administrator activation links issued by a platform operator: `tenant_id`, `user_id` (composite FK to users), `purpose` `FIRST_ADMIN_ACTIVATION`, `token_hash` (SHA-256 hex, unique; the token itself is never stored), `created_by_operator`, `created_at`, `expires_at` (24 h), `used_at`, `revoked_at`. One open token per user and purpose; a trigger refuses deletes and any change except setting `used_at` or `revoked_at` once. |
 | `activation_attempts` | V97. Failed activation-link attempts per client address (`ip`, `created_at`) for the activation rate limit. Not tenant data. |
+| `platform_operator_sign_in_failures` | V114. Wrong platform-operator passwords per client address (`ip`, `created_at`, 24 hours) for the operator's progressive sign-in delay. Not tenant data. |
+| `platform_operator_activation_tokens` | V114. The operator's break-glass activation links (server-side recovery only); same storage rules as `account_activation_tokens`. |
 | `sign_in_lockouts` | `account` (primary key), `failures`, `locked_at`, `locked_until` (`> locked_at`). Inserted or extended when the failures within the window reach the limit. The account is refused until `locked_until` passes (time-based unlock that survives a restart). The next successful sign-in removes an expired row. |
 
 Settings: `app.security.sign-in.max-failures` (5), `window-minutes` (15) and `lock-minutes` (15); environment

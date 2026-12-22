@@ -1421,17 +1421,27 @@ is enforced by the API (and the database where noted); the web console only refl
 constant over the rows that are not retired). No API route creates, deletes or retires an operator. The environment
 bootstrap (`PLATFORM_OPERATOR_EMAIL`/`PASSWORD`) creates the operator only on a database that has none. A lost
 password or authenticator is recovered on the server only (break-glass, `scripts/operator-recovery.sh`, see
-`docs/deployment/OPERATIONS.md`); it is not reachable over HTTP.
+`docs/deployment/OPERATIONS.md`); it is not reachable over HTTP. It prints one link (30 minutes, single use) that goes
+through the same public `POST /auth/activation/check` and `POST /auth/activation` as a workspace link; the check then
+answers `workspaceName: "the DexLanka platform"`, and the operator sets up two-step sign-in again at the next sign-in.
 
 **Step-up (fresh password + authenticator code).** Every unsafe request (`POST`, `PUT`, `PATCH`, `DELETE`) under
-`/api/operator/**` except `/api/operator/step-up` itself, and an operator's `POST /api/auth/mfa/recovery-codes`, needs a
-step-up confirmed within the last **5 minutes** in this session. Otherwise:
+`/api/operator/**` except `/api/operator/step-up` and `/api/operator/session/keep-alive`, and an operator's
+`POST /api/auth/mfa/recovery-codes`, needs a step-up confirmed within the last **5 minutes** in this session. New
+console routes (for example MB-0h's module routes) are covered without code of their own. Otherwise (exact shape, as
+the tests assert it; clients key on the `code` field and the 401 status, never on the text):
 
 ```
-401 application/problem+json
-{"code":"STEP_UP_REQUIRED","detail":"Confirm your password and authenticator code to continue",
- "message":"Confirm your password and authenticator code to continue","stepUpValidMinutes":5,"requestId":"…"}
+401 Unauthorized
+Content-Type: application/problem+json
+{"type":"about:blank","title":"Unauthorized","status":401,
+ "detail":"Confirm your password and authenticator code to continue","instance":"/api/operator/…",
+ "code":"STEP_UP_REQUIRED","message":"Confirm your password and authenticator code to continue",
+ "stepUpValidMinutes":5,"requestId":"…"}
 ```
+
+This 401 is not a sign-out: the session stays valid. A signed-out or ended session never answers `STEP_UP_REQUIRED`
+(it answers `{"message":"Please sign in"}`, with `code: OPERATOR_SESSION_ENDED` when the operator rules ended it).
 
 The check runs after CSRF and the session checks and before the body is read or the `Idempotency-Key` is looked at, so
 an identical replay after the window also needs a new step-up. Completing a sign-in (the code step, or finishing the
@@ -1457,6 +1467,11 @@ then repeat the original request **with the same `Idempotency-Key`**. Do not tre
   - `session: {startedAt, expiresAt, idleTimeoutMinutes: 15, stepUpUntil}` (`stepUpUntil` null when no step-up is
     current).
 - Addresses are the client address behind a trusted proxy (`TRUSTED_PROXIES`).
+- **Keep-alive.** Every request of a signed-in operator session renews the idle timer, `GET /auth/me` included, so a
+  console that polls in the background never goes idle: poll nothing on a timer. "Stay signed in" calls
+  `POST /operator/session/keep-alive` (CSRF; no `Idempotency-Key`, no step-up, not audited): 200
+  `{session: {startedAt, expiresAt, idleTimeoutMinutes, stepUpUntil}}`, `Cache-Control: no-store`. It renews only the
+  idle timer; the 8-hour limit (`expiresAt`) is never extended. An ended session answers it with the 401 above.
 
 **Operator sign-in protection (stricter, but strangers cannot lock DexLanka out).** The operator's sign-in name is
 never hard-locked. Instead, failed operator passwords are counted per client address (kept in the database,
@@ -1489,7 +1504,7 @@ or secret), plus the client `ip` and the request's `requestId`.
 
 | Method | Path | Contract |
 |---|---|---|
-| GET | `/operator/audit` | Existing page; rows also carry `chainNo`, `changes`, `ip`, `requestId`. |
+| GET | `/operator/audit` | Existing page (`limit` 1–100, default 25; `cursor` = the previous page's `nextCursor`); rows also carry `chainNo`, `changes`, `ip`, `requestId`. Optional `workspaceId` keeps only that workspace's rows, applied before paging (pass the same `workspaceId` with the cursor); a malformed id is 400, an unknown one an empty page. Audited `PLATFORM_AUDIT_VIEWED` (with the workspace when filtered). |
 | GET | `/operator/audit/verify` | Recomputes the whole chain in the API: 200 `{intact, rows, head: {chainNo, hash} \| null, firstBroken: null \| {chainNo, id, reason}, checkedAt}`. `reason` is `HASH_MISMATCH` (the row was changed), `LINK_MISMATCH` (its `prev_hash` is not the previous row's hash: a row was removed, inserted or changed before it) or `GAP` (a chain number is missing). Record `head.hash` outside the server now and then: a later rewrite of the whole chain would not match it. Audited `PLATFORM_AUDIT_VERIFIED`. |
 
 **Client administrators** (`OperatorClientAdminsController`). Only users with role `ADMIN` of the workspace in the path
@@ -1523,10 +1538,11 @@ and the existing `WORKSPACE_ADMIN_ACTIVATION_LINK_ISSUED`. Platform audit adds t
 
 **Attack surface summary (what the tests prove).** A workspace user (any role, `ADMIN` included) gets 403
 `OPERATOR_ONLY` on every `/api/operator/**` route; the operator gets 403 `OPERATOR_FORBIDDEN` on workspace data routes;
-unknown workspace ids give 404 with no detail; missing CSRF is 403 and a missing `Idempotency-Key` 400; encoded path
-spellings are refused with 400 (`CanonicalApiPath`); step-up is required and expires; a second operator session ends
-the first; a second operator cannot be inserted; a changed audit row is reported by `/operator/audit/verify`; host and
-network limits refuse as above.
+unknown workspace ids give 404 with no detail; missing CSRF is 403 and a missing `Idempotency-Key` 400; an encoded
+spelling of a route (`/api/%6Fperator/…`, `…/susp%65nd`) meets the same refusal or a 400 (`CanonicalApiPath`); step-up
+is required and expires; a second operator session ends the first; a second operator cannot be inserted, retired or
+deleted; a changed audit row is reported by `/operator/audit/verify`; host and network limits refuse as above.
+(`OperatorHardeningTest`, `OperatorClientAdminsTest`.)
 
 ### Point of sale (`/pos/*`, V84)
 

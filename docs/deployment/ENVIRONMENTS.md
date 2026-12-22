@@ -113,6 +113,30 @@ workspaces use.
    including a failed migration, is MB-14b.
 4. The demo follows production (same commit), after production is healthy.
 
+## Operator console (V114)
+
+DexLanka's platform operator console can be fenced off from the client workspaces in two optional ways, set on the
+private API (both empty, that is off, by default; `compose.yaml` passes them through):
+
+| Setting | Example | Effect |
+|---|---|---|
+| `OPERATOR_HOST` (`app.operator.host`) | `ops.example.com` | The console (`/api/operator/**`) and the operator's sign-in answer only on this host name. On it, workspace routes answer 404 and workspace users cannot sign in. A client's address (`app.<domain>`) shows no console at all. |
+| `OPERATOR_ALLOWED_NETWORKS` (`app.operator.allowed-networks`) | `203.0.113.0/24,2001:db8::/48` | The console and the operator's sign-in accept only these client addresses (IP or CIDR, comma-separated). The client address is the one the API already uses for sign-in limits and audit (`TRUSTED_PROXIES`), so keep that list exact. |
+
+A console request that fails either check is answered `404 {"message":"Not found"}`, the same as a route that does not
+exist; an operator session that arrives on the wrong host or from the wrong address is ended. The operator's sign-in
+from outside is answered like a wrong password and is not checked or counted.
+
+To use a host of its own: add a DNS name, set `OPERATOR_HOST` to it, set `OPERATOR_DOMAIN` in `.env` and uncomment the
+operator block in `infrastructure/docker/Caddyfile` (or `Caddyfile.hosted`). That block can also refuse other
+addresses at the gateway (`remote_ip`), a second wall in front of `OPERATOR_ALLOWED_NETWORKS`. nginx passes the host
+name through (`proxy_set_header Host $host`); keep that line. Staging should use the same settings as production with
+its own host name, so a release rehearses them.
+
+Before setting `OPERATOR_ALLOWED_NETWORKS`, confirm the operator's office or VPN addresses with
+`GET /api/auth/me` (`lastLoginAddress`) while signed in from them: a wrong range locks the console away until the
+setting is fixed on the server (no web route can change it).
+
 ## Owner to fill in
 
 | Item | Value |
@@ -120,6 +144,7 @@ workspaces use.
 | Hosting provider and region (D9) | _open_ |
 | Production hostname(s) | _to fill_ |
 | Staging hostname and allowed source addresses | _to fill_ |
+| Operator console host (`OPERATOR_HOST`) and allowed networks (`OPERATOR_ALLOWED_NETWORKS`), V114 | _to fill_ |
 | Who has host access per environment (named people) | _to fill_ |
 | Backup retention per environment and off-host location | _to fill_ |
 | Agreed RPO and RTO for production | _to fill_ (to be proved by a drill) |
