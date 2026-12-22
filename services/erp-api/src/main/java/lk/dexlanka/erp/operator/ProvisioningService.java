@@ -35,18 +35,21 @@ public class ProvisioningService {
     private final AccountActivation activations;
     private final PlatformAudit audit;
     private final IndustryPackageService industry;
+    private final OperatorModules modules;
 
     ProvisioningService(
             Store s,
             TenantSetup tenants,
             AccountActivation activations,
             PlatformAudit audit,
-            IndustryPackageService industry) {
+            IndustryPackageService industry,
+            OperatorModules modules) {
         this.s = s;
         this.tenants = tenants;
         this.activations = activations;
         this.audit = audit;
         this.industry = industry;
+        this.modules = modules;
     }
 
     /** The actor of tenant audit entries written by an operator command: shown as the service provider. */
@@ -129,6 +132,7 @@ public class ProvisioningService {
                             trial,
                             "Provisioned on the " + plan.get("name") + " plan",
                             op.id());
+            var chosen = modules.provisioned(op, tenant, c.modules(), plan);
             String admin = Store.id();
             s.db().update(
                             "INSERT INTO users(id,tenant_id,email,name,password_hash,role,must_change_password) VALUES(?,?,?,?,?,'ADMIN',true)",
@@ -142,6 +146,7 @@ public class ProvisioningService {
                 industry.applyForProvisioning(tenant, admin, c.industryPackage(), null, null, key);
             issued[0] = activations.issueFirstAdmin(op, tenant, admin);
             String detail = "Plan " + plan.get("name") + (trial == null ? "" : ", trial until " + trial)
+                    + "; modules " + chosen + (c.modules() == null ? " (the plan's)" : "")
                     + "; first administrator " + email + " (activation link valid for "
                     + AccountActivation.VALID_FOR.toHours() + " hours; they set their own password)";
             var tenantActor = tenantActor(op, tenant);
@@ -157,6 +162,7 @@ public class ProvisioningService {
             result.put("name", name);
             result.put("planCode", str(plan, "code"));
             result.put("trialEndsOn", trial == null ? null : trial.toString());
+            result.put("modules", chosen);
             result.put("adminId", admin);
             result.put("adminEmail", email);
             return result;

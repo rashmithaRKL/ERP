@@ -5,6 +5,7 @@
       "code": "CORE",
       "label": "Base",
       "description": "Overview, products and materials, customers and suppliers, users and administration, approval policies, taxes, imports, the audit trail, Ask ERP reports, backdating approval and the licence. Every workspace includes it.",
+      "group": "Base",
       "core": true,
       "requires": [],
       "pages": [
@@ -40,6 +41,7 @@
       "code": "INVENTORY",
       "label": "Inventory",
       "description": "Stock on hand by lot, the stock ledger, adjustments with approval, cycle counts (stocktakes), stock valuation and the release of quarantined lots (inspections of purchase receipts, opening stock and returns).",
+      "group": "Stock",
       "core": false,
       "requires": [],
       "pages": [
@@ -65,6 +67,7 @@
       "code": "WAREHOUSE",
       "label": "Warehouses",
       "description": "More than one warehouse: add and edit warehouses, transfers between them and per-warehouse user access (site access).",
+      "group": "Stock",
       "core": false,
       "requires": [
         "INVENTORY"
@@ -84,6 +87,7 @@
       "code": "MANUFACTURING",
       "label": "Manufacturing",
       "description": "Manufacturing orders, material planning (MRP), bills of materials, routings and shift calendars, skills, the shop floor, work centers, standard costs and variances, and the production cost register.",
+      "group": "Production",
       "core": false,
       "requires": [
         "INVENTORY"
@@ -133,6 +137,7 @@
       "code": "SALES_PROCUREMENT",
       "label": "Sales and procurement",
       "description": "Multi-line sales orders, dispatch and customer returns; purchase orders, goods receipts, supplier invoices and supplier returns.",
+      "group": "Sales & POS",
       "core": false,
       "requires": [
         "INVENTORY"
@@ -159,6 +164,7 @@
       "code": "QUALITY",
       "label": "Quality management and traceability",
       "description": "Inspection plans, nonconformances and dispositions, rework, CAPA, the quality cost summary, lot genealogy and recalls. Inspections themselves (releasing lots) are part of Inventory.",
+      "group": "Production",
       "core": false,
       "requires": [
         "INVENTORY"
@@ -189,6 +195,7 @@
       "code": "MAINTENANCE",
       "label": "Maintenance",
       "description": "Maintenance work orders, preventive plans, spare parts, downtime and maintenance metrics. Work-center status and meter readings belong to Manufacturing.",
+      "group": "Production",
       "core": false,
       "requires": [
         "MANUFACTURING"
@@ -213,6 +220,7 @@
       "code": "SCHEDULING_PERFORMANCE",
       "label": "Scheduling and performance",
       "description": "Finite-capacity scheduling (runs, Gantt, pins, estimates) and OEE and utilization. The shop floor's next operations and an order's projection belong to Manufacturing.",
+      "group": "Production",
       "core": false,
       "requires": [
         "MANUFACTURING"
@@ -238,6 +246,7 @@
       "code": "FINANCE",
       "label": "Finance and accounting",
       "description": "General ledger, manual journals, financial statements, period and year-end close, bank reconciliation, receivables and payables.",
+      "group": "Finance",
       "core": false,
       "requires": [],
       "pages": [
@@ -278,6 +287,7 @@
       "code": "ANALYTICS",
       "label": "Analytics and forecasting",
       "description": "Operations analytics and demand forecasts.",
+      "group": "Other",
       "core": false,
       "requires": [],
       "pages": [
@@ -295,6 +305,7 @@
       "code": "TELEMETRY",
       "label": "Telemetry",
       "description": "Work-center observation imports and their history (Administration and the work-center drawer).",
+      "group": "Production",
       "core": false,
       "requires": [
         "MANUFACTURING"
@@ -310,6 +321,7 @@
       "code": "WORKFORCE",
       "label": "Workforce and HR basics",
       "description": "Employee records, weekly rosters on the shift calendars, attendance and timesheet approval, leave, labour cost rates and the payroll preparation export.",
+      "group": "Other",
       "core": false,
       "requires": [
         "MANUFACTURING"
@@ -329,6 +341,7 @@
       "code": "POS",
       "label": "Point of sale",
       "description": "Counter sales at registers: price book and quick keys, till sessions with blind close and over/short, split tenders, on-account and store-credit sales, returns, post-voids, supervisor overrides, printed receipts and sales reports.",
+      "group": "Sales & POS",
       "core": false,
       "requires": [
         "INVENTORY"

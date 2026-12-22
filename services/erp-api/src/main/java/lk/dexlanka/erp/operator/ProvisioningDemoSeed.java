@@ -81,6 +81,7 @@ class ProvisioningDemoSeed implements ApplicationRunner {
                         "demo.trial@dexlanka.test",
                         null,
                         "Galle, Sri Lanka",
+                        null,
                         null),
                 "demo-v42-workspace");
         if (workspace.get("activation") != null) {

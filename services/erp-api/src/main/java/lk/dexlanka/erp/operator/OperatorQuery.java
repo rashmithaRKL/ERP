@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.platform.Entitlements;
+import lk.dexlanka.erp.platform.ModuleCatalog;
 import lk.dexlanka.erp.platform.Operator;
 import lk.dexlanka.erp.platform.PlatformAudit;
 import lk.dexlanka.erp.platform.Store;
@@ -19,7 +20,12 @@ class OperatorQuery {
             SELECT t.id,t.name,t.currency,t.tax_regime AS "taxRegime",t.status,t.created_at AS "createdAt",
                    p.plan_code AS "planCode",p.plan_name AS "planName",p.seat_limit AS "seatLimit",
                    p.trial_ends_on AS "trialEndsOn",
-                   (SELECT count(*) FROM users u WHERE u.tenant_id=t.id AND u.active) AS "seatsUsed"
+                   (SELECT count(*) FROM users u WHERE u.tenant_id=t.id AND u.active) AS "seatsUsed",
+                   p.modules,
+                   CASE WHEN EXISTS (SELECT 1 FROM workspace_modules m WHERE m.tenant_id=t.id AND m.modules IS NOT NULL)
+                        THEN 'CUSTOM' ELSE 'PLAN' END AS "modulesSource",
+                   GREATEST((SELECT max(a.created_at) FROM audit_events a WHERE a.tenant_id=t.id),
+                            (SELECT max(u.last_login_at) FROM users u WHERE u.tenant_id=t.id)) AS "lastActivityAt"
             FROM tenants t CROSS JOIN LATERAL workspace_plan(t.id,platform_business_date()) p
             """;
 
@@ -27,10 +33,19 @@ class OperatorQuery {
 
     private final Store s;
     private final PlatformAudit audit;
+    private final ModuleCatalog catalog;
 
-    OperatorQuery(Store s, PlatformAudit audit) {
+    OperatorQuery(Store s, PlatformAudit audit, ModuleCatalog catalog) {
         this.s = s;
         this.audit = audit;
+        this.catalog = catalog;
+    }
+
+    /** V113: the effective modules in catalog order (the base is implied). */
+    private Map<String, Object> withModules(Map<String, Object> row) {
+        var result = new LinkedHashMap<>(row);
+        result.put("modules", catalog.ordered(Entitlements.strings(row.get("modules"))));
+        return result;
     }
 
     @Transactional
@@ -43,12 +58,12 @@ class OperatorQuery {
                         ORDER BY t.created_at DESC,t.id DESC LIMIT ?
                         """, cursor(cursor), limit + 1);
         audit.log(op, "WORKSPACES_VIEWED", null, "Workspaces", "Viewed a workspace list page");
-        return page(rows, limit);
+        return page(rows.stream().map(this::withModules).toList(), limit);
     }
 
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     public Map<String, Object> workspace(Operator op, String id) {
-        var result = new LinkedHashMap<>(s.one(WORKSPACES + "WHERE t.id=?", id));
+        var result = withModules(s.one(WORKSPACES + "WHERE t.id=?", id));
         var admins = s.list("""
                 SELECT u.id,u.name,u.email,u.active,u.must_change_password AS "mustChangePassword",
                        (t.status='ACTIVE' AND u.active AND u.role='ADMIN' AND u.must_change_password

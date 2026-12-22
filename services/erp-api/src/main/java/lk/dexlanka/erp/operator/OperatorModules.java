@@ -60,6 +60,7 @@ class OperatorModules {
             row.put("code", m.code());
             row.put("label", m.label());
             row.put("description", m.description());
+            row.put("group", m.group());
             row.put("core", m.core());
             row.put("requires", m.requires());
             row.put("requiredBy", m.core() ? List.of() : catalog.requiredBy(m.code()));
@@ -199,6 +200,7 @@ class OperatorModules {
             entry.put("code", m.code());
             entry.put("label", m.label());
             entry.put("description", m.description());
+            entry.put("group", m.group());
             entry.put("core", m.core());
             entry.put("requires", m.requires());
             entry.put("requiredBy", m.core() ? List.of() : catalog.requiredBy(m.code()));
@@ -231,6 +233,22 @@ class OperatorModules {
                 ? state.get("templateCode") == null ? "custom" : "custom, template " + state.get("templateCode")
                 : "plan " + ((Map<String, Object>) state.get("plan")).get("code");
         return modules + " (" + source + ")";
+    }
+
+    /**
+     * The modules chosen when the workspace is provisioned (V113): {@code null} or the plan's own set follow the plan;
+     * any other set becomes the workspace's own (revision 1). Returns the effective modules for the audit detail.
+     */
+    List<String> provisioned(Operator op, String tenant, List<String> chosen, Map<String, Object> plan) {
+        var planModules = catalog.ordered(Entitlements.strings(plan.get("modules")));
+        if (chosen == null) return planModules;
+        var wanted = validated(catalog, chosen);
+        if (wanted.equals(planModules)) return planModules;
+        s.db().update("""
+                INSERT INTO workspace_modules(tenant_id,modules,revision,reason,updated_by,updated_at)
+                VALUES(?,string_to_array(?,','),1,'Chosen when the workspace was provisioned',?,now())
+                """, tenant, String.join(",", wanted), op.id());
+        return wanted;
     }
 
     /** Optional, distinct, known codes whose requirements are all included; returned in catalog order. */

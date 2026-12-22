@@ -35,11 +35,15 @@ public class ModuleCatalog {
     public static final String CORE = "CORE";
     static final String RESOURCE = "entitlements/modules.json";
 
-    /** One module of the catalog. {@code pages} are web routes; {@code api} and {@code except} are path patterns. */
+    /**
+     * One module of the catalog. {@code group} is a display heading (V113); {@code pages} are web routes; {@code api}
+     * and {@code except} are path patterns.
+     */
     public record Module(
             String code,
             String label,
             String description,
+            String group,
             boolean core,
             List<String> requires,
             List<String> pages,
@@ -47,6 +51,7 @@ public class ModuleCatalog {
             List<String> except,
             List<String> state) {
         public Module {
+            group = group == null ? "Other" : group;
             requires = requires == null ? List.of() : List.copyOf(requires);
             pages = pages == null ? List.of() : List.copyOf(pages);
             api = api == null ? List.of() : List.copyOf(api);

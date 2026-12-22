@@ -2161,12 +2161,14 @@ anything.
 
 | Method | Path | Contract |
 |---|---|---|
-| GET | `/operator/modules` | `{modules:[{code,label,description,core,requires,requiredBy,pages}]}` in catalog order, `CORE` first. |
+| GET | `/operator/modules` | `{modules:[{code,label,description,group,core,requires,requiredBy,pages}]}` in catalog order, `CORE` first. `group` is a display heading: `Base`, `Stock`, `Production`, `Sales & POS`, `Finance` or `Other`. |
 | GET | `/operator/workspaces/{id}/modules` | The workspace's module state (below). Audited `WORKSPACE_MODULES_VIEWED`. 404 for an unknown workspace. |
 | POST | `/operator/workspaces/{id}/modules` | `{modules:[code…], expectedRevision, reason}` sets a custom set (optional codes only; `CORE` is implied and refused, like duplicates and unknown codes). |
 | POST | `/operator/workspaces/{id}/modules/apply-template` | `{planCode, expectedRevision, reason}` copies an active plan's modules as the workspace's custom set (`templateCode` = that plan). The workspace's own plan, seats and trial do not change. |
 | POST | `/operator/workspaces/{id}/modules/use-plan` | `{expectedRevision, reason}` drops the custom set: the workspace follows its plan again. |
 | POST | `/operator/plans` | Unchanged body; now accepts the new codes and refuses a set with a missing requirement (409 below). |
+| POST | `/operator/workspaces` | Provisioning takes an optional `modules:[code…]` (same rules and 409s as setting modules). Omitted, `null` or exactly the plan's modules: the workspace follows its plan (`source: "PLAN"`). Any other set becomes the workspace's own (`source: "CUSTOM"`, revision 1). The answer adds `modules` (effective, catalog order). |
+| GET | `/operator/workspaces`, `/operator/workspaces/{id}` | Each workspace adds `modules` (effective optional codes, catalog order), `modulesSource` (`PLAN` or `CUSTOM`) and `lastActivityAt` (the later of the newest entry in the workspace's audit trail, including service-provider changes, and the newest user sign-in; null if neither). |
 
 `reason` is 5–400 characters; `expectedRevision` is a whole number ≥ 0. The module state (answer of every route
 above except the catalog; commands add `changed`):
@@ -2179,7 +2181,7 @@ above except the catalog; commands add `changed`):
   "planModules": ["INVENTORY", "FINANCE", "POS"],
   "modules": ["INVENTORY", "WAREHOUSE", "FINANCE", "POS"],
   "updatedAt": "2026-12-22T10:15:00Z", "updatedBy": "DexLanka operator",
-  "catalog": [{"code": "CORE", "label": "Base", "description": "…", "core": true, "requires": [], "requiredBy": [], "enabled": true}, …],
+  "catalog": [{"code": "CORE", "label": "Base", "description": "…", "group": "Base", "core": true, "requires": [], "requiredBy": [], "enabled": true}, …],
   "changed": true
 }
 ```
