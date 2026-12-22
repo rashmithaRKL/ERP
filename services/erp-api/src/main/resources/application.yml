@@ -110,6 +110,10 @@ app:
     # MB-14a: the OpenRouter key of the AI assistant (V63; empty = the built-in explanations only), an environment
     # variable or the config-tree file OPENROUTER_API_KEY like the other secrets above.
     openrouter-api-key: ${OPENROUTER_API_KEY:}
+    # Ask ERP models (lk.dexlanka.erp.assistant.OpenRouterAssistant): model (first of the free pool), models (the whole
+    # pool in order, comma-separated; empty = built-in free pool), accurate-model (tried first for answers with figures),
+    # paid-models-approved (false: any model that is not free is ignored), timeout-seconds (24, one answer) and
+    # attempt-timeout-seconds (8, one model). Environment: APP_ASSISTANT_MODEL, APP_ASSISTANT_MODELS, and so on.
   # MB-14a: console log format, `text` (plain pattern) or `json` (one JSON object per line, Elastic Common Schema, with
   # requestId, tenantId, userId and route as fields; Spring Boot's built-in structured logging, no extra library). Read
   # before logging starts by lk.dexlanka.erp.operations.LogFormatEnvironment; the staging profile defaults to json.

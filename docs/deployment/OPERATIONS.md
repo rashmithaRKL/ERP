@@ -467,6 +467,10 @@ the count. The resulting count sheet opens from the chat receipt.
 | `APP_ASSISTANT_MODEL` | Starting model for the free chat pool. Defaults to `~recursive/flint-latest:free`. Set `openrouter/free` to start with OpenRouter’s free router. |
 | `APP_ASSISTANT_LIVE_TENANTS` | Comma-separated internal workspace IDs approved for sending selected live facts to OpenRouter. An empty value keeps live lookups local. |
 | `APP_ASSISTANT_ENABLED` | Defaults to `true`. Set it to `false` to turn off the assistant endpoint. |
+| `APP_ASSISTANT_MODELS` | Optional model pool, comma-separated, tried in order. Empty uses the built-in free pool after `APP_ASSISTANT_MODEL`. Models that are not free are dropped unless `APP_ASSISTANT_PAID_MODELS_APPROVED=true`. |
+| `APP_ASSISTANT_ACCURATE_MODEL` | Model tried first when rewording an answer with live figures. Defaults to `google/gemma-4-31b-it:free`. Every wording is checked: a number that is not in the ERP's own answer rejects it. |
+| `APP_ASSISTANT_PAID_MODELS_APPROVED` | Defaults to `false`. Only the owner may set `true`, after approving the cost (see `docs/assistant/QUALITY.md`). |
+| `APP_ASSISTANT_TIMEOUT_SECONDS`, `APP_ASSISTANT_ATTEMPT_TIMEOUT_SECONDS` | Time budget for one answer (default 24) and for one model attempt (default 8). After it, the ERP's own wording is shown. |
 
 For local development, set the key in the ignored repository `.env` and restart
 `npm start` or `npm run api`. The launchers forward the assistant options to the
