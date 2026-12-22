@@ -1095,7 +1095,7 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-2f | R1 | P1 | Planned | MB-2c, MB-10a | Codex | — | — | POS devices, cashier switch | Claude B | — | — | no | — |
 | MB-2g | R1 | P0 | Planned | MB-2a | Codex | — | — | `MfaPolicy`, operator MFA | Claude A | — | — | no | — |
 | MB-2h | R1 opt. | P1 | Planned | MB-2d | Codex | — | — | domain verification, Caddy `ask` | Claude A | — | D3, D17 | no | — |
-| MB-3a | R1 | P1 | Planned | MB-0a | Claude B | — | — | `styles.css`, theme tokens | Codex | — | — | no | — |
+| MB-3a | R1 | P1 | In progress 22 Dec 2026 (Claude lead) | MB-0a | Claude B | V110 (reserved) | `mb3a-v110` | `styles.css`, theme tokens | Codex | — | — | no | — |
 | MB-3b | R1 | P1 | Planned | MB-3a | Claude B | — | — | brand strings web + API | Claude A | — | — | no | — |
 | MB-3c | R1 | P1 | Planned | MB-3a, MB-11a, MB-4a | Claude B | — | — | theme editor | Codex | — | — | no | — |
 | MB-3d | R1 | P1 | Planned | MB-3a, MB-20a | Claude B | — | — | PDF/receipt/e-mail branding | Claude A | — | — | no | — |
@@ -1112,9 +1112,9 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-5e | R1 | P1 | Planned | MB-5c | Claude B | — | — | onboarding checklist | Codex | — | — | no | — |
 | MB-5f | R1 | P1 | Planned | MB-5c, MB-6a, MB-6e, MB-10a | Claude B | — | — | retail/grocery profile files | Claude A | — | D8 | no | — |
 | MB-6a | R1 | P1 | Merged 20 Dec 2026 | MB-27b | Codex, continuing Claude lead | V104 | `phase6-v104` | item types (expand) | Independent reviewer | Focused API, migration and Brave catalogue checks passed; candidate CI [50579537553](https://github.com/rashmithaRKL/ERP/actions/runs/50579537553) | Phase 2 inventory acceptance remains open | no | 20 Dec 2026 |
-| MB-6b | R2 | P1 | Planned | MB-6a | Claude A | — | — | serial/IMEI/warranty | Codex | — | — | no | — |
+| MB-6b | R2 | P1 | In progress 22 Dec 2026 (Claude lead) | MB-6a | Claude A | V112 (reserved) | `mb6b-v112` | serial/IMEI/warranty | Codex | — | — | no | — |
 | MB-6c | R1 | P1 | Planned | MB-28c | Claude A | — | — | stock states, in-transit | Codex | — | — | no | — |
-| MB-6d | R1 | P1 | Planned | MB-6a | Claude A | — | — | suppliers per item, reorder | Codex | — | — | no | — |
+| MB-6d | R1 | P1 | In progress 22 Dec 2026 (Claude lead) | MB-6a | Claude A | V111 (reserved) | `mb6d-v111` | suppliers per item, reorder | Codex | — | — | no | — |
 | MB-6e | R1 | P1 | Planned | MB-6a, MB-28b | Claude A | — | — | price lists | Codex | — | — | no | — |
 | MB-6f | R4 | P2 | Planned | MB-27f | Claude A | — | — | valuation methods | Codex + human | — | — | no | — |
 | MB-6g | R1 | P1 | Planned | MB-4b | Claude A | — | — | product images | Claude B | — | — | no | — |

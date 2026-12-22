@@ -62,6 +62,9 @@ If you find that the work you intended is already reserved, choose something els
 | V107 | Codex, continuing Claude (Bakery POS Phase 4 COD) | reserved 19 December 2026 | cash on delivery on `bakery4-v107-cod`: V107 SQL, delivery and courier custody, collections, remittance, outstanding report and journals |
 | V108 | Codex (Bakery POS inventory) | reserved 21 December 2026 | restore expiry on historical transfer lots and receive supplier lot expiry on `phase2-v108`: V108 SQL, procurement receipt commands and service, and the purchasing receive dialog |
 | V109 | Codex (Bakery POS payment verification) | reserved 21 December 2026 | Bank-statement-backed tender review on `phase3-v109`: V109 SQL, POS bank transfer service/controller, bank-payment configuration and checkout/verification UI |
+| V110 | Claude Code lead (MB-3a) | reserved 22 December 2026 | white-label theme tokens on `mb3a-v110` |
+| V111 | Claude Code lead (MB-6d) | reserved 22 December 2026 | suppliers per item, reorder points, substitutions, lifecycle on `mb6d-v111-api` / `mb6d-v111-web`; must not touch V108's procurement receipt files |
+| V112 | Claude Code lead (MB-6b) | reserved 22 December 2026 | serial/IMEI and warranty on `mb6b-v112-api` / `mb6b-v112-web` |
 | — (MB-1b, no slot) | Claude Code lead (carrying Codex's queue) | delivered 21 December 2026 (merged `eeb98ea`; 1,070 API tests, 0 failures, 2 skips; independent security review, findings fixed; real Docker run still to prove) | runtime/migration database role split: `compose.yaml`, `compose.hosted.yaml`, `infrastructure/docker/postgres/`, the `migrate` deploy step (`lk.dexlanka.erp.deploy.SchemaMigrate`, `db/callback/`), integration tests under the runtime role; branch `phase1-mb1b` |
 
 ## Previous plan — 17 December 2026 (Claude Code lead session)
