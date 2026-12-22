@@ -42,6 +42,7 @@ class AuthController {
     private final PlatformAudit audit;
     private final SecurityEvents events;
     private final WorkspaceBranding branding;
+    private final WorkspaceTheme theme;
     private final boolean demo;
     private final boolean hostedDemo;
 
@@ -58,6 +59,7 @@ class AuthController {
             PlatformAudit audit,
             SecurityEvents events,
             WorkspaceBranding branding,
+            WorkspaceTheme theme,
             @Value("${app.demo:false}") boolean demo,
             @Value("${app.hosted-demo:false}") boolean hostedDemo) {
         this.s = s;
@@ -69,6 +71,7 @@ class AuthController {
         this.audit = audit;
         this.events = events;
         this.branding = branding;
+        this.theme = theme;
         this.demo = demo;
         this.hostedDemo = hostedDemo;
     }
@@ -108,7 +111,7 @@ class AuthController {
      * The signed-in user. {@code mustChangePassword} is true after an administrator reset (and for new accounts). V17:
      * {@code mfaPending} while the code step of a sign-in is due, {@code mfaSetupRequired} while an administrator still
      * has to set up two-step sign-in, plus the account's {@code mfaEnabled}, {@code mfaRequired} and
-     * {@code recoveryCodesLeft}.
+     * {@code recoveryCodesLeft}. V110: {@code theme}, the workspace's theme tokens that differ from the defaults.
      */
     @WarehouseScopedRoute
     @GetMapping("/api/auth/me")
@@ -127,6 +130,7 @@ class AuthController {
         result.put("kind", "TENANT");
         result.put("tenant", s.one("SELECT id,name,currency,demo FROM tenants WHERE id=?", a.tenant()));
         result.put("branding", branding.read(a.tenant()));
+        result.put("theme", theme.tokens(a.tenant()));
         result.put("publicDemo", hostedDemo);
         result.put("entitlements", entitlements.describe(a.tenant(), "ADMIN".equals(a.role())));
         result.put("mustChangePassword", Boolean.TRUE.equals(account.get("must_change_password")));
