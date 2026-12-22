@@ -4324,7 +4324,7 @@
     },
     "/purchases/recommendations": {
       "post": {
-        "summary": "Draft purchase orders from material-planning shortages: one draft per (preferred) supplier plus one without a supplier (PLANNER/WAREHOUSE)",
+        "summary": "Draft purchase orders from material-planning shortages: one draft per (preferred) supplier plus one without a supplier; discontinued and blocked items are left out and listed in skipped (PLANNER/WAREHOUSE)",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -28245,7 +28245,7 @@
     },
     "/purchases/reorder-suggestions": {
       "get": {
-        "summary": "V111: reorder suggestions grouped by supplier (ADMIN, PLANNER, WAREHOUSE)",
+        "summary": "V111: reorder suggestions grouped by supplier, at most limit lines (ADMIN, PLANNER, WAREHOUSE)",
         "parameters": [
           {
             "name": "warehouseId",
@@ -28271,11 +28271,26 @@
               "type": "boolean",
               "default": false
             }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Most lines returned; the answer says truncated and totalLineCount when more were due",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2000,
+              "default": 500
+            }
           }
         ],
         "responses": {
           "200": {
             "description": "JSON object"
+          },
+          "409": {
+            "description": "Limit outside 1-2000"
           },
           "401": {
             "description": "Sign-in required"

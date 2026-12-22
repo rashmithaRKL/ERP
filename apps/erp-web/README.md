@@ -282,3 +282,6 @@ per-warehouse min / reorder point / max (PLANNER or WAREHOUSE), plus substitutes
 status (PLANNER). **Inventory → Reorder** shows the suggestions grouped by supplier (needs the `SALES_PROCUREMENT`
 module; key `['purchasing', 'reorder-suggestions', filters]`, so `invalidatePurchasing` refreshes it) with one
 **Create draft PO** per group (`draftOrderFor` builds the `POST /api/purchases/orders` body), and every stock level.
+The server returns at most 500 suggestion lines; the tab says when `truncated` is set, and shows a line's
+`link_warning` and an `ALTERNATE` supplier under the item. Lifecycle refusals on purchase, sales and till screens are
+the server's 409 `detail` (no separate pre-warning); the replenish dialog names any items the server `skipped`.

@@ -251,7 +251,8 @@ function SuggestionGroups({ result }: { result: ReorderSuggestions }) {
                       </strong>
                       <span>
                         {text(r.sku)} · {r.scope === 'ITEM' ? 'all warehouses' : text(r.warehouse)}
-                        {r.supplier_source === 'ALTERNATE' && ' · preferred supplier inactive, next supplier used'}
+                        {r.supplier_source === 'ALTERNATE' &&
+                          ' · preferred supplier inactive, next supplier used'}
                       </span>
                       {r.link_warning && <span className="negative">{text(r.link_warning)}</span>}
                     </div>
