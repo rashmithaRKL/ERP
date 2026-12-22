@@ -41,6 +41,9 @@ import org.springframework.security.web.savedrequest.NullRequestCache;
  * {@code /api/health}; the request limit ({@link RequestRateLimit}) runs right before {@link SessionGuard}, so a throttled
  * principal costs no revalidation query, and {@link WorkspaceRequestContext} right after it (the logging context's
  * identity).
+ * <p>V114 (MB-0i): {@link OperatorAccess}'s gate (operator host and networks) runs after CSRF and before the sign-in
+ * limits; an operator's password sign-in starts its session clocks ({@link OperatorSessions#begin}); a session that
+ * {@link SessionGuard} ended for an operator reason gets {@code code=OPERATOR_SESSION_ENDED} and the reason in its 401.
  */
 @Configuration
 class SecurityConfig {
@@ -58,8 +61,9 @@ class SecurityConfig {
         return email -> {
             var rows = s.list("SELECT * FROM users WHERE lower(email)=lower(?) AND active=true", email);
             if (rows.isEmpty()) {
-                var operators =
-                        s.list("SELECT * FROM platform_operators WHERE lower(email)=lower(?) AND active=true", email);
+                var operators = s.list(
+                        "SELECT * FROM platform_operators WHERE lower(email)=lower(?) AND active=true AND retired_at IS NULL",
+                        email);
                 if (operators.isEmpty()) throw new UsernameNotFoundException("Invalid credentials");
                 var o = operators.getFirst();
                 return new OperatorUser(
@@ -94,6 +98,8 @@ class SecurityConfig {
             SignInProtection signIns,
             SecurityEvents events,
             WorkspaceRateLimit workspaceRateLimit,
+            OperatorSessions operatorSessions,
+            OperatorAccess operatorAccess,
             @Value("${app.demo:false}") boolean demo,
             @Value("${app.hosted-demo:false}") boolean hostedDemo,
             @Value("${app.security.activation.max-requests-per-minute:" + ActivationRateLimit.DEFAULT_PER_MINUTE + "}")
@@ -134,6 +140,7 @@ class SecurityConfig {
                                 boolean second =
                                         operatorMfa.enabled(operator.operator().id());
                                 signIns.succeeded(operator.operator().email());
+                                operatorSessions.begin(session);
                                 if (second) session.setAttribute(MfaService.PENDING, System.currentTimeMillis());
                                 else {
                                     session.setAttribute(MfaService.PASSWORD_SESSION, true);
@@ -194,7 +201,13 @@ class SecurityConfig {
                 .exceptionHandling(e -> e.authenticationEntryPoint((req, res, err) -> {
                             res.setStatus(401);
                             res.setContentType("application/json");
-                            res.getWriter().write("{\"message\":\"Please sign in\"}");
+                            Object ended = req.getAttribute(OperatorSessions.ENDED);
+                            res.getWriter()
+                                    .write(
+                                            ended == null
+                                                    ? "{\"message\":\"Please sign in\"}"
+                                                    : "{\"message\":\"Please sign in\",\"code\":\"OPERATOR_SESSION_ENDED\",\"reason\":\""
+                                                            + ended + "\"}");
                         })
                         .accessDeniedHandler((req, res, err) -> {
                             res.setStatus(403);
@@ -213,12 +226,13 @@ class SecurityConfig {
                         h.contentSecurityPolicy(c -> c.policyDirectives("default-src 'none'; frame-ancestors 'none'")));
         if (hostedDemo)
             http.addFilterBefore(new HostedDemo.ReadOnlyFilter(), UsernamePasswordAuthenticationFilter.class);
+        http.addFilterBefore(operatorAccess.gate(), UsernamePasswordAuthenticationFilter.class);
         http.addFilterBefore(new LoginRateLimit(signIns), UsernamePasswordAuthenticationFilter.class);
         http.addFilterBefore(new ActivationRateLimit(activationPerMinute), UsernamePasswordAuthenticationFilter.class);
         // Filters of equal order keep the order they were added in: the request limit, SessionGuard, then the logging
         // context's identity.
         http.addFilterBefore(new RequestRateLimit(workspaceRateLimit), AuthorizationFilter.class);
-        http.addFilterBefore(new SessionGuard(store.db(), policy, demo), AuthorizationFilter.class);
+        http.addFilterBefore(new SessionGuard(store.db(), policy, demo, operatorSessions), AuthorizationFilter.class);
         http.addFilterBefore(new WorkspaceRequestContext(), AuthorizationFilter.class);
         return http.build();
     }

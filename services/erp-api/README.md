@@ -278,6 +278,7 @@ Each feature owns one Flyway version and one `/api/state` order range, so parall
 | `V112` | MB-6b serial/IMEI tracking (one unit, one location, unique per item, sold once) with warranty terms and registration — **reserved 22 December 2026** (Claude lead, `mb6b-v112`; demo seed `ORDER + 1120`) | 11800–11899 |
 | `V113` | MB-0h client modules: split the core into Base, Inventory, Warehouse and Manufacturing; per-client module selection (plans become templates) — **built 22 December 2026, awaiting merge** (Claude lead, `mb0h-v113`; demo seed `ClientModulesDemoSeed` at `ORDER + 1130`; no state key) | 11900–11999 |
 | `V114` | MB-0i super-admin hardening and client-admin management: single operator, step-up, operator sessions, hash-chained platform audit — **reserved 22 December 2026** (Claude lead, `mb0i-v114`; demo seed `ORDER + 1140`) | 12000–12099 |
+| `V114` | MB-0i super-admin hardening and client-admin management (`V114__operator_hardening.sql`): exactly one platform operator (`platform_operators_exactly_one`), break-glass links (`platform_operator_activation_tokens`, server-side `OperatorRecovery` only), `ADMIN_ACTIVATION` links, operator sign-in delays per address (`platform_operator_sign_in_failures`), hash-chained `platform_audit_events` with before/after, `ip`, `request_id`; step-up, 15-minute idle and 8-hour operator sessions with one session, optional operator host and networks; `/api/operator/workspaces/{id}/admins/**`; no `/api/state` keys; demo seed `ORDER + 1140` unused — **built 22 December 2026** (Claude, `mb0i-v114`) | 12000–12099 |
 
 The unbuilt Phase 3 slots were renumbered from V18–V23 to V35–V40 on 2 December 2026, after Phase 4 (V24–V29) and Phase 5 (V30–V34) reached `main`: Flyway runs with `outOfOrder=false`, so a database that has already applied V24+ would refuse a lower version. Their `/api/state` ranges (2800–3399) are unchanged; their demo seeds use `DemoSeed.ORDER + 350` to `+ 400`. On 3 December 2026 the three still-unbuilt slots moved again, from V38–V40 to V43–V45, because the wider Phase 4 V41–V42 reached `main` first; their `/api/state` ranges (3100–3399) are unchanged and their demo seeds use `+ 430` to `+ 450`.
 
@@ -754,6 +755,11 @@ What the base provides:
   `app.mfa.required-for-admins: false`, so administrators created by `createUser` sign in without two-step sign-in;
   `platform.MfaTest` switches the rule on for its own cases with `MfaPolicy.requiredForAdmins(true)` and resets it
   afterwards, and moves time with `MfaService.clock(...)` / `MfaAttemptLimit.clock(...)`.
+- V114: the database holds exactly one platform operator, so tests never insert one. `platform.OperatorFixture.operator(
+  s.db(), passwordHash)` resets the one operator (creating it on first use) and `OperatorFixture.session(s.db(), op)`
+  opens a verified console session with a fresh step-up (`sessionWithoutStepUp` without). Time moves with
+  `OperatorSessions.clock(...)` and `OperatorStepUp.clock(...)`; `OperatorAccess.configure(host, networks)` turns the
+  host and network gate on for a test (reset it to `("", "")` afterwards).
 
 Cover for every command: the happy path with its ledger/journal/audit effects, role denial (403), another tenant's
 record (404), each `require` rule (409), the idempotent replay and key reuse with a different body, and rollback of

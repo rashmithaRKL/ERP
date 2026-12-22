@@ -1145,6 +1145,78 @@ shown again; issue a new one instead). Hand-over:
 Workspaces provisioned before V97 whose administrator has not yet replaced the temporary password keep it until they do;
 issuing an activation link for such an administrator ends that password and their sessions.
 
+### Exactly one platform operator (V114)
+
+DexLanka is the only platform operator, so the database holds exactly one operator account: a unique index over a
+constant (`platform_operators_exactly_one`) refuses a second row whoever inserts it, the API's own database role
+included, and a trigger refuses deleting the operator or retiring it to make room for another. No API route creates,
+deletes or replaces the operator, and the bootstrap above runs only on a database that has none: a different
+`PLATFORM_OPERATOR_EMAIL` on a database that already has its operator is ignored with a warning. To hand the account
+to another person, or after a compromise, use the break-glass recovery below with a new e-mail address.
+
+Migration V114 checks this before it adds the index. A database with **more than one active** operator stops the
+migration with a message that lists them; decide which account stays, deactivate the others (the message shows the
+`UPDATE`), and run the migrate step again. Inactive extra accounts are retired by the migration itself and recorded in
+the platform audit (`OPERATOR_RETIRED`). V114 sets `lock_timeout` to 30 seconds: on a busy database a lock wait fails
+the migration instead of queuing behind long transactions, and the migrate step can simply be run again.
+
+### Platform operator break-glass recovery (V114)
+
+For a lost password, a lost phone with no recovery codes left, or a compromised operator account. It runs only as a
+separate command on the server; no web request can start it.
+
+```sh
+scripts/operator-recovery.sh                                   # reset the operator, same e-mail address
+scripts/operator-recovery.sh --email new.person@dexlanka.com --name "New Person"   # hand the account over
+```
+
+The script runs a one-off API container (`docker compose run --rm --no-deps api`) with
+`--app.operator.recovery.enabled=true`, bound to `127.0.0.1` on a random port inside that container, which nothing
+reaches. It then:
+
+- ends every operator session, makes the password unusable, turns two-step sign-in off and deletes the recovery codes;
+- clears the operator's sign-in delays;
+- issues **one** activation link, valid for **30 minutes**, printed on the terminal only (never to the log; only its
+  hash is stored);
+- records `OPERATOR_RECOVERED` in the platform audit with before and after values, and exits.
+
+Open the link on the operator's own device (`https://<operator host>/activate#token=...`), set a new password, sign
+in, set up two-step sign-in again and store the new recovery codes. The use of the link is audited as
+`OPERATOR_ACTIVATED`. On a Windows server or a plain Java install, run the same with
+`java -jar app.jar --spring.config.import=... --app.operator.recovery.enabled=true --server.address=127.0.0.1
+--server.port=0` (the command refuses to run on any address other than loopback). Whoever can run commands on the
+server can do this, which is why host access is limited to named people (see "Network layout and firewall").
+
+### Operator console hardening (V114)
+
+- **Sessions.** An operator session ends after 15 minutes without a request and 8 hours after sign-in, whatever
+  happens in between. Finishing a sign-in (the code step or the two-step set-up) ends the operator's other session, so
+  a stolen session cookie stops working at the next real sign-in. The console shows the previous sign-in's time and
+  address: an unknown one is a reason to run the recovery above.
+- **Step-up.** Provisioning, plan and module changes, suspension and reactivation, every client-administrator action
+  and new recovery codes need the password and an authenticator code again if the last confirmation is older than five
+  minutes. A stolen session alone cannot change anything.
+- **Sign-in delays, never a lock.** The operator's name is never locked, so a stranger cannot lock DexLanka out.
+  Wrong operator passwords are counted per client address over 24 hours: after 3 the address waits 1 minute, then 2,
+  4, 8 ... up to 60 minutes (`OPERATOR_SIGN_IN_*` settings in `application.yml`). If more than 30 wrong operator
+  passwords arrive in an hour from all addresses together, every address waits after its first one. A delayed address
+  is in the platform audit (`OPERATOR_SIGN_IN_DELAYED`). A recovery code at the code step is accepted even while
+  authenticator codes are refused for too many wrong tries.
+- **Host and networks.** Set `OPERATOR_HOST` (for example `ops.example.com`) and `OPERATOR_ALLOWED_NETWORKS` (office
+  or VPN addresses, CIDR) to answer the console and the operator's sign-in only there; see
+  `docs/deployment/ENVIRONMENTS.md`, "Operator console". Both are empty (off) by default.
+- **Tamper-evident platform audit.** Each platform audit row stores a SHA-256 hash over its content and the previous
+  row's hash; the database refuses changing, deleting or truncating rows. **Verify audit chain** in the console (`GET
+  /api/operator/audit/verify`) recomputes the chain and names the first row that does not fit. Someone with the
+  database superuser can still rewrite the whole chain consistently: write down the head (`head.chainNo` and
+  `head.hash` from the check) somewhere outside the server, for example once a week in the owner's password manager,
+  and compare it later.
+- **Client administrators.** The console lists a workspace's administrators (metadata only) and can add one, disable
+  or enable a login, force a password reset, turn off two-step sign-in, clear a sign-in lock and issue a new activation
+  link. It never sets or shows a password and cannot sign in as a client: a new administrator, or one whose password
+  was reset, sets their own password with a single-use link handed over as above. Each action is in the platform audit
+  and the workspace's own audit trail, shown there as done by "(service provider)".
+
 ## Industry starter packages: adding or updating a version (V83)
 
 Package files ship inside the API (`services/erp-api/src/main/resources/industry-packages/`) and are read-only at

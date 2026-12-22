@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.industry.IndustryPackageQuery;
 import lk.dexlanka.erp.platform.Operator;
+import lk.dexlanka.erp.platform.PlatformAudit;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -24,16 +25,19 @@ class OperatorController {
     private final WorkspaceSubscriptions subscriptions;
     private final OperatorQuery query;
     private final IndustryPackageQuery industry;
+    private final PlatformAudit audit;
 
     OperatorController(
             ProvisioningService provisioning,
             WorkspaceSubscriptions subscriptions,
             OperatorQuery query,
-            IndustryPackageQuery industry) {
+            IndustryPackageQuery industry,
+            PlatformAudit audit) {
         this.provisioning = provisioning;
         this.subscriptions = subscriptions;
         this.query = query;
         this.industry = industry;
+        this.audit = audit;
     }
 
     @GetMapping("/industry-packages")
@@ -121,7 +125,31 @@ class OperatorController {
     OperatorQuery.Page audit(
             Authentication auth,
             @RequestParam(defaultValue = "25") int limit,
-            @RequestParam(required = false) String cursor) {
-        return query.audit(Operator.of(auth), limit, cursor);
+            @RequestParam(required = false) String cursor,
+            @RequestParam(required = false) String workspaceId) {
+        return query.audit(Operator.of(auth), limit, cursor, workspaceId);
+    }
+
+    /**
+     * V114: re-computes the platform audit's hash chain from the first row and reports the first broken link, if any
+     * ({@link PlatformAudit#verify}). Recorded as {@code PLATFORM_AUDIT_VERIFIED}.
+     */
+    @GetMapping("/audit/verify")
+    Map<String, Object> verifyAudit(Authentication auth) {
+        var op = Operator.of(auth);
+        var result = audit.verify();
+        audit.log(
+                op,
+                "PLATFORM_AUDIT_VERIFIED",
+                null,
+                "Platform audit",
+                result.intact()
+                        ? "Checked " + result.rows() + " audit rows; the chain is intact"
+                        : "Checked " + result.rows() + " audit rows; first broken link at row "
+                                + result.firstBroken().chainNo() + " ("
+                                + result.firstBroken().reason() + ")");
+        var answer = result.toMap();
+        answer.put("checkedAt", java.time.Instant.now().toString());
+        return answer;
     }
 }

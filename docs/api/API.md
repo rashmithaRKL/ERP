@@ -1410,6 +1410,140 @@ filterable by `event`): `ACTIVATION_ISSUED`, `ACTIVATION_SUCCEEDED`, `ACTIVATION
 reset of another user's password (`POST /admin/users/{id}/reset-password`) is unchanged and still returns a one-time
 `temporaryPassword`.
 
+### MB-0i super-admin and client admins (V114 contract)
+
+DexLanka is the **one** platform operator ("super admin"). Workspace administrators (role `ADMIN` inside a client's
+workspace) can be many; the operator is exactly one, never sees a workspace's business data, never sets or sees a
+password, and **cannot sign in as a client: there is no impersonation route and none will be added**. Every rule below
+is enforced by the API (and the database where noted); the web console only reflects it.
+
+**Exactly one operator.** The database refuses a second operator (`platform_operators_exactly_one`, a unique index on a
+constant over the rows that are not retired). No API route creates, deletes or retires an operator. The environment
+bootstrap (`PLATFORM_OPERATOR_EMAIL`/`PASSWORD`) creates the operator only on a database that has none. A lost
+password or authenticator is recovered on the server only (break-glass, `scripts/operator-recovery.sh`, see
+`docs/deployment/OPERATIONS.md`); it is not reachable over HTTP. It prints one link (30 minutes, single use) that goes
+through the same public `POST /auth/activation/check` and `POST /auth/activation` as a workspace link; the check then
+answers `workspaceName: "the DexLanka platform"`, and the operator sets up two-step sign-in again at the next sign-in.
+
+**Step-up (fresh password + authenticator code).** Every unsafe request (`POST`, `PUT`, `PATCH`, `DELETE`) under
+`/api/operator/**` except `/api/operator/step-up` and `/api/operator/session/keep-alive`, and an operator's
+`POST /api/auth/mfa/recovery-codes`, needs a step-up confirmed within the last **5 minutes** in this session. New
+console routes (for example MB-0h's module routes) are covered without code of their own. Otherwise (exact shape, as
+the tests assert it; clients key on the `code` field and the 401 status, never on the text):
+
+```
+401 Unauthorized
+Content-Type: application/problem+json
+{"type":"about:blank","title":"Unauthorized","status":401,
+ "detail":"Confirm your password and authenticator code to continue","instance":"/api/operator/…",
+ "code":"STEP_UP_REQUIRED","message":"Confirm your password and authenticator code to continue",
+ "stepUpValidMinutes":5,"requestId":"…"}
+```
+
+This 401 is not a sign-out: the session stays valid. A signed-out or ended session never answers `STEP_UP_REQUIRED`
+(it answers `{"message":"Please sign in"}`, with `code: OPERATOR_SESSION_ENDED` when the operator rules ended it).
+
+The check runs after CSRF and the session checks and before the body is read or the `Idempotency-Key` is looked at, so
+an identical replay after the window also needs a new step-up. Completing a sign-in (the code step, or finishing the
+two-step set-up) counts as a step-up. The local demo's platform persona (loopback only, no password) is exempt, like its
+two-step exemption (ADR-008). Clients: on `STEP_UP_REQUIRED`, ask for the password and a code, call the step-up route,
+then repeat the original request **with the same `Idempotency-Key`**. Do not treat this 401 as a sign-out.
+
+| Method | Path | Contract |
+|---|---|---|
+| POST | `/operator/step-up` | `{password, code}` (code: a 6-digit authenticator code or an unused recovery code, which is then used up). 200 `{stepUpUntil, method: "TOTP"\|"RECOVERY_CODE", recoveryCodesLeft}`, `Cache-Control: no-store`. CSRF required; no `Idempotency-Key` (ignored if sent). Wrong password or code: 409 problem, `detail` names which; too many wrong passwords or codes: 429 (the existing per-account password and code limits). Audited `OPERATOR_STEP_UP`; a refusal is a security event (`MFA_FAILED`). |
+
+**Operator sessions.**
+
+- Idle timeout **15 minutes**, absolute timeout **8 hours** from the password sign-in, whatever the activity.
+- **One session.** Completing a sign-in (code step or two-step set-up; not the password step alone, so knowing the
+  password cannot sign the operator out) ends every other operator session at its next request.
+- A session ended for one of these reasons answers its next request like any signed-out request, 401
+  `{"message":"Please sign in","code":"OPERATOR_SESSION_ENDED","reason":"REPLACED"|"IDLE"|"EXPIRED"}`.
+- `GET /auth/me` for an operator adds:
+  - `lastLoginAddress` (the address of this sign-in; `lastLoginAt` keeps its meaning, the time of this sign-in);
+  - `previousSignIn: {at, address}` or `null` (the completed sign-in before this one: show it so the operator notices a
+    sign-in that was not theirs);
+  - `session: {startedAt, expiresAt, idleTimeoutMinutes: 15, stepUpUntil}` (`stepUpUntil` null when no step-up is
+    current).
+- Addresses are the client address behind a trusted proxy (`TRUSTED_PROXIES`).
+- **Keep-alive.** Every request of a signed-in operator session renews the idle timer, `GET /auth/me` included, so a
+  console that polls in the background never goes idle: poll nothing on a timer. "Stay signed in" calls
+  `POST /operator/session/keep-alive` (CSRF; no `Idempotency-Key`, no step-up, not audited): 200
+  `{session: {startedAt, expiresAt, idleTimeoutMinutes, stepUpUntil}}`, `Cache-Control: no-store`. It renews only the
+  idle timer; the 8-hour limit (`expiresAt`) is never extended. An ended session answers it with the 401 above.
+
+**Operator sign-in protection (stricter, but strangers cannot lock DexLanka out).** The operator's sign-in name is
+never hard-locked. Instead, failed operator passwords are counted per client address (kept in the database,
+`platform_operator_sign_in_failures`, 24 hours): after 3 failures from an address, that address must wait 1 minute
+after its last failure, then 2, 4, 8 … up to 60 minutes, before the operator password is checked again from it. While it
+waits, a sign-in with the operator's name from that address answers the usual 429 `ACCOUNT_LOCKED` with `Retry-After`
+(the password is not checked). When more than 30 operator failures arrive from all addresses within an hour (a
+distributed attack), every address waits after its first failure. An address without failures (the operator's own) is
+never delayed by other addresses' failures. The per-address limit of 10 sign-in attempts a minute still applies. At the
+code step, a valid unused recovery code is accepted even while authenticator codes are refused for too many wrong
+codes.
+
+**Operator host and networks (optional, off by default).**
+
+| Setting | Effect |
+|---|---|
+| `OPERATOR_HOST` (`app.operator.host`), for example `ops.example.com` | `/api/operator/**` answers only on requests whose `Host` is that name, and the operator's sign-in name is accepted only there. On that host, workspace routes (everything except the operator console, `/api/auth/**` and the health probes) are refused and workspace sign-in names are refused. |
+| `OPERATOR_ALLOWED_NETWORKS` (`app.operator.allowed-networks`), comma-separated CIDRs or addresses | `/api/operator/**` and the operator's sign-in answer only for client addresses (behind `TRUSTED_PROXIES`) inside these networks. Empty = no network limit. |
+
+A refused console request answers 404 `{"message":"Not found"}` (the console's existence is not revealed). A refused
+sign-in answers exactly like a wrong password (401 `{"message":"Email or password is incorrect"}`) without checking
+the password or counting a failure. A signed-in operator session seen on another host, or from outside the networks,
+is ended.
+
+**Tamper-evident platform audit.** Each `platform_audit_events` row has a `chain_no` (1, 2, 3 …) and stores
+`row_hash = sha256(canonical row including prev_hash)` where `prev_hash` is the previous row's `row_hash` (64 zeros for
+the first). The database computes it on insert (the client cannot choose it) and refuses UPDATE, DELETE and TRUNCATE.
+Operator actions record `changes: {before, after}` (only the fields that changed; never a password, hash, token, code
+or secret), plus the client `ip` and the request's `requestId`.
+
+| Method | Path | Contract |
+|---|---|---|
+| GET | `/operator/audit` | Existing page (`limit` 1–100, default 25; `cursor` = the previous page's `nextCursor`); rows also carry `chainNo`, `changes`, `ip`, `requestId`. Optional `workspaceId` keeps only that workspace's rows, applied before paging (pass the same `workspaceId` with the cursor); a malformed id is 400, an unknown one an empty page. Audited `PLATFORM_AUDIT_VIEWED` (with the workspace when filtered). |
+| GET | `/operator/audit/verify` | Recomputes the whole chain in the API: 200 `{intact, rows, head: {chainNo, hash} \| null, firstBroken: null \| {chainNo, id, reason}, checkedAt}`. `reason` is `HASH_MISMATCH` (the row was changed), `LINK_MISMATCH` (its `prev_hash` is not the previous row's hash: a row was removed, inserted or changed before it) or `GAP` (a chain number is missing). Record `head.hash` outside the server now and then: a later rewrite of the whole chain would not match it. Audited `PLATFORM_AUDIT_VERIFIED`. |
+
+**Client administrators** (`OperatorClientAdminsController`). Only users with role `ADMIN` of the workspace in the path
+are visible or changeable; an unknown workspace, an unknown user, a user of another workspace or a non-ADMIN user all
+answer the same 404 `{"detail":"Not found",…}`. Responses carry metadata only (never business data, never a password
+hash, MFA secret or recovery code). Every write needs CSRF, a current step-up (401 `STEP_UP_REQUIRED`) and an
+`Idempotency-Key` (missing: 400; reused with a different body: 409; identical replay: the stored answer, with
+`activation: null`). Every write body is `{reason}` (5–400 characters) unless noted, and every write is recorded in the
+platform audit (with before/after) and in the workspace's own audit trail as done by "<operator name> (service
+provider)". Activation links work like V97's (`/activate#token=…`, 24 hours, single use, SHA-256 stored, revoke the
+earlier open link), with purpose `ADMIN_ACTIVATION`; the administrator opens it, sets their own password through
+`POST /auth/activation`, then signs in, where the two-step policy applies. Sending the link (e-mail) follows with
+MB-20a; until then the console shows the link once to hand over through a separate channel.
+
+| Method | Path under `/operator/workspaces/{id}` | Contract |
+|---|---|---|
+| GET | `/admins` | `{workspaceId, workspaceName, workspaceStatus, seatLimit, seatsUsed, rows: [{id, name, email, status, firstAdmin, mfaEnabled, locked, lockedUntil, lastSignInAt, createdAt, activationExpiresAt}]}`; `status` is `ACTIVE`, `PENDING_ACTIVATION` (must still set a password with a link) or `DISABLED`; `activationExpiresAt` is the open link's expiry or null. Audited `WORKSPACE_ADMINS_VIEWED`. |
+| POST | `/admins` | `{name, email, reason}` (name ≤ 160, email ≤ 254) adds an administrator who cannot sign in until they use the link: 200 `{id, workspaceId, name, email, status: "PENDING_ACTIVATION", activation: {path, expiresAt}}`, `Cache-Control: no-store`. 409: the email belongs to a workspace user or the operator; the plan's seat limit is reached (the V42 seat trigger's message); the workspace is not `ACTIVE`. |
+| POST | `/admins/{userId}/disable` | The login stops working and every session of that user ends at its next request; open links are revoked. 200 `{id, status: "DISABLED"}`. 409 when already disabled. |
+| POST | `/admins/{userId}/enable` | 200 `{id, status}` (`ACTIVE` or `PENDING_ACTIVATION`). 409 when already enabled or when the seat limit is reached. |
+| POST | `/admins/{userId}/reset-password` | Forced reset: the old password stops working at once (replaced by an unusable one), sessions end, earlier links are revoked, a new link is issued. 200 `{id, status: "PENDING_ACTIVATION", activation}`, `no-store`. 409 when the workspace is not `ACTIVE` or the login is disabled. |
+| POST | `/admins/{userId}/reset-mfa` | Two-step sign-in is turned off, its recovery codes deleted and sessions ended; the administrator sets it up again at the next sign-in. 200 `{id, mfaEnabled: false}`. 409 when it is already off. |
+| POST | `/admins/{userId}/unlock` | Clears the sign-in lock and the counted failures of the administrator's sign-in name. 200 `{id, locked: false, wasLocked}`. |
+| POST | `/admins/{userId}/activation-link` | Resends: a new link for an administrator still `PENDING_ACTIVATION` (the earlier one stops working). 200 `{id, activation}`, `no-store`. 409 otherwise, or when the workspace is not `ACTIVE`. |
+
+Workspace audit codes (for `features/audit/auditLabel.ts`): `WORKSPACE_ADMIN_ADDED`, `WORKSPACE_ADMIN_DISABLED`,
+`WORKSPACE_ADMIN_ENABLED`, `WORKSPACE_ADMIN_PASSWORD_RESET`, `WORKSPACE_ADMIN_MFA_RESET`, `WORKSPACE_ADMIN_UNLOCKED`
+and the existing `WORKSPACE_ADMIN_ACTIVATION_LINK_ISSUED`. Platform audit adds the same codes plus
+`WORKSPACE_ADMINS_VIEWED`, `OPERATOR_STEP_UP`, `PLATFORM_AUDIT_VERIFIED`, `OPERATOR_RECOVERED`,
+`OPERATOR_ACTIVATED` and `OPERATOR_SIGN_IN_DELAYED`.
+
+**Attack surface summary (what the tests prove).** A workspace user (any role, `ADMIN` included) gets 403
+`OPERATOR_ONLY` on every `/api/operator/**` route; the operator gets 403 `OPERATOR_FORBIDDEN` on workspace data routes;
+unknown workspace ids give 404 with no detail; missing CSRF is 403 and a missing `Idempotency-Key` 400; an encoded
+spelling of a route (`/api/%6Fperator/…`, `…/susp%65nd`) meets the same refusal or a 400 (`CanonicalApiPath`); step-up
+is required and expires; a second operator session ends the first; a second operator cannot be inserted, retired or
+deleted; a changed audit row is reported by `/operator/audit/verify`; host and network limits refuse as above.
+(`OperatorHardeningTest`, `OperatorClientAdminsTest`.)
+
 ### Point of sale (`/pos/*`, V84)
 
 POS plan module (403 `MODULE_NOT_ENTITLED` otherwise). Roles: till = CASHIER, SALES (a CASHIER only on the registers

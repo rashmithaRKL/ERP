@@ -49,7 +49,17 @@ class WorkspaceSubscriptions {
                     detail += ". " + links + " open activation link" + (links == 1 ? "" : "s")
                             + " revoked; issue a new one after reactivation";
             }
-            record(op, workspace, action, detail);
+            String name = str(workspace, "name");
+            // V114: before and after in the platform audit.
+            audit.log(
+                    op,
+                    action,
+                    id,
+                    name,
+                    detail,
+                    Store.values("status", workspace.get("status")),
+                    Store.values("status", status));
+            s.audit(ProvisioningService.tenantActor(op, id), action, name, detail);
             return Map.of("id", id, "status", status);
         });
     }

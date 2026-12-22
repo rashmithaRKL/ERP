@@ -1433,3 +1433,25 @@ receipt leave the posted sale, stock and ledger intact. A retry is marked REPRIN
   Warehouses adding only tabs, the new-order action needing Manufacturing, requirements inside the catalog) and a
   production build without a chunk-size warning.
 - Not run: the full API suite, the demo upgrade of `.local` and browser QA (lead steps).
+
+## V114 super-admin hardening and client admins (MB-0i), 22 December 2026
+
+Backend on `mb0i-v114` (from `main` 135339e); the web console is built separately on `mb0-super-admin-web` against the
+contract in `docs/api/API.md`, "MB-0i super-admin and client admins (V114 contract)".
+
+- Behaviour: exactly one platform operator (database index and trigger; bootstrap never creates a second; break-glass
+  recovery only on the server, `scripts/operator-recovery.sh`); step-up (password and authenticator code within five
+  minutes) for every unsafe `/api/operator/**` request and the operator's recovery-code regeneration; operator
+  sessions end after 15 idle minutes or 8 hours and a completed sign-in ends the other session; the operator's name is
+  never locked, wrong passwords delay only the address that sent them; optional `OPERATOR_HOST` and
+  `OPERATOR_ALLOWED_NETWORKS`; hash-chained platform audit with before/after, address and request id, and
+  `GET /api/operator/audit/verify`; `GET /api/operator/audit?workspaceId=`; `POST /api/operator/session/keep-alive`;
+  client-administrator management under `/api/operator/workspaces/{id}/admins` (links instead of passwords, no
+  impersonation).
+- Tests on `mb0i-v114`: new `OperatorHardeningTest` (12) and `OperatorClientAdminsTest` (3). Targeted run of every
+  `platform`, `operator`, `deploy` and `audit` test class plus `ReadAccessDenyByDefaultTest`, `RoleAccessMatrixTest`,
+  `EncodedPathFieldAccessTest`, `PostedHistoryTruncationTest` and `AuditLabelCoverageTest`: 159 tests, 0 failures,
+  0 errors, 0 skipped. Spotless clean. The full API suite was not run by the feature agent (lead's serial run).
+- Test change: operator tests share the one operator through `platform.OperatorFixture` instead of inserting their own.
+- Not checked: the migration on a copy of a production database with several operators; a browser walkthrough of the
+  console; the recovery script against a running Docker stack; no human security review.

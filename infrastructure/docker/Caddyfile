@@ -11,3 +11,19 @@
     header_up X-Request-Id {http.request.uuid}
   }
 }
+
+# V114 (MB-0i): an optional host of its own for DexLanka's operator console. Set OPERATOR_HOST for the API to the same
+# name (compose.yaml), then uncomment this block and set OPERATOR_DOMAIN in .env (an empty {$OPERATOR_DOMAIN} would
+# break this file). The API then answers the console only on that host and workspace routes there with 404. The
+# remote_ip fence is an optional second wall in front of the API's own OPERATOR_ALLOWED_NETWORKS check.
+# {$OPERATOR_DOMAIN} {
+#   header Strict-Transport-Security "max-age=31536000"
+#   encode zstd gzip
+#   @metrics path /api/operator/metrics*
+#   respond @metrics 404
+#   @outside not remote_ip 203.0.113.0/24
+#   respond @outside 404
+#   reverse_proxy web:8080 {
+#     header_up X-Request-Id {http.request.uuid}
+#   }
+# }

@@ -47,6 +47,23 @@ app:
   platform-operator:
     email: ${PLATFORM_OPERATOR_EMAIL:}
     password: ${PLATFORM_OPERATOR_PASSWORD:}
+  # V114 (MB-0i): the one platform operator's console (docs/deployment/ENVIRONMENTS.md, "Operator console").
+  operator:
+    # Optional host name for the console and the operator's sign-in (for example ops.example.com). Set: the console
+    # answers only on it, and workspace routes answer 404 there. Empty = any host.
+    host: ${OPERATOR_HOST:}
+    # Optional comma-separated IP addresses or CIDR ranges the console and the operator's sign-in accept (the client
+    # address as TrustedProxies reads it). Empty = any address.
+    allowed-networks: ${OPERATOR_ALLOWED_NETWORKS:}
+    sign-in:
+      # The operator's name is never locked. Wrong operator passwords are counted per client address over 24 hours:
+      # after free-failures the address waits 1, 2, 4 ... max-delay-minutes before the next try. With more than
+      # global-failures-per-hour operator failures from all addresses, the wait starts after the first failure.
+      free-failures: ${OPERATOR_SIGN_IN_FREE_FAILURES:3}
+      max-delay-minutes: ${OPERATOR_SIGN_IN_MAX_DELAY_MINUTES:60}
+      global-failures-per-hour: ${OPERATOR_SIGN_IN_GLOBAL_FAILURES_PER_HOUR:30}
+    # Break-glass recovery (scripts/operator-recovery.sh) passes app.operator.recovery.* on its own command line only.
+    # Never set them in this file or the environment of the running API.
   mfa:
     # V17: base64 of 32 random bytes (openssl rand -base64 32); the API refuses to start without it.
     encryption-key: ${MFA_ENCRYPTION_KEY:}
