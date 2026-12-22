@@ -10,6 +10,10 @@ import java.util.ArrayDeque;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongSupplier;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
@@ -24,11 +28,17 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * is far above what a person needs (one check and one or two password attempts); the database limit of {@link
  * ActivationAttemptLimit} (invalid links per address in 15 minutes) is the stricter, durable one. The address is the
  * one behind a trusted proxy ({@link RequestCorrelation#clientAddress}).
+ *
+ * <p>Security hardening review, 22 December 2026 (H1): the routes are matched on the decoded path ({@link #ROUTES}),
+ * like the controller's mapping, so an encoded spelling is limited too.
  */
 class ActivationRateLimit extends OncePerRequestFilter {
     static final int DEFAULT_PER_MINUTE = 30;
     static final String CHECK = "/api/auth/activation/check";
     static final String ACTIVATE = "/api/auth/activation";
+    static final RequestMatcher ROUTES = new OrRequestMatcher(
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, CHECK),
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, ACTIVATE));
 
     private static final String BODY = "{\"type\":\"about:blank\",\"title\":\"Too Many Requests\",\"status\":429,"
             + "\"detail\":\"Too many activation requests. Try again in a minute.\","
@@ -50,8 +60,7 @@ class ActivationRateLimit extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
             throws IOException, ServletException {
-        if (req.getMethod().equals("POST")
-                && (req.getRequestURI().equals(CHECK) || req.getRequestURI().equals(ACTIVATE))) {
+        if (ROUTES.matches(req)) {
             long wait = admit(address(req));
             if (wait > 0) {
                 long seconds = Math.max(1, (wait + 999) / 1000);
