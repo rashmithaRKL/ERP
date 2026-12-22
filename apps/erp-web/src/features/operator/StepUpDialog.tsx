@@ -4,22 +4,22 @@ import { AnimatePresence } from 'motion/react';
 import { LoaderCircle, ShieldCheck } from 'lucide-react';
 import { Overlay } from '../../components';
 import { operatorApi } from './api';
-import { setStepUpPrompt } from './stepUp';
+import { DEFAULT_STEP_UP_MINUTES, setStepUpPrompt } from './stepUp';
 
 /**
  * Renders the step-up dialog whenever an operator request answers 401 STEP_UP_REQUIRED (see `stepUp.ts`). The
  * password and code live only in the form's inputs and are gone when the dialog closes.
  */
 export function StepUpHost() {
-  const [open, setOpen] = useState(false);
+  const [validMinutes, setValidMinutes] = useState<number>();
   const resolver = useRef<((ok: boolean) => void) | undefined>(undefined);
   useEffect(
     () =>
       setStepUpPrompt(
-        () =>
+        (request) =>
           new Promise<boolean>((resolve) => {
             resolver.current = resolve;
-            setOpen(true);
+            setValidMinutes(request.validMinutes);
           }),
       ),
     [],
@@ -27,12 +27,24 @@ export function StepUpHost() {
   function finish(ok: boolean) {
     resolver.current?.(ok);
     resolver.current = undefined;
-    setOpen(false);
+    setValidMinutes(undefined);
   }
-  return <AnimatePresence>{open && <StepUpDialog key="step-up" onDone={finish} />}</AnimatePresence>;
+  return (
+    <AnimatePresence>
+      {validMinutes !== undefined && (
+        <StepUpDialog key="step-up" validMinutes={validMinutes} onDone={finish} />
+      )}
+    </AnimatePresence>
+  );
 }
 
-function StepUpDialog({ onDone }: { onDone: (ok: boolean) => void }) {
+function StepUpDialog({
+  validMinutes = DEFAULT_STEP_UP_MINUTES,
+  onDone,
+}: {
+  validMinutes?: number;
+  onDone: (ok: boolean) => void;
+}) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -54,7 +66,7 @@ function StepUpDialog({ onDone }: { onDone: (ok: boolean) => void }) {
   return (
     <Overlay
       title="Confirm it’s you"
-      subtitle="This change needs your password and a fresh code from your authenticator app."
+      subtitle={`This change needs your password and a fresh code from your authenticator app. The confirmation covers your changes for the next ${validMinutes} minutes.`}
       onClose={() => !pending && onDone(false)}
       className="op-step-up"
     >

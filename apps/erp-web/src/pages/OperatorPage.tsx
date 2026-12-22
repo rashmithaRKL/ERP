@@ -202,7 +202,6 @@ export default function OperatorPage({
               />
             ) : (
               <ClientsPanel
-                plans={availablePlans}
                 onOpen={openClient}
                 onAdd={() => setAdding(true)}
                 canAdd={plans.isSuccess && availablePlans.some((item) => item.active)}
@@ -223,8 +222,8 @@ export default function OperatorPage({
             plans={availablePlans}
             packages={packages.data ?? []}
             onClose={() => setAdding(false)}
-            issued={(result, warning) => {
-              setNotice(warning ?? 'Client created. Give the activation link to its administrator.');
+            issued={(result) => {
+              setNotice('Client created. Give the activation link to its administrator.');
               refresh();
               setAccess(result);
             }}

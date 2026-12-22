@@ -10,11 +10,32 @@ vi.mock('../../lib/api', async (importOriginal) => ({
 }));
 
 const catalog: CatalogModule[] = [
-  { code: 'CORE', label: 'Base', description: '', core: true, requires: [] },
-  { code: 'INVENTORY', label: 'Inventory', description: '', core: false, requires: [] },
-  { code: 'WAREHOUSE', label: 'Warehouses', description: '', core: false, requires: ['INVENTORY'] },
-  { code: 'FINANCE', label: 'Finance and accounting', description: '', core: false, requires: [] },
-  { code: 'POS', label: 'Point of sale', description: '', core: false, requires: ['INVENTORY'] },
+  { code: 'CORE', label: 'Base', description: '', group: 'Base', core: true, requires: [] },
+  { code: 'INVENTORY', label: 'Inventory', description: '', group: 'Stock', core: false, requires: [] },
+  {
+    code: 'WAREHOUSE',
+    label: 'Warehouses',
+    description: '',
+    group: 'Stock',
+    core: false,
+    requires: ['INVENTORY'],
+  },
+  {
+    code: 'FINANCE',
+    label: 'Finance and accounting',
+    description: '',
+    group: 'Finance',
+    core: false,
+    requires: [],
+  },
+  {
+    code: 'POS',
+    label: 'Point of sale',
+    description: '',
+    group: 'Sales & POS',
+    core: false,
+    requires: ['INVENTORY'],
+  },
 ];
 
 const valid: ProvisionValues = {
@@ -74,71 +95,63 @@ describe('add client validation (MB-0h/0i)', () => {
   });
 });
 
-describe('add client commands', () => {
+describe('add client command (V113: one step)', () => {
   const created = {
     id: 'w9',
     name: 'Lanka Corner Store',
     planCode: 'RETAIL_POS',
     trialEndsOn: null,
+    modules: ['INVENTORY', 'FINANCE', 'POS'],
     adminId: 'u1',
     adminEmail: 'nimal@corner.example',
     activation: { path: '/activate#token=t', expiresAt: '2026-12-23T10:00:00Z' },
   };
-  const keys = { provision: 'key-provision', modules: 'key-modules' };
   beforeEach(() => vi.mocked(request).mockReset());
 
-  it('provisions only, when the package’s sections are used', async () => {
+  it('sends no modules when the package’s sections are used', async () => {
     vi.mocked(request).mockResolvedValueOnce(created);
-    const result = await createClient(
-      valid,
-      { mode: 'package' },
-      ['INVENTORY', 'FINANCE', 'POS'],
-      keys,
-      catalog,
-    );
+    const result = await createClient(valid, { mode: 'package' }, 'key-provision', catalog);
     expect(vi.mocked(request)).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(request).mock.calls[0][0]).toBe('/operator/workspaces');
-    expect(vi.mocked(request).mock.calls[0][1]).toMatchObject({ currency: 'LKR', taxRegime: 'LK' });
-    expect(vi.mocked(request).mock.calls[0][1]).not.toHaveProperty('modules');
-    expect(result).toEqual({ access: { adminEmail: created.adminEmail, activation: created.activation } });
+    const [url, body, key] = vi.mocked(request).mock.calls[0];
+    expect(url).toBe('/operator/workspaces');
+    expect(body).toMatchObject({ currency: 'LKR', taxRegime: 'LK' });
+    expect((body as { modules?: unknown }).modules).toBeUndefined();
+    expect(key).toBe('key-provision');
+    expect(result).toEqual({
+      id: 'w9',
+      modules: created.modules,
+      adminEmail: created.adminEmail,
+      activation: created.activation,
+    });
   });
 
-  it('then sets the chosen sections from the new client’s revision', async () => {
-    vi.mocked(request)
-      .mockResolvedValueOnce(created)
-      .mockResolvedValueOnce({ revision: 0, modules: ['INVENTORY', 'FINANCE', 'POS'] })
-      .mockResolvedValueOnce({ revision: 1, changed: true });
+  it('sends the chosen sections in catalog order with the same request, never a second command', async () => {
+    vi.mocked(request).mockResolvedValueOnce({
+      ...created,
+      modules: ['INVENTORY', 'WAREHOUSE', 'FINANCE', 'POS'],
+    });
     const result = await createClient(
       valid,
       { mode: 'custom', modules: ['WAREHOUSE', 'INVENTORY', 'FINANCE', 'POS'] },
-      ['INVENTORY', 'FINANCE', 'POS'],
-      keys,
+      'key-provision',
       catalog,
     );
-    expect(vi.mocked(request).mock.calls[2]).toEqual([
-      '/operator/workspaces/w9/modules',
-      {
-        modules: ['INVENTORY', 'WAREHOUSE', 'FINANCE', 'POS'],
-        expectedRevision: 0,
-        reason: 'Sections chosen when the client was added',
-      },
-      'key-modules',
-    ]);
-    expect(result.warning).toBeUndefined();
+    expect(vi.mocked(request)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(request).mock.calls[0][1]).toMatchObject({
+      modules: ['INVENTORY', 'WAREHOUSE', 'FINANCE', 'POS'],
+    });
+    expect(result.modules).toEqual(['INVENTORY', 'WAREHOUSE', 'FINANCE', 'POS']);
   });
 
-  it('still hands over the activation link when the sections could not be saved', async () => {
-    vi.mocked(request)
-      .mockResolvedValueOnce(created)
-      .mockRejectedValueOnce(Object.assign(new Error('Server unavailable'), { status: 503 }));
-    const result = await createClient(
-      valid,
-      { mode: 'custom', modules: ['INVENTORY', 'WAREHOUSE'] },
-      ['INVENTORY', 'FINANCE', 'POS'],
-      keys,
-      catalog,
-    );
-    expect(result.access.activation).toEqual(created.activation);
-    expect(result.warning).toContain('Server unavailable');
+  it('a refusal (for example a missing requirement) creates nothing and is shown as is', async () => {
+    const refusal = Object.assign(new Error('Warehouses needs Inventory.'), {
+      status: 409,
+      code: 'MODULE_DEPENDENCY',
+    });
+    vi.mocked(request).mockRejectedValueOnce(refusal);
+    await expect(
+      createClient(valid, { mode: 'custom', modules: ['WAREHOUSE'] }, 'key-provision', catalog),
+    ).rejects.toBe(refusal);
+    expect(vi.mocked(request)).toHaveBeenCalledTimes(1);
   });
 });

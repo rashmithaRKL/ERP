@@ -34,10 +34,10 @@ export function AddClientDialog({
   plans: Plan[];
   packages: StarterPackage[];
   onClose: () => void;
-  issued: (access: AdminActivation, warning?: string) => void;
+  issued: (access: AdminActivation) => void;
 }) {
   const active = plans.filter((plan) => plan.active);
-  const keys = useRef({ provision: newRequestKey(), modules: newRequestKey() });
+  const key = useRef(newRequestKey());
   const [values, setValues] = useState<ProvisionValues>({ ...empty, planCode: active[0]?.code ?? '' });
   const [access, setAccess] = useState<AccessChoice>({ mode: 'package' });
   const [errors, setErrors] = useState<ClientErrors>({});
@@ -64,9 +64,9 @@ export function AddClientDialog({
     setPending(true);
     setError('');
     try {
-      const result = await createClient(values, access, plan?.modules ?? [], keys.current);
+      const result = await createClient(values, access, key.current);
       onClose();
-      issued(result.access, result.warning);
+      issued(result);
     } catch (e) {
       setError((e as Error).message);
     } finally {

@@ -5,14 +5,12 @@ import { AnimatePresence } from 'motion/react';
 import { LoaderCircle, UserPlus } from 'lucide-react';
 import { Badge, Empty, Overlay, Table } from '../../components';
 import type { Row } from '../../lib/api';
-import type { RequestError } from '../../lib/api';
 import { newRequestKey } from '../../lib/idempotency';
 import { dateTime, QueryState } from '../inventory/shared';
 import { seatsLabel } from '../subscription/subscription';
 import { adminStatus, availableActions } from './adminActions';
-import { activationLinkForm, operatorApi, operatorKey } from './api';
-import type { AdminActivation, ClientAdmin, WorkspaceDetail } from './api';
-import type { FormSpec } from '../../components';
+import { operatorApi, operatorKey } from './api';
+import type { AdminActionResult, AdminActivation, ClientAdmin, WorkspaceDetail } from './api';
 import type { ConfirmSpec } from './ConfirmDialog';
 
 /**
@@ -22,22 +20,17 @@ import type { ConfirmSpec } from './ConfirmDialog';
 export function AdminsTab({
   workspace,
   confirm,
-  openForm,
   issued,
 }: {
   workspace: WorkspaceDetail;
   confirm: (spec: ConfirmSpec<unknown>) => void;
-  openForm: (form: FormSpec) => void;
   issued: (access: AdminActivation) => void;
 }) {
   const qc = useQueryClient();
   const key = [...operatorKey, 'admins', workspace.id];
-  const admins = useQuery({ queryKey: key, queryFn: () => operatorApi.admins(workspace.id), retry: false });
+  const admins = useQuery({ queryKey: key, queryFn: () => operatorApi.admins(workspace.id) });
   const [adding, setAdding] = useState(false);
   const refresh = () => void qc.invalidateQueries({ queryKey: [...operatorKey] });
-  const unsupported = (admins.error as RequestError | null)?.status === 404;
-
-  if (unsupported) return <FirstAdminOnly workspace={workspace} openForm={openForm} issued={issued} />;
 
   function act(admin: ClientAdmin, action: ReturnType<typeof availableActions>[number]) {
     const who = `${admin.name} (${admin.email})`;
@@ -52,8 +45,9 @@ export function AdminsTab({
         operatorApi.adminAction(workspace.id, admin.id, action.code, reason, requestKey),
       onDone: (result) => {
         refresh();
-        const answer = result as { activation?: AdminActivation['activation'] } | undefined;
-        if (answer && 'activation' in answer)
+        // reset-password and activation-link answer a new link (null on an identical replay).
+        const answer = result as AdminActionResult;
+        if ('activation' in answer)
           issued({ adminEmail: admin.email, activation: answer.activation ?? null });
       },
     });
@@ -159,43 +153,6 @@ export function AdminsTab({
           />
         )}
       </AnimatePresence>
-    </section>
-  );
-}
-
-/** Before MB-0i only the first administrator is known; keep the V97 activation-link command available. */
-function FirstAdminOnly({
-  workspace,
-  openForm,
-  issued,
-}: {
-  workspace: WorkspaceDetail;
-  openForm: (form: FormSpec) => void;
-  issued: (access: AdminActivation) => void;
-}) {
-  const admin = workspace.firstAdmin;
-  return (
-    <section className="platform-stack" aria-label="First administrator">
-      <h3>First administrator</h3>
-      {admin ? (
-        <div className="platform-admin">
-          <div className="cell-stack">
-            <strong>{admin.name}</strong>
-            <small>{admin.email}</small>
-          </div>
-          {admin.canResendPassword && (
-            <button
-              className="button secondary small"
-              onClick={() => openForm(activationLinkForm(workspace, issued))}
-            >
-              Issue new activation link
-            </button>
-          )}
-        </div>
-      ) : (
-        <p className="muted">No first administrator is recorded for this client.</p>
-      )}
-      <p className="muted">Managing every administrator sign-in needs the updated platform API.</p>
     </section>
   );
 }

@@ -9,14 +9,15 @@ import { BrandingForm } from '../branding/BrandingForm';
 import type { WorkspaceAppearance } from '../branding/branding';
 import { useLocale } from '../i18n/LocaleProvider';
 import { formatLocaleDate } from '../i18n/locale';
-import { dateTime, QueryState } from '../inventory/shared';
+import { QueryState } from '../inventory/shared';
 import { seatsLabel } from '../subscription/subscription';
 import { ActivityTable } from './ActivityLog';
 import { AdminsTab } from './AdminsTab';
 import { operatorApi, operatorKey, operatorRequest, planChangeForm, workspacePath } from './api';
 import type { AdminActivation, Plan, WorkspaceDetail } from './api';
 import type { ConfirmSpec } from './ConfirmDialog';
-import { ModuleChips } from './ModulePicker';
+import { lastActivity } from './ClientsPanel';
+import { ModuleChips, ModulesSource } from './ModulePicker';
 import { ModulesTab } from './ModulesTab';
 
 const sections = [
@@ -91,9 +92,7 @@ export function ClientPage({
                 />
               )}
               {section === 'modules' && <ModulesTab workspace={workspace} plans={plans} confirm={confirm} />}
-              {section === 'admins' && (
-                <AdminsTab workspace={workspace} confirm={confirm} openForm={openForm} issued={issued} />
-              )}
+              {section === 'admins' && <AdminsTab workspace={workspace} confirm={confirm} issued={issued} />}
               {section === 'branding' && <Branding id={workspace.id} />}
               {section === 'activity' && <ActivityTable workspaceId={workspace.id} />}
             </div>
@@ -120,7 +119,6 @@ function Overview({
   const { locale } = useLocale();
   const qc = useQueryClient();
   const suspended = workspace.status === 'SUSPENDED';
-  const plan = plans.find((item) => item.code === workspace.planCode);
   function changeStatus() {
     confirm({
       title: suspended ? 'Reactivate client' : 'Suspend client',
@@ -166,13 +164,7 @@ function Overview({
         </div>
         <div>
           <dt>Last activity</dt>
-          <dd>
-            {workspace.lastActivityAt === undefined
-              ? '—'
-              : workspace.lastActivityAt
-                ? dateTime(workspace.lastActivityAt)
-                : 'No sign-in yet'}
-          </dd>
+          <dd>{lastActivity(workspace.lastActivityAt)}</dd>
         </div>
         <div>
           <dt>Created</dt>
@@ -189,7 +181,8 @@ function Overview({
       </dl>
       <div className="platform-stack">
         <h3>Sections</h3>
-        <ModuleChips codes={workspace.modules ?? plan?.modules ?? []} />
+        <ModuleChips codes={workspace.modules} />
+        <ModulesSource source={workspace.modulesSource} />
       </div>
       <div className="op-actions-row">
         <button className={`button ${suspended ? 'primary' : 'danger-ghost'}`} onClick={changeStatus}>

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { availableActions, adminStatus } from './adminActions';
 import type { ClientAdmin } from './api';
 import {
+  catalog,
   dependencyHint,
   groupModules,
   missingDependencies,
@@ -15,13 +16,48 @@ import { idleState } from './session';
 
 /** The V113 catalog shape (docs/api/API.md "MB-0h client modules"), trimmed to what the rules need. */
 const v113: CatalogModule[] = [
-  { code: 'CORE', label: 'Base', description: '', core: true, requires: [] },
-  { code: 'INVENTORY', label: 'Inventory', description: '', core: false, requires: [] },
-  { code: 'WAREHOUSE', label: 'Warehouses', description: '', core: false, requires: ['INVENTORY'] },
-  { code: 'MANUFACTURING', label: 'Manufacturing', description: '', core: false, requires: ['INVENTORY'] },
-  { code: 'MAINTENANCE', label: 'Maintenance', description: '', core: false, requires: ['MANUFACTURING'] },
-  { code: 'FINANCE', label: 'Finance and accounting', description: '', core: false, requires: [] },
-  { code: 'POS', label: 'Point of sale', description: '', core: false, requires: ['INVENTORY'] },
+  { code: 'CORE', label: 'Base', description: '', group: 'Base', core: true, requires: [] },
+  { code: 'INVENTORY', label: 'Inventory', description: '', group: 'Stock', core: false, requires: [] },
+  {
+    code: 'WAREHOUSE',
+    label: 'Warehouses',
+    description: '',
+    group: 'Stock',
+    core: false,
+    requires: ['INVENTORY'],
+  },
+  {
+    code: 'MANUFACTURING',
+    label: 'Manufacturing',
+    description: '',
+    group: 'Production',
+    core: false,
+    requires: ['INVENTORY'],
+  },
+  {
+    code: 'MAINTENANCE',
+    label: 'Maintenance',
+    description: '',
+    group: 'Production',
+    core: false,
+    requires: ['MANUFACTURING'],
+  },
+  {
+    code: 'FINANCE',
+    label: 'Finance and accounting',
+    description: '',
+    group: 'Finance',
+    core: false,
+    requires: [],
+  },
+  {
+    code: 'POS',
+    label: 'Point of sale',
+    description: '',
+    group: 'Sales & POS',
+    core: false,
+    requires: ['INVENTORY'],
+  },
 ];
 
 describe('module dependency hints (MB-0h)', () => {
@@ -62,13 +98,20 @@ describe('module dependency hints (MB-0h)', () => {
     });
   });
 
-  it('lists the core first, then the stock, selling and manufacturing groups', () => {
+  it('lists modules under the catalog’s own groups, in catalog order', () => {
     expect(groupModules(v113).map(({ group, modules }) => [group, modules.map((m) => m.code)])).toEqual([
-      ['Included for every client', ['CORE']],
+      ['Base', ['CORE']],
       ['Stock', ['INVENTORY', 'WAREHOUSE']],
-      ['Selling and accounts', ['FINANCE', 'POS']],
-      ['Manufacturing', ['MANUFACTURING', 'MAINTENANCE']],
+      ['Production', ['MANUFACTURING', 'MAINTENANCE']],
+      ['Finance', ['FINANCE']],
+      ['Sales & POS', ['POS']],
     ]);
+  });
+
+  it('every module of the shared catalog has one of the documented groups', () => {
+    const groups = new Set(['Base', 'Stock', 'Production', 'Sales & POS', 'Finance', 'Other']);
+    expect(catalog.filter((module) => !groups.has(module.group))).toEqual([]);
+    expect(groupModules()[0]).toMatchObject({ group: 'Base', modules: [{ code: 'CORE' }] });
   });
 });
 

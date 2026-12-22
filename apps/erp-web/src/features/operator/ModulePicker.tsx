@@ -106,12 +106,19 @@ export function ModulePicker({
 export function ModuleChips({ codes, list = catalog }: { codes: string[]; list?: CatalogModule[] }) {
   const core = new Set(list.filter((m) => m.core).map((m) => m.code));
   const shown = codes.filter((code) => !core.has(code));
-  if (!shown.length) return <span className="muted">Core only</span>;
+  if (!shown.length) return <span className="muted">Base only</span>;
   return (
     <ul className="op-chips" aria-label="Sections">
       {shown.map((code) => (
         <li key={code}>{moduleName(code, list)}</li>
       ))}
     </ul>
+  );
+}
+
+/** Whether the client follows its package (`PLAN`) or has its own set (`CUSTOM`), as text. */
+export function ModulesSource({ source }: { source: 'PLAN' | 'CUSTOM' }) {
+  return (
+    <small className="muted">{source === 'CUSTOM' ? 'Own set of sections' : 'Follows its package'}</small>
   );
 }

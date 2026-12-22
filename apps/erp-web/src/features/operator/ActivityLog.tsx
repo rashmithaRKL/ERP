@@ -7,13 +7,13 @@ import { dateTime } from '../inventory/shared';
 import { PageFooter, PageState, useCursorPage } from '../lists/cursorPage';
 import { operatorApi, operatorKey, operatorRequest } from './api';
 import type { AuditVerification } from './api';
+import { moduleName } from './moduleCatalog';
 
 const pageSize = 25;
 
 /**
- * The platform activity log (`GET /operator/audit`). With `workspaceId` it shows one client's entries. The V114 audit
- * route has no workspace filter yet: the parameter is sent for when it does, and each page is filtered here so another
- * client's entry is never listed.
+ * The platform activity log (`GET /operator/audit`). With `workspaceId` the API keeps only that client's entries,
+ * before paging (V114), so every page is full and the cursor walks that client's entries only.
  */
 export function ActivityTable({ workspaceId }: { workspaceId?: string }) {
   const paged = useCursorPage(
@@ -25,7 +25,7 @@ export function ActivityTable({ workspaceId }: { workspaceId?: string }) {
     'cursor',
     operatorRequest,
   );
-  const rows = workspaceId ? paged.rows.filter((row) => row.workspaceId === workspaceId) : paged.rows;
+  const rows = paged.rows;
   return (
     <>
       <PageState paged={paged}>
@@ -57,11 +57,6 @@ export function ActivityTable({ workspaceId }: { workspaceId?: string }) {
                 },
               },
             ]}
-          />
-        ) : workspaceId && paged.hasNext ? (
-          <Empty
-            title="No entries for this client on this page"
-            body="Use the next page to look further back in the platform activity."
           />
         ) : (
           <Empty
@@ -110,8 +105,13 @@ export function changeLines(changes: unknown): string[] {
         : typeof value === 'object'
           ? JSON.stringify(value)
           : String(value);
+  // Module codes (V113 module and plan changes) read as their names.
+  const shown = (field: string, value: unknown) =>
+    field === 'modules' && Array.isArray(value)
+      ? value.map((code) => moduleName(String(code))).join(', ') || 'Base only'
+      : show(value);
   return [...new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})])].map(
-    (field) => `${codeLabel(field)}: ${show(before?.[field])} → ${show(after?.[field])}`,
+    (field) => `${codeLabel(field)}: ${shown(field, before?.[field])} → ${shown(field, after?.[field])}`,
   );
 }
 

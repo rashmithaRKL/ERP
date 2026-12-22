@@ -8,8 +8,8 @@ import { dateTime, SearchBox } from '../inventory/shared';
 import { PageFooter, PageState, useCursorPage } from '../lists/cursorPage';
 import { seatsLabel } from '../subscription/subscription';
 import { operatorKey, operatorRequest } from './api';
-import type { Plan } from './api';
-import { ModuleChips } from './ModulePicker';
+import type { WorkspaceSummary } from './api';
+import { ModuleChips, ModulesSource } from './ModulePicker';
 
 const pageSize = 25;
 const statuses = [
@@ -18,23 +18,21 @@ const statuses = [
   { value: 'SUSPENDED', label: 'Suspended' },
 ];
 
-/** A row's modules: the client's own set (MB-0h) or, from an older API, its package's. */
-export function rowModules(row: Row, plans: Plan[]) {
-  const own = (row as unknown as { modules?: unknown }).modules;
-  if (Array.isArray(own)) return own.map(String);
-  return plans.find((plan) => plan.code === row.planCode)?.modules ?? [];
+/** `lastActivityAt`: the later of the client's newest audit entry and newest user sign-in (V113). */
+export function lastActivity(at: string | null) {
+  return at ? dateTime(at) : 'No activity yet';
 }
+
+const summary = (row: Row) => row as unknown as WorkspaceSummary;
 
 /** The clients list. `q` and `status` go to the API and also filter the loaded page. */
 export function ClientsPanel({
-  plans,
   onOpen,
   onAdd,
   canAdd,
   setupError,
   retrySetup,
 }: {
-  plans: Plan[];
   onOpen: (id: string) => void;
   onAdd: () => void;
   canAdd: boolean;
@@ -104,7 +102,12 @@ export function ClientsPanel({
               {
                 label: 'Sections',
                 className: 'notes-cell',
-                render: (row) => <ModuleChips codes={rowModules(row, plans)} />,
+                render: (row) => (
+                  <div className="cell-stack">
+                    <ModuleChips codes={summary(row).modules} />
+                    <ModulesSource source={summary(row).modulesSource} />
+                  </div>
+                ),
               },
               {
                 label: 'Users',
@@ -113,12 +116,7 @@ export function ClientsPanel({
               },
               {
                 label: 'Last activity',
-                render: (row) =>
-                  row.lastActivityAt === undefined
-                    ? '—'
-                    : row.lastActivityAt
-                      ? dateTime(row.lastActivityAt)
-                      : 'No sign-in yet',
+                render: (row) => lastActivity(summary(row).lastActivityAt),
               },
             ]}
           />

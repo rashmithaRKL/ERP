@@ -3,6 +3,7 @@ import type { Field } from '../../components';
 import { request } from '../../lib/api';
 import type { RequestError, Row } from '../../lib/api';
 import { today } from '../../lib/format';
+import { newRequestKey } from '../../lib/idempotency';
 import type { Activation } from '../activation/activation';
 import { touchOperatorSession } from './session';
 import { withStepUp } from './stepUp';
@@ -15,9 +16,11 @@ import { withStepUp } from './stepUp';
  */
 
 export function operatorRequest<T>(url: string, body?: unknown, key?: string): Promise<T> {
+  // A command repeated after the step-up must carry the same Idempotency-Key as the refused one.
+  const requestKey = body === undefined ? undefined : (key ?? newRequestKey());
   return withStepUp(async () => {
     try {
-      const result = body === undefined ? await request<T>(url) : await request<T>(url, body, key);
+      const result = body === undefined ? await request<T>(url) : await request<T>(url, body, requestKey);
       touchOperatorSession();
       return result;
     } catch (error) {
@@ -37,7 +40,8 @@ export type Plan = {
   system: boolean;
 };
 
-export type WorkspaceDetail = {
+/** One row of `GET /operator/workspaces` (V42, with the V113 `modules`, `modulesSource` and `lastActivityAt`). */
+export type WorkspaceSummary = {
   id: string;
   name: string;
   currency: string;
@@ -49,11 +53,18 @@ export type WorkspaceDetail = {
   seatsUsed: number;
   seatLimit: number | null;
   trialEndsOn: string | null;
+  /** The effective optional modules in catalog order (`CORE` is implied and never listed). */
+  modules: string[];
+  /** `PLAN`: the client follows its package; `CUSTOM`: a set chosen by the operator. */
+  modulesSource: 'PLAN' | 'CUSTOM';
+  /** The later of the newest entry in the client's audit trail and the newest user sign-in; null if neither. */
+  lastActivityAt: string | null;
+};
+
+/** `GET /operator/workspaces/{id}`. */
+export type WorkspaceDetail = WorkspaceSummary & {
   firstAdmin: { name: string; email: string; canResendPassword: boolean } | null;
   history: Row[];
-  /** Not in the V113/V114 contracts: shown when a later API sends them. */
-  modules?: string[];
-  lastActivityAt?: string | null;
 };
 
 /**
@@ -68,6 +79,8 @@ export type ProvisionedWorkspace = AdminActivation & {
   name: string;
   planCode: string;
   trialEndsOn: string | null;
+  /** V113: the effective modules, catalog order. */
+  modules: string[];
   adminId: string;
 };
 
@@ -121,6 +134,35 @@ export type ClientAdmins = {
 export type AdminActionCode =
   'disable' | 'enable' | 'reset-password' | 'reset-mfa' | 'unlock' | 'activation-link';
 
+/** The answer of `POST …/admins/{userId}/{action}`: `activation` only from `reset-password` and `activation-link`. */
+export type AdminActionResult = {
+  id: string;
+  status?: ClientAdmin['status'];
+  mfaEnabled?: boolean;
+  locked?: boolean;
+  wasLocked?: boolean;
+  /** Null on an identical replay: the link was shown once. */
+  activation?: Activation | null;
+};
+
+/** `POST …/admins`. */
+export type AddedAdmin = {
+  id: string;
+  workspaceId: string;
+  name: string;
+  email: string;
+  status: 'PENDING_ACTIVATION';
+  activation: Activation | null;
+};
+
+/** MB-0i: the operator session (`GET /auth/me` `session`, and the keep-alive answer). */
+export type OperatorSession = {
+  startedAt: string;
+  expiresAt: string;
+  idleTimeoutMinutes: number;
+  stepUpUntil: string | null;
+};
+
 /** MB-0i (V114): `POST /operator/step-up`. */
 export type StepUpResult = {
   stepUpUntil: string;
@@ -161,28 +203,30 @@ export const operatorApi = {
     operatorRequest<WorkspaceModules>(`${workspacePath(id)}/modules/use-plan`, body, key),
   admins: (id: string) => operatorRequest<ClientAdmins>(`${workspacePath(id)}/admins`),
   addAdmin: (id: string, body: { name: string; email: string; reason: string }, key: string) =>
-    operatorRequest<{
-      id: string;
-      name: string;
-      email: string;
-      status: string;
-      activation: Activation | null;
-    }>(`${workspacePath(id)}/admins`, body, key),
+    operatorRequest<AddedAdmin>(`${workspacePath(id)}/admins`, body, key),
   adminAction: (workspace: string, admin: string, action: AdminActionCode, reason: string, key: string) =>
-    operatorRequest<{ id: string; activation?: Activation | null } | undefined>(
-      `${adminPath(workspace, admin)}/${action}`,
-      { reason },
-      key,
-    ),
+    operatorRequest<AdminActionResult>(`${adminPath(workspace, admin)}/${action}`, { reason }, key),
   /** Not retried through `withStepUp`: a wrong password or code is a 409 shown in the dialog. */
   stepUp: (password: string, code: string) =>
     request<StepUpResult>('/operator/step-up', { password, code }, undefined, {
       refreshSessionOnError: false,
+      idempotencyKey: false,
     }),
-  /** "Stay signed in": any answered request renews the 15-minute idle period. */
+  /**
+   * "Stay signed in" (`POST /operator/session/keep-alive`: CSRF only, no Idempotency-Key, no step-up). Renews only the
+   * idle timer; the 8-hour `expiresAt` never moves. Called when the operator chooses it, never on a timer.
+   */
   keepAlive: async () => {
-    await request('/auth/me');
+    const result = await request<{ session: OperatorSession }>(
+      '/operator/session/keep-alive',
+      {},
+      undefined,
+      {
+        idempotencyKey: false,
+      },
+    );
     touchOperatorSession();
+    return result.session;
   },
   verifyAudit: () => operatorRequest<AuditVerification>('/operator/audit/verify'),
 };
@@ -226,8 +270,11 @@ export type ProvisionValues = {
   adminEmail: string;
 };
 
-/** `POST /operator/workspaces`: the client starts with its package's sections (`source: PLAN`). */
-export function provisionWorkspace(values: ProvisionValues, key: string) {
+/**
+ * `POST /operator/workspaces`, in one step (V113). `modules` omitted: the client follows its package (`source: PLAN`);
+ * a set is sent as chosen, and becomes the client's own unless it is exactly the package's.
+ */
+export function provisionWorkspace(values: ProvisionValues, key: string, modules?: string[]) {
   return operatorRequest<ProvisionedWorkspace>(
     '/operator/workspaces',
     {
@@ -240,41 +287,10 @@ export function provisionWorkspace(values: ProvisionValues, key: string) {
       trialEndsOn: values.trialEndsOn || undefined,
       location: values.location.trim() || undefined,
       industryPackage: values.industryPackage || undefined,
+      modules,
     },
     key,
   );
-}
-
-export function provisionForm(
-  plans: Plan[],
-  packages: StarterPackage[],
-  issued: (access: AdminActivation) => void,
-) {
-  const fields: Field[] = [
-    { name: 'name', label: 'Organization name' },
-    { name: 'location', label: 'Site location', optional: true },
-    { name: 'currency', label: 'Currency code', defaultValue: 'LKR', hint: 'Enter an ISO currency code.' },
-    { name: 'taxRegime', label: 'Tax regime code', defaultValue: 'LK' },
-    planField(plans),
-    {
-      name: 'industryPackage',
-      label: 'Industry starter package',
-      optional: true,
-      options: packages.map((item) => ({ value: item.code, label: item.name })),
-      hint: 'Prefills selected industry records and workflows. Leave empty to start with the standard workspace.',
-    },
-    trialEnd,
-    { name: 'adminName', label: 'First administrator’s name' },
-    { name: 'adminEmail', label: 'First administrator’s email', type: 'email' },
-  ];
-  return {
-    title: 'Provision workspace',
-    submit: 'Create workspace',
-    fields,
-    run: async (values: Record<string, string>, key: string) => {
-      issued(await provisionWorkspace(values as ProvisionValues, key));
-    },
-  };
 }
 
 export function planChangeForm(workspace: WorkspaceDetail, plans: Plan[]) {
@@ -294,42 +310,5 @@ export function planChangeForm(workspace: WorkspaceDetail, plans: Plan[]) {
         { ...values, trialEndsOn: values.trialEndsOn || undefined, reason: values.reason.trim() },
         key,
       ),
-  };
-}
-
-export function statusForm(workspace: WorkspaceDetail) {
-  const suspended = workspace.status === 'SUSPENDED';
-  const verb = suspended ? 'Reactivate workspace' : 'Suspend workspace';
-  return {
-    title: verb,
-    description: suspended
-      ? `${workspace.name} users can sign in again after reactivation.`
-      : `${workspace.name} users will be signed out and unable to sign in until reactivation.`,
-    fields: [reasonField],
-    submit: verb,
-    run: (values: Record<string, string>, key: string) =>
-      operatorRequest(
-        `${workspacePath(workspace.id)}/${suspended ? 'reactivate' : 'suspend'}`,
-        { reason: values.reason.trim() },
-        key,
-      ),
-  };
-}
-
-/** `POST …/activation-link`: a new link for the first administrator; any earlier link stops working. */
-export function activationLinkForm(workspace: WorkspaceDetail, issued: (access: AdminActivation) => void) {
-  return {
-    title: 'Issue new activation link',
-    description: `Create a new activation link for ${workspace.firstAdmin?.email}. Any link issued earlier stops working immediately.`,
-    fields: [reasonField],
-    submit: 'Issue new link',
-    run: async (values: Record<string, string>, key: string) => {
-      const access = await operatorRequest<AdminActivation>(
-        `${workspacePath(workspace.id)}/activation-link`,
-        { reason: values.reason.trim() },
-        key,
-      );
-      issued(access);
-    },
   };
 }

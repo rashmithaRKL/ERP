@@ -1,17 +1,17 @@
 import { modules as sharedCatalog } from '../subscription/modules';
 
 /**
- * The module catalog as the operator console reads it (`entitlements/modules.json`, shared with the API). MB-0h adds
- * `requires` (modules that must be on first) and `group` (the heading the module is listed under); both are optional
- * here so the console also works with a catalog that does not have them yet.
+ * The module catalog as the operator console reads it (`entitlements/modules.json`, shared with the API and answered
+ * by `GET /operator/modules`). MB-0h (V113) adds `requires` (modules that must be on first) and `group` (the display
+ * heading: `Base`, `Stock`, `Production`, `Sales & POS`, `Finance` or `Other`).
  */
 export type CatalogModule = {
   code: string;
   label: string;
   description: string;
   core: boolean;
-  requires?: string[];
-  group?: string;
+  requires: string[];
+  group: string;
 };
 
 export const catalog = sharedCatalog as CatalogModule[];
@@ -111,39 +111,11 @@ export function moduleChange(
   };
 }
 
-/** Console headings for the V113 catalog codes (the catalog itself has no grouping). */
-const moduleGroups: Record<string, string> = {
-  INVENTORY: 'Stock',
-  WAREHOUSE: 'Stock',
-  POS: 'Selling and accounts',
-  SALES_PROCUREMENT: 'Selling and accounts',
-  FINANCE: 'Selling and accounts',
-  MANUFACTURING: 'Manufacturing',
-  QUALITY: 'Manufacturing',
-  MAINTENANCE: 'Manufacturing',
-  SCHEDULING_PERFORMANCE: 'Manufacturing',
-  TELEMETRY: 'Manufacturing',
-  WORKFORCE: 'Manufacturing',
-  ANALYTICS: 'Insights',
-};
-const groupOrder = ['Stock', 'Selling and accounts', 'Manufacturing', 'Insights', 'Other sections'];
-const CORE_GROUP = 'Included for every client';
-
-/** The catalog under its headings: core first, then the console's groups; an unknown code goes under "Other sections". */
+/** The catalog under its own `group` headings, in catalog order (`CORE`, and so `Base`, first). */
 export function groupModules(list: CatalogModule[] = catalog) {
   const groups = new Map<string, CatalogModule[]>();
-  for (const module of list) {
-    const group = module.core ? CORE_GROUP : (module.group ?? moduleGroups[module.code] ?? 'Other sections');
-    groups.set(group, [...(groups.get(group) ?? []), module]);
-  }
-  const rank = (name: string) => {
-    if (name === CORE_GROUP) return -1;
-    const index = groupOrder.indexOf(name);
-    return index < 0 ? groupOrder.length - 1 : index;
-  };
-  return [...groups.entries()]
-    .map(([group, items]) => ({ group, modules: items }))
-    .sort((a, b) => rank(a.group) - rank(b.group));
+  for (const module of list) groups.set(module.group, [...(groups.get(module.group) ?? []), module]);
+  return [...groups.entries()].map(([group, modules]) => ({ group, modules }));
 }
 
 function listText(items: string[]) {

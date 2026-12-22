@@ -458,6 +458,8 @@ type RequestOptions = {
   headers?: Record<string, string>;
   serializedBody?: string;
   refreshSessionOnError?: boolean;
+  /** False for the few writes that take no `Idempotency-Key` (MB-0i operator step-up and keep-alive). */
+  idempotencyKey?: boolean;
 };
 export async function request<T>(
   url: string,
@@ -477,7 +479,7 @@ export async function request<T>(
           ...options.headers,
           'Content-Type': 'application/json',
           [csrf!.headerName]: csrf!.token,
-          'Idempotency-Key': key || newRequestKey(),
+          ...(options.idempotencyKey === false ? {} : { 'Idempotency-Key': key || newRequestKey() }),
         },
     body: write ? (options.serializedBody ?? JSON.stringify(body)) : undefined,
   });

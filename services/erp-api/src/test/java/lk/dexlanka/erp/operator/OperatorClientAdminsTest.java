@@ -226,7 +226,8 @@ class OperatorClientAdminsTest extends IntegrationTestBase {
         var body = new LinkedHashMap<String, Object>();
         body.put("code", plan);
         body.put("name", "Two seats");
-        body.put("modules", List.of("SALES_PROCUREMENT"));
+        // V113: a plan satisfies the module requirements (sales and procurement needs inventory).
+        body.put("modules", List.of("INVENTORY", "SALES_PROCUREMENT"));
         body.put("seatLimit", 2);
         body.put("active", true);
         command(operator, CONSOLE + "/plans", body).andExpect(status().isOk());

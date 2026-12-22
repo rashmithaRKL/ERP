@@ -7,12 +7,18 @@ import { dateTime } from '../inventory/shared';
 import { operatorApi } from './api';
 import { DEFAULT_IDLE_SECONDS, idleState, lastOperatorContact, onOperatorContact } from './session';
 
-/** "Last sign-in 21 Dec 2026, 10:42 from 203.0.113.5" (the completed sign-in before this one, MB-0i). */
+/**
+ * "Last sign-in 21 Dec 2026, 10:42 from 203.0.113.5" (`previousSignIn`, the completed sign-in before this one, MB-0i),
+ * so the operator notices a sign-in that was not theirs; this sign-in's address (`lastLoginAddress`) as its title.
+ */
 export function LastSignIn({ user }: { user: OperatorUser }) {
   if (user.previousSignIn === undefined) return null;
   const previous = user.previousSignIn;
   return (
-    <span className="op-last-sign-in">
+    <span
+      className="op-last-sign-in"
+      title={user.lastLoginAddress ? `This sign-in from ${user.lastLoginAddress}` : undefined}
+    >
       {previous
         ? `Last sign-in ${dateTime(previous.at)}${previous.address ? ` from ${previous.address}` : ''}`
         : 'No earlier sign-in recorded'}
@@ -21,14 +27,14 @@ export function LastSignIn({ user }: { user: OperatorUser }) {
 }
 
 /**
- * Warns one minute before the operator session ends and signs out when it does. "Stay signed in" sends a request,
- * which renews the idle period; the absolute session end (`session.expiresAt`) cannot be extended.
+ * Warns one minute before the operator session ends and signs out when it does, from `GET /auth/me` `session`
+ * (`idleTimeoutMinutes`, `expiresAt`). Any answered operator request renews the idle period, so nothing is polled.
+ * "Stay signed in" calls the keep-alive route, which renews only the idle period: `expiresAt` cannot be extended.
  */
 export function IdleGuard({ user, onExpired }: { user: OperatorUser; onExpired: () => void }) {
-  const idleSeconds = user.session?.idleTimeoutMinutes
-    ? user.session.idleTimeoutMinutes * 60
-    : DEFAULT_IDLE_SECONDS;
-  const parsed = user.session?.expiresAt ? Date.parse(user.session.expiresAt) : NaN;
+  const [session, setSession] = useState(user.session);
+  const idleSeconds = session?.idleTimeoutMinutes ? session.idleTimeoutMinutes * 60 : DEFAULT_IDLE_SECONDS;
+  const parsed = session?.expiresAt ? Date.parse(session.expiresAt) : NaN;
   const absolute = Number.isNaN(parsed) ? null : parsed;
   const [contact, setContact] = useState(lastOperatorContact);
   const [now, setNow] = useState(() => Date.now());
@@ -50,7 +56,7 @@ export function IdleGuard({ user, onExpired }: { user: OperatorUser; onExpired: 
     setPending(true);
     setError('');
     try {
-      await operatorApi.keepAlive();
+      setSession(await operatorApi.keepAlive());
     } catch (e) {
       setError((e as Error).message);
     } finally {
