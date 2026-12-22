@@ -1,5 +1,50 @@
 # Verification record
 
+## MB-14a production operations, backend — 22 December 2026 (built; tests written, not run)
+
+Branch `mb14a-api` (the hosting side, compose and `docs/deployment/`, is branch `mb14a-infra`). No migration, no new
+Maven or npm dependency (the `build-info` goal of the existing spring-boot-maven-plugin writes
+`META-INF/build-info.properties`). Contract: `docs/api/API.md`, "Production operations (MB-14a)"; conventions:
+`services/erp-api/README.md`, "Observability endpoints (MB-14a)".
+
+**Tests are written but have not been run**: the owner put test runs on hold, and the API suite, vitest and the build
+wait for the owner's permission. Run only so far, on 22 December 2026: `spotless:check` (pass), `test-compile` (pass:
+main and test sources compile), `npm run typecheck` (pass) and `npm run format:check -w apps/erp-web` (pass). Nothing
+below is verified behaviour until `npm run test:api` and `npm run test -w apps/erp-web` pass.
+
+Tests waiting for their first run:
+- `operations.ReadinessTest`: the migrated test database is ready and the public body names only the three checks; a
+  database behind the build is not ready, one ahead is ready with `migrationsAhead`; an unreachable database is `DOWN`
+  without the error in the body; a database that hangs is answered within the timeout and two checks share one probe; a
+  disk below the threshold or a missing folder is `DOWN`; Flyway version order; the history table name is validated.
+- `operations.WorkspaceRateLimitTest` (switches the limit on for itself with a controlled clock): 429 with `Retry-After`,
+  `WORKSPACE_RATE_LIMITED` and the response's `requestId` over the burst; other workspaces and the health probes are
+  unaffected; waiting the `Retry-After` is enough; one `WORKSPACE_RATE_LIMITED` entry per 10 minutes in the workspace
+  audit trail (naming the user) and the platform audit; per-workspace overrides and exemption; signed-out requests and a
+  switched-off limit are never refused; continuous refill capped at the bucket size; the bucket table is bounded and
+  fails open until idle buckets are dropped.
+- `operations.RequestMetricsTest`, `LogContextTest`, `LogFormatEnvironmentTest` (text default, `json`/`ecs`/`logstash`,
+  an unknown value stops the start, registered in `spring.factories`, the staging profile turns JSON on with the demo
+  off and the secure defaults kept), `BuildVersionTest` (commit validation and override, no build information) and
+  `SecretsConfigTreeTest` (application.yml resolved against a real config tree: `DATABASE_PASSWORD`,
+  `BOOTSTRAP_PASSWORD`, `MFA_ENCRYPTION_KEY`, `OPENROUTER_API_KEY`, `PLATFORM_OPERATOR_PASSWORD` files fill their
+  properties with the trailing new line removed; environment variables still work; absent secrets stay empty).
+- `platform.OperationsEndpointsTest`: live and ready open, uncached and `UP`; `/api/health` unchanged; a failed check is
+  503; `/api/version` 401 signed out, 200 for a workspace user and a platform operator, `/api/auth/config` carries only
+  the release number; health probes are not counted, other requests are counted by workspace.
+- `platform.OperatorMetricsEndpointTest`: an operator sees requests, pool, jobs, outbox, readiness with disks, build and
+  JVM, never a workspace name or email address, and the view is audited `OPERATIONS_METRICS_VIEWED`; a workspace user
+  gets 403 `OPERATOR_ONLY`, a signed-out client 401.
+- `platform.RequestLogContextTest`: `requestId` and `route` (no query string, long paths cut) during a request and
+  cleared afterwards; `tenantId`/`userId` for a workspace user and an operator, none signed out; the 429 body and
+  `Retry-After`; health probes, operators and signed-out requests are never limited.
+- `jobs.BackgroundJobLogContextTest` and `outbox.OutboxRelayLogContextTest`: jobs log under `job-<id>-<attempt>` with
+  the workspace and kind, the outbox relay under one `outbox-<uuid>` per pass; the thread's context is restored, also
+  after a failure.
+- `AuditLabelCoverageTest` (existing) now also covers `WORKSPACE_RATE_LIMITED`; `ReadAccessDenyByDefaultTest`
+  (existing) covers the new GET routes' read rule.
+- Web: `app/BuildVersion.test.ts` (the profile dialog's build line).
+
 ## Bakery POS Phase 2 lot expiry — 20 December 2026
 
 `bakery2-inventory-expiry` uses the existing lot expiry field. No migration is required. In Inventory → Lots,
