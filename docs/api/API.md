@@ -2108,3 +2108,93 @@ versions, the database error class, each disk's free and total MB, when the prob
 started, abandoned and still alive after abandonment. `jobs` is the background-job queue depth across
 workspaces (`queued`, `due`, `oldestDueAt`, `running`, `dead`) and `outbox` the delivery backlog (`unrelayed`,
 `oldestUnrelayedAt`, `undelivered`). No payload, workspace name or email address appears.
+
+## MB-0h client modules (V113 contract)
+
+Owner request, 22 December 2026: DexLanka (the platform operator) sells each client only the parts it pays for, for
+example client A *POS + Accounts + Inventory*, client C the same *+ Warehouse*, others full manufacturing. Every
+client's data stays in its own workspace; a module only decides what the workspace's users can open.
+
+**Module catalog** (`entitlements/modules.json`, read by the API and the web build). Codes never change; V113 adds
+`INVENTORY`, `WAREHOUSE` and `MANUFACTURING`, carved out of the old core, and renames the core to *Base*.
+
+| Code | Label | Requires | Pages | Owns (API, `/api/state` sections) |
+|---|---|---|---|---|
+| `CORE` | Base (always on) | — | `/`, `/products`, `/settings` | items, categories, templates, units, partners, organization, users, administration, approval policies, taxes, defect and reason codes, imports, audit, Ask ERP, backdating, licence; sections `company`, `factories`, `warehouses`, `partners`, `items`, `metrics`, `sync`, … |
+| `INVENTORY` | Inventory | — | `/inventory`, `/quality` | `/inventory/**` except warehouses and transfers (lots, ledger, adjustments, cycle counts, valuation, settings), `/items/{id}/movements`, lot release: `/quality/inspections/**`, `/quality/{id}/inspect`; sections `lots`, `inspections` |
+| `WAREHOUSE` | Warehouses | `INVENTORY` | — (tabs: Inventory → Transfers, Warehouses; Administration → Site access) | `/inventory/warehouses/**`, `/inventory/transfers/**`, `/admin/site-access/**`; section `site_access` |
+| `MANUFACTURING` | Manufacturing | `INVENTORY` | `/manufacturing`, `/planning`, `/boms`, `/routings`, `/shopfloor`, `/machines`, `/costing`, `/reports` | `/manufacturing/**`, `/operations/**`, `/planning/**`, `/boms/**`, `/routings/**`, `/calendars/**`, `/skills/**`, `/machines/**`, `/maintenance/machines/**` (work-center status and meter), `/schedule/next`, `/schedule/orders/{id}`, `/costing/**`, `/reports/costs`; sections `machines`, `orders`, `boms`, `bomLines`, `bomCosts`, `mrp`, `trend`, `costing`, `industry_packages` |
+| `SALES_PROCUREMENT` | Sales and procurement | `INVENTORY` | unchanged | unchanged |
+| `QUALITY` | Quality management and traceability | `INVENTORY` | unchanged | unchanged |
+| `MAINTENANCE` | Maintenance | `MANUFACTURING` | unchanged | unchanged |
+| `SCHEDULING_PERFORMANCE` | Scheduling and performance | `MANUFACTURING` | unchanged | unchanged |
+| `FINANCE` | Finance and accounting | — | unchanged | unchanged |
+| `ANALYTICS` | Analytics and forecasting | — | unchanged | unchanged |
+| `TELEMETRY` | Telemetry | `MANUFACTURING` | unchanged | unchanged |
+| `WORKFORCE` | Workforce and HR basics | `MANUFACTURING` | unchanged | unchanged |
+| `POS` | Point of sale | `INVENTORY` | unchanged | unchanged |
+
+Each module in `modules.json` gains `requires` (codes). Every `/api` route of the tenant app belongs to exactly one
+module, or is declared core in the `CORE` entry's `api` list; a test walks every Spring mapping and fails otherwise.
+A path matching a module's `except` pattern is checked against the next modules (V42 sent it to the core).
+Why the less obvious ones: quality *inspections* release every quarantined lot (purchase receipts, opening stock,
+sales and till returns), so they are Inventory, not production QC; cycle counts are a shop's stocktake, so Inventory;
+`/reports` is the production cost register (the journal stays FINANCE and Accounting has the ledger); calendars and
+skills belong to Routings & shifts, which is why Workforce requires Manufacturing.
+
+**Behaviour for workspace users** (unchanged codes): a route of a module the workspace lacks answers 403
+`{message, code: "MODULE_NOT_ENTITLED", module}` before the body is read. `/state` omits the sections of a missing
+module; sections the web types as required arrays come back as `[]` instead (`orders`, `machines`, `boms`,
+`bomLines`, `mrp`, `trend`, `lots`, `inspections`, and as before `sales`, `purchases`). `GET /auth/me`
+`entitlements.modules` lists `CORE` and the workspace's effective modules in catalog order. Turning a module off
+hides and blocks it at once; no row is deleted, and turning it on again shows everything as it was.
+
+**Effective modules.** A workspace either follows its plan (`source: "PLAN"`: the plan's modules, including later
+plan edits and plan changes) or has a custom set chosen by the operator (`source: "CUSTOM"`: stays as chosen when the
+plan is edited or changed, until the operator returns it to the plan). Plans are reusable templates (for example
+*POS + Accounts + Inventory*); the seat limit and trial always come from the plan. The `STANDARD` plan and workspaces
+without a subscription keep every module. V113 gives every existing plan the three new modules, so no workspace loses
+anything.
+
+**Operator routes** (platform operators only, `OperatorModulesController`; commands need CSRF and an
+`Idempotency-Key`; replaying a key with the same body returns the stored answer).
+
+| Method | Path | Contract |
+|---|---|---|
+| GET | `/operator/modules` | `{modules:[{code,label,description,core,requires,requiredBy,pages}]}` in catalog order, `CORE` first. |
+| GET | `/operator/workspaces/{id}/modules` | The workspace's module state (below). Audited `WORKSPACE_MODULES_VIEWED`. 404 for an unknown workspace. |
+| POST | `/operator/workspaces/{id}/modules` | `{modules:[code…], expectedRevision, reason}` sets a custom set (optional codes only; `CORE` is implied and refused, like duplicates and unknown codes). |
+| POST | `/operator/workspaces/{id}/modules/apply-template` | `{planCode, expectedRevision, reason}` copies an active plan's modules as the workspace's custom set (`templateCode` = that plan). The workspace's own plan, seats and trial do not change. |
+| POST | `/operator/workspaces/{id}/modules/use-plan` | `{expectedRevision, reason}` drops the custom set: the workspace follows its plan again. |
+| POST | `/operator/plans` | Unchanged body; now accepts the new codes and refuses a set with a missing requirement (409 below). |
+
+`reason` is 5–400 characters; `expectedRevision` is a whole number ≥ 0. The module state (answer of every route
+above except the catalog; commands add `changed`):
+
+```json
+{
+  "workspaceId": "…", "workspaceName": "Lanka Corner Store", "status": "ACTIVE",
+  "revision": 3, "source": "CUSTOM", "templateCode": "RETAIL_POS",
+  "plan": {"code": "RETAIL_POS", "name": "POS + Accounts + Inventory"},
+  "planModules": ["INVENTORY", "FINANCE", "POS"],
+  "modules": ["INVENTORY", "WAREHOUSE", "FINANCE", "POS"],
+  "updatedAt": "2026-12-22T10:15:00Z", "updatedBy": "DexLanka operator",
+  "catalog": [{"code": "CORE", "label": "Base", "description": "…", "core": true, "requires": [], "requiredBy": [], "enabled": true}, …],
+  "changed": true
+}
+```
+
+`modules` and `planModules` list optional codes in catalog order (`CORE` is always included and never listed).
+`revision` starts at 0 and goes up by one with every change; `templateCode` is null for a hand-picked set or
+`source: "PLAN"`; `updatedAt`/`updatedBy` are null until the first change.
+
+**Errors.** 409 ProblemDetail (`detail` is the message):
+- `code: "MODULE_DEPENDENCY"`, `missing: [{module, requires}]` — for example "Warehouses needs Inventory. Turn on
+  Inventory too, or turn off Warehouses." Checked on every save: workspace sets, templates applied and plans.
+- `code: "STALE_REVISION"`, `currentRevision` — the set changed since the operator loaded it; reload and retry.
+- unknown, duplicate or `CORE` codes, an inactive or unknown template plan: 409 with a message, like plans.
+
+Setting exactly the current custom set is a no-op: 200 with `changed: false`, no new revision, no audit entry, even
+with an older `expectedRevision`. Every change is audited in the platform audit (`WORKSPACE_MODULES_CHANGED`, detail
+with the modules before and after, the template and the reason) and in the workspace's own audit trail
+(`WORKSPACE_MODULES_CHANGED`, by "<operator> (service provider)", with before/after values).
