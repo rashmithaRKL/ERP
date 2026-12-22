@@ -414,6 +414,12 @@ export type OperatorUser = Account & {
   kind: 'OPERATOR';
   role: 'PLATFORM_OPERATOR';
   tenant: { id: null; name: string; currency: null; demo: boolean };
+  /** MB-0i (V114): the address of this sign-in. */
+  lastLoginAddress?: string | null;
+  /** MB-0i: the completed sign-in before this one, shown so the operator notices one that was not theirs. */
+  previousSignIn?: { at: string; address: string | null } | null;
+  /** MB-0i: idle (15 minutes) and absolute (8 hours) limits of this operator session. */
+  session?: { startedAt: string; expiresAt: string; idleTimeoutMinutes: number; stepUpUntil: string | null };
 };
 
 export type Session = User | OperatorUser;
@@ -481,6 +487,8 @@ export async function request<T>(
     // password or the two-step sign-in code first: let the app shell re-check the session instead of showing errors on every request.
     if (
       options.refreshSessionOnError !== false &&
+      // MB-0i: a step-up refusal keeps the session; the operator console asks for the password and code instead.
+      err.code !== 'STEP_UP_REQUIRED' &&
       ((res.status === 401 && !url.startsWith('/auth/')) ||
         [
           'PASSWORD_CHANGE_REQUIRED',
