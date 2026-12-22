@@ -1,5 +1,22 @@
 # Verification record
 
+
+## Integration V110–V114 — 22 December 2026 (Claude lead, branch `integration-v110-v114` @ `3b964cb`)
+
+`main` 135339e merged with `mb3a-v110`, `mb6d-v111`, `mb6b-v112` and `mb0-super-admin` (V113 + V114) in slot order.
+Integration fixes: `/api/serials/**` and the `serials`/`replenishment` state sections belong to INVENTORY;
+`WorkspaceThemeTest` uses the single-operator fixture; Inventory tabs combine Reorder, Serials and the module filter.
+
+- API `npm run test:api`: 1,263 tests, 0 failures, 0 errors, 2 skipped (after fixing the 2 cross-feature failures of the first run).
+- Web: typecheck, format check, 78 files / 528 tests, `npm run build` with no chunk-size warning; spotless check passes.
+- Brave walkthrough (Playwright driving Brave headless, throwaway demo database at V114): 44/44 checks — admin pages
+  without overflow, Reorder/Serials/Transfers tabs, theme settings; the `trial` client (POS + Accounts + Inventory) sees
+  only Base, POS, Accounts and Inventory pages, no Transfers/Warehouses, and a manufacturing API route is refused;
+  super-admin console Clients/Packages/Activity, Add client, client Sections/Admins/Activity tabs, audit chain intact,
+  operator refused on workspace state; workspace admin refused on `/api/operator` (and its encoded spelling); cashier
+  POS at 390 px in dark mode; no console errors or 5xx after sign-in.
+- Not merged to `main`: V110–V114 follow Codex's unmerged V106–V109 (Flyway `outOfOrder=false`).
+
 ## Security hardening review — 22 December 2026
 
 **Test run (22 December 2026, with the owner's permission, branch `sec-hardening` @ `ec6fbbb`, merged with main `f57f4ee` incl. MB-14a):** API `npm run test:api` 1,152 tests, 0 failures, 0 errors, 2 skipped; web typecheck, format check, 71 files / 449 tests and build (no chunk-size warning) pass. nginx/Caddy configs not validated (no Docker here).
