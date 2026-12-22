@@ -18,9 +18,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.mock.web.MockHttpSession;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 
 /** V110 (MB-3a): workspace theme tokens — validation, injection guards, defaults, tenant isolation and audit. */
 class WorkspaceThemeTest extends IntegrationTestBase {
@@ -330,22 +327,7 @@ class WorkspaceThemeTest extends IntegrationTestBase {
     }
 
     private MockHttpSession operatorSession() {
-        String id = id();
-        var op = new Operator(id, id + "@example.test", "Theme test operator");
-        update(
-                "INSERT INTO platform_operators(id,email,name,password_hash) VALUES(?,?,?,?)",
-                id,
-                op.email(),
-                op.name(),
-                "unused");
-        var principal = new OperatorUser(op, "unused", 0);
-        var context = SecurityContextHolder.createEmptyContext();
-        context.setAuthentication(
-                UsernamePasswordAuthenticationToken.authenticated(principal, null, principal.getAuthorities()));
-        var session = new MockHttpSession();
-        session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, context);
-        session.setAttribute(OperatorMfaService.VERIFIED, true);
-        return session;
+        return OperatorFixture.session(s.db(), OperatorFixture.operator(s.db(), "unused"));
     }
 
     @ParameterizedTest

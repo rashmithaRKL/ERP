@@ -50,6 +50,7 @@
       ],
       "api": [
         "/api/inventory/**",
+        "/api/serials/**",
         "/api/items/*/movements",
         "/api/quality/inspections/**",
         "/api/quality/*/inspect"
@@ -60,7 +61,9 @@
       ],
       "state": [
         "lots",
-        "inspections"
+        "inspections",
+        "serials",
+        "replenishment"
       ]
     },
     {
