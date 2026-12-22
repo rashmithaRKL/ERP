@@ -2043,15 +2043,26 @@ every write takes an `Idempotency-Key` and answers 403 (role), 404 (another work
 JSON names below are stable.
 
 **Unit statuses.** `IN_STOCK` (in a warehouse, sellable), `RESERVED` (assigned to a draft stock transfer), `SOLD`
-(no location; one open sale), `RETURNED` (back from a customer, awaiting inspection), `DEFECTIVE` (in a warehouse,
-not sellable), `SCRAPPED` (final). Allowed moves: `IN_STOCK → RESERVED | SOLD | DEFECTIVE | SCRAPPED`;
+(one open sale; keeps the lot it was sold from), `RETURNED` (back from a customer, awaiting inspection), `DEFECTIVE`
+(in a warehouse, not sellable), `SCRAPPED` (final). Allowed moves: `IN_STOCK → RESERVED | SOLD | DEFECTIVE | SCRAPPED`;
 `RESERVED → IN_STOCK` (transfer posted, cancelled or reassigned); `SOLD → RETURNED` (till return) or `→ IN_STOCK`
 (post-void of the receipt); `RETURNED → IN_STOCK | DEFECTIVE` (inspection); `DEFECTIVE → IN_STOCK | SCRAPPED`. The
 database refuses every other change, deleting a unit and changing its item or serial; the event history is append-only.
 
+**Units follow lots.** Every unit belongs to one lot of its item (`lot_id`, never null) and, unless sold, sits in that
+lot's warehouse (database trigger `serial_unit_place`). A unit changes lot only with a stock transfer (`RESERVED →
+IN_STOCK`), a return or a post-void (`SOLD → …`); the stock it stands for moves the same way: a sale issues the units'
+own lots, a transfer line moves units of its source lot, a return puts the units with the lots the stock went back to,
+a post-void back to the lots it was sold from. A lot's **unregistered** stock is its on-hand quantity minus its units
+that are not `SOLD`; a lot that received a transfer or a return already has units for that stock and takes no extra
+serials. A `SCRAPPED` unit keeps counting against its lot until its stock is written off with an inventory adjustment.
+
 **Serial format.** Serials are trimmed and upper-cased; `ANY` = 1–60 of `A–Z 0–9 . _ / -`; `IMEI` = exactly 15 digits
 with a valid Luhn check digit (409 `"… is not a valid IMEI (15 digits, Luhn check)"`). A serial is unique per item in a
-workspace (database unique index); a repeated serial in one request is a 409.
+workspace (database unique index); for an item with the `IMEI` format the IMEI is unique across the whole workspace
+(partial unique index `serial_units_imei`: the same handset cannot be registered under two SKUs; 409 `"IMEI … is
+already registered to SKU …"`). A repeated serial in one request is a 409. An IMEI printed in digit groups
+(`35 847211 000014 7`) is read as one serial.
 
 ### Item settings
 
@@ -2060,7 +2071,8 @@ workspace (database unique index); a repeated serial in one request is a 409.
 → `{itemId, serialTracked, serialFormat, warrantyMonths, warrantyType}`. Rules (409): tracking needs a stocked item type
 (not `SERVICE`, `NON_STOCK`, `DIGITAL`, `KIT`, `MADE_TO_ORDER`) with a whole count base unit (a `COUNT` unit with
 0 decimals, such as `pcs`); tracking is
-switched off only while no unit is `IN_STOCK`, `RESERVED`, `RETURNED` or `DEFECTIVE`; `serialFormat` changes only while the
+switched off only while every unit of the item is `SCRAPPED` (a sold unit may still come back: 409 `"SKU … has
+serial-tracked units in stock or sold; tracking stays on"`); `serialFormat` changes only while the
 item has no units; `warrantyMonths` and `warrantyType` are both set or both null. Warranty terms apply to sales from
 then on (a registration keeps the terms it was sold with). The columns `serial_tracked`, `serial_format`,
 `warranty_months`, `warranty_type` appear on `items` rows (state `items`, item reads). Audit `ITEM_SERIAL_SETTINGS_UPDATED`
@@ -2072,15 +2084,19 @@ Receipts, opening stock and production output post their lots exactly as before;
 against the lot (best during the incoming inspection, before release):
 
 `POST /api/serials/registrations` (WAREHOUSE; key action `serial-register:{lotId}`)
-`{lotId, serials: [string] (1–500)}` → `{id, lotId, lotNumber, itemId, warehouseId, count, units: [{id, serial}]}`.
-Rules (409): the lot's item is serial-tracked; the lot has no registration and no units yet (units of a transferred lot
-arrive with the transfer; a returned unit comes back with its return); **the serial count must equal the lot's
-on-hand quantity**; every serial is valid for the item's format and new for the item. Units start `IN_STOCK` in the
-lot's warehouse with `lot_id` = the lot. Audit `SERIALS_REGISTERED`.
+`{lotId, serials: [string] (1–500)}` → `{id, lotId, lotNumber, itemId, warehouseId, count, unregistered, units: [{id,
+serial}]}`. A lot is registered in one go or in parts (a lot of more than 500 needs several): each call registers up
+to the lot's unregistered stock, and `unregistered` is what is left after it. Rules (409): the lot's item is
+serial-tracked; the lot is not `REJECTED` (a `QUARANTINE` lot takes serials, best during its incoming inspection, but
+its units are not sold until it is released); it has stock on hand; **the count is at most its unregistered stock**
+(`"Lot … has N pcs of SKU … without serial numbers: enter at most N, not K"`, or `"Lot …: all N pcs already have
+serial numbers"`); every serial is valid for the item's format, new for the item and, for an IMEI, new in the
+workspace. Units start `IN_STOCK` in the lot's warehouse with `lot_id` = the lot. Audit `SERIALS_REGISTERED`.
 
 `GET /api/serials/pending-lots` (WAREHOUSE, PLANNER, QUALITY, SALES) → `{items: [{lot_id, lot_number, item_id, sku,
-item_name, serial_format, warehouse_id, warehouse_name, quantity, source_type, lot_status, created_at}]}`: lots of serial-tracked items
-with stock on hand and no serials yet (up to 200, oldest first).
+item_name, serial_format, warehouse_id, warehouse_name, quantity, registered, unregistered, source_type, lot_status,
+created_at}]}`: lots of serial-tracked items (not `REJECTED`) with unregistered stock (up to 200, oldest first);
+`quantity` is on hand, `registered` the units in the lot that are not sold.
 
 ### Transfers: choose the units that move
 
@@ -2093,8 +2109,9 @@ serial_format, quantity, serials: [string]}]}`. The response (and the read below
 tracked or not; a tracked line without serials yet has `serials: []`.
 Replaces the transfer's assignment: units released from it go back to `IN_STOCK`, the new ones become `RESERVED` for
 the transfer. Rules (409): the transfer is a DRAFT; each line is of a serial-tracked item; serial count = the line's
-quantity; each unit is `IN_STOCK` (or already reserved for this transfer) in the source warehouse, of the line's item,
-named once. Audit `TRANSFER_SERIALS_ASSIGNED`.
+quantity; each unit is `IN_STOCK` (or already reserved for this transfer) in the source warehouse **and in the line's
+source lot** (`"Line N: serial … of SKU … is in lot L2, not in lot L1 of this line"`), of the line's item, named
+once. Audit `TRANSFER_SERIALS_ASSIGNED`.
 
 `GET /api/serials/transfers/{transferId}` → the same shape. **Posting** (`POST /api/inventory/transfers/{id}/post`)
 refuses with 409 `"Line N: assign the serial numbers of SKU … before posting"` while a serial-tracked line is not fully
@@ -2108,13 +2125,27 @@ existing idempotency hashes are unchanged) on `POST /api/pos/sales` (`cart.lines
 For a line of a serial-tracked item the serial count must equal the line's **base** quantity (entered quantity ×
 the unit's factor: 2 of a `box` of 5 needs 10 serials; the till should convert before asking) and each serial must be
 `IN_STOCK` in the register's warehouse; a line of an untracked item must not carry serials; a kit whose components
-include a serial-tracked item is refused (sell the item on its own line). Inside the checkout transaction each unit
-is locked (`FOR UPDATE`), becomes `SOLD` and gets one open sale row; the partial unique index
+include a serial-tracked item is refused (sell the item on its own line). Each unit's **lot must be sellable**:
+released (a `QUARANTINE` lot answers `"Line N: serial … of SKU … is in lot L, which is on quality hold (quarantine);
+it cannot be sold until quality releases the lot"`; also `REJECTED`, expired and recall-held lots are refused), and the
+line's stock is issued from the units' own lots, not by FEFO. Inside the checkout transaction each unit is locked (`FOR
+UPDATE`), becomes `SOLD` (keeping its lot) and gets one open sale row; the partial unique index
 `serial_sales_one_open` (one open sale per unit) makes a second sale of the same unit impossible even outside the API,
 so two registers can never sell the same IMEI (the second checkout answers 409 `"Serial … of SKU … is already sold"`
 and posts nothing). With item warranty terms the sale registers a warranty: `starts_on` = the receipt's business date,
 `ends_on` = `starts_on` + `warrantyMonths` − 1 day (the last covered day), customer = the receipt's customer (walk-in:
 none until linked).
+
+**Pickup orders** (`POST /api/pos/pickups`) cannot hold a serial-tracked item or a kit containing one (409 `"SKU … is
+serial-tracked: sell it at the till with its serial numbers; a pickup order cannot hold it"`): the serials are scanned
+when the item is handed over, at the till.
+
+**Till check.** `GET /api/serials/check?itemId=&serial=&warehouseId=` (every role that reads serials) → `{serial,
+item_id, sku, found, unit_id, status, warehouse_id, warehouse_name, lot_id, lot_number, lot_status, expiry_date,
+reserved_transfer_id, sellable, reason}`: one serial of one item, with no customer or receipt data, for the till's
+scan and the transfer form. `sellable` = `IN_STOCK`, in `warehouseId` (when given), its lot released, not expired, not
+on a recall hold; `reason` says why not in words (`"Its lot L is on quality hold (quarantine)."`); `found: false` with
+`reason` `"Not registered for SKU …"`.
 
 **What the till reads.** `serial_tracked` and `serial_format` are on the rows of `GET /api/pos/catalog`,
 `GET /api/pos/scan`, the till's `quick_keys` (`GET /api/pos/till`) and on receipt lines. Receipt lines
@@ -2126,22 +2157,38 @@ or voided), so a return can prefill them; lines without serials have empty lists
 returned base quantity) on `POST /api/pos/returns`; send the same `serials` to `POST /api/pos/returns/quote`, because a
 receipted return's approval is bound to its lines. A returned line of a serial-tracked item that restocks (`ORIGINAL_LOT` or `QUARANTINE`) names
 exactly its base quantity of serials; each unit must be `SOLD` — with a receipt, on that receipt line. The open sale is
-closed (`RETURNED`), the warranty becomes `VOID` (reason `RETURNED`), and the unit becomes `RETURNED` in the
-register's warehouse until it is inspected. **Post-void** (`POST /api/pos/sales/{id}/void`) puts the receipt's
-units straight back `IN_STOCK` (sale closed `VOIDED`, warranty `VOID`).
+closed (`RETURNED`), the warranty becomes `VOID` (reason `RETURNED`), and the unit becomes `RETURNED` **with the lot its
+stock went back to** (its own lot when the stock went back there, otherwise another restocked lot of the line) and in
+that lot's warehouse, until it is inspected: `ORIGINAL_LOT` puts it back in the lot it was sold from (also at another
+register's warehouse), `QUARANTINE` in the return's new quarantine lot (it cannot go back `IN_STOCK` until quality
+releases that lot). Further rules (409):
+* a receipt line sold **before the item was tracked** (no serials recorded) is returned **without** serials (`"Line N:
+  SKU … was sold before its serial numbers were tracked; return it without serial numbers"`); its stock goes back to
+  the lot as unregistered stock;
+* **without a receipt**, a serial still sold on a receipt is refused (`"Line N: serial … of SKU … was sold on receipt
+  R; return it against that receipt"`), so a return cannot close another customer's sale; an unknown serial (a handset
+  sold before tracking) is registered `RETURNED` on the return's lot (an IMEI already registered to another SKU is
+  refused); a serial in stock is refused (`"… is in stock, not sold"`);
+* a line that does not restock (or an untracked item) carries no serials.
+
+**Post-void** (`POST /api/pos/sales/{id}/void`) puts the receipt's units straight back `IN_STOCK` in the lots they were
+sold from (sale closed `VOIDED`, warranty `VOID`).
 
 ### Inspection, defects and scrap
 
-`POST /api/serials/units/{unitId}/status` (WAREHOUSE, QUALITY, SALES; `SCRAPPED` WAREHOUSE and QUALITY only; key action
-`serial-status:{unitId}`) `{status: "IN_STOCK"|"DEFECTIVE"|"SCRAPPED", note: 3–400}` → the unit row. Inspection of
-a `RETURNED` unit = `IN_STOCK` (resellable) or `DEFECTIVE`. Stock quantities are not changed by this command: write a
+`POST /api/serials/units/{unitId}/status` (WAREHOUSE, QUALITY, SALES; `SCRAPPED` and `DEFECTIVE → IN_STOCK` WAREHOUSE
+and QUALITY only; key action `serial-status:{unitId}`) `{status: "IN_STOCK"|"DEFECTIVE"|"SCRAPPED", note: 3–400}` → the
+unit row. Inspection of a `RETURNED` unit = `IN_STOCK` (resellable) or `DEFECTIVE`. A unit goes back `IN_STOCK` only
+while its lot is released (409 `"Serial … is in lot L, which is on quality hold (quarantine): release the lot before
+putting the serial back in stock"`; a `REJECTED` lot: never). Stock quantities are not changed by this command: write a
 scrapped unit's stock off with an inventory adjustment. Audit `SERIAL_STATUS_CHANGED`.
 
 ### Warranty
 
 `POST /api/serials/warranties/{warrantyId}/customer` (SALES, CASHIER; key action `warranty-customer:{warrantyId}`)
 `{customerId: string|null, customerName: 1–120|null, customerPhone: 3–30|null}` (a customer partner, or a name for a
-walk-in) → the warranty row. Only an `ACTIVE` registration. Audit `WARRANTY_CUSTOMER_LINKED`.
+walk-in) → the warranty row. Only an `ACTIVE` registration; a CASHIER only on their own receipts (403). Audit
+`WARRANTY_CUSTOMER_LINKED`.
 
 Warranty row: `{id, unit_id, serial, item_id, sku, item_name, sale_id, sale_number, customer_id, customer_name,
 customer_phone, warranty_type, months, starts_on, ends_on, status: "ACTIVE"|"VOID", void_reason, coverage:
@@ -2157,6 +2204,11 @@ customer_phone, warranty_type, months, starts_on, ends_on, status: "ACTIVE"|"VOI
   (`{id, sale_id, sale_number, sale_line_id, customer_id, customer_name, sold_on, ended_at, end_reason, return_id}`) and
   `warranties` (warranty rows).
 * `GET /api/serials/lookup?serial=…` (service desk; exact serial, any item) → `{items: [unit detail as above]}`.
+
+**Customer data.** Customer and receipt fields of `sales` and `warranties` (`customer_id`, `customer_name`,
+`customer_phone`, `sale_id`, `sale_number`, `sale_line_id`, `return_id`) are filled for ADMIN, SALES and the
+receipt's own CASHIER only; for everyone else they are null, and the `reference` and `source_id` of the unit's
+`SOLD`, `RETURNED` and warranty events are null too. The till uses `GET /api/serials/check`, which has none.
 
 Events: `REGISTERED`, `TRANSFER_RESERVED`, `TRANSFER_RELEASED`, `TRANSFERRED`, `SOLD`, `SALE_VOIDED`, `RETURNED`,
 `STATUS_CHANGED`, `WARRANTY_CUSTOMER_LINKED`. Audit actions: `ITEM_SERIAL_SETTINGS_UPDATED`, `SERIALS_REGISTERED`,

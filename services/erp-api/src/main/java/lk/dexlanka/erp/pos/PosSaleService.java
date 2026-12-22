@@ -254,8 +254,23 @@ public class PosSaleService {
             var costs = new HashMap<Integer, BigDecimal>();
             var inventory = new HashMap<Integer, Map<String, BigDecimal>>();
             for (var d : ledger.demands(a, priced.lines())) {
-                var lineIssues = ledger.issue(
-                        a, d.itemId(), d.label(), str(register, "warehouse_id"), d.quantity(), date, number);
+                // V112 (MB-6b): a serial-tracked line issues the lots of its scanned units (null: FEFO as before).
+                var line = cart.lines().get(d.lineNo() - 1);
+                var unitLots = d.itemId().equals(line.itemId())
+                        ? serials.saleLots(
+                                a,
+                                d.lineNo(),
+                                d.itemId(),
+                                str(register, "warehouse_id"),
+                                d.quantity(),
+                                line.serials(),
+                                date)
+                        : null;
+                var lineIssues = unitLots == null
+                        ? ledger.issue(
+                                a, d.itemId(), d.label(), str(register, "warehouse_id"), d.quantity(), date, number)
+                        : ledger.issueFrom(
+                                a, d.itemId(), d.label(), str(register, "warehouse_id"), unitLots, date, number);
                 issues.computeIfAbsent(d.lineNo(), k -> new ArrayList<>()).addAll(lineIssues);
                 BigDecimal cost = BigDecimal.ZERO;
                 for (var i : lineIssues) cost = cost.add(i.cost());

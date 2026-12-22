@@ -10,6 +10,7 @@ import {
   serialFeedback,
   serialEntryFields,
   serialListProblem,
+  customerHidden,
   splitSerials,
   statusMoves,
 } from './serials';
@@ -88,6 +89,12 @@ describe('serial count must match the quantity', () => {
     expect(expectedCount('1,000')).toBe(1000);
   });
 
+  it('takes a partial list up to the quantity for a lot registered in parts', () => {
+    expect(serialListProblem(['A1'], 3, 'ANY', true)).toBe('');
+    expect(serialListProblem([], 3, 'ANY', true)).toBe('Scan at least one serial.');
+    expect(serialListProblem(['A1', 'A2', 'A3', 'A4'], 3, 'ANY', true)).toMatch(/^Too many serials/);
+  });
+
   it('refuses duplicates (case-insensitive) and invalid IMEIs in the list', () => {
     expect(serialListProblem(['a1', 'A1'], 2)).toBe('A1 is entered twice.');
     expect(serialListProblem([BAD_IMEI], 1, 'IMEI')).toMatch(/check digit/);
@@ -97,6 +104,14 @@ describe('serial count must match the quantity', () => {
 describe('scanning and pasting', () => {
   it('splits pasted lists, upper-cases and skips duplicates', () => {
     expect(splitSerials(' a1\nA2, A3;\tA4 \n\n')).toEqual(['A1', 'A2', 'A3', 'A4']);
+    // An IMEI printed in digit groups stays one serial; whole IMEIs side by side stay apart.
+    expect(splitSerials('35 847211 000014 7')).toEqual(['358472110000147']);
+    expect(splitSerials('358472110000147 358472110000220')).toEqual(['358472110000147', '358472110000220']);
+    expect(splitSerials('35 847211 000014 7\n35 847211 000022 0')).toEqual([
+      '358472110000147',
+      '358472110000220',
+    ]);
+    expect(splitSerials('12 34 SN-9')).toEqual(['12', '34', 'SN-9']);
     expect(addSerials(['A1'], ['a1', 'b2', ' ', 'B2'])).toEqual({
       list: ['A1', 'B2'],
       duplicates: ['A1', 'B2'],
@@ -117,7 +132,8 @@ describe('warranty lookup and settings', () => {
 
   it('offers the allowed status moves by role', () => {
     expect(statusMoves('RETURNED', { scrap: false })).toEqual(['IN_STOCK', 'DEFECTIVE']);
-    expect(statusMoves('DEFECTIVE', { scrap: false })).toEqual(['IN_STOCK']);
+    // Back in stock from defective is a quality decision (WAREHOUSE, QUALITY), not a sales one.
+    expect(statusMoves('DEFECTIVE', { scrap: false })).toEqual([]);
     expect(statusMoves('DEFECTIVE', { scrap: true })).toEqual(['IN_STOCK', 'SCRAPPED']);
     expect(statusMoves('SOLD', { scrap: true })).toEqual([]);
   });
@@ -212,6 +228,9 @@ describe('till and return serials', () => {
       factor: 1,
       unit: 'box',
     });
+    // A receipt line sold before the item was tracked recorded no serials: returned without them.
+    expect(lineSerialProps({ ...line, serials: [], returnable_serials: [] }).tracked).toBe(false);
+    expect(lineSerialProps({ ...line, serials: [IMEI] }).tracked).toBe(true);
     expect(prefillReturn(['sn1', 'sn2'], '2')).toEqual(['SN1', 'SN2']);
     expect(prefillReturn(['sn1', 'sn2'], '1')).toEqual([]);
     expect(
@@ -262,5 +281,13 @@ describe('transfer assignment', () => {
     const lines = [line(1, true, '2.000000', ['SN1', 'SN2']), line(2, true, 1, []), line(3, false, 4, [])];
     expect(trackedLines(lines).map((l) => l.line_no)).toEqual([1, 2]);
     expect(unassignedLines(lines).map((l) => l.line_no)).toEqual([2]);
+  });
+});
+
+describe('customer data in serial reads', () => {
+  it('treats a sale or warranty row without its sale id as hidden for this role', () => {
+    expect(customerHidden({ sale_id: null, customer_name: null })).toBe(true);
+    expect(customerHidden({ sale_id: 'S1', customer_name: null })).toBe(false);
+    expect(customerHidden({ serial: 'X' })).toBe(false);
   });
 });

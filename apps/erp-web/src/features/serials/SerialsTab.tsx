@@ -183,7 +183,8 @@ function PendingLots() {
               ),
             },
             { label: 'Warehouse', render: (r) => text(r.warehouse_name) },
-            { label: 'Units', render: (r) => fmt(r.quantity) },
+            { label: 'On hand', render: (r) => fmt(r.quantity) },
+            { label: 'Without serials', render: (r) => fmt(r.unregistered ?? r.quantity) },
             ...(mayRegister
               ? [
                   {
@@ -213,7 +214,8 @@ function PendingLots() {
             key={text(lot.lot_id)}
             title={`Register serials of ${text(lot.lot_number)}`}
             item={`${text(lot.sku)} · ${text(lot.item_name)}`}
-            quantity={text(lot.quantity)}
+            quantity={text(lot.unregistered ?? lot.quantity)}
+            upTo
             format={lot.serial_format === 'IMEI' ? 'IMEI' : 'ANY'}
             confirmLabel="Register serials"
             pending={busy}

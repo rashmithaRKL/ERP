@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { ScanBarcode } from 'lucide-react';
 import type { Details } from '../pos/catalogBrowse';
-import { checkUnit } from './api';
+import { checkReturnWithoutReceipt, checkUnit } from './api';
 import { SerialEntryDialog } from './SerialEntryDialog';
 import { baseQuantity, expectedCount, normalizeSerial, serialListProblem, splitSerials } from './serials';
 import type { SerialFormat } from './serials';
@@ -121,7 +121,7 @@ export function CartLineSerials({
             initial={serials}
             format={line.serialFormat}
             check={(serial) =>
-              checkUnit(serial, { itemId: line.itemId ?? undefined, statuses: ['IN_STOCK'] })
+              checkUnit(serial, { itemId: line.itemId ?? undefined, statuses: ['IN_STOCK'], sellable: true })
             }
             onConfirm={(next) => {
               onChange(next);
@@ -144,8 +144,10 @@ export function lineSerialProps(
   receipted = true,
 ): { tracked: boolean; format: SerialFormat; factor: number; unit?: string; returnable?: string[] } {
   const factor = Number(row.factor);
+  // A receipt line sold before the item was tracked recorded no serials: it is returned without them.
+  const soldWithout = receipted && Array.isArray(row.serials) && row.serials.length === 0;
   return {
-    tracked: row.serial_tracked === true,
+    tracked: row.serial_tracked === true && !soldWithout,
     format: row.serial_format === 'IMEI' ? 'IMEI' : 'ANY',
     factor: receipted && Number.isFinite(factor) && factor > 0 ? factor : 1,
     unit: row.unit ? String(row.unit) : undefined,
@@ -220,9 +222,7 @@ export function ReturnLineSerials({
             suggestions={returnable}
             onlySuggestions={!!returnable}
             check={
-              returnable
-                ? undefined
-                : (serial) => checkUnit(serial, { itemId: itemId ?? undefined, statuses: ['SOLD'] })
+              returnable ? undefined : (serial) => checkReturnWithoutReceipt(serial, itemId ?? undefined)
             }
             onConfirm={(next) => {
               setSerials(next);

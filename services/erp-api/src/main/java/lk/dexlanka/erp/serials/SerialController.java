@@ -91,6 +91,15 @@ class SerialController {
         return query.lookup(Actor.of(a), serial);
     }
 
+    @GetMapping("/check")
+    Map<String, Object> check(
+            Authentication a,
+            @RequestParam String itemId,
+            @RequestParam String serial,
+            @RequestParam(required = false) String warehouseId) {
+        return query.check(Actor.of(a), itemId, serial, warehouseId);
+    }
+
     @GetMapping("/pending-lots")
     Map<String, Object> pendingLots(Authentication a) {
         return query.pendingLots(Actor.of(a));

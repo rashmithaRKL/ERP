@@ -51,21 +51,36 @@ class SerialUnits {
         return rows.isEmpty() ? null : rows.getFirst();
     }
 
-    /** A new unit IN_STOCK with its REGISTERED event (version and seq 1). */
+    /**
+     * A new unit with its REGISTERED event (version and seq 1): IN_STOCK on a registered lot, or RETURNED on the
+     * quarantine lot of a return without a receipt. {@code imei} follows the item's format (the database checks it).
+     */
     String create(
             Actor a,
             String itemId,
             String serial,
+            boolean imei,
+            String status,
             String warehouseId,
             String lotId,
             String registrationId,
-            String reference) {
+            String reference,
+            String sourceType,
+            String sourceId) {
         String unit = id();
         s.db().update("""
-                        INSERT INTO serial_units(id,tenant_id,item_id,serial_no,status,warehouse_id,lot_id,registration_id,created_by)
-                        VALUES(?,?,?,?,'IN_STOCK',?,?,?,?)""", unit, a.tenant(), itemId, serial, warehouseId, lotId, registrationId, a.id());
-        event(a, unit, 1, "REGISTERED", null, "IN_STOCK", warehouseId, reference, "LOT", lotId, "");
+                        INSERT INTO serial_units(id,tenant_id,item_id,serial_no,imei,status,warehouse_id,lot_id,registration_id,created_by)
+                        VALUES(?,?,?,?,?,?,?,?,?,?)""", unit, a.tenant(), itemId, serial, imei, status, warehouseId, lotId, registrationId, a.id());
+        event(a, unit, 1, "REGISTERED", null, status, warehouseId, reference, sourceType, sourceId, "");
         return unit;
+    }
+
+    /** The SKU already holding this IMEI in the workspace (IMEIs are unique across items), or null. */
+    String imeiOwner(Actor a, String serial) {
+        var rows = s.list("""
+                SELECT i.sku FROM serial_units u JOIN items i ON i.tenant_id=u.tenant_id AND i.id=u.item_id
+                WHERE u.tenant_id=? AND u.serial_no=? AND u.imei""", a.tenant(), serial);
+        return rows.isEmpty() ? null : str(rows.getFirst(), "sku");
     }
 
     /**

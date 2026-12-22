@@ -9,7 +9,8 @@ import java.util.Locale;
 
 /**
  * V112 serial number rules: serials are trimmed and upper-cased; {@code ANY} accepts 1–60 of {@code A–Z 0–9 . _ / -};
- * {@code IMEI} accepts exactly 15 digits whose last digit is the Luhn check digit of the first fourteen.
+ * {@code IMEI} accepts exactly 15 digits (spaces between digit groups are dropped) whose last digit is the Luhn check
+ * digit of the first fourteen.
  */
 public final class SerialFormat {
     private SerialFormat() {}
@@ -40,6 +41,8 @@ public final class SerialFormat {
     /** Normalises one serial and checks it against the item's format (409 with the reason). */
     public static String check(String serial, String format, String sku) {
         String s = normalize(serial);
+        // IMEIs are often printed in groups ("35 847211 000014 7"): the spaces are not part of the number.
+        if (IMEI.equals(format)) s = s.replaceAll("\\s+", "");
         if (IMEI.equals(format))
             require(validImei(s), s + " is not a valid IMEI (15 digits, Luhn check) for SKU " + sku);
         else

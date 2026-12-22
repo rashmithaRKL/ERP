@@ -6,7 +6,7 @@ import { date, text } from '../../lib/format';
 import { lookupSerial } from './api';
 import type { UnitDetail } from './api';
 import { CoverageBadge, SerialStatusBadge } from './SerialBadges';
-import { imeiCheck, normalizeSerial } from './serials';
+import { customerHidden, imeiCheck, normalizeSerial } from './serials';
 
 /** The warranty that answers a service-desk lookup: the active one, else the most recent. */
 export function currentWarranty(unit: UnitDetail) {
@@ -112,7 +112,11 @@ export function WarrantyLookup({ onOpen }: { onOpen: (unitId: string) => void })
                 </div>
                 <div>
                   <span>Customer</span>
-                  <strong>{text(warranty.customer_name) || 'Walk-in, not linked'}</strong>
+                  <strong>
+                    {customerHidden(warranty)
+                      ? 'Not shown to your role'
+                      : text(warranty.customer_name) || 'Walk-in, not linked'}
+                  </strong>
                   {warranty.customer_phone && <small>{text(warranty.customer_phone)}</small>}
                 </div>
                 <div>

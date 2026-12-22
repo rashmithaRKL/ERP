@@ -12,10 +12,10 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import lk.dexlanka.erp.catalog.ItemTypes;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,9 +26,6 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class SerialService {
-    /** Statuses in which a unit is still in the shop (tracking cannot be switched off). */
-    static final Set<String> HELD = Set.of("IN_STOCK", "RESERVED", "RETURNED", "DEFECTIVE");
-
     private final Store s;
     private final SerialUnits units;
     private final SerialQuery query;
@@ -67,11 +64,11 @@ public class SerialService {
             if (!tracked && Boolean.TRUE.equals(item.get("serial_tracked")))
                 require(
                         s.list(
-                                        "SELECT 1 FROM serial_units WHERE tenant_id=? AND item_id=? AND status IN ('IN_STOCK','RESERVED','RETURNED','DEFECTIVE') LIMIT 1",
+                                        "SELECT 1 FROM serial_units WHERE tenant_id=? AND item_id=? AND status<>'SCRAPPED' LIMIT 1",
                                         a.tenant(),
                                         itemId)
                                 .isEmpty(),
-                        "SKU " + sku + " has serial-tracked units in stock; tracking stays on");
+                        "SKU " + sku + " has serial-tracked units in stock or sold; tracking stays on");
             if (!c.serialFormat().equals(item.get("serial_format")))
                 require(
                         s.list("SELECT 1 FROM serial_units WHERE tenant_id=? AND item_id=? LIMIT 1", a.tenant(), itemId)
@@ -125,7 +122,9 @@ public class SerialService {
         a.allow("WAREHOUSE");
         return s.once(a, key, "serial-register:" + c.lotId(), c, () -> {
             var lot = s.one("""
-                    SELECT l.*,i.sku,i.serial_tracked,i.serial_format,i.uom,COALESCE(b.quantity,0) AS on_hand
+                    SELECT l.*,i.sku,i.serial_tracked,i.serial_format,i.uom,COALESCE(b.quantity,0) AS on_hand,
+                           (SELECT COUNT(*) FROM serial_units u
+                            WHERE u.tenant_id=l.tenant_id AND u.lot_id=l.id AND u.status<>'SOLD') AS registered
                     FROM lots l
                     JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
                     LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
@@ -136,23 +135,23 @@ public class SerialService {
                     Boolean.TRUE.equals(lot.get("serial_tracked")),
                     "SKU " + sku + " does not track serial numbers; switch tracking on in its serial settings first");
             require(
-                    s.list("SELECT 1 FROM serial_registrations WHERE tenant_id=? AND lot_id=?", a.tenant(), c.lotId())
-                                    .isEmpty()
-                            && s.list(
-                                            "SELECT 1 FROM serial_units WHERE tenant_id=? AND lot_id=? LIMIT 1",
-                                            a.tenant(),
-                                            c.lotId())
-                                    .isEmpty(),
-                    "Lot " + number + " already has its serial numbers");
+                    !"REJECTED".equals(lot.get("status")),
+                    "Lot " + number + " is rejected; its stock takes no serial numbers");
+            // A lot takes serials for its stock that has no unit yet: units sold from it have left, units returned or
+            // transferred into it count (so a return or transfer lot never takes a second, phantom set).
             BigDecimal onHand = dec(lot.get("on_hand"));
+            BigDecimal open = onHand.subtract(BigDecimal.valueOf(((Number) lot.get("registered")).longValue()));
             require(onHand.signum() > 0, "Lot " + number + " has no stock on hand to register");
+            require(
+                    open.signum() > 0,
+                    "Lot " + number + ": all " + plain(onHand) + " " + lot.get("uom") + " already have serial numbers");
             var serials = SerialFormat.checkAll(c.serials(), str(lot, "serial_format"), sku);
             require(
-                    onHand.compareTo(BigDecimal.valueOf(serials.size())) == 0,
-                    "Lot " + number + " holds " + onHand.stripTrailingZeros().toPlainString() + " " + lot.get("uom")
-                            + " of SKU " + sku + ": enter "
-                            + onHand.stripTrailingZeros().toPlainString() + " serial numbers, not " + serials.size());
-            for (var serial : serials)
+                    BigDecimal.valueOf(serials.size()).compareTo(open) <= 0,
+                    "Lot " + number + " has " + plain(open) + " " + lot.get("uom") + " of SKU " + sku
+                            + " without serial numbers: enter at most " + plain(open) + ", not " + serials.size());
+            boolean imei = SerialFormat.IMEI.equals(lot.get("serial_format"));
+            for (var serial : serials) {
                 require(
                         s.list(
                                         "SELECT 1 FROM serial_units WHERE tenant_id=? AND item_id=? AND serial_no=?",
@@ -161,6 +160,9 @@ public class SerialService {
                                         serial)
                                 .isEmpty(),
                         "Serial " + serial + " of SKU " + sku + " is already registered");
+                String owner = imei ? units.imeiOwner(a, serial) : null;
+                require(owner == null, "IMEI " + serial + " is already registered to SKU " + owner);
+            }
             String registration = id();
             s.db().update(
                             "INSERT INTO serial_registrations(id,tenant_id,lot_id,item_id,warehouse_id,quantity,created_by) VALUES(?,?,?,?,?,?,?)",
@@ -174,7 +176,17 @@ public class SerialService {
             var created = new ArrayList<Map<String, Object>>();
             for (var serial : serials) {
                 String unit = units.create(
-                        a, str(lot, "item_id"), serial, str(lot, "warehouse_id"), c.lotId(), registration, number);
+                        a,
+                        str(lot, "item_id"),
+                        serial,
+                        imei,
+                        "IN_STOCK",
+                        str(lot, "warehouse_id"),
+                        c.lotId(),
+                        registration,
+                        number,
+                        "LOT",
+                        c.lotId());
                 var u = new LinkedHashMap<String, Object>();
                 u.put("id", unit);
                 u.put("serial", serial);
@@ -195,6 +207,7 @@ public class SerialService {
             out.put("itemId", lot.get("item_id"));
             out.put("warehouseId", lot.get("warehouse_id"));
             out.put("count", serials.size());
+            out.put("unregistered", open.intValue() - serials.size());
             out.put("units", created);
             return out;
         });
@@ -223,8 +236,10 @@ public class SerialService {
             int total = 0;
             for (var l : c.lines()) {
                 var line = s.list("""
-                        SELECT tl.*,i.sku,i.serial_tracked,i.serial_format FROM stock_transfer_lines tl
+                        SELECT tl.*,i.sku,i.serial_tracked,i.serial_format,sl.number AS source_lot_number
+                        FROM stock_transfer_lines tl
                         JOIN items i ON i.tenant_id=tl.tenant_id AND i.id=tl.item_id
+                        JOIN lots sl ON sl.tenant_id=tl.tenant_id AND sl.id=tl.source_lot_id
                         WHERE tl.tenant_id=? AND tl.transfer_id=? AND tl.id=?""", a.tenant(), transferId, l.lineId());
                 require(!line.isEmpty(), "Line " + l.lineId() + " is not a line of transfer " + number);
                 var row = line.getFirst();
@@ -256,6 +271,10 @@ public class SerialService {
                     require(
                             from.equals(unit.get("warehouse_id")),
                             prefix + "serial " + serial + " of SKU " + sku + " is not in " + fromName);
+                    require(
+                            row.get("source_lot_id").equals(unit.get("lot_id")),
+                            prefix + "serial " + serial + " of SKU " + sku + " is in lot " + lotNumber(a, unit)
+                                    + ", not in lot " + row.get("source_lot_number") + " of this line");
                     if (!mine)
                         units.change(
                                 a,
@@ -324,6 +343,8 @@ public class SerialService {
             String from = str(unit, "status");
             String to = c.status();
             require(!from.equals(to), "Serial " + serial + " is already " + SerialQuery.statusLabel(to));
+            // Putting a defective unit back in stock is a quality decision, not a sales one.
+            if (from.equals("DEFECTIVE") && to.equals("IN_STOCK")) a.allow("WAREHOUSE", "QUALITY");
             boolean allowed = switch (from) {
                 case "RETURNED" -> to.equals("IN_STOCK") || to.equals("DEFECTIVE");
                 case "IN_STOCK" -> to.equals("DEFECTIVE") || to.equals("SCRAPPED");
@@ -334,6 +355,19 @@ public class SerialService {
                     allowed,
                     "Serial " + serial + " is " + SerialQuery.statusLabel(from) + "; it cannot become "
                             + SerialQuery.statusLabel(to) + " here");
+            if (to.equals("IN_STOCK")) {
+                var lot = s.one(
+                        "SELECT number,status FROM lots WHERE tenant_id=? AND id=?", a.tenant(), unit.get("lot_id"));
+                require(
+                        !"QUARANTINE".equals(lot.get("status")),
+                        "Serial " + serial + " is in lot " + lot.get("number")
+                                + ", which is on quality hold (quarantine): release the lot before putting the serial"
+                                + " back in stock");
+                require(
+                        !"REJECTED".equals(lot.get("status")),
+                        "Serial " + serial + " is in lot " + lot.get("number")
+                                + ", which is rejected: it cannot go back in stock");
+            }
             String note = c.note().strip();
             units.change(
                     a,
@@ -374,6 +408,14 @@ public class SerialService {
                     a.tenant(),
                     warrantyId);
             require("ACTIVE".equals(w.get("status")), "This warranty registration is void");
+            if (a.role().equals("CASHIER")) {
+                var sale = s.one("""
+                        SELECT ps.cashier_id FROM serial_sales ss JOIN pos_sales ps ON ps.tenant_id=ss.tenant_id AND ps.id=ss.pos_sale_id
+                        WHERE ss.tenant_id=? AND ss.id=?""", a.tenant(), w.get("serial_sale_id"));
+                if (!a.id().equals(sale.get("cashier_id")))
+                    throw new AccessDeniedException(
+                            "A cashier registers warranty customers only on their own receipts");
+            }
             String customerId = blank(c.customerId()) ? null : c.customerId().strip();
             String name = blank(c.customerName()) ? null : c.customerName().strip();
             String phone = blank(c.customerPhone()) ? null : c.customerPhone().strip();
@@ -411,6 +453,15 @@ public class SerialService {
                     Store.values("customerId", customerId, "customerName", name, "customerPhone", phone));
             return query.warranty(a, warrantyId);
         });
+    }
+
+    private String lotNumber(Actor a, Map<String, Object> unit) {
+        return str(
+                s.one("SELECT number FROM lots WHERE tenant_id=? AND id=?", a.tenant(), unit.get("lot_id")), "number");
+    }
+
+    static String plain(BigDecimal v) {
+        return v.stripTrailingZeros().toPlainString();
     }
 
     private static boolean blank(String v) {

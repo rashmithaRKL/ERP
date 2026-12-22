@@ -14,12 +14,30 @@ export function normalizeSerial(value: string): string {
   return value.trim().toUpperCase();
 }
 
-/** Splits pasted text (one serial per line, or separated by commas, semicolons, tabs or spaces) into serials. */
+/**
+ * Splits pasted text (one serial per line, or separated by commas, semicolons, tabs or spaces) into serials. Digit
+ * groups that make exactly 15 digits together are one IMEI printed with spaces ("35 847211 000014 7").
+ */
 export function splitSerials(value: string): string[] {
-  return value
+  const tokens = value
     .split(/[\s,;]+/)
     .map(normalizeSerial)
     .filter(Boolean);
+  const out: string[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    if (/^\d{1,14}$/.test(tokens[i])) {
+      let joined = tokens[i];
+      let j = i + 1;
+      while (joined.length < 15 && j < tokens.length && /^\d+$/.test(tokens[j])) joined += tokens[j++];
+      if (joined.length === 15) {
+        out.push(joined);
+        i = j - 1;
+        continue;
+      }
+    }
+    out.push(tokens[i]);
+  }
+  return out;
 }
 
 /** Luhn check of a string of digits. */
@@ -109,6 +127,8 @@ export function serialListProblem(
   serials: string[],
   quantity: string | number,
   format: SerialFormat = 'ANY',
+  /** A partial list is fine (a lot registered in parts): at least one, at most `quantity`. */
+  upTo = false,
 ): string {
   const expected = expectedCount(quantity);
   if (expected === null) return 'A serial-tracked item is counted in whole units.';
@@ -121,7 +141,8 @@ export function serialListProblem(
     if (problem) return `${serial}: ${problem}`;
   }
   const missing = expected - serials.length;
-  if (missing > 0)
+  if (upTo && serials.length === 0) return 'Scan at least one serial.';
+  if (missing > 0 && !upTo)
     return `Scan ${missing} more serial${missing === 1 ? '' : 's'}: ${serials.length} of ${expected} entered.`;
   if (missing < 0)
     return `Too many serials: ${serials.length} entered for a quantity of ${expected}. Remove ${-missing}.`;
@@ -170,14 +191,18 @@ export function coverageLabel(row: { coverage?: unknown; days_left?: unknown; vo
   return { label: 'No warranty', tone: 'gray' };
 }
 
-/** Status moves a person may make with `POST /serials/units/{id}/status` from a unit's current status. */
+/**
+ * Status moves a person may make with `POST /serials/units/{id}/status` from a unit's current status. `scrap` (the
+ * WAREHOUSE and QUALITY roles) also takes the quality decisions: scrapping, and putting a defective unit back in stock.
+ */
 export function statusMoves(status: string, role: { scrap: boolean }): string[] {
   const moves: Record<string, string[]> = {
     IN_STOCK: ['DEFECTIVE', 'SCRAPPED'],
     RETURNED: ['IN_STOCK', 'DEFECTIVE'],
     DEFECTIVE: ['IN_STOCK', 'SCRAPPED'],
   };
-  return (moves[status] || []).filter((s) => s !== 'SCRAPPED' || role.scrap);
+  const quality = status === 'DEFECTIVE' ? ['IN_STOCK', 'SCRAPPED'] : ['SCRAPPED'];
+  return (moves[status] || []).filter((s) => !quality.includes(s) || role.scrap);
 }
 
 /** The serial problem of a serial-tracked till line, in words ('' when it may be sold or the item is untracked); one serial
@@ -202,4 +227,12 @@ export function serialEntryFields(row: Record<string, unknown>) {
   return row.serial_tracked === true
     ? { serialTracked: true, serialFormat: (row.serial_format === 'IMEI' ? 'IMEI' : 'ANY') as SerialFormat }
     : {};
+}
+
+/**
+ * Whether a serial sale or warranty row comes with its customer and receipt hidden: the API shows them to SALES, ADMIN
+ * and the receipt's own cashier only, and sends `sale_id: null` to everyone else.
+ */
+export function customerHidden(row: Record<string, unknown>): boolean {
+  return 'sale_id' in row && (row.sale_id === null || row.sale_id === undefined);
 }

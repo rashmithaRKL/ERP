@@ -66,7 +66,31 @@ export function useTransferSerials(transferId: string, enabled: boolean) {
   });
 }
 
-/** Exact serial across every item (service desk). */
+/** `GET /serials/check`: one serial of an item, without customer data (the till and the transfer form). */
+export type SerialCheck = {
+  serial: string;
+  item_id: string;
+  sku: string;
+  found: boolean;
+  status?: string;
+  warehouse_id?: string | null;
+  warehouse_name?: string | null;
+  lot_id?: string;
+  lot_number?: string;
+  reserved_transfer_id?: string | null;
+  /** In stock and its lot can be sold now (released, not expired, not on a recall hold; in `warehouseId` if given). */
+  sellable: boolean;
+  /** Why not, in words ('' when sellable). */
+  reason: string;
+};
+
+export function checkSerial(itemId: string, serial: string, warehouseId?: string) {
+  const query = new URLSearchParams({ itemId, serial: normalizeSerial(serial) });
+  if (warehouseId) query.set('warehouseId', warehouseId);
+  return request<SerialCheck>(`/serials/check?${query}`);
+}
+
+/** Exact serial across every item (service desk; customer and receipt only for SALES, ADMIN and the receipt's cashier). */
 export function lookupSerial(serial: string) {
   return request<{ items: UnitDetail[] }>(
     `/serials/lookup?serial=${encodeURIComponent(normalizeSerial(serial))}`,
@@ -74,17 +98,23 @@ export function lookupSerial(serial: string) {
 }
 
 /**
- * Checks one serial against a unit the line can use (`'' ` = fine): the unit exists for the item and is in the wanted
- * status (and warehouse, when given).
+ * Checks one serial against a unit the line can use (`''` = fine) with `GET /serials/check`: the unit exists for the
+ * item and is in the wanted status (and warehouse, when given); with `sellable`, its lot can be sold now. Without an
+ * item there is nothing to ask: the server checks on save.
  */
 export async function checkUnit(
   serial: string,
-  want: { itemId?: string; statuses: string[]; warehouseId?: string; transferId?: string },
+  want: {
+    itemId?: string;
+    statuses: string[];
+    warehouseId?: string;
+    transferId?: string;
+    sellable?: boolean;
+  },
 ): Promise<string> {
-  const { items } = await lookupSerial(serial);
-  const units = want.itemId ? items.filter((u) => u.item_id === want.itemId) : items;
-  if (!units.length) return want.itemId ? 'Not registered for this item.' : 'Not registered.';
-  const unit = units[0];
+  if (!want.itemId) return '';
+  const unit = await checkSerial(want.itemId, serial, want.warehouseId);
+  if (!unit.found) return 'Not registered for this item.';
   const status = String(unit.status);
   const reservedHere =
     status === 'RESERVED' && !!want.transferId && unit.reserved_transfer_id === want.transferId;
@@ -92,5 +122,19 @@ export async function checkUnit(
     return `It is ${status.toLowerCase().replaceAll('_', ' ')}.`;
   if (want.warehouseId && unit.warehouse_id && unit.warehouse_id !== want.warehouseId)
     return `It is in ${String(unit.warehouse_name || 'another warehouse')}.`;
+  if (want.sellable && !unit.sellable) return unit.reason || 'It cannot be sold now.';
   return '';
+}
+
+/**
+ * A return without a receipt (`''` = fine): an unknown serial is accepted (it is registered on the return's quarantine
+ * lot); a serial still sold on a receipt goes back against that receipt.
+ */
+export async function checkReturnWithoutReceipt(serial: string, itemId?: string): Promise<string> {
+  if (!itemId) return '';
+  const unit = await checkSerial(itemId, serial);
+  if (!unit.found) return '';
+  return unit.status === 'SOLD'
+    ? 'Sold on a receipt: return it against that receipt.'
+    : `It is ${String(unit.status).toLowerCase().replaceAll('_', ' ')}, not sold.`;
 }

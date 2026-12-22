@@ -8,7 +8,7 @@ import { dateTime, QueryState } from '../inventory/shared';
 import { SERIAL_ROLES, useUnitDetail } from './api';
 import { changeUnitStatus, linkWarrantyCustomer } from './forms';
 import { CoverageBadge, SerialStatusBadge } from './SerialBadges';
-import { statusMoves } from './serials';
+import { customerHidden, statusMoves } from './serials';
 import './serials.css';
 
 const EVENT_LABELS: Record<string, string> = {
@@ -108,7 +108,11 @@ export function SerialDrawer({ id, onClose }: { id: string; onClose: () => void 
                       label: 'Customer',
                       render: (w) => (
                         <div className="cell-stack">
-                          <strong>{text(w.customer_name) || 'Walk-in, not linked'}</strong>
+                          <strong>
+                            {customerHidden(w)
+                              ? 'Not shown to your role'
+                              : text(w.customer_name) || 'Walk-in, not linked'}
+                          </strong>
                           {w.customer_phone && <span>{text(w.customer_phone)}</span>}
                         </div>
                       ),
@@ -119,7 +123,8 @@ export function SerialDrawer({ id, onClose }: { id: string; onClose: () => void 
                           {
                             label: '',
                             render: (w: Row) =>
-                              w.status === 'ACTIVE' && (
+                              w.status === 'ACTIVE' &&
+                              !customerHidden(w) && (
                                 <button
                                   className="button secondary small"
                                   onClick={() => linkWarrantyCustomer(workspace, w, qc)}
@@ -146,7 +151,11 @@ export function SerialDrawer({ id, onClose }: { id: string; onClose: () => void 
                     columns={[
                       { label: 'Receipt', render: (s) => text(s.sale_number) },
                       { label: 'Sold', render: (s) => date(s.sold_on) },
-                      { label: 'Customer', render: (s) => text(s.customer_name) || 'Walk-in' },
+                      {
+                        label: 'Customer',
+                        render: (s) =>
+                          customerHidden(s) ? 'Not shown to your role' : text(s.customer_name) || 'Walk-in',
+                      },
                       {
                         label: 'Ended',
                         render: (s) =>

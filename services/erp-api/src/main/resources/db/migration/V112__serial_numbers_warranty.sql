@@ -9,8 +9,15 @@
 -- * serial_sales: one row per unit sold at the till; the partial unique index serial_sales_one_open allows one open
 --   sale per unit, so two registers can never sell the same serial even when a write bypasses the API.
 -- * warranty_registrations: the warranty registered with a sale (terms copied from the item at the sale).
--- * serial_registrations / serial_transfer_units: serials captured on a lot (receipt, opening, output) and the units
---   assigned to a draft stock transfer.
+-- * serial_registrations / serial_transfer_units: serials captured on a lot (receipt, opening, output; several partial
+--   registrations per lot, never more units than the lot's unregistered stock) and the units assigned to a draft stock
+--   transfer.
+-- * A unit always belongs to a lot of its item, in that lot's warehouse while it is in the shop (and keeps the lot it
+--   was sold from while SOLD), so units and lot balances move together: sales issue the units' own lots, transfers
+--   move units with their source lot, returns put units with the lot the stock went back to.
+-- * IMEIs are unique across the workspace (serial_units_imei), other serials per item.
+
+SET LOCAL lock_timeout = '30s';
 
 -- ------------------------------------------------------------------ item settings
 ALTER TABLE items
@@ -32,12 +39,12 @@ CREATE TABLE serial_registrations (
   created_by text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_id, id),
-  UNIQUE (tenant_id, lot_id),
   FOREIGN KEY (tenant_id, lot_id) REFERENCES lots(tenant_id, id),
   FOREIGN KEY (tenant_id, item_id) REFERENCES items(tenant_id, id),
   FOREIGN KEY (tenant_id, warehouse_id) REFERENCES warehouses(tenant_id, id),
   FOREIGN KEY (tenant_id, created_by) REFERENCES users(tenant_id, id)
 );
+CREATE INDEX serial_registrations_lot ON serial_registrations(tenant_id, lot_id);
 CREATE TRIGGER serial_registrations_immutable BEFORE UPDATE OR DELETE ON serial_registrations
   FOR EACH ROW EXECUTE FUNCTION reject_history_mutation();
 CREATE TRIGGER serial_registrations_truncate_guard BEFORE TRUNCATE ON serial_registrations
@@ -51,7 +58,9 @@ CREATE TABLE serial_units (
   serial_no text NOT NULL CHECK (serial_no ~ '^[A-Z0-9._/-]{1,60}$'),
   status text NOT NULL CHECK (status IN ('IN_STOCK', 'RESERVED', 'SOLD', 'RETURNED', 'DEFECTIVE', 'SCRAPPED')),
   warehouse_id text,
-  lot_id text,
+  lot_id text NOT NULL,
+  -- Copied from the item's serial_format = 'IMEI' (fixed once the item has units): IMEIs are unique per workspace.
+  imei boolean NOT NULL DEFAULT false,
   registration_id text NOT NULL,
   reserved_transfer_id text,
   version integer NOT NULL DEFAULT 1 CHECK (version > 0),
@@ -71,7 +80,8 @@ CREATE TABLE serial_units (
 );
 CREATE INDEX serial_units_serial ON serial_units(tenant_id, serial_no);
 CREATE INDEX serial_units_stock ON serial_units(tenant_id, item_id, warehouse_id, status);
-CREATE INDEX serial_units_lot ON serial_units(tenant_id, lot_id) WHERE lot_id IS NOT NULL;
+CREATE INDEX serial_units_lot ON serial_units(tenant_id, lot_id, status);
+CREATE UNIQUE INDEX serial_units_imei ON serial_units(tenant_id, serial_no) WHERE imei;
 CREATE INDEX serial_units_created ON serial_units(tenant_id, created_at DESC, id DESC);
 CREATE INDEX serial_units_attention ON serial_units(tenant_id, status) WHERE status IN ('RETURNED', 'DEFECTIVE');
 
@@ -191,7 +201,7 @@ BEGIN
     RAISE EXCEPTION 'Serial % is history and cannot be deleted', OLD.serial_no;
   END IF;
   IF NEW.tenant_id <> OLD.tenant_id OR NEW.id <> OLD.id OR NEW.item_id <> OLD.item_id
-     OR NEW.serial_no <> OLD.serial_no OR NEW.registration_id <> OLD.registration_id
+     OR NEW.serial_no <> OLD.serial_no OR NEW.registration_id <> OLD.registration_id OR NEW.imei <> OLD.imei
      OR NEW.created_by <> OLD.created_by OR NEW.created_at <> OLD.created_at THEN
     RAISE EXCEPTION 'Serial % keeps its item, serial number and registration', OLD.serial_no;
   END IF;
@@ -212,6 +222,10 @@ BEGIN
     OR OLD.status = 'SOLD' OR NEW.status = 'SOLD') THEN
     RAISE EXCEPTION 'Serial % moves between warehouses only with a stock transfer', OLD.serial_no;
   END IF;
+  -- Likewise its lot: a transfer moves it to the destination lot, a return or void to the lot the stock went back to.
+  IF NEW.lot_id <> OLD.lot_id AND NOT ((OLD.status = 'RESERVED' AND NEW.status = 'IN_STOCK') OR OLD.status = 'SOLD') THEN
+    RAISE EXCEPTION 'Serial % changes lot only with a stock transfer, return or void', OLD.serial_no;
+  END IF;
   IF NEW.status = 'SOLD' AND OLD.status <> 'SOLD' AND NOT EXISTS (
        SELECT 1 FROM serial_sales s WHERE s.tenant_id = NEW.tenant_id AND s.unit_id = NEW.id AND s.ended_at IS NULL) THEN
     RAISE EXCEPTION 'Serial % is sold only with its sale record', OLD.serial_no;
@@ -228,6 +242,22 @@ CREATE TRIGGER serial_unit_guard BEFORE UPDATE OR DELETE ON serial_units
   FOR EACH ROW EXECUTE FUNCTION protect_serial_unit();
 CREATE TRIGGER serial_units_truncate_guard BEFORE TRUNCATE ON serial_units
   FOR EACH STATEMENT EXECUTE FUNCTION reject_history_mutation();
+
+-- A unit's lot is a lot of its item; in the shop the unit is in that lot's warehouse; imei follows the item's format.
+CREATE FUNCTION check_serial_unit_place() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM lots l WHERE l.tenant_id = NEW.tenant_id AND l.id = NEW.lot_id AND l.item_id = NEW.item_id
+                   AND (NEW.status = 'SOLD' OR l.warehouse_id = NEW.warehouse_id)) THEN
+    RAISE EXCEPTION 'Serial % belongs to a lot of its item, in that lot''s warehouse', NEW.serial_no;
+  END IF;
+  IF TG_OP = 'INSERT' AND NEW.imei IS DISTINCT FROM (SELECT i.serial_format = 'IMEI' FROM items i
+                                                    WHERE i.tenant_id = NEW.tenant_id AND i.id = NEW.item_id) THEN
+    RAISE EXCEPTION 'Serial % must follow its item''s serial format', NEW.serial_no;
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER serial_unit_place BEFORE INSERT OR UPDATE OF lot_id, warehouse_id, status ON serial_units
+  FOR EACH ROW EXECUTE FUNCTION check_serial_unit_place();
 
 -- Every version of a unit (insert = 1, each update + 1) has its history event, checked at commit.
 CREATE FUNCTION check_serial_unit_event() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -312,7 +342,8 @@ CREATE TRIGGER serial_transfer_unit_guard BEFORE INSERT OR UPDATE OR DELETE ON s
 CREATE TRIGGER serial_transfer_units_truncate_guard BEFORE TRUNCATE ON serial_transfer_units
   FOR EACH STATEMENT EXECUTE FUNCTION reject_history_mutation();
 
--- Serial settings follow the item: tracking needs a whole count base unit and stays on while units are in the shop.
+-- Serial settings follow the item: tracking needs a whole count base unit and stays on while units are in the shop or
+-- sold (a sold unit can still come back).
 CREATE FUNCTION protect_item_serial_settings() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF NEW.serial_tracked AND (NOT OLD.serial_tracked OR NEW.uom IS DISTINCT FROM OLD.uom) AND NOT EXISTS (
@@ -321,8 +352,8 @@ BEGIN
   END IF;
   IF OLD.serial_tracked AND NOT NEW.serial_tracked AND EXISTS (
        SELECT 1 FROM serial_units s WHERE s.tenant_id = OLD.tenant_id AND s.item_id = OLD.id
-         AND s.status IN ('IN_STOCK', 'RESERVED', 'RETURNED', 'DEFECTIVE')) THEN
-    RAISE EXCEPTION 'SKU % has serial-tracked units in stock; tracking stays on', OLD.sku;
+         AND s.status <> 'SCRAPPED') THEN
+    RAISE EXCEPTION 'SKU % has serial-tracked units in stock or sold; tracking stays on', OLD.sku;
   END IF;
   IF NEW.serial_format <> OLD.serial_format AND EXISTS (
        SELECT 1 FROM serial_units s WHERE s.tenant_id = OLD.tenant_id AND s.item_id = OLD.id) THEN

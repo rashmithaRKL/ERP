@@ -53,6 +53,7 @@ export function SerialEntryDialog({
   onlySuggestions = false,
   check,
   confirmLabel = 'Use these serials',
+  upTo = false,
   pending = false,
   error: outerError = '',
   onConfirm,
@@ -74,6 +75,8 @@ export function SerialEntryDialog({
   onlySuggestions?: boolean;
   check?: (serial: string) => Promise<string>;
   confirmLabel?: string;
+  /** Up to `quantity` serials (at least one) rather than exactly that many: a lot registered in parts. */
+  upTo?: boolean;
   /** The caller is saving the confirmed serials. */
   pending?: boolean;
   /** The caller's save failed (shown under the list). */
@@ -139,7 +142,7 @@ export function SerialEntryDialog({
       void add(draft);
       return;
     }
-    const problem = serialListProblem(serials, base, format);
+    const problem = serialListProblem(serials, base, format, upTo);
     if (problem) return setError(problem);
     const outside = serials.find(notOffered);
     if (outside) return setError(`${outside}: ${notOffered(outside)}`);
@@ -149,7 +152,8 @@ export function SerialEntryDialog({
   }
 
   const countClass =
-    expected !== null && serials.length === expected
+    expected !== null &&
+    (serials.length === expected || (upTo && serials.length > 0 && serials.length < expected))
       ? 'complete'
       : expected !== null && serials.length > expected
         ? 'over'
@@ -167,7 +171,7 @@ export function SerialEntryDialog({
             <span className={`serial-count ${countClass}`} aria-live="polite">
               {expected === null
                 ? 'Enter a whole quantity first'
-                : `${serials.length} of ${expected} serial${expected === 1 ? '' : 's'}`}
+                : `${serials.length} of ${upTo ? 'up to ' : ''}${expected} serial${expected === 1 ? '' : 's'}`}
             </span>
             {factor !== 1 && (
               <span className="chip">
