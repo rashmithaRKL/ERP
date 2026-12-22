@@ -1255,8 +1255,8 @@ receipt leave the posted sale, stock and ledger intact. A retry is marked REPRIN
 Branch `mb6d-v111-api`. Only targeted tests ran; the lead runs the full suite.
 
 - `ItemSourcingTest`: 6 tests, 0 failures, 0 errors. Covers one preferred supplier per item (promotion on removal,
-  write-back to the V104 primary supplier), reorder maths with reserved stock and approved and draft purchase orders,
-  draft purchase orders created from a suggestion group, stock-level validation and list fields (`sku`, `name`,
+  write-back to the V104 primary supplier), reorder maths with reserved stock, approved orders as on order and
+  drafts as pending (so they are not suggested twice), supplier pack rounding, stock-level validation and list fields (`sku`, `name`,
   `uom`, `warehouse`), lifecycle refusals as 409 problems with a readable `detail` (purchase-order create and submit,
   sales-order create, point-of-sale line insert), one-way substitutes and compatibility search, roles, tenant
   isolation, idempotent retries and the `replenishment` state section.
