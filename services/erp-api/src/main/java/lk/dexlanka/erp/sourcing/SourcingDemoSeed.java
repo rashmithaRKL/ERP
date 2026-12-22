@@ -41,7 +41,7 @@ public class SourcingDemoSeed implements ApplicationRunner {
     private final TransactionTemplate tx;
     private final boolean demo;
 
-    SourcingDemoSeed(
+    public SourcingDemoSeed(
             Store s,
             SupplierLinkService suppliers,
             StockLevelService levels,
