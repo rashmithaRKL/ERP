@@ -41,8 +41,8 @@ export function validateClient(
   if (access.mode === 'custom') {
     const chosen = orderModules(access.modules, list);
     const missing = missingDependencies(chosen, list);
-    if (!chosen.length) errors.modules = 'Tick at least one section for this client.';
-    else if (missing.length) errors.modules = `${missingText(missing, list)}.`;
+    // Owner decision (security review, 22 December 2026): no ticked section is allowed and means the base only.
+    if (missing.length) errors.modules = `${missingText(missing, list)}.`;
   }
   return errors;
 }

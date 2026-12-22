@@ -395,8 +395,20 @@ export type SubscriptionEntitlements = {
   status: 'ACTIVE' | 'SUSPENDED';
 };
 
+/** MB-0i security review (M5): the service provider's change to one of this workspace's administrator logins. */
+export type ProviderAction = {
+  id: string;
+  action: string;
+  account: string;
+  detail: string;
+  by: string;
+  at: string;
+};
+
 export type SubscriptionSummary = SubscriptionEntitlements & {
-  attention: { trialEnding: boolean; seatsFull: boolean };
+  attention: { trialEnding: boolean; seatsFull: boolean; providerActions?: number };
+  /** The last 7 days' provider changes to administrator logins, newest first (at most 20). */
+  providerActions?: ProviderAction[];
 };
 
 export type User = Account & {

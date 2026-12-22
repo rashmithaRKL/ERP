@@ -367,6 +367,7 @@ public class SignInProtection {
                             "DELETE FROM platform_operator_sign_in_failures WHERE created_at<?",
                             Timestamp.from(now.minus(OPERATOR_WINDOW)));
             long before = globalFailures(now);
+            boolean global = before + 1 > operatorGlobalPerHour;
             s.db().update(
                             "INSERT INTO platform_operator_sign_in_failures(id,ip,created_at) VALUES(?,?,?)",
                             Store.id(),
@@ -383,24 +384,33 @@ public class SignInProtection {
                         failures + " failed operator passwords from " + ip + " within 24 hours; this address waits "
                                 + minutes(delay) + " min before the next attempt is checked";
                 events.record(SecurityEvents.ACCOUNT_LOCKED, owner, account, detail, req);
-                // L2: the chained audit gets the start of an address's wait only, not every later failure.
-                long free = before + 1 > operatorGlobalPerHour ? 1 : operatorFree;
-                if (failures == free) audit.log(null, "OPERATOR_SIGN_IN_DELAYED", null, ip, detail);
+                // L2: the chained audit gets only the start of an address's wait (once per address and 24-hour
+                // window), and none while the global wait below covers every address.
+                if (!global && failures == operatorFree) audit.log(null, "OPERATOR_SIGN_IN_DELAYED", null, ip, detail);
             }
-            if (before == operatorGlobalPerHour)
+            if (global && !globalWaitAudited())
                 audit.log(
                         null,
                         "OPERATOR_SIGN_IN_DELAYED",
                         null,
-                        "all addresses",
-                        "More than " + operatorGlobalPerHour
-                                + " failed operator passwords within an hour: every address outside the operator's networks and known sign-in addresses waits");
+                        GLOBAL_REFERENCE,
+                        (before + 1) + " failed operator passwords within an hour (more than " + operatorGlobalPerHour
+                                + "): every address outside the operator's networks and recent sign-in addresses waits");
             return delay;
         } catch (DataAccessException e) {
             log.warn(
                     "Could not record a failed operator sign-in (request id {})", RequestCorrelation.requestId(req), e);
             return Duration.ZERO;
         }
+    }
+
+    /** The platform audit reference of a global wait (L2: at most one such entry an hour). */
+    static final String GLOBAL_REFERENCE = "all addresses";
+
+    private boolean globalWaitAudited() {
+        return Boolean.TRUE.equals(s.db().queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM platform_audit_events WHERE action='OPERATOR_SIGN_IN_DELAYED'
+                               AND reference=? AND created_at>now()-interval '1 hour')""", Boolean.class, GLOBAL_REFERENCE));
     }
 
     /** Whole minutes, rounded up, at least one. */

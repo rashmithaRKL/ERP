@@ -7,6 +7,7 @@ import lk.dexlanka.erp.industry.IndustryPackageQuery;
 import lk.dexlanka.erp.platform.Operator;
 import lk.dexlanka.erp.platform.PlatformAudit;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/operator")
@@ -137,8 +139,14 @@ class OperatorController {
      * ({@link PlatformAudit#verify}). Recorded as {@code PLATFORM_AUDIT_VERIFIED}.
      */
     @GetMapping("/audit/verify")
-    Map<String, Object> verifyAudit(Authentication auth) {
+    Map<String, Object> verifyAudit(
+            Authentication auth,
+            @RequestParam(required = false) Long anchorChainNo,
+            @RequestParam(required = false) String anchorHash) {
         var op = Operator.of(auth);
+        if ((anchorChainNo == null) != (anchorHash == null))
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Give both anchorChainNo and anchorHash, or neither");
         var result = audit.verify();
         audit.log(
                 op,
@@ -151,6 +159,9 @@ class OperatorController {
                                 + result.firstBroken().chainNo() + " ("
                                 + result.firstBroken().reason() + ")");
         var answer = result.toMap();
+        // L3 (security review 22 December 2026): a head the operator wrote down earlier, outside this server, still
+        // has the same hash; with an intact chain every row before it is then unchanged too.
+        if (anchorChainNo != null) answer.put("anchor", audit.anchor(anchorChainNo, anchorHash));
         answer.put("checkedAt", java.time.Instant.now().toString());
         return answer;
     }

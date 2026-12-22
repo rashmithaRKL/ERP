@@ -178,6 +178,23 @@ public class PlatformAudit {
         return new Verification(broken == null, rows, headNo, headHash, broken);
     }
 
+    /**
+     * L3: whether row {@code chainNo} still has {@code hash} ({@code matches}; {@code found} false when there is no such
+     * row). The anchor is a head copied off the server earlier (OPERATIONS.md, "Operator console hardening").
+     */
+    public Map<String, Object> anchor(long chainNo, String hash) {
+        var rows = s.list("SELECT row_hash FROM platform_audit_events WHERE chain_no=?", chainNo);
+        var m = new LinkedHashMap<String, Object>();
+        m.put("chainNo", chainNo);
+        m.put("found", !rows.isEmpty());
+        m.put(
+                "matches",
+                !rows.isEmpty()
+                        && hash != null
+                        && Store.str(rows.getFirst(), "row_hash").equalsIgnoreCase(hash.strip()));
+        return m;
+    }
+
     /** SHA-256 (lower-case hex) of a stored row's canonical text, with its own {@code prev_hash}. */
     static String hash(Map<String, Object> r) {
         return sha256(canonical(r));

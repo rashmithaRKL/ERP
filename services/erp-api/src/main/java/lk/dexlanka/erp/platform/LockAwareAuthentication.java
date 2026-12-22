@@ -43,12 +43,21 @@ class LockAwareAuthentication extends DaoAuthenticationProvider {
             throws AuthenticationException {
         var req = RequestCorrelation.current();
         if (req != null) {
-            if (user instanceof OperatorUser) {
-                req.setAttribute(SignInProtection.OPERATOR_ATTEMPT, Boolean.TRUE);
-                if (!access.consoleAllowed(req)) throw new OperatorAccess.Refused();
+            boolean operator = user instanceof OperatorUser;
+            if (operator) req.setAttribute(SignInProtection.OPERATOR_ATTEMPT, Boolean.TRUE);
+            if (operator ? !access.consoleAllowed(req) : access.onOperatorHost(req)) {
+                // The password is still hashed, so the refusal takes as long as a wrong password.
+                try {
+                    super.additionalAuthenticationChecks(user, authentication);
+                } catch (AuthenticationException ignored) {
+                    // refused either way
+                }
+                throw new OperatorAccess.Refused();
+            }
+            if (operator) {
                 var left = accounts.operatorDelay(req);
                 if (!left.isZero()) throw new LoginRateLimit.Locked(left);
-            } else if (access.onOperatorHost(req)) throw new OperatorAccess.Refused();
+            }
         }
         super.additionalAuthenticationChecks(user, authentication);
     }

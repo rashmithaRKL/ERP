@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { request } from '../../lib/api';
-import { createClient, validateClient } from './addClient';
+import { createClient, requestedModules, validateClient } from './addClient';
 import type { ProvisionValues } from './api';
 import type { CatalogModule } from './moduleCatalog';
 
@@ -76,10 +76,9 @@ describe('add client validation (MB-0h/0i)', () => {
     );
   });
 
-  it('needs at least one section and every requirement of a hand-picked set', () => {
-    expect(validateClient(valid, { mode: 'custom', modules: [] }, ['RETAIL_POS'], catalog).modules).toBe(
-      'Tick at least one section for this client.',
-    );
+  it('allows the base only and needs every requirement of a hand-picked set', () => {
+    expect(validateClient(valid, { mode: 'custom', modules: [] }, ['RETAIL_POS'], catalog)).toEqual({});
+    expect(requestedModules({ mode: 'custom', modules: [] }, catalog)).toEqual([]);
     expect(
       validateClient(valid, { mode: 'custom', modules: ['WAREHOUSE', 'POS'] }, ['RETAIL_POS'], catalog)
         .modules,
