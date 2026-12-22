@@ -47,6 +47,10 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * every gate and to operator sessions: they neither need nor change a session, so a browser that happens to be signed
  * in elsewhere can still activate an account.
  *
+ * <p>MB-14a: the request limit ({@link RequestRateLimit}) runs just before this filter, so a principal over its limit
+ * costs no revalidation query. While the password-change or two-step set-up gate holds, this filter marks the session
+ * ({@link RequestRateLimit#SESSION_SCOPED}) so the limit counts it on its own, like a session whose code is pending.
+ *
  * <p>A per-user version in the database (rather than an in-memory session registry) works across restarts and several
  * API processes. Added to the security filter chain by {@link SecurityConfig}; deliberately not a Spring bean.
  */
@@ -191,16 +195,18 @@ class SessionGuard extends OncePerRequestFilter {
                     chain.doFilter(req, res);
                     return;
                 }
-                if (Boolean.TRUE.equals(row.get("must_change_password"))
-                        && !OPEN_DURING_PASSWORD_CHANGE.contains(uri)) {
+                boolean passwordChange = Boolean.TRUE.equals(row.get("must_change_password"));
+                boolean mfaSetup = session != null
+                        && session.getAttribute(MfaService.PASSWORD_SESSION) != null
+                        && row.get("mfa_enabled_at") == null
+                        && mfa.required(Objects.toString(row.get("role")), Boolean.TRUE.equals(row.get("demo")));
+                // MB-14a: while either gate holds, the request limit counts this session on its own.
+                if (session != null) RequestRateLimit.markSessionScoped(session, passwordChange || mfaSetup);
+                if (passwordChange && !OPEN_DURING_PASSWORD_CHANGE.contains(uri)) {
                     deny(res, "Change your temporary password to continue", "PASSWORD_CHANGE_REQUIRED");
                     return;
                 }
-                if (session != null
-                        && session.getAttribute(MfaService.PASSWORD_SESSION) != null
-                        && row.get("mfa_enabled_at") == null
-                        && mfa.required(Objects.toString(row.get("role")), Boolean.TRUE.equals(row.get("demo")))
-                        && !OPEN_DURING_MFA_SETUP.contains(uri)) {
+                if (mfaSetup && !OPEN_DURING_MFA_SETUP.contains(uri)) {
                     deny(res, "Set up two-step sign-in to continue", "MFA_SETUP_REQUIRED");
                     return;
                 }

@@ -23,8 +23,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * EP-1b: the correlation id of every HTTP request, the outermost servlet filter. A well-formed inbound {@value #HEADER}
- * ({@code [A-Za-z0-9._:-]}, 8 to 128 characters, starting with a letter or digit) is kept, anything else is replaced by
- * a new UUID. The id is put in the logging context ({@value #MDC_KEY}; see {@code logging.pattern.correlation}), echoed
+ * ({@code [A-Za-z0-9._:-]}, 8 to 128 characters, starting with a letter or digit) is kept when the connection comes
+ * from a trusted proxy ({@link TrustedProxies}; MB-14a: the nginx and Caddy configurations set it), anything else, and
+ * any id sent by a client directly, is replaced by a new UUID. The id is put in the logging context ({@value #MDC_KEY}; see {@code logging.pattern.correlation}), echoed
  * in the {@value #HEADER} response header, added to every ProblemDetail body ({@code requestId}, {@link ApiErrors}) and
  * stored on audit rows ({@link Store#audit}). The client address ({@link TrustedProxies}) and user agent are resolved
  * here once, for the sign-in limits, security events and audit rows.
@@ -70,10 +71,7 @@ public class RequestCorrelation extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
             throws IOException, ServletException {
-        String inbound = req.getHeader(HEADER);
-        String id = inbound != null && VALID.matcher(inbound).matches()
-                ? inbound
-                : UUID.randomUUID().toString();
+        String id = inboundId(req.getHeader(HEADER), req.getRemoteAddr());
         req.setAttribute(ID, id);
         req.setAttribute(CLIENT, proxies.client(req.getRemoteAddr(), req.getHeader(TrustedProxies.FORWARDED_FOR)));
         res.setHeader(HEADER, id);
@@ -101,6 +99,16 @@ public class RequestCorrelation extends OncePerRequestFilter {
                 LogContext.clear();
             }
         }
+    }
+
+    /**
+     * The request's id: {@code inbound} when it is well formed and {@code remote} is a trusted proxy (so a client cannot
+     * choose the id other log lines and audit rows are found by), otherwise a new UUID.
+     */
+    String inboundId(String inbound, String remote) {
+        return inbound != null && VALID.matcher(inbound).matches() && proxies.trusted(remote)
+                ? inbound
+                : UUID.randomUUID().toString();
     }
 
     private void count(HttpServletRequest req, HttpServletResponse res, long started) {

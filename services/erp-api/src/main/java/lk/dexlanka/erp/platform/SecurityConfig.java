@@ -31,8 +31,9 @@ import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
  * unknown or deactivated account and a suspended workspace.
  *
  * <p>MB-14a: the liveness and readiness probes ({@code /api/health/live}, {@code /api/health/ready}) are open like
- * {@code /api/health}; {@link WorkspaceRequestContext} runs right after {@link SessionGuard} (the logging context's
- * identity and the per-workspace request limit).
+ * {@code /api/health}; the request limit ({@link RequestRateLimit}) runs right before {@link SessionGuard}, so a throttled
+ * principal costs no revalidation query, and {@link WorkspaceRequestContext} right after it (the logging context's
+ * identity).
  */
 @Configuration
 class SecurityConfig {
@@ -207,9 +208,11 @@ class SecurityConfig {
             http.addFilterBefore(new HostedDemo.ReadOnlyFilter(), UsernamePasswordAuthenticationFilter.class);
         http.addFilterBefore(new LoginRateLimit(signIns), UsernamePasswordAuthenticationFilter.class);
         http.addFilterBefore(new ActivationRateLimit(activationPerMinute), UsernamePasswordAuthenticationFilter.class);
+        // Filters of equal order keep the order they were added in: the request limit, SessionGuard, then the logging
+        // context's identity.
+        http.addFilterBefore(new RequestRateLimit(workspaceRateLimit), AuthorizationFilter.class);
         http.addFilterBefore(new SessionGuard(store.db(), policy, demo), AuthorizationFilter.class);
-        // Same position as SessionGuard, added after it: filters of equal order keep the order they were added in.
-        http.addFilterBefore(new WorkspaceRequestContext(workspaceRateLimit), AuthorizationFilter.class);
+        http.addFilterBefore(new WorkspaceRequestContext(), AuthorizationFilter.class);
         return http.build();
     }
 }

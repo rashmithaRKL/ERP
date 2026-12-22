@@ -92,18 +92,26 @@ app:
     # Overrides the git commit recorded at build time (-Dgit.commit) for GET /api/version; 7-40 hex digits.
     build-commit: ${APP_BUILD_COMMIT:}
     rate-limit:
-      # Per workspace (token bucket): `burst` requests at once, `requests-per-minute` sustained; over it 429 with
-      # Retry-After. Health probes, signed-out requests and platform operators are never limited. Per-workspace
-      # overrides go in the config file (app.operations.rate-limit.workspaces.<workspace id>: <per minute>, 0 = exempt).
+      # Token buckets: per user (checked first) and per workspace, `burst` requests at once and `requests-per-minute`
+      # sustained; over either 429 with Retry-After. Sessions still finishing their sign-in (and, with per-session,
+      # every session) have their own bucket at the user rate. Health probes, /api/auth/**, signed-out requests and
+      # platform operators are never limited. Per-workspace overrides go in the config file
+      # (app.operations.rate-limit.workspaces.<workspace id>: <per minute>, 0 = exempt; users scale in proportion).
       enabled: ${APP_RATE_LIMIT_ENABLED:true}
       requests-per-minute: ${APP_RATE_LIMIT_PER_MINUTE:3000}
       burst: ${APP_RATE_LIMIT_BURST:600}
+      user-requests-per-minute: ${APP_RATE_LIMIT_USER_PER_MINUTE:600}
+      user-burst: ${APP_RATE_LIMIT_USER_BURST:200}
+      per-session: ${APP_RATE_LIMIT_PER_SESSION:false}
     readiness:
       # GET /api/health/ready: database within the timeout, migrations at this build's version, free disk space.
+      # Answered from the last probe for `cache`; a request never waits more than `answer-wait` for a new one.
       timeout: ${APP_READINESS_TIMEOUT:2s}
       min-free-disk-mb: ${APP_READINESS_MIN_FREE_DISK_MB:512}
       # Comma-separated folders to watch (data, backups, uploads); empty = the JVM temporary folder.
       disk-paths: ${APP_READINESS_DISK_PATHS:}
+      cache: ${APP_READINESS_CACHE:3s}
+      answer-wait: ${APP_READINESS_ANSWER_WAIT:100ms}
 logging:
   pattern:
     # EP-1b: every log line carries the request's correlation id (X-Request-Id), empty outside a request.

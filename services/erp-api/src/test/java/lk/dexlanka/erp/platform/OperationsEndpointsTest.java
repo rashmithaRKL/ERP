@@ -28,7 +28,8 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /**
  * MB-14a: the liveness and readiness probes (anonymous, {@code {"status":"UP"}} like {@code /api/health}), the build
- * version (signed-in users and platform operators only) and the probes' exclusion from the request counters.
+ * version (signed-in users; the commit and build time for administrators and platform operators only, nobody in the
+ * hosted demo) and the probes' exclusion from the request counters.
  */
 class OperationsEndpointsTest extends IntegrationTestBase {
     @Autowired
@@ -67,7 +68,7 @@ class OperationsEndpointsTest extends IntegrationTestBase {
         checks.put("migrations", "DOWN");
         checks.put("disk", "UP");
         when(failing.check()).thenReturn(new Readiness.Report(false, checks, false));
-        var standalone = MockMvcBuilders.standaloneSetup(new OperationsController(failing, build))
+        var standalone = MockMvcBuilders.standaloneSetup(new OperationsController(failing, build, false))
                 .build();
         standalone
                 .perform(get("/api/health/ready"))
@@ -81,25 +82,48 @@ class OperationsEndpointsTest extends IntegrationTestBase {
     }
 
     @Test
-    void theVersionIsForSignedInUsersAndOperatorsAndSignedOutClientsGetOnlyTheReleaseNumber() throws Exception {
+    void theCommitAndBuildTimeAreForAdministratorsAndOperatorsOtherUsersGetTheVersionOnly() throws Exception {
         mvc.perform(get("/api/version")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/auth/config"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.version").value(build.version()))
                 .andExpect(jsonPath("$.commit").doesNotExist());
 
-        var user = createUser(createTenant().id(), "OPERATOR");
-        var body = json(mvc.perform(get("/api/version").with(as(user))).andExpect(status().isOk()));
+        String tenant = createTenant().id();
+        var admin = createUser(tenant, "ADMIN");
+        var body = json(mvc.perform(get("/api/version").with(as(admin))).andExpect(status().isOk()));
         assertThat(body).containsOnlyKeys("version", "commit", "buildTime");
         assertThat(body).containsEntry("version", build.version()).containsEntry("commit", build.commit());
         assertThat(build.version()).isNotBlank();
         assertThat(build.commit()).matches("unknown|[0-9a-f]{7,12}");
 
-        mvc.perform(get("/api/version").session(operatorSession(createOperator())))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.version").value(build.version()));
+        for (String role : new String[] {"OPERATOR", "PLANNER", "WAREHOUSE"}) {
+            var user = createUser(tenant, role);
+            assertThat(json(mvc.perform(get("/api/version").with(as(user))).andExpect(status().isOk())))
+                    .as(role)
+                    .containsOnlyKeys("version")
+                    .containsEntry("version", build.version());
+        }
+
+        var operator = json(mvc.perform(get("/api/version").session(operatorSession(createOperator())))
+                .andExpect(status().isOk()));
+        assertThat(operator).containsOnlyKeys("version", "commit", "buildTime");
         mvc.perform(get("/api/health/ready").session(operatorSession(createOperator())))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void inTheHostedDemoNobodyGetsTheCommitBecauseAnyVisitorCanBeTheAdministrator() throws Exception {
+        var demo = MockMvcBuilders.standaloneSetup(new OperationsController(mock(Readiness.class), build, true))
+                .build();
+        var admin = new ErpUser(new Actor(id(), createTenant().id(), "admin@example.test", "Admin", "ADMIN"), "unused");
+        demo.perform(get("/api/version")
+                        .principal(
+                                UsernamePasswordAuthenticationToken.authenticated(admin, null, admin.getAuthorities())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(build.version()))
+                .andExpect(jsonPath("$.commit").doesNotExist())
+                .andExpect(jsonPath("$.buildTime").doesNotExist());
     }
 
     @Test
