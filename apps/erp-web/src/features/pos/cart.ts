@@ -1,6 +1,7 @@
 import { centsToDecimal, toCents } from '../accounting/cents';
 import { posCents } from './money';
 import { serverCents } from '../receivables/money';
+import { lineSerialProblem } from '../serials/serials';
 
 /**
  * Point-of-sale cart and tender maths (V84). The server prices every cart (`POST /pos/registers/{id}/quote`) and is the
@@ -27,6 +28,10 @@ export type CartLine = {
   maxPrice: string | null;
   discountPct: string | null;
   discountAmount: string | null;
+  /** V112: one serial per unit of a serial-tracked item (sent with the line); tracking is set by `CartSerialTracking`. */
+  serials?: string[];
+  serialTracked?: boolean;
+  serialFormat?: 'ANY' | 'IMEI';
 };
 
 export type Cart = {
@@ -161,6 +166,8 @@ export function cartProblem(cart: Cart): string {
       return `Line ${i + 1}: the discount percentage is not valid.`;
     if (l.discountAmount && toCents(l.discountAmount) === null)
       return `Line ${i + 1}: the discount is not valid.`;
+    const serials = lineSerialProblem(l);
+    if (serials) return serials;
   }
   if (cart.saleDiscountPct && !validPercent(cart.saleDiscountPct)) return 'The sale discount is not valid.';
   if (cart.saleDiscountAmount && toCents(cart.saleDiscountAmount) === null)
@@ -188,6 +195,8 @@ export function cartBody(cart: Cart) {
       unitPrice: blankToNull(l.unitPrice),
       discountPct: blankToNull(l.discountPct),
       discountAmount: blankToNull(l.discountAmount),
+      // V112: left out for untracked lines, so their request body (and idempotency hash) is unchanged.
+      ...(l.serials?.length ? { serials: l.serials } : {}),
     })),
     saleDiscountPct: blankToNull(cart.saleDiscountPct),
     saleDiscountAmount: blankToNull(cart.saleDiscountAmount),
@@ -257,6 +266,7 @@ export function cartFromBody(
         maxPrice: null,
         discountPct: str(l.discountPct),
         discountAmount: str(l.discountAmount),
+        ...(Array.isArray(l.serials) ? { serials: l.serials.map(String) } : {}),
       };
     }),
     saleDiscountPct: str(body.saleDiscountPct),

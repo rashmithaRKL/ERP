@@ -26,6 +26,7 @@ import { cartBaseQuantities, lineShortfall, stockOf } from './catalogBrowse';
 import type { Details } from './catalogBrowse';
 import { cashChange, initials, stepQuantity, withSaleDiscount } from './sale';
 import type { DiscountMode, SaleEstimate, TenderTile, TileKey } from './sale';
+import { CartLineSerials, CartSerialTracking } from '../serials/PosSerials';
 
 const TILE_ICONS: Record<TileKey, LucideIcon> = {
   CASH: Banknote,
@@ -183,6 +184,7 @@ export function CurrentSale({
           <span>Amount</span>
           <span />
         </div>
+        <CartSerialTracking cart={cart} onChange={onChange} />
         <ul className="pos-sale-lines">
           {!lines && <li className="pos-sale-empty">Scan or tap a product to start the sale.</li>}
           {cart.lines.map((line, index) => {
@@ -275,6 +277,11 @@ export function CurrentSale({
                     {stockNote.text}
                   </p>
                 )}
+                <CartLineSerials
+                  line={line}
+                  disabled={locked}
+                  onChange={(serials) => onChange(updateLine(cart, line.key, { serials }))}
+                />
                 {expanded && (
                   <div className="pos-sale-adjust" id={`adjust-${line.key}`}>
                     <label>

@@ -13,6 +13,9 @@ import {
 } from './serials';
 import { entryFeedback } from './SerialEntryDialog';
 import { settingsBody, trackingBlocker } from './forms';
+import { returnSerials, withTracking } from './PosSerials';
+import { unassignedLines } from './TransferSerials';
+import { addToCart, cartBody, cartProblem, emptyCart } from '../pos/cart';
 
 // 490154203237518 is the well-known sample IMEI with a valid check digit.
 const IMEI = '490154203237518';
@@ -136,5 +139,65 @@ describe('warranty lookup and settings', () => {
     expect(trackingBlocker({ id: 'i', type: 'FINISHED_GOOD', uom: 'pcs' })).toBe('');
     expect(trackingBlocker({ id: 'i', type: 'SERVICE', uom: 'pcs' })).toMatch(/stocked/);
     expect(trackingBlocker({ id: 'i', type: 'RAW_MATERIAL', uom: 'kg' })).toMatch(/pcs/);
+  });
+});
+
+describe('till and return serials', () => {
+  const line = {
+    ...addToCart(emptyCart(), {
+      itemId: 'phone',
+      chargeCode: null,
+      unit: 'pcs',
+      description: 'Phone X',
+      sku: 'PH-X',
+      unitPrice: '100',
+      openPrice: false,
+    }).lines[0],
+  };
+
+  it('marks tracked lines once and keeps the array when nothing changes', () => {
+    const tracking = new Map([['phone', { tracked: true, format: 'IMEI' as const }]]);
+    const marked = withTracking([line], tracking);
+    expect(marked[0]).toMatchObject({ serialTracked: true, serialFormat: 'IMEI' });
+    expect(withTracking(marked, tracking)).toBe(marked);
+  });
+
+  it('blocks checkout until a tracked line has one valid serial per unit', () => {
+    const cart = { ...emptyCart(), lines: [{ ...line, quantity: '2', serialTracked: true }] };
+    expect(cartProblem(cart)).toBe('Phone X: Scan 2 more serials: 0 of 2 entered.');
+    const scanned = { ...cart, lines: [{ ...cart.lines[0], serials: ['SN1', 'SN2'] }] };
+    expect(cartProblem(scanned)).toBe('');
+    expect(cartBody(scanned).lines[0]).toMatchObject({ serials: ['SN1', 'SN2'] });
+  });
+
+  it('leaves serials out of an untracked line body', () => {
+    expect('serials' in cartBody({ ...emptyCart(), lines: [line] }).lines[0]).toBe(false);
+  });
+
+  it('reads and checks a return line from the form', () => {
+    const form = new FormData();
+    expect(returnSerials(form, 'l1-serials', '1', 'Phone X')).toEqual({});
+    form.set('l1-serials', 'sn1\nsn2');
+    expect(returnSerials(form, 'l1-serials', '2', 'Phone X')).toEqual({ serials: ['SN1', 'SN2'] });
+    expect(() => returnSerials(form, 'l1-serials', '3', 'Phone X')).toThrow(
+      'Phone X: Scan 1 more serial: 2 of 3 entered.',
+    );
+  });
+});
+
+describe('transfer assignment', () => {
+  it('lists lines still short of serials', () => {
+    const lines = [
+      {
+        line_id: 'a',
+        line_no: 1,
+        item_id: 'phone',
+        sku: 'PH-X',
+        quantity: '2.000000',
+        serials: ['SN1', 'SN2'],
+      },
+      { line_id: 'b', line_no: 2, item_id: 'phone', sku: 'PH-X', quantity: 1, serials: [] },
+    ];
+    expect(unassignedLines(lines).map((l) => l.line_no)).toEqual([2]);
   });
 });

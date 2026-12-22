@@ -26,6 +26,14 @@
 .serial-warranty div { display: flex; flex-direction: column; gap: 2px; }
 .serial-warranty span { font-size: 12px; color: var(--muted); }
 .serial-lines { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+/* Under a till cart line (a grid row of .pos-sale-line) and beside a return line. */
+.serial-line { grid-column: 2 / -1; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; }
+.serial-pending, .serial-tab-top { padding: 14px 18px 0; display: flex; flex-direction: column; gap: 8px; }
+.serial-pending h3, .serial-lookup-panel h3 { display: flex; align-items: center; gap: 6px; }
+.serial-lookup-panel { display: flex; flex-direction: column; gap: 8px; }
+.serial-lookup-result { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+.serial-lookup-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.serial-lookup-result .serial-warranty { margin-top: 8px; }
 @media (max-width: 650px) {
   .serial-scan { flex-direction: column; align-items: stretch; }
   .serial-toolbar > * { flex: 1 1 100%; }

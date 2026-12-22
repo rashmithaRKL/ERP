@@ -168,3 +168,16 @@ export function statusMoves(status: string, role: { scrap: boolean }): string[] 
   };
   return (moves[status] || []).filter((s) => s !== 'SCRAPPED' || role.scrap);
 }
+
+/** The serial problem of a serial-tracked till line, in words ('' when it may be sold or the item is untracked). */
+export function lineSerialProblem(line: {
+  description: string;
+  quantity: string;
+  serials?: string[];
+  serialTracked?: boolean;
+  serialFormat?: SerialFormat;
+}): string {
+  if (!line.serialTracked) return '';
+  const problem = serialListProblem(line.serials ?? [], line.quantity, line.serialFormat);
+  return problem ? `${line.description}: ${problem}` : '';
+}
