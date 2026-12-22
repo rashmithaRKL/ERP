@@ -2092,7 +2092,7 @@ session only in the log (never with its session id).
 
 **Why the limit runs before the session check.** The principal it counts is the one the server stored in the session
 (a client cannot choose it), and counting needs nothing the per-request revalidation could change. A revoked session
-spends at most one token of its own on the request where the session check ends it, and is signed out (never limited)
+is counted for at most the one request on which the session check ends it, and is signed out (never limited)
 afterwards; in exchange, a principal over its limit costs no `users`/`tenants` query at all. `/api/auth/**` and
 requests within the limit still run that query.
 

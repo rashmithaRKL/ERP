@@ -20,9 +20,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
  *
  * <p>Why before {@link SessionGuard} is safe: the principal is the one the server stored in the session (a client
  * cannot choose it), and the limit needs nothing the revalidation could change (no role, name or entitlement). A
- * revoked session spends at most one token of its own on the request where {@link SessionGuard} ends it; afterwards it
- * is signed out, and signed-out requests are never limited. In exchange, a principal over its limit costs no database
- * work at all.
+ * revoked session is counted for at most the one request on which {@link SessionGuard} ends it; afterwards it is signed
+ * out, and signed-out requests are never limited. In exchange, a principal over its limit costs no database work at
+ * all.
  *
  * <ul>
  *   <li>A fully signed-in user: the user's bucket, then the workspace's ({@link WorkspaceRateLimit#admitUser}).
