@@ -4,8 +4,9 @@ import { request } from '../../lib/api';
 import { LocaleProvider } from '../i18n/LocaleProvider';
 import { MotionProvider } from '../../motion/motion';
 import { ActivationLink } from './ActivationLink';
-import { activationLinkForm, provisionForm } from './api';
-import type { AdminActivation, ProvisionedWorkspace, WorkspaceDetail } from './api';
+import { createClient } from './addClient';
+import { operatorApi } from './api';
+import type { AdminActionResult, AdminActivation, ProvisionedWorkspace, WorkspaceDetail } from './api';
 
 vi.mock('../../lib/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/api')>()),
@@ -77,14 +78,13 @@ describe('operator activation contract', () => {
       name: 'Cafe Aroma',
       planCode: 'STARTER',
       trialEndsOn: null,
+      modules: ['INVENTORY', 'POS'],
       adminId: 'admin-1',
       adminEmail: 'owner@aroma.example',
       activation: { path: '/activate#token=tok', expiresAt: '2026-12-17T04:30:00Z' },
     };
     vi.mocked(request).mockResolvedValueOnce(response);
-    const issued = vi.fn();
-    const form = provisionForm([], [], issued);
-    await form.run(
+    const result = await createClient(
       {
         name: 'Cafe Aroma',
         location: '',
@@ -96,27 +96,22 @@ describe('operator activation contract', () => {
         adminName: 'Owner',
         adminEmail: 'owner@aroma.example',
       },
+      { mode: 'package' },
       'key-1',
     );
     expect(vi.mocked(request).mock.calls[0][0]).toBe('/operator/workspaces');
-    expect(issued).toHaveBeenCalledWith(response);
+    expect(result).toMatchObject({ adminEmail: response.adminEmail, activation: response.activation });
     expect(Object.keys(response)).not.toContain('temporaryPassword');
   });
 
-  it('issues a new activation link with the reason and the idempotency key', async () => {
-    const response: AdminActivation = { adminEmail: 'owner@aroma.example', activation: null };
+  it('issues a new activation link for an administrator with the reason and the idempotency key', async () => {
+    const response: AdminActionResult = { id: 'admin-1', activation: null };
     vi.mocked(request).mockResolvedValueOnce(response);
-    const issued = vi.fn();
-    const form = activationLinkForm(workspace, issued);
-    expect(form.title).toBe('Issue new activation link');
-    expect(form.description).toContain('stops working');
-    expect(form.fields.map((field) => field.name)).toEqual(['reason']);
-    await form.run({ reason: '  Lost the first link  ' }, 'key-2');
+    await operatorApi.adminAction(workspace.id, 'admin-1', 'activation-link', 'Lost the first link', 'key-2');
     expect(vi.mocked(request)).toHaveBeenCalledWith(
-      '/operator/workspaces/tenant-1/activation-link',
+      '/operator/workspaces/tenant-1/admins/admin-1/activation-link',
       { reason: 'Lost the first link' },
       'key-2',
     );
-    expect(issued).toHaveBeenCalledWith(response);
   });
 });

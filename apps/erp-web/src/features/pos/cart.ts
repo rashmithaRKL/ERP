@@ -1,6 +1,8 @@
 import { centsToDecimal, toCents } from '../accounting/cents';
 import { posCents } from './money';
 import { serverCents } from '../receivables/money';
+import { lineSerialProblem } from '../serials/serials';
+import type { SerialFormat } from '../serials/serials';
 
 /**
  * Point-of-sale cart and tender maths (V84). The server prices every cart (`POST /pos/registers/{id}/quote`) and is the
@@ -27,6 +29,12 @@ export type CartLine = {
   maxPrice: string | null;
   discountPct: string | null;
   discountAmount: string | null;
+  /** V112: one serial per base unit of a serial-tracked item (sent with the line); tracking comes from the till row,
+   * the factor (base units per entered unit) from the item's selling units (`CartSerialFactors`). */
+  serials?: string[];
+  serialTracked?: boolean;
+  serialFormat?: SerialFormat;
+  serialFactor?: number;
 };
 
 export type Cart = {
@@ -95,6 +103,9 @@ export type Entry = {
   openPrice: boolean;
   minPrice?: unknown;
   maxPrice?: unknown;
+  /** V112: from the till row's `serial_tracked`/`serial_format` (left out for untracked items). */
+  serialTracked?: boolean;
+  serialFormat?: SerialFormat;
 };
 
 const sameEntry = (line: CartLine, entry: Entry) =>
@@ -136,6 +147,7 @@ export function addToCart(cart: Cart, entry: Entry, quantity = '1', price: strin
     maxPrice: entry.maxPrice == null ? null : centsToDecimal(serverCents(entry.maxPrice)),
     discountPct: null,
     discountAmount: null,
+    ...(entry.serialTracked ? { serialTracked: true, serialFormat: entry.serialFormat ?? 'ANY' } : {}),
   };
   return { ...cart, lines: [...cart.lines, line] };
 }
@@ -161,6 +173,8 @@ export function cartProblem(cart: Cart): string {
       return `Line ${i + 1}: the discount percentage is not valid.`;
     if (l.discountAmount && toCents(l.discountAmount) === null)
       return `Line ${i + 1}: the discount is not valid.`;
+    const serials = lineSerialProblem(l);
+    if (serials) return serials;
   }
   if (cart.saleDiscountPct && !validPercent(cart.saleDiscountPct)) return 'The sale discount is not valid.';
   if (cart.saleDiscountAmount && toCents(cart.saleDiscountAmount) === null)
@@ -188,6 +202,8 @@ export function cartBody(cart: Cart) {
       unitPrice: blankToNull(l.unitPrice),
       discountPct: blankToNull(l.discountPct),
       discountAmount: blankToNull(l.discountAmount),
+      // V112: left out for untracked lines, so their request body (and idempotency hash) is unchanged.
+      ...(l.serials?.length ? { serials: l.serials } : {}),
     })),
     saleDiscountPct: blankToNull(cart.saleDiscountPct),
     saleDiscountAmount: blankToNull(cart.saleDiscountAmount),
@@ -257,6 +273,7 @@ export function cartFromBody(
         maxPrice: null,
         discountPct: str(l.discountPct),
         discountAmount: str(l.discountAmount),
+        ...(Array.isArray(l.serials) ? { serials: l.serials.map(String) } : {}),
       };
     }),
     saleDiscountPct: str(body.saleDiscountPct),

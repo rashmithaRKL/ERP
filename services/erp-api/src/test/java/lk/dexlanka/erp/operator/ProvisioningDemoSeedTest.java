@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.platform.AccountActivation;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.OperatorFixture;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -31,10 +32,8 @@ class ProvisioningDemoSeedTest extends IntegrationTestBase {
 
     @Test
     void theTrialPersonaHasNoPasswordNoOpenLinkAndNoForcedPasswordChange() throws Exception {
-        update("""
-                INSERT INTO platform_operators(id,email,name,password_hash)
-                VALUES('demo-platform-operator','demo.platform@dexlanka.test','Sasha de Silva','unused')
-                ON CONFLICT DO NOTHING""");
+        // V114: the seed runs as the database's one platform operator.
+        OperatorFixture.operator(s.db(), "unused");
         var seed = new ProvisioningDemoSeed(s, subscriptions, provisioning, activations);
         var tx = new TransactionTemplate(transactions);
         tx.executeWithoutResult(status -> seed.run(null));

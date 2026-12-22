@@ -1,5 +1,22 @@
 # Verification record
 
+
+## Integration V110–V114 — 22 December 2026 (Claude lead, branch `integration-v110-v114` @ `3b964cb`)
+
+`main` 135339e merged with `mb3a-v110`, `mb6d-v111`, `mb6b-v112` and `mb0-super-admin` (V113 + V114) in slot order.
+Integration fixes: `/api/serials/**` and the `serials`/`replenishment` state sections belong to INVENTORY;
+`WorkspaceThemeTest` uses the single-operator fixture; Inventory tabs combine Reorder, Serials and the module filter.
+
+- API `npm run test:api`: 1,263 tests, 0 failures, 0 errors, 2 skipped (after fixing the 2 cross-feature failures of the first run).
+- Web: typecheck, format check, 78 files / 528 tests, `npm run build` with no chunk-size warning; spotless check passes.
+- Brave walkthrough (Playwright driving Brave headless, throwaway demo database at V114): 44/44 checks — admin pages
+  without overflow, Reorder/Serials/Transfers tabs, theme settings; the `trial` client (POS + Accounts + Inventory) sees
+  only Base, POS, Accounts and Inventory pages, no Transfers/Warehouses, and a manufacturing API route is refused;
+  super-admin console Clients/Packages/Activity, Add client, client Sections/Admins/Activity tabs, audit chain intact,
+  operator refused on workspace state; workspace admin refused on `/api/operator` (and its encoded spelling); cashier
+  POS at 390 px in dark mode; no console errors or 5xx after sign-in.
+- Not merged to `main`: V110–V114 follow Codex's unmerged V106–V109 (Flyway `outOfOrder=false`).
+
 ## Security hardening review — 22 December 2026
 
 **Test run (22 December 2026, with the owner's permission, branch `sec-hardening` @ `ec6fbbb`, merged with main `f57f4ee` incl. MB-14a):** API `npm run test:api` 1,152 tests, 0 failures, 0 errors, 2 skipped; web typecheck, format check, 71 files / 449 tests and build (no chunk-size warning) pass. nginx/Caddy configs not validated (no Docker here).
@@ -1409,3 +1426,350 @@ receipt leave the posted sale, stock and ledger intact. A retry is marked REPRIN
 - The [candidate CI run](https://github.com/rashmithaRKL/ERP/actions/runs/50579537553) passed at `37eae6b`.
   Maven reported 1,053 API tests, zero failures or errors and two skips. The web suite, format checks, TypeScript,
   production build and [secret scan](https://github.com/rashmithaRKL/ERP/actions/runs/50579537676) passed.
+
+## V110 workspace theme tokens (MB-3a), 22 December 2026
+
+Built on `mb3a-v110` (from `a8c199b`). Only targeted API tests ran: the full API suite was running elsewhere on
+this Mac at the time, and only one copy may run at once.
+
+- `WorkspaceThemeTest`, 26 tests, 0 failures. The tests cover these points:
+  - The defaults come back unchanged and produce no contrast warnings, and sending every default stores `{}`.
+  - Saving normalizes the theme, all members get it from `/auth/me`, and it is audited with before and after values.
+  - Idempotent replay works, and reusing a key with a different body returns 409.
+  - Reset works.
+  - A planner gets 403 on reads and on writes.
+  - Tenant isolation holds.
+  - Low contrast is saved with warnings, and the dark-navigation pair is skipped for light navigation.
+  - 19 invalid or injected bodies return 409 and store nothing: CSS in a colour, `rgb()`, `#abc`, an unknown colour or
+    mode, a font with a `url()`, out-of-range or fractional numbers, `<script>`, an unknown `css` key, or no `tokens`.
+  - The database check refuses 8 unsafe token documents written around the API.
+- Related classes passed with 0 failures. Together with `WorkspaceThemeTest`, the 7 classes ran 78 tests:
+  - `ProvisioningIntegrationTest`, 14 tests (V96 branding and `/auth/me`).
+  - `ManufacturingIntegrationTest`, 21 tests (includes the migration rollback test).
+  - `RuntimeRoleTest`, 7 tests (the new table and function under the runtime role's grants).
+  - `HostedDemoTest`, `WarehouseScopeTest` and `ScopedSubscriptionAccessTest`.
+- `spotless:check` passed.
+- The web checks passed:
+  - Vitest ran 453 tests in 71 files, including the 7 new `themeTokens.test.ts` cases. These check that the TypeScript
+    defaults match the custom properties in `styles.css` in light and dark mode, and that an empty or all-default theme
+    sets nothing. They also check that mode-specific colours apply and that cleanup removes only the theme's own
+    properties, so the V96 accent survives. Other cases cover sanitising injected values, the sign-in cache (a tampered
+    cache is dropped) and the contrast message. The last case checks that `styles.css` has no literal font sizes,
+    radii or font names left.
+  - `npm run typecheck`, `npm run format:check -w apps/erp-web` and `npm run build` all passed, and the build shows no
+    chunk-size warning.
+- Same rendered result. A script took the refactored stylesheets, put the default values back in for every new token,
+  and compared the result with `a8c199b`. The stylesheets were `styles.css`, `adaptiveWorkspace.css` and the ten
+  feature stylesheets whose font names became `var(--font-heading)`/`var(--font-body)`. Only two parts differed:
+  - The first `:root` rule. It now reads `var(--font-body)`, `var(--text)` and `var(--bg)` and defines the new tokens
+    with today's values.
+  - The appended V110 block. Its rules only take effect with `data-density`, `data-nav` or `data-sign-in`, which are
+    set only for non-default choices.
+  - **Correction (review, 22 December 2026).** The comparison hid a problem: it mapped the sign-in panel's new
+    `var(--sidebar)` back to its literal colour. The default look was identical, but `data-nav='light'` redefined
+    `--sidebar` on `:root`. That made the sign-in, activation, two-step and password-change panels unreadable, and the
+    selected POS tile in `pos-sale.css` as well. The review fixes below correct it.
+- Not run:
+  - The full API suite (`npm run test:api`).
+  - Browser QA in Brave. Still to check: the light and dark themes with and without a theme, the density, light
+    navigation and sign-in layouts, the form at phone width, and that the console has no errors.
+  - A live demo restart.
+- Leave the demo running until V106–V109 are merged, because Flyway applies migrations in order.
+
+### V110 review fixes, 22 December 2026
+
+An independent review found no critical or high issues. These findings were fixed on `mb3a-v110`:
+
+- **The light navigation recoloured other screens.** The sidebar now reads its own variables, `--nav-bg` and
+  `--nav-text`. The theme's `sidebar` and `sidebarText` tokens set only these, and `data-nav='light'` redefines them
+  on `.sidebar` itself. `--sidebar` never changes, so POS styles are untouched and no POS stylesheet was edited. The
+  sign-in panel has its own `--login-panel` (`#111b2b`). With the light navigation the web skips the sidebar tokens.
+- **Unreadable themes are now refused.** A core pair below 3:1 returns 409 and names each failing pair. The core pairs
+  are `text` on `surface`, `background` and `soft`, `heading` on `background`, and `sidebarText` on `sidebar` with the
+  dark navigation. The new pairs `text`/`soft` and `muted`/`background` are checked, and AA warnings stay advisory.
+  There are three ways back:
+  - `?theme=default` ignores the theme and its cache for one page load.
+  - `POST /api/operator/workspaces/{id}/theme/reset` lets the platform operator remove a workspace's theme. It is
+    recorded in the platform audit as `WORKSPACE_THEME_RESET`.
+  - Signing out, and operator sessions, clear the sign-in cache.
+- **Lost updates and empty saves.** `expectedRevision` is optional, and a mismatch returns 409. The admin form sends
+  it. An identical save is a no-op: same revision, no audit entry, `changed: false`.
+- **Hardening.**
+  - Phone form fields stay at 16 px or more at any text size (`max(16px, …)`).
+  - Density rules use `:where()`, so a component's own padding takes precedence.
+  - The API.md wording now says which stylesheets the font scale covers.
+  - `ThemeTokens.colors()` and `luminance()` ignore values that are not hex colours.
+  - The V110 database check (not yet merged or applied anywhere) also requires every `colors.<mode>` value to be a
+    hex colour string.
+- **Tests.** `WorkspaceThemeTest` now has 33 tests, 0 failures. The new cases cover:
+  - unreadable pairs are refused, including the sidebar pair accepted with the light navigation;
+  - `expectedRevision` and the no-op save;
+  - three concurrent saves from revision 0, which give exactly one 200, revision 1 and one audit row;
+  - no session, no CSRF token, no `Idempotency-Key`, and an ended trial (403 `SUBSCRIPTION_EXPIRED`, with reads still
+    allowed);
+  - operator sessions refused on the admin route, and the operator reset with its audit and 404;
+  - Java defaults equal to the TypeScript `defaultColors` and `themeDefaults`, read from `themeTokens.ts`;
+  - a number stored as a colour, refused by the database and ignored by reads.
+- **Other results.**
+  - `ProvisioningIntegrationTest` (14) and `RuntimeRoleTest` (7) passed, and `spotless:apply` left nothing to change.
+  - Vitest passed 457 tests in 71 files. The four new cases cover: light navigation rules target only `.sidebar` and
+    never redefine `--sidebar`, so the sign-in panel and the POS tile are unaffected; sidebar tokens are skipped with
+    the light navigation; `?theme=default`; and 16 px phone fields.
+  - Typecheck, Prettier and the build passed, with no chunk-size warning.
+  - The rerun of the equivalence script differs only in the three `max(16px, …)` field rules (16 px at the default
+    scale), the first `:root` rule and the appended attribute-gated block.
+- **Still not run:** the full API suite, Brave browser QA and a live demo restart.
+
+## V111 item suppliers and reorder (MB-6d, backend), 22 December 2026
+
+Branch `mb6d-v111-api`. Only targeted tests ran; the lead runs the full suite.
+
+- `ItemSourcingTest`: 6 tests, 0 failures, 0 errors. Covers one preferred supplier per item (promotion on removal,
+  write-back to the V104 primary supplier), reorder maths with reserved stock, approved orders as on order and
+  drafts as pending (so they are not suggested twice), supplier pack rounding, stock-level validation and list fields (`sku`, `name`,
+  `uom`, `warehouse`), lifecycle refusals as 409 problems with a readable `detail` (purchase-order create and submit,
+  sales-order create, point-of-sale line insert), one-way substitutes and compatibility search, roles, tenant
+  isolation, idempotent retries and the `replenishment` state section.
+- `SourcingDemoSeedTest`: 1 test, 0 failures, 0 errors. The base, tax, POS, retail and V111 demo seeds ran on a
+  fresh database without the "demo data (V111) was not added" warning, and a second run added nothing.
+- Regression of the touched areas in one run: 60 tests, 0 failures, 0 errors (`RoleAccessMatrixTest` 3,
+  `ReadAccessDenyByDefaultTest` 6, `DemoSeedChainTest` 1, `PostedHistoryTruncationTest` 3, `RuntimeRoleTest` 7,
+  `RetailItemTypesTest` 7, `RetailItemTypesMigrationTest` 1, `PurchaseOrderDocumentsTest` 8,
+  `PlanningRecommendationsTest` 2, `PosCheckoutTest` 9, `SalesDocumentsTest` 13).
+- Test compile and Spotless passed. `.openapi/openapi.json` still parses after the 16 new paths and 5 schemas.
+- Not run: the full API suite, the web gates (the screens are on `mb6d-v111-web`), browser acceptance, a populated
+  upgrade from V110 and a migration of the disposable demo database.
+
+### V111 review fixes (MB-6d, combined branch `mb6d-v111`), 22 December 2026
+
+Each review finding, its fix and the test that covers it. `ItemSourcingReviewTest` (sourcing) and `PosLifecycleTest`
+(pos) are new.
+
+| Finding | Fix | Covered by |
+|---|---|---|
+| HIGH: BLOCKED goods could still be sold — the sales trigger fired only on line insert, a draft edit re-inserted its lines (edit refused, confirm passed), confirm and dispatch did not look, kit components were never checked | `SalesService.confirm` and dispatch read the lines' items `FOR SHARE` and refuse BLOCKED; draft lines are checked in the service, and a draft edit keeps a line it already had (same id, same item); the triggers now cover lines of orders past DRAFT. Till pricing (`PosPricing`) refuses a blocked item or a kit with a blocked component for quote, sale, parked cart, pickup booking and collection; `pos_sale_lines_item_lifecycle` checks kit components too | `ItemSourcingReviewTest.blockedGoodsStayOnDraftsButAreNeverConfirmedNorDispatched`, `PosLifecycleTest` (both tests) |
+| MEDIUM: conversion drift — a link's purchase unit could lose its conversion or factor | Trigger `item_unit_conversions_purchase_links` refuses changing the factor or purchase flag of, or removing, a conversion a link buys in. The planner keeps the supplier of a drifted link but plans in the base unit without its pack, minimum or price, and sets `link_warning` | `aConversionALinkBuysInKeepsItsFactorAndDriftIsFlagged` (drift planted with triggers off) |
+| MEDIUM: V104 primary supplier and links could diverge | `ItemSupplierSync` from `ItemService.writeRetail` (item create, item form, product import): the primary supplier's link is created or promoted, its code follows the supplier SKU; clearing it while links exist is a 409. The first link on an item that names only a V104 supplier first creates that supplier's link. Restricting the preferred flag to PLANNER/ADMIN was **not** applied: the contract grants WAREHOUSE the links and WAREHOUSE already picks the supplier of its purchase orders; recorded in the API contract as an owner decision | `thePrimarySupplierOfTheItemFormIsThePreferredLink`, `ProductImportJobTest.validatesAndImportsRetailTypesFieldsAndStockRules` (link assertion added) |
+| MEDIUM: shallow lifecycle hooks | MRP drafts skip DISCONTINUED and BLOCKED materials and list them in `skipped` (the batch is no longer refused); MRP and `/purchases/sources` take the supplier from the V111 preferred link, then the next active link, then the last order; sources add `lifecycle_status`. Pickup bookings and parked carts are refused at booking, so no advance is taken. Web: the contract now says what is enforced — purchase, sales and till screens show the server's 409 `detail`, no pre-warning; the replenish dialog names the skipped items | `discontinuedItemsStayOnDraftsButAreNeverApprovedNorDraftedFromPlanning`, `PosLifecycleTest.aBlockedItemIsNotQuotedSoldParkedBookedOrCollected` |
+| MEDIUM: performance — the state key ran the full planner; suggestions were unbounded | `replenishment` is one SQL aggregate of counts on available stock (`top` and `supplier_groups` removed; no screen read them). `GET /purchases/reorder-suggestions` takes `limit` (default 500, 1–2000) and answers `truncated` and `totalLineCount`; the reorder tab says when the list is cut | `suggestionsFallBackFromAnInactiveSupplierPriceForeignTermsAndAreCapped`, `ItemSourcingTest` state assertions |
+| LOW: `i.*` exposed lifecycle reason, replacement and author | `ItemQuery.withoutLifecycleDetail` on `/api/state` `items` and `/lookups/items`; the sourcing panel keeps them | `financeAndScopedSessionsAreRefusedAndPricesAndLifecycleDetailsAreGuarded` |
+| LOW: lifecycle triggers read items without a lock | `FOR SHARE` on the item in the purchase-line, purchase-order status, sales-line and till-line triggers, and in sales confirm and dispatch | The lifecycle tests above (no concurrent test was run) |
+| LOW: an inactive preferred supplier fell back to the V104 field | The next link with an active supplier (`supplier_source: "ALTERNATE"`, its own terms), then the V104 supplier | `suggestionsFallBack…` |
+| LOW: `agreed_price`, `last_price`, `estimated_value` not classed; `unit_price` read as a customer price | Added to `FieldAccess.FIELDS` as `PURCHASE_PRICE`; `unit_price` scoped as `PURCHASE_PRICE` on `/api/purchases/reorder-suggestions` | `financeAndScoped…` (hidden for SALES, shown to WAREHOUSE and PLANNER, redaction of a suggestions body) |
+| LOW: inactive warehouses planned; no lock timeout; compatibility read by item had no plain index; `to_jsonb(NEW)` in a trigger | Stock-level rows of inactive warehouses skipped; `SET LOCAL lock_timeout = '30s'` like V98; index `item_compatibility_item (tenant_id, item_id)`; per-table trigger functions without `to_jsonb` | `suggestionsFallBack…` (inactive warehouse) |
+
+Also covered: a foreign-currency agreed price is shown but the order is costed at the standard cost, then at the last
+purchase price; FINANCE gets 403 on reads and writes; a warehouse-scoped PLANNER gets 403
+`WAREHOUSE_SCOPE_REQUIRED` on reads and writes.
+
+**Merge check.** V111 replaces `item_is_referenced` and `item_has_history` (`CREATE OR REPLACE`) with the V104 lists
+plus its own tables. V106–V110 are not on `main` yet. If any of them adds a table to either function, the V111
+definition must include that table too, or it is silently dropped. Before merging, compare the functions'
+final bodies (`grep -n "item_is_referenced\|item_has_history"` over the migrations).
+
+Tests run on the combined branch, targeted only:
+
+- `ItemSourcingReviewTest` 6, `PosLifecycleTest` 2, `ItemSourcingTest` 6: 14 tests, 0 failures, 0 errors.
+- Regression in one run, 24 classes, 137 tests, 0 failures, 0 errors: `CostFieldVisibilityTest` 2,
+  `ReadAccessDenyByDefaultTest` 6, `RoleAccessMatrixTest` 3, `PostedHistoryTruncationTest` 3, `ProductImportJobTest`
+  11, `ItemMasterTest` 13, `LookupSearchTest` 6, `RetailItemTypesMigrationTest` 1, `RetailItemTypesTest` 7,
+  `DemoSeedChainTest` 1, `ItemMasterDemoSeedTest` 1, `SourcingDemoSeedTest` 1, `RuntimeRoleTest` 7,
+  `WarehouseScopeTest` 6, `FieldAccessTest` 5, `PosCheckoutTest` 9, `PosPickupTest` 5, `PosRetailTypesTest` 9,
+  `PlanningRecommendationsTest` 2, `PurchaseOrderDocumentsTest` 8, `CreditControlTest` 6, `SalesDocumentsTest` 13,
+  `SalesUnitsTest` 5, `RecallHoldTest` 7.
+- Web: vitest 71 files, 457 tests passed; typecheck, Prettier check and production build passed.
+- Spotless passed. `.openapi/openapi.json` parses after adding `limit`.
+- Not run: the full API suite, browser acceptance, a concurrency test of the share locks, a populated upgrade from V110.
+## V112 MB-6b serial numbers and warranty (backend, `mb6b-v112-api`), 22 December 2026
+
+- Targeted API tests on the embedded PostgreSQL: `SerialFormatTest` 3, `SerialTrackingTest` 5, `PosSerialTest` 4,
+  `SerialDemoSeedTest` 1 — 13 tests, 0 failures. Covered: IMEI Luhn and serial normalisation, settings rules, count
+  must equal the lot's on-hand quantity, uniqueness per item (API and database index), idempotent retry and key reuse,
+  transfer assignment/post/cancel, inspection/defect/scrap, database guards on history, tenant isolation, warranty
+  dates, sale/return/inspect/resale history, post-void, receipt-line serials and the till catalog flags, and the
+  sold-once race: two registers checking out the same IMEI at once give one 200 and one 409, and a direct second open
+  `serial_sales` row is refused by `serial_sales_one_open`.
+- Regression of the touched flows: `TransferAndCountTest` 11, `ReadAccessDenyByDefaultTest` 6, `RoleAccessMatrixTest`
+  3, `PostedHistoryTruncationTest` 3, `PosCheckoutTest` 9, `PosReturnTest` 4, `PosConcurrencyRetryTest` 4,
+  `PosDocumentSnapshotTest` 4, `PosPickupTest` 5, `PosRetailTypesTest` 9 — 58 tests, 0 failures. Spotless and
+  test-compile passed.
+- Not run here: the full API suite (the lead runs it), the web gates and browser acceptance, and the demo database
+  start-up log (the seed was exercised through `SerialDemoSeedTest`, not on `.local/postgres`).
+
+### V112 independent review: findings and fixes (combined branch `mb6b-v112`), 22 December 2026
+
+| Finding | Fix | Proved by |
+|---|---|---|
+| H1 units not tied to the lot their stock comes from (FEFO issue from any lot; QUARANTINE units sellable; transfers from any lot) | Every unit has a `lot_id` (NOT NULL), kept while SOLD; trigger `serial_unit_place` keeps it in its lot's warehouse; the lot changes only with a transfer, return or void. The till issues a tracked line from its units' own lots (`SerialHooks.saleLots` + `PosLedger.issueFrom`, same lock order as FEFO) and refuses units in QUARANTINE, REJECTED, expired or recall-held lots. A transfer line takes only units of its source lot (assign and post). A unit goes back IN_STOCK only while its lot is released. Registration stays allowed on QUARANTINE lots (receiving inspection) and is refused on REJECTED lots. | `PosSerialTest.aTrackedLineIssuesTheLotsOfItsUnitsAndNeverALotOnHold` (newer lot issued, not FEFO; cost from that lot; QUARANTINE unit refused, then sold after release); `SerialTrackingTest` transfer (unit from another lot refused) and status (quarantine IN_STOCK refused, then allowed; DB lot-change guard) |
+| M1 receipted return at another warehouse: stock to the original lot, unit to the register's warehouse | A returned unit goes with the lot its stock went back to (read from `pos_return_lots`; its own lot first), in that lot's warehouse | `aReturnAtAnotherRegistersWarehouseKeepsTheUnitWithTheLotItsStockWentBackTo` |
+| M2 phantom units (SOLD/RETURNED nulled the lot, so return and transfer lots took new serials) | Units keep their lot; registrable stock = on hand − units in the lot that are not SOLD; pending-lots uses the same rule | `aReturnWithoutAReceipt…`, `aDamagedReturnWaitsInQuarantine…` (registration on the return lot refused, not pending); `SerialTrackingTest` transfer (destination lot refused, not pending) |
+| M3 refunds of sales made before tracking always refused | A receipt line with no `serial_sales` rows is returned without serials (409 when serials are sent); the web return form does not ask for them | `aReceiptFromBeforeTrackingIsReturnedWithoutSerials`; vitest `lineSerialProps` |
+| M4 a return without a receipt could close another customer's sale | Without a receipt a serial still sold is refused, naming the receipt; an unknown serial is registered RETURNED on the return's lot (one `serial_registrations` row); an in-stock serial is refused | `aReturnWithoutAReceiptCannotCloseASale…` |
+| M5 customer data visible to every reading role; the till called `lookup` on every scan | New `GET /api/serials/check` (status, lot, sellable, reason; no customer data); the till and transfer form use it. Customer and receipt fields of sales and warranties, and the references of SOLD/RETURNED/warranty events, are null except for ADMIN, SALES and the receipt's own cashier; a cashier relinks a warranty customer only on their own receipts | `aSaleSellsItsScannedSerials…` (VIEWER, WAREHOUSE and another cashier see nulls; check endpoint), `aReturnedUnitIsInspected…` (other cashier relink 403); vitest `customerHidden` |
+| M6 the same IMEI under two items | Column `imei` (set from the item's format at insert) and partial unique index `serial_units_imei (tenant_id, serial_no) WHERE imei`; register and receipt-less returns check it first with a clear 409 | `SerialTrackingTest.registrationTakesValidNewSerials…` (API 409 and raw insert hits `serial_units_imei`; an ANY-format item may reuse the digits) |
+| M7 base quantity at the till | Confirmed: web commit 62913d4 counts serials in base units (`lineSerialProblem` with `serialFactor`); the API counts base quantity | `packUnitsCountInBaseUnits…` (1 box of 2 needs 2 serials); vitest `withFactors` |
+| L1 lots over 500 units | Registration in parts: at most the lot's unregistered stock per call; response and pending-lots carry `unregistered`; the web dialog takes up to that many | `registrationTakesValidNewSerials…` (2 of 3, then the last one); vitest partial list |
+| L2 SALES moving DEFECTIVE → IN_STOCK; cashier relink on any receipt | DEFECTIVE → IN_STOCK needs WAREHOUSE or QUALITY (ADMIN); cashier relink own receipts only | `SerialTrackingTest` status (SALES 403); `aReturnedUnitIsInspected…` |
+| L3 untrack while sold | Tracking stays on while any unit is not SCRAPPED (service and trigger) | `SerialTrackingTest` settings, `aSaleSellsItsScannedSerials…` |
+| L3 pickups | A pickup cannot hold a tracked item or a kit containing one (409 at booking) | `packUnitsCountInBaseUnits…AndPickupsCannotHoldATrackedItem` |
+| L3 spaced IMEIs | API strips whitespace inside an IMEI; `splitSerials` joins digit groups making exactly 15 digits | `registrationTakesValidNewSerials…` (`35 847211 000030 3`); vitest `splitSerials` |
+| L3 `lock_timeout`, truncation guard list | `SET LOCAL lock_timeout = '30s'` at the top of V112; the six serial tables added to `PostedHistoryTruncationTest.GUARDED` | `PostedHistoryTruncationTest` 3 |
+| L4 race without the workspace lock | Two transactions on one unit: the second waits on the row lock and gets "changed meanwhile"; two open `serial_sales` rows for one unit: the second fails on `serial_sales_one_open` | `SerialUnitRaceTest`, `theOpenSaleIndexHoldsBetweenTwoTransactionsWithoutTheWorkspaceLock` |
+
+Also covered: a kit with a tracked component refused, an untracked line sent with serials refused, a replay with the
+same key and body returns the same sale while the same key with other serials is a 409 (one sale, one serial sale).
+
+Tests run (embedded PostgreSQL, targeted; `npm run test:api` not run):
+- `SerialFormatTest` 3, `SerialTrackingTest` 5, `SerialUnitRaceTest` 1, `PosSerialTest` 12, `SerialDemoSeedTest` 1,
+  `PostedHistoryTruncationTest` 3 — 25 tests, 0 failures (first run: 1 failure in a new `PosSerialTest` assertion that
+  read the line cost from a response field the receipt does not carry; fixed to read `pos_sale_lines`, rerun green).
+- Regression: `ReadAccessDenyByDefaultTest` 6, `RoleAccessMatrixTest` 3, `DemoSeedChainTest` 1, `TransferAndCountTest`
+  11, `PosCheckoutTest` 9, `PosReturnTest` 4, `PosPickupTest` 5, `PosConcurrencyRetryTest` 4, `PosRetailTypesTest` 9,
+  `PosDocumentSnapshotTest` 4 — 56 tests, 0 failures. Spotless and test-compile passed.
+- Web: vitest 470 tests in 71 files passed; typecheck, format check and production build passed.
+
+Known limits: a SCRAPPED unit keeps counting against its lot until its stock is written off (the unregistered count is
+conservative); on a receipted return the units go with the lots the stock went back to, so with several issued lots a
+unit can land in another lot of the same line; the web transfer form checks status and warehouse, the source lot is
+checked by the API on save. Not run: the full API suite, browser acceptance, the demo database start-up log.
+## V113 client modules (MB-0h), 22 December 2026
+
+- Branch `mb0h-v113`, targeted runs only (the lead runs the full suites). New tests: `platform.ModuleRouteCoverageTest`
+  (3: every tenant `/api` route belongs to one module or is declared Base, no route claimed twice, every catalog
+  pattern and state section reaches something; for each optional module a workspace without it, and without the
+  modules that require it, gets 403 `MODULE_NOT_ENTITLED` with that module on every one of its routes and methods,
+  over 300 routes, and `/api/state` shows none of its sections or an empty array), `platform.ClientModulesTest` (4:
+  catalog, read, set, idempotent replay, no-op, `STALE_REVISION`, `MODULE_DEPENDENCY`, `CORE`/duplicate/unknown codes,
+  plan requirements, apply-template, use-plan, platform and workspace audit, data kept while a module is off, the
+  delete guard, provisioning with modules, list and detail `modules`/`modulesSource`/`lastActivityAt`),
+  `platform.ClientModulesMigrationTest` (1: populated upgrade from the newest earlier migration, every plan and
+  workspace keeps the former core, `workspace_plan` prefers the workspace set, the module check) and
+  `operator.ClientModulesDemoSeedTest` (1: the trial persona on POS + Accounts + Inventory, idempotent).
+- Existing tests updated where they meant "the old core": `ProvisioningIntegrationTest` (three new module rows, core
+  check on items and partners), `ScopedSubscriptionAccessTest` and `IndustryPackageTest` (plans with the three
+  former-core modules), `AccountActivationTest` (provisioning answer adds `modules`).
+- One run of 27 classes, 135 tests: 134 passed, one expected-key failure in `AccountActivationTest`, fixed and rerun
+  (15 passed). A second run of 7 classes (operator metrics, request logs, hosted demo, security hardening, encoded
+  paths, MFA, manufacturing integration): 58 passed. Spotless check passed.
+- Web: TypeScript, Prettier, 451 tests in 71 files (two new module tests: a POS + Accounts + Inventory client's pages,
+  Warehouses adding only tabs, the new-order action needing Manufacturing, requirements inside the catalog) and a
+  production build without a chunk-size warning.
+- Not run: the full API suite, the demo upgrade of `.local` and browser QA (lead steps).
+
+## V114 super-admin hardening and client admins (MB-0i), 22 December 2026
+
+Backend on `mb0i-v114` (from `main` 135339e); the web console is built separately on `mb0-super-admin-web` against the
+contract in `docs/api/API.md`, "MB-0i super-admin and client admins (V114 contract)".
+
+- Behaviour: exactly one platform operator (database index and trigger; bootstrap never creates a second; break-glass
+  recovery only on the server, `scripts/operator-recovery.sh`); step-up (password and authenticator code within five
+  minutes) for every unsafe `/api/operator/**` request and the operator's recovery-code regeneration; operator
+  sessions end after 15 idle minutes or 8 hours and a completed sign-in ends the other session; the operator's name is
+  never locked, wrong passwords delay only the address that sent them; optional `OPERATOR_HOST` and
+  `OPERATOR_ALLOWED_NETWORKS`; hash-chained platform audit with before/after, address and request id, and
+  `GET /api/operator/audit/verify`; `GET /api/operator/audit?workspaceId=`; `POST /api/operator/session/keep-alive`;
+  client-administrator management under `/api/operator/workspaces/{id}/admins` (links instead of passwords, no
+  impersonation).
+- Tests on `mb0i-v114`: new `OperatorHardeningTest` (12) and `OperatorClientAdminsTest` (3). Targeted run of every
+  `platform`, `operator`, `deploy` and `audit` test class plus `ReadAccessDenyByDefaultTest`, `RoleAccessMatrixTest`,
+  `EncodedPathFieldAccessTest`, `PostedHistoryTruncationTest` and `AuditLabelCoverageTest`: 159 tests, 0 failures,
+  0 errors, 0 skipped. Spotless clean. The full API suite was not run by the feature agent (lead's serial run).
+- Test change: operator tests share the one operator through `platform.OperatorFixture` instead of inserting their own.
+- Not checked: the migration on a copy of a production database with several operators; a browser walkthrough of the
+  console; the recovery script against a running Docker stack; no human security review.
+
+### MB-0h/0i integration (`mb0-super-admin`), 22 December 2026
+
+Branch `mb0-super-admin`: `main` 135339e merged with `mb0h-v113`, `mb0i-v114` and `mb0-super-admin-web` (3268aca), then
+reconciled.
+
+- Web on the final contracts: *Add client* is one `POST /operator/workspaces` with `modules` (the
+  provision-then-save fallback is gone); the client list and page use the API's `modules`, `modulesSource` and
+  `lastActivityAt`; module headings are the catalog's `group` (the web's own grouping is gone); a client's Activity tab
+  uses `GET /operator/audit?workspaceId=` (no page filtering in the browser); *Stay signed in* calls
+  `POST /operator/session/keep-alive` (CSRF, no `Idempotency-Key`, nothing on a timer) and keeps its `session`; the
+  step-up dialog reads `stepUpValidMinutes` from the 401 `STEP_UP_REQUIRED` problem, `POST /operator/step-up` goes
+  without an `Idempotency-Key`, and a command repeated after a step-up reuses its key even when the caller gave none;
+  client-administrator calls use the V114 routes and answer types (the pre-V114 404 fallback, the unused
+  `WorkspaceDrawer` and the old provisioning and activation-link forms are removed); the header shows
+  `previousSignIn` and `lastLoginAddress`. TypeScript failed on a duplicate `WORKSPACE_MODULES_CHANGED` label; one
+  label is kept and every V113/V114 platform and workspace audit code has one.
+- Backend: `WORKSPACE_MODULES_CHANGED`, `PLAN_CREATED`/`PLAN_UPDATED` and `WORKSPACE_PLAN_CHANGED` write before/after
+  to the platform audit; `WORKSPACE_PROVISIONED`'s after adds `modules` and `modulesSource`.
+  `ClientModulesDemoSeed` runs as the one operator (`retired_at IS NULL`, as `ProvisioningDemoSeed`).
+  `ClientModulesTest` and `ClientModulesDemoSeedTest` use `OperatorFixture` (stepped-up session) and assert the
+  module change's before/after. `OperatorClientAdminsTest`'s two-seat plan adds `INVENTORY` (V113 requires it for
+  sales and procurement).
+- Targeted API run: every `platform`, `operator`, `deploy` and `audit` class (`ModuleRouteCoverageTest`,
+  `ProvisioningIntegrationTest`, `AccountActivationTest`, `HostedDemoTest`, `DemoPersonaSwitchTest`,
+  `SecurityHardeningTest` and the V113 classes among them) plus `ScopedSubscriptionAccessTest`, `IndustryPackageTest`,
+  `ReadAccessDenyByDefaultTest`, `RoleAccessMatrixTest` and `AuditLabelCoverageTest`: 36 classes, 180 tests. First run
+  1 failure (the seat-plan test above), after the fix 180 passed, 0 failures, 0 errors, 0 skipped. Spotless check
+  passed.
+- Web: TypeScript, Prettier, 480 tests in 75 files (31 in the four operator test files) and a production build without
+  a chunk-size warning.
+- Not run: the full API suite (`npm run test:api`, lead), the demo upgrade and browser QA.
+
+### MB-0h/0i security review fixes (`mb0-super-admin`), 22 December 2026
+
+Each finding of the review, its fix and the test that covers it.
+
+- **M1, Unicode case folding.** The operator checks lower-cased the typed name in Java while the account lookup let
+  PostgreSQL's `lower()` fold it, so with a libc-locale database a spelling such as `admİn@…` could load the operator
+  while the host/network gate and the address delay missed it. Fix: one folding (`SecurityEvents.account`: NFKC, trim,
+  Java root-locale lower case) used by the lookup (`lower(email)=?`), the lockout, the delay and the gate; after the
+  account is loaded, `LockAwareAuthentication.additionalAuthenticationChecks` applies the gate and the delay again
+  from the loaded account (outside: refused like a wrong password after hashing the password, not counted; waiting:
+  429), and a failure of that account is counted as the operator's. Tests: `OperatorSecurityReviewTest`
+  (`signInNamesAreFoldedOnce…`, `theOperatorGateAndDelayFollowTheLoadedAccount…` with an `İ` spelling and a lookup
+  that folds like such a database, `aCompatibilitySpellingOfTheOperatorsNameMeetsTheSameGate` end to end).
+- **M2, recovery link in Docker's logs.** The link went to standard output, which Docker's json-file driver keeps.
+  Fix: the script adds `infrastructure/docker/compose.recovery.yaml` (`logging: driver: none`) after the deployment's
+  compose files; the runner never logs the link and can write it instead to a new owner-only file
+  (`app.operator.recovery.link-file`); OPERATIONS.md no longer claims "never to the log" and says what to do on a
+  plain Java install. Test: `theRecoveryLinkFileIsNewAndReadableOnlyByItsOwner` (0600, refuses an existing file). Not
+  run: the script against a Docker stack.
+- **M3, distributed and IPv6 guessing.** Fix: IPv6 failures counted per `/64`; above 30 failures an hour every address
+  waits until the hour's failures are back at 30, except `OPERATOR_ALLOWED_NETWORKS` and the addresses of the
+  operator's last two completed sign-ins within 30 days; the name is still never locked. Tests:
+  `ipv6FailuresAreCountedPerSlash64` (end to end), `aDistributedAttackDelaysEveryAddressButTheOperatorsOwn`.
+- **M4, password change without step-up.** Fix: `AuthController` calls `OperatorStepUp.require` for the operator.
+  Test: `theOperatorsPasswordChangeNeedsAFreshStepUp`.
+- **M5, operator-issued links as impersonation.** Decision kept: links are still answered until MB-20a. Fix: no
+  notification table existed, so the existing attention model is used: the ADMIN-only `subscription` state section
+  adds `providerActions` (the last 7 days of the operator's administrator-login actions, from the workspace's own audit
+  trail, never the link) and the web shows them in the attention center and overview (*Your service provider changed
+  administrator logins*, linking to the audit trail); the console's link dialog says so. Documented as accepted risk in
+  API.md and OPERATIONS.md ("deliver to the mailbox only once MB-20a exists"). Tests: `OperatorReviewFixesTest`
+  (`everyProviderChangeToAnAdministratorLogin…`: added and link issued reach the admins, not planners, not other
+  workspaces, no token), web `attention.test.ts`.
+- **L1, chain inserts under REPEATABLE READ.** Fix: `OperatorModules.read` and `OperatorQuery.workspace` read in a
+  read-only snapshot (`PlatformAudit.snapshot`) and write their audit entry after it; `PlatformAudit` refuses a write
+  inside a REPEATABLE READ or SERIALIZABLE transaction with a clear error instead of a sporadic `chain_no` violation.
+  Tests: `thePlatformAuditIsNeverWrittenInsideASnapshot`; `snapshotReadsAuditTheirViewsUnderConcurrentWriters`
+  (8 threads, 40 mixed reads and writes, all succeed and the chain verifies).
+- **L2, `OPERATOR_SIGN_IN_DELAYED` flooding the chain.** Fix: the chained entry marks only the start of an address's
+  wait (once per address and 24 hours, none during a global wait) plus at most one global entry an hour; every failure
+  stays a security event. Test: `theChainedAuditGetsOnlyTheStartOfAWaitAndOneGlobalEntryAnHour`.
+- **L3, chain head anchor.** Fix, no new dependency: `GET /operator/audit/verify?anchorChainNo=&anchorHash=` checks a
+  head written down earlier; OPERATIONS.md has a weekly routine with the backup check. Test:
+  `anAnchoredHeadIsCheckedOnVerify`.
+- **L4, module gaps.** Fix: without `INVENTORY` the item routes answer no stock figures, `/admin/imports` refuses
+  opening stock (403 `MODULE_NOT_ENTITLED`, any spelling of the kind) and product rows with an opening quantity; the
+  `metrics` section nulls figures of sections that are off; `ANALYTICS` requires `INVENTORY` and its counts and the
+  shipment forecast follow their sections. Test: `aWorkspaceWithoutInventorySeesNoStockFiguresAndCannotImportOpeningStock`.
+- **L5, per-process limits.** Documented (API.md, OPERATIONS.md, risk R13).
+- **L6, empty `OPERATOR_ALLOWED_NETWORKS`.** Decision: a `SECURITY:` WARN at startup outside the demo profiles; the
+  API still starts (ENVIRONMENTS.md). Not covered by a test (log output).
+- **Integration gap.** `GET /operator/workspaces` applies `q` (name, code, package, administrator email; text, not a
+  pattern) and `status` before paging. Test: `theWorkspaceListFiltersByNameCodeEmailAndStatusBeforePaging`.
+- **Owner decision, Base only.** The *Add client* form accepts no ticked section (the API already did). Test: web
+  `addClient.test.ts`.
+- Targeted API run: the integration run's 36 classes (180 tests) plus the new `OperatorSecurityReviewTest` (10) and
+  `OperatorReviewFixesTest` (4) and the classes of the other changed areas (`CsvImportTest`, `ProductImportJobTest`,
+  `ItemMasterTest`, `LookupSearchTest`, `OperationsAnalyticsTest`, `ForecastQueryTest`, `PagedListsTest`; 46 tests):
+  45 classes, 240 tests, 0 failures, 0 errors, 0 skipped (the 180 among them all pass). Spotless check passed.
+- Web: Prettier check, TypeScript, 481 tests in 75 files and a production build without a chunk-size warning.
+- Not run: the full API suite (`npm run test:api`, lead), the recovery script against Docker, browser QA of the new
+  attention item and the workspace filters, and a database with a libc (non-C) collation for M1 (the test simulates its
+  folding).

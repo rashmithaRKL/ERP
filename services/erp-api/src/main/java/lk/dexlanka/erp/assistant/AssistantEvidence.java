@@ -163,9 +163,11 @@ class AssistantEvidence {
 
     Result find(Actor actor, String question, String page) {
         String lower = question.toLowerCase(Locale.ROOT);
-        if (COUNT_ACTION.matcher(lower).find()) return cycleCount(actor);
+        if (COUNT_ACTION.matcher(lower).find())
+            return included(actor, "INVENTORY") ? cycleCount(actor) : notIncluded("Inventory");
         var order = ORDER.matcher(question);
-        if (order.find()) return order(actor, order.group());
+        if (order.find())
+            return included(actor, "MANUFACTURING") ? order(actor, order.group()) : notIncluded("Manufacturing");
 
         boolean help = lower.startsWith("how do ")
                 || lower.startsWith("how can ")
@@ -177,7 +179,8 @@ class AssistantEvidence {
                         || lower.contains("lots")
                         || lower.contains("on hand"))) {
             var item = STOCK_TERM.matcher(question);
-            if (item.find()) return lots(actor, item.group(1).strip());
+            if (item.find())
+                return included(actor, "INVENTORY") ? lots(actor, item.group(1).strip()) : notIncluded("Inventory");
         }
         if (!help && (asksAboutActivity(lower) || ("/analytics".equals(page) && lower.contains("report")))) {
             return operations(actor, question);
@@ -219,6 +222,20 @@ class AssistantEvidence {
             return COUNT_ACTION.matcher(prior).matches() ? "How do I start a cycle count?" : context;
         }
         return question;
+    }
+
+    /** V113 (MB-0h): lookups of a module the workspace does not include answer nothing from its records. */
+    private boolean included(Actor actor, String module) {
+        return entitlements.of(actor.tenant()).includes(module);
+    }
+
+    private static Result notIncluded(String module) {
+        return new Result(
+                module + " is not included in your plan. Ask your service provider to add it.",
+                List.of(),
+                List.of(),
+                false,
+                false);
     }
 
     private static Result cycleCount(Actor actor) {

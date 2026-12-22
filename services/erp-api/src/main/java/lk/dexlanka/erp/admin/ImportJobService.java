@@ -97,7 +97,7 @@ public class ImportJobService {
     @Transactional(readOnly = true)
     public Map<String, Object> inspect(Actor a, String kind, AdminCommands.ImportUpload f) {
         a.allow();
-        var k = imports.kindOf(kind);
+        var k = imports.kindOf(a, kind);
         int maxRows = k.background() ? MAX_ROWS : ImportService.MAX_ROWS;
         var source =
                 ImportSource.decode(f.fileName(), f.content(), f.format(), f.sheet(), null, maxRows, k.codeColumns());
@@ -156,7 +156,7 @@ public class ImportJobService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Map<String, Object> validate(Actor a, String kind, AdminCommands.ImportUpload f) {
         a.allow();
-        var k = backgroundKind(kind);
+        var k = backgroundKind(a, kind);
         var result = new LinkedHashMap<String, Object>();
         result.put("kind", k.kind());
         result.put("fileName", f.fileName());
@@ -206,7 +206,7 @@ public class ImportJobService {
     @Transactional
     public Map<String, Object> start(Actor a, String kind, AdminCommands.ImportUpload f, String key) {
         a.allow();
-        var k = backgroundKind(kind);
+        var k = backgroundKind(a, kind);
         var source = decode(k, f);
         boolean accept = Boolean.TRUE.equals(f.acceptErrors());
         var payload = new StartPayload(k.kind(), f.fileName().strip(), source.format(), source.hash(), accept);
@@ -644,8 +644,8 @@ public class ImportJobService {
         return view(rows.getFirst());
     }
 
-    private ProductImport backgroundKind(String kind) {
-        var k = imports.kindOf(kind);
+    private ProductImport backgroundKind(Actor a, String kind) {
+        var k = imports.kindOf(a, kind);
         if (!k.kind().equals(ProductImport.KIND))
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND, ImportService.label(k.kind()) + " are imported with validate and commit");

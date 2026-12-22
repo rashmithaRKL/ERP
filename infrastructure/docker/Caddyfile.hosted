@@ -21,3 +21,17 @@
     header_up X-Request-Id {http.request.uuid}
   }
 }
+
+# V114 (MB-0i): the optional operator console host, as in Caddyfile (set OPERATOR_HOST for the API, uncomment, set
+# OPERATOR_DOMAIN). The demo site never serves the operator console.
+# {$OPERATOR_DOMAIN} {
+#   header Strict-Transport-Security "max-age=31536000"
+#   encode zstd gzip
+#   @metrics path /api/operator/metrics*
+#   respond @metrics 404
+#   @outside not remote_ip 203.0.113.0/24
+#   respond @outside 404
+#   reverse_proxy web:8080 {
+#     header_up X-Request-Id {http.request.uuid}
+#   }
+# }

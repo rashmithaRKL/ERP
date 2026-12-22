@@ -116,6 +116,7 @@ export type PageRoute = {
 };
 
 const newOrder: PageAction = {
+  module: 'MANUFACTURING',
   label: 'New manufacturing order',
   roles: ['PLANNER'],
   run: (workspace) => createOrder(workspace),

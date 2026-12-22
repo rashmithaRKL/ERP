@@ -35,18 +35,21 @@ public class ProvisioningService {
     private final AccountActivation activations;
     private final PlatformAudit audit;
     private final IndustryPackageService industry;
+    private final OperatorModules modules;
 
     ProvisioningService(
             Store s,
             TenantSetup tenants,
             AccountActivation activations,
             PlatformAudit audit,
-            IndustryPackageService industry) {
+            IndustryPackageService industry,
+            OperatorModules modules) {
         this.s = s;
         this.tenants = tenants;
         this.activations = activations;
         this.audit = audit;
         this.industry = industry;
+        this.modules = modules;
     }
 
     /** The actor of tenant audit entries written by an operator command: shown as the service provider. */
@@ -129,6 +132,11 @@ public class ProvisioningService {
                             trial,
                             "Provisioned on the " + plan.get("name") + " plan",
                             op.id());
+            var chosen = modules.provisioned(op, tenant, c.modules(), plan);
+            String source = s.list("SELECT 1 FROM workspace_modules WHERE tenant_id=? AND modules IS NOT NULL", tenant)
+                            .isEmpty()
+                    ? "PLAN"
+                    : "CUSTOM";
             String admin = Store.id();
             s.db().update(
                             "INSERT INTO users(id,tenant_id,email,name,password_hash,role,must_change_password) VALUES(?,?,?,?,?,'ADMIN',true)",
@@ -142,6 +150,7 @@ public class ProvisioningService {
                 industry.applyForProvisioning(tenant, admin, c.industryPackage(), null, null, key);
             issued[0] = activations.issueFirstAdmin(op, tenant, admin);
             String detail = "Plan " + plan.get("name") + (trial == null ? "" : ", trial until " + trial)
+                    + "; modules " + chosen + ("PLAN".equals(source) ? " (the plan's)" : "")
                     + "; first administrator " + email + " (activation link valid for "
                     + AccountActivation.VALID_FOR.toHours() + " hours; they set their own password)";
             var tenantActor = tenantActor(op, tenant);
@@ -151,12 +160,29 @@ public class ProvisioningService {
                     "WORKSPACE_PROVISIONED",
                     tenant,
                     name,
-                    detail + "; currency " + c.currency() + ", tax regime " + c.taxRegime());
+                    detail + "; currency " + c.currency() + ", tax regime " + c.taxRegime(),
+                    null,
+                    Store.values(
+                            "name",
+                            name,
+                            "plan",
+                            str(plan, "code"),
+                            "trialEndsOn",
+                            trial == null ? null : trial.toString(),
+                            "modules",
+                            chosen,
+                            "modulesSource",
+                            source,
+                            "firstAdmin",
+                            email,
+                            "status",
+                            "ACTIVE"));
             var result = new LinkedHashMap<String, Object>();
             result.put("id", tenant);
             result.put("name", name);
             result.put("planCode", str(plan, "code"));
             result.put("trialEndsOn", trial == null ? null : trial.toString());
+            result.put("modules", chosen);
             result.put("adminId", admin);
             result.put("adminEmail", email);
             return result;
@@ -201,7 +227,14 @@ public class ProvisioningService {
             String email = str(user, "email");
             String detail = reason + " (valid until " + issued[0].expiresAt() + "; earlier links no longer work)";
             s.audit(tenantActor(op, tenant), "WORKSPACE_ADMIN_ACTIVATION_LINK_ISSUED", email, detail);
-            audit.log(op, "WORKSPACE_ADMIN_ACTIVATION_LINK_ISSUED", tenant, email, detail);
+            audit.log(
+                    op,
+                    "WORKSPACE_ADMIN_ACTIVATION_LINK_ISSUED",
+                    tenant,
+                    email,
+                    detail,
+                    Store.values("passwordSet", false),
+                    Store.values("passwordSet", false, "activationLink", "NEW"));
             var result = new LinkedHashMap<String, Object>();
             result.put("id", tenant);
             result.put("adminId", admin);

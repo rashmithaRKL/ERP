@@ -45,11 +45,26 @@ import org.springframework.web.server.ResponseStatusException;
  *       increments {@code session_version} and marks the token used, in one transaction. It does not sign anyone in:
  *       the administrator signs in normally next, where the two-step sign-in policy applies.
  * </ul>
+ *
+ * <p>V114 (MB-0i): two more kinds of link use the same routes and rules. {@value #ADMIN_PURPOSE} links are issued by
+ * the operator for an administrator it added or whose password it reset ({@link #issueAdmin}); they need the workspace
+ * {@code ACTIVE} and the user an active {@code ADMIN} that must still set a password. The platform operator's own
+ * break-glass link ({@code platform_operator_activation_tokens}, {@link #issueOperator}) is issued only by the
+ * server-side {@link OperatorRecovery}; it sets the operator's password, after which the operator sets up two-step
+ * sign-in again at the next sign-in.
  */
 @Service
 public class AccountActivation {
     public static final String PURPOSE = "FIRST_ADMIN_ACTIVATION";
+    /** V114: a link for an administrator the operator added, or whose password it reset. */
+    public static final String ADMIN_PURPOSE = "ADMIN_ACTIVATION";
+
     public static final Duration VALID_FOR = Duration.ofHours(24);
+    /** V114: how long the operator's break-glass link lasts. */
+    public static final Duration OPERATOR_VALID_FOR = Duration.ofMinutes(30);
+
+    /** The {@code workspaceName} a check answers for the operator's own link. */
+    static final String PLATFORM = "the DexLanka platform";
 
     /** The web route of a link; the token follows in the fragment. */
     static final String PATH = "/activate#token=";
@@ -138,13 +153,26 @@ public class AccountActivation {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Link issueFirstAdmin(Operator op, String tenant, String userId) {
+        return issue(op, tenant, userId, PURPOSE);
+    }
+
+    /**
+     * V114: issues an {@value #ADMIN_PURPOSE} link for {@code userId} (an administrator the operator added or whose
+     * password it reset), revoking the user's earlier unused links. Runs inside the caller's transaction.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Link issueAdmin(Operator op, String tenant, String userId) {
+        return issue(op, tenant, userId, ADMIN_PURPOSE);
+    }
+
+    private Link issue(Operator op, String tenant, String userId, String purpose) {
         String email = str(s.one("SELECT email FROM users WHERE tenant_id=? AND id=?", tenant, userId), "email");
         int revoked = revokeOpen(tenant, userId);
         String token = newToken();
         var row = s.db().queryForMap(
                         """
                         INSERT INTO account_activation_tokens(id,tenant_id,user_id,purpose,token_hash,created_by_operator,expires_at)
-                        VALUES(?,?,?,?,?,?,now()+make_interval(hours => ?)) RETURNING expires_at""", Store.id(), tenant, userId, PURPOSE, hash(token), op.id(), (int) VALID_FOR.toHours());
+                        VALUES(?,?,?,?,?,?,now()+make_interval(hours => ?)) RETURNING expires_at""", Store.id(), tenant, userId, purpose, hash(token), op.id(), (int) VALID_FOR.toHours());
         Instant expires = ((Timestamp) row.get("expires_at")).toInstant();
         events.record(
                 SecurityEvents.ACTIVATION_ISSUED,
@@ -154,6 +182,22 @@ public class AccountActivation {
                         + (revoked > 0 ? "; the earlier link no longer works" : ""),
                 RequestCorrelation.current());
         return new Link(PATH + token, expires);
+    }
+
+    /**
+     * V114: the platform operator's break-glass link (server-side {@link OperatorRecovery} only), valid for {@link
+     * #OPERATOR_VALID_FOR}; revokes the operator's earlier unused link. Runs inside the caller's transaction.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Link issueOperator(String operatorId) {
+        s.db().update(
+                        "UPDATE platform_operator_activation_tokens SET revoked_at=now() WHERE operator_id=? AND used_at IS NULL AND revoked_at IS NULL",
+                        operatorId);
+        String token = newToken();
+        var row = s.db().queryForMap("""
+                        INSERT INTO platform_operator_activation_tokens(id,operator_id,token_hash,expires_at)
+                        VALUES(?,?,?,now()+make_interval(mins => ?)) RETURNING expires_at""", Store.id(), operatorId, hash(token), (int) OPERATOR_VALID_FOR.toMinutes());
+        return new Link(PATH + token, ((Timestamp) row.get("expires_at")).toInstant());
     }
 
     /** Revokes the user's unused links (also expired ones); returns how many. Joins the caller's transaction. */
@@ -177,11 +221,12 @@ public class AccountActivation {
     /** {@code {email, workspaceName, expiresAt}} of a usable link; 400 {@code ACTIVATION_INVALID} otherwise. */
     public Map<String, Object> check(String token, HttpServletRequest req) {
         var found = find(token, false);
+        if (found.row() == null) found = findOperator(token, false, found);
         if (!found.valid()) throw refuse(found, req);
         var r = found.row();
         var result = new LinkedHashMap<String, Object>();
         result.put("email", str(r, "email"));
-        result.put("workspaceName", str(r, "workspace"));
+        result.put("workspaceName", found.operator() ? PLATFORM : str(r, "workspace"));
         result.put("expiresAt", ((Timestamp) r.get("expires_at")).toInstant().toString());
         return result;
     }
@@ -193,7 +238,12 @@ public class AccountActivation {
     public void activate(String token, String password, HttpServletRequest req) {
         var refused = tx.execute(status -> {
             var found = find(token, true);
+            if (found.row() == null) found = findOperator(token, true, found);
             if (!found.valid()) return found;
+            if (found.operator()) {
+                activateOperator(found.row(), password, req);
+                return null;
+            }
             var r = found.row();
             String tenant = str(r, "tenant_id");
             String user = str(r, "user_id");
@@ -217,7 +267,10 @@ public class AccountActivation {
                     "WORKSPACE_ADMIN_ACTIVATED",
                     tenant,
                     email,
-                    "The first administrator set their own password with an activation link");
+                    (PURPOSE.equals(r.get("purpose")) ? "The first administrator" : "The administrator")
+                            + " set their own password with an activation link",
+                    Store.values("status", "PENDING_ACTIVATION"),
+                    Store.values("status", "ACTIVE"));
             events.record(
                     SecurityEvents.ACTIVATION_SUCCEEDED,
                     new SecurityEvents.Owner("USER", tenant, user, true),
@@ -243,11 +296,67 @@ public class AccountActivation {
         }
     }
 
-    /** A looked-up token: its row (null when nothing matched) and why it cannot be used (null when it can). */
-    private record Found(Map<String, Object> row, String problem) {
+    /** V114: sets the operator's password with its break-glass link (inside {@link #activate}'s transaction). */
+    private void activateOperator(Map<String, Object> r, String password, HttpServletRequest req) {
+        String operator = str(r, "operator_id");
+        String email = str(r, "email");
+        requireAcceptable(password, email);
+        s.db().update("""
+                UPDATE platform_operators SET password_hash=?,password_changed_at=now(),session_version=session_version+1,
+                       session_marker=NULL,updated_at=now()
+                WHERE id=?""", passwords.encode(password), operator);
+        s.db().update("UPDATE platform_operator_activation_tokens SET used_at=now() WHERE id=?", str(r, "id"));
+        audit.log(
+                new Operator(operator, email, str(r, "name")),
+                "OPERATOR_ACTIVATED",
+                null,
+                email,
+                "Set a new password with the break-glass link; two-step sign-in is set up at the next sign-in",
+                Store.values("passwordSet", false),
+                Store.values("passwordSet", true));
+        events.record(
+                SecurityEvents.ACTIVATION_SUCCEEDED,
+                new SecurityEvents.Owner("OPERATOR", null, operator, true),
+                email,
+                "Operator password set with a break-glass link",
+                req);
+    }
+
+    /**
+     * A looked-up token: its row (null when nothing matched), why it cannot be used (null when it can) and whether it
+     * is the operator's own link (V114).
+     */
+    private record Found(Map<String, Object> row, String problem, boolean operator) {
+        Found(Map<String, Object> row, String problem) {
+            this(row, problem, false);
+        }
+
         boolean valid() {
             return problem == null;
         }
+    }
+
+    /**
+     * V114: the operator's break-glass link, looked up when no workspace link matched ({@code notFound} is that
+     * answer, returned again when this finds nothing either).
+     */
+    private Found findOperator(String token, boolean lock, Found notFound) {
+        if (token == null || !TOKEN.matcher(token).matches()) return notFound;
+        var rows = s.list("""
+                SELECT a.id,a.operator_id,a.expires_at,a.used_at,a.revoked_at,(a.expires_at > now()) AS unexpired,
+                       o.email,o.name,o.active,o.retired_at
+                FROM platform_operator_activation_tokens a JOIN platform_operators o ON o.id=a.operator_id
+                WHERE a.token_hash=?""" + (lock ? " FOR UPDATE OF a,o" : ""), hash(token));
+        if (rows.isEmpty()) return notFound;
+        var r = rows.getFirst();
+        String problem;
+        if (r.get("used_at") != null) problem = "Link already used";
+        else if (r.get("revoked_at") != null) problem = "Link replaced by a newer one or revoked";
+        else if (!Boolean.TRUE.equals(r.get("unexpired"))) problem = "Link expired";
+        else if (!Boolean.TRUE.equals(r.get("active")) || r.get("retired_at") != null)
+            problem = "Operator account no longer eligible";
+        else problem = null;
+        return new Found(r, problem, true);
     }
 
     /**
@@ -268,13 +377,15 @@ public class AccountActivation {
         if (rows.isEmpty()) return new Found(null, "Unknown activation link");
         var r = rows.getFirst();
         String problem;
-        if (!PURPOSE.equals(r.get("purpose"))) problem = "Not an administrator activation link";
+        boolean first = PURPOSE.equals(r.get("purpose"));
+        if (!first && !ADMIN_PURPOSE.equals(r.get("purpose"))) problem = "Not an administrator activation link";
         else if (r.get("used_at") != null) problem = "Link already used";
         else if (r.get("revoked_at") != null) problem = "Link replaced by a newer one or revoked";
         else if (!Boolean.TRUE.equals(r.get("unexpired"))) problem = "Link expired";
         else if (!"ACTIVE".equals(r.get("status"))) problem = "Workspace suspended";
-        else if (!Objects.equals(r.get("user_id"), r.get("first_admin_id"))
-                || Boolean.TRUE.equals(r.get("first_admin_password_claimed"))
+        else if ((first
+                        && (!Objects.equals(r.get("user_id"), r.get("first_admin_id"))
+                                || Boolean.TRUE.equals(r.get("first_admin_password_claimed"))))
                 || !Boolean.TRUE.equals(r.get("active"))
                 || !"ADMIN".equals(r.get("role"))
                 || !Boolean.TRUE.equals(r.get("must_change_password")))
@@ -295,6 +406,14 @@ public class AccountActivation {
         if (r == null)
             events.record(
                     SecurityEvents.ACTIVATION_FAILED, SecurityEvents.Owner.UNKNOWN, LINK_ACCOUNT, found.problem(), req);
+        else if (found.operator())
+            events.record(
+                    SecurityEvents.ACTIVATION_FAILED,
+                    new SecurityEvents.Owner(
+                            "OPERATOR", null, str(r, "operator_id"), Boolean.TRUE.equals(r.get("active"))),
+                    str(r, "email"),
+                    found.problem(),
+                    req);
         else
             events.record(
                     SecurityEvents.ACTIVATION_FAILED,

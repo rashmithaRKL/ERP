@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Objects;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.sourcing.ItemSupplierSync;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -403,6 +404,7 @@ public class ItemService {
                 purchasable);
     }
 
+    /** Writes the retail fields; V111: the primary supplier becomes (or stays) the item's preferred supplier link. */
     void writeRetail(Actor a, String id, RetailValues v) {
         s.db().update(
                         "UPDATE items SET brand=?,primary_supplier_id=?,supplier_sku=?,storage_condition=?,reorder_point=?,sold_at_pos=?,purchasable=?,updated_at=now() WHERE tenant_id=? AND id=?",
@@ -415,6 +417,7 @@ public class ItemService {
                         v.purchasable(),
                         a.tenant(),
                         id);
+        ItemSupplierSync.fromItem(s, a, id, v.supplierId(), v.supplierSku());
     }
 
     /** Non-stocked types plan no stock: their safety stock and reorder quantity stay zero. */

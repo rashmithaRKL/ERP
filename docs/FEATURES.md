@@ -76,9 +76,23 @@ metadata, plan and seat usage. Tenant administrators see the current plan, inclu
 state and seats in **Administration**. Trials restrict writes after their end date. Plans apply
 to available modules and seat counts alongside tenant roles and signed licences.
 
+Client modules (V113, MB-0h): the always-on **Base** is overview, products, settings, administration, users,
+partners and taxes; Inventory, Warehouses (requires Inventory) and Manufacturing (requires Inventory) are optional
+modules like Sales and procurement, Accounts, POS and the rest, each with its requirements. The operator can choose
+each client's own modules (for example *POS + Accounts + Inventory*, or the same plus Warehouses), apply a plan as a
+template, or let the client follow its plan; plans keep the seat limit and trial. Every change needs the current
+revision and a reason and is audited; turning a module off hides it and refuses its routes but never deletes data.
+
 Hosted deployments can serve a public read-only demo on a separate database and hostname alongside private client
 workspaces. Operators can apply a starter package at provisioning and set each workspace's logo and accent.
 Client administrators can manage their workspace appearance under **Administration → Organization**.
+
+**Workspace theme tokens (V110, MB-3a, built on branch).** Administrators can also set a workspace theme under
+**Administration → Organization → Workspace theme**. The theme covers colours for the light and dark themes, including
+status colours, plus body and heading fonts from a fixed list, text size, corner radius, density, light or dark
+navigation and the sign-in layout. Saving reports WCAG contrast warnings without blocking the change. Workspaces
+without a theme keep today's look. The editor with drafts, publishing and history is MB-3c, and removing hard-coded
+brand text is MB-3b.
 
 **Activation links replace temporary passwords (V97).** Provisioning a workspace, and **Issue new activation link** in
 the workspace drawer (with a reason), give the operator a single-use activation link for the first administrator instead
