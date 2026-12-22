@@ -159,6 +159,7 @@ const LABELS: Record<string, string> = {
   WORKSPACE_REACTIVATED: 'Workspace reactivated',
   WORKSPACE_PLAN_CHANGED: 'Workspace plan changed',
   WORKSPACE_BRANDING_CHANGED: 'Workspace appearance changed',
+  WORKSPACE_THEME_CHANGED: 'Workspace theme changed',
   WORKSPACE_ADMIN_PASSWORD_REISSUED: 'Administrator temporary password reissued',
   WORKSPACE_ADMIN_ACTIVATION_LINK_ISSUED: 'Administrator activation link issued',
   WORKSPACE_ADMIN_ACTIVATED: 'Administrator account activated',

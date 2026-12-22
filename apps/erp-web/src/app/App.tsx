@@ -7,6 +7,7 @@ import { ACTIVATE_PATH } from '../features/activation/activation';
 import { ForcePasswordChange } from '../features/admin/ForcePasswordChange';
 import { MfaChallenge, MfaSetupRequired } from '../features/admin/TwoStep';
 import { accentForeground } from '../features/branding/branding';
+import { useWorkspaceTheme } from '../features/branding/useWorkspaceTheme';
 import { OfflineQueueProvider } from '../features/offline/OfflineQueueProvider';
 import { invalidateRoutingData } from '../features/routings/api';
 import { request, session, SESSION_CHANGED, token } from '../lib/api';
@@ -72,6 +73,7 @@ export default function App() {
       root.style.removeProperty('--workspace-on-accent');
     };
   }, [accent]);
+  useWorkspaceTheme(user, dark);
   const recheck = () => qc.invalidateQueries({ queryKey: ['user'] });
 
   useEffect(() => {

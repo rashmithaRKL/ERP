@@ -1,4 +1,5 @@
 import type { WorkspaceAppearance } from '../features/branding/branding';
+import type { ThemeTokens } from '../features/branding/themeTokens';
 import { newRequestKey } from './idempotency';
 
 export type Value = string | number | boolean | null;
@@ -404,6 +405,8 @@ export type User = Account & {
   role: string;
   tenant: Row;
   branding?: WorkspaceAppearance;
+  /** V110: the workspace's theme tokens that differ from the defaults (`{}` for today's look). */
+  theme?: ThemeTokens;
   publicDemo?: boolean;
   /** V37: this account uses the warehouse-scoped inventory workspace. */
   warehouseScoped?: boolean;
