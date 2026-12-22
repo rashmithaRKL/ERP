@@ -39,8 +39,8 @@ public record OperationsSettings(
      */
     public record RateLimit(
             @DefaultValue("true") boolean enabled,
-            @DefaultValue("1200") int requestsPerMinute,
-            @DefaultValue("300") int burst,
+            @DefaultValue("3000") int requestsPerMinute,
+            @DefaultValue("600") int burst,
             @DefaultValue("10000") int maxWorkspaces,
             @DefaultValue("10m") Duration auditInterval,
             @DefaultValue Map<String, Integer> workspaces) {
@@ -93,7 +93,7 @@ public record OperationsSettings(
     /** The defaults of application.yml (unit tests construct variations of these). */
     public static OperationsSettings defaults() {
         return new OperationsSettings(
-                new RateLimit(true, 1200, 300, 10000, Duration.ofMinutes(10), Map.of()),
+                new RateLimit(true, 3000, 600, 10000, Duration.ofMinutes(10), Map.of()),
                 new Readiness(Duration.ofSeconds(2), 512, List.of()),
                 new Metrics(500),
                 "");

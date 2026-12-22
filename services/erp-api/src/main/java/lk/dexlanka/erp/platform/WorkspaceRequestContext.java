@@ -49,7 +49,7 @@ class WorkspaceRequestContext extends OncePerRequestFilter {
             RequestCorrelation.identify(req, RequestMetrics.Caller.WORKSPACE, actor.tenant(), actor.id());
             String path = req.getRequestURI().substring(req.getContextPath().length());
             if (limit != null && !RequestCorrelation.isHealthProbe(path)) {
-                long retryAfter = limit.admit(actor.tenant());
+                long retryAfter = limit.admit(actor.tenant(), actor);
                 if (retryAfter > 0) {
                     res.setStatus(429);
                     res.setHeader("Retry-After", String.valueOf(retryAfter));

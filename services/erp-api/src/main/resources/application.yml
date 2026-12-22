@@ -32,6 +32,11 @@ spring:
       add-mappings: false
 app:
   demo: false
+  # MB-14a: secrets arrive as environment variables or as files of a config tree (compose: one file per secret in
+  # /run/secrets/, imported with SPRING_CONFIG_IMPORT=configtree:/run/secrets/). A config-tree file is a property named
+  # exactly like the file (MFA_ENCRYPTION_KEY), which never relaxed-binds to app.mfa.encryption-key, so every secret below
+  # is an explicit ${NAME:default} placeholder: the environment variable or the file of that name fills it. The Windows
+  # server's config tree (keys/api/) names its files after the properties themselves and overrides these lines.
   bootstrap-password: ${BOOTSTRAP_PASSWORD:}
   bootstrap-email: ${BOOTSTRAP_EMAIL:}
   # V42: optional; creates the first platform operator on a start with none (password 16+ characters).
@@ -73,6 +78,10 @@ app:
       # Requests per client address per minute (per process) to the two public activation routes together, valid
       # links included; over it the request is answered with 429 before anything is read or written.
       max-requests-per-minute: ${ACTIVATION_MAX_REQUESTS_PER_MINUTE:30}
+  assistant:
+    # MB-14a: the OpenRouter key of the AI assistant (V63; empty = the built-in explanations only), an environment
+    # variable or the config-tree file OPENROUTER_API_KEY like the other secrets above.
+    openrouter-api-key: ${OPENROUTER_API_KEY:}
   # MB-14a: console log format, `text` (plain pattern) or `json` (one JSON object per line, Elastic Common Schema, with
   # requestId, tenantId, userId and route as fields; Spring Boot's built-in structured logging, no extra library). Read
   # before logging starts by lk.dexlanka.erp.operations.LogFormatEnvironment; the staging profile defaults to json.
@@ -87,8 +96,8 @@ app:
       # Retry-After. Health probes, signed-out requests and platform operators are never limited. Per-workspace
       # overrides go in the config file (app.operations.rate-limit.workspaces.<workspace id>: <per minute>, 0 = exempt).
       enabled: ${APP_RATE_LIMIT_ENABLED:true}
-      requests-per-minute: ${APP_RATE_LIMIT_PER_MINUTE:1200}
-      burst: ${APP_RATE_LIMIT_BURST:300}
+      requests-per-minute: ${APP_RATE_LIMIT_PER_MINUTE:3000}
+      burst: ${APP_RATE_LIMIT_BURST:600}
     readiness:
       # GET /api/health/ready: database within the timeout, migrations at this build's version, free disk space.
       timeout: ${APP_READINESS_TIMEOUT:2s}

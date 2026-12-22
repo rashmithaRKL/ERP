@@ -176,6 +176,9 @@ const LABELS: Record<string, string> = {
   WORKSPACE_VIEWED: 'Workspace viewed',
   PLANS_VIEWED: 'Plans viewed',
   PLATFORM_AUDIT_VIEWED: 'Platform audit viewed',
+  // MB-14a: the operator metrics, and a workspace over its request limit (its audit trail and the platform audit).
+  OPERATIONS_METRICS_VIEWED: 'Operations metrics viewed',
+  WORKSPACE_RATE_LIMITED: 'Workspace request limit reached',
   USER_CREATED: 'User created',
   DEMO_INITIALIZED: 'Demo data initialized',
   // Administration (V8).

@@ -7,7 +7,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
+import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.PlatformAudit;
+import lk.dexlanka.erp.platform.Store;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,8 +27,11 @@ import org.springframework.stereotype.Component;
  * capacity, which is the same as having none) are dropped, and a workspace that still finds no room is let through
  * (fail open, logged at most once a minute), so the limit can never lock a workspace out because of others.
  *
- * <p>A throttled workspace is recorded once per {@code audit-interval} (10 minutes), not per refused request: a {@code
- * WORKSPACE_RATE_LIMITED} platform audit entry (operator console) and a WARN log line.
+ * <p>A throttled workspace is recorded once per {@code audit-interval} (10 minutes), not per refused request, as the
+ * rate-limited security event {@code WORKSPACE_RATE_LIMITED}: an entry in the workspace's own audit trail (its
+ * administrators see it under Administration → Audit, with the user whose request hit the limit), a platform audit
+ * entry (operator console) and a WARN log line. The sign-in history ({@code security_events}) is not used: its event
+ * kinds are fixed by a database constraint, and a new kind needs a migration.
  */
 @Component
 public class WorkspaceRateLimit {
@@ -37,6 +42,7 @@ public class WorkspaceRateLimit {
     private static final long FULL_WARNING_EVERY_NANOS = TimeUnit.MINUTES.toNanos(1);
 
     private final PlatformAudit audit;
+    private final Store store;
     private final Map<String, Bucket> buckets = new ConcurrentHashMap<>();
     private final Map<String, Long> audited = new ConcurrentHashMap<>();
     private final AtomicLong refused = new AtomicLong();
@@ -47,13 +53,14 @@ public class WorkspaceRateLimit {
     private volatile long warnedFullAt;
 
     @Autowired
-    WorkspaceRateLimit(OperationsSettings settings, PlatformAudit audit) {
-        this(settings.rateLimit(), audit);
+    WorkspaceRateLimit(OperationsSettings settings, PlatformAudit audit, Store store) {
+        this(settings.rateLimit(), audit, store);
     }
 
-    WorkspaceRateLimit(OperationsSettings.RateLimit settings, PlatformAudit audit) {
+    WorkspaceRateLimit(OperationsSettings.RateLimit settings, PlatformAudit audit, Store store) {
         this.settings = settings;
         this.audit = audit;
+        this.store = store;
         long now = clock.getAsLong();
         this.prunedAt = now - PRUNE_EVERY_NANOS;
         this.warnedFullAt = now - FULL_WARNING_EVERY_NANOS;
@@ -70,6 +77,14 @@ public class WorkspaceRateLimit {
      * so waiting is always enough.
      */
     public long admit(String workspace) {
+        return admit(workspace, null);
+    }
+
+    /**
+     * {@link #admit(String)} for a signed-in workspace user's request: {@code actor} (may be null) is named in the
+     * workspace audit entry when this request is the one that records the limit.
+     */
+    public long admit(String workspace, Actor actor) {
         var current = settings;
         if (!current.enabled() || workspace == null) return 0;
         int perMinute = current.workspaces().getOrDefault(workspace, current.requestsPerMinute());
@@ -80,7 +95,7 @@ public class WorkspaceRateLimit {
         long waitNanos = bucket.take(now);
         if (waitNanos == 0) return 0;
         refused.incrementAndGet();
-        throttled(workspace, current, perMinute, now);
+        throttled(workspace, actor, current, perMinute, now);
         return Math.max(1, TimeUnit.NANOSECONDS.toSeconds(waitNanos + TimeUnit.SECONDS.toNanos(1) - 1));
     }
 
@@ -121,7 +136,8 @@ public class WorkspaceRateLimit {
         audited.entrySet().removeIf(e -> now - e.getValue() >= horizon);
     }
 
-    private void throttled(String workspace, OperationsSettings.RateLimit current, int perMinute, long now) {
+    private void throttled(
+            String workspace, Actor actor, OperationsSettings.RateLimit current, int perMinute, long now) {
         long interval = current.auditInterval().toNanos();
         var last = audited.get(workspace);
         if (last != null && now - last < interval) return;
@@ -136,6 +152,13 @@ public class WorkspaceRateLimit {
             audit.log(null, AUDIT_ACTION, workspace, "", detail);
         } catch (DataAccessException e) {
             log.warn("Could not record the rate limit of workspace {} in the platform audit", workspace, e);
+        }
+        if (actor == null || store == null || !workspace.equals(actor.tenant())) return;
+        try {
+            // The literal code (not AUDIT_ACTION) keeps AuditLabelCoverageTest's check of the web label working.
+            store.audit(actor, "WORKSPACE_RATE_LIMITED", "Request limit", detail);
+        } catch (DataAccessException e) {
+            log.warn("Could not record the rate limit of workspace {} in its audit trail", workspace, e);
         }
     }
 
