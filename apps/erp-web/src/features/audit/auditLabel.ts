@@ -470,6 +470,16 @@ const LABELS: Record<string, string> = {
   POS_RECEIPT_NOT_PRINTED: 'Sale closed without a printed receipt',
   POS_RETURN_POSTED: 'Point-of-sale return',
   POS_SALE_VOIDED: 'Receipt post-voided',
+  // Serial numbers and warranty (V112).
+  ITEM_SERIAL_SETTINGS_UPDATED: 'Serial tracking and warranty terms updated',
+  SERIALS_REGISTERED: 'Serial numbers registered on a lot',
+  TRANSFER_SERIALS_ASSIGNED: 'Serial numbers assigned to a transfer',
+  SERIALS_TRANSFERRED: 'Serial numbers transferred',
+  SERIALS_SOLD: 'Serial numbers sold',
+  SERIALS_RETURNED: 'Serial numbers returned',
+  SERIALS_SALE_VOIDED: 'Sold serial numbers back in stock (post-void)',
+  SERIAL_STATUS_CHANGED: 'Serial status changed',
+  WARRANTY_CUSTOMER_LINKED: 'Warranty customer linked',
   // Unique external references (V98): written by the migration, not by a service call.
   REFERENCE_DUPLICATES_GRANDFATHERED: 'Existing repeated references left out of the unique-reference check',
   DOCUMENT_SNAPSHOTS_BACKFILLED: 'Posted documents given an as-posted details record',

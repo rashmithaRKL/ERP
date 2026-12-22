@@ -286,3 +286,15 @@ module; key `['purchasing', 'reorder-suggestions', filters]`, so `invalidatePurc
 The server returns at most 500 suggestion lines; the tab says when `truncated` is set, and shows a line's
 `link_warning` and an `ALTERNATE` supplier under the item. Lifecycle refusals on purchase, sales and till screens are
 the server's 409 `detail` (no separate pre-warning); the replenish dialog names any items the server `skipped`.
+## Serial numbers and warranty (V112, MB-6b)
+
+`features/serials/` reads and writes `/api/serials` (`docs/api/API.md`, "MB-6b serial numbers and warranty").
+**Inventory → Serials** has the warranty lookup by exact serial/IMEI, the lots awaiting serials (register them by
+scanning) and every unit with search, status and warehouse filters; a unit opens `SerialDrawer` (history, sales,
+warranties, inspection and warranty-customer actions). The item drawer's **Serials** tab edits tracking, format and
+warranty terms. `SerialEntryDialog` is the one scan/type/paste dialog (count must match the quantity, format and IMEI
+check-digit feedback, optional server check per serial); transfers (`TransferSerials` in the transfer drawer), till
+lines (`CartLineSerials`, `CartSerialFactors`; tracking comes from the till row, and `cartProblem` asks for one serial
+per base unit, quantity × the selling unit's factor, before checkout) and returns (`ReturnLineSerials`, prefilled
+from the receipt line's `returnable_serials`, the same serials sent to the quote) only render these components.
+Serial queries share the `inventory` query prefix.

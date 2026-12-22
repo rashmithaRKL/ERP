@@ -1563,3 +1563,55 @@ Tests run on the combined branch, targeted only:
 - Web: vitest 71 files, 457 tests passed; typecheck, Prettier check and production build passed.
 - Spotless passed. `.openapi/openapi.json` parses after adding `limit`.
 - Not run: the full API suite, browser acceptance, a concurrency test of the share locks, a populated upgrade from V110.
+## V112 MB-6b serial numbers and warranty (backend, `mb6b-v112-api`), 22 December 2026
+
+- Targeted API tests on the embedded PostgreSQL: `SerialFormatTest` 3, `SerialTrackingTest` 5, `PosSerialTest` 4,
+  `SerialDemoSeedTest` 1 — 13 tests, 0 failures. Covered: IMEI Luhn and serial normalisation, settings rules, count
+  must equal the lot's on-hand quantity, uniqueness per item (API and database index), idempotent retry and key reuse,
+  transfer assignment/post/cancel, inspection/defect/scrap, database guards on history, tenant isolation, warranty
+  dates, sale/return/inspect/resale history, post-void, receipt-line serials and the till catalog flags, and the
+  sold-once race: two registers checking out the same IMEI at once give one 200 and one 409, and a direct second open
+  `serial_sales` row is refused by `serial_sales_one_open`.
+- Regression of the touched flows: `TransferAndCountTest` 11, `ReadAccessDenyByDefaultTest` 6, `RoleAccessMatrixTest`
+  3, `PostedHistoryTruncationTest` 3, `PosCheckoutTest` 9, `PosReturnTest` 4, `PosConcurrencyRetryTest` 4,
+  `PosDocumentSnapshotTest` 4, `PosPickupTest` 5, `PosRetailTypesTest` 9 — 58 tests, 0 failures. Spotless and
+  test-compile passed.
+- Not run here: the full API suite (the lead runs it), the web gates and browser acceptance, and the demo database
+  start-up log (the seed was exercised through `SerialDemoSeedTest`, not on `.local/postgres`).
+
+### V112 independent review: findings and fixes (combined branch `mb6b-v112`), 22 December 2026
+
+| Finding | Fix | Proved by |
+|---|---|---|
+| H1 units not tied to the lot their stock comes from (FEFO issue from any lot; QUARANTINE units sellable; transfers from any lot) | Every unit has a `lot_id` (NOT NULL), kept while SOLD; trigger `serial_unit_place` keeps it in its lot's warehouse; the lot changes only with a transfer, return or void. The till issues a tracked line from its units' own lots (`SerialHooks.saleLots` + `PosLedger.issueFrom`, same lock order as FEFO) and refuses units in QUARANTINE, REJECTED, expired or recall-held lots. A transfer line takes only units of its source lot (assign and post). A unit goes back IN_STOCK only while its lot is released. Registration stays allowed on QUARANTINE lots (receiving inspection) and is refused on REJECTED lots. | `PosSerialTest.aTrackedLineIssuesTheLotsOfItsUnitsAndNeverALotOnHold` (newer lot issued, not FEFO; cost from that lot; QUARANTINE unit refused, then sold after release); `SerialTrackingTest` transfer (unit from another lot refused) and status (quarantine IN_STOCK refused, then allowed; DB lot-change guard) |
+| M1 receipted return at another warehouse: stock to the original lot, unit to the register's warehouse | A returned unit goes with the lot its stock went back to (read from `pos_return_lots`; its own lot first), in that lot's warehouse | `aReturnAtAnotherRegistersWarehouseKeepsTheUnitWithTheLotItsStockWentBackTo` |
+| M2 phantom units (SOLD/RETURNED nulled the lot, so return and transfer lots took new serials) | Units keep their lot; registrable stock = on hand − units in the lot that are not SOLD; pending-lots uses the same rule | `aReturnWithoutAReceipt…`, `aDamagedReturnWaitsInQuarantine…` (registration on the return lot refused, not pending); `SerialTrackingTest` transfer (destination lot refused, not pending) |
+| M3 refunds of sales made before tracking always refused | A receipt line with no `serial_sales` rows is returned without serials (409 when serials are sent); the web return form does not ask for them | `aReceiptFromBeforeTrackingIsReturnedWithoutSerials`; vitest `lineSerialProps` |
+| M4 a return without a receipt could close another customer's sale | Without a receipt a serial still sold is refused, naming the receipt; an unknown serial is registered RETURNED on the return's lot (one `serial_registrations` row); an in-stock serial is refused | `aReturnWithoutAReceiptCannotCloseASale…` |
+| M5 customer data visible to every reading role; the till called `lookup` on every scan | New `GET /api/serials/check` (status, lot, sellable, reason; no customer data); the till and transfer form use it. Customer and receipt fields of sales and warranties, and the references of SOLD/RETURNED/warranty events, are null except for ADMIN, SALES and the receipt's own cashier; a cashier relinks a warranty customer only on their own receipts | `aSaleSellsItsScannedSerials…` (VIEWER, WAREHOUSE and another cashier see nulls; check endpoint), `aReturnedUnitIsInspected…` (other cashier relink 403); vitest `customerHidden` |
+| M6 the same IMEI under two items | Column `imei` (set from the item's format at insert) and partial unique index `serial_units_imei (tenant_id, serial_no) WHERE imei`; register and receipt-less returns check it first with a clear 409 | `SerialTrackingTest.registrationTakesValidNewSerials…` (API 409 and raw insert hits `serial_units_imei`; an ANY-format item may reuse the digits) |
+| M7 base quantity at the till | Confirmed: web commit 62913d4 counts serials in base units (`lineSerialProblem` with `serialFactor`); the API counts base quantity | `packUnitsCountInBaseUnits…` (1 box of 2 needs 2 serials); vitest `withFactors` |
+| L1 lots over 500 units | Registration in parts: at most the lot's unregistered stock per call; response and pending-lots carry `unregistered`; the web dialog takes up to that many | `registrationTakesValidNewSerials…` (2 of 3, then the last one); vitest partial list |
+| L2 SALES moving DEFECTIVE → IN_STOCK; cashier relink on any receipt | DEFECTIVE → IN_STOCK needs WAREHOUSE or QUALITY (ADMIN); cashier relink own receipts only | `SerialTrackingTest` status (SALES 403); `aReturnedUnitIsInspected…` |
+| L3 untrack while sold | Tracking stays on while any unit is not SCRAPPED (service and trigger) | `SerialTrackingTest` settings, `aSaleSellsItsScannedSerials…` |
+| L3 pickups | A pickup cannot hold a tracked item or a kit containing one (409 at booking) | `packUnitsCountInBaseUnits…AndPickupsCannotHoldATrackedItem` |
+| L3 spaced IMEIs | API strips whitespace inside an IMEI; `splitSerials` joins digit groups making exactly 15 digits | `registrationTakesValidNewSerials…` (`35 847211 000030 3`); vitest `splitSerials` |
+| L3 `lock_timeout`, truncation guard list | `SET LOCAL lock_timeout = '30s'` at the top of V112; the six serial tables added to `PostedHistoryTruncationTest.GUARDED` | `PostedHistoryTruncationTest` 3 |
+| L4 race without the workspace lock | Two transactions on one unit: the second waits on the row lock and gets "changed meanwhile"; two open `serial_sales` rows for one unit: the second fails on `serial_sales_one_open` | `SerialUnitRaceTest`, `theOpenSaleIndexHoldsBetweenTwoTransactionsWithoutTheWorkspaceLock` |
+
+Also covered: a kit with a tracked component refused, an untracked line sent with serials refused, a replay with the
+same key and body returns the same sale while the same key with other serials is a 409 (one sale, one serial sale).
+
+Tests run (embedded PostgreSQL, targeted; `npm run test:api` not run):
+- `SerialFormatTest` 3, `SerialTrackingTest` 5, `SerialUnitRaceTest` 1, `PosSerialTest` 12, `SerialDemoSeedTest` 1,
+  `PostedHistoryTruncationTest` 3 — 25 tests, 0 failures (first run: 1 failure in a new `PosSerialTest` assertion that
+  read the line cost from a response field the receipt does not carry; fixed to read `pos_sale_lines`, rerun green).
+- Regression: `ReadAccessDenyByDefaultTest` 6, `RoleAccessMatrixTest` 3, `DemoSeedChainTest` 1, `TransferAndCountTest`
+  11, `PosCheckoutTest` 9, `PosReturnTest` 4, `PosPickupTest` 5, `PosConcurrencyRetryTest` 4, `PosRetailTypesTest` 9,
+  `PosDocumentSnapshotTest` 4 — 56 tests, 0 failures. Spotless and test-compile passed.
+- Web: vitest 470 tests in 71 files passed; typecheck, format check and production build passed.
+
+Known limits: a SCRAPPED unit keeps counting against its lot until its stock is written off (the unregistered count is
+conservative); on a receipted return the units go with the lots the stock went back to, so with several issued lots a
+unit can land in another lot of the same line; the web transfer form checks status and warehouse, the source lot is
+checked by the API on save. Not run: the full API suite, browser acceptance, the demo database start-up log.

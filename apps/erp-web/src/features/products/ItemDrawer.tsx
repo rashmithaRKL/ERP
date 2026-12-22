@@ -46,6 +46,7 @@ import { ItemTaxSection } from '../tax/TaxProfiles';
 import { SOURCING_READ_ROLES } from '../sourcing/api';
 import { LifecycleBadge } from '../sourcing/LifecycleBadge';
 import { SourcingSection } from '../sourcing/SourcingSection';
+import { ItemSerialsSection } from '../serials/ItemSerialsSection';
 
 /** Item master side drawer: overview, units & conversions, barcodes, variants, stock, where-used, movements. */
 export function ItemDrawer({
@@ -109,6 +110,7 @@ function ItemBody({
     { value: 'barcodes', label: 'Barcodes', count: data.barcodes.length + Number(!!data.scaleLabel) },
     ...(data.variants ? [{ value: 'variants', label: 'Variants', count: data.variants.items.length }] : []),
     { value: 'stock', label: 'Stock', count: data.stock.lots.length },
+    ...(stocked ? [{ value: 'serials', label: 'Serials' }] : []),
     {
       value: 'used',
       label: 'Where used',
@@ -262,6 +264,7 @@ function ItemBody({
           </div>
         )}
         {tab === 'stock' && <Stock data={data} />}
+        {tab === 'serials' && stocked && <ItemSerialsSection item={item} />}
         {tab === 'used' && <WhereUsed data={data} />}
         {tab === 'movements' && <Movements itemId={item.id} />}
         {tab === 'sourcing' && <SourcingSection data={data} onOpenItem={onOpenItem} />}

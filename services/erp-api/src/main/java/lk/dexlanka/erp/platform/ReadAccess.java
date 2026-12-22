@@ -232,6 +232,11 @@ public final class ReadAccess {
             rule(PERFORMANCE_PAGE, "Performance (OEE)", "/api/performance/**"),
             rule(roles("PLANNER", "WAREHOUSE"), "Inventory → Warehouses valuation", "/api/inventory/valuation"),
             rule(EVERY_ROLE, "Inventory", "/api/inventory/**"),
+            // V112 (MB-6b) serial numbers and warranty: the back office and the till (IMEI pickers, warranty desk).
+            rule(
+                    roles("PLANNER", "WAREHOUSE", "QUALITY", "SALES", "VIEWER", "FINANCE", "CASHIER"),
+                    "Serial numbers and warranty",
+                    "/api/serials/**"),
             rule(
                     EVERY_ROLE,
                     "Quality control, Traceability & recalls",
@@ -324,7 +329,8 @@ public final class ReadAccess {
             Map.entry("pos", roles("SALES", "FINANCE")),
             Map.entry("backdating", roles("FINANCE", "SALES")),
             // V111 (MB-6d): reorder attention for the purchasing and inventory roles.
-            Map.entry("replenishment", PURCHASING_PAGE));
+            Map.entry("replenishment", PURCHASING_PAGE),
+            Map.entry("serials", roles("WAREHOUSE", "QUALITY", "SALES")));
 
     /** Hidden sections that the web app types as required arrays: an empty array keeps shared pages working. */
     public static final Set<String> STATE_PLACEHOLDERS = Set.of("sales", "purchases", "mrp", "boms", "bomLines");

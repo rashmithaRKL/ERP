@@ -10,6 +10,8 @@ import { TransfersTab } from '../features/inventory/TransfersTab';
 import { WarehousesTab } from '../features/inventory/WarehousesTab';
 import { SOURCING_READ_ROLES } from '../features/sourcing/api';
 import { ReorderTab } from '../features/sourcing/ReorderTab';
+import { mayReadSerials } from '../features/serials/api';
+import { SerialsTab } from '../features/serials/SerialsTab';
 import '../features/inventory/inventory.css';
 import { money, num } from '../lib/format';
 import { shows } from '../lib/rows';
@@ -23,15 +25,21 @@ const TABS = [
   { value: 'counts', label: 'Counts' },
   { value: 'warehouses', label: 'Warehouses' },
 ];
+// V112: serial units and warranty lookup, for every role that reads serials.
+const SERIALS_TAB = { value: 'serials', label: 'Serials' };
 
 /** MB-6d: reorder suggestions and stock levels for the roles that read them. */
 const REORDER_TAB = { value: 'reorder', label: 'Reorder' };
 
-/** Route `/inventory` (`?tab=ledger|adjustments|transfers|counts|warehouses|reorder`): lots, ledger, adjustments, transfers, cycle counts, warehouses and reorder. */
+/** Route `/inventory` (`?tab=ledger|adjustments|transfers|counts|warehouses|reorder|serials`): lots, ledger, adjustments, transfers, cycle counts, warehouses, reorder and serials. */
 export default function InventoryPage() {
   const data = useStateData();
-  const { allowed } = useWorkspace();
-  const tabs = allowed(SOURCING_READ_ROLES) ? [...TABS, REORDER_TAB] : TABS;
+  const { user, allowed } = useWorkspace();
+  const tabs = [
+    ...TABS,
+    ...(allowed(SOURCING_READ_ROLES) ? [REORDER_TAB] : []),
+    ...(mayReadSerials(user.role) ? [SERIALS_TAB] : []),
+  ];
   const [tab, setTab] = useTabParam(
     tabs.map((t) => t.value),
     'lots',
@@ -97,6 +105,7 @@ export default function InventoryPage() {
         {tab === 'counts' && <CountsTab open={counting} />}
         {tab === 'warehouses' && <WarehousesTab />}
         {tab === 'reorder' && <ReorderTab />}
+        {tab === 'serials' && <SerialsTab />}
       </Panel>
     </>
   );

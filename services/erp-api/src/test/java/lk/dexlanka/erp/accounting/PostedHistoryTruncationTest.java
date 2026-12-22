@@ -85,6 +85,13 @@ public class PostedHistoryTruncationTest extends IntegrationTestBase {
             "pos_returns",
             "pos_return_lines",
             "pos_return_lots",
+            // V112 serial numbers and warranty
+            "serial_registrations",
+            "serial_units",
+            "serial_unit_events",
+            "serial_sales",
+            "warranty_registrations",
+            "serial_transfer_units",
             "pos_refunds",
             "pos_void_events",
             "pos_overrides",
