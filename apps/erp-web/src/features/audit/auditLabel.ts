@@ -164,8 +164,7 @@ const LABELS: Record<string, string> = {
   WORKSPACE_ADMIN_ACTIVATION_LINK_ISSUED: 'Administrator activation link issued',
   WORKSPACE_ADMIN_ACTIVATED: 'Administrator account activated',
   // MB-0h (V113) and MB-0i (V114)
-  WORKSPACE_MODULES_CHANGED: 'Client sections changed',
-  WORKSPACE_MODULES_VIEWED: 'Client sections viewed',
+  WORKSPACE_MODULES_VIEWED: 'Workspace modules viewed',
   WORKSPACE_ADMIN_ADDED: 'Administrator added',
   WORKSPACE_ADMIN_DISABLED: 'Administrator disabled',
   WORKSPACE_ADMIN_ENABLED: 'Administrator enabled',

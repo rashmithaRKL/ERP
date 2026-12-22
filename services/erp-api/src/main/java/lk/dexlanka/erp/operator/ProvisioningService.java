@@ -133,6 +133,10 @@ public class ProvisioningService {
                             "Provisioned on the " + plan.get("name") + " plan",
                             op.id());
             var chosen = modules.provisioned(op, tenant, c.modules(), plan);
+            String source = s.list("SELECT 1 FROM workspace_modules WHERE tenant_id=? AND modules IS NOT NULL", tenant)
+                            .isEmpty()
+                    ? "PLAN"
+                    : "CUSTOM";
             String admin = Store.id();
             s.db().update(
                             "INSERT INTO users(id,tenant_id,email,name,password_hash,role,must_change_password) VALUES(?,?,?,?,?,'ADMIN',true)",
@@ -146,7 +150,7 @@ public class ProvisioningService {
                 industry.applyForProvisioning(tenant, admin, c.industryPackage(), null, null, key);
             issued[0] = activations.issueFirstAdmin(op, tenant, admin);
             String detail = "Plan " + plan.get("name") + (trial == null ? "" : ", trial until " + trial)
-                    + "; modules " + chosen + (c.modules() == null ? " (the plan's)" : "")
+                    + "; modules " + chosen + ("PLAN".equals(source) ? " (the plan's)" : "")
                     + "; first administrator " + email + " (activation link valid for "
                     + AccountActivation.VALID_FOR.toHours() + " hours; they set their own password)";
             var tenantActor = tenantActor(op, tenant);
@@ -165,6 +169,10 @@ public class ProvisioningService {
                             str(plan, "code"),
                             "trialEndsOn",
                             trial == null ? null : trial.toString(),
+                            "modules",
+                            chosen,
+                            "modulesSource",
+                            source,
                             "firstAdmin",
                             email,
                             "status",

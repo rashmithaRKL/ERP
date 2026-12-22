@@ -16,9 +16,6 @@ import lk.dexlanka.erp.IntegrationTestBase;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpSession;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.web.servlet.ResultActions;
 
 /** V113 (MB-0h): the operator chooses each client's modules; plans stay templates. */
@@ -28,6 +25,8 @@ class ClientModulesTest extends IntegrationTestBase {
 
     @Autowired
     private ModuleCatalog catalog;
+
+    private Operator op;
 
     @Test
     void theCatalogListsEveryModuleWithItsRequirementsAndGroup() throws Exception {
@@ -77,7 +76,7 @@ class ClientModulesTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.templateCode").doesNotExist())
                 .andExpect(jsonPath("$.modules").value(org.hamcrest.Matchers.contains(RETAIL.toArray())))
                 .andExpect(jsonPath("$.planModules.length()").value(all))
-                .andExpect(jsonPath("$.updatedBy").value("Test platform operator"));
+                .andExpect(jsonPath("$.updatedBy").value(op.name()));
         // The idempotent replay answers the stored result without a second change.
         command(operator, path, body, key).andExpect(jsonPath("$.revision").value(1));
         assertThat(count(
@@ -85,6 +84,16 @@ class ClientModulesTest extends IntegrationTestBase {
                         admin.tenant(),
                         "WORKSPACE_MODULES_CHANGED"))
                 .isEqualTo(1);
+        // V114: the platform entry carries the change as before and after.
+        assertThat(str(
+                        row(
+                                "SELECT changes::text AS changes FROM platform_audit_events WHERE workspace_id=? AND action=?",
+                                admin.tenant(),
+                                "WORKSPACE_MODULES_CHANGED"),
+                        "changes"))
+                .contains("\"source\": \"PLAN\"")
+                .contains("\"source\": \"CUSTOM\"")
+                .contains("\"modules\": [\"INVENTORY\", \"FINANCE\", \"POS\"]");
         var tenantAudit = row(
                 "SELECT actor,detail FROM audit_events WHERE tenant_id=? AND action='WORKSPACE_MODULES_CHANGED'",
                 admin.tenant());
@@ -247,23 +256,10 @@ class ClientModulesTest extends IntegrationTestBase {
         return body;
     }
 
+    /** V114: the one platform operator, signed in with a current step-up. */
     private MockHttpSession operatorSession() {
-        String id = id();
-        var op = new Operator(id, id + "@example.test", "Test platform operator");
-        update(
-                "INSERT INTO platform_operators(id,email,name,password_hash) VALUES(?,?,?,?)",
-                id,
-                op.email(),
-                op.name(),
-                "unused");
-        var principal = new OperatorUser(op, "unused", 0);
-        var context = SecurityContextHolder.createEmptyContext();
-        context.setAuthentication(
-                UsernamePasswordAuthenticationToken.authenticated(principal, null, principal.getAuthorities()));
-        var session = new MockHttpSession();
-        session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, context);
-        session.setAttribute(OperatorMfaService.VERIFIED, true);
-        return session;
+        op = OperatorFixture.operator(s.db(), "unused");
+        return OperatorFixture.session(s.db(), op);
     }
 
     private ResultActions read(MockHttpSession session, String path) throws Exception {

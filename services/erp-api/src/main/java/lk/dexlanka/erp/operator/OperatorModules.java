@@ -159,7 +159,7 @@ class OperatorModules {
         var after = state(id);
         String detail = what + ". Before: " + describe(before) + ". After: " + describe(after) + ". Reason: " + text;
         String name = str(after, "workspaceName");
-        audit.log(op, "WORKSPACE_MODULES_CHANGED", id, name, detail);
+        audit.log(op, "WORKSPACE_MODULES_CHANGED", id, name, detail, auditValues(before), auditValues(after));
         var tenantActor = ProvisioningService.tenantActor(op, id);
         s.audit(
                 tenantActor,
@@ -209,6 +209,15 @@ class OperatorModules {
         }
         result.put("catalog", entries);
         return result;
+    }
+
+    /** V114: the platform audit's before and after of a module change (codes; the reason is in the detail). */
+    private static Map<String, Object> auditValues(Map<String, Object> state) {
+        return Store.values(
+                "modules", state.get("modules"),
+                "source", state.get("source"),
+                "templateCode", state.get("templateCode"),
+                "revision", state.get("revision"));
     }
 
     private static Map<String, Object> result(Map<String, Object> state, boolean changed) {

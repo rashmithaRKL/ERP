@@ -37,7 +37,8 @@ class ClientModulesDemoSeed implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        var row = s.one("SELECT id,email,name FROM platform_operators WHERE id='demo-platform-operator'");
+        // V114: the database's one platform operator (the demo persona on a fresh demo database).
+        var row = s.one("SELECT id,email,name FROM platform_operators WHERE retired_at IS NULL");
         var op = new Operator(Store.str(row, "id"), Store.str(row, "email"), Store.str(row, "name"));
         subscriptions.savePlan(
                 op,
