@@ -1249,3 +1249,48 @@ receipt leave the posted sale, stock and ledger intact. A retry is marked REPRIN
 - The [candidate CI run](https://github.com/rashmithaRKL/ERP/actions/runs/50579537553) passed at `37eae6b`.
   Maven reported 1,053 API tests, zero failures or errors and two skips. The web suite, format checks, TypeScript,
   production build and [secret scan](https://github.com/rashmithaRKL/ERP/actions/runs/50579537676) passed.
+
+## V110 workspace theme tokens (MB-3a), 22 December 2026
+
+Built on `mb3a-v110` (from `a8c199b`). Only targeted API tests ran: the full API suite was running elsewhere on
+this Mac at the time, and only one copy may run at once.
+
+- `WorkspaceThemeTest`, 26 tests, 0 failures. The tests cover these points:
+  - The defaults come back unchanged and produce no contrast warnings, and sending every default stores `{}`.
+  - Saving normalizes the theme, all members get it from `/auth/me`, and it is audited with before and after values.
+  - Idempotent replay works, and reusing a key with a different body returns 409.
+  - Reset works.
+  - A planner gets 403 on reads and on writes.
+  - Tenant isolation holds.
+  - Low contrast is saved with warnings, and the dark-navigation pair is skipped for light navigation.
+  - 19 invalid or injected bodies return 409 and store nothing: CSS in a colour, `rgb()`, `#abc`, an unknown colour or
+    mode, a font with a `url()`, out-of-range or fractional numbers, `<script>`, an unknown `css` key, or no `tokens`.
+  - The database check refuses 8 unsafe token documents written around the API.
+- Related classes passed with 0 failures. Together with `WorkspaceThemeTest`, the 7 classes ran 78 tests:
+  - `ProvisioningIntegrationTest`, 14 tests (V96 branding and `/auth/me`).
+  - `ManufacturingIntegrationTest`, 21 tests (includes the migration rollback test).
+  - `RuntimeRoleTest`, 7 tests (the new table and function under the runtime role's grants).
+  - `HostedDemoTest`, `WarehouseScopeTest` and `ScopedSubscriptionAccessTest`.
+- `spotless:check` passed.
+- The web checks passed:
+  - Vitest ran 453 tests in 71 files, including the 7 new `themeTokens.test.ts` cases. These check that the TypeScript
+    defaults match the custom properties in `styles.css` in light and dark mode, and that an empty or all-default theme
+    sets nothing. They also check that mode-specific colours apply and that cleanup removes only the theme's own
+    properties, so the V96 accent survives. Other cases cover sanitising injected values, the sign-in cache (a tampered
+    cache is dropped) and the contrast message. The last case checks that `styles.css` has no literal font sizes,
+    radii or font names left.
+  - `npm run typecheck`, `npm run format:check -w apps/erp-web` and `npm run build` all passed, and the build shows no
+    chunk-size warning.
+- Same rendered result. A script took the refactored stylesheets, put the default values back in for every new token,
+  and compared the result with `a8c199b`. The stylesheets were `styles.css`, `adaptiveWorkspace.css` and the ten
+  feature stylesheets whose font names became `var(--font-heading)`/`var(--font-body)`. Only two parts differed:
+  - The first `:root` rule. It now reads `var(--font-body)`, `var(--text)` and `var(--bg)` and defines the new tokens
+    with today's values.
+  - The appended V110 block. Its rules only take effect with `data-density`, `data-nav` or `data-sign-in`, which are
+    set only for non-default choices.
+- Not run:
+  - The full API suite (`npm run test:api`).
+  - Browser QA in Brave. Still to check: the light and dark themes with and without a theme, the density, light
+    navigation and sign-in layouts, the form at phone width, and that the console has no errors.
+  - A live demo restart.
+- Leave the demo running until V106–V109 are merged, because Flyway applies migrations in order.

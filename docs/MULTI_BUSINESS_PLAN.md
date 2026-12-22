@@ -1095,7 +1095,7 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-2f | R1 | P1 | Planned | MB-2c, MB-10a | Codex | — | — | POS devices, cashier switch | Claude B | — | — | no | — |
 | MB-2g | R1 | P0 | Planned | MB-2a | Codex | — | — | `MfaPolicy`, operator MFA | Claude A | — | — | no | — |
 | MB-2h | R1 opt. | P1 | Planned | MB-2d | Codex | — | — | domain verification, Caddy `ask` | Claude A | — | D3, D17 | no | — |
-| MB-3a | R1 | P1 | In progress 22 Dec 2026 (Claude lead) | MB-0a | Claude B | V110 (reserved) | `mb3a-v110` | `styles.css`, theme tokens | Codex | — | — | no | — |
+| MB-3a | R1 | P1 | Implementation complete 22 Dec 2026 (Claude lead agent; awaiting review and merge) | MB-0a | Claude B | V110 | `mb3a-v110` | `styles.css`, theme tokens | Codex | `WorkspaceThemeTest`, `themeTokens.test.ts`, `docs/VERIFICATION.md` V110 section | full API suite and browser QA run at merge | no | — |
 | MB-3b | R1 | P1 | Planned | MB-3a | Claude B | — | — | brand strings web + API | Claude A | — | — | no | — |
 | MB-3c | R1 | P1 | Planned | MB-3a, MB-11a, MB-4a | Claude B | — | — | theme editor | Codex | — | — | no | — |
 | MB-3d | R1 | P1 | Planned | MB-3a, MB-20a | Claude B | — | — | PDF/receipt/e-mail branding | Claude A | — | — | no | — |

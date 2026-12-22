@@ -1360,6 +1360,36 @@ unsafe HTTP methods with 403 `DEMO_READ_ONLY`.
 Branding commands take an `Idempotency-Key` and a JSON object with `accentColor` (six-digit hex) and `logo`
 (PNG or JPEG data URI, up to 192 KB and 1024 × 1024 pixels). Set either value to null to restore its default.
 
+### Workspace theme tokens (MB-3a, V110)
+
+`GET /auth/me` adds `theme`: the workspace's theme tokens that differ from the defaults (`{}` for today's look). The web
+applies them as CSS custom properties in light and dark mode. The V96 accent colour and logo are unchanged and stay in
+`branding`.
+
+| Method | Route | Use |
+|---|---|---|
+| GET | `/admin/workspace-theme` | ADMIN. `{schema: 1, tokens, defaults, revision, updatedAt, updatedBy, warnings, choices}`. `revision` is 0 before the first save; `choices` lists the colour keys, font ids, densities, navigation styles, sign-in layouts and the numeric ranges. |
+| POST | `/admin/workspace-theme` | ADMIN, CSRF, `Idempotency-Key`. Body `{tokens: {...}}` replaces the whole theme (`{tokens: {}}` resets it). Returns `{saved: true, revision, tokens, warnings}`. Audit `WORKSPACE_THEME_CHANGED` (entity `WORKSPACE_THEME`) with the changed tokens before and after. |
+
+Token object (schema 1). Every key is optional; a value equal to its default is dropped and not stored:
+
+| Key | Values | Default |
+|---|---|---|
+| `colors.light`, `colors.dark` | objects keyed by `background`, `surface`, `soft`, `border`, `text`, `heading`, `muted`, `secondary`, `focus`, `success`, `warning`, `danger`, `info`, `sidebar`, `sidebarText`; each a six-digit hex colour (`#1a2b3c`, stored lower case) | today's palette (light `text` `#243047`, dark `background` `#101724`, …; `GET` returns all) |
+| `fontBody`, `fontHeading` | `DM_SANS`, `MANROPE`, `SYSTEM`, `HUMANIST`, `SERIF` (ids; the web maps them to its own font stacks, no font URLs) | `DM_SANS`, `MANROPE` |
+| `fontScale` | whole number 90–120 (per cent of today's sizes) | 100 |
+| `radius` | whole number 0–12 (pixels for controls; panels and dialogs scale with it) | 5 |
+| `density` | `COMPACT`, `COMFORTABLE`, `SPACIOUS` (table, navigation, button and field padding) | `COMFORTABLE` |
+| `navigation` | `DARK`, `LIGHT` (light: the sidebar takes the surface and secondary colours; `sidebar`/`sidebarText` apply to the dark style) | `DARK` |
+| `signInLayout` | `SPLIT`, `SPLIT_REVERSED`, `CENTERED` | `SPLIT` |
+
+An unknown key or colour name, a colour in another format (`red`, `#abc`, `rgb()`), a font that is not an id, a
+non-integer or out-of-range number, or a missing `tokens` object answers 409 and stores nothing. `warnings` lists
+WCAG 2.2 AA contrast failures in both modes as `{mode, foreground, background, ratio, minimum}`: 4.5:1 for `text`
+and `heading` on `surface`, `text` on `background`, `muted`, `secondary` and the four status colours on `surface`,
+`sidebarText` on `sidebar` (dark navigation only), and 3:1 for `focus` on `surface`. Warnings never block a save;
+MB-3c's publish step will. The defaults produce no warnings.
+
 ### First-administrator activation links (MB-0g, V97)
 
 No API response contains a password, a password hash or a reusable secret. A provisioned workspace's first

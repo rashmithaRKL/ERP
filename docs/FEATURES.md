@@ -80,6 +80,13 @@ Hosted deployments can serve a public read-only demo on a separate database and 
 workspaces. Operators can apply a starter package at provisioning and set each workspace's logo and accent.
 Client administrators can manage their workspace appearance under **Administration → Organization**.
 
+**Workspace theme tokens (V110, MB-3a, built on branch).** Administrators can also set a workspace theme under
+**Administration → Organization → Workspace theme**. The theme covers colours for the light and dark themes, including
+status colours, plus body and heading fonts from a fixed list, text size, corner radius, density, light or dark
+navigation and the sign-in layout. Saving reports WCAG contrast warnings without blocking the change. Workspaces
+without a theme keep today's look. The editor with drafts, publishing and history is MB-3c, and removing hard-coded
+brand text is MB-3b.
+
 **Activation links replace temporary passwords (V97).** Provisioning a workspace, and **Issue new activation link** in
 the workspace drawer (with a reason), give the operator a single-use activation link for the first administrator instead
 of a temporary password. The console shows the link once, with a copy button and its expiry in local time; the operator
