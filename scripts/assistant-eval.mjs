@@ -199,10 +199,17 @@ const checks = {
       0,
     );
     const onHand = fact(a, "On hand");
-    if (onHand === undefined)
+    if (onHand === undefined) {
+      // Several matching items: one fact per item, "<qty> <unit> on hand, …".
+      const perItem = (a.facts ?? [])
+        .map((f) => /^([\d,.]+)\s*\S*\s+on hand/.exec(f.value))
+        .filter(Boolean)
+        .reduce((sum, m) => sum + numberIn(m[1]), 0);
+      if (Math.abs(perItem - total) < 0.001) return null;
       return total === 0
         ? null
-        : `no On hand figure; the Lots page shows ${total}`;
+        : `no On hand figure; the Lots page shows ${total}, the items sum ${perItem}`;
+    }
     return Math.abs(numberIn(onHand) - total) < 0.001
       ? null
       : `On hand ${onHand}, the Lots page sums ${total}`;

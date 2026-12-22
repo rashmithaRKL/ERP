@@ -21,6 +21,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -28,6 +30,10 @@ import org.springframework.stereotype.Component;
 /** Tries bounded, text-only requests. The provider has no ERP credentials or callable tools. */
 @Component
 class OpenRouterAssistant {
+    private static final Logger LOG = LoggerFactory.getLogger(OpenRouterAssistant.class);
+    private final java.util.concurrent.ConcurrentHashMap<String, Boolean> warned =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
     private static final URI ENDPOINT = URI.create("https://openrouter.ai/api/v1/chat/completions");
     private static final int MAX_ATTEMPTS = 4;
     private static final Duration ANALYSIS_TOTAL = Duration.ofSeconds(26);
@@ -423,7 +429,17 @@ class OpenRouterAssistant {
             }
             int status = response.statusCode();
             if (status == 401 || status == 402 || status == 403) return Attempt.STOP;
-            if (status != 200 || response.body().length() > 65_536) return Attempt.TRY_NEXT;
+            if (status != 200 || response.body().length() > 65_536) {
+                // Once per model and status: a silent fallback hid that no free model meets the live-data policy.
+                if (warned.putIfAbsent(model + " " + status + " " + live, true) == null)
+                    LOG.warn(
+                            "Ask ERP: OpenRouter model {} answered HTTP {}{}; using the next model or the ERP's own"
+                                    + " wording",
+                            model,
+                            status,
+                            live && status == 404 ? " (no endpoint meets the no-retention policy for live data)" : "");
+                return Attempt.TRY_NEXT;
+            }
             return parse(json.readTree(response.body()), model, maxChars);
         } catch (IOException | ExecutionException | TimeoutException e) {
             return Attempt.TRY_NEXT;
