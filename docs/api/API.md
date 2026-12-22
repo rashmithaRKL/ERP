@@ -2056,7 +2056,7 @@ roles get 403.
 | Method | Path | Answer |
 |---|---|---|
 | GET | `/items/{id}/sourcing` | `{item, suppliers, stockLevels, substitutes, substituteFor, compatibility, lifecycleHistory, currency, openPurchaseLines}` for one item (fields below). `currency` is the workspace currency; `openPurchaseLines` counts lines of the item on DRAFT, SUBMITTED, APPROVED or PARTIAL purchase orders |
-| GET | `/items/stock-levels?warehouseId=&q=&belowOnly=&limit=50&after=` | Paged `{items, next}` of every stock-level row (sorted by SKU, then warehouse code). `q` searches SKU/name; `belowOnly=true` keeps rows whose `available` is at or below `reorder_point` (on hand only, see suggestions for the full position); `limit` 1–200; pass `next` back as `after` |
+| GET | `/items/stock-levels?warehouseId=&q=&belowOnly=&limit=50&after=` | Paged `{items, next}` of every stock-level row (sorted by SKU, then warehouse code). Rows: `id, item_id, sku, name, uom, lifecycle_status, warehouse_id, warehouse_code, warehouse` (display name)`, min_qty, reorder_point, max_qty, reorder_qty, on_hand, reserved, available, below_reorder_point, updated_at`. `q` searches SKU/name; `belowOnly=true` keeps rows whose `available` is at or below `reorder_point` (on hand only, see suggestions for the full position); `limit` 1–200; pass `next` back as `after` |
 | GET | `/items/compatibility/search?q=&limit=50` | `{items}`: compatibility entries whose model text, or compatible item's SKU/name, matches `q` (1–80 chars, case-insensitive); rows `id, item_id, sku, name, lifecycle_status, model, compatible_item_id, compatible_sku, compatible_name` |
 | GET | `/purchases/reorder-suggestions?warehouseId=&supplierId=&includePhaseOut=false` | Reorder suggestions grouped by supplier (below) |
 
@@ -2089,7 +2089,8 @@ replacement_sku, changed_by_name, changed_at`.
 `GET /purchases/reorder-suggestions` answers `{asOf, currency, groups, lineCount, skipped}`.
 
 - `groups[]`: `{supplier_id, supplier, line_count, estimated_value, lines}`, sorted by supplier name; the group with
-  `supplier_id = null` (no supplier known) comes last. `estimated_value` sums lines priced in the workspace currency.
+  `supplier_id = null` (no supplier known) comes last. `estimated_value` sums the lines' `estimated_value` (always in
+  the workspace currency, from `po_unit_cost`).
 - `skipped`: `{phase_out, discontinued, blocked, inactive, not_purchasable}` = rows at or below their reorder point
   that were left out (PHASE_OUT only when `includePhaseOut` is not true).
 - Filters: `warehouseId` keeps that warehouse's rows; `supplierId` keeps lines whose resolved supplier is that one.
@@ -2102,9 +2103,12 @@ all warehouses (`scope: "ITEM"`, `warehouse_id = null`), when its reorder point 
 warehouse, so the item's open purchase quantity (`base_quantity - received` of its lines) is shared over its warehouse
 rows in warehouse-code order, each row taking up to `target - available` (target = `max_qty`, else
 `reorder_point + reorder_qty`): APPROVED/PARTIAL first into `on_order`, then DRAFT/SUBMITTED into `pending`.
-`position = available + on_order + pending`. A row is suggested when `position <= reorder_point`. Raw quantity =
-`max_qty - position` when a maximum is set, else `reorder_qty`; then at least `min_order_qty x purchase_factor`, rounded
-**up** to whole supplier packs (`pack_size x purchase_factor` base units) and to the unit's decimals.
+`position = available + on_order + pending`. A row is suggested when `position <= reorder_point` and the raw quantity
+is above zero. Raw quantity = `max_qty - position` when a maximum is set, else the larger of `reorder_qty` and the
+shortfall (an item-level row with `reorder_qty` 0 orders the shortfall). With a supplier link it is then at least
+`min_order_qty x purchase_factor` and rounded **up** to whole supplier packs (`pack_size x purchase_factor` base
+units); without a link it is rounded up to the unit's decimals. A preferred link whose supplier is inactive is ignored
+(the V104 primary supplier, if active, is used instead).
 
 `lines[]`: `key` (`item_id:warehouse_id` or `item_id:*`), `item_id, sku, name, uom, lifecycle_status, scope,
 warehouse_id, warehouse_code, warehouse, on_hand, reserved, available, on_order, pending, item_on_order, item_pending,
@@ -2113,7 +2117,8 @@ position, min_qty, reorder_point, max_qty, reorder_qty, below_min` (position bel
 (`PREFERRED` link, `PRIMARY` = the V104 item field when there is no link, or null), `supplier_link_id,
 supplier_item_code, purchase_unit, purchase_factor, pack_size, min_order_qty, suggested_purchase_quantity` (in
 `purchase_unit`), `unit_price` (per purchase unit), `price_source` (`AGREED`, `LAST` purchase price, or `STANDARD` cost
-x factor), `currency, po_unit_cost` (the price when `currency` is the workspace currency, else standard cost x factor),
+x factor), `currency, po_unit_cost` (the price when `currency` is the workspace currency, else the last purchase price,
+else standard cost x factor),
 `estimated_value` (`suggested_purchase_quantity x po_unit_cost`), `lead_time_days` (link, else item), `expected_date`
 (today + lead time, Asia/Colombo).
 
@@ -2187,3 +2192,10 @@ before the order is approved", "SKU FG-001 is blocked; it cannot be sold").
 phase_out_items, discontinued_items, blocked_items, top}` — counts from the suggestion math above (default filters),
 lifecycle counts of active items, and up to five `top` lines `{item_id, sku, name, warehouse, position,
 reorder_point, suggested_quantity, supplier}` with the largest shortfall first, for the overview and attention center.
+
+**Changes after the first contract commit (06a74a5), names unchanged:** the stock-level list rows are spelled out
+above (they always carried `sku`, `name`, `uom`, `warehouse`); the raw quantity without a maximum is the larger of
+`reorder_qty` and the shortfall; `po_unit_cost` for a foreign-currency agreed price falls back to the last purchase
+price before the standard cost; a group's `estimated_value` sums all its lines; packs and minimum order apply only with
+a supplier link. Every refusal in the tables above is a 409 `application/problem+json` whose `detail` is the sentence
+quoted (business rules) or the database trigger's message (lifecycle); PHASE_OUT never refuses anything.
