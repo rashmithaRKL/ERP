@@ -2116,7 +2116,7 @@ none until linked).
 `POST /api/pos/returns`. A returned line of a serial-tracked item that restocks (`ORIGINAL_LOT` or `QUARANTINE`) names
 exactly its base quantity of serials; each unit must be `SOLD` — with a receipt, on that receipt line. The open sale is
 closed (`RETURNED`), the warranty becomes `VOID` (reason `RETURNED`), and the unit becomes `RETURNED` in the
-register's warehouse until it is inspected. **Post-void** (`POST /api/pos/sales/{id}/post-void`) puts the receipt's
+register's warehouse until it is inspected. **Post-void** (`POST /api/pos/sales/{id}/void`) puts the receipt's
 units straight back `IN_STOCK` (sale closed `VOIDED`, warranty `VOID`).
 
 ### Inspection, defects and scrap

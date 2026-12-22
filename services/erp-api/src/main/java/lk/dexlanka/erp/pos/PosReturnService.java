@@ -20,6 +20,7 @@ import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.pos.PosOverrideService.Requirement;
 import lk.dexlanka.erp.receivables.PosReceivables;
+import lk.dexlanka.erp.serials.SerialHooks;
 import lk.dexlanka.erp.snapshots.DocumentSnapshots;
 import lk.dexlanka.erp.tax.TaxService;
 import org.springframework.stereotype.Service;
@@ -59,6 +60,7 @@ public class PosReturnService {
     private final UnitService units;
     private final PosQuery query;
     private final KitService kits;
+    private final SerialHooks serials;
 
     PosReturnService(
             Store s,
@@ -69,7 +71,8 @@ public class PosReturnService {
             TaxService taxes,
             UnitService units,
             PosQuery query,
-            KitService kits) {
+            KitService kits,
+            SerialHooks serials) {
         this.s = s;
         this.access = access;
         this.pricing = pricing;
@@ -79,6 +82,7 @@ public class PosReturnService {
         this.units = units;
         this.query = query;
         this.kits = kits;
+        this.serials = serials;
     }
 
     private static boolean blank(String v) {
@@ -261,7 +265,7 @@ public class PosReturnService {
             String override = approval == null ? null : used.getFirst();
             String tenderOverride = tender == null ? null : used.getLast();
             var refunds = refunds(a, c.refunds(), priced.sale(), priced.customerId(), total, c.sessionId());
-            return post(
+            var posted = post(
                     a,
                     priced.session(),
                     priced.register(),
@@ -276,6 +280,10 @@ public class PosReturnService {
                     priced.taxes(),
                     refunds,
                     priced.date());
+            // V112 (MB-6b): returned serial units come back RETURNED, awaiting inspection.
+            serials.posReturnPosted(
+                    a, number, c.lines().stream().map(PosCommands.ReturnLine::serials).toList());
+            return posted;
         });
     }
 
@@ -401,6 +409,7 @@ public class PosReturnService {
                             out.get("id"),
                             a.tenant(),
                             saleId);
+            serials.posSaleVoided(a, saleId, str(out, "id")); // V112: the receipt's units go back in stock
             s.audit(
                     a,
                     "POS_SALE_VOIDED",

@@ -17,6 +17,7 @@ import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.receivables.PosReceivables;
 import lk.dexlanka.erp.sales.CreditControl;
+import lk.dexlanka.erp.serials.SerialHooks;
 import lk.dexlanka.erp.snapshots.DocumentSnapshots;
 import lk.dexlanka.erp.tax.TaxService;
 import org.springframework.http.HttpStatus;
@@ -50,6 +51,7 @@ public class PosSaleService {
     private final TaxService taxes;
     private final PosQuery query;
     private final PosPickupService pickups;
+    private final SerialHooks serials;
 
     PosSaleService(
             Store s,
@@ -60,7 +62,8 @@ public class PosSaleService {
             CreditControl credit,
             TaxService taxes,
             PosQuery query,
-            PosPickupService pickups) {
+            PosPickupService pickups,
+            SerialHooks serials) {
         this.s = s;
         this.access = access;
         this.pricing = pricing;
@@ -70,6 +73,7 @@ public class PosSaleService {
         this.taxes = taxes;
         this.query = query;
         this.pickups = pickups;
+        this.serials = serials;
     }
 
     private static boolean blank(String v) {
@@ -440,6 +444,9 @@ public class PosSaleService {
                                         r.gross(),
                                         r.warnings())));
             }
+            // V112 (MB-6b): serial-tracked lines sell their scanned serials exactly once (409 rolls the sale back).
+            serials.posSaleCompleted(
+                    a, saleId, cart.lines().stream().map(PosCommands.Line::serials).toList());
             s.audit(
                     a,
                     "POS_SALE_COMPLETED",
