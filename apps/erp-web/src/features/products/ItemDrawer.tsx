@@ -119,7 +119,9 @@ function ItemBody({
       count: data.whereUsed.length + data.producedBy.length + (data.kitOf || []).length,
     },
     ...(inventory ? [{ value: 'movements', label: 'Movements' }] : []),
-    ...(inventory && allowed(SOURCING_READ_ROLES) ? [{ value: 'sourcing', label: 'Suppliers & reorder' }] : []),
+    ...(inventory && allowed(SOURCING_READ_ROLES)
+      ? [{ value: 'sourcing', label: 'Suppliers & reorder' }]
+      : []),
   ];
   return (
     <div className="item-drawer">

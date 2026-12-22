@@ -16,7 +16,6 @@ import '../features/inventory/inventory.css';
 import { money, num } from '../lib/format';
 import { shows } from '../lib/rows';
 import { Tabs } from '../motion/motion';
-import { useWorkspace } from '../app/workspace';
 import { hasModule } from '../features/subscription/modules';
 
 const TABS: { value: string; label: string; module?: string }[] = [
