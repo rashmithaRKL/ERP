@@ -2034,3 +2034,156 @@ and pickup bookings. `purchasable` is recorded and shown. Procurement enforcemen
 per-gram price of at least one cent (0.85 per g = 850 per kg). A quantity with more decimals than its unit allows, or
 part of a piece, answers 409. A pack base unit cannot be split into singles (sell singles from a `pcs` base unit with
 a `box` conversion instead).
+
+## MB-6d item suppliers and reorder (V111 contract)
+
+Multiple suppliers per item, per-warehouse min/max/reorder point, reorder suggestions grouped by preferred supplier,
+one-way substitutions, compatibility and item lifecycle. Package `lk.dexlanka.erp.sourcing`. Paths are under `/api`.
+Every write is a `POST` with JSON (bodiless commands send `{}`), the CSRF token and an `Idempotency-Key`; a retry with
+the same key and body replays the first answer, the same key with another body or target is 409. Everything is
+tenant-scoped: another workspace's item, supplier, warehouse or entry is 404. Quantities are **base units** of the
+item unless named `purchase`; decimals follow the usual `@Digits(12,6)` rule (400 beyond). Response rows use
+snake_case columns; top-level keys are camelCase. Warehouse-scoped accounts cannot call these routes (403
+`WAREHOUSE_SCOPE_REQUIRED`, like every unreviewed route).
+
+**Roles.** Reads: ADMIN, PLANNER, WAREHOUSE (`/items/**` = Products page, `/purchases/**` = Purchasing page; the
+read-access table already covers both). Writes: supplier links and stock levels PLANNER or WAREHOUSE (the purchasing
+and inventory roles); substitutes, compatibility and lifecycle PLANNER (item master). ADMIN passes every check. Other
+roles get 403.
+
+### Reads
+
+| Method | Path | Answer |
+|---|---|---|
+| GET | `/items/{id}/sourcing` | `{item, suppliers, stockLevels, substitutes, substituteFor, compatibility, lifecycleHistory, currency, openPurchaseLines}` for one item (fields below). `currency` is the workspace currency; `openPurchaseLines` counts lines of the item on DRAFT, SUBMITTED, APPROVED or PARTIAL purchase orders |
+| GET | `/items/stock-levels?warehouseId=&q=&belowOnly=&limit=50&after=` | Paged `{items, next}` of every stock-level row (sorted by SKU, then warehouse code). `q` searches SKU/name; `belowOnly=true` keeps rows whose `available` is at or below `reorder_point` (on hand only, see suggestions for the full position); `limit` 1–200; pass `next` back as `after` |
+| GET | `/items/compatibility/search?q=&limit=50` | `{items}`: compatibility entries whose model text, or compatible item's SKU/name, matches `q` (1–80 chars, case-insensitive); rows `id, item_id, sku, name, lifecycle_status, model, compatible_item_id, compatible_sku, compatible_name` |
+| GET | `/purchases/reorder-suggestions?warehouseId=&supplierId=&includePhaseOut=false` | Reorder suggestions grouped by supplier (below) |
+
+`item`: `id, sku, name, type, uom, unit_decimals, stocked, purchasable, active, standard_cost, lead_time_days,
+lifecycle_status, lifecycle_reason, lifecycle_replacement_id, lifecycle_replacement_sku, lifecycle_replacement_name,
+lifecycle_changed_at, lifecycle_changed_by_name`.
+
+`suppliers[]` (preferred first, then supplier name): `id, supplier_id, supplier, supplier_active, supplier_item_code,
+purchase_unit, purchase_factor` (base units in one purchase unit), `pack_size` (purchase units per supplier pack),
+`min_order_qty` (purchase units), `agreed_price` (per purchase unit, may be null), `currency, lead_time_days,
+preferred, notes, last_price, last_unit, last_price_at, last_order_number` (the latest line of a non-draft,
+non-cancelled purchase order from this supplier for the item, read-only), `created_at, updated_at`.
+
+`stockLevels[]` (by warehouse code): `id, warehouse_id, warehouse_code, warehouse, min_qty, reorder_point, max_qty,
+reorder_qty, on_hand, reserved, available, updated_at`. Stock is counted on `RELEASED` and `QUARANTINE` lots of that
+warehouse (rejected lots never count); `available = on_hand - reserved`.
+
+`substitutes[]` (by priority, then SKU): `id, substitute_item_id, sku, name, uom, priority, notes, lifecycle_status,
+active, available` (released stock less reservations, all warehouses). `substituteFor[]`: `id, item_id, sku, name,
+priority` — the items this item may replace.
+
+`compatibility[]`: `id, compatible_item_id, sku, name, model, notes, created_at` — an item link is listed on both items
+(`compatible_item_id` is always the *other* item); a model entry has `compatible_item_id = null` and `model` set.
+
+`lifecycleHistory[]` (newest first, at most 20): `id, from_status, to_status, reason, replacement_item_id,
+replacement_sku, changed_by_name, changed_at`.
+
+### Reorder suggestions
+
+`GET /purchases/reorder-suggestions` answers `{asOf, currency, groups, lineCount, skipped}`.
+
+- `groups[]`: `{supplier_id, supplier, line_count, estimated_value, lines}`, sorted by supplier name; the group with
+  `supplier_id = null` (no supplier known) comes last. `estimated_value` sums lines priced in the workspace currency.
+- `skipped`: `{phase_out, discontinued, blocked, inactive, not_purchasable}` = rows at or below their reorder point
+  that were left out (PHASE_OUT only when `includePhaseOut` is not true).
+- Filters: `warehouseId` keeps that warehouse's rows; `supplierId` keeps lines whose resolved supplier is that one.
+
+**Levels used.** An item with V111 stock-level rows is planned per warehouse (`scope: "WAREHOUSE"`). An item without
+any keeps the item-level V4/V104 fields — `reorder_level` (min), `reorder_point` (null = min), `reorder_qty` — across
+all warehouses (`scope: "ITEM"`, `warehouse_id = null`), when its reorder point or minimum is above zero.
+
+**Math (per row).** `on_hand`, `reserved` as above; `available = on_hand - reserved`. Purchase orders carry no
+warehouse, so the item's open purchase quantity (`base_quantity - received` of its lines) is shared over its warehouse
+rows in warehouse-code order, each row taking up to `target - available` (target = `max_qty`, else
+`reorder_point + reorder_qty`): APPROVED/PARTIAL first into `on_order`, then DRAFT/SUBMITTED into `pending`.
+`position = available + on_order + pending`. A row is suggested when `position <= reorder_point`. Raw quantity =
+`max_qty - position` when a maximum is set, else `reorder_qty`; then at least `min_order_qty x purchase_factor`, rounded
+**up** to whole supplier packs (`pack_size x purchase_factor` base units) and to the unit's decimals.
+
+`lines[]`: `key` (`item_id:warehouse_id` or `item_id:*`), `item_id, sku, name, uom, lifecycle_status, scope,
+warehouse_id, warehouse_code, warehouse, on_hand, reserved, available, on_order, pending, item_on_order, item_pending,
+position, min_qty, reorder_point, max_qty, reorder_qty, below_min` (position below `min_qty`), `shortfall`
+(`reorder_point - position`, at least 0), `suggested_quantity` (base), `supplier_id, supplier, supplier_source`
+(`PREFERRED` link, `PRIMARY` = the V104 item field when there is no link, or null), `supplier_link_id,
+supplier_item_code, purchase_unit, purchase_factor, pack_size, min_order_qty, suggested_purchase_quantity` (in
+`purchase_unit`), `unit_price` (per purchase unit), `price_source` (`AGREED`, `LAST` purchase price, or `STANDARD` cost
+x factor), `currency, po_unit_cost` (the price when `currency` is the workspace currency, else standard cost x factor),
+`estimated_value` (`suggested_purchase_quantity x po_unit_cost`), `lead_time_days` (link, else item), `expected_date`
+(today + lead time, Asia/Colombo).
+
+**Creating draft purchase orders** uses the existing command, one call per group: `POST /purchases/orders` with
+`{supplierId: group.supplier_id, supplierReference: null, dueDate: <latest expected_date>, notes: "From reorder
+suggestions <asOf>", lines: [{itemId, quantity: suggested_purchase_quantity, unit: purchase_unit, unitCost:
+po_unit_cost, expectedDate: expected_date}]}` (merge lines of the same item by adding their purchase quantities).
+The new drafts count as `pending` on the next read, so the same shortage is not suggested twice.
+
+### Writes
+
+| Path | Body | Rules (409 unless noted) | Answer, audit |
+|---|---|---|---|
+| `/items/{id}/suppliers` | `SupplierLink` | Item purchasable (not `FINISHED_GOOD`, `KIT`, `MADE_TO_ORDER`, nor `purchasable = false`); supplier is an active `SUPPLIER` partner; one link per supplier and item; `purchaseUnit` is the base unit or a conversion of the item flagged for purchase. The item's first link is always preferred; `preferred: true` moves the flag from the old link | `{id, itemId, supplierId, preferred, preferredLinkId}`; `ITEM_SUPPLIER_LINKED` |
+| `/items/{id}/suppliers/{linkId}` | `SupplierLink` | Same rules; `supplierId` must stay the link's supplier; `preferred: false` on the preferred link is refused ("mark another supplier preferred instead") | same; `ITEM_SUPPLIER_UPDATED` (before/after) |
+| `/items/{id}/suppliers/{linkId}/preferred` | `{}` | — (already preferred: answers unchanged) | same; `ITEM_SUPPLIER_PREFERRED` |
+| `/items/{id}/suppliers/{linkId}/remove` | `{}` | Removing the preferred link promotes the oldest remaining link | `{id, removed: true, preferredLinkId}`; `ITEM_SUPPLIER_REMOVED` |
+| `/items/{id}/stock-levels` | `StockLevel` | Item is a stocked type; warehouse of the workspace and active; `minQty >= 0`; `reorderPoint >= minQty`; `maxQty >= reorderPoint` and `> 0` when set; `maxQty` or `reorderQty` (> 0) is required. Sets (creates or replaces) the item+warehouse row | `{id, itemId, warehouseId, created}`; `ITEM_STOCK_LEVEL_SET` (before/after) |
+| `/items/{id}/stock-levels/{warehouseId}/remove` | `{}` | The row exists (404 otherwise) | `{id, removed: true}`; `ITEM_STOCK_LEVEL_REMOVED` |
+| `/items/{id}/substitutes` | `Substitute` | Not the item itself; one entry per pair; the substitute is active and neither DISCONTINUED nor BLOCKED. One-way: B substituting A says nothing about A substituting B | `{id}`; `ITEM_SUBSTITUTE_ADDED` |
+| `/items/{id}/substitutes/{entryId}` | `Substitute` | `substituteItemId` must stay the entry's; changes `priority`, `notes` | `{id}`; `ITEM_SUBSTITUTE_UPDATED` |
+| `/items/{id}/substitutes/{entryId}/remove` | `{}` | — | `{id, removed: true}`; `ITEM_SUBSTITUTE_REMOVED` |
+| `/items/{id}/compatibility` | `Compatibility` | Exactly one of `compatibleItemId` (not the item; a pair is stored once whichever side adds it) and `model`; no duplicate (model compared case-insensitively) | `{id}`; `ITEM_COMPATIBILITY_ADDED` |
+| `/items/{id}/compatibility/{entryId}/remove` | `{}` | The entry names this item on either side | `{id, removed: true}`; `ITEM_COMPATIBILITY_REMOVED` |
+| `/items/{id}/lifecycle` | `Lifecycle` | `status` differs from the current one; `reason` required for PHASE_OUT, DISCONTINUED and BLOCKED; `replacementItemId` only for PHASE_OUT/DISCONTINUED, another active item that is ACTIVE | `{id, status, previousStatus, openPurchaseLines}` (open lines stay valid and are still received); `ITEM_LIFECYCLE_CHANGED` (before/after) |
+
+Bodies (camelCase; never rename or reorder — they are hashed for idempotency):
+
+- `SupplierLink {supplierId (required), supplierItemCode (<= 60), purchaseUnit (<= 20; default the base unit),
+  packSize (> 0; default 1), minOrderQty (>= 0; default 0), agreedPrice (>= 0, nullable), currency (`^[A-Z]{3}$`;
+  default the workspace currency), leadTimeDays (0–365; default the item's lead time), preferred (boolean, nullable),
+  notes (<= 400)}`.
+- `StockLevel {warehouseId (required), minQty (required, >= 0), reorderPoint (nullable = minQty), maxQty (nullable),
+  reorderQty (nullable)}`.
+- `Substitute {substituteItemId (required), priority (1–99; default 1), notes (<= 400)}`.
+- `Compatibility {compatibleItemId, model (<= 120), notes (<= 400)}`.
+- `Lifecycle {status (ACTIVE | PHASE_OUT | DISCONTINUED | BLOCKED), reason (<= 400), replacementItemId}`.
+
+Idempotency actions: `item-supplier-add:{itemId}`, `item-supplier-edit:{linkId}`, `item-supplier-preferred:{linkId}`,
+`item-supplier-remove:{linkId}`, `item-stock-level:{itemId}`, `item-stock-level-remove:{itemId}:{warehouseId}`,
+`item-substitute-add:{itemId}`, `item-substitute-edit:{entryId}`, `item-substitute-remove:{entryId}`,
+`item-compatibility-add:{itemId}`, `item-compatibility-remove:{entryId}`, `item-lifecycle:{itemId}`.
+
+**Exactly one preferred supplier.** An item with supplier links always has exactly one preferred link (a partial
+unique index plus a deferred constraint trigger checked at commit). The preferred link is written through to the
+V104 item fields `primary_supplier_id` and `supplier_sku` (cleared when the last link is removed). The migration
+creates a preferred link for every item that already has a V104 primary supplier.
+
+### Lifecycle rules
+
+`items.lifecycle_status` (default `ACTIVE`) appears wherever reads return whole item rows: `/api/state` `items`,
+`/lookups/items`, and `/items/{id}/sourcing`. The web shows a badge and the warnings below.
+
+| | ACTIVE | PHASE_OUT | DISCONTINUED | BLOCKED |
+|---|---|---|---|---|
+| New purchase-order lines; submitting or approving an order with the item | yes | yes (web warns) | **409** | **409** |
+| Receiving, invoicing, returning lines already approved | yes | yes | yes | yes |
+| Reorder suggestions | yes | only with `includePhaseOut=true` | no | no |
+| New sales-order lines | yes | yes | yes, sell-through (web warns) | **409** |
+| Point-of-sale sale lines | yes | yes | yes (web warns) | **409** |
+| Customer and POS returns | yes | yes | yes | yes |
+| Chosen as a new substitute or replacement | yes | substitute only | no | no |
+
+The 409s come from database triggers, so every path is covered (`detail`, for example: "SKU RM-001 is discontinued;
+it cannot be put on new purchase orders", "Purchase order PO-0007 has SKU RM-001, which is blocked; remove the line
+before the order is approved", "SKU FG-001 is blocked; it cannot be sold").
+
+### `/api/state` key (order 11700)
+
+`replenishment` (ADMIN, PLANNER, WAREHOUSE): `{below_reorder_point, below_min, supplier_groups, without_supplier,
+phase_out_items, discontinued_items, blocked_items, top}` — counts from the suggestion math above (default filters),
+lifecycle counts of active items, and up to five `top` lines `{item_id, sku, name, warehouse, position,
+reorder_point, suggested_quantity, supplier}` with the largest shortfall first, for the overview and attention center.
