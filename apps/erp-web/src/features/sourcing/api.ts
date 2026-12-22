@@ -207,19 +207,6 @@ export function openLinesWarning(target: string, openLines: number) {
   return `${fmt(openLines)} open purchase-order ${openLines === 1 ? 'line has' : 'lines have'} this item. Approved lines can still be received; draft or submitted orders must drop the line before approval.`;
 }
 
-/** A warning for a document line of an item in this status, or '' (the web's warnings in the lifecycle table). */
-export function lifecycleLineWarning(status: unknown, document: 'purchase' | 'sale') {
-  const s = text(status);
-  if (s === 'BLOCKED')
-    return document === 'purchase' ? 'Blocked: it cannot be purchased.' : 'Blocked: it cannot be sold.';
-  if (s === 'DISCONTINUED')
-    return document === 'purchase'
-      ? 'Discontinued: it cannot be put on new purchase orders.'
-      : 'Discontinued: selling the remaining stock only.';
-  if (s === 'PHASE_OUT' && document === 'purchase') return 'Phase-out: consider the replacement item.';
-  return '';
-}
-
 /* Reorder suggestions → draft purchase orders */
 
 export type DraftLine = {

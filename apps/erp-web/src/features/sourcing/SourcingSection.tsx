@@ -5,7 +5,7 @@ import { Empty, lookupField, selectField, Table } from '../../components';
 import type { Field } from '../../components';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
-import { date, fmt, humanizeText, num, text } from '../../lib/format';
+import { date, fmt, humanizeText, money, num, text } from '../../lib/format';
 import { isStockedType, neverPurchasedTypes } from '../products/itemMaster';
 import type { ItemDetail } from '../products/itemMaster';
 import {
@@ -324,7 +324,14 @@ function Suppliers({
         optional: true,
         defaultValue: text(link?.supplier_item_code),
       },
-      selectField('purchaseUnit', 'Purchase unit', unitOptions, text(link?.purchase_unit) || uom),
+      selectField(
+        'purchaseUnit',
+        'Purchase unit',
+        link && !unitOptions.some((o) => o.value === link.purchase_unit)
+          ? [...unitOptions, { value: text(link.purchase_unit), label: text(link.purchase_unit) }]
+          : unitOptions,
+        text(link?.purchase_unit) || uom,
+      ),
       {
         name: 'packSize',
         label: 'Pack size (purchase units per pack)',
@@ -388,6 +395,8 @@ function Suppliers({
       submit: link ? 'Save supplier' : 'Add supplier',
       run: post(link ? `${base}/suppliers/${link.id}` : `${base}/suppliers`, (v) => {
         if (!v.supplierId) throw new Error('Choose a supplier.');
+        if (orNull(v.currency) && !/^[A-Za-z]{3}$/.test(v.currency.trim()))
+          throw new Error('The currency is a three-letter code, for example LKR.');
         if (link?.preferred && v.preferred === 'false')
           throw new Error('Mark another supplier preferred instead of clearing the flag here.');
         return supplierLinkBody(v);
@@ -455,7 +464,13 @@ function Suppliers({
                   <span>
                     {r.last_price == null
                       ? 'Not bought yet'
-                      : `Last ${priceLabel(r.last_price, r.currency, sourcing.currency)} / ${text(r.last_unit)} · ${text(r.last_order_number)} ${date(r.last_price_at)}`}
+                      : [
+                          `Last ${money(r.last_price)}${r.last_unit ? ` / ${text(r.last_unit)}` : ''}`,
+                          text(r.last_order_number),
+                          r.last_price_at ? date(r.last_price_at) : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
                   </span>
                 </div>
               ),
