@@ -44,6 +44,8 @@ export function useCursorPage(
   limit: number,
   enabled = true,
   cursorParam: 'before' | 'cursor' = 'before',
+  /** The request function; the operator console passes its step-up aware `operatorRequest`. */
+  get: <T>(url: string) => Promise<T> = request,
 ) {
   const signature = JSON.stringify(filters);
   const [paging, setPaging] = useState<{ signature: string; cursors: string[] }>({ signature, cursors: [] });
@@ -53,8 +55,8 @@ export function useCursorPage(
     queryKey: [...key, filters, limit, before ?? ''],
     queryFn: async () => {
       const url = `${path}${query({ ...filters, limit, [cursorParam]: before })}`;
-      if (cursorParam === 'before') return request<CursorPage>(url);
-      const { rows, nextCursor } = await request<{ rows: Row[]; nextCursor: string | null }>(url);
+      if (cursorParam === 'before') return get<CursorPage>(url);
+      const { rows, nextCursor } = await get<{ rows: Row[]; nextCursor: string | null }>(url);
       return { items: rows, next: nextCursor ?? '' };
     },
     placeholderData: keepPreviousData,

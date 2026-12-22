@@ -481,6 +481,8 @@ export async function request<T>(
     // password or the two-step sign-in code first: let the app shell re-check the session instead of showing errors on every request.
     if (
       options.refreshSessionOnError !== false &&
+      // MB-0i: a step-up refusal keeps the session; the operator console asks for the password and code instead.
+      err.code !== 'STEP_UP_REQUIRED' &&
       ((res.status === 401 && !url.startsWith('/auth/')) ||
         [
           'PASSWORD_CHANGE_REQUIRED',
