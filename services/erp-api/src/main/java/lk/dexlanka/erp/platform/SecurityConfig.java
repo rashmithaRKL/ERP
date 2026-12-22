@@ -1,5 +1,6 @@
 package lk.dexlanka.erp.platform;
 
+import lk.dexlanka.erp.operations.WorkspaceRateLimit;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -28,6 +29,10 @@ import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
  * security event ({@link SecurityEvents}): {@code SIGN_IN_SUCCEEDED} when a password-only sign-in completes (with two-step
  * sign-in on, when the code step completes, in {@code MfaController}), {@code SIGN_IN_FAILED} for a wrong password, an
  * unknown or deactivated account and a suspended workspace.
+ *
+ * <p>MB-14a: the liveness and readiness probes ({@code /api/health/live}, {@code /api/health/ready}) are open like
+ * {@code /api/health}; {@link WorkspaceRequestContext} runs right after {@link SessionGuard} (the logging context's
+ * identity and the per-workspace request limit).
  */
 @Configuration
 class SecurityConfig {
@@ -80,6 +85,7 @@ class SecurityConfig {
             PlatformAudit audit,
             SignInProtection signIns,
             SecurityEvents events,
+            WorkspaceRateLimit workspaceRateLimit,
             @Value("${app.demo:false}") boolean demo,
             @Value("${app.hosted-demo:false}") boolean hostedDemo,
             @Value("${app.security.activation.max-requests-per-minute:" + ActivationRateLimit.DEFAULT_PER_MINUTE + "}")
@@ -91,7 +97,9 @@ class SecurityConfig {
                                 "/api/auth/demo",
                                 "/api/auth/activation",
                                 "/api/auth/activation/check",
-                                "/api/health")
+                                "/api/health",
+                                "/api/health/live",
+                                "/api/health/ready")
                         .permitAll()
                         .anyRequest()
                         .authenticated())
@@ -200,6 +208,8 @@ class SecurityConfig {
         http.addFilterBefore(new LoginRateLimit(signIns), UsernamePasswordAuthenticationFilter.class);
         http.addFilterBefore(new ActivationRateLimit(activationPerMinute), UsernamePasswordAuthenticationFilter.class);
         http.addFilterBefore(new SessionGuard(store.db(), policy, demo), AuthorizationFilter.class);
+        // Same position as SessionGuard, added after it: filters of equal order keep the order they were added in.
+        http.addFilterBefore(new WorkspaceRequestContext(workspaceRateLimit), AuthorizationFilter.class);
         return http.build();
     }
 }

@@ -53,6 +53,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 class SessionGuard extends OncePerRequestFilter {
     static final Set<String> OPEN_DURING_PASSWORD_CHANGE = Set.of(
             "/api/health",
+            "/api/health/live",
+            "/api/health/ready",
             "/api/auth/config",
             "/api/auth/csrf",
             "/api/auth/me",
@@ -64,6 +66,8 @@ class SessionGuard extends OncePerRequestFilter {
 
     static final Set<String> OPEN_DURING_MFA = Set.of(
             "/api/health",
+            "/api/health/live",
+            "/api/health/ready",
             "/api/auth/config",
             "/api/auth/csrf",
             "/api/auth/me",
@@ -75,6 +79,8 @@ class SessionGuard extends OncePerRequestFilter {
 
     static final Set<String> OPEN_DURING_MFA_SETUP = Set.of(
             "/api/health",
+            "/api/health/live",
+            "/api/health/ready",
             "/api/auth/config",
             "/api/auth/csrf",
             "/api/auth/me",
@@ -86,9 +92,15 @@ class SessionGuard extends OncePerRequestFilter {
             "/api/auth/mfa/setup",
             "/api/auth/mfa/enable");
 
-    /** The account routes a verified platform operator may use besides {@code /api/operator/**} (V42). */
+    /**
+     * The account routes a verified platform operator may use besides {@code /api/operator/**} (V42; MB-14a adds the
+     * health probes and {@code /api/version}).
+     */
     static final Set<String> OPERATOR_PATHS = Set.of(
             "/api/health",
+            "/api/health/live",
+            "/api/health/ready",
+            "/api/version",
             "/api/auth/config",
             "/api/auth/csrf",
             "/api/auth/me",

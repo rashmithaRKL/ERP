@@ -6,6 +6,11 @@ app:
   licensing:
     enforce: false
     trust-dev-keys: false
+  operations:
+    rate-limit:
+      # MB-14a: every visitor of the public demo works in the one demo workspace, so its bucket is shared.
+      requests-per-minute: ${APP_RATE_LIMIT_PER_MINUTE:6000}
+      burst: ${APP_RATE_LIMIT_BURST:1500}
 server:
   servlet:
     session:

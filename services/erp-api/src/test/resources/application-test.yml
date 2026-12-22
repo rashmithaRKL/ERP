@@ -12,3 +12,7 @@ app:
   backup:
     # V35: tests point BackupMonitor at their own status files.
     status-file: ""
+  operations:
+    rate-limit:
+      # MB-14a: tests share workspaces' request rates in one process; WorkspaceRateLimitTest switches it on for itself.
+      enabled: false
