@@ -1,5 +1,6 @@
-import type { ProvisionValues } from './api';
-import { catalog, missingDependencies, missingText, orderModules } from './moduleCatalog';
+import { operatorApi, provisionWorkspace } from './api';
+import type { AdminActivation, ProvisionValues } from './api';
+import { catalog, missingDependencies, missingText, moduleChange, orderModules } from './moduleCatalog';
 import type { CatalogModule } from './moduleCatalog';
 
 /**
@@ -49,6 +50,44 @@ export function validateClient(
 /** The `modules` override sent with the request: none when the package's own modules are used. */
 export function requestedModules(access: AccessChoice, list: CatalogModule[] = catalog) {
   return access.mode === 'custom' ? orderModules(access.modules, list) : undefined;
+}
+
+/**
+ * Creates the client, then (when the operator chose sections that differ from the package's) sets its own sections.
+ * V113 provisioning has no `modules` field, so this is a second command with its own idempotency key. The activation
+ * link from the first command is always returned: when the second fails, `warning` says so and the client keeps the
+ * package's sections until they are set on its Sections tab.
+ */
+export async function createClient(
+  values: ProvisionValues,
+  access: AccessChoice,
+  planModules: string[],
+  keys: { provision: string; modules: string },
+): Promise<{ access: AdminActivation; warning?: string }> {
+  const created = await provisionWorkspace(values, keys.provision);
+  const result = { adminEmail: created.adminEmail, activation: created.activation };
+  const wanted = requestedModules(access);
+  if (!wanted) return { access: result };
+  const change = moduleChange(planModules, wanted);
+  if (!change.added.length && !change.removed.length) return { access: result };
+  try {
+    const state = await operatorApi.modules(created.id);
+    await operatorApi.saveModules(
+      created.id,
+      {
+        modules: wanted,
+        expectedRevision: state.revision,
+        reason: 'Sections chosen when the client was added',
+      },
+      keys.modules,
+    );
+    return { access: result };
+  } catch (e) {
+    return {
+      access: result,
+      warning: `Client created with the package’s sections. Its chosen sections were not saved (${(e as Error).message}); set them on the client’s Sections tab.`,
+    };
+  }
 }
 
 function todayIso() {

@@ -3,10 +3,9 @@ import type { FormEvent, ReactNode } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { Overlay } from '../../components';
 import { newRequestKey } from '../../lib/idempotency';
-import { requestedModules, validateClient } from './addClient';
+import { createClient, validateClient } from './addClient';
 import type { AccessChoice, ClientErrors } from './addClient';
-import { provisionWorkspace } from './api';
-import type { AdminActivation, ModuleTemplate, Plan, ProvisionValues, StarterPackage } from './api';
+import type { AdminActivation, Plan, ProvisionValues, StarterPackage } from './api';
 import { orderModules } from './moduleCatalog';
 import { ModuleChips, ModulePicker } from './ModulePicker';
 
@@ -29,18 +28,16 @@ const empty: ProvisionValues = {
 export function AddClientDialog({
   plans,
   packages,
-  templates,
   onClose,
   issued,
 }: {
   plans: Plan[];
   packages: StarterPackage[];
-  templates: ModuleTemplate[];
   onClose: () => void;
-  issued: (access: AdminActivation) => void;
+  issued: (access: AdminActivation, warning?: string) => void;
 }) {
   const active = plans.filter((plan) => plan.active);
-  const key = useRef(newRequestKey());
+  const keys = useRef({ provision: newRequestKey(), modules: newRequestKey() });
   const [values, setValues] = useState<ProvisionValues>({ ...empty, planCode: active[0]?.code ?? '' });
   const [access, setAccess] = useState<AccessChoice>({ mode: 'package' });
   const [errors, setErrors] = useState<ClientErrors>({});
@@ -67,9 +64,9 @@ export function AddClientDialog({
     setPending(true);
     setError('');
     try {
-      const result = await provisionWorkspace(values, key.current, requestedModules(access));
+      const result = await createClient(values, access, plan?.modules ?? [], keys.current);
       onClose();
-      issued(result);
+      issued(result.access, result.warning);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -188,10 +185,10 @@ export function AddClientDialog({
             </div>
             {access.mode === 'custom' && (
               <>
-                {templates.length > 0 && (
-                  <div className="op-templates" role="group" aria-label="Quick apply a template">
-                    <span>Quick apply:</span>
-                    {templates.map((template) => (
+                {active.length > 1 && (
+                  <div className="op-templates" role="group" aria-label="Start from another package">
+                    <span>Start from:</span>
+                    {active.map((template) => (
                       <button
                         key={template.code}
                         type="button"

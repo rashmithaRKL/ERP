@@ -14,7 +14,7 @@ import { seatsLabel } from '../subscription/subscription';
 import { ActivityTable } from './ActivityLog';
 import { AdminsTab } from './AdminsTab';
 import { operatorApi, operatorKey, operatorRequest, planChangeForm, workspacePath } from './api';
-import type { AdminActivation, ModuleTemplate, Plan, WorkspaceDetail } from './api';
+import type { AdminActivation, Plan, WorkspaceDetail } from './api';
 import type { ConfirmSpec } from './ConfirmDialog';
 import { ModuleChips } from './ModulePicker';
 import { ModulesTab } from './ModulesTab';
@@ -31,7 +31,6 @@ const sections = [
 export function ClientPage({
   id,
   plans,
-  templates,
   onBack,
   openForm,
   confirm,
@@ -40,7 +39,6 @@ export function ClientPage({
 }: {
   id: string;
   plans: Plan[];
-  templates: ModuleTemplate[];
   onBack: () => void;
   openForm: (form: FormSpec) => void;
   confirm: (spec: ConfirmSpec<unknown>) => void;
@@ -92,9 +90,7 @@ export function ClientPage({
                   notify={notify}
                 />
               )}
-              {section === 'modules' && (
-                <ModulesTab workspace={workspace} plans={plans} templates={templates} confirm={confirm} />
-              )}
+              {section === 'modules' && <ModulesTab workspace={workspace} plans={plans} confirm={confirm} />}
               {section === 'admins' && (
                 <AdminsTab workspace={workspace} confirm={confirm} openForm={openForm} issued={issued} />
               )}

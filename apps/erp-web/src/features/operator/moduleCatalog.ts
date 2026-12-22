@@ -111,26 +111,39 @@ export function moduleChange(
   };
 }
 
-const groupOrder = ['Base', 'Operations', 'Commerce', 'Finance', 'Insights', 'People'];
+/** Console headings for the V113 catalog codes (the catalog itself has no grouping). */
+const moduleGroups: Record<string, string> = {
+  INVENTORY: 'Stock',
+  WAREHOUSE: 'Stock',
+  POS: 'Selling and accounts',
+  SALES_PROCUREMENT: 'Selling and accounts',
+  FINANCE: 'Selling and accounts',
+  MANUFACTURING: 'Manufacturing',
+  QUALITY: 'Manufacturing',
+  MAINTENANCE: 'Manufacturing',
+  SCHEDULING_PERFORMANCE: 'Manufacturing',
+  TELEMETRY: 'Manufacturing',
+  WORKFORCE: 'Manufacturing',
+  ANALYTICS: 'Insights',
+};
+const groupOrder = ['Stock', 'Selling and accounts', 'Manufacturing', 'Insights', 'Other sections'];
+const CORE_GROUP = 'Included for every client';
 
-/** The catalog under its headings; modules without a `group` fall under "Included" (core) or "Optional modules". */
+/** The catalog under its headings: core first, then the console's groups; an unknown code goes under "Other sections". */
 export function groupModules(list: CatalogModule[] = catalog) {
   const groups = new Map<string, CatalogModule[]>();
   for (const module of list) {
-    const group = module.group ?? (module.core ? 'Included in every client' : 'Optional modules');
+    const group = module.core ? CORE_GROUP : (module.group ?? moduleGroups[module.code] ?? 'Other sections');
     groups.set(group, [...(groups.get(group) ?? []), module]);
   }
   const rank = (name: string) => {
+    if (name === CORE_GROUP) return -1;
     const index = groupOrder.indexOf(name);
-    return index < 0 ? groupOrder.length : index;
+    return index < 0 ? groupOrder.length - 1 : index;
   };
   return [...groups.entries()]
     .map(([group, items]) => ({ group, modules: items }))
-    .sort(
-      (a, b) =>
-        Number(b.modules.every((m) => m.core)) - Number(a.modules.every((m) => m.core)) ||
-        rank(a.group) - rank(b.group),
-    );
+    .sort((a, b) => rank(a.group) - rank(b.group));
 }
 
 function listText(items: string[]) {

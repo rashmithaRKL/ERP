@@ -19,7 +19,7 @@ import { ConfirmDialog } from '../features/operator/ConfirmDialog';
 import type { ConfirmSpec } from '../features/operator/ConfirmDialog';
 import { PackagesPanel } from '../features/operator/PackagesPanel';
 import { PlanDialog } from '../features/operator/PlanDialog';
-import { IdleGuard, LastSignIn, useOperatorSession } from '../features/operator/SessionGuard';
+import { IdleGuard, LastSignIn } from '../features/operator/SessionGuard';
 import { StepUpHost } from '../features/operator/StepUpDialog';
 import { request, token } from '../lib/api';
 import type { OperatorUser } from '../lib/api';
@@ -63,18 +63,11 @@ export default function OperatorPage({
   const [notice, setNotice] = useState('');
   const [accountPending, setAccountPending] = useState(false);
   const [accountError, setAccountError] = useState('');
-  const session = useOperatorSession();
   const plans = useQuery({ queryKey: [...operatorKey, 'plans'], queryFn: operatorApi.plans });
   const packages = useQuery({
     queryKey: [...operatorKey, 'industry-packages'],
     queryFn: operatorApi.packages,
     enabled: area === 'clients',
-  });
-  const templates = useQuery({
-    queryKey: [...operatorKey, 'module-templates'],
-    queryFn: operatorApi.templates,
-    enabled: area === 'clients',
-    retry: false,
   });
   const availablePlans = plans.data ?? [];
   const refresh = () => void qc.invalidateQueries({ queryKey: operatorKey });
@@ -89,6 +82,8 @@ export default function OperatorPage({
       window.location.replace('/');
     }
   }, [qc]);
+
+  const expire = useCallback(() => void signOut(), [signOut]);
 
   async function accountCommand(run: () => Promise<void>) {
     setAccountPending(true);
@@ -123,7 +118,7 @@ export default function OperatorPage({
         <div className="platform-actions">
           <div className="op-who">
             <strong>{user.email}</strong>
-            <LastSignIn info={session.data} />
+            <LastSignIn user={user} />
           </div>
           <button
             className="icon-button"
@@ -199,7 +194,6 @@ export default function OperatorPage({
                 key={clientId}
                 id={clientId}
                 plans={availablePlans}
-                templates={templates.data ?? []}
                 onBack={() => openClient(undefined)}
                 openForm={setForm}
                 confirm={setConfirm}
@@ -221,17 +215,16 @@ export default function OperatorPage({
         </main>
       </div>
       <StepUpHost />
-      <IdleGuard info={session.data} onExpired={() => void signOut()} />
+      <IdleGuard user={user} onExpired={expire} />
       <AnimatePresence>
         {adding && (
           <AddClientDialog
             key="add-client"
             plans={availablePlans}
             packages={packages.data ?? []}
-            templates={templates.data ?? []}
             onClose={() => setAdding(false)}
-            issued={(result) => {
-              setNotice('Client created. Give the activation link to its administrator.');
+            issued={(result, warning) => {
+              setNotice(warning ?? 'Client created. Give the activation link to its administrator.');
               refresh();
               setAccess(result);
             }}

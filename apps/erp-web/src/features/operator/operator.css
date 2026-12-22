@@ -629,3 +629,14 @@
     gap: 2px;
   }
 }
+
+.op-chain-head {
+  flex-basis: 100%;
+  color: var(--secondary);
+  font-size: 12px;
+}
+
+.op-chain-head code {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}

@@ -8,6 +8,7 @@ import type { Row } from '../../lib/api';
 import type { RequestError } from '../../lib/api';
 import { newRequestKey } from '../../lib/idempotency';
 import { dateTime, QueryState } from '../inventory/shared';
+import { seatsLabel } from '../subscription/subscription';
 import { adminStatus, availableActions } from './adminActions';
 import { activationLinkForm, operatorApi, operatorKey } from './api';
 import type { AdminActivation, ClientAdmin, WorkspaceDetail } from './api';
@@ -51,9 +52,9 @@ export function AdminsTab({
         operatorApi.adminAction(workspace.id, admin.id, action.code, reason, requestKey),
       onDone: (result) => {
         refresh();
-        const access = result as Partial<AdminActivation> | undefined;
-        if (access && 'activation' in access)
-          issued({ adminEmail: access.adminEmail ?? admin.email, activation: access.activation ?? null });
+        const answer = result as { activation?: AdminActivation['activation'] } | undefined;
+        if (answer && 'activation' in answer)
+          issued({ adminEmail: admin.email, activation: answer.activation ?? null });
       },
     });
   }
@@ -63,17 +64,20 @@ export function AdminsTab({
       <div className="op-section-heading">
         <div>
           <h3>Administrators</h3>
-          <p className="muted">People who manage {workspace.name}’s own users and settings.</p>
+          <p className="muted">
+            People who manage {workspace.name}’s own users and settings.
+            {admins.data && ` Users: ${seatsLabel(admins.data.seatsUsed, admins.data.seatLimit)}.`}
+          </p>
         </div>
         <button className="button primary small" onClick={() => setAdding(true)}>
           <UserPlus size={15} aria-hidden="true" /> Add administrator
         </button>
       </div>
       <QueryState pending={admins.isPending} error={admins.error} retry={() => void admins.refetch()}>
-        {admins.data?.length ? (
+        {admins.data?.rows.length ? (
           <Table
             label={`${workspace.name} administrators`}
-            rows={admins.data.map((admin) => ({ ...admin, id: admin.id }) as unknown as Row)}
+            rows={admins.data.rows.map((admin) => admin as unknown as Row)}
             compact
             pageSize={20}
             columns={[
@@ -92,26 +96,25 @@ export function AdminsTab({
                 render: (row) => {
                   const admin = row as unknown as ClientAdmin;
                   return (
-                    <div className="op-badges">
+                    <div className="cell-stack">
                       <Badge value={adminStatus(admin)} />
-                      {admin.mfaEnabled !== undefined && (
-                        <span className="muted">{admin.mfaEnabled ? 'Two-step on' : 'Two-step off'}</span>
-                      )}
+                      <small>
+                        {admin.mfaEnabled ? 'Two-step on' : 'Two-step off'}
+                        {admin.firstAdmin ? ' · First administrator' : ''}
+                        {admin.locked && admin.lockedUntil
+                          ? ` · Locked until ${dateTime(admin.lockedUntil)}`
+                          : ''}
+                        {admin.activationExpiresAt
+                          ? ` · Link expires ${dateTime(admin.activationExpiresAt)}`
+                          : ''}
+                      </small>
                     </div>
                   );
                 },
               },
               {
                 label: 'Last sign-in',
-                render: (row) =>
-                  row.lastLoginAt ? (
-                    <div className="cell-stack">
-                      <span>{dateTime(row.lastLoginAt)}</span>
-                      {row.lastLoginIp && <small>from {String(row.lastLoginIp)}</small>}
-                    </div>
-                  ) : (
-                    'Never'
-                  ),
+                render: (row) => (row.lastSignInAt ? dateTime(row.lastSignInAt) : 'Never'),
               },
               {
                 label: 'Actions',
@@ -225,7 +228,7 @@ function AddAdminDialog({
         key.current,
       );
       onClose();
-      onAdded({ adminEmail: result.adminEmail, activation: result.activation ?? null });
+      onAdded({ adminEmail: result.email, activation: result.activation ?? null });
     } catch (e) {
       setError((e as Error).message);
     } finally {

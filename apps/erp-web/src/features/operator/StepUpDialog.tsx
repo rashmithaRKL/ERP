@@ -75,12 +75,13 @@ function StepUpDialog({ onDone }: { onDone: (ok: boolean) => void }) {
             <input
               name="code"
               required
-              inputMode="numeric"
-              pattern="[0-9]{6}"
-              maxLength={6}
+              maxLength={16}
               autoComplete="one-time-code"
+              autoCapitalize="none"
+              spellCheck={false}
               placeholder="123456"
             />
+            <em>Or an unused recovery code; it is then used up.</em>
           </label>
           {error && (
             <div className="form-error" role="alert">

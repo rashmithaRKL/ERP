@@ -1,42 +1,35 @@
 import { useEffect, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence } from 'motion/react';
 import { Clock } from 'lucide-react';
 import { Overlay } from '../../components';
+import type { OperatorUser } from '../../lib/api';
 import { dateTime } from '../inventory/shared';
-import { operatorApi, operatorKey } from './api';
-import type { OperatorSessionInfo } from './api';
+import { operatorApi } from './api';
 import { DEFAULT_IDLE_SECONDS, idleState, lastOperatorContact, onOperatorContact } from './session';
 
-export function useOperatorSession() {
-  return useQuery({
-    queryKey: [...operatorKey, 'session'],
-    queryFn: operatorApi.session,
-    staleTime: Infinity,
-    retry: false,
-  });
-}
-
-/** "Last sign-in 21 Dec 2026, 10:42 from 203.0.113.5" (the sign-in before this one). */
-export function LastSignIn({ info }: { info?: OperatorSessionInfo }) {
-  const previous = info?.previousSignIn;
-  if (!info) return null;
+/** "Last sign-in 21 Dec 2026, 10:42 from 203.0.113.5" (the completed sign-in before this one, MB-0i). */
+export function LastSignIn({ user }: { user: OperatorUser }) {
+  if (user.previousSignIn === undefined) return null;
+  const previous = user.previousSignIn;
   return (
     <span className="op-last-sign-in">
       {previous
-        ? `Last sign-in ${dateTime(previous.at)}${previous.ip ? ` from ${previous.ip}` : ''}`
-        : 'First sign-in on this account'}
+        ? `Last sign-in ${dateTime(previous.at)}${previous.address ? ` from ${previous.address}` : ''}`
+        : 'No earlier sign-in recorded'}
     </span>
   );
 }
 
 /**
- * Warns one minute before the operator session ends and signs out when it does. "Stay signed in" asks the server
- * (which renews the idle period); the absolute session end cannot be extended.
+ * Warns one minute before the operator session ends and signs out when it does. "Stay signed in" sends a request,
+ * which renews the idle period; the absolute session end (`session.expiresAt`) cannot be extended.
  */
-export function IdleGuard({ info, onExpired }: { info?: OperatorSessionInfo; onExpired: () => void }) {
-  const idleSeconds = info?.idleTimeoutSeconds ?? DEFAULT_IDLE_SECONDS;
-  const absolute = info?.absoluteExpiresAt ? Date.parse(info.absoluteExpiresAt) : null;
+export function IdleGuard({ user, onExpired }: { user: OperatorUser; onExpired: () => void }) {
+  const idleSeconds = user.session?.idleTimeoutMinutes
+    ? user.session.idleTimeoutMinutes * 60
+    : DEFAULT_IDLE_SECONDS;
+  const parsed = user.session?.expiresAt ? Date.parse(user.session.expiresAt) : NaN;
+  const absolute = Number.isNaN(parsed) ? null : parsed;
   const [contact, setContact] = useState(lastOperatorContact);
   const [now, setNow] = useState(() => Date.now());
   const [pending, setPending] = useState(false);
@@ -46,7 +39,7 @@ export function IdleGuard({ info, onExpired }: { info?: OperatorSessionInfo; onE
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
-  const state = idleState(now, contact, idleSeconds, Number.isNaN(absolute) ? null : absolute);
+  const state = idleState(now, contact, idleSeconds, absolute);
   const expired = useRef(false);
   useEffect(() => {
     if (state.phase !== 'expired' || expired.current) return;
@@ -57,7 +50,7 @@ export function IdleGuard({ info, onExpired }: { info?: OperatorSessionInfo; onE
     setPending(true);
     setError('');
     try {
-      await operatorApi.session();
+      await operatorApi.keepAlive();
     } catch (e) {
       setError((e as Error).message);
     } finally {

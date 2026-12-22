@@ -12,7 +12,7 @@ export type AdminActionText = {
 
 const actions: AdminActionText[] = [
   {
-    code: 'resend-activation',
+    code: 'activation-link',
     label: 'New activation link',
     title: 'Issue a new activation link',
     confirm: 'Issue new link',
@@ -30,7 +30,7 @@ const actions: AdminActionText[] = [
       `${admin} at ${client} can try to sign in again. Unlock only after confirming the failed attempts were theirs.`,
   },
   {
-    code: 'force-password-reset',
+    code: 'reset-password',
     label: 'Reset password',
     title: 'Force a password reset',
     confirm: 'Reset password',
@@ -67,28 +67,26 @@ const actions: AdminActionText[] = [
 ];
 
 export function availableActions(admin: ClientAdmin) {
+  const enabled = admin.status !== 'DISABLED';
   return actions.filter((action) => {
     switch (action.code) {
-      case 'resend-activation':
-        return admin.active && !!admin.activationPending;
+      case 'activation-link':
+        return admin.status === 'PENDING_ACTIVATION';
       case 'unlock':
-        return admin.active && !!admin.locked;
-      case 'force-password-reset':
-        return admin.active && !admin.activationPending;
+        return enabled && admin.locked;
+      case 'reset-password':
+        return admin.status === 'ACTIVE';
       case 'reset-mfa':
-        return admin.active && !!admin.mfaEnabled;
+        return enabled && admin.mfaEnabled;
       case 'disable':
-        return admin.active;
+        return enabled;
       case 'enable':
-        return !admin.active;
+        return !enabled;
     }
   });
 }
 
 /** Status words for the admin table: always text, never colour alone. */
 export function adminStatus(admin: ClientAdmin) {
-  if (!admin.active) return 'DISABLED';
-  if (admin.locked) return 'LOCKED';
-  if (admin.activationPending) return 'PENDING_ACTIVATION';
-  return 'ACTIVE';
+  return admin.status !== 'DISABLED' && admin.locked ? 'LOCKED' : admin.status;
 }

@@ -1,49 +1,34 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
-import type { RequestError } from '../../lib/api';
 import { dateTime, QueryState } from '../inventory/shared';
 import { isStaleRevision, operatorApi, operatorKey } from './api';
-import type { ModuleTemplate, Plan, WorkspaceDetail, WorkspaceModules } from './api';
+import type { Plan, WorkspaceDetail, WorkspaceModules } from './api';
 import type { ConfirmSpec } from './ConfirmDialog';
 import { missingDependencies, missingText, moduleChange, moduleName, orderModules } from './moduleCatalog';
-import { ModuleChips, ModulePicker } from './ModulePicker';
+import type { ModuleChange } from './moduleCatalog';
+import { ModulePicker } from './ModulePicker';
 
 export const STALE_MESSAGE =
   'Someone else changed this client’s sections after you opened them. Reload to see the current sections, then make your change again.';
 
 /**
- * The client's sections (MB-0h). Ticks are a draft until saved; the save shows what is added and removed, sends the
- * revision it started from and reports a 409 (changed elsewhere) instead of overwriting.
+ * The client's sections (MB-0h, V113). Ticks are a draft until saved; every save shows what is added and removed,
+ * sends the revision it started from and reports 409 STALE_REVISION (changed elsewhere) instead of overwriting.
+ * A package can be applied as the client's own set, or the client can return to following its package.
  */
 export function ModulesTab({
   workspace,
   plans,
-  templates,
   confirm,
 }: {
   workspace: WorkspaceDetail;
   plans: Plan[];
-  templates: ModuleTemplate[];
   confirm: (spec: ConfirmSpec<unknown>) => void;
 }) {
   const qc = useQueryClient();
   const key = [...operatorKey, 'modules', workspace.id];
-  const current = useQuery({ queryKey: key, queryFn: () => operatorApi.modules(workspace.id), retry: false });
-  const unsupported = (current.error as RequestError | null)?.status === 404;
-  if (unsupported) {
-    const plan = plans.find((item) => item.code === workspace.planCode);
-    return (
-      <section className="platform-stack" aria-label="Sections">
-        <h3>Sections</h3>
-        <p>
-          {workspace.name} uses the sections of the <strong>{workspace.planName}</strong> package:
-        </p>
-        <ModuleChips codes={workspace.modules ?? plan?.modules ?? []} />
-        <p className="muted">Choosing sections per client needs the updated platform API.</p>
-      </section>
-    );
-  }
+  const current = useQuery({ queryKey: key, queryFn: () => operatorApi.modules(workspace.id) });
   return (
     <QueryState pending={current.isPending} error={current.error} retry={() => void current.refetch()}>
       {current.data && (
@@ -51,7 +36,7 @@ export function ModulesTab({
           key={current.data.revision}
           workspace={workspace}
           saved={current.data}
-          quick={templates.length ? templates : plans.filter((plan) => plan.active)}
+          plans={plans.filter((plan) => plan.active)}
           confirm={confirm}
           reload={() => void qc.invalidateQueries({ queryKey: key })}
           onSaved={(next) => {
@@ -65,17 +50,46 @@ export function ModulesTab({
   );
 }
 
+function ChangeSummary({ name, change }: { name: string; change: ModuleChange }) {
+  const names = (codes: string[]) => codes.map((code) => moduleName(code)).join(', ');
+  return (
+    <div className="op-change">
+      <p>Review the change for {name}:</p>
+      <dl>
+        <div>
+          <dt>Added</dt>
+          <dd>{change.added.length ? names(change.added) : 'None'}</dd>
+        </div>
+        <div>
+          <dt>Removed</dt>
+          <dd>{change.removed.length ? names(change.removed) : 'None'}</dd>
+        </div>
+        <div>
+          <dt>Unchanged</dt>
+          <dd>{change.unchanged.length ? names(change.unchanged) : 'None'}</dd>
+        </div>
+      </dl>
+      {change.removed.length > 0 && (
+        <p>
+          {name}’s users lose the removed sections’ pages at their next request. No record is deleted: turning
+          a section on again shows everything as it was.
+        </p>
+      )}
+    </div>
+  );
+}
+
 function ModulesEditor({
   workspace,
   saved,
-  quick,
+  plans,
   confirm,
   reload,
   onSaved,
 }: {
   workspace: WorkspaceDetail;
   saved: WorkspaceModules;
-  quick: { code: string; name: string; modules: string[] }[];
+  plans: Plan[];
   confirm: (spec: ConfirmSpec<unknown>) => void;
   reload: () => void;
   onSaved: (next: WorkspaceModules) => void;
@@ -85,59 +99,89 @@ function ModulesEditor({
   const change = moduleChange(saved.modules, draft);
   const dirty = change.added.length + change.removed.length > 0;
   const missing = missingDependencies(draft);
+  const custom = saved.source === 'CUSTOM';
+  const template = plans.find((plan) => plan.code === saved.templateCode);
+
+  async function guard<T>(run: () => Promise<T>) {
+    try {
+      return await run();
+    } catch (e) {
+      if (isStaleRevision(e)) {
+        setStale(true);
+        throw new Error(STALE_MESSAGE);
+      }
+      throw e;
+    }
+  }
 
   function save() {
-    const names = (codes: string[]) => codes.map((code) => moduleName(code)).join(', ');
     confirm({
       title: 'Save sections',
       subject: workspace.name,
       destructive: change.removed.length > 0,
       reason: true,
       confirmLabel: 'Save sections',
-      message: (
-        <div className="op-change">
-          <p>Review the change for {workspace.name}:</p>
-          <dl>
-            {change.added.length > 0 && (
-              <div>
-                <dt>Added</dt>
-                <dd>{names(change.added)}</dd>
-              </div>
-            )}
-            {change.removed.length > 0 && (
-              <div>
-                <dt>Removed</dt>
-                <dd>{names(change.removed)}</dd>
-              </div>
-            )}
-            <div>
-              <dt>Unchanged</dt>
-              <dd>{change.unchanged.length ? names(change.unchanged) : 'None'}</dd>
-            </div>
-          </dl>
-          {change.removed.length > 0 && (
-            <p>
-              Users of {workspace.name} lose the removed sections’ pages at their next request. Records
-              already entered are not deleted.
-            </p>
-          )}
-        </div>
-      ),
-      run: async (reason, requestKey) => {
-        try {
-          return await operatorApi.saveModules(
+      message: <ChangeSummary name={workspace.name} change={change} />,
+      run: (reason, requestKey) =>
+        guard(() =>
+          operatorApi.saveModules(
             workspace.id,
-            { modules: draft, revision: saved.revision, reason },
+            { modules: draft, expectedRevision: saved.revision, reason },
             requestKey,
-          );
-        } catch (e) {
-          if (isStaleRevision(e)) {
-            setStale(true);
-            throw new Error(STALE_MESSAGE);
-          }
-          throw e;
-        }
-      },
+          ),
+        ),
+      onDone: (result) => onSaved(result as WorkspaceModules),
+    });
+  }
+
+  function applyPackage(plan: Plan) {
+    const next = moduleChange(saved.modules, plan.modules);
+    confirm({
+      title: `Apply ${plan.name}`,
+      subject: workspace.name,
+      destructive: next.removed.length > 0,
+      reason: true,
+      confirmLabel: 'Apply package sections',
+      message: (
+        <>
+          <ChangeSummary name={workspace.name} change={next} />
+          <p className="muted">
+            The client keeps these sections when {plan.name} is edited later. Its package, users and trial do
+            not change.
+          </p>
+        </>
+      ),
+      run: (reason, requestKey) =>
+        guard(() =>
+          operatorApi.applyTemplate(
+            workspace.id,
+            { planCode: plan.code, expectedRevision: saved.revision, reason },
+            requestKey,
+          ),
+        ),
+      onDone: (result) => onSaved(result as WorkspaceModules),
+    });
+  }
+
+  function followPlan() {
+    confirm({
+      title: 'Follow the package again',
+      subject: workspace.name,
+      destructive: moduleChange(saved.modules, saved.planModules).removed.length > 0,
+      reason: true,
+      confirmLabel: 'Follow package',
+      message: (
+        <>
+          <ChangeSummary name={workspace.name} change={moduleChange(saved.modules, saved.planModules)} />
+          <p className="muted">
+            From now on the client’s sections change whenever {saved.plan.name} changes.
+          </p>
+        </>
+      ),
+      run: (reason, requestKey) =>
+        guard(() =>
+          operatorApi.usePlan(workspace.id, { expectedRevision: saved.revision, reason }, requestKey),
+        ),
       onDone: (result) => onSaved(result as WorkspaceModules),
     });
   }
@@ -149,10 +193,22 @@ function ModulesEditor({
           <h3>Sections</h3>
           <p className="muted">
             Tick what {workspace.name} can use. Its users see only these sections, with their own data.
-            {saved.updatedAt &&
-              ` Last changed ${dateTime(saved.updatedAt)}${saved.updatedBy ? ` by ${saved.updatedBy}` : ''}.`}
           </p>
         </div>
+      </div>
+      <div className="op-banner" role="note">
+        <p>
+          {custom
+            ? `Own set of sections${template ? ` (from ${template.name})` : ''}. Changes to the ${saved.plan.name} package do not affect it.`
+            : `Follows the ${saved.plan.name} package: its sections change when the package changes.`}
+          {saved.updatedAt &&
+            ` Last changed ${dateTime(saved.updatedAt)}${saved.updatedBy ? ` by ${saved.updatedBy}` : ''}.`}
+        </p>
+        {custom && (
+          <button className="button secondary small" disabled={stale} onClick={followPlan}>
+            Follow package again
+          </button>
+        )}
       </div>
       {stale && (
         <div className="op-banner bad" role="alert">
@@ -162,18 +218,19 @@ function ModulesEditor({
           </button>
         </div>
       )}
-      {quick.length > 0 && (
-        <div className="op-templates" role="group" aria-label="Quick apply a package">
-          <span>Quick apply:</span>
-          {quick.map((item) => (
+      {plans.length > 0 && (
+        <div className="op-templates" role="group" aria-label="Apply a package’s sections">
+          <span>Apply a package:</span>
+          {plans.map((plan) => (
             <button
-              key={item.code}
+              key={plan.code}
               type="button"
               className="button secondary small"
-              disabled={stale}
-              onClick={() => setDraft(orderModules(item.modules))}
+              disabled={stale || dirty}
+              title={dirty ? 'Save or undo your ticks first' : undefined}
+              onClick={() => applyPackage(plan)}
             >
-              {item.name}
+              {plan.name}
             </button>
           ))}
         </div>

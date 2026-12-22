@@ -9,11 +9,9 @@ import { withStepUp } from './stepUp';
 
 /*
  * The operator console's API layer: every `/api/operator` call goes through `operatorRequest`, which handles the
- * MB-0i step-up (401 STEP_UP_REQUIRED → password and code → the same request once more) and keeps the idle clock.
- *
- * Contracts marked "MB-0h (V113)" or "MB-0i (V114)" follow docs/api/API.md on the `mb0h-v113` and `mb0i-v114`
- * branches. Where those branches had not committed a contract yet, the shape is the console's assumption and is
- * listed in the MB-0h/0i web report so the lead can reconcile it.
+ * MB-0i step-up (401 STEP_UP_REQUIRED → password and code → the same request once more, same idempotency key) and
+ * keeps the idle clock. Types follow docs/api/API.md "MB-0h client modules (V113 contract)" and "MB-0i super-admin and
+ * client admins (V114 contract)".
  */
 
 export function operatorRequest<T>(url: string, body?: unknown, key?: string): Promise<T> {
@@ -27,12 +25,6 @@ export function operatorRequest<T>(url: string, body?: unknown, key?: string): P
       throw error;
     }
   });
-}
-
-/** A list endpoint answering either a plain array or the `{rows, nextCursor}` envelope. */
-export async function operatorList<T>(url: string): Promise<T[]> {
-  const result = await operatorRequest<T[] | { rows: T[] }>(url);
-  return Array.isArray(result) ? result : (result?.rows ?? []);
 }
 
 export type Plan = {
@@ -59,9 +51,8 @@ export type WorkspaceDetail = {
   trialEndsOn: string | null;
   firstAdmin: { name: string; email: string; canResendPassword: boolean } | null;
   history: Row[];
-  /** MB-0h (V113): the client's effective modules (core included or not). */
+  /** Not in the V113/V114 contracts: shown when a later API sends them. */
   modules?: string[];
-  /** MB-0i (V114): the latest sign-in of any of the client's users. */
   lastActivityAt?: string | null;
 };
 
@@ -82,55 +73,68 @@ export type ProvisionedWorkspace = AdminActivation & {
 
 export type StarterPackage = { code: string; name: string };
 
-/** MB-0h (V113): `GET /operator/workspaces/{id}/modules`. */
+/** MB-0h (V113): the module state answered by `GET/POST /operator/workspaces/{id}/modules[/…]`. */
 export type WorkspaceModules = {
-  modules: string[];
-  planCode?: string;
-  planModules?: string[];
-  /** Optimistic-concurrency revision: sent back on save; a changed revision answers 409. */
+  workspaceId: string;
+  workspaceName?: string;
+  status?: string;
+  /** Starts at 0 and goes up by one with every change; sent back as `expectedRevision`. */
   revision: number;
-  updatedAt?: string | null;
-  updatedBy?: string | null;
+  /** `PLAN`: the client follows its package's modules; `CUSTOM`: a set chosen by the operator. */
+  source: 'PLAN' | 'CUSTOM';
+  templateCode: string | null;
+  plan: { code: string; name: string };
+  /** Optional codes in catalog order; `CORE` is implied and never listed. */
+  planModules: string[];
+  modules: string[];
+  updatedAt: string | null;
+  updatedBy: string | null;
+  /** On commands: false when the request set exactly the current set (no new revision). */
+  changed?: boolean;
 };
-
-/** MB-0h (V113): `GET /operator/module-templates`, ready-made module sets (for example "POS + Accounts + Inventory"). */
-export type ModuleTemplate = { code: string; name: string; description?: string | null; modules: string[] };
 
 /** MB-0i (V114): one row of `GET /operator/workspaces/{id}/admins`. */
 export type ClientAdmin = {
   id: string;
   name: string;
   email: string;
-  active: boolean;
-  locked?: boolean;
-  mfaEnabled?: boolean;
-  mustChangePassword?: boolean;
-  /** The account has not been activated yet (its activation link is unused). */
-  activationPending?: boolean;
-  firstAdmin?: boolean;
-  lastLoginAt?: string | null;
-  lastLoginIp?: string | null;
-  createdAt?: string | null;
+  /** `PENDING_ACTIVATION`: must still set a password with an activation link. */
+  status: 'ACTIVE' | 'PENDING_ACTIVATION' | 'DISABLED';
+  firstAdmin: boolean;
+  mfaEnabled: boolean;
+  locked: boolean;
+  lockedUntil: string | null;
+  lastSignInAt: string | null;
+  createdAt: string;
+  activationExpiresAt: string | null;
+};
+
+export type ClientAdmins = {
+  workspaceId: string;
+  workspaceName: string;
+  workspaceStatus: string;
+  seatLimit: number | null;
+  seatsUsed: number;
+  rows: ClientAdmin[];
 };
 
 export type AdminActionCode =
-  'disable' | 'enable' | 'force-password-reset' | 'reset-mfa' | 'unlock' | 'resend-activation';
+  'disable' | 'enable' | 'reset-password' | 'reset-mfa' | 'unlock' | 'activation-link';
 
-/** MB-0i (V114): `GET /operator/session`, also used by "Stay signed in". */
-export type OperatorSessionInfo = {
-  idleTimeoutSeconds?: number;
-  absoluteExpiresAt?: string | null;
-  previousSignIn?: { at: string; ip?: string | null } | null;
+/** MB-0i (V114): `POST /operator/step-up`. */
+export type StepUpResult = {
+  stepUpUntil: string;
+  method: 'TOTP' | 'RECOVERY_CODE';
+  recoveryCodesLeft: number;
 };
 
 /** MB-0i (V114): `GET /operator/audit/verify`. */
 export type AuditVerification = {
-  valid: boolean;
-  checked?: number;
-  verifiedAt?: string;
-  /** The first event whose hash does not match the chain. */
-  brokenAt?: { id?: string; seq?: number; createdAt?: string } | null;
-  message?: string | null;
+  intact: boolean;
+  rows: number;
+  head: { chainNo: number; hash: string } | null;
+  firstBroken: { chainNo: number; id: string; reason: 'HASH_MISMATCH' | 'LINK_MISMATCH' | 'GAP' } | null;
+  checkedAt: string;
 };
 
 export const operatorKey = ['platform-operator'] as const;
@@ -143,28 +147,50 @@ export const operatorApi = {
   packages: () => operatorRequest<StarterPackage[]>('/operator/industry-packages'),
   workspace: (id: string) => operatorRequest<WorkspaceDetail>(workspacePath(id)),
   modules: (id: string) => operatorRequest<WorkspaceModules>(`${workspacePath(id)}/modules`),
-  saveModules: (id: string, body: { modules: string[]; revision: number; reason: string }, key: string) =>
-    operatorRequest<WorkspaceModules>(`${workspacePath(id)}/modules`, body, key),
-  templates: () => operatorList<ModuleTemplate>('/operator/module-templates'),
-  admins: (id: string) => operatorList<ClientAdmin>(`${workspacePath(id)}/admins`),
+  saveModules: (
+    id: string,
+    body: { modules: string[]; expectedRevision: number; reason: string },
+    key: string,
+  ) => operatorRequest<WorkspaceModules>(`${workspacePath(id)}/modules`, body, key),
+  applyTemplate: (
+    id: string,
+    body: { planCode: string; expectedRevision: number; reason: string },
+    key: string,
+  ) => operatorRequest<WorkspaceModules>(`${workspacePath(id)}/modules/apply-template`, body, key),
+  usePlan: (id: string, body: { expectedRevision: number; reason: string }, key: string) =>
+    operatorRequest<WorkspaceModules>(`${workspacePath(id)}/modules/use-plan`, body, key),
+  admins: (id: string) => operatorRequest<ClientAdmins>(`${workspacePath(id)}/admins`),
   addAdmin: (id: string, body: { name: string; email: string; reason: string }, key: string) =>
-    operatorRequest<AdminActivation & { id?: string }>(`${workspacePath(id)}/admins`, body, key),
+    operatorRequest<{
+      id: string;
+      name: string;
+      email: string;
+      status: string;
+      activation: Activation | null;
+    }>(`${workspacePath(id)}/admins`, body, key),
   adminAction: (workspace: string, admin: string, action: AdminActionCode, reason: string, key: string) =>
-    operatorRequest<Partial<AdminActivation> | undefined>(
+    operatorRequest<{ id: string; activation?: Activation | null } | undefined>(
       `${adminPath(workspace, admin)}/${action}`,
       { reason },
       key,
     ),
+  /** Not retried through `withStepUp`: a wrong password or code is a 409 shown in the dialog. */
   stepUp: (password: string, code: string) =>
-    request<void>('/operator/step-up', { password, code }, undefined, { refreshSessionOnError: false }),
-  session: () => operatorRequest<OperatorSessionInfo>('/operator/session'),
+    request<StepUpResult>('/operator/step-up', { password, code }, undefined, {
+      refreshSessionOnError: false,
+    }),
+  /** "Stay signed in": any answered request renews the 15-minute idle period. */
+  keepAlive: async () => {
+    await request('/auth/me');
+    touchOperatorSession();
+  },
   verifyAudit: () => operatorRequest<AuditVerification>('/operator/audit/verify'),
 };
 
-/** 409 from a module save: someone else changed the client's modules since they were loaded. */
+/** 409 `STALE_REVISION` from a module command: the set changed since the operator loaded it. */
 export function isStaleRevision(error: unknown) {
   const e = error as RequestError | undefined;
-  return e?.status === 409;
+  return e?.status === 409 && e.code === 'STALE_REVISION';
 }
 
 export const reasonField: Field = {
@@ -200,11 +226,8 @@ export type ProvisionValues = {
   adminEmail: string;
 };
 
-/**
- * `POST /operator/workspaces`. `modules` (MB-0h, V113) overrides the plan's module set for this client; left out, the
- * client gets the plan's modules.
- */
-export function provisionWorkspace(values: ProvisionValues, key: string, modules?: string[]) {
+/** `POST /operator/workspaces`: the client starts with its package's sections (`source: PLAN`). */
+export function provisionWorkspace(values: ProvisionValues, key: string) {
   return operatorRequest<ProvisionedWorkspace>(
     '/operator/workspaces',
     {
@@ -217,7 +240,6 @@ export function provisionWorkspace(values: ProvisionValues, key: string, modules
       trialEndsOn: values.trialEndsOn || undefined,
       location: values.location.trim() || undefined,
       industryPackage: values.industryPackage || undefined,
-      ...(modules ? { modules } : {}),
     },
     key,
   );
