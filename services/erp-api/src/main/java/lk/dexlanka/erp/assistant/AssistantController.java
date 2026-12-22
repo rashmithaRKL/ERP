@@ -266,11 +266,13 @@ class AssistantController {
         String raw = ask.question().strip();
         var language = AssistantLanguage.detect(raw);
         boolean live = openRouter.canExplainLiveData(actor.tenant());
-        String notice = language.nativeScript() && !live
-                ? "I understood your question in " + language.label + " and answered in English. Replies in "
-                        + language.label + " need the AI model, which is not enabled for this workspace."
-                : null;
-        return answer(actor, ask, raw, language, live).withNotice(notice);
+        var answer = answer(actor, ask, raw, language, live);
+        if (!language.nativeScript() || answer.model() != null) return answer;
+        return answer.withNotice("I understood your question in " + language.label + " and answered in English"
+                + (live
+                        ? "."
+                        : ", because replies in " + language.label + " need the AI model, which this "
+                                + "workspace does not use."));
     }
 
     private Answer answer(Actor actor, Ask ask, String raw, AssistantLanguage language, boolean live) {
@@ -293,6 +295,7 @@ class AssistantController {
             question = AssistantIntents.followUp(AssistantScope.normalize(raw), context)
                     .orElseGet(() -> AssistantEvidence.resolve(raw, context));
         String normalized = AssistantScope.normalize(question);
+        if ("CASHIER".equals(actor.role())) return cashier(actor, ask, question, normalized, language, live);
         boolean order = ORDER.matcher(question).find();
         if (!order && !COUNT_ACTION.matcher(normalized).find()) {
             if (LIST_REPORTS.matcher(normalized).find())
@@ -310,11 +313,9 @@ class AssistantController {
         var hits = knowledge.search(normalized, 3);
         if (!hits.isEmpty()) return knowledgeAnswer(actor, ask, question, hits, language, live);
         if (scope.kind() == Kind.UNKNOWN) {
-            var verdict = openRouter.classify(actor.tenant(), raw);
-            if (verdict.isPresent() && verdict.get().equals("UNSAFE"))
-                return refusal(actor, UNSAFE_TEXT, raw, "UNSAFE");
-            if (verdict.isEmpty() || verdict.get().equals("OUT_OF_SCOPE"))
-                return refusal(actor, OUT_OF_SCOPE_TEXT, raw, "OUT_OF_SCOPE");
+            var verdict = openRouter.classify(actor.tenant(), raw).orElse("");
+            if (verdict.equals("UNSAFE")) return refusal(actor, UNSAFE_TEXT, raw, "UNSAFE");
+            if (verdict.equals("OUT_OF_SCOPE")) return refusal(actor, OUT_OF_SCOPE_TEXT, raw, "OUT_OF_SCOPE");
         }
         String text = scope.kind() == Kind.DATA
                 ? "I can't answer that from your records yet. I can give exact figures for stock on hand, items below "
@@ -323,6 +324,29 @@ class AssistantController {
                         + "and build reports. Try one of these:"
                 : "I couldn't find that in DexLanka's help. Try asking it another way, or one of these:";
         return refusal(actor, text, question, scope.kind().name());
+    }
+
+    /**
+     * V84: the web gives cashiers no Ask ERP button, but the API still answers them safely: their own till takings and
+     * the till's help, nothing else (no order lookups, reports or other people's figures).
+     */
+    private Answer cashier(
+            Actor actor, Ask ask, String question, String normalized, AssistantLanguage language, boolean live) {
+        var intent = AssistantIntents.detect(normalized);
+        if (intent.isPresent() && intent.get().type() == AssistantIntents.Type.POS_TAKINGS)
+            return dataAnswer(actor, ask, question, intent.get(), language, live);
+        if (intent.isEmpty()) {
+            var hits = knowledge.search(normalized, 3).stream()
+                    .filter(h -> h.entry().allows(actor.role()))
+                    .toList();
+            if (!hits.isEmpty()) return knowledgeAnswer(actor, ask, question, hits, language, live);
+        }
+        return refusal(
+                actor,
+                "As a cashier you can ask me about your own till takings and how to use the till. Other figures "
+                        + "need a manager or an administrator. For example:",
+                question,
+                "ROLE");
     }
 
     static final String OUT_OF_SCOPE_TEXT = "That's outside DexLanka, so I can't help with it here. Ask me anything "
@@ -583,6 +607,12 @@ class AssistantController {
         String role = actor.role();
         boolean prices = FieldAccess.sees(role, FieldAccess.Group.SALES_PRICE);
         var out = new ArrayList<String>();
+        if ("CASHIER".equals(role)) {
+            if (plan.includes("POS"))
+                out.addAll(
+                        List.of("What are my takings today?", "How do I park a bill?", "How do I process a return?"));
+            return List.copyOf(out.subList(0, Math.min(limit, out.size())));
+        }
         if (plan.includes("POS") && List.of("ADMIN", "SALES", "FINANCE").contains(role))
             out.add("What are today's takings by register?");
         if (prices

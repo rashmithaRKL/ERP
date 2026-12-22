@@ -232,14 +232,11 @@ class AssistantData {
         var visible = scope.snapshot(a);
         Place place = warehouse(a, intent.place());
         String item = intent.item();
-        if (intent.place() != null && place == null) {
-            if (item == null)
-                return note(
-                        "I could not find a warehouse called “" + intent.place() + "”. Your warehouses are "
-                                + warehouseNames(a) + ".",
-                        Sources.INVENTORY_WAREHOUSES);
-            item = item + " in " + intent.place();
-        }
+        if (intent.place() != null && place == null)
+            return note(
+                    "I could not find a warehouse called “" + intent.place() + "”. Your warehouses are "
+                            + warehouseNames(a) + ". Ask again with one of these names.",
+                    Sources.INVENTORY_WAREHOUSES);
         if (place != null) visible.requireWarehouse(place.id());
         String where = place == null ? "all warehouses" : place.name();
         String asOf = "as of " + today();
@@ -348,7 +345,7 @@ class AssistantData {
             lots += ((Number) r.get("lots")).longValue();
             facts.add(new Fact(
                     Store.str(r, "name"),
-                    count(r.get("items")) + " items in " + count(r.get("lots")) + " lots"
+                    plural(r.get("items"), "item") + " in " + plural(r.get("lots"), "lot")
                             + (values ? ", stock value " + Report.money(cur, r.get("value")) : "")));
         }
         if (rows.isEmpty())
@@ -359,8 +356,8 @@ class AssistantData {
                     asOf,
                     where,
                     true);
-        String summary = "You hold stock of " + count(items) + " items in " + count(lots) + " lots across "
-                + count(rows.size()) + (rows.size() == 1 ? " warehouse" : " warehouses") + " (" + where + ", " + asOf
+        String summary = "You hold stock of " + plural(items, "item") + " in " + plural(lots, "lot") + " across "
+                + plural(rows.size(), "warehouse") + " (" + where + ", " + asOf
                 + ")" + (values ? ", worth " + Report.money(cur, total) + " at cost." : ".")
                 + " Ask for one item, for example “How much PET resin do we have?”, to see its quantity.";
         if (byWarehouse) summary = summary.replace(" Ask for one item", " Name an item");
@@ -372,16 +369,14 @@ class AssistantData {
         String t = term.strip();
         String singular = t.endsWith("s") && t.length() > 3 ? t.substring(0, t.length() - 1) : t;
         var words = List.of(t.split("\\s+"));
-        String allWords = words.stream()
-                .map(w -> "%" + like(w) + "%")
-                .reduce((x, y) -> x + "\u0000" + y)
-                .orElse("%");
+        var allWords = new org.springframework.jdbc.support.SqlArrayValue(
+                "text", (Object[]) words.stream().map(w -> "%" + like(w) + "%").toArray(String[]::new));
         return s.list(
                 """
                 SELECT id,sku,name FROM items
                 WHERE tenant_id=? AND active
                   AND (lower(sku)=lower(?) OR name ILIKE ? OR sku ILIKE ? OR name ILIKE ?
-                       OR name ILIKE ALL (string_to_array(?, chr(0))))
+                       OR name ILIKE ALL (?::text[]))
                 ORDER BY (lower(sku)=lower(?)) DESC,(lower(name)=lower(?)) DESC,
                          (name ILIKE ?) DESC,length(name),name
                 LIMIT ?""",
@@ -827,9 +822,8 @@ class AssistantData {
     private Data serial(Actor a, Intent intent) {
         var gate = gate(a, "/api/serials/lookup", "serial numbers");
         if (!gate.open()) return note(gate.reason(), HOME);
-        var found = list(
-                ((Map<?, ?>) FieldAccess.redact(a, "/api/serials/lookup", serials.lookup(a, intent.serial())))
-                        .get("items"));
+        var found = list(((Map<?, ?>) FieldAccess.redact(a, "/api/serials/lookup", serials.lookup(a, intent.serial())))
+                .get("items"));
         var visible = scope.snapshot(a);
         found = found.stream()
                 .filter(u -> !visible.restricted()
@@ -928,6 +922,11 @@ class AssistantData {
 
     private static String label(String status) {
         return status.toLowerCase(Locale.ROOT).replace('_', ' ');
+    }
+
+    private static String plural(Object n, String noun) {
+        long value = ((Number) n).longValue();
+        return count(value) + " " + noun + (value == 1 ? "" : "s");
     }
 
     private static String capital(String text) {

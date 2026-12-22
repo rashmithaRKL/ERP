@@ -346,7 +346,6 @@ final class AssistantScope {
             "variances",
             "standard",
             "budget",
-            "employee",
             "sinhala",
             "tamil");
 
@@ -487,6 +486,17 @@ final class AssistantScope {
         return out.toString();
     }
 
+    /** "delivered", "counting", "suppliers": a real inflection of a known word, never a typo of another one. */
+    private static boolean inflected(String word) {
+        for (String suffix : new String[] {"ed", "ing", "es", "s", "er", "ers", "d", "ly"}) {
+            if (!word.endsWith(suffix)) continue;
+            String stem = word.substring(0, word.length() - suffix.length());
+            if (stem.length() < 4) continue;
+            for (String known : CORRECTABLE) if (known.startsWith(stem)) return true;
+        }
+        return false;
+    }
+
     private static String correct(String word) {
         String fixed = switch (word) {
             case "stok", "stck", "stocks" -> word.equals("stocks") ? "stocks" : "stock";
@@ -504,10 +514,10 @@ final class AssistantScope {
             default -> null;
         };
         if (fixed != null) return fixed;
-        if (word.length() < 5 || VOCABULARY.contains(word)) return word;
+        if (word.length() < 5 || VOCABULARY.contains(word) || inflected(word)) return word;
         String best = null;
         int bestDistance = Integer.MAX_VALUE;
-        int allowed = word.length() >= 8 ? 2 : 1;
+        int allowed = word.length() >= 9 ? 2 : 1;
         for (String candidate : CORRECTABLE) {
             if (Math.abs(candidate.length() - word.length()) > allowed) continue;
             int d = distance(word, candidate, allowed);

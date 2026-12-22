@@ -119,7 +119,7 @@ final class AssistantIntents {
     private static final Pattern SUPPLIER_SIDE = Pattern.compile(
             "\\b(?:payables?|creditors?|suppliers?|vendors?|bills? to pay|unpaid bills|accounts payable|we owe|do we owe|owe to)\\b");
     private static final Pattern CUSTOMER_SIDE = Pattern.compile(
-            "\\b(?:receivables?|debtors?|owes? us|owed to us|owing us|customer balances?|customers? (?:who )?(?:owe|owing)|unpaid (?:customer )?invoices|outstanding (?:customer )?invoices|overdue (?:customer )?invoices|overdue customers|accounts receivable|collections? due|who owes)\\b");
+            "\\b(?:receivables?|debtors?|owes? us|owed to us|owing us|customer balances?|customers? (?:who )?(?:owe|owing)|customers? (?:are |is |that are |who are )?(?:overdue|late|past due|behind)|unpaid (?:customer )?invoices|outstanding (?:customer )?invoices|overdue (?:customer )?invoices|overdue customers|accounts receivable|collections? due|who owes)\\b");
     private static final Pattern MONEY_STATE = Pattern.compile(
             "\\b(?:overdue|late|past due|outstanding|unpaid|owe|owed|owing|due|balances?|ageing|aging)\\b");
     private static final Pattern POS = Pattern.compile(
@@ -156,6 +156,13 @@ final class AssistantIntents {
             "\\s*\\b(?:by|per|each|every|across|in which|which|in each) (?:warehouses?|locations?|stores?)\\b");
     private static final Set<String> GENERIC = Set.of(
             "",
+            "our",
+            "my",
+            "the",
+            "us",
+            "current",
+            "whole",
+            "full",
             "stock",
             "stocks",
             "items",
@@ -279,9 +286,8 @@ final class AssistantIntents {
                 item = located.group("item");
             }
             item = tidy(item);
-        } else {
-            place = warehouseOnly(clean);
         }
+        if (place == null) place = warehouseOnly(clean);
         if (item != null && GENERIC.contains(item)) item = null;
         if (item != null && (item.length() > 80 || item.split(" ").length > 8)) return Optional.empty();
         var intent = Intent.of(Type.STOCK_ON_HAND)

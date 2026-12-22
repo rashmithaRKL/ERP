@@ -2,7 +2,7 @@
 id: inventory.overview
 title: What the Inventory page shows
 module: INVENTORY
-page: /inventory
+page: /inventory?tab=lots
 roles: ALL
 keywords: inventory, stock, inventory page, stock overview, lots, inventory tabs, where is stock
 ---
@@ -21,7 +21,7 @@ Tabs:
 id: inventory.stock-on-hand
 title: Check stock on hand
 module: INVENTORY
-page: /inventory
+page: /inventory?tab=lots
 roles: ALL
 keywords: stock on hand, how much stock, available stock, check stock, stock balance, qty on hand, reserved stock, stock in warehouse
 ---
@@ -39,7 +39,7 @@ You can also open an item in Products & materials and choose its Stock tab to se
 id: inventory.lot-quality-status
 title: What lot statuses QUARANTINE, RELEASED and REJECTED mean
 module: INVENTORY
-page: /inventory
+page: /inventory?tab=lots
 roles: ALL
 keywords: lot status, quarantine, released, rejected, quality status, on hold stock, held lot, QC status
 ---
@@ -56,7 +56,7 @@ To filter by status, open Inventory, stay on the Lots tab and pick Released, Qua
 id: inventory.expiry-dates
 title: Find expired and expiring lots
 module: INVENTORY
-page: /inventory
+page: /inventory?tab=lots
 roles: ALL
 keywords: expiry date, expiring lots, expired stock, best before, shelf life, near expiry, expiry report, out of date stock
 ---
@@ -73,7 +73,7 @@ To write off expired stock, create a stock adjustment with the reason Expiry on 
 id: inventory.lot-details
 title: Open a lot and see its history
 module: INVENTORY
-page: /inventory
+page: /inventory?tab=lots
 roles: ALL
 keywords: lot details, lot history, batch, batch number, lot number, unit cost, lot movements, where did this lot come from
 ---
@@ -183,7 +183,7 @@ Statuses:
 id: inventory.stock-valuation
 title: See the stock value (valuation)
 module: INVENTORY
-page: /inventory
+page: /inventory?tab=lots
 roles: ADMIN, PLANNER, WAREHOUSE
 keywords: stock value, stock valuation, inventory value, value of stock, stock worth, closing stock value, unit cost, inventory valuation
 ---

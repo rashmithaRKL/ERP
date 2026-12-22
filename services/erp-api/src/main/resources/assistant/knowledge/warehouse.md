@@ -93,7 +93,7 @@ Administrators are always unrestricted. The Site access tab of Administration li
 id: warehouse.scoped-counts
 title: Count stock as a user with assigned warehouses
 module: WAREHOUSE
-page: /inventory
+page: /inventory?tab=lots
 roles: ADMIN, PLANNER, WAREHOUSE
 keywords: assigned warehouses, my warehouses, restricted inventory, branch stock count, count my warehouse, no warehouses assigned
 ---

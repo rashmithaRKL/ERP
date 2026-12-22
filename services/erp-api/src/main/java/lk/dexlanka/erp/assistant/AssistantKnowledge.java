@@ -128,7 +128,6 @@ class AssistantKnowledge {
             "whats",
             "what's",
             "hows",
-            "does",
             "doing",
             "there's",
             "go",
@@ -278,21 +277,30 @@ class AssistantKnowledge {
             var w = weights.get(i);
             double score = 0;
             boolean strong = false;
+            boolean phrase = false;
+            int matched = 0;
             for (String t : query) {
                 Double weight = w.get(t);
                 if (weight == null) continue;
+                matched++;
                 score += weight * idf.getOrDefault(t, 0.0);
                 if (weight >= 3.0) strong = true;
             }
-            for (String phrase : e.keywords()) {
-                String p = phrase.toLowerCase(Locale.ROOT).strip();
-                if (p.length() > 3 && question.contains(p)) {
+            for (String keyword : e.keywords()) {
+                String p = keyword.toLowerCase(Locale.ROOT).strip();
+                if (p.length() > 3
+                        && Pattern.compile("\\b" + Pattern.quote(p) + "\\b")
+                                .matcher(question)
+                                .find()) {
                     score += 4 + p.split(" ").length;
                     strong = true;
+                    phrase |= p.contains(" ") || p.length() >= 6;
                 }
             }
             if (question.contains(e.title().toLowerCase(Locale.ROOT))) score += 6;
-            if (strong && score >= 3.5) hits.add(new Hit(e, score));
+            // One shared word in a long question is chance ("the quick brown fox" and "quick search").
+            boolean covered = phrase || matched >= 2 || matched * 2 >= query.size();
+            if (strong && covered && score >= 3.5) hits.add(new Hit(e, score));
         }
         hits.sort(Comparator.comparingDouble(Hit::score).reversed());
         return hits.stream().limit(limit).toList();
@@ -375,8 +383,8 @@ class AssistantKnowledge {
         for (String raw : body.strip().split("\n")) {
             String line = raw.strip();
             if (line.isEmpty()) {
-                if (!steps.isEmpty() || !terms.isEmpty()) notes.append('\n');
-                else if (!answer.isEmpty()) answer.append('\n');
+                if (!steps.isEmpty() || !terms.isEmpty()) notes.append("\n\n");
+                else if (!answer.isEmpty()) answer.append("\n\n");
                 continue;
             }
             var step = STEP.matcher(line);
@@ -385,12 +393,8 @@ class AssistantKnowledge {
             else if (bullet.matches())
                 terms.add(new Fact(bullet.group(1).strip(), bullet.group(2).strip()));
             else if (line.matches("^(?:Statuses|Fields|Status|Types):?$")) continue;
-            else if (steps.isEmpty() && terms.isEmpty() && notes.isEmpty())
-                answer.append(answer.isEmpty() || answer.charAt(answer.length() - 1) == '\n' ? "" : " ")
-                        .append(line);
-            else
-                notes.append(notes.isEmpty() || notes.charAt(notes.length() - 1) == '\n' ? "" : " ")
-                        .append(line);
+            else if (steps.isEmpty() && terms.isEmpty() && notes.isEmpty()) append(answer, line);
+            else append(notes, line);
         }
         var roles = new LinkedHashSet<String>();
         for (String r : h.get("roles").split(",")) roles.add(r.strip().toUpperCase(Locale.ROOT));
@@ -405,10 +409,20 @@ class AssistantKnowledge {
                 h.get("page"),
                 Set.copyOf(roles),
                 keywords,
-                answer.toString().strip().replaceAll("\n+", "\n\n"),
+                answer.toString().strip().replaceAll("\n{2,}", "\n\n"),
                 List.copyOf(steps),
                 List.copyOf(terms),
-                notes.toString().strip().replaceAll("\n+", "\n\n"),
+                notes.toString().strip().replaceAll("\n{2,}", "\n\n"),
                 file);
+    }
+
+    /** Prose lines join into a paragraph; a "- " bullet keeps its own line, so the chat renders it as a list. */
+    private static void append(StringBuilder text, String line) {
+        boolean bullet = line.startsWith("- ");
+        boolean fresh = text.isEmpty() || text.charAt(text.length() - 1) == '\n';
+        if (bullet && !fresh) text.append('\n');
+        else if (!fresh) text.append(' ');
+        text.append(line);
+        if (bullet) text.append('\n');
     }
 }
