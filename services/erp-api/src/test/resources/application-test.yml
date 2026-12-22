@@ -16,3 +16,7 @@ app:
     rate-limit:
       # MB-14a: tests share workspaces' request rates in one process; WorkspaceRateLimitTest switches it on for itself.
       enabled: false
+    metrics:
+      # MB-14a: the whole suite creates far more than the default 500 workspaces in one process; the metrics tests look
+      # up their own workspace's counters, which must not land in "other".
+      max-workspaces: 20000

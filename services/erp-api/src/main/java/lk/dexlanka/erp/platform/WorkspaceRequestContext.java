@@ -61,7 +61,10 @@ class WorkspaceRequestContext extends OncePerRequestFilter {
             }
         } else if (principal instanceof OperatorUser operator) {
             RequestCorrelation.identify(
-                    req, RequestMetrics.Caller.PLATFORM, null, operator.operator().id());
+                    req,
+                    RequestMetrics.Caller.PLATFORM,
+                    null,
+                    operator.operator().id());
         } else {
             RequestCorrelation.identify(req, RequestMetrics.Caller.SIGNED_OUT, null, null);
         }

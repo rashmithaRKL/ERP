@@ -82,8 +82,8 @@ public class RequestMetrics {
         out.put("platformOperators", platform.describe());
         var list = new ArrayList<Map<String, Object>>();
         workspaces.entrySet().stream()
-                .sorted(Comparator.comparingLong(
-                                (Map.Entry<String, Counters> e) -> e.getValue().requests.sum())
+                .sorted(Comparator.comparingLong((Map.Entry<String, Counters> e) ->
+                                e.getValue().requests.sum())
                         .reversed())
                 .forEach(e -> {
                     var row = new LinkedHashMap<String, Object>();

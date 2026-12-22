@@ -96,7 +96,10 @@ public class OperationsSnapshot {
     private static Map<String, Object> query(Supplier<Map<String, Object>> query) {
         try {
             var row = new LinkedHashMap<String, Object>();
-            query.get().forEach((key, value) -> row.put(camel(key), value instanceof Timestamp t ? t.toInstant().toString() : value));
+            query.get()
+                    .forEach((key, value) -> row.put(
+                            camel(key),
+                            value instanceof Timestamp t ? t.toInstant().toString() : value));
             return row;
         } catch (DataAccessException e) {
             var row = new LinkedHashMap<String, Object>();

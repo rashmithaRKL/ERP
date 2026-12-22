@@ -45,9 +45,10 @@ public class LogFormatEnvironment implements EnvironmentPostProcessor, Ordered {
             case "json", "ecs" -> "ecs";
             case "logstash" -> "logstash";
             case "gelf" -> "gelf";
-            default -> throw new IllegalStateException(
-                    "APP_LOG_FORMAT (app.log-format) must be text or json (or ecs, logstash, gelf), not '"
-                            + value.strip() + "'");
+            default ->
+                throw new IllegalStateException(
+                        "APP_LOG_FORMAT (app.log-format) must be text or json (or ecs, logstash, gelf), not '"
+                                + value.strip() + "'");
         };
     }
 }

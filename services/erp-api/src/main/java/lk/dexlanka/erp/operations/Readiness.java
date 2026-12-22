@@ -147,7 +147,8 @@ public class Readiness implements DisposableBean {
                         try {
                             fresh.complete(database());
                         } catch (RuntimeException e) {
-                            fresh.complete(new Probe(false, null, false, e.getClass().getSimpleName()));
+                            fresh.complete(
+                                    new Probe(false, null, false, e.getClass().getSimpleName()));
                         }
                     });
                 } catch (RuntimeException e) {
@@ -185,7 +186,8 @@ public class Readiness implements DisposableBean {
     record Disk(String path, long freeMb, long totalMb, boolean ok) {}
 
     List<Disk> disks() {
-        var paths = settings.diskPaths().isEmpty() ? List.of(System.getProperty("java.io.tmpdir")) : settings.diskPaths();
+        var paths =
+                settings.diskPaths().isEmpty() ? List.of(System.getProperty("java.io.tmpdir")) : settings.diskPaths();
         var out = new ArrayList<Disk>();
         for (String p : paths) {
             try {
