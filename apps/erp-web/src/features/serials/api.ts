@@ -15,11 +15,14 @@ export type UnitDetail = Row & { events: Row[]; sales: Row[]; warranties: Row[] 
 /** `GET|POST /serials/transfers/{id}`. */
 export type TransferSerials = {
   transferId: string;
+  /** Every line of the transfer; a tracked line with nothing assigned has `serials: []`. */
   lines: {
     line_id: string;
     line_no: number;
     item_id: string;
     sku: string;
+    serial_tracked: boolean;
+    serial_format: SerialFormat;
     quantity: number | string;
     serials: string[];
   }[];
@@ -68,50 +71,6 @@ export function lookupSerial(serial: string) {
   return request<{ items: UnitDetail[] }>(
     `/serials/lookup?serial=${encodeURIComponent(normalizeSerial(serial))}`,
   );
-}
-
-export type SerialTracking = { tracked: boolean; format: SerialFormat };
-
-const trackingCache = new Map<string, Promise<SerialTracking>>();
-
-/**
- * Whether an item is serial-tracked, for screens that do not have the item row (the till and returns): the item read
- * carries `serial_tracked`/`serial_format`; when the role cannot read the item, an item with registered units is
- * tracked. Cached for the page's life; a failed lookup is forgotten so the next render asks again.
- */
-export function serialTracking(itemId: string): Promise<SerialTracking> {
-  const cached = trackingCache.get(itemId);
-  if (cached) return cached;
-  const id = encodeURIComponent(itemId);
-  const promise = request<{ item: Row }>(`/items/${id}`)
-    .then(({ item }) => ({
-      tracked: item.serial_tracked === true,
-      format: (item.serial_format === 'IMEI' ? 'IMEI' : 'ANY') as SerialFormat,
-    }))
-    .catch(() =>
-      request<{ items: Row[] }>(`/serials/units?itemId=${id}&limit=1`).then(({ items }) => ({
-        tracked: items.length > 0,
-        format: 'ANY' as SerialFormat,
-      })),
-    );
-  trackingCache.set(itemId, promise);
-  promise.catch(() => trackingCache.delete(itemId));
-  return promise;
-}
-
-/** An item's serial tracking and format (cached per page; see `serialTracking`). */
-export function useSerialFormat(itemId: string | undefined) {
-  return useQuery({
-    queryKey: [INVENTORY, 'serial-tracking', itemId],
-    queryFn: () => serialTracking(itemId!),
-    enabled: !!itemId,
-    staleTime: Infinity,
-  });
-}
-
-/** Seeds the tracking cache (tests, or screens that already have the item row). */
-export function rememberTracking(itemId: string, tracking: SerialTracking) {
-  trackingCache.set(itemId, Promise.resolve(tracking));
 }
 
 /**

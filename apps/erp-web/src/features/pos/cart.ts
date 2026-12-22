@@ -2,6 +2,7 @@ import { centsToDecimal, toCents } from '../accounting/cents';
 import { posCents } from './money';
 import { serverCents } from '../receivables/money';
 import { lineSerialProblem } from '../serials/serials';
+import type { SerialFormat } from '../serials/serials';
 
 /**
  * Point-of-sale cart and tender maths (V84). The server prices every cart (`POST /pos/registers/{id}/quote`) and is the
@@ -28,10 +29,12 @@ export type CartLine = {
   maxPrice: string | null;
   discountPct: string | null;
   discountAmount: string | null;
-  /** V112: one serial per unit of a serial-tracked item (sent with the line); tracking is set by `CartSerialTracking`. */
+  /** V112: one serial per base unit of a serial-tracked item (sent with the line); tracking comes from the till row,
+   * the factor (base units per entered unit) from the item's selling units (`CartSerialFactors`). */
   serials?: string[];
   serialTracked?: boolean;
-  serialFormat?: 'ANY' | 'IMEI';
+  serialFormat?: SerialFormat;
+  serialFactor?: number;
 };
 
 export type Cart = {
@@ -100,6 +103,9 @@ export type Entry = {
   openPrice: boolean;
   minPrice?: unknown;
   maxPrice?: unknown;
+  /** V112: from the till row's `serial_tracked`/`serial_format` (left out for untracked items). */
+  serialTracked?: boolean;
+  serialFormat?: SerialFormat;
 };
 
 const sameEntry = (line: CartLine, entry: Entry) =>
@@ -141,6 +147,7 @@ export function addToCart(cart: Cart, entry: Entry, quantity = '1', price: strin
     maxPrice: entry.maxPrice == null ? null : centsToDecimal(serverCents(entry.maxPrice)),
     discountPct: null,
     discountAmount: null,
+    ...(entry.serialTracked ? { serialTracked: true, serialFormat: entry.serialFormat ?? 'ANY' } : {}),
   };
   return { ...cart, lines: [...cart.lines, line] };
 }

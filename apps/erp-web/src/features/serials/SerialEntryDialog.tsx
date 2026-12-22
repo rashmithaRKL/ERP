@@ -2,7 +2,15 @@ import { useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import { CheckCircle2, LoaderCircle, ScanBarcode, Trash2, TriangleAlert } from 'lucide-react';
 import { Overlay } from '../../components';
-import { addSerials, expectedCount, serialFeedback, serialListProblem, splitSerials } from './serials';
+import {
+  addSerials,
+  baseQuantity,
+  expectedCount,
+  normalizeSerial,
+  serialFeedback,
+  serialListProblem,
+  splitSerials,
+} from './serials';
 import type { SerialFormat } from './serials';
 import './serials.css';
 
@@ -37,8 +45,12 @@ export function SerialEntryDialog({
   title,
   item,
   quantity,
+  factor = 1,
+  unit,
   initial = [],
   format = 'ANY',
+  suggestions,
+  onlySuggestions = false,
   check,
   confirmLabel = 'Use these serials',
   pending = false,
@@ -49,9 +61,17 @@ export function SerialEntryDialog({
   title?: string;
   /** The item's SKU and name, shown in the subtitle. */
   item: string;
+  /** The entered quantity, in `unit`. */
   quantity: string | number;
+  /** Base units per entered unit: one serial per base unit (2 boxes of 5 = 10 serials). */
+  factor?: number;
+  unit?: string;
   initial?: string[];
   format?: SerialFormat;
+  /** Serials to pick from with a tap (e.g. the serials still returnable on a receipt line). */
+  suggestions?: string[];
+  /** Only `suggestions` are accepted (a receipted return). */
+  onlySuggestions?: boolean;
   check?: (serial: string) => Promise<string>;
   confirmLabel?: string;
   /** The caller is saving the confirmed serials. */
@@ -68,7 +88,11 @@ export function SerialEntryDialog({
   const [checking, setChecking] = useState(0);
   const [error, setError] = useState('');
   const input = useRef<HTMLInputElement>(null);
-  const expected = expectedCount(quantity);
+  const base = baseQuantity(quantity, factor);
+  const expected = expectedCount(base);
+  const offered = suggestions?.map(normalizeSerial) ?? [];
+  const notOffered = (serial: string) =>
+    onlySuggestions && !offered.includes(serial) ? 'Not sold on this receipt line, or already returned.' : '';
 
   async function add(raw: string) {
     const incoming = splitSerials(raw);
@@ -78,7 +102,8 @@ export function SerialEntryDialog({
     const added = list.slice(serials.length);
     setSerials(list);
     setError('');
-    setFeedback(entryFeedback(added, duplicates, format));
+    const outside = Object.fromEntries(added.filter(notOffered).map((a) => [a, notOffered(a)]));
+    setFeedback(entryFeedback(added, duplicates, format, outside));
     input.current?.focus();
     const toCheck = check ? added.filter((s) => !serialFeedback(s, format).problem) : [];
     if (!check || !toCheck.length) return;
@@ -114,8 +139,10 @@ export function SerialEntryDialog({
       void add(draft);
       return;
     }
-    const problem = serialListProblem(serials, quantity, format);
+    const problem = serialListProblem(serials, base, format);
     if (problem) return setError(problem);
+    const outside = serials.find(notOffered);
+    if (outside) return setError(`${outside}: ${notOffered(outside)}`);
     const server = serials.find((s) => problems[s]);
     if (server) return setError(`${server}: ${problems[server]}`);
     onConfirm(serials);
@@ -131,7 +158,7 @@ export function SerialEntryDialog({
   return (
     <Overlay
       title={title || 'Serial numbers'}
-      subtitle={`${item} · one serial per unit`}
+      subtitle={`${item} · one serial per ${factor === 1 ? 'unit' : 'base unit'}`}
       onClose={() => !pending && onClose()}
     >
       <form onSubmit={submit}>
@@ -142,6 +169,11 @@ export function SerialEntryDialog({
                 ? 'Enter a whole quantity first'
                 : `${serials.length} of ${expected} serial${expected === 1 ? '' : 's'}`}
             </span>
+            {factor !== 1 && (
+              <span className="chip">
+                {String(quantity)} {unit || 'units'} × {factor} = {base}
+              </span>
+            )}
             {format === 'IMEI' && <span className="chip">IMEI (15 digits)</span>}
             {checking > 0 && <LoaderCircle className="spin" size={14} aria-label="Checking serials" />}
           </div>
@@ -177,6 +209,25 @@ export function SerialEntryDialog({
               Add
             </button>
           </div>
+          {offered.length > 0 && (
+            <div className="serial-suggestions">
+              <span className="muted inv-small">Sold on this receipt line, tap to add:</span>
+              <span className="serial-lines">
+                {offered.map((serial) => (
+                  <button
+                    type="button"
+                    key={serial}
+                    className="chip"
+                    aria-pressed={serials.includes(serial)}
+                    disabled={pending || serials.includes(serial)}
+                    onClick={() => void add(serial)}
+                  >
+                    <code>{serial}</code>
+                  </button>
+                ))}
+              </span>
+            </div>
+          )}
           {feedback && (
             <p className={`serial-feedback ${feedback.tone}`} role="status">
               {feedback.text}
@@ -186,7 +237,7 @@ export function SerialEntryDialog({
             <ol className="serial-list" aria-label="Entered serials">
               {serials.map((serial) => {
                 const check = serialFeedback(serial, format);
-                const problem = check.problem || problems[serial] || '';
+                const problem = check.problem || notOffered(serial) || problems[serial] || '';
                 return (
                   <li key={serial} className={problem ? 'invalid' : undefined}>
                     <code>{serial}</code>

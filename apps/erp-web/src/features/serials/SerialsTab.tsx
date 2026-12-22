@@ -8,7 +8,7 @@ import { fmt, labelState, text } from '../../lib/format';
 import { newRequestKey } from '../../lib/idempotency';
 import { useDebounced, useInventoryCommand, usePaged } from '../inventory/api';
 import { dateTime, LoadMore, QueryState, SearchBox, WarehouseFilter } from '../inventory/shared';
-import { SERIAL_ROLES, usePendingLots, useSerialFormat } from './api';
+import { SERIAL_ROLES, usePendingLots } from './api';
 import { SerialStatusBadge } from './SerialBadges';
 import { SerialDrawer } from './SerialDrawer';
 import { SerialEntryDialog } from './SerialEntryDialog';
@@ -121,7 +121,6 @@ function PendingLots() {
   const [lot, setLot] = useState<Row | null>(null);
   const [error, setError] = useState('');
   const key = useRef({ body: '', key: newRequestKey() });
-  const format = useSerialFormat(lot ? text(lot.item_id) : undefined);
   const rows = (pending.data?.items || []).map((r) => ({ ...r, id: text(r.lot_id) }));
   const mayRegister = can(...SERIAL_ROLES.register);
   if (pending.isPending || (!pending.isError && !rows.length)) return null;
@@ -215,7 +214,7 @@ function PendingLots() {
             title={`Register serials of ${text(lot.lot_number)}`}
             item={`${text(lot.sku)} · ${text(lot.item_name)}`}
             quantity={text(lot.quantity)}
-            format={format.data?.format}
+            format={lot.serial_format === 'IMEI' ? 'IMEI' : 'ANY'}
             confirmLabel="Register serials"
             pending={busy}
             error={error}

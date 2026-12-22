@@ -281,5 +281,7 @@ scanning) and every unit with search, status and warehouse filters; a unit opens
 warranties, inspection and warranty-customer actions). The item drawer's **Serials** tab edits tracking, format and
 warranty terms. `SerialEntryDialog` is the one scan/type/paste dialog (count must match the quantity, format and IMEI
 check-digit feedback, optional server check per serial); transfers (`TransferSerials` in the transfer drawer), till
-lines (`CartLineSerials`, `CartSerialTracking`; `cartProblem` asks for the serials before checkout) and returns
-(`ReturnLineSerials`) only render these components. Serial queries share the `inventory` query prefix.
+lines (`CartLineSerials`, `CartSerialFactors`; tracking comes from the till row, and `cartProblem` asks for one serial
+per base unit, quantity × the selling unit's factor, before checkout) and returns (`ReturnLineSerials`, prefilled
+from the receipt line's `returnable_serials`, the same serials sent to the quote) only render these components.
+Serial queries share the `inventory` query prefix.

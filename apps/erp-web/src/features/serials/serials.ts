@@ -83,6 +83,17 @@ export function serialFeedback(serial: string, format: SerialFormat = 'ANY') {
   };
 }
 
+/**
+ * The base quantity of an entered quantity in a selling unit of `factor` base units (2 of a box of 5 = 10), as a
+ * decimal string rounded to six places (the API's quantity scale).
+ */
+export function baseQuantity(quantity: string | number, factor: number | string = 1): string {
+  const q = typeof quantity === 'number' ? quantity : Number(String(quantity).trim().replaceAll(',', ''));
+  const f = Number(factor);
+  if (!Number.isFinite(q) || !Number.isFinite(f) || f <= 0) return String(quantity);
+  return String(Math.round(q * f * 1e6) / 1e6);
+}
+
 /** Whole units expected from a quantity; null when the quantity is not a positive whole number. */
 export function expectedCount(quantity: string | number): number | null {
   const n = typeof quantity === 'number' ? quantity : Number(String(quantity).trim().replaceAll(',', ''));
@@ -169,15 +180,26 @@ export function statusMoves(status: string, role: { scrap: boolean }): string[] 
   return (moves[status] || []).filter((s) => s !== 'SCRAPPED' || role.scrap);
 }
 
-/** The serial problem of a serial-tracked till line, in words ('' when it may be sold or the item is untracked). */
+/** The serial problem of a serial-tracked till line, in words ('' when it may be sold or the item is untracked); one serial
+ * per base unit. */
 export function lineSerialProblem(line: {
   description: string;
   quantity: string;
   serials?: string[];
   serialTracked?: boolean;
   serialFormat?: SerialFormat;
+  /** Base units per entered unit (2 boxes of 5 need 10 serials); 1 when the line is in the base unit. */
+  serialFactor?: number;
 }): string {
   if (!line.serialTracked) return '';
-  const problem = serialListProblem(line.serials ?? [], line.quantity, line.serialFormat);
+  const base = baseQuantity(line.quantity, line.serialFactor ?? 1);
+  const problem = serialListProblem(line.serials ?? [], base, line.serialFormat);
   return problem ? `${line.description}: ${problem}` : '';
+}
+
+/** The till row's serial fields as cart-entry fields (left out for untracked rows, so their entries do not change). */
+export function serialEntryFields(row: Record<string, unknown>) {
+  return row.serial_tracked === true
+    ? { serialTracked: true, serialFormat: (row.serial_format === 'IMEI' ? 'IMEI' : 'ANY') as SerialFormat }
+    : {};
 }

@@ -1,76 +1,82 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { ScanBarcode } from 'lucide-react';
-import { checkUnit, serialTracking } from './api';
-import type { SerialTracking } from './api';
+import type { Details } from '../pos/catalogBrowse';
+import { checkUnit } from './api';
 import { SerialEntryDialog } from './SerialEntryDialog';
-import { expectedCount, serialListProblem, splitSerials } from './serials';
-export { lineSerialProblem } from './serials';
+import { baseQuantity, expectedCount, normalizeSerial, serialListProblem, splitSerials } from './serials';
 import type { SerialFormat } from './serials';
 import './serials.css';
+export { lineSerialProblem, serialEntryFields } from './serials';
 
 /**
  * V112 (MB-6b) serial entry at the till and on returns. Kept out of the POS files so the till only renders these
- * components: the cart line carries `serials` (sent with `POST /pos/sales`), `serialTracked` and `serialFormat` (set
- * here once the item is known to be tracked; `cartProblem` then asks for one serial per unit before checkout).
+ * components. A cart line gets `serialTracked`/`serialFormat` from the catalog row, scan or quick key it was added from;
+ * it carries `serials` (sent with `POST /pos/sales`) and `serialFactor` (base units per entered unit, from the item's
+ * selling units), and `cartProblem` asks for one serial per base unit before checkout.
  */
 
 type SerialLine = {
   key: string;
   itemId: string | null;
+  unit: string | null;
   description: string;
   sku: string;
   quantity: string;
   serials?: string[];
   serialTracked?: boolean;
   serialFormat?: SerialFormat;
+  serialFactor?: number;
 };
 
-/** The cart's lines with their serial tracking applied; the same array when nothing changes. */
-export function withTracking<L extends SerialLine>(lines: L[], tracking: Map<string, SerialTracking>): L[] {
+/** Base units per entered unit of a line, from the item's selling units; undefined while unknown. */
+export function lineFactor(line: { itemId: string | null; unit: string | null }, details: Details) {
+  const detail = line.itemId ? details.get(line.itemId) : undefined;
+  if (!detail) return undefined;
+  if (!line.unit || line.unit === String(detail.uom ?? '')) return 1;
+  const factor = Number(detail.units?.[line.unit]);
+  return Number.isFinite(factor) && factor > 0 ? factor : undefined;
+}
+
+/** The lines with the factor of each tracked line applied; the same array when nothing changes. */
+export function withFactors<L extends SerialLine>(lines: L[], details: Details): L[] {
   let changed = false;
   const next = lines.map((line) => {
-    const t = line.itemId ? tracking.get(line.itemId) : undefined;
-    if (!t || (line.serialTracked === t.tracked && (line.serialFormat ?? 'ANY') === t.format)) return line;
+    if (!line.serialTracked) return line;
+    const factor = lineFactor(line, details);
+    if (factor === undefined || factor === (line.serialFactor ?? 1)) return line;
     changed = true;
-    return { ...line, serialTracked: t.tracked, serialFormat: t.format };
+    return { ...line, serialFactor: factor };
   });
   return changed ? next : lines;
 }
 
 /**
- * Looks up whether each item in the cart is serial-tracked and marks its lines, in one cart change (so lines added
- * together are never lost to each other). Renders nothing.
+ * Applies the selling-unit factor to tracked lines once the item details are known (2 boxes of 5 need 10 serials), in
+ * one cart change. Renders nothing.
  */
-export function CartSerialTracking<L extends SerialLine, C extends { lines: L[] }>({
+export function CartSerialFactors<L extends SerialLine, C extends { lines: L[] }>({
   cart,
+  details,
   onChange,
 }: {
   cart: C;
+  details: Details;
   onChange: (cart: C) => void;
 }) {
   const latest = useRef(cart);
   latest.current = cart;
-  const ids = [...new Set(cart.lines.map((l) => l.itemId).filter((id): id is string => !!id))]
-    .sort()
+  const shape = cart.lines
+    .filter((l) => l.serialTracked)
+    .map((l) => `${l.itemId}:${l.unit}:${l.serialFactor ?? 1}`)
     .join(',');
   useEffect(() => {
-    if (!ids) return;
-    let live = true;
-    void Promise.allSettled(
-      ids.split(',').map((id) => serialTracking(id).then((t) => [id, t] as const)),
-    ).then((results) => {
-      if (!live) return;
-      const tracking = new Map(results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : [])));
-      const current = latest.current;
-      const lines = withTracking(current.lines, tracking);
-      if (lines !== current.lines) onChange({ ...current, lines });
-    });
-    return () => {
-      live = false;
-    };
-    // Keyed on the item set only: onChange is a new closure every render and the latest cart is read from the ref.
-  }, [ids]);
+    if (!shape) return;
+    const current = latest.current;
+    const lines = withFactors(current.lines, details);
+    if (lines !== current.lines) onChange({ ...current, lines });
+    // Keyed on the tracked lines and the details: onChange is a new closure every render.
+  }, [shape, details]);
   return null;
 }
 
@@ -87,7 +93,8 @@ export function CartLineSerials({
   const [open, setOpen] = useState(false);
   if (!line.serialTracked) return null;
   const serials = line.serials ?? [];
-  const expected = expectedCount(line.quantity);
+  const factor = line.serialFactor ?? 1;
+  const expected = expectedCount(baseQuantity(line.quantity, factor));
   const done = expected !== null && serials.length === expected;
   return (
     <div className="serial-line">
@@ -109,6 +116,8 @@ export function CartLineSerials({
           <SerialEntryDialog
             item={`${line.sku} · ${line.description}`}
             quantity={line.quantity}
+            factor={factor}
+            unit={line.unit ?? undefined}
             initial={serials}
             format={line.serialFormat}
             check={(serial) =>
@@ -126,41 +135,63 @@ export function CartLineSerials({
   );
 }
 
-/** Whether an item is serial-tracked, looked up after mount (renders as untracked until known). */
-function useTracking(itemId: string | null | undefined) {
-  const [tracking, setTracking] = useState<SerialTracking | null>(null);
-  useEffect(() => {
-    if (!itemId) return;
-    let live = true;
-    serialTracking(itemId)
-      .then((t) => live && setTracking(t))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [itemId]);
-  return tracking;
+/**
+ * The serial props of a return line from a receipt line (`serial_tracked`, `serial_format`, `factor`, `unit`,
+ * `returnable_serials`) or, with `receipted` false, a catalog row (no factor or sold serials: counted in its unit).
+ */
+export function lineSerialProps(
+  row: Record<string, unknown>,
+  receipted = true,
+): { tracked: boolean; format: SerialFormat; factor: number; unit?: string; returnable?: string[] } {
+  const factor = Number(row.factor);
+  return {
+    tracked: row.serial_tracked === true,
+    format: row.serial_format === 'IMEI' ? 'IMEI' : 'ANY',
+    factor: receipted && Number.isFinite(factor) && factor > 0 ? factor : 1,
+    unit: row.unit ? String(row.unit) : undefined,
+    ...(receipted
+      ? { returnable: Array.isArray(row.returnable_serials) ? row.returnable_serials.map(String) : [] }
+      : {}),
+  };
+}
+
+/** The serials a return line starts with: every returnable serial when exactly that many units are returned. */
+export function prefillReturn(returnable: string[], quantity: string, factor = 1): string[] {
+  const expected = expectedCount(baseQuantity(quantity, factor));
+  return expected !== null && expected === returnable.length ? returnable.map(normalizeSerial) : [];
 }
 
 /**
  * Serial entry of one return line, inside the (uncontrolled) return form: the serials travel in a hidden input
- * `name`, read back with `returnSerials`. The quantity is read from the form's `quantityName` input when opened.
+ * `name`, read back with `returnSerials`. The quantity is read from the form's `quantityName` input when opened. With
+ * a receipt, `returnable` are the line's serials still sold: they are offered with a tap, prefilled when every one of
+ * them comes back, and the only ones accepted.
  */
 export function ReturnLineSerials({
   name,
   quantityName,
   itemId,
   description,
+  tracked,
+  format,
+  factor = 1,
+  unit,
+  returnable,
 }: {
   name: string;
   quantityName: string;
   itemId: string | null | undefined;
   description: string;
+  tracked: boolean;
+  format?: SerialFormat;
+  factor?: number;
+  unit?: string;
+  /** Receipted return: the line's `returnable_serials`. */
+  returnable?: string[];
 }) {
-  const tracking = useTracking(itemId);
   const [serials, setSerials] = useState<string[]>([]);
   const [quantity, setQuantity] = useState<string | null>(null);
-  if (!tracking?.tracked) return null;
+  if (!tracked) return null;
   return (
     <span className="serial-line">
       <input type="hidden" name={name} value={serials.join('\n')} />
@@ -182,9 +213,17 @@ export function ReturnLineSerials({
             title="Returned serial numbers"
             item={description}
             quantity={quantity}
-            initial={serials}
-            format={tracking.format}
-            check={(serial) => checkUnit(serial, { itemId: itemId ?? undefined, statuses: ['SOLD'] })}
+            factor={factor}
+            unit={unit}
+            initial={serials.length ? serials : prefillReturn(returnable ?? [], quantity, factor)}
+            format={format}
+            suggestions={returnable}
+            onlySuggestions={!!returnable}
+            check={
+              returnable
+                ? undefined
+                : (serial) => checkUnit(serial, { itemId: itemId ?? undefined, statuses: ['SOLD'] })
+            }
             onConfirm={(next) => {
               setSerials(next);
               setQuantity(null);
@@ -199,13 +238,19 @@ export function ReturnLineSerials({
 
 /**
  * The `serials` of a return line from the form (`{}` for an untracked item, whose form has no serial input); throws when
- * a tracked line's serial count does not match its quantity.
+ * a tracked line's serial count does not match its base quantity (`quantity` × `factor`).
  */
-export function returnSerials(form: FormData, name: string, quantity: string, description: string) {
+export function returnSerials(
+  form: FormData,
+  name: string,
+  quantity: string,
+  description: string,
+  factor = 1,
+) {
   const value = form.get(name);
   if (value === null) return {};
   const serials = splitSerials(String(value));
-  const problem = serialListProblem(serials, quantity);
+  const problem = serialListProblem(serials, baseQuantity(quantity, factor));
   if (problem) throw new Error(`${description}: ${problem}`);
   return { serials };
 }

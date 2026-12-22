@@ -6,7 +6,7 @@ import { Table } from '../../components';
 import { fmt, text } from '../../lib/format';
 import { newRequestKey } from '../../lib/idempotency';
 import { useInventoryCommand } from '../inventory/api';
-import { checkUnit, SERIAL_ROLES, useSerialFormat, useTransferSerials } from './api';
+import { checkUnit, SERIAL_ROLES, useTransferSerials } from './api';
 import type { TransferSerials as Assignment } from './api';
 import { SerialEntryDialog } from './SerialEntryDialog';
 import { expectedCount } from './serials';
@@ -14,9 +14,14 @@ import './serials.css';
 
 type Line = Assignment['lines'][number];
 
-/** Lines of the assignment still short of serials (posting refuses while any is). */
+/** The serial-tracked lines of a transfer (the read lists every line; untracked ones never carry serials). */
+export function trackedLines(lines: Line[]): Line[] {
+  return lines.filter((l) => l.serial_tracked);
+}
+
+/** Tracked lines still short of serials (posting refuses while any is). */
 export function unassignedLines(lines: Line[]): Line[] {
-  return lines.filter((l) => (l.serials || []).length !== expectedCount(l.quantity));
+  return trackedLines(lines).filter((l) => (l.serials || []).length !== expectedCount(l.quantity));
 }
 
 /**
@@ -38,8 +43,8 @@ export function TransferSerials({
   const [editing, setEditing] = useState<Line | null>(null);
   const [error, setError] = useState('');
   const key = useRef({ body: '', key: newRequestKey() });
-  const format = useSerialFormat(editing?.item_id);
-  const lines = assignment.data?.lines || [];
+  // Only tracked lines are shown and sent: the command refuses a line of an untracked item.
+  const lines = trackedLines(assignment.data?.lines || []);
   if (!lines.length) return null;
   const editable = status === 'DRAFT' && can(...SERIAL_ROLES.transfer);
   const short = unassignedLines(lines);
@@ -144,7 +149,7 @@ export function TransferSerials({
             item={text(editing.sku)}
             quantity={editing.quantity}
             initial={editing.serials || []}
-            format={format.data?.format}
+            format={editing.serial_format === 'IMEI' ? 'IMEI' : 'ANY'}
             confirmLabel="Save serials"
             pending={busy}
             error={error}

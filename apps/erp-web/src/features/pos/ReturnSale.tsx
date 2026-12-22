@@ -17,7 +17,7 @@ import type { Ask, ReturnQuote } from './controls';
 import { OverrideDialog, useAsk } from './OverrideDialog';
 import { returnReceiptHtml } from './receipt';
 import { Money, PosDialog, opt, str } from './shared';
-import { ReturnLineSerials, returnSerials } from '../serials/PosSerials';
+import { lineSerialProps, ReturnLineSerials, returnSerials } from '../serials/PosSerials';
 
 type ReturnLine = {
   saleLineId?: string;
@@ -330,7 +330,13 @@ export function ReturnSale({
                       saleLineId: id,
                       quantity,
                       restock: opt(form, id + '-restock'),
-                      ...returnSerials(form, id + '-serials', quantity, text(line.description)),
+                      ...returnSerials(
+                        form,
+                        id + '-serials',
+                        quantity,
+                        text(line.description),
+                        lineSerialProps(line).factor,
+                      ),
                     },
                   ]
                 : [];
@@ -396,6 +402,7 @@ export function ReturnSale({
                   quantityName={text(line.id)}
                   itemId={text(line.item_id)}
                   description={text(line.description)}
+                  {...lineSerialProps(line)}
                 />
               </div>
             ))}
@@ -441,6 +448,7 @@ export function ReturnSale({
                   quantityName={key}
                   itemId={text(product.item_id)}
                   description={text(product.name)}
+                  {...lineSerialProps(product, false)}
                 />
                 <label>
                   Refund unit price{' '}

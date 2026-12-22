@@ -1,21 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import {
   addSerials,
+  baseQuantity,
   coverageLabel,
   expectedCount,
   formatProblem,
   imeiCheck,
   luhnValid,
   serialFeedback,
+  serialEntryFields,
   serialListProblem,
   splitSerials,
   statusMoves,
 } from './serials';
 import { entryFeedback } from './SerialEntryDialog';
 import { settingsBody, trackingBlocker } from './forms';
-import { returnSerials, withTracking } from './PosSerials';
-import { unassignedLines } from './TransferSerials';
+import { lineFactor, lineSerialProps, prefillReturn, returnSerials, withFactors } from './PosSerials';
+import { trackedLines, unassignedLines } from './TransferSerials';
 import { addToCart, cartBody, cartProblem, emptyCart } from '../pos/cart';
+import type { Details } from '../pos/catalogBrowse';
+import { toEntry } from '../pos/sale';
 
 // 490154203237518 is the well-known sample IMEI with a valid check digit.
 const IMEI = '490154203237518';
@@ -143,27 +147,40 @@ describe('warranty lookup and settings', () => {
 });
 
 describe('till and return serials', () => {
-  const line = {
-    ...addToCart(emptyCart(), {
-      itemId: 'phone',
-      chargeCode: null,
-      unit: 'pcs',
-      description: 'Phone X',
-      sku: 'PH-X',
-      unitPrice: '100',
-      openPrice: false,
-    }).lines[0],
+  const row = {
+    id: 'phone:pcs',
+    item_id: 'phone',
+    unit: 'box',
+    name: 'Phone X',
+    sku: 'PH-X',
+    unit_price: '100',
+    serial_tracked: true,
+    serial_format: 'IMEI',
   };
+  const tracked = addToCart(emptyCart(), toEntry(row)).lines[0];
+  const plain = addToCart(emptyCart(), toEntry({ ...row, serial_tracked: false, serial_format: null }))
+    .lines[0];
+  const details: Details = new Map([['phone', { item_id: 'phone', uom: 'pcs', units: { box: 5 } }]]);
 
-  it('marks tracked lines once and keeps the array when nothing changes', () => {
-    const tracking = new Map([['phone', { tracked: true, format: 'IMEI' as const }]]);
-    const marked = withTracking([line], tracking);
-    expect(marked[0]).toMatchObject({ serialTracked: true, serialFormat: 'IMEI' });
-    expect(withTracking(marked, tracking)).toBe(marked);
+  it('takes tracking and format from the till row, and nothing for an untracked row', () => {
+    expect(tracked).toMatchObject({ serialTracked: true, serialFormat: 'IMEI' });
+    expect('serialTracked' in plain).toBe(false);
+    expect(serialEntryFields({ serial_tracked: true })).toEqual({ serialTracked: true, serialFormat: 'ANY' });
   });
 
-  it('blocks checkout until a tracked line has one valid serial per unit', () => {
-    const cart = { ...emptyCart(), lines: [{ ...line, quantity: '2', serialTracked: true }] };
+  it('counts serials in base units: 2 boxes of 5 need 10', () => {
+    expect(baseQuantity('2', 5)).toBe('10');
+    expect(lineFactor({ itemId: 'phone', unit: 'box' }, details)).toBe(5);
+    expect(lineFactor({ itemId: 'phone', unit: 'pcs' }, details)).toBe(1);
+    expect(lineFactor({ itemId: 'other', unit: 'box' }, details)).toBeUndefined();
+    const lines = withFactors([{ ...tracked, quantity: '2' }], details);
+    expect(lines[0].serialFactor).toBe(5);
+    expect(withFactors(lines, details)).toBe(lines);
+    expect(cartProblem({ ...emptyCart(), lines })).toBe('Phone X: Scan 10 more serials: 0 of 10 entered.');
+  });
+
+  it('blocks checkout until a tracked line has one valid serial per base unit', () => {
+    const cart = { ...emptyCart(), lines: [{ ...tracked, serialFormat: 'ANY' as const, quantity: '2' }] };
     expect(cartProblem(cart)).toBe('Phone X: Scan 2 more serials: 0 of 2 entered.');
     const scanned = { ...cart, lines: [{ ...cart.lines[0], serials: ['SN1', 'SN2'] }] };
     expect(cartProblem(scanned)).toBe('');
@@ -171,10 +188,51 @@ describe('till and return serials', () => {
   });
 
   it('leaves serials out of an untracked line body', () => {
-    expect('serials' in cartBody({ ...emptyCart(), lines: [line] }).lines[0]).toBe(false);
+    expect('serials' in cartBody({ ...emptyCart(), lines: [plain] }).lines[0]).toBe(false);
   });
 
-  it('reads and checks a return line from the form', () => {
+  it('reads a receipt line and prefills a full return from its returnable serials', () => {
+    const line = {
+      serial_tracked: true,
+      serial_format: 'IMEI',
+      factor: '5.000000',
+      unit: 'box',
+      returnable_serials: [IMEI, '356938035643809'],
+    };
+    expect(lineSerialProps(line)).toEqual({
+      tracked: true,
+      format: 'IMEI',
+      factor: 5,
+      unit: 'box',
+      returnable: [IMEI, '356938035643809'],
+    });
+    expect(lineSerialProps({ serial_tracked: true, unit: 'box', factor: 5 }, false)).toEqual({
+      tracked: true,
+      format: 'ANY',
+      factor: 1,
+      unit: 'box',
+    });
+    expect(prefillReturn(['sn1', 'sn2'], '2')).toEqual(['SN1', 'SN2']);
+    expect(prefillReturn(['sn1', 'sn2'], '1')).toEqual([]);
+    expect(
+      prefillReturn(
+        Array.from({ length: 5 }, (_, i) => `S${i}`),
+        '1',
+        5,
+      ),
+    ).toHaveLength(5);
+  });
+
+  it('flags a serial that is not returnable on the receipt line', () => {
+    expect(
+      entryFeedback(['SN9'], [], 'ANY', { SN9: 'Not sold on this receipt line, or already returned.' }),
+    ).toEqual({
+      tone: 'invalid',
+      text: 'SN9: Not sold on this receipt line, or already returned.',
+    });
+  });
+
+  it('reads and checks a return line from the form, in base units', () => {
     const form = new FormData();
     expect(returnSerials(form, 'l1-serials', '1', 'Phone X')).toEqual({});
     form.set('l1-serials', 'sn1\nsn2');
@@ -182,22 +240,27 @@ describe('till and return serials', () => {
     expect(() => returnSerials(form, 'l1-serials', '3', 'Phone X')).toThrow(
       'Phone X: Scan 1 more serial: 2 of 3 entered.',
     );
+    expect(() => returnSerials(form, 'l1-serials', '1', 'Phone X', 5)).toThrow(
+      'Phone X: Scan 3 more serials: 2 of 5 entered.',
+    );
   });
 });
 
 describe('transfer assignment', () => {
-  it('lists lines still short of serials', () => {
-    const lines = [
-      {
-        line_id: 'a',
-        line_no: 1,
-        item_id: 'phone',
-        sku: 'PH-X',
-        quantity: '2.000000',
-        serials: ['SN1', 'SN2'],
-      },
-      { line_id: 'b', line_no: 2, item_id: 'phone', sku: 'PH-X', quantity: 1, serials: [] },
-    ];
+  const line = (no: number, tracked: boolean, quantity: string | number, serials: string[]) => ({
+    line_id: `l${no}`,
+    line_no: no,
+    item_id: 'phone',
+    sku: 'PH-X',
+    serial_tracked: tracked,
+    serial_format: 'ANY' as const,
+    quantity,
+    serials,
+  });
+
+  it('keeps only tracked lines and lists those still short of serials', () => {
+    const lines = [line(1, true, '2.000000', ['SN1', 'SN2']), line(2, true, 1, []), line(3, false, 4, [])];
+    expect(trackedLines(lines).map((l) => l.line_no)).toEqual([1, 2]);
     expect(unassignedLines(lines).map((l) => l.line_no)).toEqual([2]);
   });
 });
