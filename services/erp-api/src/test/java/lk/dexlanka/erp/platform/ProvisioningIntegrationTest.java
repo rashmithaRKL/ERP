@@ -16,9 +16,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpSession;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.web.servlet.ResultActions;
 
 class ProvisioningIntegrationTest extends IntegrationTestBase {
@@ -31,6 +28,7 @@ class ProvisioningIntegrationTest extends IntegrationTestBase {
 
     @Test
     void productionOperatorMustEnrollAndThenVerifyAndNeverReachesTenantControllers() throws Exception {
+        long since = count("SELECT coalesce(max(seq),0) FROM platform_audit_events");
         var op = createOperator(passwords.encode(PASSWORD));
         var fakeDemo = operatorSession(op);
         fakeDemo.removeAttribute(OperatorMfaService.VERIFIED);
@@ -96,8 +94,9 @@ class ProvisioningIntegrationTest extends IntegrationTestBase {
         }
         command(admin, PREFIX + "/workspaces", Map.of()).andExpect(status().isForbidden());
         assertThat(count(
-                        "SELECT count(*) FROM platform_audit_events WHERE operator_id=? AND action='OPERATOR_SIGNED_IN'",
-                        op.id()))
+                        "SELECT count(*) FROM platform_audit_events WHERE operator_id=? AND action='OPERATOR_SIGNED_IN' AND seq>?",
+                        op.id(),
+                        since))
                 .isEqualTo(1);
     }
 
@@ -336,26 +335,12 @@ class ProvisioningIntegrationTest extends IntegrationTestBase {
     }
 
     private MockHttpSession operatorSession(Operator op) {
-        var principal = new OperatorUser(op, "unused", 0);
-        var context = SecurityContextHolder.createEmptyContext();
-        context.setAuthentication(
-                UsernamePasswordAuthenticationToken.authenticated(principal, null, principal.getAuthorities()));
-        var session = new MockHttpSession();
-        session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, context);
-        session.setAttribute(OperatorMfaService.VERIFIED, true);
-        return session;
+        return OperatorFixture.session(s.db(), op);
     }
 
+    /** V114: the one platform operator, reset with {@code hash} ({@link OperatorFixture}). */
     private Operator createOperator(String hash) {
-        String id = id();
-        var operator = new Operator(id, id + "@example.test", "Test platform operator");
-        update(
-                "INSERT INTO platform_operators(id,email,name,password_hash) VALUES(?,?,?,?)",
-                id,
-                operator.email(),
-                operator.name(),
-                hash);
-        return operator;
+        return OperatorFixture.operator(s.db(), hash);
     }
 
     private ResultActions read(MockHttpSession session, String path) throws Exception {

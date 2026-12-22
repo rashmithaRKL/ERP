@@ -12,9 +12,6 @@ import java.util.Map;
 import lk.dexlanka.erp.IntegrationTestBase;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpSession;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 
 /**
  * MB-14a: {@code GET /api/operator/metrics}, the in-memory operations metrics, for verified platform operators only.
@@ -83,25 +80,10 @@ class OperatorMetricsEndpointTest extends IntegrationTestBase {
     }
 
     private Operator createOperator() {
-        String id = id();
-        var operator = new Operator(id, id + "@example.test", "Test platform operator");
-        update(
-                "INSERT INTO platform_operators(id,email,name,password_hash) VALUES(?,?,?,'unused')",
-                id,
-                operator.email(),
-                operator.name());
-        return operator;
+        return OperatorFixture.operator(s.db(), "unused");
     }
 
-    /** A verified (two-step completed) operator session, like ProvisioningIntegrationTest's. */
-    private static MockHttpSession operatorSession(Operator op) {
-        var principal = new OperatorUser(op, "unused", 0);
-        var context = SecurityContextHolder.createEmptyContext();
-        context.setAuthentication(
-                UsernamePasswordAuthenticationToken.authenticated(principal, null, principal.getAuthorities()));
-        var session = new MockHttpSession();
-        session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, context);
-        session.setAttribute(OperatorMfaService.VERIFIED, true);
-        return session;
+    private MockHttpSession operatorSession(Operator op) {
+        return OperatorFixture.session(s.db(), op);
     }
 }
