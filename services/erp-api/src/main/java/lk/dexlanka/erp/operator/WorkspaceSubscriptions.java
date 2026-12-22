@@ -104,6 +104,8 @@ class WorkspaceSubscriptions {
                     body.modules().stream().distinct().count() == body.modules().size(),
                     "Choose each module only once");
             var modules = optional.stream().filter(body.modules()::contains).toList();
+            // V113 (MB-0h): a plan is a template for workspaces, so it must satisfy the module requirements too.
+            OperatorModules.requireConsistent(catalog, modules);
             String name = body.name().strip();
             s.db().update(
                             """

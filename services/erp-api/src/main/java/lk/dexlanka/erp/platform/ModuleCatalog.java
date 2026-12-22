@@ -83,7 +83,9 @@ public class ModuleCatalog {
             if (m.core() != CORE.equals(m.code()))
                 throw new IllegalStateException(RESOURCE + ": only the CORE module is core");
             if (m.core()) {
-                if (!m.except().isEmpty() || !m.state().isEmpty() || !m.requires().isEmpty())
+                if (!m.except().isEmpty()
+                        || !m.state().isEmpty()
+                        || !m.requires().isEmpty())
                     throw new IllegalStateException(RESOURCE + ": the CORE module has no except, state or requires");
                 corePatterns = m.api().stream().map(parser::parse).toList();
                 continue;
@@ -157,9 +159,7 @@ public class ModuleCatalog {
 
     /** The codes of the optional modules (everything a plan can include). */
     public Set<String> optionalCodes() {
-        return gated.stream()
-                .map(c -> c.module().code())
-                .collect(Collectors.toCollection(LinkedHashSet::new));
+        return gated.stream().map(c -> c.module().code()).collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
     /** The optional modules that list {@code code} in their {@code requires}, in catalog order. */

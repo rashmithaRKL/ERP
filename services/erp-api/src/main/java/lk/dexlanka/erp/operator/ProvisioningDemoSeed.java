@@ -42,14 +42,23 @@ class ProvisioningDemoSeed implements ApplicationRunner {
         subscriptions.savePlan(
                 op,
                 new OperatorCommands.Plan(
-                        "DEMO_TRIAL", "Manufacturing trial", List.of("SALES_PROCUREMENT"), 3, 14, true),
-                "demo-v42-trial-plan");
+                        "DEMO_TRIAL",
+                        "Manufacturing trial",
+                        // V113: the former core is three modules now; the trial keeps what it had.
+                        List.of("INVENTORY", "WAREHOUSE", "MANUFACTURING", "SALES_PROCUREMENT"),
+                        3,
+                        14,
+                        true),
+                "demo-v113-trial-plan");
         subscriptions.savePlan(
                 op,
                 new OperatorCommands.Plan(
                         "DEMO_GROWTH",
                         "Manufacturing growth",
                         List.of(
+                                "INVENTORY",
+                                "WAREHOUSE",
+                                "MANUFACTURING",
                                 "SALES_PROCUREMENT",
                                 "QUALITY",
                                 "MAINTENANCE",
@@ -60,7 +69,7 @@ class ProvisioningDemoSeed implements ApplicationRunner {
                         25,
                         null,
                         true),
-                "demo-v42-growth-plan");
+                "demo-v113-growth-plan");
         var workspace = provisioning.provision(
                 op,
                 new OperatorCommands.Provision(
