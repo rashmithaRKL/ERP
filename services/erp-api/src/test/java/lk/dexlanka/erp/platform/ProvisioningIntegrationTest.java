@@ -248,6 +248,9 @@ class ProvisioningIntegrationTest extends IntegrationTestBase {
 
     @ParameterizedTest
     @CsvSource({
+        "INVENTORY,/api/inventory/lots",
+        "WAREHOUSE,/api/inventory/warehouses",
+        "MANUFACTURING,/api/manufacturing/orders",
         "SALES_PROCUREMENT,/api/sales/orders",
         "QUALITY,/api/quality/ncrs",
         "MAINTENANCE,/api/maintenance/work-orders",
@@ -264,7 +267,9 @@ class ProvisioningIntegrationTest extends IntegrationTestBase {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("MODULE_NOT_ENTITLED"))
                 .andExpect(jsonPath("$.module").value(code));
-        query(admin, "/api/inventory/warehouses").andExpect(status().isOk());
+        // V113: the base (items, partners) stays open on a plan without optional modules.
+        query(admin, "/api/items").andExpect(status().isOk());
+        query(admin, "/api/partners").andExpect(status().isOk());
     }
 
     @Test
