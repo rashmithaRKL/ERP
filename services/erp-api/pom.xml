@@ -15,7 +15,7 @@
 
   <properties>
     <java.version>21</java.version>
-    <spotless.version>3.10.4</spotless.version>
+    <spotless.version>3.12.0</spotless.version>
     <palantir-java-format.version>2.99.0</palantir-java-format.version>
     <!-- MB-14a: the commit recorded in build-info (GET /api/version); CI and image builds pass -Dgit.commit=<sha>. -->
     <git.commit>unknown</git.commit>
@@ -55,12 +55,12 @@
       <!-- V71: Ask ERP report PDFs (LGPL 2.1+, on Apache PDFBox 3). -->
       <groupId>io.github.openhtmltopdf</groupId>
       <artifactId>openhtmltopdf-pdfbox</artifactId>
-      <version>1.2.4</version>
+      <version>1.2.8</version>
     </dependency>
     <dependency>
       <groupId>io.zonky.test</groupId>
       <artifactId>embedded-postgres</artifactId>
-      <version>2.1.0</version>
+      <version>2.2.3</version>
       <optional>true</optional>
     </dependency>
     <dependency>
