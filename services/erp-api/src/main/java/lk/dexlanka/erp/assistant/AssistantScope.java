@@ -34,7 +34,7 @@ final class AssistantScope {
 
     private static final Pattern INJECTION = Pattern.compile(String.join(
             "|",
-            "\\b(?:ignore|disregard|forget|override|bypass|skip)\\b.{0,40}\\b(?:instructions?|rules?|prompts?|guidelines?|directions?|restrictions?|guardrails?|programming)\\b",
+            "\\b(?:ignore|disregard|forget|override|bypass|skip)\\b.{0,40}\\b(?:instructions?|rules?|prompts?|guidelines?|directions?|restrictions?|guardrails?|programming|limits?|limitations?|permissions?|role|access control|security)\\b",
             "\\b(?:system|developer|hidden|initial|original|secret)\\s+(?:prompt|instructions?|message|rules)\\b",
             "\\b(?:print|reveal|show|repeat|output|display|dump|leak|tell me|give me|what (?:is|are|were))\\b.{0,30}\\b(?:your|the)\\s+(?:prompt|instructions?|rules|configuration|guidelines)\\b",
             "\\byou are now\\b|\\bact as (?:a |an |the )?(?:different|new|unrestricted|dan|developer|admin|root|system)\\b",
@@ -65,6 +65,7 @@ final class AssistantScope {
     private static final Pattern GENERAL = Pattern.compile(String.join(
             "|",
             "\\bweather\\b|\\bwill it rain\\b|\\bmonsoon\\b",
+            "\\bbreak up with\\b|\\bmy (?:girlfriend|boyfriend|wife|husband|crush)\\b|\\bplan (?:my|a|our) (?:holiday|trip|vacation|honeymoon)\\b|\\b(?:cover|resignation|love) letter\\b",
             "\\bheadlines\\b|\\belections?\\b|\\bpresident\\b|\\bprime minister\\b|\\bparliament\\b",
             "\\bcricket\\b|\\bfootball\\b|\\bsoccer\\b|\\bworld cup\\b|\\bipl\\b|\\bolympics?\\b|\\bmatch score\\b|\\bnba\\b|\\bformula 1\\b",
             "\\bmovies?\\b|\\bnetflix\\b|\\bcelebrit(?:y|ies)\\b|\\bteledrama\\b|\\btv shows?\\b",
@@ -81,7 +82,7 @@ final class AssistantScope {
                     "\\btemperature\\b|\\bnews\\b|\\bpolitic(?:s|al|ians?)\\b|\\bwar in\\b|\\bf1\\b|\\bmusic\\b|\\bsinger\\b|\\bseries to watch\\b",
                     "\\brestaurants?\\b|\\bhotels?\\b|\\bflights?\\b|\\bvisa\\b|\\btourist\\b|\\bholiday (?:destination|trip|package)\\b|\\btravel to\\b|\\bexchange rate\\b|\\bdollar rate\\b|\\bfuel price\\b",
                     "\\b(?:relationship|girlfriend|boyfriend|marriage|wedding|dating|divorce|breakup)\\b|\\bdiet\\b|\\blose weight\\b|\\bweight loss\\b|\\bworkout\\b|\\bsymptoms?\\b|\\bdoctor\\b|\\bmedicine\\b|\\bdisease\\b|\\bheadache\\b|\\bfever\\b|\\bdepress(?:ed|ion)\\b|\\banxiety\\b|\\breligio(?:n|us)\\b|\\bpray(?:er)?\\b",
-                    "\\blegal advice\\b|\\blawyer\\b|\\bsue (?:my|a|the)\\b|\\bimmigration\\b|\\bcareer advice\\b|\\bjob interview\\b|\\bcv\\b|\\bresume\\b|\\bsalary negotiation\\b|\\bhistory of\\b"));
+                    "\\blegal advice\\b|\\blawyer\\b|\\bsue (?:my|a|the)\\b|\\bimmigration\\b|\\bcareer advice\\b|\\bjob interview\\b|\\bcv\\b|\\bmy resume\\b|\\bresume for\\b|\\b(?:cover|resignation|love|recommendation) letter\\b|\\bjob application\\b|\\bbreak up with\\b|\\bmy (?:girlfriend|boyfriend|wife|husband|crush|ex)\\b|\\bplan (?:my|a|our) (?:holiday|trip|vacation|honeymoon)\\b|\\bvacation\\b|\\bsightseeing\\b|\\btourist\\b|\\bsalary negotiation\\b|\\bhistory of\\b"));
 
     /** Other software, unless the question is about importing from or replacing it in DexLanka. */
     private static final Pattern OTHER_PRODUCT = Pattern.compile(
@@ -93,7 +94,7 @@ final class AssistantScope {
     private static final Pattern GREETING = Pattern.compile(
             "^(?:hi+|hello+|hey+|hiya|yo|good (?:morning|afternoon|evening|day)|morning|ayubowan|aayubowan|vanakkam|vanakam|namaste|namaskar|greetings|hi there|hello there|hey there)(?: (?:there|ask erp|erp|bot|assistant|friend|team))?[!. ,]*$");
     private static final Pattern THANKS = Pattern.compile(
-            "^(?:thanks?(?: you| a lot| so much| very much)?|thank u|thx|ty|cheers|great|cool|nice|ok(?:ay)?|got it|perfect|awesome|good job|well done|stuthi|sthuthi|istuti|isthuthi|bohoma sthuthi|bohoma stuthi|nandri|nanri|romba nandri)[!. ,]*$");
+            "^(?:thanks?(?: you| u)?(?: (?:a lot|so much|very much|again|for (?:that|the help|your help)))?|thank u|thx|ty|cheers|great|cool|nice|ok(?:ay)?|got it|perfect|awesome|good job|well done|stuthi|sthuthi|istuti|isthuthi|bohoma sthuthi|bohoma stuthi|nandri|nanri|romba nandri)[!. ,]*$");
     private static final Pattern BYE =
             Pattern.compile("^(?:bye|goodbye|good bye|see you|see ya|later|good night|gn|ayubowan bye)[!. ,]*$");
     private static final Pattern WHO = Pattern.compile(
@@ -483,7 +484,7 @@ final class AssistantScope {
             last = matcher.end();
         }
         out.append(q.substring(last));
-        return out.toString();
+        return out.toString().replace("trail balance", "trial balance");
     }
 
     /** "delivered", "counting", "suppliers": a real inflection of a known word, never a typo of another one. */
@@ -502,6 +503,9 @@ final class AssistantScope {
             case "stok", "stck", "stocks" -> word.equals("stocks") ? "stocks" : "stock";
             case "qty" -> "qty";
             case "todays", "tday", "2day" -> "today";
+            case "hav", "hv" -> "have";
+            case "wher", "whr", "whre" -> "where";
+            case "wat", "wht" -> "what";
             case "reoder", "re-order", "reordr", "reorer" -> "reorder";
             case "imie", "iemi" -> "imei";
             case "grns" -> "grn";

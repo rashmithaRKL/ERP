@@ -136,7 +136,7 @@ final class AssistantIntents {
     private static final Pattern PRODUCTION_STATE = Pattern.compile(
             "\\b(?:in progress|running|open|active|wip|current(?:ly)?|underway|ongoing|late|behind|overdue|now|right now|how many|list|which|what)\\b");
     private static final Pattern STOCK = Pattern.compile(
-            "\\b(?:stock|stocks|on hand|in stock|inventory|stock levels?|quantity|qty|left|available|do we have|have we got)\\b");
+            "\\b(?:stock|stocks|on hand|in stock|inventory|stock levels?|quantity|qty|left|available|do we have|have we got)\\b|^how (?:much|many) .+ (?:is|are) (?:there )?(?:in|at) (?:the )?.*\\b(?:warehouse|store|stores|godown|location)\\b");
     private static final Pattern ACTIVITY = Pattern.compile(
             "\\b(?:operations|production postings|production activity|delivery lines|deliveries|inspections|postings|compare|changed)\\b");
     private static final Pattern STOCK_ITEM = Pattern.compile(String.join(
@@ -144,6 +144,7 @@ final class AssistantIntents {
             "(?:stock|inventory|quantity|qty|stock levels?|on hand|balance)(?: on hand| level| levels| available| left)?\\s+(?:of|for)\\s+(?<a>.+)",
             "how (?:much|many)\\s+(?<b>.+?)\\s+(?:do|did|have|are|is)\\s+(?:we|i|there)?\\s*(?:have|got|left|in stock|on hand|available|remaining)\\b.*",
             "how (?:much|many)\\s+(?<c>.+?)\\s+(?:is|are)\\s+(?:left|in stock|on hand|available|remaining)\\b.*",
+            "how (?:much|many)\\s+(?<h>.+?)\\s+(?:is|are|do we have|have we got)\\s+(?:there\\s+)?(?:in|at)\\s+(?:the\\s+)?[a-z0-9].*",
             "(?:do we have|have we got|is there|are there|any)\\s+(?<d>.+?)\\s+(?:in stock|on hand|available|left)\\b.*",
             "is\\s+(?<e>.+?)\\s+(?:in stock|available|out of stock)\\b.*",
             "(?:what is|what's|show(?: me)?|check)\\s+(?:the |our )?(?<f>.+?)\\s+(?:stock|inventory|on hand|balance|stock level)\\b.*",
@@ -194,8 +195,12 @@ final class AssistantIntents {
 
     private AssistantIntents() {}
 
+    /** "What does PARTIAL mean", "what are the order statuses": a question about the system, not the records. */
+    private static final Pattern EXPLAIN = Pattern.compile(
+            "\\bstatuses\\b|\\bwhat (?:does|do|is|are) .{1,60} (?:mean|stand for)\\b|\\bmeaning of\\b|\\bdifference between\\b|\\bwhat is (?:a|an|the) (?:blind count|payment run|lot|serial|reorder point|price book|credit note|debit note)\\b");
+
     static boolean howTo(String normalized) {
-        return HOW_TO.matcher(normalized).find()
+        return (HOW_TO.matcher(normalized).find() || EXPLAIN.matcher(normalized).find())
                 && !normalized.startsWith("how much")
                 && !normalized.startsWith("how many");
     }
@@ -270,7 +275,7 @@ final class AssistantIntents {
         String item = null;
         Matcher m = STOCK_ITEM.matcher(clean);
         if (m.find()) {
-            for (String group : new String[] {"a", "b", "c", "d", "e", "f", "g"}) {
+            for (String group : new String[] {"a", "b", "c", "h", "d", "e", "f", "g"}) {
                 String value = m.group(group);
                 if (value != null) {
                     item = value;
@@ -306,6 +311,9 @@ final class AssistantIntents {
 
     private static String tidy(String term) {
         String t = term.replaceAll("[?!.,]+$", "")
+                .replaceAll(
+                        "^(?:show(?: me)?|check|see|view|list|display|give me|tell me|get|find|what is|what's)(?:\\s+|$)",
+                        "")
                 .replaceAll("^(?:the|our|my|any|all|some|of|for|total)\\s+", "")
                 .replaceAll(
                         "\\s+(?:do we have|have we got|we have|is there|are there|currently|right now|now|today|left|available|remaining|in stock|on hand|please|pls|there)$",

@@ -127,6 +127,15 @@ enum AssistantLanguage {
         words.put("vitpanai", "sales");
         words.put("kidangu", "warehouse");
         words.put("inniku", "today");
+        words.put("indru", "today");
+        words.put("netru", "yesterday");
+        words.put("ada", "today");
+        words.put("iye", "yesterday");
+        words.put("keeyada", "how much");
+        words.put("kiyada", "how much");
+        words.put("kiyakda", "how much");
+        words.put("evvalavu", "how much");
+        words.put("evlo", "how much");
         return words;
     }
 }

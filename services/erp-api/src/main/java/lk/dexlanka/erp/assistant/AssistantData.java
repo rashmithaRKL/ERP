@@ -371,7 +371,7 @@ class AssistantData {
         var words = List.of(t.split("\\s+"));
         var allWords = new org.springframework.jdbc.support.SqlArrayValue(
                 "text", (Object[]) words.stream().map(w -> "%" + like(w) + "%").toArray(String[]::new));
-        return s.list(
+        var exact = s.list(
                 """
                 SELECT id,sku,name FROM items
                 WHERE tenant_id=? AND active
@@ -390,6 +390,50 @@ class AssistantData {
                 t,
                 like(t) + "%",
                 LIST + 1);
+        return exact.isEmpty() ? similarItems(a, words) : exact;
+    }
+
+    /**
+     * Items whose name has a word close to each word asked for ("pet resn" finds "PET resin · food grade"): at most one
+     * letter off, two for long words, or a prefix of at least four letters. Best (fewest corrections) first.
+     */
+    private List<Map<String, Object>> similarItems(Actor a, List<String> words) {
+        var asked = words.stream()
+                .map(w -> w.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", ""))
+                .filter(w -> w.length() >= 3)
+                .toList();
+        if (asked.isEmpty()) return List.of();
+        var scored = new ArrayList<Map.Entry<Integer, Map<String, Object>>>();
+        for (var r : s.list(
+                "SELECT id,sku,name FROM items WHERE tenant_id=? AND active ORDER BY name LIMIT 5000", a.tenant())) {
+            var tokens = (Store.str(r, "name") + " " + Store.str(r, "sku"))
+                    .toLowerCase(Locale.ROOT)
+                    .split("[^a-z0-9]+");
+            int total = 0;
+            boolean all = true;
+            for (String w : asked) {
+                int best = Integer.MAX_VALUE;
+                int allowed = w.length() >= 7 ? 2 : 1;
+                for (String token : tokens) {
+                    if (token.isEmpty()) continue;
+                    if (token.equals(w) || (w.length() >= 4 && token.startsWith(w))) {
+                        best = 0;
+                        break;
+                    }
+                    if (Math.abs(token.length() - w.length()) <= allowed)
+                        best = Math.min(best, AssistantScope.distance(w, token, allowed));
+                }
+                if (best > allowed) {
+                    all = false;
+                    break;
+                }
+                total += best;
+            }
+            if (all) scored.add(Map.entry(total, r));
+        }
+        scored.sort(Comparator.comparingInt((Map.Entry<Integer, Map<String, Object>> x) -> x.getKey())
+                .thenComparing(x -> Store.str(x.getValue(), "name").length()));
+        return scored.stream().limit(LIST + 1).map(Map.Entry::getValue).toList();
     }
 
     private String warehouseNames(Actor a) {
@@ -933,8 +977,12 @@ class AssistantData {
         return text == null || text.isEmpty() ? text : Character.toUpperCase(text.charAt(0)) + text.substring(1);
     }
 
+    /** "This month to date" reads "this month to date" mid-sentence; "November 2026" keeps its capital. */
     private static String lowerFirst(String text) {
         if (text == null || text.length() < 2 || Character.isUpperCase(text.charAt(1))) return text;
+        String first = text.split("[ (]", 2)[0];
+        if (!List.of("This", "Last", "Today", "Yesterday", "Year", "Next", "Expiring", "Current", "Balances", "Open")
+                .contains(first)) return text;
         return Character.toLowerCase(text.charAt(0)) + text.substring(1);
     }
 

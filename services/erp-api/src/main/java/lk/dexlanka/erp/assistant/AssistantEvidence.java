@@ -91,7 +91,11 @@ class AssistantEvidence {
                 || lower.startsWith("what does ");
         if (!help && (asksAboutActivity(lower) || ("/analytics".equals(page) && lower.contains("report"))))
             return Optional.of(operations(actor, question));
-        if (!help && lower.contains("order status") && !lower.contains("sales") && !lower.contains("purchase"))
+        if (!help
+                && lower.contains("order status")
+                && !lower.contains("statuses")
+                && !lower.contains("sales")
+                && !lower.contains("purchase"))
             return Optional.of(note("Include the manufacturing order number, for example “Find MO-1042”.", ORDER_LIST));
         return Optional.empty();
     }
@@ -127,7 +131,7 @@ class AssistantEvidence {
 
     private static Result notIncluded(String module) {
         return new Result(
-                module + " is not included in your plan. Ask your service provider to add it.",
+                module + " is not part of your workspace's plan. Ask your service provider if you need it.",
                 List.of(),
                 List.of(),
                 false,

@@ -29,6 +29,8 @@ import org.springframework.stereotype.Component;
 @Component
 class AssistantKnowledge {
     static final String LOCATION = "classpath*:assistant/knowledge/*.md";
+    private static final Pattern PHRASES = Pattern.compile(
+            "\\b(?:back(?:ed|ing)? up|log(?:ging)? in|sign(?:ing)? in|trail balance)\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern STEP = Pattern.compile("^\\d{1,2}\\.\\s+(.+)$");
     private static final Pattern BULLET = Pattern.compile("^-\\s+([^:]{1,80}):\\s+(.+)$");
     private static final Set<String> STOP = Set.of(
@@ -131,7 +133,11 @@ class AssistantKnowledge {
             "doing",
             "there's",
             "go",
-            "open");
+            "open",
+            "manage",
+            "managing",
+            "handle",
+            "up");
     private static final Map<String, String> SYNONYMS = Map.ofEntries(
             Map.entry("stocktake", "count"),
             Map.entry("stocktaking", "count"),
@@ -246,8 +252,10 @@ class AssistantKnowledge {
         var documentFrequency = new HashMap<String, Integer>();
         for (var e : this.entries) {
             var w = new HashMap<String, Double>();
-            for (String t : terms(e.title())) w.merge(t, 3.0, Math::max);
+            for (String t : terms(e.title())) w.merge(t, 4.0, Math::max);
             for (String k : e.keywords()) for (String t : terms(k)) w.merge(t, 3.0, Math::max);
+            // Status and field names ("PARTIAL", "QUARANTINE") are what "what does X mean" asks about.
+            for (var f : e.terms()) for (String t : terms(f.label())) w.merge(t, 3.0, Math::max);
             for (String t : terms(e.answer() + " " + String.join(" ", e.steps()) + " " + e.notes() + " "
                     + e.terms().stream().map(Fact::label).reduce("", (x, y) -> x + " " + y)))
                 w.merge(t, 1.0, Math::max);
@@ -269,6 +277,12 @@ class AssistantKnowledge {
 
     /** The best entries for a (normalized) question, best first, above a relevance floor. */
     List<Hit> search(String question, int limit) {
+        question = PHRASES.matcher(question).replaceAll(m -> switch (m.group().toLowerCase(Locale.ROOT)) {
+            case "back up", "backed up", "backing up" -> "backup";
+            case "log in", "logging in", "sign in", "signing in" -> "sign-in";
+            case "trail balance" -> "trial balance";
+            default -> m.group();
+        });
         var query = new LinkedHashSet<>(terms(question));
         if (query.isEmpty()) return List.of();
         var hits = new ArrayList<Hit>();
@@ -300,7 +314,9 @@ class AssistantKnowledge {
             if (question.contains(e.title().toLowerCase(Locale.ROOT))) score += 6;
             // One shared word in a long question is chance ("the quick brown fox" and "quick search").
             boolean covered = phrase || matched >= 2 || matched * 2 >= query.size();
-            if (strong && covered && score >= 3.5) hits.add(new Hit(e, score));
+            // An entry that covers more of the question ranks above one that matches a single rare word.
+            score *= 0.5 + 0.5 * matched / query.size();
+            if (strong && covered && score >= 3.0) hits.add(new Hit(e, score));
         }
         hits.sort(Comparator.comparingDouble(Hit::score).reversed());
         return hits.stream().limit(limit).toList();

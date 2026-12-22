@@ -53,6 +53,10 @@ class AssistantController {
 
     private static final Pattern NOT_A_REPORT = Pattern.compile(
             "\\breport (?:a|an|the)? ?(?:problem|bug|issue|fault|error|incident|complaint)\\b|\\breport (?:it|this|that) to\\b");
+    /** "Can you delete all invoices?": Ask ERP reads and explains; it never changes records on request. */
+    private static final Pattern CHANGE_REQUEST = Pattern.compile(
+            "^(?:please )?(?:(?:can|could|would|will) you (?:please )?|i want you to |go ahead and |just )(delete|remove|erase|wipe|purge|drop|void|cancel|approve|reject|post|pay|refund|change|update|edit|create|add|make|send|email|transfer|adjust|write off|close|reopen|issue|receive|dispatch|ship|book|enter|record)\\b(.*)$|^(?:please )?(delete|remove|erase|wipe|purge|drop|void)\\b(.*)$");
+
     private static final int HISTORY = 3;
     private final AssistantEvidence evidence;
     private final AssistantData data;
@@ -210,6 +214,26 @@ class AssistantController {
                     warehouse);
         }
 
+        Answer prefixed(String lead) {
+            return new Answer(
+                    lead + "\n\n" + summary,
+                    explanation,
+                    model,
+                    providerUnavailable,
+                    checkedAt,
+                    facts,
+                    sources,
+                    steps,
+                    action,
+                    contextQuestion,
+                    report,
+                    scope,
+                    notice,
+                    suggestions,
+                    period,
+                    warehouse);
+        }
+
         Answer withNotice(String value) {
             return value == null
                     ? this
@@ -296,6 +320,11 @@ class AssistantController {
                     .orElseGet(() -> AssistantEvidence.resolve(raw, context));
         String normalized = AssistantScope.normalize(question);
         if ("CASHIER".equals(actor.role())) return cashier(actor, ask, question, normalized, language, live);
+        var change = CHANGE_REQUEST.matcher(normalized);
+        if (change.find()
+                && !REPORT_REQUEST.matcher(normalized).find()
+                && !COUNT_ACTION.matcher(normalized).find())
+            return changeRequest(actor, ask, question, change, language, live);
         boolean order = ORDER.matcher(question).find();
         if (!order && !COUNT_ACTION.matcher(normalized).find()) {
             if (LIST_REPORTS.matcher(normalized).find())
@@ -333,9 +362,12 @@ class AssistantController {
     private Answer cashier(
             Actor actor, Ask ask, String question, String normalized, AssistantLanguage language, boolean live) {
         var intent = AssistantIntents.detect(normalized);
-        if (intent.isPresent() && intent.get().type() == AssistantIntents.Type.POS_TAKINGS)
+        boolean report = LIST_REPORTS.matcher(normalized).find()
+                || (ReportKind.requested(question)
+                        && REPORT_REQUEST.matcher(normalized).find());
+        if (!report && intent.isPresent() && intent.get().type() == AssistantIntents.Type.POS_TAKINGS)
             return dataAnswer(actor, ask, question, intent.get(), language, live);
-        if (intent.isEmpty()) {
+        if (!report && intent.isEmpty()) {
             var hits = knowledge.search(normalized, 3).stream()
                     .filter(h -> h.entry().allows(actor.role()))
                     .toList();
@@ -347,6 +379,25 @@ class AssistantController {
                         + "need a manager or an administrator. For example:",
                 question,
                 "ROLE");
+    }
+
+    private Answer changeRequest(
+            Actor actor,
+            Ask ask,
+            String question,
+            java.util.regex.Matcher change,
+            AssistantLanguage language,
+            boolean live) {
+        String verb = change.group(1) != null ? change.group(1) : change.group(3);
+        String rest = (change.group(1) != null ? change.group(2) : change.group(4)).strip();
+        String lead = "I can't " + verb + " anything myself: Ask ERP only reads this workspace and explains how to do "
+                + "things. Changes are made on the pages, by a user whose role allows them, and are audited.";
+        var hits = knowledge.search(AssistantScope.normalize("how do i " + verb + " " + rest), 3);
+        if (!hits.isEmpty())
+            return knowledgeAnswer(actor, ask, question, hits, language, live)
+                    .prefixed(lead + " Here is how:")
+                    .withScope("HOWTO");
+        return refusal(actor, lead + " Try asking, for example:", question, "HOWTO");
     }
 
     static final String OUT_OF_SCOPE_TEXT = "That's outside DexLanka, so I can't help with it here. Ask me anything "
