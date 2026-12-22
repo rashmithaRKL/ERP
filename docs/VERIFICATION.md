@@ -28,10 +28,12 @@ Tests (targeted runs on the macOS dev machine, embedded PostgreSQL; the full sui
 - Before the fix: `EncodedPathTest` 2 of 2 and `EncodedPathFieldAccessTest` 1 of 1 failed (encoded sign-in answered 401
   instead of 400/429; a locked account signed in with 200 through the encoded path; `/%61pi/state` gave an operator
   `hourly_rate`, `standard_cost`, `stock_value`, `unit_cost`, `value_amount`).
-- After the fix: `EncodedPathTest`, `EncodedPathFieldAccessTest`, `SignInProtectionTest`, `AccountActivationTest`,
-  `CostFieldVisibilityTest`, `FieldAccessTest`, `MfaTest`, `DemoPersonaSwitchTest`, `HostedDemoTest`,
-  `AssistantIntegrationTest`, `AssistantReportTest`, `RequestCorrelationTest`, `TrustedProxiesTest`: 56 tests,
-  0 failures. New `SecurityHardeningTest` (13, each layer on its own) and `AssistantLimitsTest` (4): 17 tests, 0 failures.
+- After the fix, one run of 20 classes, 93 tests, 0 failures, 0 errors: the new `SecurityHardeningTest` (13, each layer
+  on its own), `AssistantLimitsTest` (4), `EncodedPathTest` (2), `EncodedPathFieldAccessTest` (1), and the existing
+  `SignInProtectionTest`, `AccountActivationTest`, `CostFieldVisibilityTest`, `FieldAccessTest`, `MfaTest`,
+  `DemoPersonaSwitchTest`, `HostedDemoTest`, `DemoSeedChainTest`, `AssistantIntegrationTest`, `AssistantReportTest`,
+  `RequestCorrelationTest`, `TrustedProxiesTest`, `PackagedWebTest`, `ProductionConfigTest`,
+  `ReadAccessDenyByDefaultTest`, `RoleAccessMatrixTest`. No new WARN lines (only the negative tests' 404s).
   `spotless:check` and `test-compile` pass. The nginx and Caddy files were not run (`nginx -t` and Caddy are not
   installed here); check them in the next Docker run.
 
