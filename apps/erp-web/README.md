@@ -272,3 +272,13 @@ carry a `snapshot` of the party, seller, register and lines as posted (`docs/api
 snapshot and keep live data. `SnapshotNote` adds a plain note when the snapshot was backfilled
 for a document posted before V100 or when the partner's details have changed since. Lists and
 statements show current partner details by design.
+
+## Item sourcing and reorder (V111, MB-6d)
+
+`features/sourcing/` holds the web side of `docs/api/API.md`, "MB-6d item suppliers and reorder". The item drawer's
+**Suppliers & reorder** tab (ADMIN, PLANNER, WAREHOUSE) reads `GET /api/items/{id}/sourcing` (query key
+`['items', 'sourcing', id]`, refreshed by the item master sync) and edits supplier links with the preferred flag and
+per-warehouse min / reorder point / max (PLANNER or WAREHOUSE), plus substitutes, compatibility and the lifecycle
+status (PLANNER). **Inventory → Reorder** shows the suggestions grouped by supplier (needs the `SALES_PROCUREMENT`
+module; key `['purchasing', 'reorder-suggestions', filters]`, so `invalidatePurchasing` refreshes it) with one
+**Create draft PO** per group (`draftOrderFor` builds the `POST /api/purchases/orders` body), and every stock level.
