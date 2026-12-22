@@ -1,5 +1,5 @@
 import { useTabParam } from '../app/urlState';
-import { useStateData } from '../app/workspace';
+import { useStateData, useWorkspace } from '../app/workspace';
 import { Panel, TruncatedNotice } from '../components';
 import { AdjustmentsTab } from '../features/inventory/AdjustmentsTab';
 import { usePaged } from '../features/inventory/api';
@@ -8,6 +8,8 @@ import { LedgerTab } from '../features/inventory/LedgerTab';
 import { LotsTab } from '../features/inventory/LotsTab';
 import { TransfersTab } from '../features/inventory/TransfersTab';
 import { WarehousesTab } from '../features/inventory/WarehousesTab';
+import { mayReadSerials } from '../features/serials/api';
+import { SerialsTab } from '../features/serials/SerialsTab';
 import '../features/inventory/inventory.css';
 import { money, num } from '../lib/format';
 import { shows } from '../lib/rows';
@@ -21,12 +23,16 @@ const TABS = [
   { value: 'counts', label: 'Counts' },
   { value: 'warehouses', label: 'Warehouses' },
 ];
+// V112: serial units and warranty lookup, for every role that reads serials.
+const SERIALS_TAB = { value: 'serials', label: 'Serials' };
 
-/** Route `/inventory` (`?tab=ledger|adjustments|transfers|counts|warehouses`): lots, ledger, adjustments, transfers, cycle counts and warehouses. */
+/** Route `/inventory` (`?tab=ledger|adjustments|transfers|counts|warehouses|serials`): lots, ledger, adjustments, transfers, cycle counts and warehouses. */
 export default function InventoryPage() {
   const data = useStateData();
+  const { user } = useWorkspace();
+  const tabs = mayReadSerials(user.role) ? [...TABS, SERIALS_TAB] : TABS;
   const [tab, setTab] = useTabParam(
-    TABS.map((t) => t.value),
+    tabs.map((t) => t.value),
     'lots',
   );
   const approvals = usePaged('adjustments', '/inventory/adjustments', {
@@ -71,7 +77,7 @@ export default function InventoryPage() {
       <Panel className="inventory-panel">
         <Tabs
           label="Inventory views"
-          items={TABS.map((t) => ({
+          items={tabs.map((t) => ({
             ...t,
             count:
               t.value === 'adjustments' && pending
@@ -89,6 +95,7 @@ export default function InventoryPage() {
         {tab === 'transfers' && <TransfersTab />}
         {tab === 'counts' && <CountsTab open={counting} />}
         {tab === 'warehouses' && <WarehousesTab />}
+        {tab === 'serials' && <SerialsTab />}
       </Panel>
     </>
   );

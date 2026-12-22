@@ -272,3 +272,14 @@ carry a `snapshot` of the party, seller, register and lines as posted (`docs/api
 snapshot and keep live data. `SnapshotNote` adds a plain note when the snapshot was backfilled
 for a document posted before V100 or when the partner's details have changed since. Lists and
 statements show current partner details by design.
+
+## Serial numbers and warranty (V112, MB-6b)
+
+`features/serials/` reads and writes `/api/serials` (`docs/api/API.md`, "MB-6b serial numbers and warranty").
+**Inventory → Serials** has the warranty lookup by exact serial/IMEI, the lots awaiting serials (register them by
+scanning) and every unit with search, status and warehouse filters; a unit opens `SerialDrawer` (history, sales,
+warranties, inspection and warranty-customer actions). The item drawer's **Serials** tab edits tracking, format and
+warranty terms. `SerialEntryDialog` is the one scan/type/paste dialog (count must match the quantity, format and IMEI
+check-digit feedback, optional server check per serial); transfers (`TransferSerials` in the transfer drawer), till
+lines (`CartLineSerials`, `CartSerialTracking`; `cartProblem` asks for the serials before checkout) and returns
+(`ReturnLineSerials`) only render these components. Serial queries share the `inventory` query prefix.
