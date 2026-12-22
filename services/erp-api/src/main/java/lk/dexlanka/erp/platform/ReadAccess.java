@@ -96,6 +96,8 @@ public final class ReadAccess {
     public static final List<Rule> RULES = List.of(
             // Sign-in and the session (also answered for signed-out clients; SecurityConfig decides who may call).
             rule(SIGNED_IN, "sign-in and session", "/api/health", "/api/auth/**"),
+            // MB-14a: the liveness/readiness probes (also signed out) and the build shown in the profile dialog.
+            rule(SIGNED_IN, "health probes and build version", "/api/health/live", "/api/health/ready", "/api/version"),
             // The platform operator console never serves workspace users (EntitlementInterceptor answers
             // OPERATOR_ONLY).
             rule(NO_ROLE, "operator console", "/api/operator/**"),

@@ -22,3 +22,6 @@ graphify-out
 .rtk
 dev-licensing
 *.age
+
+# MB-14a: Docker secret files (scripts/init-secrets.sh) never reach the build context
+secrets

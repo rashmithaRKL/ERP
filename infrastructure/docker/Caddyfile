@@ -1,4 +1,13 @@
 {$DOMAIN} {
+  # Security review 22 December 2026 (L1): browsers keep to HTTPS for a year. Caddy has no built-in rate limit (that
+  # needs a custom build with a plugin); the per-client limits are in nginx and the API.
+  header Strict-Transport-Security "max-age=31536000"
   encode zstd gzip
-  reverse_proxy web:8080
+  # Prometheus metrics are for the private network only.
+  @metrics path /api/operator/metrics*
+  respond @metrics 404
+  # MB-14a: a request id of the gateway's own (any client value is replaced), passed through nginx to the API's logs.
+  reverse_proxy web:8080 {
+    header_up X-Request-Id {http.request.uuid}
+  }
 }
