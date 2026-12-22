@@ -12,3 +12,16 @@ app:
   backup:
     # V35: tests point BackupMonitor at their own status files.
     status-file: ""
+  operations:
+    rate-limit:
+      # MB-14a: tests share workspaces' request rates in one process; WorkspaceRateLimitTest switches it on for itself.
+      enabled: false
+    readiness:
+      # MB-14a: the suite must not depend on 512 MB free in java.io.tmpdir, and waits for a probe it started instead of
+      # answering "checking" while a new connection to the embedded database opens.
+      min-free-disk-mb: 1
+      answer-wait: 2s
+    metrics:
+      # MB-14a: the whole suite creates far more than the default 500 workspaces in one process; the metrics tests look
+      # up their own workspace's counters, which must not land in "other".
+      max-workspaces: 20000

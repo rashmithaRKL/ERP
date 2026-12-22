@@ -9,6 +9,7 @@ import {
 } from '../features/offline/OfflineQueueProvider';
 import { request } from '../lib/api';
 import type { User } from '../lib/api';
+import { BuildVersion } from './BuildVersion';
 import { OPERATOR_PATH } from './session';
 
 /** Where a demo persona starts: the scoped inventory (V37), the operator console (V42) or the overview. */
@@ -18,7 +19,10 @@ function personaHome(role: string) {
   return role === 'platform' ? OPERATOR_PATH : '/';
 }
 
-/** Avatar menu: the signed-in user, the demo persona switcher, password change, two-step sign-in and sign-out. */
+/**
+ * Avatar menu: the signed-in user, the demo persona switcher, password change, two-step sign-in, sign-out and the
+ * server build (MB-14a).
+ */
 export function ProfileDialog({
   user,
   onChangePassword,
@@ -142,6 +146,7 @@ export function ProfileDialog({
             {demo ? 'Restart demo session' : 'Sign out'}
           </button>
         </div>
+        <BuildVersion />
       </div>
     </Overlay>
   );

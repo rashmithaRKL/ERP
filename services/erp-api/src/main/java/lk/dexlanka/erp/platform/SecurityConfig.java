@@ -1,6 +1,7 @@
 package lk.dexlanka.erp.platform;
 
 import java.time.Duration;
+import lk.dexlanka.erp.operations.WorkspaceRateLimit;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -36,6 +37,10 @@ import org.springframework.security.web.savedrequest.NullRequestCache;
  * alone (the account lock holds inside authentication too, H1); {@link CanonicalApiPath} refuses encoded API paths before
  * this chain; no request is saved on a 401 and only {@code GET /api/auth/csrf} starts a signed-out session, with a short
  * idle time that a sign-in raises ({@link SessionLimits}, M1).
+ * <p>MB-14a: the liveness and readiness probes ({@code /api/health/live}, {@code /api/health/ready}) are open like
+ * {@code /api/health}; the request limit ({@link RequestRateLimit}) runs right before {@link SessionGuard}, so a throttled
+ * principal costs no revalidation query, and {@link WorkspaceRequestContext} right after it (the logging context's
+ * identity).
  */
 @Configuration
 class SecurityConfig {
@@ -88,6 +93,7 @@ class SecurityConfig {
             PlatformAudit audit,
             SignInProtection signIns,
             SecurityEvents events,
+            WorkspaceRateLimit workspaceRateLimit,
             @Value("${app.demo:false}") boolean demo,
             @Value("${app.hosted-demo:false}") boolean hostedDemo,
             @Value("${app.security.activation.max-requests-per-minute:" + ActivationRateLimit.DEFAULT_PER_MINUTE + "}")
@@ -100,7 +106,9 @@ class SecurityConfig {
                                 "/api/auth/demo",
                                 "/api/auth/activation",
                                 "/api/auth/activation/check",
-                                "/api/health")
+                                "/api/health",
+                                "/api/health/live",
+                                "/api/health/ready")
                         .permitAll()
                         .anyRequest()
                         .authenticated())
@@ -207,7 +215,11 @@ class SecurityConfig {
             http.addFilterBefore(new HostedDemo.ReadOnlyFilter(), UsernamePasswordAuthenticationFilter.class);
         http.addFilterBefore(new LoginRateLimit(signIns), UsernamePasswordAuthenticationFilter.class);
         http.addFilterBefore(new ActivationRateLimit(activationPerMinute), UsernamePasswordAuthenticationFilter.class);
+        // Filters of equal order keep the order they were added in: the request limit, SessionGuard, then the logging
+        // context's identity.
+        http.addFilterBefore(new RequestRateLimit(workspaceRateLimit), AuthorizationFilter.class);
         http.addFilterBefore(new SessionGuard(store.db(), policy, demo), AuthorizationFilter.class);
+        http.addFilterBefore(new WorkspaceRequestContext(), AuthorizationFilter.class);
         return http.build();
     }
 

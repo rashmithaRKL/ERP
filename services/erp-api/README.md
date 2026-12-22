@@ -39,6 +39,7 @@ cash count and managers review discrepancies above the register threshold.
 |---|---|
 | `lk.dexlanka.erp` | `ErpApplication` only (component scan root) |
 | `jobs` | EP-4a durable background jobs. `BackgroundJobQueue` accepts workspace-scoped requests from backend services. `BackgroundJobRunner` leases ready requests for registered handlers and records all attempts. |
+| `operations` | MB-14a production operations, provider-neutral (see "Observability endpoints" below): `OperationsSettings` (`app.operations.*`), `Readiness` (the `/api/health/ready` checks), `BuildVersion` (`/api/version` from build-info), `LogContext` (the MDC keys `requestId`, `tenantId`, `userId`, `route`), `LogFormatEnvironment` (`APP_LOG_FORMAT`, registered in `META-INF/spring.factories`), `RequestMetrics` (bounded in-memory request counters), `WorkspaceRateLimit` (per-workspace token bucket), `OperationsSnapshot` (`/api/operator/metrics`). The HTTP side lives in `platform` (`OperationsController`, `WorkspaceRequestContext`, `RequestCorrelation`) and `operator` (`OperatorMetricsController`). |
 | `outbox` | EP-4a event delivery. `OutboxRelay` registers typed subscriptions and enqueues captured deliveries through the job runner. `OutboxDeliveryService` records a receipt for each successful consumer and event. |
 | `platform` | `Store` (posting primitives; V24: `journal` posts on a posting date — system postings on today's Asia/Colombo date — and multi-line MANUAL/REVERSAL entries through an overload, `openPeriod(actor, postingDate)`, `today()`), `Actor` (identity + role checks), `ErpUser` (principal with its session version), `SecurityConfig`, `LoginRateLimit`, `SessionGuard` (per-request revocation, role refresh, forced password change; V17: the `MFA_REQUIRED` code step and the `MFA_SETUP_REQUIRED` administrator gate, from session attributes), `Passwords` (the password rule, temporary passwords), `PasswordService` + `AccountCommands` (self-service change), `PasswordAttemptLimit` (V9: 5 wrong current passwords per account in 15 minutes, then 429), `AuthController` (`/api/health`, `/api/auth/*`); V17 two-step sign-in: `Totp` (RFC 6238 codes and Base32), `MfaSecrets` (AES-256-GCM encryption of the secrets under `app.mfa.encryption-key` / `MFA_ENCRYPTION_KEY`; the API refuses to start without it), `MfaPolicy` (administrators of a non-demo workspace must use it, `app.mfa.required-for-admins`), `MfaAttemptLimit` (5 wrong codes per account in 15 minutes, then 429), `MfaService` + `MfaController` (`/api/auth/mfa/*`: set-up, enable, the code step, recovery codes, disable); V97 (MB-0g) first-administrator activation links: `AccountActivation` (issue inside an operator command, check, activate; tokens hashed, single use, 24 hours), `ActivationController` (public `/api/auth/activation`, `/api/auth/activation/check`), `ActivationAttemptLimit` (invalid links per client address, in the database: 10 in 15 minutes block the address, which then gets 429 for a link that is not usable while a valid, eligible link still works; one `ACTIVATION_BLOCKED` event per block; failures older than the window are deleted as `sign_in_attempts` are), `ActivationRateLimit` (30 requests per address per minute to both routes, in memory, 429 before any database access, like `LoginRateLimit`); `ApiErrors` (the single `@RestControllerAdvice`) |
 | `catalog` | Organization, user accounts, partners (maintenance and directory in `Partner*` files), items, work centers (machines), BOM revisions; item master (V4: `ItemService`, `UnitService` conversion service, `CategoryService`, `VariantService`, `ItemQuery`); multi-level BOMs (V7: `BomGraph` structure + roll-up, `BomService` copy/edit-draft + approval rules called from `CatalogService.approveBom`, `BomQuery` explosion/where-used/compare/cost, `BomStateSections`) |
@@ -793,6 +794,7 @@ partial work on failure.
 | Too many wrong two-step sign-in codes (`MfaAttemptLimit`, per account, V17) | 429 | `application/problem+json`, `detail` "Too many incorrect codes. Try again in N minutes." |
 | Unusable activation link (`AccountActivation`, V97) | 400 | `application/problem+json`, `code` `ACTIVATION_INVALID`, the same `detail` for every reason |
 | Too many invalid activation links (`ActivationAttemptLimit`, per client address, V97) | 429 | `application/problem+json`, `detail` "Too many invalid activation links. Try again in N minutes." and `Retry-After`; only for a link that is not usable, from an address that has reached the limit; a valid, eligible link is never refused by it |
+| User or workspace over its request limit (`RequestRateLimit` before `SessionGuard` + `operations.WorkspaceRateLimit`, per user, then per workspace, or per session; in memory, MB-14a) | 429 | `application/problem+json`, `code` `USER_RATE_LIMITED` (the user's or session's own bucket) or `WORKSPACE_RATE_LIMITED`, `detail` and `message`, `requestId`, and `Retry-After` |
 | Too many activation requests (`ActivationRateLimit`, per client address, in memory, V97) | 429 | `application/problem+json`, `detail` and `message` "Too many activation requests. Try again in a minute." and `Retry-After`; nothing is read or written |
 | Database trigger `RAISE EXCEPTION` (SQLSTATE P0001) | 409 | `application/problem+json`, the trigger's message in `detail` |
 | Repeated bank transfer reference or cheque number (V98 reference indexes) | 409 | `application/problem+json`, `code` `DUPLICATE_REFERENCE`, `field` `reference`, `detail` naming the rule |
@@ -810,6 +812,40 @@ with the cause. Do not log a 5xx yourself, and never put SQL or internals in a `
 and audit is `RequestCorrelation.clientAddress(request)`. Read it from there, never from `X-Forwarded-For` directly.
 `TRUSTED_PROXIES` (comma-separated addresses or CIDR ranges; default loopback) lists the proxies whose
 `X-Forwarded-For` is believed.
+
+### Observability endpoints (MB-14a)
+
+The contract is in `docs/api/API.md`, "Production operations (MB-14a)"; the hosting side (compose healthchecks, log
+shipping, alerts) is in `docs/deployment/OPERATIONS.md`. In short:
+
+| Path | Access | Purpose |
+|---|---|---|
+| `GET /api/health` | open | unchanged V1 check (`{"status":"UP"}`), for existing monitors |
+| `GET /api/health/live` | open | liveness, no database |
+| `GET /api/health/ready` | open | readiness: database within `APP_READINESS_TIMEOUT` (2 s), migrations at this build's version, `APP_READINESS_MIN_FREE_DISK_MB` (512) free on `APP_READINESS_DISK_PATHS`; 503 when a check is `DOWN` (or `CHECKING` before the first probe); served from a probe thread's last result (3 s cache), never waiting more than 100 ms |
+| `GET /api/version` | signed in | `{version}`; administrators and platform operators also get `commit` and `buildTime` (never in the hosted demo), from `META-INF/build-info.properties`; pass `-Dgit.commit=<sha>` to the Maven build or `APP_BUILD_COMMIT` at run time |
+| `GET /api/operator/metrics` | verified platform operators | in-memory, per-process metrics: per-workspace request counts and latency buckets, errors, throttling, HikariCP pool, readiness details with disk space, job queue depth, outbox backlog, JVM |
+
+Rules for new code:
+
+- `RequestCorrelation` puts `requestId` and `route` into the logging context (an inbound `X-Request-Id` only from a
+  trusted proxy) and `WorkspaceRequestContext` (right after `SessionGuard` in the security chain) adds `tenantId` and
+  `userId`. Work on another thread opens its own context with
+  `try (var context = LogContext.open(id, tenant, null, "KIND"))`, as `BackgroundJobRunner` (`job-<id>-<attempt>`) and
+  `OutboxRelay` (`outbox-<uuid>`) do. Never put a secret, token, email address or request body into it or into a log
+  line; the route has no query string.
+- `APP_LOG_FORMAT=json` (default in the `staging` profile) gives one ECS JSON object per line with those keys as
+  fields; text is the default for local runs, the demo and the tests.
+- The request limit (`app.operations.rate-limit.*`: per user 600 a minute, burst 200, checked first; per workspace 3000,
+  burst 600; sessions still finishing sign-in, and every hosted-demo session, on their own; off in the test profile)
+  runs in `RequestRateLimit`, just before `SessionGuard`, so a throttled principal costs no revalidation query. It never
+  applies to health probes, `/api/auth/**`, signed-out requests or platform operators. `WorkspaceRateLimitTest`
+  switches it on for itself; a test that sends many requests from one workspace needs nothing.
+- Readiness checks run on a probe thread (`Readiness`): a new check must not block a request thread either; the test
+  profile sets `min-free-disk-mb: 1` and `answer-wait: 2s`, so the suite neither needs 512 MB free nor sees `CHECKING`.
+- New health probes go under `/api/health/` so they stay unlimited and uncounted (`RequestCorrelation.isHealthProbe`).
+- Secrets are explicit `${NAME:default}` placeholders in `application.yml`, so an environment variable or a config-tree
+  file of that name (`SPRING_CONFIG_IMPORT=configtree:/run/secrets/`) fills them; a new secret follows the same shape.
 
 
 ### V28 financial statements and period close

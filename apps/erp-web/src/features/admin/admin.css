@@ -144,6 +144,7 @@
 .adm-password-fields { grid-template-columns: 1fr; }
 .login-form > .text-button { margin-top: 4px; }
 .profile-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.profile-version { margin-top: 14px; font-size: 12px; overflow-wrap: anywhere; }
 
 /* Two-step sign-in (V17) */
 .mfa-setup, .mfa-codes { display: flex; flex-direction: column; gap: 14px; }
