@@ -117,7 +117,7 @@ CROSS JOIN LATERAL jsonb_array_elements(p.cart->'lines') WITH ORDINALITY AS l(li
 INSERT INTO pos_pickup_collections(id,tenant_id,pickup_id,sale_id,seq,final,lines,booked_value,advance_applied,
                                    created_by,created_at)
 SELECT 'v115-' || p.id, p.tenant_id, p.id, p.sale_id, 1, true,
-       (SELECT COALESCE(jsonb_agg(jsonb_build_object('line_id', pl.line_no, 'quantity', pl.booked_quantity)
+       (SELECT COALESCE(jsonb_agg(jsonb_build_object('line_id', pl.line_no, 'quantity', trim_scale(pl.booked_quantity))
                                   ORDER BY pl.line_no), '[]'::jsonb)
         FROM pos_pickup_lines pl WHERE pl.tenant_id = p.tenant_id AND pl.pickup_id = p.id),
        p.quoted_total, LEAST(p.advance_amount, s.total_amount), p.closed_by, COALESCE(p.closed_at, s.completed_at)

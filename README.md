@@ -98,6 +98,7 @@ database with tests; limits are listed in [the feature register](docs/FEATURES.m
 - **Retail scale labels** (V88) let staff configure a store’s EAN-13 weight labels in Products and add the exact weight to the POS cart with a scan.
 - **Cashier pickup orders** (V89) hold stock for product reservations and record custom cake instructions and cash advances. Cashiers collect the order through the same till and print its sale receipt.
 - **Cashier history controls** (V91) show receipts and shifts for review. Cashier refunds and pickup cancellations require approval through an authorized POS manager or administrator.
+- **Cake orders and reservations** (V115) add structured cake details, a production schedule and calendar, reservation expiry, collection of reservations in several visits, and deposit, balance-due and payment status on every booking.
 
 ## Try the complete workflow
 

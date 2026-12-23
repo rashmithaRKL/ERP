@@ -32,10 +32,10 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 
 | | Count |
 |---|---:|
-| endpoints | 729 |
-| permissions | 545 |
+| endpoints | 733 |
+| permissions | 546 |
 | read | 59 |
-| action | 372 |
+| action | 373 |
 | state | 47 |
 | page | 26 |
 | field | 4 |
@@ -46,12 +46,12 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 
 | Role | read | action | state | page | field | approval | platform |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| ADMIN | 59 | 372 | 47 | 26 | 4 | 7 | 0 |
+| ADMIN | 59 | 373 | 47 | 26 | 4 | 7 | 0 |
 | PLANNER | 41 | 153 | 30 | 23 | 4 | 3 | 0 |
 | WAREHOUSE | 30 | 56 | 23 | 14 | 3 | 1 | 0 |
 | OPERATOR | 16 | 28 | 18 | 11 | 0 | 0 | 0 |
 | QUALITY | 17 | 44 | 19 | 10 | 0 | 0 | 0 |
-| SALES | 28 | 61 | 23 | 12 | 1 | 0 | 0 |
+| SALES | 28 | 62 | 23 | 12 | 1 | 0 | 0 |
 | VIEWER | 19 | 15 | 19 | 13 | 0 | 0 | 0 |
 | MAINTENANCE | 17 | 25 | 18 | 12 | 0 | 0 | 0 |
 | FINANCE | 35 | 129 | 33 | 15 | 4 | 4 | 0 |
@@ -85,14 +85,17 @@ them again.
 | `POST /api/workforce/leave/requests/{id}/cancel` | WorkforceController#cancelLeave | Every role cancels its own leave request; another employee's needs a supervisor role (WorkforceRules.supervisor) | WorkforceRules#supervisor |
 | `POST /api/workforce/timesheets/submit` | WorkforceController#submit | Every role submits its own timesheet; another employee's needs a supervisor role (WorkforceRules.supervisor) | WorkforceRules#supervisor |
 
-### Reads a service narrows below its `ReadAccess` rule (3)
+### Reads a service narrows below its `ReadAccess` rule (6)
 
 A service check below the read rule. With a condition, only the requests that meet it are narrowed;
 the rest answer the rule's roles.
 
 | Endpoint | Effective roles | When |
 |---|---|---|
+| `GET /api/pos/pickups/calendar` | ADMIN, SALES | every request |
 | `GET /api/pos/pickups/monitor` | ADMIN, SALES | every request |
+| `GET /api/pos/pickups/monitor/{id}` | ADMIN, SALES | every request |
+| `GET /api/pos/pickups/production` | ADMIN, SALES | every request |
 | `GET /api/serials/pending-lots` | ADMIN, PLANNER, WAREHOUSE, QUALITY, SALES | every request |
 | `GET /api/telemetry/observations` | ADMIN | `machineId == null` |
 
@@ -212,9 +215,9 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `health.live.read` | health probes and build version | CORE | every role | `GET /api/health/live` (public)<br>`GET /api/health/ready` (public)<br>`GET /api/version` |
 | `state.read` | workspace shell | CORE | every role | `GET /api/approval-policies`<br>`GET /api/state` |
 | `assistant.read` | Ask ERP | CORE | every role but CASHIER | `GET /api/assistant/reports/{id}/pdf`<br>`GET /api/assistant/settings` |
-| `pos.till.read` | Point of sale → Till | POS | ADMIN, SALES, CASHIER | `GET /api/pos/approvers`<br>`GET /api/pos/catalog`<br>`GET /api/pos/customers`<br>`GET /api/pos/insights/details`<br>`GET /api/pos/insights/items`<br>`GET /api/pos/lookup`<br>`GET /api/pos/pickups`<br>`GET /api/pos/pickups/monitor` (ADMIN, SALES)<br>`GET /api/pos/pickups/{id}`<br>`GET /api/pos/scan`<br>`GET /api/pos/till` |
+| `pos.till.read` | Point of sale → Till | POS | ADMIN, SALES, CASHIER | `GET /api/pos/approvers`<br>`GET /api/pos/catalog`<br>`GET /api/pos/customers`<br>`GET /api/pos/insights/details`<br>`GET /api/pos/insights/items`<br>`GET /api/pos/lookup`<br>`GET /api/pos/pickups`<br>`GET /api/pos/pickups/calendar` (ADMIN, SALES)<br>`GET /api/pos/pickups/monitor` (ADMIN, SALES)<br>`GET /api/pos/pickups/production` (ADMIN, SALES)<br>`GET /api/pos/pickups/{id}`<br>`GET /api/pos/scan`<br>`GET /api/pos/till` |
 | `pos.sessions.read` | Point of sale → Sessions, Receipts (cashier: own) | POS | ADMIN, SALES, FINANCE, CASHIER | `GET /api/pos/export/sales`<br>`GET /api/pos/returns`<br>`GET /api/pos/returns/{id}`<br>`GET /api/pos/sales`<br>`GET /api/pos/sales/{id}`<br>`GET /api/pos/sessions`<br>`GET /api/pos/sessions/{id}`<br>`GET /api/pos/sessions/{id}/activity` |
-| `pos.read` | Point of sale → setup and reports | POS | ADMIN, SALES, FINANCE | `GET /api/pos/export/report`<br>`GET /api/pos/payment-methods`<br>`GET /api/pos/prices`<br>`GET /api/pos/quick-keys`<br>`GET /api/pos/registers`<br>`GET /api/pos/reports/summary` |
+| `pos.read` | Point of sale → setup and reports | POS | ADMIN, SALES, FINANCE | `GET /api/pos/export/report`<br>`GET /api/pos/payment-methods`<br>`GET /api/pos/pickups/monitor/{id}` (ADMIN, SALES)<br>`GET /api/pos/prices`<br>`GET /api/pos/quick-keys`<br>`GET /api/pos/registers`<br>`GET /api/pos/reports/summary` |
 | `admin.periods.read` | Accounting → Periods | FINANCE | ADMIN, FINANCE | `GET /api/admin/periods` |
 | `admin.industry_packages.read` | Administration → Industry packages (V83) | CORE | ADMIN | `GET /api/admin/industry-packages`<br>`GET /api/admin/industry-packages/applications`<br>`GET /api/admin/industry-packages/applications/{id}`<br>`GET /api/admin/industry-packages/{code}/versions/{version}`<br>`GET /api/admin/industry-packages/{code}/versions/{version}/preview` |
 | `admin.read` | Administration | CORE, WAREHOUSE | ADMIN | `GET /api/admin/approval-policies`<br>`GET /api/admin/audit`<br>`GET /api/admin/audit/export`<br>`GET /api/admin/audit/facets`<br>`GET /api/admin/backups`<br>`GET /api/admin/import-jobs`<br>`GET /api/admin/import-jobs/{id}`<br>`GET /api/admin/import-jobs/{id}/failed-rows`<br>`GET /api/admin/imports`<br>`GET /api/admin/imports/{kind}/template`<br>`GET /api/admin/imports/{kind}/template?format=xlsx`<br>`GET /api/admin/security-events`<br>`GET /api/admin/site-access`<br>`GET /api/admin/site-access/users/{id}`<br>`GET /api/admin/users`<br>`GET /api/admin/workspace-theme`<br>`GET /api/licence` |
@@ -268,7 +271,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `analytics.read` | Operations analytics | ANALYTICS | ADMIN, PLANNER | `GET /api/analytics/operations` |
 | `forecasting.read` | Demand forecasts | ANALYTICS | ADMIN, PLANNER | `GET /api/forecasting/items/{itemId}` |
 
-## Actions (372)
+## Actions (373)
 
 | Permission | Module | Roles | Endpoints | Checked at |
 |---|---|---|---|---|
@@ -482,6 +485,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `pos.payment_methods.update` | POS | ADMIN, SALES | `POST /api/pos/payment-methods/{id}` | `PosSetupService#updateMethod allow(PosAccess.MANAGERS)` |
 | `pos.pickups.cancel` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/pickups/{id}/cancel` | `PosPickupService#cancel allow(PosAccess.TILL)` |
 | `pos.pickups.create` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/pickups` | `PosPickupService#create allow(PosAccess.TILL)` |
+| `pos.pickups.production.create` | POS | ADMIN, SALES | `POST /api/pos/pickups/{id}/production` | `PosCakeProduction#update allow(PosAccess.MANAGERS)` |
 | `pos.pin` | POS | ADMIN, SALES | `POST /api/pos/pin` | `PosOverrideService#setPin allow(PosAccess.MANAGERS)` |
 | `pos.prices.create` | POS | ADMIN, SALES | `POST /api/pos/prices` | `PosSetupService#createPrice allow(PosAccess.MANAGERS)` |
 | `pos.prices.end` | POS | ADMIN, SALES | `POST /api/pos/prices/{id}/end` | `PosSetupService#endPrice allow(PosAccess.MANAGERS)` |
