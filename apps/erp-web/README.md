@@ -107,23 +107,37 @@ removed
   scoped account data before any automatic demo sign-in, including after a reload. A network or server failure
   preserves the data.
 
+**Session caches** (`SESSION_KEYS`) are copies of the signed-in workspace's data that must be readable before
+`/api/auth/me` answers, so their key has no owner segment. The value is `{tenant, user, value}`, and the copy is removed
+whenever its account is not the one signed in: at every sign-out above, on a 401, for an operator, and when another
+account or workspace signs in. A copy without a readable owner (the V110 bare theme) is never shown and is removed.
+
 | Store | Key or name | Written by | Scope | Removed |
 |---|---|---|---|---|
 | localStorage | `dex-theme` | `app/App.tsx` | device | never (also styles the sign-in screen) |
 | localStorage | `dex-locale` | `features/i18n/locale.ts` | device | never (also translates the sign-in screen) |
 | localStorage | `dex-motion` | `motion/motion.tsx` | device | never |
+| localStorage | `dex-workspace-theme` = `{tenant, user, value}` | `features/branding/themeTokens.ts` (`useWorkspaceTheme`) | session cache | sign-out rule above, a 401, an operator, any other account |
 | localStorage | `dex-favorites:<tenant>:<user>` | `app/workspace.tsx` | account | sign-out rule above |
 | localStorage | `dex-shopfloor-work-center:<tenant>:<user>` | `pages/ShopFloorPage.tsx` | account | sign-out rule above |
+| localStorage | `dex-import-mapping:<tenant>:<user>:<import type>` | `features/admin/imports/mapping.ts` | account | sign-out rule above |
 | localStorage | `dex-pos-register:<tenant>:<user>` | `features/pos/api.ts` | account | kept at sign-out (see below) |
 | localStorage | `dex-pos-till:<tenant>:<user>:<register>` | `features/pos/offline.ts` | account, register | kept at sign-out; removed when the sale completes or is refused |
 | IndexedDB | `dexlanka-offline-queue`, store `jobs` (index on owner tenant and user) | `features/offline/store.ts` | account | kept at sign-out; removed when delivered or discarded |
 
 Not storage: the `dexlanka-offline-queue` BroadcastChannel carries only the text `queue-changed`. The session and CSRF
 cookies are set by the server (HttpOnly session); the web app writes no cookie, uses no `sessionStorage`, Cache API or
-service worker. The React Query cache is memory only and is dropped when the account, workspace or role changes.
+service worker. The React Query cache is memory only and is dropped when the account, workspace or role changes. Ask
+ERP conversations live in the chat panel's React state (gone on reload); the super-admin console keeps nothing in the
+browser (operator session clock, step-up and activation links are memory only, see "Super-admin console").
 
-The unscoped keys `dex-favorites` and `dex-shopfloor-work-center` were written before MB-1f. Session reconciliation
-and sign-out discard these entries because the old keys cannot identify the account or workspace that wrote them.
+The unscoped keys `dex-favorites`, `dex-shopfloor-work-center` and `erp.imports.mapping.<type>` were written before
+MB-1f. Session reconciliation and sign-out discard these entries because the old keys cannot identify the account or
+workspace that wrote them.
+
+The sign-in page therefore always shows the default look: the V110 theme cache used to carry the last workspace's
+theme there, which on a shared browser showed one workspace's branding to the next person. MB-2d brands the sign-in
+page by host instead.
 
 **What survives sign-out, and why.** Only pending point-of-sale work: the till record (cart and the pending payment
 with its idempotency key; the Lock terminal dialog promises both stay for the next sign-in), the register pointer (so
@@ -137,8 +151,8 @@ the account that created them and are never sent under another:
   `X-Dex-Queue-Tenant` and `X-Dex-Queue-User`, which the API compares with the session (`QueuedWriteOwner`, 403
   `QUEUED_SESSION_REQUIRED`).
 
-Consequences: favorites, the last work center and other scoped preferences are forgotten at every sign-out and
-session timeout by design. If they should persist they belong in a per-user server setting, not in the browser.
+Consequences: favorites, the last work center, remembered import column mappings and other scoped preferences are
+forgotten at every sign-out and session timeout by design. If they should persist they belong in a per-user server setting, not in the browser.
 
 ## Super-admin console (MB-0h, MB-0i)
 
