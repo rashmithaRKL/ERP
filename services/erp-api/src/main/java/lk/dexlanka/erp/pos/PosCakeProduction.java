@@ -21,13 +21,14 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 class PosCakeProduction {
     private static final List<String> STAGES = List.of("AWAITING_PRODUCTION", "IN_PRODUCTION", "READY");
-    private static final String DUE_FOR_READ = "p.expires_at<=(transaction_timestamp() AT TIME ZONE 'Asia/Colombo')";
+    private static final String DUE_FOR_READ =
+            "p.cod_delivery_id IS NULL AND p.expires_at<=(transaction_timestamp() AT TIME ZONE 'Asia/Colombo')";
     static final String EFFECTIVE_STATUS =
             "(CASE WHEN p.status='OPEN' AND " + DUE_FOR_READ + " THEN 'EXPIRED' ELSE p.status END)";
     static final String LEGACY_STATUS =
             "CASE " + EFFECTIVE_STATUS + " WHEN 'EXPIRED' THEN 'CANCELLED' ELSE p.status END AS status";
     static final String PROJECTION = """
-            , p.version, p.customer_reference,
+            , p.version, p.customer_reference, p.cod_delivery_id,
               CASE WHEN p.status='COLLECTED' THEN 'COMPLETED' ELSE %s END AS order_status,
               TO_CHAR(p.expires_at,'YYYY-MM-DD"T"HH24:MI') AS expires_at,
               CASE WHEN p.status='EXPIRED' THEN p.closed_at END AS expired_at,

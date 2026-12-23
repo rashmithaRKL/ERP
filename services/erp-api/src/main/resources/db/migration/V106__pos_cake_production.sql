@@ -44,6 +44,8 @@ $$;
 
 ALTER TABLE pos_pickup_orders
     ADD COLUMN expires_at timestamp,
+    ADD COLUMN cod_delivery_id text,
+    ADD CONSTRAINT pos_pickup_cod_open CHECK (cod_delivery_id IS NULL OR status = 'OPEN'),
     ADD CONSTRAINT pos_pickup_expiry_time CHECK (
         expires_at IS NULL OR (kind = 'RESERVATION' AND expires_at >= pickup_at)
     ),

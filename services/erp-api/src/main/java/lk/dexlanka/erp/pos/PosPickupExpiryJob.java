@@ -25,7 +25,7 @@ class PosPickupExpiryJob {
     void expireDue() {
         var due = s.list("""
                 SELECT tenant_id,id FROM pos_pickup_orders
-                WHERE status='OPEN' AND expires_at<=(statement_timestamp() AT TIME ZONE 'Asia/Colombo')
+                WHERE status='OPEN' AND cod_delivery_id IS NULL AND expires_at<=(statement_timestamp() AT TIME ZONE 'Asia/Colombo')
                 ORDER BY expires_at,tenant_id,id LIMIT 100
                 """);
         for (var row : due) {

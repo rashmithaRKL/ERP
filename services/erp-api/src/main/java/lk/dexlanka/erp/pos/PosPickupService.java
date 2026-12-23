@@ -82,7 +82,7 @@ class PosPickupService {
                 JOIN partners c ON c.tenant_id=p.tenant_id AND c.id=p.customer_id
                 LEFT JOIN customer_receipts r ON r.tenant_id=p.tenant_id AND r.id=p.advance_receipt_id
                 LEFT JOIN pos_sales sale ON sale.tenant_id=p.tenant_id AND sale.id=p.sale_id
-                WHERE p.tenant_id=? AND p.register_id=? AND (NOT ? OR %s)
+                WHERE p.tenant_id=? AND p.register_id=? AND p.cod_delivery_id IS NULL AND (NOT ? OR %s)
                   AND COALESCE(p.warehouse_id=ANY(?::text[]), true)
                   AND (?='' OR p.kind=?)
                   AND (p.number ILIKE ? OR c.name ILIKE ?)
@@ -396,6 +396,7 @@ class PosPickupService {
         if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Pickup order not found");
         var order = rows.getFirst();
         warehouseScope.snapshot(a).requireWarehouse(str(order, "warehouse_id"));
+        require(order.get("cod_delivery_id") == null, "This pickup is assigned to cash on delivery");
         require(
                 !"EXPIRED".equals(order.get("status"))
                         && !("OPEN".equals(order.get("status")) && Boolean.TRUE.equals(order.get("deadline_reached"))),
@@ -464,7 +465,7 @@ class PosPickupService {
         var expired = s.list("""
                 UPDATE pos_pickup_orders
                 SET status='EXPIRED',closed_at=clock_timestamp(),version=version+1
-                WHERE tenant_id=? AND id=? AND status='OPEN' AND kind='RESERVATION' AND
+                WHERE tenant_id=? AND id=? AND status='OPEN' AND kind='RESERVATION' AND cod_delivery_id IS NULL AND
                 """ + DEADLINE_REACHED + " RETURNING number", tenant, pickupId);
         if (expired.isEmpty()) return;
         release(system, pickupId);
