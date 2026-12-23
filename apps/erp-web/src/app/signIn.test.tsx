@@ -1,0 +1,92 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { renderToReadableStream } from 'react-dom/server';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { session } from '../lib/api';
+import type { AuthConfig } from './DemoAccounts';
+import { Login } from './Login';
+
+const sample: AuthConfig = {
+  demo: true,
+  publicDemo: false,
+  demoAccounts: [
+    {
+      role: 'platform',
+      label: 'Super admin (platform operator)',
+      email: 'operator@sample.test',
+      password: 'sample-password-for-test',
+    },
+  ],
+};
+
+async function renderLogin(config: AuthConfig) {
+  const client = new QueryClient();
+  client.setQueryData(['auth-config'], config);
+  const stream = await renderToReadableStream(
+    <QueryClientProvider client={client}>
+      <Login onSuccess={() => undefined} />
+    </QueryClientProvider>,
+  );
+  await stream.allReady;
+  return new Response(stream).text();
+}
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+}
+
+describe('sign-in page', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('lists the demo sample accounts the server sent, with copy buttons and the reset note', async () => {
+    const html = await renderLogin(sample);
+    expect(html).toContain('Demo accounts');
+    expect(html).toContain('operator@sample.test');
+    expect(html).toContain('sample-password-for-test');
+    expect(html).toContain('Copy password of Super admin (platform operator)');
+    expect(html).toContain('Sample data only. Resets with the demo.');
+    expect(html).toContain('Explore the demo without a password');
+  });
+
+  it('has no demo panel outside the demo', async () => {
+    const html = await renderLogin({ demo: false, publicDemo: false });
+    expect(html).toContain('Welcome to your workspace');
+    expect(html).not.toContain('Demo accounts');
+    expect(html).not.toContain('Explore the demo');
+  });
+
+  it('stays signed out on the sign-in page of the demo instead of opening a persona', async () => {
+    const calls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        calls.push(url);
+        if (url === '/api/auth/me') return json({ message: 'Please sign in' }, 401);
+        if (url === '/api/auth/config') return json({ demo: true, publicDemo: false });
+        return json({ headerName: 'X-XSRF-TOKEN', token: 't' });
+      }),
+    );
+    await expect(session(() => undefined, false)).resolves.toBeNull();
+    expect(calls).toEqual(['/api/auth/me', '/api/auth/config']);
+  });
+
+  it('still opens a demo persona automatically anywhere else', async () => {
+    const calls: string[] = [];
+    let signedIn = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        calls.push(url);
+        if (url === '/api/auth/me')
+          return signedIn ? json({ id: 'demo-admin' }) : json({ message: 'Please sign in' }, 401);
+        if (url === '/api/auth/config') return json({ demo: true, publicDemo: false });
+        if (url === '/api/auth/demo') {
+          signedIn = true;
+          return json({ authenticated: true });
+        }
+        return json({ headerName: 'X-XSRF-TOKEN', token: 't' });
+      }),
+    );
+    await expect(session(() => undefined)).resolves.toEqual({ id: 'demo-admin' });
+    expect(calls).toContain('/api/auth/demo');
+  });
+});

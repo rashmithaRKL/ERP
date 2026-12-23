@@ -7,7 +7,12 @@ import './demoAccounts.css';
 export type DemoAccount = { role: string; label: string; email: string; password: string };
 
 /** `GET /api/auth/config`. */
-export type AuthConfig = { demo: boolean; publicDemo?: boolean; version?: string; demoAccounts?: DemoAccount[] };
+export type AuthConfig = {
+  demo: boolean;
+  publicDemo?: boolean;
+  version?: string;
+  demoAccounts?: DemoAccount[];
+};
 
 /**
  * The demo's part of the sign-in page: the sample accounts the server listed, each with copy buttons and a button
