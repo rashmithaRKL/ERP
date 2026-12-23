@@ -30,6 +30,8 @@ import org.springframework.web.server.ResponseStatusException;
 /** Cashier bookings and stock holds, fulfilled by normal POS checkout in one transaction. */
 @Service
 class PosPickupService {
+    private static final String EFFECTIVE_OPEN = PosCakeProduction.EFFECTIVE_STATUS + "='OPEN'";
+    private static final String DEADLINE_REACHED = "expires_at<=(clock_timestamp() AT TIME ZONE 'Asia/Colombo')";
     private final Store s;
     private final PosAccess access;
     private final PosPricing pricing;
@@ -38,6 +40,7 @@ class PosPickupService {
     private final ObjectMapper json;
     private final WarehouseScope warehouseScope;
     private final SerialHooks serials;
+    private final PosCakeProduction cakes;
 
     PosPickupService(
             Store s,
@@ -47,7 +50,8 @@ class PosPickupService {
             PosOverrideService overrides,
             ObjectMapper json,
             WarehouseScope warehouseScope,
-            SerialHooks serials) {
+            SerialHooks serials,
+            PosCakeProduction cakes) {
         this.s = s;
         this.access = access;
         this.pricing = pricing;
@@ -56,6 +60,7 @@ class PosPickupService {
         this.json = json;
         this.warehouseScope = warehouseScope;
         this.serials = serials;
+        this.cakes = cakes;
     }
 
     record Pickup(String id, String number, PosCommands.Cart cart, String advanceReceiptId, BigDecimal advance) {}
@@ -64,33 +69,44 @@ class PosPickupService {
     public Map<String, Object> list(Actor a, String registerId, boolean openOnly, String q, String kind) {
         a.allow(PosAccess.TILL);
         access.register(a, registerId, false);
+        var scope = warehouseScope.snapshot(a);
         String term = q == null ? "" : q.strip();
         require(term.length() <= 100, "Search using up to 100 characters");
         String orderKind = kind == null ? "" : kind;
         require(List.of("", "CAKE", "RESERVATION").contains(orderKind), "Choose cakes or reservations");
         return Map.of(
                 "items",
-                s.list(
-                        """
-                SELECT p.id,p.number,p.kind,p.status,TO_CHAR(p.pickup_at,'YYYY-MM-DD"T"HH24:MI') AS pickup_at,
+                s
+                        .list(
+                                """
+                SELECT p.id,p.number,p.kind,%s,TO_CHAR(p.pickup_at,'YYYY-MM-DD"T"HH24:MI') AS pickup_at,
                        p.instructions,p.quoted_total,p.advance_amount,c.name AS customer,r.number AS advance_receipt,
-                       sale.number AS sale_number
+                       sale.number AS sale_number %s
                 FROM pos_pickup_orders p
                 JOIN partners c ON c.tenant_id=p.tenant_id AND c.id=p.customer_id
                 LEFT JOIN customer_receipts r ON r.tenant_id=p.tenant_id AND r.id=p.advance_receipt_id
                 LEFT JOIN pos_sales sale ON sale.tenant_id=p.tenant_id AND sale.id=p.sale_id
-                WHERE p.tenant_id=? AND p.register_id=? AND (NOT ? OR p.status='OPEN')
+                WHERE p.tenant_id=? AND p.register_id=? AND p.cod_delivery_id IS NULL AND (NOT ? OR %s)
+                  AND COALESCE(p.warehouse_id=ANY(?::text[]), true)
                   AND (?='' OR p.kind=?)
                   AND (p.number ILIKE ? OR c.name ILIKE ?)
-                ORDER BY (p.status<>'OPEN'),p.pickup_at,p.id LIMIT 100
-                """,
-                        a.tenant(),
-                        registerId,
-                        openOnly,
-                        orderKind,
-                        orderKind,
-                        "%" + term + "%",
-                        "%" + term + "%"));
+                ORDER BY NOT (%s),p.pickup_at,p.id LIMIT 100
+                """.formatted(
+                                                PosCakeProduction.LEGACY_STATUS,
+                                                PosCakeProduction.PROJECTION,
+                                                EFFECTIVE_OPEN,
+                                                EFFECTIVE_OPEN),
+                                a.tenant(),
+                                registerId,
+                                openOnly,
+                                scope.warehouseIds(),
+                                orderKind,
+                                orderKind,
+                                "%" + term + "%",
+                                "%" + term + "%")
+                        .stream()
+                        .map(cakes::unpack)
+                        .toList());
     }
 
     /** The manager's schedule. Cashiers continue to use their register's booking and collection list. */
@@ -99,7 +115,7 @@ class PosPickupService {
             Actor a, String status, String registerId, String kind, String query, String after, int limit) {
         a.allow(PosAccess.MANAGERS);
         require(
-                List.of("OPEN", "TODAY", "OVERDUE", "COLLECTED", "CANCELLED", "ALL")
+                List.of("OPEN", "TODAY", "OVERDUE", "COLLECTED", "CANCELLED", "EXPIRED", "ALL")
                         .contains(status),
                 "Choose a pickup status from the monitor");
         require(List.of("", "CAKE", "RESERVATION").contains(kind), "Choose cakes or reservations");
@@ -142,7 +158,7 @@ class PosPickupService {
                 SELECT COUNT(*) AS open,
                        COUNT(*) FILTER (WHERE p.pickup_at>=? AND p.pickup_at<?) AS today,
                        COUNT(*) FILTER (WHERE p.pickup_at<?) AS overdue
-                """ + from + " AND p.status='OPEN'", countArgs.toArray());
+                """ + from + " AND " + EFFECTIVE_OPEN, countArgs.toArray());
         if (!after.isBlank()) {
             var cursorArgs = new ArrayList<>(args);
             cursorArgs.add(after);
@@ -154,29 +170,36 @@ class PosPickupService {
         }
         switch (status) {
             case "TODAY" -> {
-                from.append(" AND p.status='OPEN' AND p.pickup_at>=? AND p.pickup_at<?");
+                from.append(" AND ").append(EFFECTIVE_OPEN).append(" AND p.pickup_at>=? AND p.pickup_at<?");
                 args.add(start);
                 args.add(end);
             }
             case "OVERDUE" -> {
-                from.append(" AND p.status='OPEN' AND p.pickup_at<?");
+                from.append(" AND ").append(EFFECTIVE_OPEN).append(" AND p.pickup_at<?");
                 args.add(now);
             }
             case "ALL" -> {}
+            case "CANCELLED" ->
+                from.append(" AND ").append(PosCakeProduction.EFFECTIVE_STATUS).append(" IN ('CANCELLED','EXPIRED')");
             default -> {
-                from.append(" AND p.status=?");
+                from.append(" AND ").append(PosCakeProduction.EFFECTIVE_STATUS).append("=?");
                 args.add(status);
             }
         }
         args.addFirst(now);
         args.add(limit + 1);
-        var rows = s.list("""
-                SELECT p.id,p.number,p.kind,p.status,TO_CHAR(p.pickup_at,'YYYY-MM-DD"T"HH24:MI') AS pickup_at,
-                       (p.status='OPEN' AND p.pickup_at<?) AS overdue,
+        var rows = s.list(
+                """
+                SELECT p.id,p.number,p.kind,%s,TO_CHAR(p.pickup_at,'YYYY-MM-DD"T"HH24:MI') AS pickup_at,
+                       (%s AND p.pickup_at<?) AS overdue,
                        r.name AS register_name,c.name AS customer,p.quoted_total,p.advance_amount,
                        p.instructions,p.cancellation_reason
-                """ + from + " ORDER BY p.pickup_at,p.id LIMIT ?", args.toArray());
-        var items = rows.size() > limit ? rows.subList(0, limit) : rows;
+                """.formatted(PosCakeProduction.LEGACY_STATUS, EFFECTIVE_OPEN) + PosCakeProduction.PROJECTION
+                        + from + " ORDER BY p.pickup_at,p.id LIMIT ?",
+                args.toArray());
+        var items = rows.subList(0, Math.min(limit, rows.size())).stream()
+                .map(cakes::unpack)
+                .toList();
         return Map.of(
                 "items", items, "next", rows.size() > limit ? items.getLast().get("id") : "", "counts", counts);
     }
@@ -196,6 +219,10 @@ class PosPickupService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a valid pickup date and time");
             }
             require(pickupAt.isAfter(LocalDateTime.now(ZoneId.of("Asia/Colombo"))), "Pickup must be in the future");
+            LocalDateTime expiry = PosCakeProduction.localTime(c.expiresAt());
+            require(
+                    expiry == null || ("RESERVATION".equals(c.kind()) && !expiry.isBefore(pickupAt)),
+                    "Reservation expiry must be at or after pickup time");
             var priced = pricing.price(a, register, date, c.cart());
             require(priced.customer() != null, "Select a named customer for pickup");
             require(priced.total().signum() > 0, "A pickup order needs a total above zero");
@@ -228,14 +255,29 @@ class PosPickupService {
             String number = s.number(a, "PKU");
             String warehouse = str(register, "warehouse_id");
             String customer = str(priced.customer(), "id");
+            var cake = c.cake();
+            require(cake == null || "CAKE".equals(c.kind()), "Cake details require a cake order");
+            var productionAt = cake == null ? null : PosCakeProduction.productionTime(cake.productionAt(), pickupAt);
+            String maker = cake == null ? null : cakes.validMaker(a, warehouse, cake.makerId());
+            String cakeDetails = null;
+            if (cake != null) {
+                var details = new LinkedHashMap<String, Object>();
+                details.put("event", cake.event());
+                details.put("design", cake.design());
+                details.put("flavour", cake.flavour());
+                details.put("size", cake.size());
+                details.put("allergens", cake.allergens());
+                cakeDetails = s.encode(details);
+            }
             String receipt = c.advance().signum() == 0
                     ? null
                     : recordAdvance(a, c.sessionId(), customer, c.advance(), date, number);
             s.db().update(
                             """
                     INSERT INTO pos_pickup_orders(id,tenant_id,number,register_id,warehouse_id,customer_id,kind,
-                        pickup_at,instructions,cart,quoted_total,advance_amount,advance_receipt_id,created_by)
-                    VALUES(?,?,?,?,?,?,?,?,?,?::jsonb,?,?,?,?)
+                        pickup_at,instructions,cart,quoted_total,advance_amount,advance_receipt_id,created_by,
+                        customer_reference,cake_details,production_at,maker_id,expires_at)
+                    VALUES(?,?,?,?,?,?,?,?,?,?::jsonb,?,?,?,?,?,?::jsonb,?,?,?)
                     """,
                             pickupId,
                             a.tenant(),
@@ -250,7 +292,14 @@ class PosPickupService {
                             priced.total(),
                             c.advance(),
                             receipt,
-                            a.id());
+                            a.id(),
+                            c.customerReference() == null
+                                    ? null
+                                    : c.customerReference().strip(),
+                            cakeDetails,
+                            productionAt,
+                            maker,
+                            expiry);
             if (c.kind().equals("RESERVATION")) reserve(a, pickupId, warehouse, pickupAt.toLocalDate(), priced);
             s.audit(a, "POS_PICKUP_BOOKED", number, c.kind(), "POS_PICKUP", pickupId);
             var result = new LinkedHashMap<String, Object>();
@@ -258,6 +307,7 @@ class PosPickupService {
             result.put("number", number);
             result.put("quoted_total", priced.total());
             result.put("advance_amount", c.advance());
+            result.putAll(pickupState(a, pickupId));
             result.put(
                     "advance_receipt",
                     receipt == null
@@ -336,26 +386,43 @@ class PosPickupService {
         }
     }
 
-    /** Caller holds the tenant command lock. Releasing here rolls back if checkout or cancellation fails. */
+    /** Caller holds the tenant command lock. The release rolls back if checkout, cancellation, or expiry fails. */
     void release(Actor a, String pickupId) {
         for (var lot : s.list("""
                 SELECT lot_id,quantity FROM pos_pickup_lots WHERE tenant_id=? AND pickup_id=? ORDER BY lot_id
                 """, a.tenant(), pickupId)) {
-            s.db().update(
-                            "UPDATE stock_balances SET reserved=reserved-? WHERE tenant_id=? AND lot_id=?",
-                            lot.get("quantity"),
-                            a.tenant(),
-                            lot.get("lot_id"));
+            var quantity = lot.get("quantity");
+            int updated = s.db().update("""
+                    UPDATE stock_balances SET reserved=reserved-?
+                    WHERE tenant_id=? AND lot_id=? AND reserved>=?
+                    """, quantity, a.tenant(), lot.get("lot_id"), quantity);
+            require(updated == 1, "The pickup stock hold needs reconciliation");
         }
     }
 
     private Map<String, Object> order(Actor a, String registerId, String pickupId, boolean lock) {
-        String sql = "SELECT * FROM pos_pickup_orders WHERE tenant_id=? AND register_id=? AND id=?";
+        String sql = "SELECT *, (" + DEADLINE_REACHED + ") AS deadline_reached FROM pos_pickup_orders"
+                + " WHERE tenant_id=? AND register_id=? AND id=?";
         var rows = s.list(sql + (lock ? " FOR UPDATE" : ""), a.tenant(), registerId, pickupId);
         if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Pickup order not found");
         var order = rows.getFirst();
+        warehouseScope.snapshot(a).requireWarehouse(str(order, "warehouse_id"));
+        require(order.get("cod_delivery_id") == null, "This pickup is assigned to cash on delivery");
+        require(
+                !"EXPIRED".equals(order.get("status"))
+                        && !("OPEN".equals(order.get("status")) && Boolean.TRUE.equals(order.get("deadline_reached"))),
+                "This reservation has expired");
         require("OPEN".equals(order.get("status")), "This pickup order has already been closed");
         return order;
+    }
+
+    private Map<String, Object> pickupState(Actor a, String pickupId) {
+        var state = s.one(
+                "SELECT p.id " + PosCakeProduction.PROJECTION
+                        + " FROM pos_pickup_orders p WHERE p.tenant_id=? AND p.id=?",
+                a.tenant(),
+                pickupId);
+        return cakes.unpack(state);
     }
 
     @Transactional(readOnly = true)
@@ -365,19 +432,13 @@ class PosPickupService {
         var order = order(a, registerId, pickupId, false);
         var customer =
                 s.one("SELECT name FROM partners WHERE tenant_id=? AND id=?", a.tenant(), order.get("customer_id"));
-        return Map.of(
-                "id",
-                pickupId,
-                "number",
-                order.get("number"),
-                "cart",
-                s.decode(str(order, "cart")),
-                "customer",
-                customer.get("name"),
-                "quoted_total",
-                order.get("quoted_total"),
-                "advance_amount",
-                order.get("advance_amount"));
+        var response = pickupState(a, pickupId);
+        response.put("number", order.get("number"));
+        response.put("cart", s.decode(str(order, "cart")));
+        response.put("customer", customer.get("name"));
+        response.put("quoted_total", order.get("quoted_total"));
+        response.put("advance_amount", order.get("advance_amount"));
+        return response;
     }
 
     Pickup forCheckout(Actor a, Map<String, Object> register, String pickupId, boolean lock) {
@@ -385,6 +446,9 @@ class PosPickupService {
         require(
                 register.get("warehouse_id").equals(order.get("warehouse_id")),
                 "Return this register to the original warehouse or cancel the pickup");
+        require(
+                order.get("cake_details") == null || "READY".equals(order.get("cake_stage")),
+                "Mark the cake ready before collecting it");
         try {
             return new Pickup(
                     pickupId,
@@ -399,10 +463,30 @@ class PosPickupService {
 
     void collected(Actor a, Pickup pickup, String saleId) {
         s.db().update("""
-                UPDATE pos_pickup_orders SET status='COLLECTED',sale_id=?,closed_by=?,closed_at=now()
+                UPDATE pos_pickup_orders SET status='COLLECTED',sale_id=?,closed_by=?,closed_at=now(),version=version+1
                 WHERE tenant_id=? AND id=?
                 """, saleId, a.id(), a.tenant(), pickup.id());
         s.audit(a, "POS_PICKUP_COLLECTED", pickup.number(), "Collected through the till", "POS_SALE", saleId);
+    }
+
+    @Transactional
+    public void expire(String tenant, String pickupId) {
+        var system = new Actor("system", tenant, "", "System", Store.SYSTEM);
+        s.lock(system);
+        var expired = s.list("""
+                UPDATE pos_pickup_orders
+                SET status='EXPIRED',closed_at=clock_timestamp(),version=version+1
+                WHERE tenant_id=? AND id=? AND status='OPEN' AND kind='RESERVATION' AND cod_delivery_id IS NULL AND
+                """ + DEADLINE_REACHED + " RETURNING number", tenant, pickupId);
+        if (expired.isEmpty()) return;
+        release(system, pickupId);
+        s.audit(
+                system,
+                "POS_PICKUP_EXPIRED",
+                str(expired.getFirst(), "number"),
+                "Expired reservation stock released. Unapplied advance available as customer credit.",
+                "POS_PICKUP",
+                pickupId);
     }
 
     @Transactional
@@ -426,7 +510,7 @@ class PosPickupService {
             }
             release(a, pickupId);
             s.db().update("""
-                    UPDATE pos_pickup_orders SET status='CANCELLED',closed_by=?,closed_at=now(),cancellation_reason=?
+                    UPDATE pos_pickup_orders SET status='CANCELLED',closed_by=?,closed_at=now(),cancellation_reason=?,version=version+1
                     WHERE tenant_id=? AND id=?
                     """, a.id(), c.reason().strip(), a.tenant(), pickupId);
             s.audit(a, "POS_PICKUP_CANCELLED", str(order, "number"), c.reason().strip(), "POS_PICKUP", pickupId);
