@@ -208,10 +208,12 @@ class DocumentSnapshotTest extends ReceivablesFixture {
                         t,
                         forged))
                 .hasMessageContaining("Posted history is immutable");
-        assertThatThrownBy(() -> update("TRUNCATE document_snapshots CASCADE"))
-                .hasMessageContaining("Posted history is immutable");
-        assertThatThrownBy(() -> update("TRUNCATE document_snapshot_lines"))
-                .hasMessageContaining("Posted history is immutable");
+        // MB-1b: the runtime role may not truncate at all; the guards stop the schema owner.
+        for (String table : List.of("document_snapshots CASCADE", "document_snapshot_lines")) {
+            assertThatThrownBy(() -> update("TRUNCATE " + table)).hasStackTraceContaining("permission denied");
+            assertThatThrownBy(() -> asOwnerRolledBack(db -> db.execute("TRUNCATE " + table)))
+                    .hasMessageContaining("Posted history is immutable");
+        }
         assertThat(count(
                         "SELECT COUNT(*) FROM document_snapshot_lines WHERE tenant_id=? AND snapshot_id=?",
                         t,
@@ -237,7 +239,7 @@ class DocumentSnapshotTest extends ReceivablesFixture {
         receive(customer, today, "500", null);
         draft(finance, customer, today, dl(delivered(customer, "1", "100", "DN-BF2")));
 
-        try (var legacy = LegacyWorkspace.copy(s, transactions, t)) {
+        try (var legacy = LegacyWorkspace.copy(s, transactions, testDatabase(), t)) {
             // The rate table changed underneath: the register rate is the one posted.
             legacy.force(
                     "INSERT INTO tax_rate_versions(id,tenant_id,component_id,effective_from,rate) SELECT ?,tenant_id,id,current_date-1,20 FROM tax_components WHERE tenant_id=? AND tax_code_id=?",

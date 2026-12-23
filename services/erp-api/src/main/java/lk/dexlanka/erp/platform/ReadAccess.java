@@ -96,6 +96,8 @@ public final class ReadAccess {
     public static final List<Rule> RULES = List.of(
             // Sign-in and the session (also answered for signed-out clients; SecurityConfig decides who may call).
             rule(SIGNED_IN, "sign-in and session", "/api/health", "/api/auth/**"),
+            // MB-14a: the liveness/readiness probes (also signed out) and the build shown in the profile dialog.
+            rule(SIGNED_IN, "health probes and build version", "/api/health/live", "/api/health/ready", "/api/version"),
             // The platform operator console never serves workspace users (EntitlementInterceptor answers
             // OPERATOR_ONLY).
             rule(NO_ROLE, "operator console", "/api/operator/**"),
@@ -230,6 +232,11 @@ public final class ReadAccess {
             rule(PERFORMANCE_PAGE, "Performance (OEE)", "/api/performance/**"),
             rule(roles("PLANNER", "WAREHOUSE"), "Inventory → Warehouses valuation", "/api/inventory/valuation"),
             rule(EVERY_ROLE, "Inventory", "/api/inventory/**"),
+            // V112 (MB-6b) serial numbers and warranty: the back office and the till (IMEI pickers, warranty desk).
+            rule(
+                    roles("PLANNER", "WAREHOUSE", "QUALITY", "SALES", "VIEWER", "FINANCE", "CASHIER"),
+                    "Serial numbers and warranty",
+                    "/api/serials/**"),
             rule(
                     EVERY_ROLE,
                     "Quality control, Traceability & recalls",
@@ -315,12 +322,16 @@ public final class ReadAccess {
             Map.entry("payables_settlement", ACCOUNTING_PAGE),
             Map.entry("year_end", ACCOUNTING_PAGE),
             Map.entry("banking", ACCOUNTING_PAGE),
+            Map.entry("reconciliation", ACCOUNTING_PAGE), // MB-27f: the latest closed day's reconciliation
             Map.entry("costing", COSTING_PAGE),
             Map.entry("workforce", WORKFORCE_SUPERVISORS),
             // Administration → Industry packages applies; planners review the BOM and routing drafts it creates.
             Map.entry("industry_packages", roles("PLANNER")),
             Map.entry("pos", roles("SALES", "FINANCE")),
-            Map.entry("backdating", roles("FINANCE", "SALES")));
+            Map.entry("backdating", roles("FINANCE", "SALES")),
+            // V111 (MB-6d): reorder attention for the purchasing and inventory roles.
+            Map.entry("replenishment", PURCHASING_PAGE),
+            Map.entry("serials", roles("WAREHOUSE", "QUALITY", "SALES")));
 
     /** Hidden sections that the web app types as required arrays: an empty array keeps shared pages working. */
     public static final Set<String> STATE_PLACEHOLDERS = Set.of("sales", "purchases", "mrp", "boms", "bomLines");

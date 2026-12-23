@@ -6,6 +6,7 @@ import './features/products/products.css';
 import './features/inventory/inventory.css';
 import './features/sales/sales.css';
 import './features/purchasing/purchasing.css';
+import './features/sourcing/sourcing.css';
 import './components/LineItemsEditor.css';
 import './features/routings/routings.css';
 import './features/licensing/licensing.css';

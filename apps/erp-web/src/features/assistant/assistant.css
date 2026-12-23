@@ -494,3 +494,35 @@
 }
 
 .assistant-report-files{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+
+.assistant-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.assistant-suggestion {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.875rem;
+  padding: 6px 12px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.assistant-suggestion:hover:enabled {
+  background: var(--soft);
+}
+
+.assistant-suggestion:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.assistant-language {
+  margin-top: 8px;
+}

@@ -27,9 +27,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpSession;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.web.servlet.ResultActions;
 
 /**
@@ -72,7 +69,8 @@ class AccountActivationTest extends IntegrationTestBase {
         String tenant = str(created, "id");
         String admin = str(created, "adminId");
         assertThat(created)
-                .containsOnlyKeys("id", "name", "planCode", "trialEndsOn", "adminId", "adminEmail", "activation");
+                .containsOnlyKeys(
+                        "id", "name", "planCode", "trialEndsOn", "adminId", "adminEmail", "activation", "modules");
         assertThat(token).matches("[A-Za-z0-9_-]{43}");
         Instant expires = Instant.parse(str(activationOf(created), "expiresAt"));
         assertThat(Duration.between(Instant.now(), expires)).isBetween(Duration.ofHours(23), Duration.ofHours(24));
@@ -730,20 +728,6 @@ class AccountActivationTest extends IntegrationTestBase {
     }
 
     private MockHttpSession operatorSession() {
-        String id = id();
-        var op = new Operator(id, id + "@example.test", "Activation test operator");
-        update(
-                "INSERT INTO platform_operators(id,email,name,password_hash) VALUES(?,?,?,'unused')",
-                id,
-                op.email(),
-                op.name());
-        var principal = new OperatorUser(op, "unused", 0);
-        var context = SecurityContextHolder.createEmptyContext();
-        context.setAuthentication(
-                UsernamePasswordAuthenticationToken.authenticated(principal, null, principal.getAuthorities()));
-        var session = new MockHttpSession();
-        session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, context);
-        session.setAttribute(OperatorMfaService.VERIFIED, true);
-        return session;
+        return OperatorFixture.session(s.db(), OperatorFixture.operator(s.db(), "unused"));
     }
 }

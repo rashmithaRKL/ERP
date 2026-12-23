@@ -9,10 +9,6 @@ import java.nio.charset.StandardCharsets;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.catalog.CatalogCommands;
 import org.junit.jupiter.api.Test;
-import org.springframework.mock.web.MockHttpSession;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
@@ -78,21 +74,9 @@ class PasswordByteLimitTest extends IntegrationTestBase {
 
     @Test
     void anOperatorChangingTheirPasswordToMoreThan72BytesGetsAPolicyErrorNotA500() throws Exception {
-        String id = id();
-        var op = new Operator(id, id + "@example.test", "Byte limit operator");
-        update(
-                "INSERT INTO platform_operators(id,email,name,password_hash) VALUES(?,?,?,?)",
-                id,
-                op.email(),
-                op.name(),
-                passwords.encode(PASSWORD));
-        var principal = new OperatorUser(op, "unused", 0);
-        var context = SecurityContextHolder.createEmptyContext();
-        context.setAuthentication(
-                UsernamePasswordAuthenticationToken.authenticated(principal, null, principal.getAuthorities()));
-        var session = new MockHttpSession();
-        session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, context);
-        session.setAttribute(OperatorMfaService.VERIFIED, true);
+        var op = OperatorFixture.operator(s.db(), passwords.encode(PASSWORD));
+        String id = op.id();
+        var session = OperatorFixture.session(s.db(), op);
         for (var next : new String[] {ASCII_73, ACCENTED_74})
             command(session, "/api/auth/password", new AccountCommands.ChangePassword(PASSWORD, next))
                     .andExpect(status().isConflict())
