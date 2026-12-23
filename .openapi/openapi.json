@@ -29169,6 +29169,12 @@
           "supplierLot": {
             "type": "string",
             "minLength": 1
+          },
+          "expiryDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Expiry date of the received lot (YYYY-MM-DD); omit when the goods carry none"
           }
         }
       },
@@ -30878,6 +30884,12 @@
             "maxLength": 80,
             "nullable": true,
             "description": "Lot number (unique per tenant); generated from the GRN number when empty"
+          },
+          "expiryDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Expiry date of the received lot (YYYY-MM-DD); omit when the goods carry none"
           }
         }
       },

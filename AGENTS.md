@@ -69,7 +69,7 @@ If you find that the work you intended is already reserved, choose something els
 | V114 | Claude Code lead (MB-0i) | reserved 22 December 2026 | super-admin hardening + client-admin management on `mb0i-v114` (touches `operator/`, `OperatorUser`, `OperatorMfaService`, `PlatformAudit`) |
 | V115 | Claude, continuing Codex (was V106; taken over 23 December 2026 at the owner's request) | moved 22 December 2026 | see the V106 row: same work, new number |
 | V116 | Claude, continuing Codex (was V107; taken over 23 December 2026 at the owner's request) | moved 22 December 2026 | see the V107 row: same work, new number |
-| V117 | Claude, continuing Codex (was V108; taken over 23 December 2026 at the owner's request) | moved 22 December 2026 | see the V108 row: same work, new number |
+| V117 | Claude, continuing Codex (was V108; taken over 23 December 2026 at the owner's request) | built 23 December 2026 on `phase2-v108`, awaiting merge after V115 and V116 | see the V108 row: same work, new number |
 | V118 | Claude, continuing Codex (was V109; taken over 23 December 2026 at the owner's request) | moved 22 December 2026 | see the V109 row: same work, new number |
 | V119 | Claude lead wave 23 Dec (MB-27f) | reserved 23 December 2026 | daily reconciliation and subledger balances; state 12100–12199, demo seed ORDER + 1190; **released unused 23 December 2026** (no migration needed) |
 | V120 | Claude lead wave 23 Dec (MB-27e) | reserved 23 December 2026 | lock benchmark; granular locks only if the benchmark justifies them; state 12200–12299, demo seed ORDER + 1200; **released unused 23 December 2026** (no migration needed) |

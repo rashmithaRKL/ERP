@@ -1187,3 +1187,13 @@ Check each module loads without runtime errors; create an order, switch demo rol
 2. Under **Receipts**, open one of the cashier’s sales. Review its lines and print a copy. Select **Request correction** to open Returns with the number filled in. Return a line and confirm the workflow asks for an authorized approver’s PIN before the cashier can record a refund.
 3. Review a proposed refund as an authorized POS manager using the demo PIN. Post the correction and verify the original sale and new return are both visible. Try replaying the permit for a second refund to confirm it is single-use.
 4. Open **Reservations**, then try cancelling a booking as the cashier. After approval, enter the reason and check the cancelled booking remains in history. In **My shift**, open a previous shift report and verify it opens for review.
+
+## Lot expiry browser acceptance (V117)
+
+1. Sign in as **Amal Jayasinghe** (warehouse). In **Purchasing**, open an approved order with an open line and choose **Receive**. Each line has an optional **Expiry date**. Enter a quantity and a date, then receive into quarantine.
+2. In **Inventory → Lots**, find the new lot: its expiry date is shown in the list and the drawer. A date within 30 days appears under the **Expiry date** filter *Expiring in the next 30 days*, a past one under *Expired*.
+3. After quality releases a dated lot, move part of it with **Inventory → Transfers** and post. The destination lot shows the same expiry date.
+4. Receive a line without a date: the lot shows — and appears under *No expiry date*.
+5. At a phone width the receive lines stack with no sideways scrolling.
+6. After upgrading a database that already had transfers of dated lots, **Administration → Audit trail** shows one *Lot expiry dates restored* entry per workspace (none when nothing needed repair).
+
