@@ -61,6 +61,11 @@ class PartnerImport implements ImportKind {
     }
 
     @Override
+    public java.util.Set<String> codeColumns() {
+        return java.util.Set.of("phone", "tax_id");
+    }
+
+    @Override
     public String template() {
         return """
                 type,name,email,phone,payment_days,credit_limit,tax_id,billing_address,shipping_address

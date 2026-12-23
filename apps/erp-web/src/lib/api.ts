@@ -1,4 +1,6 @@
 import type { WorkspaceAppearance } from '../features/branding/branding';
+import { cacheTheme } from '../features/branding/themeTokens';
+import type { ThemeTokens } from '../features/branding/themeTokens';
 import { newRequestKey } from './idempotency';
 
 export type Value = string | number | boolean | null;
@@ -47,6 +49,16 @@ export type State = {
   accounting?: AccountingSummary;
   /** V28 blockers for the previous month's period-close checklist, when it has postings. */
   period_close?: { period_end: string; closed: boolean; blocking: number; required_open: number };
+  backdating?: {
+    awaiting_my_approval: number;
+    awaiting: {
+      id: string;
+      document_type: string;
+      subject_label: string | null;
+      posting_date: string;
+      requested_by_name: string;
+    }[];
+  };
   /** V79 year-end attention (ADMIN and FINANCE only): fiscal years ended more than 60 days ago with postings and not
    * closed, and closing journals awaiting approval; the Year-end tab reads `GET /accounting/year-end/**`. */
   year_end?: YearEndSummary;
@@ -385,8 +397,20 @@ export type SubscriptionEntitlements = {
   status: 'ACTIVE' | 'SUSPENDED';
 };
 
+/** MB-0i security review (M5): the service provider's change to one of this workspace's administrator logins. */
+export type ProviderAction = {
+  id: string;
+  action: string;
+  account: string;
+  detail: string;
+  by: string;
+  at: string;
+};
+
 export type SubscriptionSummary = SubscriptionEntitlements & {
-  attention: { trialEnding: boolean; seatsFull: boolean };
+  attention: { trialEnding: boolean; seatsFull: boolean; providerActions?: number };
+  /** The last 7 days' provider changes to administrator logins, newest first (at most 20). */
+  providerActions?: ProviderAction[];
 };
 
 export type User = Account & {
@@ -394,6 +418,8 @@ export type User = Account & {
   role: string;
   tenant: Row;
   branding?: WorkspaceAppearance;
+  /** V110: the workspace's theme tokens that differ from the defaults (`{}` for today's look). */
+  theme?: ThemeTokens;
   publicDemo?: boolean;
   /** V37: this account uses the warehouse-scoped inventory workspace. */
   warehouseScoped?: boolean;
@@ -404,6 +430,12 @@ export type OperatorUser = Account & {
   kind: 'OPERATOR';
   role: 'PLATFORM_OPERATOR';
   tenant: { id: null; name: string; currency: null; demo: boolean };
+  /** MB-0i (V114): the address of this sign-in. */
+  lastLoginAddress?: string | null;
+  /** MB-0i: the completed sign-in before this one, shown so the operator notices one that was not theirs. */
+  previousSignIn?: { at: string; address: string | null } | null;
+  /** MB-0i: idle (15 minutes) and absolute (8 hours) limits of this operator session. */
+  session?: { startedAt: string; expiresAt: string; idleTimeoutMinutes: number; stepUpUntil: string | null };
 };
 
 export type Session = User | OperatorUser;
@@ -423,6 +455,7 @@ export type RequestError = Error & {
 };
 /** Window event fired by `request` when the server signed this session out or requires a password change. */
 export const SESSION_CHANGED = 'dex:session-changed';
+export const BACKDATING_REQUIRED = 'dex:backdating-required';
 let csrf: { token: string; headerName: string } | undefined;
 export async function token(signal?: AbortSignal) {
   const res = await fetch('/api/auth/csrf', { credentials: 'same-origin', signal });
@@ -441,6 +474,8 @@ type RequestOptions = {
   headers?: Record<string, string>;
   serializedBody?: string;
   refreshSessionOnError?: boolean;
+  /** False for the few writes that take no `Idempotency-Key` (MB-0i operator step-up and keep-alive). */
+  idempotencyKey?: boolean;
 };
 export async function request<T>(
   url: string,
@@ -449,6 +484,8 @@ export async function request<T>(
   options: RequestOptions = {},
 ): Promise<T> {
   const write = body !== undefined || options.serializedBody !== undefined;
+  // V110: signing out forgets the workspace theme cached for the sign-in page.
+  if (url === '/auth/logout') cacheTheme({});
   if (write && !csrf) await token(options.signal);
   const res = await fetch(`/api${url}`, {
     method: write ? 'POST' : 'GET',
@@ -460,7 +497,7 @@ export async function request<T>(
           ...options.headers,
           'Content-Type': 'application/json',
           [csrf!.headerName]: csrf!.token,
-          'Idempotency-Key': key || newRequestKey(),
+          ...(options.idempotencyKey === false ? {} : { 'Idempotency-Key': key || newRequestKey() }),
         },
     body: write ? (options.serializedBody ?? JSON.stringify(body)) : undefined,
   });
@@ -470,6 +507,8 @@ export async function request<T>(
     // password or the two-step sign-in code first: let the app shell re-check the session instead of showing errors on every request.
     if (
       options.refreshSessionOnError !== false &&
+      // MB-0i: a step-up refusal keeps the session; the operator console asks for the password and code instead.
+      err.code !== 'STEP_UP_REQUIRED' &&
       ((res.status === 401 && !url.startsWith('/auth/')) ||
         [
           'PASSWORD_CHANGE_REQUIRED',
@@ -495,6 +534,14 @@ export async function request<T>(
     error.code = typeof err.code === 'string' ? err.code : undefined;
     error.status = res.status;
     error.problem = err && typeof err === 'object' ? err : undefined;
+    if (
+      write &&
+      res.status === 409 &&
+      error.code === 'BACKDATING_APPROVAL_REQUIRED' &&
+      typeof window !== 'undefined'
+    ) {
+      window.dispatchEvent(new CustomEvent(BACKDATING_REQUIRED, { detail: error.problem }));
+    }
     error.requestId = requestId || undefined;
     throw error;
   }

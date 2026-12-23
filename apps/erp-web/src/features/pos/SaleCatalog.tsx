@@ -1,11 +1,14 @@
 import { useDeferredValue, useState } from 'react';
-import type { FormEvent, ReactNode, RefObject } from 'react';
+import type { FormEvent, KeyboardEvent, ReactNode, RefObject } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
+  ArrowLeft,
   Cake,
   CakeSlice,
   CupSoda,
+  Flame,
   Gift,
+  History,
   LayoutGrid,
   Package,
   PartyPopper,
@@ -19,13 +22,30 @@ import {
   Wrench,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { Overlay } from '../../components';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
 import { text } from '../../lib/format';
 import { POS, qs } from './api';
+import {
+  categoryTree,
+  groupVariants,
+  inCategory,
+  mergeResults,
+  packLabel,
+  pickVariant,
+  rowKey,
+  stockOf,
+  stockText,
+  variantOf,
+} from './catalogBrowse';
+import type { Details, ProductGroup, Stock } from './catalogBrowse';
+import { useInsights, useItemDetails } from './insights';
 import { posMoney } from './money';
 import { categoryIcon, categoryName, initials, keyCategories } from './sale';
 import type { CategoryIcon } from './sale';
+import { splitQuantity } from './scanner';
+import './pos-till.css';
 
 const ICONS: Record<CategoryIcon, LucideIcon> = {
   cake: Cake,
@@ -43,12 +63,23 @@ const ICONS: Record<CategoryIcon, LucideIcon> = {
 
 const FIRST_PAGE = 60;
 const LAST_PAGE = 200;
-const ALL = '';
+
+/** What the product side shows: everything, a shortcut list, a product category (and subcategory), or a quick-key group. */
+type View =
+  | { kind: 'all' }
+  | { kind: 'recent' }
+  | { kind: 'frequent' }
+  | { kind: 'category'; name: string; sub: string }
+  | { kind: 'keys'; name: string };
+
+const ALL: View = { kind: 'all' };
 
 /**
- * The product side of the sale screen (V90): the scan / search field, category chips (All = the register's priced
- * catalog, then the manager's quick-key categories) and a touch grid of product cards. Stock is the register
- * warehouse's available quantity.
+ * The product side of the sale screen (V90, Bakery POS Phase 2): the scan / search field with instant results and
+ * keyboard navigation (↑ ↓ choose, Enter adds), the cashier's recent items and the register's top sellers,
+ * product categories with subcategories, quick-key groups, and a touch grid with one tile per product family (a
+ * family with sizes, colours, flavours or packs opens a picker). Tiles show live stock: what checkout can sell today
+ * (expired lots and reservations excluded), low against the reorder level, out, or expired only.
  */
 export function SaleCatalog({
   registerId,
@@ -74,56 +105,150 @@ export function SaleCatalog({
   /** The quick actions under the grid. */
   children?: ReactNode;
 }) {
-  const [category, setCategory] = useState(ALL);
+  const [view, setView] = useState<View>(ALL);
   const [limit, setLimit] = useState(FIRST_PAGE);
-  const search = useDeferredValue(query.trim());
-  const categories = keyCategories(quickKeys);
-  const current = categories.includes(category) ? category : ALL;
-  const catalog = useQuery({
-    queryKey: [POS, 'catalog', registerId, search, limit],
+  const [active, setActive] = useState(-1);
+  const [picking, setPicking] = useState<ProductGroup | null>(null);
+  const prefix = splitQuantity(query).quantity;
+  const term = splitQuantity(query).rest;
+  const search = useDeferredValue(term);
+  // The register's catalog page (also the source of instant results while the server search runs).
+  const base = useQuery({
+    queryKey: [POS, 'catalog', registerId, '', limit],
     queryFn: ({ signal }) =>
-      request<{ items: Row[] }>('/pos/catalog' + qs({ registerId, q: search, limit }), undefined, undefined, {
-        signal,
-      }),
-    enabled: online && current === ALL,
+      request<{ items: Row[] }>('/pos/catalog' + qs({ registerId, limit }), undefined, undefined, { signal }),
+    enabled: online,
   });
-  const stock = new Map(
-    (catalog.data?.items ?? []).map((row) => [`${text(row.item_id)}:${text(row.unit)}`, row.available]),
-  );
-  const needle = search.toLowerCase();
-  const keys =
-    current === ALL
-      ? []
-      : quickKeys.filter(
-          (key) =>
-            categoryName(key.category) === current &&
-            (!needle || `${text(key.label)} ${text(key.sku)}`.toLowerCase().includes(needle)),
-        );
-  const items = catalog.data?.items ?? [];
+  const searched = useQuery({
+    queryKey: [POS, 'catalog', registerId, search, LAST_PAGE],
+    queryFn: ({ signal }) =>
+      request<{ items: Row[] }>(
+        '/pos/catalog' + qs({ registerId, q: search, limit: LAST_PAGE }),
+        undefined,
+        undefined,
+        {
+          signal,
+        },
+      ),
+    enabled: online && !!search,
+  });
+  const insights = useInsights(registerId, online);
+  const baseRows = base.data?.items ?? [];
+  const searching = !!term;
+  const results = searching
+    ? mergeResults(baseRows, search === term ? searched.data?.items : undefined, term)
+    : [];
+  const detailIds = [
+    ...baseRows,
+    ...quickKeys,
+    ...(insights.data?.recent ?? []),
+    ...(insights.data?.frequent ?? []),
+  ]
+    .map((row) => text(row.item_id))
+    .filter(Boolean);
+  const details = useItemDetails(registerId, detailIds, online);
+
+  const tree = categoryTree(baseRows, details);
+  const keyGroups = keyCategories(quickKeys).filter((name) => !tree.some((node) => node.name === name));
+  const current: View =
+    view.kind === 'category' && !tree.some((n) => n.name === view.name)
+      ? ALL
+      : view.kind === 'keys' && !keyGroups.includes(view.name)
+        ? ALL
+        : view;
+  const node = current.kind === 'category' ? tree.find((n) => n.name === current.name) : undefined;
+
+  /** Rows of the current view (search wins over the chosen chip). */
+  let rows: Row[];
+  if (searching) rows = results;
+  else if (current.kind === 'recent') rows = insights.data?.recent ?? [];
+  else if (current.kind === 'frequent') rows = insights.data?.frequent ?? [];
+  else if (current.kind === 'category') rows = inCategory(baseRows, details, current.name, current.sub);
+  else if (current.kind === 'keys')
+    rows = quickKeys.filter((key) => categoryName(key.category) === current.name);
+  else rows = baseRows;
+  // Search results and shortcut lists show each entry; browsing groups a family into one tile.
+  const grouped = !searching && (current.kind === 'all' || current.kind === 'category');
+  const tiles: ProductGroup[] = grouped
+    ? groupVariants(rows, details)
+    : rows.map((row) => ({ key: rowKey(row), name: text(row.name || row.label), rows: [row], axes: [] }));
+  const selected = active >= 0 && active < tiles.length ? active : -1;
+  const stockByKey = new Map(baseRows.map((row) => [rowKey(row), row.available]));
+
+  function choose(group: ProductGroup) {
+    if (group.rows.length === 1) onAdd(group.rows[0]);
+    else setPicking(group);
+    setActive(-1);
+  }
+
+  function keyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (!tiles.length) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      setActive((index) => Math.min(tiles.length - 1, Math.max(-1, index + step)));
+    }
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    if (selected >= 0 && tiles[selected]) {
+      event.preventDefault();
+      choose(tiles[selected]);
+      return;
+    }
+    onScan(event);
+  }
+
+  const showView = (next: View) => {
+    setView(next);
+    setActive(-1);
+  };
+  const loading = online && (searching ? searched.isPending && !results.length : base.isPending);
+  const failed = searching
+    ? searched.error
+    : current.kind === 'recent' || current.kind === 'frequent'
+      ? insights.error
+      : base.error;
+  const listId = 'pos-sale-results';
+
   return (
     <section className="pos-sale-main" aria-label="Products">
-      <form className="pos-sale-search" onSubmit={onScan} role="search">
+      <form className="pos-sale-search" onSubmit={submit} role="search">
         <label className="search-input pos-sale-search-field">
           <Search size={16} aria-hidden="true" />
-          <span className="sr-only">Scan a barcode or search products by name or SKU</span>
+          <span className="sr-only">Scan a barcode or search products by name, SKU, barcode or brand</span>
           <input
             ref={inputRef}
             type="search"
             enterKeyHint="search"
             autoComplete="off"
+            role="combobox"
+            aria-expanded={searching && tiles.length > 0}
+            aria-controls={listId}
+            aria-activedescendant={selected >= 0 ? `pos-tile-${selected}` : undefined}
             aria-keyshortcuts="F2"
-            placeholder="Scan barcode or search by name / SKU (F2)"
+            placeholder="Scan, or search name / SKU / brand (F2) · 6* for six"
             value={query}
-            onChange={(event) => onQuery(event.target.value)}
+            onChange={(event) => {
+              onQuery(event.target.value);
+              setActive(-1);
+            }}
+            onKeyDown={keyDown}
             readOnly={locked}
           />
         </label>
+        {prefix && (
+          <span className="pos-till-qty" role="status" aria-live="polite">
+            × {prefix}
+            <span className="sr-only"> for the next item added</span>
+          </span>
+        )}
         <button
           type="submit"
           className="button secondary pos-sale-scan"
           disabled={locked || !online}
           onClick={(event) => {
-            if (query.trim()) return;
+            if (term) return;
             event.preventDefault();
             inputRef.current?.focus();
           }}
@@ -134,82 +259,137 @@ export function SaleCatalog({
         </button>
       </form>
       <div className="pos-sale-chips" role="group" aria-label="Product categories">
-        <button
-          type="button"
-          aria-pressed={current === ALL}
-          onClick={() => setCategory(ALL)}
-          className="pos-sale-chip"
+        <Chip pressed={!searching && current.kind === 'all'} onClick={() => showView(ALL)} icon={LayoutGrid}>
+          All
+        </Chip>
+        <Chip
+          pressed={!searching && current.kind === 'recent'}
+          onClick={() => showView({ kind: 'recent' })}
+          icon={History}
         >
-          <LayoutGrid size={17} aria-hidden="true" /> All
-        </button>
-        {categories.map((name) => {
-          const Icon = ICONS[categoryIcon(name)];
-          return (
+          Recent
+        </Chip>
+        <Chip
+          pressed={!searching && current.kind === 'frequent'}
+          onClick={() => showView({ kind: 'frequent' })}
+          icon={Flame}
+        >
+          Top sellers
+        </Chip>
+        {tree.map((category) => (
+          <Chip
+            key={`c:${category.name}`}
+            pressed={!searching && current.kind === 'category' && current.name === category.name}
+            onClick={() => showView({ kind: 'category', name: category.name, sub: '' })}
+            icon={ICONS[categoryIcon(category.name)]}
+          >
+            {category.name}
+          </Chip>
+        ))}
+        {keyGroups.map((name) => (
+          <Chip
+            key={`k:${name}`}
+            pressed={!searching && current.kind === 'keys' && current.name === name}
+            onClick={() => showView({ kind: 'keys', name })}
+            icon={ICONS[categoryIcon(name)]}
+          >
+            {name}
+          </Chip>
+        ))}
+      </div>
+      {!searching && current.kind === 'category' && node && node.subcategories.length > 0 && (
+        <div className="pos-till-subcats" role="group" aria-label={`${node.name} subcategories`}>
+          <button
+            type="button"
+            className="pos-till-subcat"
+            aria-pressed={!current.sub}
+            onClick={() => showView({ ...current, sub: '' })}
+          >
+            {current.sub ? <ArrowLeft size={14} aria-hidden="true" /> : null}
+            All {node.name}
+            <small>{node.count}</small>
+          </button>
+          {node.subcategories.map((sub) => (
             <button
               type="button"
-              key={name}
-              aria-pressed={current === name}
-              onClick={() => setCategory(name)}
-              className="pos-sale-chip"
+              key={sub.name}
+              className="pos-till-subcat"
+              aria-pressed={current.sub === sub.name}
+              onClick={() => showView({ ...current, sub: sub.name })}
             >
-              <Icon size={17} aria-hidden="true" /> {name}
+              {sub.name}
+              <small>{sub.count}</small>
             </button>
-          );
-        })}
-      </div>
+          ))}
+        </div>
+      )}
       <div className="pos-sale-grid-wrap">
-        {!online && current === ALL && (
+        {!online && (current.kind !== 'keys' || searching) && (
           <p className="pos-sale-muted" role="status">
             Reconnect to search the catalog. Quick-key categories still work and the cart stays on this
             device.
           </p>
         )}
-        {catalog.isError && current === ALL && (
+        {failed && (
           <p className="pos-sale-notice error" role="alert">
-            {catalog.error.message}
+            {failed.message}
           </p>
         )}
-        {online && current === ALL && catalog.isPending && (
+        {loading && (
           <p className="pos-sale-muted" role="status">
             Loading products…
           </p>
         )}
-        <div className="pos-sale-grid">
-          {current === ALL &&
-            items.map((row) => (
+        <div
+          className="pos-sale-grid"
+          id={listId}
+          role={searching ? 'listbox' : undefined}
+          aria-label={searching ? 'Search results' : undefined}
+        >
+          {tiles.map((group, index) => {
+            const row = group.rows[0];
+            const key = current.kind === 'keys' && !searching ? text(row.id) : group.key;
+            const stockRow =
+              current.kind === 'keys' && !searching && row.item_id
+                ? { ...row, available: stockByKey.get(rowKey({ ...row, kind: 'ITEM' })) ?? null }
+                : row;
+            const stock = group.rows.length === 1 ? stockOf(stockRow, details) : familyStock(group, details);
+            const unpriced = row.unit_price == null && row.open_price !== true;
+            return (
               <ProductCard
-                key={`${text(row.kind)}:${text(row.item_id || row.charge_code)}:${text(row.unit)}`}
-                name={text(row.name)}
-                sku={text(row.sku || row.charge_code)}
-                unit={text(row.unit)}
-                price={row.unit_price}
-                openPrice={row.open_price === true}
-                available={row.item_id ? row.available : undefined}
-                disabled={locked}
-                onAdd={() => onAdd(row)}
+                key={key}
+                id={`pos-tile-${index}`}
+                active={index === selected}
+                option={searching}
+                name={group.name || text(row.name || row.label)}
+                sku={group.rows.length === 1 ? text(row.sku || row.charge_code) : ''}
+                detail={
+                  group.rows.length > 1
+                    ? `${group.rows.length} options${group.axes.length ? ` · ${group.axes.map((a) => a.name).join(', ')}` : ''}`
+                    : [text(row.brand), packLabel(row, details)].filter(Boolean).join(' · ')
+                }
+                price={group.rows.length > 1 ? fromPrice(group.rows) : row.unit_price}
+                openPrice={row.open_price === true && group.rows.length === 1}
+                stock={stock}
+                unit={group.rows.length === 1 ? text(row.unit) : ''}
+                disabled={
+                  locked ||
+                  (group.rows.length === 1 && unpriced) ||
+                  stock.state === 'out' ||
+                  stock.state === 'expired'
+                }
+                onAdd={() => choose(group)}
               />
-            ))}
-          {keys.map((key) => (
-            <ProductCard
-              key={key.id}
-              name={text(key.label)}
-              sku={text(key.sku || key.charge_code)}
-              unit={text(key.unit)}
-              price={key.unit_price}
-              openPrice={key.open_price === true}
-              available={key.item_id ? stock.get(`${text(key.item_id)}:${text(key.unit)}`) : undefined}
-              disabled={locked || (key.unit_price == null && key.open_price !== true)}
-              onAdd={() => onAdd(key)}
-            />
-          ))}
-          {current === ALL && items.length >= limit && limit < LAST_PAGE && (
+            );
+          })}
+          {!searching && current.kind === 'all' && baseRows.length >= limit && limit < LAST_PAGE && (
             <button type="button" className="pos-sale-more" onClick={() => setLimit(LAST_PAGE)}>
               <LayoutGrid size={30} aria-hidden="true" />
               <strong>More products</strong>
               <span>View more items</span>
             </button>
           )}
-          {current === ALL && items.length >= LAST_PAGE && (
+          {!searching && current.kind === 'all' && baseRows.length >= LAST_PAGE && (
             <p className="pos-sale-more" role="note">
               <Search size={17} aria-hidden="true" />
               <strong>More products</strong>
@@ -217,43 +397,132 @@ export function SaleCatalog({
             </p>
           )}
         </div>
-        {current === ALL && catalog.isSuccess && !items.length && (
-          <p className="pos-sale-muted">
-            {search
-              ? 'No matching items. Press Enter to look the code up as a barcode.'
-              : 'No items are priced on this register.'}
+        {searching && !loading && !tiles.length && searched.isSuccess && (
+          <p className="pos-sale-muted">No matching items. Press Enter to look the code up as a barcode.</p>
+        )}
+        {searching && tiles.length > 0 && (
+          <p className="pos-sale-muted pos-till-hint">
+            ↑ ↓ choose a result, Enter adds it. Enter with none chosen looks the code up.
           </p>
         )}
-        {current !== ALL && !keys.length && <p className="pos-sale-muted">No matching quick keys.</p>}
+        {!searching && current.kind === 'all' && base.isSuccess && !baseRows.length && (
+          <p className="pos-sale-muted">No items are priced on this register.</p>
+        )}
+        {!searching && current.kind === 'recent' && insights.isSuccess && !tiles.length && (
+          <p className="pos-sale-muted">
+            Your recent items on this register appear here after your first sale.
+          </p>
+        )}
+        {!searching && current.kind === 'frequent' && insights.isSuccess && !tiles.length && (
+          <p className="pos-sale-muted">No sales on this register in the last 30 days.</p>
+        )}
+        {!searching && current.kind === 'keys' && !tiles.length && (
+          <p className="pos-sale-muted">No matching quick keys.</p>
+        )}
       </div>
       {children}
+      {picking && (
+        <VariantPicker
+          group={picking}
+          details={details}
+          locked={locked}
+          onClose={() => setPicking(null)}
+          onAdd={(row) => {
+            onAdd(row);
+            setPicking(null);
+          }}
+        />
+      )}
     </section>
   );
 }
 
+function Chip({
+  pressed,
+  onClick,
+  icon: Icon,
+  children,
+}: {
+  pressed: boolean;
+  onClick: () => void;
+  icon: LucideIcon;
+  children: ReactNode;
+}) {
+  return (
+    <button type="button" aria-pressed={pressed} onClick={onClick} className="pos-sale-chip">
+      <Icon size={17} aria-hidden="true" /> {children}
+    </button>
+  );
+}
+
+/** The lowest price of a family ("from Rs. 250.00"), or null when none is priced. */
+function fromPrice(rows: Row[]): string | null {
+  const prices = rows.map((r) => Number(r.unit_price)).filter((n) => Number.isFinite(n) && n >= 0);
+  return prices.length ? String(Math.min(...prices)) : null;
+}
+
+/** A family is out only when every option is; low when any is. */
+function familyStock(group: ProductGroup, details: Details): Stock {
+  const all = group.rows.map((row) => stockOf(row, details));
+  const sellable = all.some((s) => s.state === 'ok' || s.state === 'low' || s.state === 'unknown');
+  if (!sellable)
+    return {
+      state: all.some((s) => s.state === 'expired') ? 'expired' : 'out',
+      quantity: 0,
+      sellable: 0,
+      expired: 0,
+    };
+  return {
+    state: all.some((s) => s.state === 'low')
+      ? 'low'
+      : all.every((s) => s.state === 'unknown')
+        ? 'unknown'
+        : 'ok',
+    quantity: null,
+    sellable: null,
+    expired: 0,
+  };
+}
+
 function ProductCard({
+  id,
+  active,
+  option,
   name,
   sku,
+  detail,
   unit,
   price,
   openPrice,
-  available,
+  stock,
   disabled,
   onAdd,
 }: {
+  id: string;
+  active: boolean;
+  /** A search result (listbox option for the search field's arrow keys). */
+  option: boolean;
   name: string;
   sku: string;
+  detail: string;
   unit: string;
   price: unknown;
   openPrice: boolean;
-  /** Available quantity in the register's warehouse; undefined for charges and quick keys not in the catalog page. */
-  available: unknown;
+  stock: Stock;
   disabled: boolean;
   onAdd: () => void;
 }) {
-  const count = available === undefined || available === null ? null : Number(available);
+  const label = stockText(stock, unit);
   return (
-    <button type="button" className="pos-card" disabled={disabled} onClick={onAdd}>
+    <button
+      type="button"
+      id={id}
+      className={active ? 'pos-card pos-till-active' : 'pos-card'}
+      role={option ? 'option' : undefined}
+      aria-selected={option ? active : undefined}
+      disabled={disabled}
+      onClick={onAdd}
+    >
       <span className="pos-card-title">
         <span className="pos-card-thumb" aria-hidden="true">
           {initials(name)}
@@ -265,18 +534,18 @@ function ProductCard({
       </span>
       <span className="pos-card-sku">
         {sku && `SKU: ${sku}`}
-        {sku && unit && ' · '}
-        {unit}
+        {sku && (detail || unit) && ' · '}
+        {detail || unit}
       </span>
       <span className="pos-card-price">
-        {openPrice ? 'Open price' : price == null ? 'No price' : posMoney(price)}
+        {openPrice
+          ? 'Open price'
+          : price == null
+            ? 'No price'
+            : `${detail.includes('options') ? 'from ' : ''}${posMoney(price)}`}
       </span>
       <span className="pos-card-foot">
-        {count !== null && Number.isFinite(count) && (
-          <span className={count > 0 ? 'pos-stock in' : 'pos-stock out'}>
-            {count > 0 ? `In stock (${formatStock(count)})` : 'Out of stock'}
-          </span>
-        )}
+        {label && <span className={`pos-stock ${stockClass(stock)}`}>{label}</span>}
         <span className="pos-card-add" aria-hidden="true">
           <Plus size={16} strokeWidth={2.6} />
         </span>
@@ -285,7 +554,88 @@ function ProductCard({
   );
 }
 
-const formatStock = (count: number) =>
-  Number.isInteger(count)
-    ? count.toLocaleString('en-LK')
-    : count.toLocaleString('en-LK', { maximumFractionDigits: 3 });
+/** The CSS class of a stock state (`in` / `low` / `out`). */
+export const stockClass = (stock: Stock) =>
+  stock.state === 'ok' ? 'in' : stock.state === 'low' ? 'low' : stock.state === 'unknown' ? '' : 'out';
+
+/**
+ * The variant picker: one button per option of a product family (size, colour, flavour and pack), filtered by the
+ * attribute chips, each with its price and live stock. Options that cannot be sold are disabled.
+ */
+export function VariantPicker({
+  group,
+  details,
+  locked,
+  onClose,
+  onAdd,
+}: {
+  group: ProductGroup;
+  details: Details;
+  locked: boolean;
+  onClose: () => void;
+  onAdd: (row: Row) => void;
+}) {
+  const [chosen, setChosen] = useState<Record<string, string>>({});
+  const options = pickVariant(group, chosen, details);
+  return (
+    <Overlay title={group.name} subtitle="Choose the option to add" onClose={onClose} focusFirstField={false}>
+      <div className="pos-till-picker">
+        {group.axes.map((axis) => (
+          <div key={axis.name} className="pos-till-axis" role="group" aria-label={axis.name}>
+            <span>{axis.name}</span>
+            {axis.values.map((value) => (
+              <button
+                type="button"
+                key={value}
+                className="pos-till-subcat"
+                aria-pressed={chosen[axis.name] === value}
+                onClick={() =>
+                  setChosen((current) => {
+                    const next = { ...current };
+                    if (next[axis.name] === value) delete next[axis.name];
+                    else next[axis.name] = value;
+                    return next;
+                  })
+                }
+              >
+                {value}
+              </button>
+            ))}
+          </div>
+        ))}
+        <ul className="pos-till-options">
+          {options.map((row) => {
+            const stock = stockOf(row, details);
+            const variant = Object.values(variantOf(row, details)).join(' · ');
+            const pack = packLabel(row, details);
+            const label = stockText(stock, text(row.unit));
+            return (
+              <li key={rowKey(row)}>
+                <button
+                  type="button"
+                  disabled={
+                    locked ||
+                    stock.state === 'out' ||
+                    stock.state === 'expired' ||
+                    (row.unit_price == null && row.open_price !== true)
+                  }
+                  onClick={() => onAdd(row)}
+                >
+                  <span>
+                    <strong>{text(row.name)}</strong>
+                    <small>{[variant, pack, text(row.sku)].filter(Boolean).join(' · ')}</small>
+                  </span>
+                  <span className="pos-till-option-end">
+                    <strong>{row.open_price === true ? 'Open price' : posMoney(row.unit_price)}</strong>
+                    {label && <small className={`pos-stock ${stockClass(stock)}`}>{label}</small>}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+          {!options.length && <li className="pos-sale-muted">No option matches. Clear a choice above.</li>}
+        </ul>
+      </div>
+    </Overlay>
+  );
+}

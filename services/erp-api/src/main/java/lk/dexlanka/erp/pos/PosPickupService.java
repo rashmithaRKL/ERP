@@ -13,14 +13,15 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.catalog.ItemTypes;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.platform.WarehouseScope;
 import lk.dexlanka.erp.receivables.PosReceivables;
+import lk.dexlanka.erp.serials.SerialHooks;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,6 +37,7 @@ class PosPickupService {
     private final PosOverrideService overrides;
     private final ObjectMapper json;
     private final WarehouseScope warehouseScope;
+    private final SerialHooks serials;
 
     PosPickupService(
             Store s,
@@ -44,7 +46,8 @@ class PosPickupService {
             PosLedger ledger,
             PosOverrideService overrides,
             ObjectMapper json,
-            WarehouseScope warehouseScope) {
+            WarehouseScope warehouseScope,
+            SerialHooks serials) {
         this.s = s;
         this.access = access;
         this.pricing = pricing;
@@ -52,6 +55,7 @@ class PosPickupService {
         this.overrides = overrides;
         this.json = json;
         this.warehouseScope = warehouseScope;
+        this.serials = serials;
     }
 
     record Pickup(String id, String number, PosCommands.Cart cart, String advanceReceiptId, BigDecimal advance) {}
@@ -206,6 +210,19 @@ class PosPickupService {
                     c.instructions() == null ? "" : c.instructions().strip();
             require(!c.kind().equals("CAKE") || !instructions.isEmpty(), "Enter the custom cake instructions");
             require(c.advance().compareTo(priced.total()) <= 0, "The advance cannot be more than the order total");
+            // V104: made-to-order items have no stock to hold; they are booked as cake orders.
+            for (var l : priced.lines())
+                require(
+                        c.kind().equals("CAKE") || !ItemTypes.madeToOrder(l.itemType()),
+                        "Book SKU " + l.sku() + " as a cake order: a reservation holds stock, and made-to-order items"
+                                + " have none");
+            // V112 (MB-6b): serial-tracked items are sold at the till with their serials, not booked.
+            serials.refuseInPickup(
+                    a,
+                    priced.lines().stream()
+                            .filter(l -> l.kind().equals("ITEM"))
+                            .map(PosPricing.PricedLine::itemId)
+                            .toList());
 
             String pickupId = id();
             String number = s.number(a, "PKU");
@@ -292,13 +309,13 @@ class PosPickupService {
         return rows.getFirst();
     }
 
+    /**
+     * Holds the stock a reservation takes: stocked items themselves and kits their components (V104), in (item, line)
+     * order; services, non-stock and digital items hold nothing.
+     */
     private void reserve(Actor a, String pickupId, String warehouse, LocalDate date, PosPricing.Priced priced) {
-        var lines = priced.lines().stream()
-                .filter(l -> l.itemId() != null)
-                .sorted(Comparator.comparing(PosPricing.PricedLine::itemId))
-                .toList();
-        for (var line : lines) {
-            BigDecimal left = line.baseQuantity();
+        for (var line : ledger.demands(a, priced.lines())) {
+            BigDecimal left = line.quantity();
             for (var lot : ledger.sellableLots(a, line.itemId(), warehouse, date)) {
                 if (left.signum() == 0) break;
                 BigDecimal take = left.min(dec(lot.get("available")));
@@ -315,7 +332,7 @@ class PosPickupService {
                         """, a.tenant(), pickupId, lotId, take);
                 left = left.subtract(take);
             }
-            require(left.signum() == 0, "Not enough available stock of " + line.sku() + " for this pickup date");
+            require(left.signum() == 0, "Not enough available stock of " + line.label() + " for this pickup date");
         }
     }
 

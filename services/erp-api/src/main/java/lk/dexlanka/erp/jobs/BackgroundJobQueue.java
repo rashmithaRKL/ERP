@@ -78,9 +78,10 @@ public class BackgroundJobQueue {
         if (kind == null || !KIND.matcher(kind).matches()) throw new IllegalArgumentException("Invalid job kind");
     }
 
-    record Lease(UUID id, String kind, int attempt, UUID token) {}
+    /** A claimed attempt. MB-14a: {@code tenantId} is only for the logging context of the run. */
+    record Lease(UUID id, String tenantId, String kind, int attempt, UUID token) {}
 
-    private record Candidate(UUID id, String kind, String status, int attempts, int maxAttempts) {}
+    private record Candidate(UUID id, String tenantId, String kind, String status, int attempts, int maxAttempts) {}
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     Optional<Lease> claim(Set<String> kinds) {
@@ -88,7 +89,7 @@ public class BackgroundJobQueue {
         for (int expired = 0; expired < MAX_EXPIRED_PER_CLAIM; expired++) {
             var candidates = named.query(
                     """
-                    SELECT id, kind, status, attempts, max_attempts FROM background_jobs
+                    SELECT id, tenant_id, kind, status, attempts, max_attempts FROM background_jobs
                     WHERE kind IN (:kinds) AND status IN ('QUEUED', 'RUNNING')
                       AND next_action_at <= statement_timestamp()
                     ORDER BY next_action_at, id
@@ -97,6 +98,7 @@ public class BackgroundJobQueue {
                     Map.of("kinds", kinds),
                     (rs, row) -> new Candidate(
                             rs.getObject("id", UUID.class),
+                            rs.getString("tenant_id"),
                             rs.getString("kind"),
                             rs.getString("status"),
                             rs.getInt("attempts"),
@@ -114,7 +116,7 @@ public class BackgroundJobQueue {
     }
 
     private Lease startRun(Candidate job) {
-        var lease = new Lease(job.id(), job.kind(), job.attempts() + 1, UUID.randomUUID());
+        var lease = new Lease(job.id(), job.tenantId(), job.kind(), job.attempts() + 1, UUID.randomUUID());
         db.update("""
                 UPDATE background_jobs SET status='RUNNING', attempts=?, lease_token=?,
                   next_action_at=clock_timestamp() + ? * interval '1 second' WHERE id=?
@@ -159,6 +161,22 @@ public class BackgroundJobQueue {
         finishRun(lease.id(), lease.attempt(), "FAILED", "HANDLER_FAILED");
         if (lease.attempt() == limits.getFirst()) release(lease.id(), "DEAD", 0);
         else release(lease.id(), "QUEUED", Math.min(900, 15 * (1 << (lease.attempt() - 1))));
+    }
+
+    /**
+     * MB-14a, operator metrics: jobs across every workspace that are queued (and of those, due now, with the oldest
+     * due time), running, and dead (retries exhausted). Never a payload or a workspace name.
+     */
+    public Map<String, Object> depth() {
+        return db.queryForMap("""
+                SELECT count(*) FILTER (WHERE status='QUEUED') AS queued,
+                       count(*) FILTER (WHERE status='QUEUED' AND next_action_at <= statement_timestamp()) AS due,
+                       min(next_action_at) FILTER (WHERE status='QUEUED' AND next_action_at <= statement_timestamp())
+                           AS oldest_due_at,
+                       count(*) FILTER (WHERE status='RUNNING') AS running,
+                       count(*) FILTER (WHERE status='DEAD') AS dead
+                FROM background_jobs WHERE status IN ('QUEUED', 'RUNNING', 'DEAD')
+                """);
     }
 
     private void finishRun(UUID id, int attempt, String outcome, String code) {

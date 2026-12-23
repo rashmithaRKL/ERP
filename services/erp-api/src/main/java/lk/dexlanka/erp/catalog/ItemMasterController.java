@@ -27,6 +27,7 @@ class ItemMasterController {
     private final CategoryService categories;
     private final VariantService variants;
     private final ScaleLabels scaleLabels;
+    private final KitService kits;
 
     ItemMasterController(
             ItemQuery query,
@@ -34,13 +35,15 @@ class ItemMasterController {
             UnitService units,
             CategoryService categories,
             VariantService variants,
-            ScaleLabels scaleLabels) {
+            ScaleLabels scaleLabels,
+            KitService kits) {
         this.query = query;
         this.items = items;
         this.units = units;
         this.categories = categories;
         this.variants = variants;
         this.scaleLabels = scaleLabels;
+        this.kits = kits;
     }
 
     // ------------------------------------------------------------------ items: reads
@@ -52,9 +55,10 @@ class ItemMasterController {
             @RequestParam(required = false) String type,
             @RequestParam(required = false) String category,
             @RequestParam(required = false) String active,
+            @RequestParam(required = false) String brand,
             @RequestParam(defaultValue = "25") int limit,
             @RequestParam(required = false) String after) {
-        return query.page(Actor.of(a), q, type, category, active, limit, after);
+        return query.page(Actor.of(a), q, type, category, active, brand, limit, after);
     }
 
     @GetMapping("/items/by-barcode")
@@ -96,6 +100,33 @@ class ItemMasterController {
             @Valid @RequestBody ItemCommands.EditItem c,
             @RequestHeader("Idempotency-Key") String k) {
         return items.edit(Actor.of(a), id, c, k);
+    }
+
+    @PostMapping("/items/{id}/type")
+    Map<String, Object> setType(
+            Authentication a,
+            @PathVariable String id,
+            @Valid @RequestBody ItemCommands.SetType c,
+            @RequestHeader("Idempotency-Key") String k) {
+        return items.setType(Actor.of(a), id, c, k);
+    }
+
+    @PostMapping("/items/{id}/retail")
+    Map<String, Object> setRetail(
+            Authentication a,
+            @PathVariable String id,
+            @Valid @RequestBody ItemCommands.Retail c,
+            @RequestHeader("Idempotency-Key") String k) {
+        return items.setRetail(Actor.of(a), id, c, k);
+    }
+
+    @PostMapping("/items/{id}/kit")
+    Map<String, Object> setKit(
+            Authentication a,
+            @PathVariable String id,
+            @Valid @RequestBody ItemCommands.Kit c,
+            @RequestHeader("Idempotency-Key") String k) {
+        return kits.set(Actor.of(a), id, c, k);
     }
 
     @PostMapping("/items/{id}/deactivate")

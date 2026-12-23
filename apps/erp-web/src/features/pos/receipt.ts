@@ -85,11 +85,13 @@ function totalsRow(label: string, value: unknown, cls = '') {
   return `<tr class="${cls}"><td>${escapeHtml(label)}</td><td class="n">${amount(value)}</td></tr>`;
 }
 
-/** A sale receipt. `copy` (a reprint) prints "COPY" above and below the lines. */
+/** A sale receipt with COPY for receipt history or REPRINT for a repeat attempt at the original. */
 export function receiptHtml(receipt: Receipt): string {
   const s = withSnapshotRegister(receipt.sale, receipt.snapshot);
   const width = paperWidth(s.receipt_width);
-  const copy = receipt.copy ? '<div class="copy">COPY</div>' : '';
+  const attempt = receipt.print_attempt ?? 0;
+  const mark = receipt.copy ? 'COPY' : attempt > 1 ? `REPRINT · Attempt ${escapeHtml(attempt)}` : '';
+  const copy = mark ? `<div class="copy">${mark}</div>` : '';
   const voided = s.status === 'VOIDED' ? '<div class="copy">VOIDED</div>' : '';
   const items = withSnapshotLines(receipt.lines, receipt.snapshot, receipt.sale.id)
     .map((l: Rec) => {

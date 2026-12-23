@@ -17,6 +17,8 @@
     <java.version>21</java.version>
     <spotless.version>3.10.4</spotless.version>
     <palantir-java-format.version>2.99.0</palantir-java-format.version>
+    <!-- MB-14a: the commit recorded in build-info (GET /api/version); CI and image builds pass -Dgit.commit=<sha>. -->
+    <git.commit>unknown</git.commit>
   </properties>
 
   <dependencies>
@@ -78,6 +80,23 @@
       <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
+        <executions>
+          <!--
+            MB-14a: META-INF/build-info.properties (version, build time, git commit), read by Spring Boot's
+            BuildProperties for GET /api/version and the profile dialog. Part of the plugin above: no new dependency.
+          -->
+          <execution>
+            <id>build-info</id>
+            <goals>
+              <goal>build-info</goal>
+            </goals>
+            <configuration>
+              <additionalProperties>
+                <git.commit>${git.commit}</git.commit>
+              </additionalProperties>
+            </configuration>
+          </execution>
+        </executions>
       </plugin>
       <!--
         Formatting: `mvn spotless:apply` rewrites, `mvn spotless:check` verifies (run in CI).

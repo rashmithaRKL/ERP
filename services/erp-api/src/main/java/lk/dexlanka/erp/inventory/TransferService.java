@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Set;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.serials.SerialHooks;
 import lk.dexlanka.erp.traceability.RecallHolds;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,10 +32,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class TransferService {
     private final Store s;
     private final InventoryRules rules;
+    private final SerialHooks serials;
 
-    TransferService(Store s, InventoryRules rules) {
+    TransferService(Store s, InventoryRules rules, SerialHooks serials) {
         this.s = s;
         this.rules = rules;
+        this.serials = serials;
     }
 
     @Transactional
@@ -114,7 +117,11 @@ public class TransferService {
                         .abs();
                 String destination = id();
                 s.db().update(
-                                "INSERT INTO lots(id,tenant_id,number,item_id,warehouse_id,status,source_type,source_id,unit_cost,created_at) VALUES(?,?,?,?,?,?,'TRANSFER',?,?,?)",
+                                """
+                                INSERT INTO lots(id,tenant_id,number,item_id,warehouse_id,status,source_type,source_id,
+                                                 unit_cost,created_at,expiry_date)
+                                VALUES(?,?,?,?,?,?,'TRANSFER',?,?,?,?)
+                                """,
                                 destination,
                                 a.tenant(),
                                 rules.derivedLotNumber(a, str(lot, "number")),
@@ -123,7 +130,8 @@ public class TransferService {
                                 lot.get("status"),
                                 sourceLot,
                                 lot.get("unit_cost"),
-                                lot.get("created_at"));
+                                lot.get("created_at"),
+                                lot.get("expiry_date"));
                 s.ledger(a, destination, qty, number, "TRANSFER_IN", value);
                 s.db().update(
                                 "UPDATE stock_transfer_lines SET destination_lot_id=?,value_amount=? WHERE tenant_id=? AND id=?",
@@ -133,6 +141,8 @@ public class TransferService {
                                 line.get("id"));
                 total = total.add(value);
             }
+            // V112 (MB-6b): assigned serial units move to the destination lots; 409 while a tracked line lacks them.
+            serials.transferPosted(a, id);
             s.db().update(
                             "UPDATE stock_transfers SET status='POSTED',posted_by=?,posted_at=now(),total_value=? WHERE tenant_id=? AND id=?",
                             a.id(),
@@ -155,6 +165,7 @@ public class TransferService {
                             a.id(),
                             a.tenant(),
                             id);
+            serials.transferCancelled(a, id); // V112: release the units reserved for the draft
             s.audit(a, "TRANSFER_CANCELLED", str(t, "number"), "Draft cancelled");
             return result(a, id);
         });

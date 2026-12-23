@@ -1,6 +1,8 @@
 package lk.dexlanka.erp.outbox;
 
 import java.util.List;
+import java.util.UUID;
+import lk.dexlanka.erp.operations.LogContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -20,14 +22,19 @@ class OutboxRelay {
 
     @Scheduled(initialDelayString = "PT5S", fixedDelayString = "${app.outbox.poll-interval:PT5S}")
     void poll() {
+        if (consumers.isEmpty()) return;
+        // MB-14a: one id per relay pass in the logging context; the deliveries themselves run as jobs (their own ids).
+        String pass = "outbox-" + UUID.randomUUID();
         for (OutboxConsumer consumer : consumers) {
-            try {
-                deliveries.relay(consumer);
-            } catch (RuntimeException failure) {
-                log.warn(
-                        "Outbox relay failed for {} [{}]",
-                        consumer.key(),
-                        failure.getClass().getSimpleName());
+            try (var context = LogContext.open(pass, null, null, "OUTBOX " + consumer.key())) {
+                try {
+                    deliveries.relay(consumer);
+                } catch (RuntimeException failure) {
+                    log.warn(
+                            "Outbox relay failed for {} [{}]",
+                            consumer.key(),
+                            failure.getClass().getSimpleName());
+                }
             }
         }
     }

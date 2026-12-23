@@ -74,6 +74,18 @@ describe('till receipts (V84)', () => {
     expect(html).not.toMatch(/\b28\.5(?!0)/);
   });
 
+  it('labels a repeated original attempt without changing the receipt number or the history copy', () => {
+    const first = receipt(false, '80');
+    const original = receiptHtml({ ...first, print_attempt: 1 });
+    const retried = receiptHtml({ ...first, print_attempt: 2 });
+    const copy = receiptHtml({ ...first, copy: true, print_attempt: 2 });
+    expect(original).not.toContain('REPRINT');
+    expect(retried).toContain('REPRINT · Attempt 2');
+    expect(retried).toContain('Receipt FC-000042');
+    expect(copy).toContain('COPY');
+    expect(copy).not.toContain('REPRINT');
+  });
+
   it('prints a return with its refunds', () => {
     const html = returnReceiptHtml(
       {

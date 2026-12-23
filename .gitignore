@@ -4,6 +4,8 @@ target/
 .env
 .env.*
 !.env.example
+# MB-1b: Docker secret files (database passwords), never committed.
+/secrets/
 .local/
 .DS_Store
 *.log
