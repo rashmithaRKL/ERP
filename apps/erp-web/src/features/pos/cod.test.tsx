@@ -58,6 +58,7 @@ describe('COD views per role (V116)', () => {
       'cake-calendar',
       'deliveries',
       'cod-outstanding',
+      'bank-transfers',
       'receipts',
       'prices',
       'setup',
@@ -67,6 +68,7 @@ describe('COD views per role (V116)', () => {
     expect(posViews(as('FINANCE'), true)).toEqual([
       'sessions',
       'cod-outstanding',
+      'bank-transfers',
       'receipts',
       'prices',
       'setup',
@@ -75,7 +77,7 @@ describe('COD views per role (V116)', () => {
   });
 
   it('keeps cashiers on the till and adds Courier cash-in to their sections', () => {
-    expect(posViews(as('CASHIER'), true)).toEqual(['till', 'receipts']);
+    expect(posViews(as('CASHIER'), true)).toEqual(['till', 'bank-transfers', 'receipts']);
     const keys = posNavItems(posViews(as('CASHIER'), true), true).map((item) => item.key);
     expect(keys).toContain('courier');
     expect(posNavItems(posViews(as('FINANCE'), true), true).map((item) => item.key)).not.toContain('courier');
