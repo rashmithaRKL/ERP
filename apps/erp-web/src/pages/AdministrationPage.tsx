@@ -46,7 +46,7 @@ const IndustryPackagesTab = lazy(() =>
 const TABS: { value: string; label: string; module?: string }[] = [
   { value: 'organization', label: 'Organization' },
   { value: 'users', label: 'Users' },
-  { value: 'site-access', label: 'Site access' },
+  { value: 'site-access', label: 'Site access', module: 'WAREHOUSE' },
   { value: 'policies', label: 'Approval policies' },
   { value: 'imports', label: 'Imports' },
   { value: 'industry', label: 'Industry packages' },

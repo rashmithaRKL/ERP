@@ -23,6 +23,22 @@ interface ImportKind {
     /** A downloadable CSV template: the header and fictional example rows. */
     String template();
 
+    /**
+     * V105: columns holding codes (SKU, barcode, lot, phone): kept as text, and reported when a workbook stored them in a
+     * number cell (leading zeros may be lost). The XLSX template formats these columns as Text.
+     */
+    default java.util.Set<String> codeColumns() {
+        return java.util.Set.of();
+    }
+
+    /**
+     * V105: true for an import type that runs as a chunked background job ({@code /api/admin/import-jobs}) instead of
+     * the one-transaction validate and commit of V8.
+     */
+    default boolean background() {
+        return false;
+    }
+
     default void begin(Context c) {}
 
     /** Creates the row's record(s); throws {@link RowError} or a {@code ResponseStatusException} for a row error. */
@@ -42,6 +58,8 @@ interface ImportKind {
 
         final Set<String> seen = new HashSet<>();
         BigDecimal totalValue = BigDecimal.ZERO;
+        /** V105: state of a background import type for one chunk (lookups). */
+        Object state;
 
         Context(Actor actor, String batchId, String batchNumber, String fileName, String contentHash) {
             this.actor = actor;

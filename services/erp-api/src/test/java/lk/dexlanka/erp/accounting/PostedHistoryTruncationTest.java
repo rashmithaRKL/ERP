@@ -6,19 +6,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.List;
 import lk.dexlanka.erp.IntegrationTestBase;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * MB-27a (V98): every posted financial and stock table, and every other table whose rows are protected by
  * {@code reject_history_mutation()}, refuses TRUNCATE with the V85 statement trigger, so the ledgers, posted documents,
- * period locks, POS history and the append-only logs cannot be emptied around their row-level guards.
+ * period locks, POS history and the append-only logs cannot be emptied around their row-level guards. MB-1b: the API's
+ * runtime role holds no TRUNCATE privilege at all, so the guards are what stops the schema owner.
  */
-class PostedHistoryTruncationTest extends IntegrationTestBase {
+public class PostedHistoryTruncationTest extends IntegrationTestBase {
     /** V85 (audit and sign-in events) and V98, in the order of the V98 migration (85 tables from V98). */
-    static final List<String> GUARDED = List.of(
+    public static final List<String> GUARDED = List.of(
             "audit_events",
             "security_events",
             // general ledger
@@ -87,6 +85,13 @@ class PostedHistoryTruncationTest extends IntegrationTestBase {
             "pos_returns",
             "pos_return_lines",
             "pos_return_lots",
+            // V112 serial numbers and warranty
+            "serial_registrations",
+            "serial_units",
+            "serial_unit_events",
+            "serial_sales",
+            "warranty_registrations",
+            "serial_transfer_units",
             "pos_refunds",
             "pos_void_events",
             "pos_overrides",
@@ -121,9 +126,6 @@ class PostedHistoryTruncationTest extends IntegrationTestBase {
 
     /** tgtype of a BEFORE (2) statement-level TRUNCATE (32) trigger. */
     static final int BEFORE_TRUNCATE_STATEMENT = 34;
-
-    @Autowired
-    PlatformTransactionManager transactions;
 
     @Test
     void everyGuardedTableHasItsOwnEnabledStatementTrigger() {
@@ -187,12 +189,17 @@ class PostedHistoryTruncationTest extends IntegrationTestBase {
         assertThat(ledger).isPositive();
         assertThat(journals).isPositive();
 
-        // CASCADE reaches every referencing table; each attempt runs in a transaction that is always rolled back.
-        for (String table : GUARDED)
+        // CASCADE reaches every referencing table; each owner attempt runs in a transaction that is always rolled back.
+        for (String table : GUARDED) {
+            assertThatThrownBy(() -> s.db().execute("TRUNCATE TABLE " + table + " CASCADE"))
+                    .as(table)
+                    .isInstanceOf(DataAccessException.class)
+                    .hasStackTraceContaining("permission denied");
             assertThatThrownBy(() -> truncate("TRUNCATE TABLE " + table + " CASCADE"))
                     .as(table)
                     .isInstanceOf(DataAccessException.class)
                     .hasMessageContaining("Posted history is immutable; use a compensating transaction");
+        }
         // An unguarded parent cannot be emptied through its guarded children either.
         assertThatThrownBy(() -> truncate("TRUNCATE TABLE lots CASCADE"))
                 .isInstanceOf(DataAccessException.class)
@@ -209,10 +216,8 @@ class PostedHistoryTruncationTest extends IntegrationTestBase {
                 .isEqualByComparingTo("8");
     }
 
+    /** As the schema owner (the runtime role may not truncate), in a transaction that is always rolled back. */
     private void truncate(String sql) {
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            status.setRollbackOnly();
-            s.db().execute(sql);
-        });
+        asOwnerRolledBack(db -> db.execute(sql));
     }
 }

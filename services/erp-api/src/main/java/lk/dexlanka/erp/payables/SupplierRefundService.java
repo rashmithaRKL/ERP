@@ -13,6 +13,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import lk.dexlanka.erp.backdating.BackdatingControl;
+import lk.dexlanka.erp.backdating.BackdatingDocument;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import org.springframework.stereotype.Service;
@@ -36,10 +38,13 @@ public class SupplierRefundService {
     private final PayablesRules rules;
     private final SupplierPaymentService payments;
 
-    SupplierRefundService(Store s, PayablesRules rules, SupplierPaymentService payments) {
+    private final BackdatingControl backdating;
+
+    SupplierRefundService(Store s, PayablesRules rules, SupplierPaymentService payments, BackdatingControl backdating) {
         this.s = s;
         this.rules = rules;
         this.payments = payments;
+        this.backdating = backdating;
     }
 
     @Transactional
@@ -104,6 +109,8 @@ public class SupplierRefundService {
             var supplier = rules.supplier(a, supplierId);
             String id = Store.id();
             String number = rules.number(a, "supplier_refunds", "SRF");
+            backdating.authorise(
+                    a, BackdatingDocument.SUPPLIER_REFUND, paymentId != null ? paymentId : noteId, date, number);
             String entry = s.journal(
                     a,
                     number,

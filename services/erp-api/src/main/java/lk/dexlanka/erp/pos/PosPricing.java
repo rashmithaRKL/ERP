@@ -16,6 +16,7 @@ import lk.dexlanka.erp.catalog.UnitService;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.pos.PosOverrideService.Requirement;
+import lk.dexlanka.erp.sourcing.ItemLifecycle;
 import lk.dexlanka.erp.tax.TaxService;
 import org.springframework.stereotype.Component;
 
@@ -196,10 +197,15 @@ class PosPricing {
             Map<String, Object> entry;
             if (item) {
                 var it = s.one(
-                        "SELECT id,sku,name,uom,type,active FROM items WHERE tenant_id=? AND id=?",
+                        "SELECT id,sku,name,uom,type,active,sold_at_pos FROM items WHERE tenant_id=? AND id=?",
                         a.tenant(),
                         l.itemId());
                 require(Boolean.TRUE.equals(it.get("active")), "SKU " + it.get("sku") + " is inactive");
+                require(
+                        Boolean.TRUE.equals(it.get("sold_at_pos")),
+                        "SKU " + it.get("sku") + " is not sold at the till");
+                // V111: quotes, parked carts, pickup bookings and sales refuse a blocked item or kit component.
+                ItemLifecycle.requireSellable(s, a.tenant(), l.itemId());
                 unit = blank(l.unit()) ? str(it, "uom") : l.unit().strip();
                 factor = units.factor(a, l.itemId(), unit);
                 base = units.toBaseExact(a, l.itemId(), l.quantity(), unit);

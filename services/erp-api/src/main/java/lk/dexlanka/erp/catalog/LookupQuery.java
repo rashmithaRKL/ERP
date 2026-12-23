@@ -81,7 +81,7 @@ public class LookupQuery {
         var where = new StringBuilder("i.tenant_id=?");
         var args = new ArrayList<Object>(List.of(a.tenant()));
         var ids = ids(id);
-        if (!ids.isEmpty()) return byIds(select + where, "i", ids, args, "i.sku,i.id");
+        if (!ids.isEmpty()) return itemRows(byIds(select + where, "i", ids, args, "i.sku,i.id"));
         var types = values(type, ItemQuery.TYPES, "Unknown item type filter");
         if (!types.isEmpty()) in(where, args, "i.type", types);
         active(where, args, "i.active", active);
@@ -95,7 +95,13 @@ public class LookupQuery {
             where.append(" AND (i.sku,i.id) > (SELECT k.sku,k.id FROM items k WHERE k.tenant_id=? AND k.id=?)");
             args.addAll(List.of(a.tenant(), after));
         }
-        return page(select + where + " ORDER BY i.sku,i.id LIMIT ?", args, limit);
+        return itemRows(page(select + where + " ORDER BY i.sku,i.id LIMIT ?", args, limit));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> itemRows(Map<String, Object> page) {
+        ItemQuery.withoutLifecycleDetail((List<Map<String, Object>>) page.get("items"));
+        return page;
     }
 
     private Map<String, Object> page(String sql, List<Object> args, int limit) {

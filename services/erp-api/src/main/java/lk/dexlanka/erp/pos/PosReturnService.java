@@ -13,11 +13,14 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.catalog.ItemTypes;
+import lk.dexlanka.erp.catalog.KitService;
 import lk.dexlanka.erp.catalog.UnitService;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.pos.PosOverrideService.Requirement;
 import lk.dexlanka.erp.receivables.PosReceivables;
+import lk.dexlanka.erp.serials.SerialHooks;
 import lk.dexlanka.erp.snapshots.DocumentSnapshots;
 import lk.dexlanka.erp.tax.TaxService;
 import org.springframework.stereotype.Service;
@@ -56,6 +59,8 @@ public class PosReturnService {
     private final TaxService taxes;
     private final UnitService units;
     private final PosQuery query;
+    private final KitService kits;
+    private final SerialHooks serials;
 
     PosReturnService(
             Store s,
@@ -65,7 +70,9 @@ public class PosReturnService {
             PosOverrideService overrides,
             TaxService taxes,
             UnitService units,
-            PosQuery query) {
+            PosQuery query,
+            KitService kits,
+            SerialHooks serials) {
         this.s = s;
         this.access = access;
         this.pricing = pricing;
@@ -74,6 +81,8 @@ public class PosReturnService {
         this.taxes = taxes;
         this.units = units;
         this.query = query;
+        this.kits = kits;
+        this.serials = serials;
     }
 
     private static boolean blank(String v) {
@@ -109,7 +118,8 @@ public class PosReturnService {
         BigDecimal exactNet;
 
         BigDecimal exactTax;
-        final List<String[]> lots = new ArrayList<>(); // lotId, sourceLotId, quantity, cost
+        /** lotId, sourceLotId, quantity, cost, itemId, itemType (the item differs from the line's for a kit, V104). */
+        final List<String[]> lots = new ArrayList<>();
     }
 
     /** One refund line resolved to its method and (for card/bank/account) the sale tenders it pays back. */
@@ -255,7 +265,7 @@ public class PosReturnService {
             String override = approval == null ? null : used.getFirst();
             String tenderOverride = tender == null ? null : used.getLast();
             var refunds = refunds(a, c.refunds(), priced.sale(), priced.customerId(), total, c.sessionId());
-            return post(
+            var posted = post(
                     a,
                     priced.session(),
                     priced.register(),
@@ -270,6 +280,12 @@ public class PosReturnService {
                     priced.taxes(),
                     refunds,
                     priced.date());
+            // V112 (MB-6b): returned serial units come back RETURNED, awaiting inspection.
+            serials.posReturnPosted(
+                    a,
+                    number,
+                    c.lines().stream().map(PosCommands.ReturnLine::serials).toList());
+            return posted;
         });
     }
 
@@ -320,7 +336,7 @@ public class PosReturnService {
                 d.exactNet = dec(l.get("net_amount"));
                 d.exactTax = dec(l.get("tax_amount"));
                 d.incomeAccount = str(l, "income_account");
-                d.restock = d.kind.equals("ITEM") ? "ORIGINAL_LOT" : "NONE";
+                d.restock = d.kind.equals("ITEM") && ItemTypes.movesStock(d.itemType) ? "ORIGINAL_LOT" : "NONE";
                 s.db().update(
                                 "UPDATE pos_sale_lines SET returned_quantity=quantity WHERE tenant_id=? AND id=?",
                                 a.tenant(),
@@ -395,6 +411,7 @@ public class PosReturnService {
                             out.get("id"),
                             a.tenant(),
                             saleId);
+            serials.posSaleVoided(a, saleId, str(out, "id")); // V112: the receipt's units go back in stock
             s.audit(
                     a,
                     "POS_SALE_VOIDED",
@@ -481,6 +498,8 @@ public class PosReturnService {
         require(d.base.signum() > 0, "Line " + no + ": the quantity is too small");
         d.incomeAccount = d.kind.equals("ITEM") ? PosLedger.RETURNS : str(l, "income_account");
         d.restock = d.kind.equals("CHARGE") ? "NONE" : (blank(r.restock()) ? "ORIGINAL_LOT" : r.restock());
+        // V104: services, non-stock, digital and made-to-order items put nothing back (they never left stock).
+        if (d.kind.equals("ITEM") && !ItemTypes.movesStock(d.itemType)) d.restock = "NONE";
         if (allocate) {
             s.db().update(
                             "UPDATE pos_sale_lines SET returned_quantity=returned_quantity+? WHERE tenant_id=? AND id=?",
@@ -492,16 +511,81 @@ public class PosReturnService {
         return d;
     }
 
-    /** Spreads the returned base quantity over the line's issued lots (in issue order) and takes their cost share. */
+    /**
+     * Spreads the returned base quantity over the line's issued lots (in issue order) and takes their cost share. A kit
+     * returns each component's share of what the receipt issued (V104); items without stock return nothing.
+     */
     private void allocateLots(Actor a, Draft d) {
-        if (!d.kind.equals("ITEM")) return;
-        BigDecimal left = d.base;
-        for (var lot : s.list(
-                "SELECT * FROM pos_sale_line_lots WHERE tenant_id=? AND sale_line_id=? AND returned_quantity<quantity ORDER BY id FOR UPDATE",
+        if (!d.kind.equals("ITEM") || !ItemTypes.movesStock(d.itemType)) return;
+        if (ItemTypes.kit(d.itemType)) {
+            allocateKit(a, d);
+            return;
+        }
+        spread(
+                a,
+                d,
+                s.list(
+                        "SELECT * FROM pos_sale_line_lots WHERE tenant_id=? AND sale_line_id=? AND returned_quantity<quantity ORDER BY id FOR UPDATE",
+                        a.tenant(),
+                        d.saleLine.get("id")),
+                d.base,
+                d.itemId,
+                d.itemType);
+    }
+
+    /**
+     * V104 kits: each component returns the kit's returned share of what the receipt issued of it (the kit's list may
+     * have changed since the sale), and the line's last return takes exactly what is left, so the returns add up to the
+     * issue to the unit and the cent.
+     */
+    private void allocateKit(Actor a, Draft d) {
+        var line = s.one(
+                "SELECT quantity,returned_quantity,base_quantity FROM pos_sale_lines WHERE tenant_id=? AND id=?",
                 a.tenant(),
-                d.saleLine.get("id"))) {
+                d.saleLine.get("id"));
+        boolean last = dec(line.get("returned_quantity")).compareTo(dec(line.get("quantity"))) >= 0;
+        BigDecimal sold = dec(line.get("base_quantity"));
+        var byComponent = new LinkedHashMap<String, List<Map<String, Object>>>();
+        for (var lot : s.list("""
+                SELECT sl.*,l.item_id,i.type AS item_type FROM pos_sale_line_lots sl
+                JOIN lots l ON l.tenant_id=sl.tenant_id AND l.id=sl.lot_id
+                JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
+                WHERE sl.tenant_id=? AND sl.sale_line_id=? ORDER BY sl.id FOR UPDATE OF sl""", a.tenant(), d.saleLine.get("id")))
+            byComponent
+                    .computeIfAbsent(str(lot, "item_id"), k -> new ArrayList<>())
+                    .add(lot);
+        require(!byComponent.isEmpty(), d.description + ": the receipt issued no kit components");
+        for (var component : byComponent.entrySet()) {
+            BigDecimal issued = BigDecimal.ZERO;
+            BigDecimal remaining = BigDecimal.ZERO;
+            for (var lot : component.getValue()) {
+                issued = issued.add(dec(lot.get("quantity")));
+                remaining = remaining.add(dec(lot.get("quantity")).subtract(dec(lot.get("returned_quantity"))));
+            }
+            BigDecimal take = last
+                    ? remaining
+                    : issued.multiply(d.base)
+                            .divide(sold, 6, RoundingMode.HALF_UP)
+                            .min(remaining);
+            if (take.signum() > 0)
+                spread(
+                        a,
+                        d,
+                        component.getValue(),
+                        take,
+                        component.getKey(),
+                        str(component.getValue().getFirst(), "item_type"));
+        }
+    }
+
+    /** Takes {@code quantity} of one item from its issued lots in order, with each lot's cost share. */
+    private void spread(
+            Actor a, Draft d, List<Map<String, Object>> lots, BigDecimal quantity, String itemId, String itemType) {
+        BigDecimal left = quantity;
+        for (var lot : lots) {
             if (left.signum() <= 0) break;
             BigDecimal remaining = dec(lot.get("quantity")).subtract(dec(lot.get("returned_quantity")));
+            if (remaining.signum() <= 0) continue;
             BigDecimal take = left.min(remaining);
             BigDecimal cost;
             if (take.compareTo(remaining) == 0) {
@@ -520,8 +604,9 @@ public class PosReturnService {
                             take,
                             a.tenant(),
                             lot.get("id"));
-            d.lots.add(
-                    new String[] {str(lot, "lot_id"), str(lot, "lot_id"), take.toPlainString(), cost.toPlainString()});
+            d.lots.add(new String[] {
+                str(lot, "lot_id"), str(lot, "lot_id"), take.toPlainString(), cost.toPlainString(), itemId, itemType
+            });
             d.cost = d.cost.add(cost);
             left = left.subtract(take);
         }
@@ -554,7 +639,7 @@ public class PosReturnService {
             require(
                     blank(r.restock()) || r.restock().equals("QUARANTINE"),
                     "Goods returned without a receipt go to quarantine");
-            d.restock = "QUARANTINE";
+            d.restock = ItemTypes.movesStock(d.itemType) ? "QUARANTINE" : "NONE";
             entry = pricing.entry(a, str(register, "id"), d.itemId, d.unit, null, date);
         } else {
             entry = pricing.entry(a, str(register, "id"), null, null, r.chargeCode(), date);
@@ -573,7 +658,24 @@ public class PosReturnService {
         require(price != null, "Line " + no + ": enter the refund price of " + d.description);
         d.amount = PosPricing.round2(r.quantity().multiply(price));
         d.taxCodeId = entry == null ? null : (String) entry.get("tax_code_id");
-        if (item) {
+        if (item && ItemTypes.kit(d.itemType)) {
+            // V104: a kit returned without a receipt quarantines its components at their standard cost.
+            var parts = kits.components(a, d.itemId);
+            require(!parts.isEmpty(), "Kit " + d.sku + " has no components to take back");
+            for (var part : parts) {
+                BigDecimal quantity = dec(part.get("quantity")).multiply(d.base);
+                BigDecimal cost = Store.money(dec(part.get("standard_cost")).multiply(quantity));
+                d.lots.add(new String[] {
+                    null,
+                    null,
+                    quantity.toPlainString(),
+                    cost.toPlainString(),
+                    str(part, "component_item_id"),
+                    str(part, "type")
+                });
+                d.cost = d.cost.add(cost);
+            }
+        } else if (item && ItemTypes.stocked(d.itemType)) {
             BigDecimal cost = Store.money(d.standardCost.multiply(d.base));
             d.cost = cost;
         }
@@ -739,6 +841,21 @@ public class PosReturnService {
             if (d.restock.equals("ORIGINAL_LOT")) {
                 for (var l : d.lots)
                     ledger.restockOriginal(a, l[0], new BigDecimal(l[2]), new BigDecimal(l[3]), number);
+            } else if (ItemTypes.kit(d.itemType)) {
+                // V104: one quarantine lot per kit component, at the component's returned cost.
+                var byComponent = new LinkedHashMap<String, List<String[]>>();
+                for (var l : d.lots)
+                    byComponent.computeIfAbsent(l[4], k -> new ArrayList<>()).add(l);
+                for (var component : byComponent.entrySet()) {
+                    BigDecimal quantity = BigDecimal.ZERO;
+                    BigDecimal value = BigDecimal.ZERO;
+                    for (var l : component.getValue()) {
+                        quantity = quantity.add(new BigDecimal(l[2]));
+                        value = value.add(new BigDecimal(l[3]));
+                    }
+                    String lot = ledger.restockQuarantine(a, component.getKey(), warehouse, quantity, value, number);
+                    for (var l : component.getValue()) l[0] = lot;
+                }
             } else {
                 String lot = ledger.restockQuarantine(a, d.itemId, warehouse, d.base, d.cost, number);
                 if (d.lots.isEmpty())
@@ -755,7 +872,11 @@ public class PosReturnService {
             PosLedger.add(p, d.incomeAccount, d.net);
             if (d.tax.signum() != 0) PosLedger.add(p, d.taxAccount, d.tax);
             if (d.cost.signum() > 0 && !d.restock.equals("NONE")) {
-                PosLedger.add(p, PosLedger.inventoryAccount(d.itemType), d.cost);
+                // A kit debits each component's inventory account (V104); any other line its own.
+                if (ItemTypes.kit(d.itemType))
+                    for (var l : d.lots)
+                        PosLedger.add(p, PosLedger.inventoryAccount(l[5]), Store.money(new BigDecimal(l[3])));
+                else PosLedger.add(p, PosLedger.inventoryAccount(d.itemType), d.cost);
                 PosLedger.add(p, PosLedger.COGS, d.cost.negate());
             }
             net = net.add(d.net);

@@ -1,15 +1,21 @@
 import type { Workspace } from '../../app/workspace';
-import { qtyField, selectField } from '../../components';
+import { lookupField, qtyField, selectField } from '../../components';
 import type { Field } from '../../components';
+import { FORM_QUEUED } from '../../components/FormDialog';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
 import { num, text } from '../../lib/format';
 import {
   compact,
   formatAttributes,
+  isStockedType,
+  itemTypeHints,
   itemTypeLabels,
   itemTypes,
+  neverPurchasedTypes,
   parseAttributes,
+  storageConditions,
+  storageLabels,
   unitKinds,
 } from './itemMaster';
 import type { FamilyDetail, ItemDetail } from './itemMaster';
@@ -32,7 +38,13 @@ const unitOptions = (units: Row[], keep?: unknown) =>
 const categoryOptions = (categories: Row[], keep?: unknown) =>
   categories.filter((c) => c.active || c.id === keep).map((c) => ({ value: c.id, label: text(c.path) }));
 
-const typeOptions = itemTypes.map((t) => ({ value: t, label: itemTypeLabels[t] }));
+const typeOptions = itemTypes.map((t) => ({ value: t, label: `${itemTypeLabels[t]}: ${itemTypeHints[t]}` }));
+const storageOptions = storageConditions.map((c) => ({ value: c, label: storageLabels[c] }));
+const yesNo = [
+  { value: 'true', label: 'Yes' },
+  { value: 'false', label: 'No' },
+];
+const serviceLike = (type: string) => ['SERVICE', 'NON_STOCK', 'DIGITAL'].includes(type);
 
 const description = (value?: unknown): Field => ({
   name: 'description',
@@ -42,7 +54,12 @@ const description = (value?: unknown): Field => ({
   defaultValue: text(value),
 });
 
-/** "New item" (page heading action and Products page). */
+/**
+ * "New item" (page heading action and Products page), in two steps: the type first, then the fields that type uses
+ * (V104). Stocked types get cost, planning and supplier fields; services, non-stock and digital items no planning;
+ * kits a whole-number unit and no cost (their cost comes from the components, set in the item drawer); made-to-order
+ * items an estimated cost only.
+ */
 export async function createItem(workspace: Workspace) {
   const { openForm, notify } = workspace;
   let data: Lists;
@@ -54,30 +71,203 @@ export async function createItem(workspace: Workspace) {
   }
   openForm({
     title: 'Create product or material',
-    description:
-      'Stock is kept in the base unit. Purchase and sales units (bags, boxes, rolls) are added as conversions after creation.',
+    description: 'Choose what kind of item this is. The next step shows the fields that type uses.',
+    submit: 'Continue',
+    fields: [selectField('type', 'Item type', typeOptions, 'FINISHED_GOOD')],
+    run: (values) => {
+      // The first dialog closes when this resolves; the second opens right after.
+      setTimeout(() => createItemOfType(workspace, data, values.type));
+      return Promise.resolve(FORM_QUEUED);
+    },
+  });
+}
+
+function createItemOfType({ openForm }: Workspace, data: Lists, type: string) {
+  const stocked = isStockedType(type);
+  const kit = type === 'KIT';
+  const purchasable = !neverPurchasedTypes.includes(type);
+  const units = kit ? data.units.filter((u) => num(u.decimals) === 0) : data.units;
+  const fields: Field[] = [
+    { name: 'sku', label: 'Unique SKU' },
+    { name: 'name', label: 'Item name' },
+    selectField('uom', kit ? 'Base unit (whole kits)' : 'Base unit', unitOptions(units), 'pcs'),
+    {
+      ...selectField('categoryId', 'Category or subcategory', categoryOptions(data.categories)),
+      optional: true,
+    },
+    { name: 'brand', label: 'Brand', optional: true },
+    ...(kit
+      ? []
+      : [
+          {
+            ...qtyField(
+              'standardCost',
+              type === 'MADE_TO_ORDER' || serviceLike(type)
+                ? 'Estimated cost (LKR)'
+                : 'Standard unit cost (LKR)',
+              '0',
+            ),
+            min: '0',
+          },
+        ]),
+    ...(stocked
+      ? [
+          { ...qtyField('reorderLevel', 'Minimum (safety stock)', '0'), min: '0' },
+          {
+            ...qtyField('reorderPoint', 'Reorder point'),
+            min: '0',
+            optional: true,
+            hint: 'Reorder when stock falls to this level; empty reorders at the minimum.',
+          },
+          { ...qtyField('reorderQuantity', 'Reorder quantity', '0'), min: '0', optional: true },
+          {
+            name: 'leadTimeDays',
+            label: 'Lead time (days)',
+            type: 'number',
+            min: '0',
+            step: '1',
+            defaultValue: '0',
+            optional: true,
+          },
+        ]
+      : []),
+    ...(purchasable
+      ? [
+          {
+            ...lookupField(
+              'primarySupplierId',
+              'Primary supplier',
+              'partners',
+              { type: 'SUPPLIER', active: true },
+              'suppliers',
+            ),
+            optional: true,
+          },
+          { name: 'supplierSku', label: "Supplier's SKU", optional: true },
+          selectField('purchasable', 'Purchasable', yesNo, 'true'),
+        ]
+      : []),
+    selectField('storageCondition', 'Storage', storageOptions, 'AMBIENT'),
+    selectField('soldAtPos', 'Sold at the till', yesNo, 'true'),
+    description(),
+  ];
+  openForm({
+    title: `New ${itemTypeLabels[type].toLowerCase()}`,
+    description: kit
+      ? 'Add the components (stocked items) in the item drawer after creating the kit; selling it issues them.'
+      : type === 'MADE_TO_ORDER'
+        ? 'Made-to-order items keep no finished stock: the till books them as cake orders and posts revenue and tax at collection.'
+        : stocked
+          ? 'Stock is kept in the base unit. Purchase and sales units (bags, boxes, packs) are added as conversions after creation.'
+          : 'This item keeps no stock: sales post revenue and tax only.',
     submit: 'Create item',
+    fields,
+    run: (values, key) =>
+      request(
+        '/items',
+        {
+          type,
+          standardCost: '0',
+          reorderLevel: '0',
+          ...compact(values),
+          soldAtPos: values.soldAtPos !== 'false',
+          purchasable: purchasable && values.purchasable !== 'false',
+        },
+        key,
+      ),
+  });
+}
+
+/** V104: change the item's type while it has no stock, documents, open orders or kit links. */
+export function changeItemType({ openForm }: Workspace, detail: ItemDetail) {
+  const item = detail.item;
+  const current = text(item.type);
+  openForm({
+    title: `Change the type of ${text(item.sku)}`,
+    description:
+      'The type can change only until the item has stock, documents or postings. A type without stock clears the planning levels, and finished goods, kits and made-to-order items are never purchasable; the change and these effects are recorded in the item history.',
+    submit: 'Change type',
     fields: [
-      { name: 'sku', label: 'Unique SKU' },
-      { name: 'name', label: 'Item name' },
-      selectField('type', 'Item type', typeOptions),
-      selectField('uom', 'Base unit', unitOptions(data.units), 'pcs'),
-      { ...selectField('categoryId', 'Category', categoryOptions(data.categories)), optional: true },
-      { ...qtyField('standardCost', 'Standard unit cost (LKR)'), min: '0' },
-      { ...qtyField('reorderLevel', 'Safety stock', '0'), min: '0' },
-      { ...qtyField('reorderQuantity', 'Reorder quantity', '0'), min: '0', optional: true },
-      {
-        name: 'leadTimeDays',
-        label: 'Lead time (days)',
-        type: 'number',
-        min: '0',
-        step: '1',
-        defaultValue: '0',
-        optional: true,
-      },
-      description(),
+      selectField(
+        'type',
+        'New type',
+        typeOptions.filter((o) => o.value !== current),
+        itemTypes.find((t) => t !== current),
+      ),
     ],
-    run: (values, key) => request('/items', compact(values), key),
+    run: (values, key) => request(`/items/${item.id}/type`, { type: values.type }, key),
+  });
+}
+
+/** V104: brand, supplier, storage, reorder point and till and purchase availability (full replacement). */
+export function editRetail({ openForm }: Workspace, detail: ItemDetail) {
+  const item = detail.item;
+  const type = text(item.type);
+  const purchasable = !neverPurchasedTypes.includes(type);
+  const fields: Field[] = [
+    { name: 'brand', label: 'Brand', optional: true, defaultValue: text(item.brand) },
+    ...(purchasable
+      ? [
+          {
+            ...lookupField(
+              'primarySupplierId',
+              'Primary supplier',
+              'partners',
+              { type: 'SUPPLIER' },
+              'suppliers',
+              text(item.primary_supplier_id),
+            ),
+            optional: true,
+          },
+          {
+            name: 'supplierSku',
+            label: "Supplier's SKU",
+            optional: true,
+            defaultValue: text(item.supplier_sku),
+          },
+        ]
+      : []),
+    selectField('storageCondition', 'Storage', storageOptions, text(item.storage_condition) || 'AMBIENT'),
+    ...(isStockedType(type)
+      ? [
+          {
+            ...qtyField(
+              'reorderPoint',
+              `Reorder point (${text(item.uom)})`,
+              item.reorder_point == null ? '' : text(num(item.reorder_point)),
+            ),
+            min: '0',
+            optional: true,
+            hint: `Not below the safety stock (${text(num(item.reorder_level))}); empty reorders at the safety stock.`,
+          },
+        ]
+      : []),
+    selectField('soldAtPos', 'Sold at the till', yesNo, item.sold_at_pos === false ? 'false' : 'true'),
+    ...(purchasable
+      ? [selectField('purchasable', 'Purchasable', yesNo, item.purchasable === false ? 'false' : 'true')]
+      : []),
+  ];
+  openForm({
+    title: `Retail details of ${text(item.sku)}`,
+    description: purchasable
+      ? 'Shown on the till catalog and used for reordering. Items not sold at the till are hidden there and refused at checkout.'
+      : `A ${itemTypeLabels[type].toLowerCase()} is made or assembled here, so it is never purchased.`,
+    submit: 'Save retail details',
+    fields,
+    run: (values, key) =>
+      request(
+        `/items/${item.id}/retail`,
+        {
+          brand: values.brand?.trim() || null,
+          primarySupplierId: values.primarySupplierId || null,
+          supplierSku: values.supplierSku?.trim() || null,
+          storageCondition: values.storageCondition,
+          reorderPoint: values.reorderPoint ? values.reorderPoint : null,
+          soldAtPos: values.soldAtPos !== 'false',
+          purchasable: purchasable && values.purchasable !== 'false',
+        },
+        key,
+      ),
   });
 }
 
@@ -107,22 +297,31 @@ export async function editItem(workspace: Workspace, detail: ItemDetail) {
       optional: true,
     },
     { ...qtyField('standardCost', 'Standard unit cost (LKR)', text(num(item.standard_cost))), min: '0' },
-    {
-      ...qtyField('reorderLevel', `Safety stock (${text(item.uom)})`, text(num(item.reorder_level))),
-      min: '0',
-    },
-    {
-      ...qtyField('reorderQuantity', `Reorder quantity (${text(item.uom)})`, text(num(item.reorder_qty))),
-      min: '0',
-    },
-    {
-      name: 'leadTimeDays',
-      label: 'Lead time (days)',
-      type: 'number',
-      min: '0',
-      step: '1',
-      defaultValue: text(item.lead_time_days),
-    },
+    // V104: items without stock keep no planning levels.
+    ...(isStockedType(item.type)
+      ? [
+          {
+            ...qtyField('reorderLevel', `Safety stock (${text(item.uom)})`, text(num(item.reorder_level))),
+            min: '0',
+          },
+          {
+            ...qtyField(
+              'reorderQuantity',
+              `Reorder quantity (${text(item.uom)})`,
+              text(num(item.reorder_qty)),
+            ),
+            min: '0',
+          },
+          {
+            name: 'leadTimeDays',
+            label: 'Lead time (days)',
+            type: 'number',
+            min: '0',
+            step: '1',
+            defaultValue: text(item.lead_time_days),
+          },
+        ]
+      : []),
     description(item.description),
   ];
   openForm({
@@ -140,6 +339,9 @@ export async function editItem(workspace: Workspace, detail: ItemDetail) {
           uom: text(item.uom),
           description: '',
           categoryId: null,
+          reorderLevel: '0',
+          reorderQuantity: '0',
+          leadTimeDays: text(item.lead_time_days) || '0',
           ...compact(values),
         },
         key,

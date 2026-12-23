@@ -80,7 +80,8 @@ src/
 `App` completes account gates from `/api/auth/me` before mounting a surface (`app/session.ts`). Tenant sessions
 get the workspace shell and its `/api/state` query, or the V37 warehouse-scoped inventory when `warehouseScoped`
 is set. Platform operator sessions open `/operator`, where the console reads `/api/operator` endpoints. Switching
-principal, workspace, role or warehouse scope clears cached queries from the previous session. Tenant admin
+principal, workspace, role or warehouse scope clears cached queries from the previous session (see
+"Super-admin console" below for the operator side). Tenant admin
 subscription details are under **Administration → Subscription**. A trial expiry can make the workspace
 read-only independently of the signed licence.
 
@@ -88,6 +89,32 @@ The public V97 activation page `/activate` (`pages/ActivationPage.tsx`, `feature
 `App` renders before and without a session: it does not read `/api/auth/me`, so opening an activation link never
 starts a demo session. The token arrives in the fragment (`/activate#token=…`), is kept only in memory and is removed
 from the address bar with `history.replaceState` on first render; a reload therefore shows the invalid-link message.
+
+## Super-admin console (MB-0h, MB-0i)
+
+`/operator` (`pages/OperatorPage.tsx`, lazy) is DexLanka's console: **Clients** (search, status, sections, users,
+last activity; *Add client*), a client page (`?client=<id>&section=overview|modules|admins|branding|activity`),
+**Packages** (subscription plans as reusable section sets) and the **Activity log** with *Verify chain*.
+
+- Every operator call goes through `features/operator/api.ts` → `operatorRequest`. A 401 `STEP_UP_REQUIRED` opens one
+  password + code dialog (`StepUpDialog.tsx`, shared by requests refused together) and repeats the request once with
+  the same idempotency key (`stepUp.ts`; the dialog states the refusal's `stepUpValidMinutes`). `lib/api.ts` does not
+  treat that 401 as a sign-out. `POST /operator/step-up` and `/operator/session/keep-alive` are sent without an
+  `Idempotency-Key` (`request(…, { idempotencyKey: false })`).
+- *Add client* is one `POST /operator/workspaces`, with `modules` only when sections are hand-picked. The list and
+  the client page show the API's `modules`, `modulesSource` and `lastActivityAt`; a client's Activity tab asks the API
+  for `GET /operator/audit?workspaceId=` (filtered before paging).
+- Sections use the shared catalog's `requires` (`moduleCatalog.ts`, `ModulePicker.tsx`): ticking adds what a module
+  needs, a module another one needs cannot be unticked, and a save shows added/removed/unchanged and sends
+  `expectedRevision` (409 `STALE_REVISION` shows a reload banner). Group headings are the catalog's own `group`.
+- Destructive commands use `ConfirmDialog` naming the client and the administrator, with an audited reason.
+- The session clock (`session.ts`, `SessionGuard.tsx`) follows `/auth/me` → `session` (15-minute idle, absolute end)
+  and warns one minute before; *Stay signed in* calls `POST /operator/session/keep-alive` (never on a timer: every
+  operator request renews the idle period). The header shows `previousSignIn` (and this sign-in's
+  `lastLoginAddress`). Sign-out clears the react-query cache. Nothing operator-related is stored in
+  `localStorage`, and the activation link lives only in the dialog that shows it once.
+- Tenant tabs can carry a `module` (Inventory transfers/warehouses and Administration → Site access are `WAREHOUSE`);
+  `hasModule` treats a code the catalog does not list as included.
 
 ## Warehouse-scoped inventory (V37)
 
@@ -140,6 +167,7 @@ Page-local UI state (selected tab, local filters) belongs in the page with `useS
 - **Server-written prose** (audit/activity `detail`, e.g. `Gross value Rs. 72750.000000 exceeds the Rs. 50000.000000 approval threshold`) is displayed through `humanizeText(detail)`, never `text(detail)`: money after `Rs.` gets at most 2 decimals and no trailing zeros (like `money()`), other numbers are grouped and trimmed without rounding (`WIP 221301.740000` → `WIP 221,301.74`), and `UPPER_SNAKE`/status codes become sentence case (`MATERIALS_RESERVED → RELEASED` → `Materials reserved → Released`). Document numbers, lots, dates, times, barcodes and years are left alone. It is render-time only; stored audit text never changes.
 - **Field, account and status codes as labels** use `codeLabel(code)`: `wip_cost` → "WIP cost", `estimated_cost` → "Estimated cost", `COGS` → "COGS". Acronyms (WIP, FIFO, MO, PO, SO, QC, BOM, GRN, GRNI, COGS, MRP, SKU, LKR) stay upper-case; extend `ACRONYMS` in `lib/format.ts` (shared with `auditLabel`). Do not title-case labels with CSS `text-transform: capitalize`; the `.capitalize` class now produces sentence case.
 - **Status colours** for text, badges and chips come from the `--tone-green|blue|amber|red|gray|violet|teal` tokens in `styles.css`, which meet WCAG AA (4.5:1) on their tints, `--surface` and `--soft` in both themes. Status must always be readable as text too (a badge label, not only a dot or colour).
+- **Theme tokens (V110, MB-3a).** A workspace's theme (`features/branding/themeTokens.ts`, loaded from `theme` in `/api/auth/me` by `useWorkspaceTheme` in `App.tsx`) overrides the custom properties in the first rules of `styles.css` inline on `<html>`, per light/dark mode, and sets `data-density`, `data-nav` and `data-sign-in` only for non-default choices. In new CSS use the tokens rather than literals: colours `--bg`, `--surface`, `--soft`, `--border`, `--text`, `--heading`, `--muted`, `--secondary`, `--focus`, the `--tone-*` status colours, `--nav-bg`/`--nav-text` (the sidebar only; `--sidebar` itself is not themed); `font-family: var(--font-body)` or `var(--font-heading)`; `font-size: calc(12px * var(--font-scale))`; `border-radius: var(--radius-xs|sm|…|2xl)` (3, 4, 5, 6, 7, 8 and 10 px at the default). The defaults are today's values, so a workspace without a theme renders as before; `themeTokens.test.ts` checks that the TypeScript defaults match `styles.css`.
 
 ## Forms: `FormDialog`
 
@@ -272,3 +300,28 @@ carry a `snapshot` of the party, seller, register and lines as posted (`docs/api
 snapshot and keep live data. `SnapshotNote` adds a plain note when the snapshot was backfilled
 for a document posted before V100 or when the partner's details have changed since. Lists and
 statements show current partner details by design.
+
+## Item sourcing and reorder (V111, MB-6d)
+
+`features/sourcing/` holds the web side of `docs/api/API.md`, "MB-6d item suppliers and reorder". The item drawer's
+**Suppliers & reorder** tab (ADMIN, PLANNER, WAREHOUSE) reads `GET /api/items/{id}/sourcing` (query key
+`['items', 'sourcing', id]`, refreshed by the item master sync) and edits supplier links with the preferred flag and
+per-warehouse min / reorder point / max (PLANNER or WAREHOUSE), plus substitutes, compatibility and the lifecycle
+status (PLANNER). **Inventory → Reorder** shows the suggestions grouped by supplier (needs the `SALES_PROCUREMENT`
+module; key `['purchasing', 'reorder-suggestions', filters]`, so `invalidatePurchasing` refreshes it) with one
+**Create draft PO** per group (`draftOrderFor` builds the `POST /api/purchases/orders` body), and every stock level.
+The server returns at most 500 suggestion lines; the tab says when `truncated` is set, and shows a line's
+`link_warning` and an `ALTERNATE` supplier under the item. Lifecycle refusals on purchase, sales and till screens are
+the server's 409 `detail` (no separate pre-warning); the replenish dialog names any items the server `skipped`.
+## Serial numbers and warranty (V112, MB-6b)
+
+`features/serials/` reads and writes `/api/serials` (`docs/api/API.md`, "MB-6b serial numbers and warranty").
+**Inventory → Serials** has the warranty lookup by exact serial/IMEI, the lots awaiting serials (register them by
+scanning) and every unit with search, status and warehouse filters; a unit opens `SerialDrawer` (history, sales,
+warranties, inspection and warranty-customer actions). The item drawer's **Serials** tab edits tracking, format and
+warranty terms. `SerialEntryDialog` is the one scan/type/paste dialog (count must match the quantity, format and IMEI
+check-digit feedback, optional server check per serial); transfers (`TransferSerials` in the transfer drawer), till
+lines (`CartLineSerials`, `CartSerialFactors`; tracking comes from the till row, and `cartProblem` asks for one serial
+per base unit, quantity × the selling unit's factor, before checkout) and returns (`ReturnLineSerials`, prefilled
+from the receipt line's `returnable_serials`, the same serials sent to the quote) only render these components.
+Serial queries share the `inventory` query prefix.

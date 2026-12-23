@@ -1,36 +1,40 @@
-import type { StarterPackage } from '../features/operator/api';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence } from 'motion/react';
-import { KeyRound, LogOut, Moon, Plus, ShieldCheck, Sun } from 'lucide-react';
-import { useTabParam } from '../app/urlState';
-import { Badge, Empty, FormDialog, Panel, Table } from '../components';
+import { Building2, KeyRound, LogOut, Moon, Package, ScrollText, ShieldCheck, Sun } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import { useTabParam, useUrlParams } from '../app/urlState';
+import { FormDialog } from '../components';
 import type { FormSpec } from '../components';
 import { ChangePasswordDialog } from '../features/admin/ChangePasswordDialog';
-import { auditLabel } from '../features/audit/auditLabel';
 import { useLocale } from '../features/i18n/LocaleProvider';
-import { formatLocaleDate } from '../features/i18n/locale';
-import { dateTime, QueryState } from '../features/inventory/shared';
-import { PageFooter, PageState, useCursorPage } from '../features/lists/cursorPage';
-import { operatorKey, provisionForm } from '../features/operator/api';
-import type { AdminActivation, Plan } from '../features/operator/api';
-import { PlanDialog } from '../features/operator/PlanDialog';
 import { ActivationLink } from '../features/operator/ActivationLink';
-import { WorkspaceDrawer } from '../features/operator/WorkspaceDrawer';
-import { moduleLabel } from '../features/subscription/modules';
-import { seatsLabel } from '../features/subscription/subscription';
+import { PlatformActivity } from '../features/operator/ActivityLog';
+import { AddClientDialog } from '../features/operator/AddClientDialog';
+import { operatorApi, operatorKey } from '../features/operator/api';
+import type { AdminActivation, Plan } from '../features/operator/api';
+import { ClientPage } from '../features/operator/ClientPage';
+import { ClientsPanel } from '../features/operator/ClientsPanel';
+import { ConfirmDialog } from '../features/operator/ConfirmDialog';
+import type { ConfirmSpec } from '../features/operator/ConfirmDialog';
+import { PackagesPanel } from '../features/operator/PackagesPanel';
+import { PlanDialog } from '../features/operator/PlanDialog';
+import { IdleGuard, LastSignIn } from '../features/operator/SessionGuard';
+import { StepUpHost } from '../features/operator/StepUpDialog';
 import { request, token } from '../lib/api';
 import type { OperatorUser } from '../lib/api';
-import { fmt, humanizeText, num, text } from '../lib/format';
-import { Tabs } from '../motion/motion';
 
-const tabs = [
-  { value: 'workspaces', label: 'Workspaces' },
-  { value: 'plans', label: 'Plans' },
-  { value: 'audit', label: 'Platform audit' },
+const areas: { value: string; label: string; icon: LucideIcon }[] = [
+  { value: 'clients', label: 'Clients', icon: Building2 },
+  { value: 'packages', label: 'Packages', icon: Package },
+  { value: 'activity', label: 'Activity log', icon: ScrollText },
 ];
-const pageSize = 25;
 
+/**
+ * The DexLanka super-admin console (V42, MB-0h, MB-0i): clients with their sections and administrator sign-ins,
+ * packages and the platform activity log. Operator data stays in memory (react-query, cleared on sign-out); the
+ * activation link is shown once and dropped when its dialog closes.
+ */
 export default function OperatorPage({
   user,
   dark,
@@ -44,30 +48,42 @@ export default function OperatorPage({
 }) {
   const qc = useQueryClient();
   const { t } = useLocale();
-  const [tab, setTab] = useTabParam(
-    tabs.map((item) => item.value),
-    'workspaces',
+  const [area] = useTabParam(
+    areas.map((item) => item.value),
+    'clients',
   );
-  const [workspaceId, setWorkspaceId] = useState<string>();
+  const [params, update] = useUrlParams();
+  const clientId = area === 'clients' ? params.get('client') || undefined : undefined;
   const [plan, setPlan] = useState<Plan | null>();
+  const [adding, setAdding] = useState(false);
   const [editPassword, setEditPassword] = useState(false);
   const [form, setForm] = useState<FormSpec>();
+  const [confirm, setConfirm] = useState<ConfirmSpec<unknown>>();
   const [access, setAccess] = useState<AdminActivation>();
   const [notice, setNotice] = useState('');
   const [accountPending, setAccountPending] = useState(false);
   const [accountError, setAccountError] = useState('');
-  const plans = useQuery({
-    queryKey: [...operatorKey, 'plans'],
-    queryFn: () => request<Plan[]>('/operator/plans'),
-    enabled: tab !== 'audit',
-  });
+  const plans = useQuery({ queryKey: [...operatorKey, 'plans'], queryFn: operatorApi.plans });
   const packages = useQuery({
     queryKey: [...operatorKey, 'industry-packages'],
-    queryFn: () => request<StarterPackage[]>('/operator/industry-packages'),
-    enabled: tab === 'workspaces',
+    queryFn: operatorApi.packages,
+    enabled: area === 'clients',
   });
   const availablePlans = plans.data ?? [];
   const refresh = () => void qc.invalidateQueries({ queryKey: operatorKey });
+
+  const signOut = useCallback(async () => {
+    try {
+      await request('/auth/logout', {}, undefined, { refreshSessionOnError: false });
+    } finally {
+      // Nothing from this operator session may outlive it in the browser.
+      qc.clear();
+      await token().catch(() => undefined);
+      window.location.replace('/');
+    }
+  }, [qc]);
+
+  const expire = useCallback(() => void signOut(), [signOut]);
 
   async function accountCommand(run: () => Promise<void>) {
     setAccountPending(true);
@@ -80,14 +96,13 @@ export default function OperatorPage({
       setAccountPending(false);
     }
   }
-  async function signOut() {
-    await request('/auth/logout', {});
-    await token();
-    window.location.replace('/');
-  }
+  const openClient = (id: string | undefined) => {
+    setNotice('');
+    update({ client: id ?? null, section: null });
+  };
 
   return (
-    <div className="platform-shell">
+    <div className="platform-shell op-shell">
       <a className="skip-link" href="#platform-main">
         {t('shell.skipToContent')}
       </a>
@@ -97,10 +112,14 @@ export default function OperatorPage({
             <span>Dex</span>Lanka
           </div>
           <span>
-            <ShieldCheck size={16} aria-hidden="true" /> Platform operator
+            <ShieldCheck size={16} aria-hidden="true" /> Super admin console
           </span>
         </div>
         <div className="platform-actions">
+          <div className="op-who">
+            <strong>{user.email}</strong>
+            <LastSignIn user={user} />
+          </div>
           <button
             className="icon-button"
             aria-label={t(dark ? 'shell.useLightTheme' : 'shell.useDarkTheme')}
@@ -120,142 +139,94 @@ export default function OperatorPage({
           </button>
         </div>
       </header>
-      <main id="platform-main" className="platform-main" tabIndex={-1}>
-        <div className="page-heading">
-          <div>
-            <h1>Platform operator console</h1>
-            <p>Signed in as {user.email}</p>
-          </div>
-        </div>
-        {user.tenant.demo && (
-          <div className="demo-ribbon platform-demo-ribbon">
-            <strong>Demo console</strong>
-            <div className="platform-actions">
-              <button
-                disabled={accountPending}
-                onClick={() => void accountCommand(() => switchDemoPersona('admin'))}
-              >
-                Main demo workspace
-              </button>
-              <button
-                disabled={accountPending}
-                onClick={() => void accountCommand(() => switchDemoPersona('trial'))}
-              >
-                Trial workspace
-              </button>
+      <div className="op-layout">
+        <nav className="op-nav" aria-label="Console">
+          {areas.map(({ value, label, icon: Icon }) => (
+            <button
+              key={value}
+              type="button"
+              aria-current={area === value ? 'page' : undefined}
+              className={area === value ? 'active' : ''}
+              onClick={() => {
+                setNotice('');
+                update({ tab: value === 'clients' ? null : value, client: null, section: null });
+              }}
+            >
+              <Icon size={17} aria-hidden="true" />
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
+        <main id="platform-main" className="platform-main op-main" tabIndex={-1}>
+          <h1 className="sr-only">Super admin console</h1>
+          {user.tenant.demo && (
+            <div className="demo-ribbon platform-demo-ribbon">
+              <strong>Demo console</strong>
+              <div className="platform-actions">
+                <button
+                  disabled={accountPending}
+                  onClick={() => void accountCommand(() => switchDemoPersona('admin'))}
+                >
+                  Main demo workspace
+                </button>
+                <button
+                  disabled={accountPending}
+                  onClick={() => void accountCommand(() => switchDemoPersona('trial'))}
+                >
+                  Trial workspace
+                </button>
+              </div>
             </div>
-          </div>
-        )}
-        {accountError && (
-          <div className="form-error" role="alert">
-            {accountError}
-          </div>
-        )}
-        {notice && (
-          <p className="platform-notice" role="status">
-            {notice}
-          </p>
-        )}
-        <div className="panel admin-tabbar">
-          <Tabs
-            label="Platform console sections"
-            items={tabs}
-            value={tab}
-            onChange={(next) => {
-              setNotice('');
-              setTab(next);
-            }}
-          />
-        </div>
-        {tab === 'workspaces' && (
-          <Workspaces
-            onOpen={setWorkspaceId}
-            onProvision={() => setForm(provisionForm(availablePlans, packages.data ?? [], setAccess))}
-            canProvision={packages.isSuccess && availablePlans.some((item) => item.active)}
-            plansError={plans.error || packages.error}
-            retryPlans={() => void Promise.all([plans.refetch(), packages.refetch()])}
-          />
-        )}
-        {tab === 'plans' && (
-          <Panel
-            title="Subscription plans"
-            action={
-              <button
-                className="button primary"
-                disabled={plans.isPending || plans.isError}
-                onClick={() => setPlan(null)}
-              >
-                <Plus size={16} /> New plan
-              </button>
-            }
-          >
-            <QueryState pending={plans.isPending} error={plans.error} retry={() => void plans.refetch()}>
-              {availablePlans.length ? (
-                <Table
-                  label="Subscription plans"
-                  rows={availablePlans.map(({ modules, ...item }) => ({
-                    ...item,
-                    id: item.code,
-                    included: modules.map(moduleLabel).join(', '),
-                  }))}
-                  columns={[
-                    {
-                      label: 'Plan',
-                      render: (row) => (
-                        <div className="cell-stack">
-                          <strong>{text(row.name)}</strong>
-                          <small>
-                            {row.id}
-                            {row.system ? ' · System plan' : ''}
-                          </small>
-                        </div>
-                      ),
-                    },
-                    {
-                      label: 'Status',
-                      render: (row) => <Badge value={row.active ? 'ACTIVE' : 'INACTIVE'} />,
-                    },
-                    { label: 'Optional modules', key: 'included', className: 'notes-cell' },
-                    {
-                      label: 'Seats',
-                      render: (row) => seatsLabel(null, row.seatLimit === null ? null : num(row.seatLimit)),
-                    },
-                    {
-                      label: 'Trial',
-                      render: (row) => (row.trialDays === null ? 'No trial' : `${fmt(row.trialDays)} days`),
-                    },
-                    {
-                      label: 'Actions',
-                      render: (row) =>
-                        !row.system && (
-                          <button
-                            className="button secondary small"
-                            aria-label={`Edit ${text(row.name)}`}
-                            onClick={() => setPlan(availablePlans.find((item) => item.code === row.id))}
-                          >
-                            Edit
-                          </button>
-                        ),
-                    },
-                  ]}
-                />
-              ) : (
-                <Empty title="No plans" body="Create a subscription plan to provision workspaces." />
-              )}
-            </QueryState>
-          </Panel>
-        )}
-        {tab === 'audit' && <PlatformAudit />}
-      </main>
+          )}
+          {accountError && (
+            <div className="form-error" role="alert">
+              {accountError}
+            </div>
+          )}
+          {notice && (
+            <p className="platform-notice" role="status">
+              {notice}
+            </p>
+          )}
+          {area === 'clients' &&
+            (clientId ? (
+              <ClientPage
+                key={clientId}
+                id={clientId}
+                plans={availablePlans}
+                onBack={() => openClient(undefined)}
+                openForm={setForm}
+                confirm={setConfirm}
+                issued={setAccess}
+                notify={setNotice}
+              />
+            ) : (
+              <ClientsPanel
+                onOpen={openClient}
+                onAdd={() => setAdding(true)}
+                canAdd={plans.isSuccess && availablePlans.some((item) => item.active)}
+                setupError={plans.error}
+                retrySetup={() => void plans.refetch()}
+              />
+            ))}
+          {area === 'packages' && <PackagesPanel plans={plans} onEdit={setPlan} />}
+          {area === 'activity' && <PlatformActivity />}
+        </main>
+      </div>
+      <StepUpHost />
+      <IdleGuard user={user} onExpired={expire} />
       <AnimatePresence>
-        {workspaceId && (
-          <WorkspaceDrawer
-            key={workspaceId}
-            id={workspaceId}
+        {adding && (
+          <AddClientDialog
+            key="add-client"
             plans={availablePlans}
-            openForm={setForm}
-            issued={setAccess}
-            onClose={() => setWorkspaceId(undefined)}
+            packages={packages.data ?? []}
+            onClose={() => setAdding(false)}
+            issued={(result) => {
+              setNotice('Client created. Give the activation link to its administrator.');
+              refresh();
+              setAccess(result);
+            }}
           />
         )}
         {form && (
@@ -264,10 +235,13 @@ export default function OperatorPage({
             spec={form}
             onClose={() => setForm(undefined)}
             onSuccess={() => {
-              setNotice('Workspace updated successfully.');
+              setNotice('Client updated successfully.');
               refresh();
             }}
           />
+        )}
+        {confirm && (
+          <ConfirmDialog key="operator-confirm" spec={confirm} onClose={() => setConfirm(undefined)} />
         )}
         {access && (
           <ActivationLink key="administrator-access" access={access} onClose={() => setAccess(undefined)} />
@@ -279,7 +253,7 @@ export default function OperatorPage({
             existingCodes={availablePlans.map((item) => item.code)}
             onClose={() => setPlan(undefined)}
             onSuccess={() => {
-              setNotice('Plan saved successfully.');
+              setNotice('Package saved successfully.');
               refresh();
             }}
           />
@@ -297,104 +271,5 @@ export default function OperatorPage({
         )}
       </AnimatePresence>
     </div>
-  );
-}
-
-function Workspaces({
-  onOpen,
-  onProvision,
-  canProvision,
-  plansError,
-  retryPlans,
-}: {
-  onOpen: (id: string) => void;
-  onProvision: () => void;
-  canProvision: boolean;
-  plansError: Error | null;
-  retryPlans: () => void;
-}) {
-  const { locale } = useLocale();
-  const paged = useCursorPage(
-    [...operatorKey, 'workspaces'],
-    '/operator/workspaces',
-    {},
-    pageSize,
-    true,
-    'cursor',
-  );
-  return (
-    <Panel
-      title="Workspaces"
-      action={
-        <button className="button primary" disabled={!canProvision} onClick={onProvision}>
-          <Plus size={16} aria-hidden="true" /> Provision workspace
-        </button>
-      }
-    >
-      {plansError && (
-        <div className="form-error server-error" role="alert">
-          {plansError.message}
-          <button className="button secondary small" onClick={retryPlans}>
-            Retry plans
-          </button>
-        </div>
-      )}
-      <PageState paged={paged}>
-        {paged.rows.length ? (
-          <Table
-            label="Workspaces"
-            rows={paged.rows}
-            compact
-            pageSize={pageSize}
-            onRow={(row) => onOpen(row.id)}
-            columns={[
-              { label: 'Organization', key: 'name' },
-              { label: 'Status', render: (row) => <Badge value={row.status} /> },
-              { label: 'Plan', key: 'planName' },
-              {
-                label: 'Seats',
-                render: (row) =>
-                  seatsLabel(num(row.seatsUsed), row.seatLimit === null ? null : num(row.seatLimit)),
-              },
-              { label: 'Created', render: (row) => formatLocaleDate(locale, text(row.createdAt)) },
-            ]}
-          />
-        ) : (
-          <Empty title="No workspaces" body="Provision a workspace to get started." />
-        )}
-      </PageState>
-      <PageFooter paged={paged} label="workspaces" />
-    </Panel>
-  );
-}
-
-function PlatformAudit() {
-  const paged = useCursorPage([...operatorKey, 'audit'], '/operator/audit', {}, pageSize, true, 'cursor');
-  return (
-    <Panel title="Platform audit">
-      <PageState paged={paged}>
-        {paged.rows.length ? (
-          <Table
-            label="Platform audit"
-            rows={paged.rows}
-            compact
-            pageSize={pageSize}
-            columns={[
-              { label: 'Date and time', render: (row) => dateTime(row.createdAt) },
-              { label: 'Operator', key: 'operatorName' },
-              { label: 'Action', render: (row) => auditLabel(text(row.action)) },
-              { label: 'Reference', key: 'reference' },
-              { label: 'Detail', className: 'notes-cell', render: (row) => humanizeText(row.detail) },
-            ]}
-          />
-        ) : (
-          <Empty
-            title="No platform activity"
-            body="Operator actions will appear here as they are recorded."
-          />
-        )}
-      </PageState>
-      <PageFooter paged={paged} label="events" />
-    </Panel>
   );
 }

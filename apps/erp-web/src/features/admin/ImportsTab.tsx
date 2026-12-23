@@ -1,136 +1,34 @@
 import { useRef, useState } from 'react';
-import type { DragEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  CircleCheck,
-  Download,
-  FileSpreadsheet,
-  FileUp,
-  LoaderCircle,
-  ShieldAlert,
-  TriangleAlert,
-  Upload,
-} from 'lucide-react';
+import { CircleCheck, Download, FileSpreadsheet, LoaderCircle, RotateCcw } from 'lucide-react';
 import { useStateData, useWorkspace } from '../../app/workspace';
 import { Panel, Table } from '../../components';
-import type { Column } from '../../components';
-import type { Row, Value } from '../../lib/api';
+import type { Row } from '../../lib/api';
 import { request } from '../../lib/api';
 import { fmt, money, text } from '../../lib/format';
 import { dateTime, download, useAdminPaged, useInvalidateAdmin } from './api';
-import { LoadMore, QueryState, Tone } from './shared';
+import { LoadMore, QueryState } from './shared';
+import { ImportJobs } from './imports/ImportJobs';
+import { KINDS, LABELS } from './imports/kinds';
+import type { Inspection, Kind, Preview } from './imports/kinds';
+import { initialMapping, remember, remembered } from './imports/mapping';
+import type { Upload } from './imports/mapping';
+import { MappingStep } from './imports/MappingStep';
+import { PreviewResult } from './imports/PreviewResult';
+import { SourcePicker } from './imports/SourcePicker';
+import './imports/imports.css';
 
-type Kind = 'items' | 'partners' | 'opening-stock';
-/** Column names mirror the API (`ImportKind.required()/optional()`); the header match ignores case and spaces. */
-const KINDS: { value: Kind; label: string; description: string; required: string[]; optional: string[] }[] = [
-  {
-    value: 'items',
-    label: 'Items',
-    description:
-      'Creates item master records through the same rules as New item (unique SKU, active unit, category by name). Types: RAW_MATERIAL, PACKAGING, SEMI_FINISHED, FINISHED_GOOD, SPARE_PART.',
-    required: ['sku', 'name', 'type', 'uom', 'standard_cost'],
-    optional: ['reorder_level', 'reorder_quantity', 'lead_time_days', 'category', 'description'],
-  },
-  {
-    value: 'partners',
-    label: 'Customers & suppliers',
-    description:
-      'Creates customers and suppliers (type CUSTOMER or SUPPLIER). A name that already exists for the same type is rejected, never duplicated.',
-    required: ['type', 'name'],
-    optional: [
-      'email',
-      'phone',
-      'payment_days',
-      'credit_limit',
-      'tax_id',
-      'billing_address',
-      'shipping_address',
-    ],
-  },
-  {
-    value: 'opening-stock',
-    label: 'Opening stock',
-    description:
-      'Posts opening lots in the item’s base unit at the given unit cost: one stock receipt per row and one balanced journal per inventory account against Opening equity. quality_status is RELEASED (default) or QUARANTINE; quarantined lots wait for a quality decision.',
-    required: ['item_sku', 'warehouse_code', 'quantity', 'unit_cost'],
-    optional: ['lot_number', 'quality_status'],
-  },
-];
-const LABELS: Record<string, string> = {
-  ITEMS: 'Items',
-  PARTNERS: 'Customers & suppliers',
-  OPENING_STOCK: 'Opening stock',
-};
-const MAX_CHARS = 2_000_000;
+/** The mapping to send: none when every column already has its import name (keeps the V8 file hash). */
+function sentMapping(inspection: Inspection, mapping: Record<string, string>) {
+  const identity = inspection.headers.every((h) => mapping[h.source] === h.key);
+  return identity ? undefined : mapping;
+}
 
-type Preview = {
-  kind: string;
-  fileName: string;
-  contentHash: string;
-  rows: number;
-  validRows: number;
-  valid: boolean;
-  errors: { row: number | null; column: string | null; message: string }[];
-  preview: Row[];
-  summary: Record<string, Value | Record<string, Value>>;
-  alreadyImported: Row | null;
-  columns: { required: string[]; optional: string[] };
-};
-
-const PREVIEW_COLUMNS: Record<Kind, Column[]> = {
-  items: [
-    { label: 'Row', key: 'row' },
-    { label: 'SKU', key: 'sku' },
-    { label: 'Name', key: 'name' },
-    {
-      label: 'Type',
-      render: (r) => <span className="capitalize">{text(r.type).toLowerCase().replaceAll('_', ' ')}</span>,
-    },
-    { label: 'Unit', key: 'uom' },
-    { label: 'Standard cost', render: (r) => money(r.standard_cost) },
-    { label: 'Category', render: (r) => text(r.category) || '—' },
-  ],
-  partners: [
-    { label: 'Row', key: 'row' },
-    { label: 'Type', render: (r) => <span className="capitalize">{text(r.type).toLowerCase()}</span> },
-    { label: 'Name', key: 'name' },
-    { label: 'Email', render: (r) => text(r.email) || '—' },
-    { label: 'Terms', render: (r) => `${text(r.payment_days)} days` },
-    { label: 'Credit limit', render: (r) => (r.credit_limit === null ? '—' : money(r.credit_limit)) },
-  ],
-  'opening-stock': [
-    { label: 'Row', key: 'row' },
-    {
-      label: 'Item',
-      render: (r) => (
-        <div className="cell-stack">
-          <strong>{text(r.item_sku)}</strong>
-          <span>{text(r.item)}</span>
-        </div>
-      ),
-    },
-    { label: 'Warehouse', render: (r) => `${text(r.warehouse_code)} · ${text(r.warehouse)}` },
-    {
-      label: 'Lot',
-      render: (r) =>
-        r.lot_generated ? <span className="muted">Generated on import</span> : text(r.lot_number),
-    },
-    { label: 'Quantity', render: (r) => `${fmt(r.quantity, 6)} ${text(r.uom)}` },
-    { label: 'Unit cost', render: (r) => money(r.unit_cost) },
-    { label: 'Value', render: (r) => money(r.value) },
-    {
-      label: 'Status',
-      render: (r) =>
-        r.quality_status === 'QUARANTINE' ? (
-          <Tone tone="amber">Quarantine</Tone>
-        ) : (
-          <Tone tone="green">Released</Tone>
-        ),
-    },
-  ],
-};
-
-/** Two-step CSV import (validate → import) with templates and the import history. ADMIN only. */
+/**
+ * Import from CSV, Excel or pasted cells: choose the file, match its columns, check every row, then import. Items,
+ * customers/suppliers and opening stock commit in one request (V8); products run as a chunked background job (V105).
+ * ADMIN only (the Administration page is gated, and the API refuses other roles).
+ */
 export function ImportsTab() {
   const { notify, refresh } = useWorkspace();
   const data = useStateData();
@@ -140,55 +38,74 @@ export function ImportsTab() {
     .map((w) => `${text(w.code)} (${text(w.name)})`);
   const qc = useQueryClient();
   const invalidate = useInvalidateAdmin();
-  const [kind, setKind] = useState<Kind>('items');
-  const [file, setFile] = useState<{ name: string; content: string }>();
+  const [kind, setKind] = useState<Kind>('products');
+  const [upload, setUpload] = useState<Upload>();
+  const [inspection, setInspection] = useState<Inspection>();
+  const [mapping, setMapping] = useState<Record<string, string>>({});
   const [result, setResult] = useState<Preview>();
-  const [busy, setBusy] = useState<'validate' | 'commit'>();
+  const [busy, setBusy] = useState<'inspect' | 'validate' | 'commit'>();
   const [error, setError] = useState('');
-  const [over, setOver] = useState(false);
   const [done, setDone] = useState<Row>();
+  const [job, setJob] = useState<string>();
+  const [picker, setPicker] = useState(0);
   const commitKey = useRef(crypto.randomUUID());
-  const input = useRef<HTMLInputElement>(null);
   const history = useAdminPaged('imports', '/admin/imports', { limit: 20 });
   const meta = KINDS.find((k) => k.value === kind)!;
 
   function reset(next?: Kind) {
     if (next) setKind(next);
-    setFile(undefined);
+    setUpload(undefined);
+    setInspection(undefined);
+    setMapping({});
     setResult(undefined);
     setError('');
     setDone(undefined);
+    setPicker((p) => p + 1);
     commitKey.current = crypto.randomUUID();
-    if (input.current) input.current.value = '';
   }
 
-  async function choose(selected: File | undefined) {
-    if (!selected) return;
+  /** Reads the headers (and sheets), builds the starting mapping and checks the rows when nothing needs a choice. */
+  async function inspect(next: Upload) {
     setError('');
     setResult(undefined);
     setDone(undefined);
     commitKey.current = crypto.randomUUID();
-    if (!/\.csv$/i.test(selected.name) && selected.type !== 'text/csv') {
-      setError('Choose a .csv file. In Excel use File → Save As → CSV UTF-8.');
-      return;
+    setBusy('inspect');
+    try {
+      const found = await request<Inspection>(`/admin/imports/${kind}/inspect`, {
+        fileName: next.fileName,
+        content: next.content,
+        format: next.format,
+        sheet: next.sheet,
+      });
+      const columns = [...found.columns.required, ...found.columns.optional];
+      const start = initialMapping(found.headers, columns, remembered(kind));
+      const ready = { ...next, sheet: found.sheet ?? undefined };
+      setUpload(ready);
+      setInspection(found);
+      setMapping(start);
+      const complete =
+        found.headers.every((h) => start[h.source] === h.key) &&
+        found.columns.required.every((c) => Object.values(start).includes(c));
+      if (complete) await validate(ready, found, start);
+      else setBusy(undefined);
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(undefined);
     }
-    const content = await selected.text();
-    if (content.length > MAX_CHARS) {
-      setError('The file is larger than 2 MB; split it into smaller files.');
-      return;
-    }
-    setFile({ name: selected.name, content });
-    await validate({ name: selected.name, content });
   }
 
-  async function validate(f = file) {
-    if (!f) return;
+  async function validate(f = upload, found = inspection, map = mapping) {
+    if (!f || !found) return;
     setBusy('validate');
     setError('');
+    remember(kind, map, found.headers);
     try {
-      setResult(
-        await request<Preview>(`/admin/imports/${kind}/validate`, { fileName: f.name, content: f.content }),
-      );
+      const path = meta.background
+        ? `/admin/import-jobs/${kind}/validate`
+        : `/admin/imports/${kind}/validate`;
+      setResult(await request<Preview>(path, { ...f, mapping: sentMapping(found, map) }));
+      commitKey.current = crypto.randomUUID();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -197,20 +114,17 @@ export function ImportsTab() {
   }
 
   async function commit() {
-    if (!file) return;
+    if (!upload || !inspection) return;
     setBusy('commit');
     setError('');
     try {
       const batch = await request<Row>(
         `/admin/imports/${kind}/commit`,
-        { fileName: file.name, content: file.content },
+        { ...upload, mapping: sentMapping(inspection, mapping) },
         commitKey.current,
       );
+      reset();
       setDone(batch);
-      setResult(undefined);
-      setFile(undefined);
-      if (input.current) input.current.value = '';
-      commitKey.current = crypto.randomUUID();
       notify(
         batch.duplicate
           ? `This file was already imported as ${text(batch.number)}; nothing was created.`
@@ -224,34 +138,59 @@ export function ImportsTab() {
     }
   }
 
-  async function template() {
+  async function start(acceptErrors: boolean) {
+    if (!upload || !inspection) return;
+    setBusy('commit');
+    setError('');
     try {
-      await download(`/admin/imports/${kind}/template`, `${kind}-template.csv`);
-      notify('CSV template downloaded.');
+      const started = await request<Row>(
+        `/admin/import-jobs/${kind}`,
+        { ...upload, mapping: sentMapping(inspection, mapping), acceptErrors },
+        commitKey.current,
+      );
+      reset();
+      setJob(started.id);
+      notify(
+        started.duplicate
+          ? `This file was already imported as ${text(started.number)}; showing that import.`
+          : `Import ${text(started.number)} started: ${fmt(started.total_rows)} rows in the background.`,
+      );
+      await invalidate();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(undefined);
+    }
+  }
+
+  async function template(format: 'csv' | 'xlsx') {
+    try {
+      await download(
+        `/admin/imports/${kind}/template${format === 'xlsx' ? '?format=xlsx' : ''}`,
+        `${kind}-template.${format}`,
+      );
+      notify(format === 'xlsx' ? 'Excel template downloaded.' : 'CSV template downloaded.');
     } catch (e) {
       notify((e as Error).message);
     }
   }
 
-  function drop(e: DragEvent<HTMLLabelElement>) {
-    e.preventDefault();
-    setOver(false);
-    void choose(e.dataTransfer.files?.[0]);
-  }
-
-  const summary = result?.summary;
-  const accounts = (summary?.accounts ?? {}) as Record<string, Value>;
-
   return (
     <div className="admin-section">
       <Panel
-        title="Import from CSV"
-        subtitle="Validate first: the whole file is checked and simulated, nothing is saved until you import."
+        title="Import from Excel or CSV"
+        subtitle="Check first: every row is validated and simulated, nothing is saved until you import."
         action={
-          <button className="button secondary small" onClick={template}>
-            <Download size={14} />
-            Download template
-          </button>
+          <div className="adm-actions">
+            <button className="button secondary small" onClick={() => void template('xlsx')}>
+              <Download size={14} />
+              Excel template
+            </button>
+            <button className="button secondary small" onClick={() => void template('csv')}>
+              <Download size={14} />
+              CSV template
+            </button>
+          </div>
         }
       >
         <div className="adm-import-body">
@@ -271,7 +210,7 @@ export function ImportsTab() {
           </div>
           <p className="adm-muted">
             {meta.description}
-            {kind === 'opening-stock' && warehouseCodes.length > 0
+            {(kind === 'opening-stock' || kind === 'products') && warehouseCodes.length > 0
               ? ` Active warehouse codes: ${warehouseCodes.join(', ')}. Inactive items and warehouses are refused.`
               : ''}
           </p>
@@ -286,28 +225,24 @@ export function ImportsTab() {
               <code key={c}>{c}</code>
             ))}
           </div>
-          <label
-            className={`adm-drop ${over ? 'over' : ''}`}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setOver(true);
+
+          <SourcePicker
+            key={`${kind}-${picker}`}
+            meta={meta}
+            busy={!!busy}
+            fileName={upload?.fileName}
+            onUpload={(u) => void inspect(u)}
+            onError={(m) => {
+              setError(m);
+              setResult(undefined);
             }}
-            onDragLeave={() => setOver(false)}
-            onDrop={drop}
-          >
-            <input
-              ref={input}
-              type="file"
-              accept=".csv,text/csv"
-              disabled={!!busy}
-              onChange={(e) => void choose(e.target.files?.[0])}
-            />
-            {busy === 'validate' ? <LoaderCircle className="spin" size={22} /> : <FileUp size={22} />}
-            <strong>{file ? file.name : 'Choose a CSV file or drop it here'}</strong>
-            <span>
-              UTF-8, comma or semicolon separated, header in the first row · up to 2,000 rows and 2 MB
-            </span>
-          </label>
+          />
+
+          {busy === 'inspect' && (
+            <p className="adm-muted" role="status">
+              <LoaderCircle className="spin" size={12} /> Reading the file…
+            </p>
+          )}
 
           {error && (
             <div className="form-error" role="alert">
@@ -327,133 +262,50 @@ export function ImportsTab() {
             </div>
           )}
 
+          {inspection && upload && (
+            <details className="imp-details" open={!result}>
+              <summary>
+                Column mapping
+                <span className="adm-muted">
+                  {Object.values(mapping).filter(Boolean).length} of {inspection.headers.length} columns used
+                </span>
+              </summary>
+              <MappingStep
+                inspection={inspection}
+                mapping={mapping}
+                busy={!!busy}
+                onChange={(source, column) => {
+                  setMapping((m) => ({ ...m, [source]: column }));
+                  setResult(undefined);
+                }}
+                onSheet={(sheet) => void inspect({ ...upload, sheet })}
+                onCheck={() => void validate()}
+              />
+            </details>
+          )}
+
           {result && (
             <>
-              <div className="adm-result-head">
-                <div className="adm-figures">
-                  <div>
-                    <span>Rows</span>
-                    <strong>{fmt(result.rows)}</strong>
-                  </div>
-                  <div>
-                    <span>Ready</span>
-                    <strong>{fmt(result.validRows)}</strong>
-                  </div>
-                  <div>
-                    <span>Errors</span>
-                    <strong className={result.errors.length ? 'negative' : undefined}>
-                      {fmt(result.errors.length)}
-                    </strong>
-                  </div>
-                  {summary?.totalValue !== undefined && (
-                    <div>
-                      <span>Opening value</span>
-                      <strong>{money(summary.totalValue)}</strong>
-                    </div>
-                  )}
-                </div>
-                <div className="adm-actions">
-                  <button className="button secondary small" disabled={!!busy} onClick={() => reset()}>
-                    Clear
-                  </button>
-                  <button
-                    className="button primary small"
-                    disabled={!!busy || !result.valid || !!result.alreadyImported}
-                    onClick={commit}
-                  >
-                    {busy === 'commit' ? <LoaderCircle className="spin" size={13} /> : <Upload size={13} />}
-                    Import {fmt(result.rows)} {result.rows === 1 ? 'row' : 'rows'}
-                  </button>
-                </div>
+              <PreviewResult
+                meta={meta}
+                result={result}
+                busy={busy === 'inspect' ? 'validate' : busy}
+                onClear={() => reset()}
+                onCommit={() => void commit()}
+                onStart={(accept) => void start(accept)}
+              />
+              <div className="adm-actions">
+                <button className="button secondary small" disabled={!!busy} onClick={() => void validate()}>
+                  <RotateCcw size={13} />
+                  Check again
+                </button>
               </div>
-
-              {result.alreadyImported ? (
-                <div className="adm-note warning">
-                  <ShieldAlert size={16} />
-                  <span>
-                    This exact file was already imported as{' '}
-                    <strong>{text(result.alreadyImported.number)}</strong> on{' '}
-                    {dateTime(result.alreadyImported.created_at)} by {text(result.alreadyImported.created_by)}
-                    . Importing it again would create nothing.
-                  </span>
-                </div>
-              ) : result.valid ? (
-                <div className="adm-note success">
-                  <CircleCheck size={16} />
-                  <span>
-                    Every row passed validation.
-                    {summary?.totalValue !== undefined && (
-                      <>
-                        {' '}
-                        The import posts{' '}
-                        {Object.entries(accounts)
-                          .map(
-                            ([account, value]) =>
-                              `${money(value)} to ${account.replaceAll('_', ' ').toLowerCase()}`,
-                          )
-                          .join(' and ')}
-                        , credited to opening equity.
-                      </>
-                    )}
-                  </span>
-                </div>
-              ) : (
-                <div className="adm-note danger">
-                  <TriangleAlert size={16} />
-                  <span>
-                    Fix the rows below in your spreadsheet and choose the file again. Nothing is imported
-                    while any row has an error.
-                  </span>
-                </div>
-              )}
-
-              {result.errors.length > 0 && (
-                <div className="adm-subtable">
-                  <h3>
-                    Errors <span>{fmt(result.errors.length)}</span>
-                  </h3>
-                  <Table
-                    compact
-                    pageSize={10}
-                    rows={result.errors.map((e, i) => ({
-                      id: String(i),
-                      row: e.row,
-                      column: e.column,
-                      message: e.message,
-                    }))}
-                    columns={[
-                      { label: 'Row', render: (r) => (r.row === null ? 'File' : text(r.row)) },
-                      {
-                        label: 'Column',
-                        render: (r) => (r.column ? <code className="adm-mono">{text(r.column)}</code> : '—'),
-                      },
-                      {
-                        label: 'Problem',
-                        className: 'adm-error-cell',
-                        render: (r) => text(r.message),
-                      },
-                    ]}
-                  />
-                </div>
-              )}
-
-              {result.preview.length > 0 && (
-                <div className="adm-subtable">
-                  <h3>
-                    {result.valid ? 'Will be created' : 'Rows without errors'}
-                    <span>
-                      {result.preview.length < result.validRows
-                        ? `first ${fmt(result.preview.length)} of ${fmt(result.validRows)}`
-                        : fmt(result.preview.length)}
-                    </span>
-                  </h3>
-                  <Table compact pageSize={10} rows={result.preview} columns={PREVIEW_COLUMNS[kind]} />
-                </div>
-              )}
             </>
           )}
         </div>
       </Panel>
+
+      <ImportJobs selected={job} onSelect={setJob} />
 
       <Panel title="Import history" subtitle="Committed files. Each file’s content can be imported once.">
         <QueryState

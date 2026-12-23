@@ -134,6 +134,19 @@ class AdminController {
         return imports.commit(Actor.of(a), kind(kind), c, k);
     }
 
+    /** V105: {@code format=xlsx} returns the template as an Excel workbook (code columns formatted as Text). */
+    @GetMapping(value = "/imports/{kind}/template", params = "format=xlsx")
+    ResponseEntity<byte[]> templateWorkbook(Authentication a, @PathVariable String kind) {
+        byte[] workbook = imports.templateWorkbook(Actor.of(a), kind(kind));
+        return ResponseEntity.ok()
+                .contentType(
+                        MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .header(
+                        HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"" + kind.toLowerCase(Locale.ROOT) + "-template.xlsx\"")
+                .body(workbook);
+    }
+
     @GetMapping("/imports/{kind}/template")
     ResponseEntity<String> template(Authentication a, @PathVariable String kind) {
         String csv = imports.template(Actor.of(a), kind(kind));

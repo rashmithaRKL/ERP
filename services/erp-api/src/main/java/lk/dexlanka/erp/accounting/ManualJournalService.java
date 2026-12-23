@@ -14,6 +14,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.admin.ApprovalPolicyService;
+import lk.dexlanka.erp.backdating.BackdatingControl;
+import lk.dexlanka.erp.backdating.BackdatingDocument;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import org.springframework.stereotype.Service;
@@ -36,10 +38,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class ManualJournalService {
     private final Store s;
     private final ApprovalPolicyService policies;
+    private final BackdatingControl backdating;
 
-    ManualJournalService(Store s, ApprovalPolicyService policies) {
+    ManualJournalService(Store s, ApprovalPolicyService policies, BackdatingControl backdating) {
         this.s = s;
         this.policies = policies;
+        this.backdating = backdating;
     }
 
     @Transactional
@@ -272,16 +276,25 @@ public class ManualJournalService {
         return out;
     }
 
-    /** Posts the journal entry (source MANUAL) and marks the journal POSTED; {@code approver} null = by policy. */
+    /**
+     * Posts the journal entry (source MANUAL) and marks the journal POSTED; {@code approver} null = by policy. MB-27h: a
+     * journal dated before the backdating window needs the poster's approved backdating request when it posts by policy;
+     * the independent approval of a journal waiting for a second person covers it.
+     */
     private void post(Actor a, Map<String, Object> j, List<Store.JournalLine> lines, String approver) {
+        LocalDate date = LocalDate.parse(j.get("posting_date").toString());
+        if (approver == null)
+            backdating.authorise(a, BackdatingDocument.MANUAL_JOURNAL, str(j, "id"), date, str(j, "number"));
+        else
+            backdating.approvedWithDocument(
+                    a,
+                    BackdatingDocument.MANUAL_JOURNAL,
+                    str(j, "id"),
+                    date,
+                    str(j, "number"),
+                    j.get("submitted_by") == null ? str(j, "created_by") : str(j, "submitted_by"));
         String entry = s.journal(
-                a,
-                str(j, "number"),
-                "Manual journal: " + str(j, "narration"),
-                LocalDate.parse(j.get("posting_date").toString()),
-                Store.MANUAL,
-                null,
-                lines);
+                a, str(j, "number"), "Manual journal: " + str(j, "narration"), date, Store.MANUAL, null, lines);
         s.db().update("""
                         UPDATE manual_journals SET status='POSTED',approved_by=?,approved_at=now(),posted_at=now(),entry_id=?
                         WHERE tenant_id=? AND id=?""", approver, entry, a.tenant(), j.get("id"));

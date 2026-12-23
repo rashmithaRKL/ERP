@@ -2,11 +2,15 @@ package lk.dexlanka.erp.inventory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.quality.QualityCommands;
 import lk.dexlanka.erp.quality.QualityService;
 import org.junit.jupiter.api.Test;
@@ -22,6 +26,8 @@ class TransferAndCountTest extends InventoryTestSupport {
     @Test
     void transferOfAReleasedLotIsValueNeutralAndTraceable() throws Exception {
         String store = newWarehouse("Packaging store", "PKG", "RAW");
+        LocalDate expiry = Store.today().minusDays(1);
+        update("UPDATE lots SET expiry_date=? WHERE tenant_id=? AND id=?", expiry, t, resinLot);
         var created = json(command(
                         warehouse,
                         "/api/inventory/transfers",
@@ -48,6 +54,7 @@ class TransferAndCountTest extends InventoryTestSupport {
         assertThat(target.get("source_id")).isEqualTo(resinLot);
         assertThat(dec(target.get("unit_cost"))).isEqualByComparingTo("10");
         assertThat(target.get("created_at")).isEqualTo(source.get("created_at")); // FIFO age is preserved
+        assertThat(target.get("expiry_date")).isEqualTo(source.get("expiry_date"));
         assertThat(str(target, "number")).startsWith(str(source, "number") + "-T");
         assertThat(quantity(resinLot)).isEqualByComparingTo("60");
         assertThat(value(resinLot)).isEqualByComparingTo("600");
@@ -440,5 +447,52 @@ class TransferAndCountTest extends InventoryTestSupport {
         assertThat(dec(valuation.get("total"))).isEqualByComparingTo("1000");
         query(operator, "/api/inventory/valuation").andExpect(status().isForbidden());
         json(query(operator, "/api/inventory/lots").andExpect(status().isOk()));
+    }
+
+    @Test
+    void lotExpiryFiltersUseBusinessDateAndWarehouseScope() throws Exception {
+        LocalDate today = Store.today();
+        String expired = lot(resin, raw, "RELEASED", "OPENING", "1", "10");
+        String dueToday = lot(resin, raw, "RELEASED", "OPENING", "1", "10");
+        String dueInThirtyDays = lot(resin, raw, "RELEASED", "OPENING", "1", "10");
+        String dueLater = lot(resin, raw, "RELEASED", "OPENING", "1", "10");
+        String otherWarehouse = lot(resin, finished, "RELEASED", "OPENING", "1", "10");
+        Map.of(
+                        expired, today.minusDays(1),
+                        dueToday, today,
+                        dueInThirtyDays, today.plusDays(30),
+                        dueLater, today.plusDays(31),
+                        otherWarehouse, today)
+                .forEach((lot, expiry) ->
+                        update("UPDATE lots SET expiry_date=? WHERE tenant_id=? AND id=?", expiry, t, lot));
+        update("UPDATE users SET warehouse_scoped=true WHERE tenant_id=? AND id=?", t, warehouse.id());
+        update(
+                "INSERT INTO user_warehouse_grants(tenant_id,user_id,warehouse_id) VALUES(?,?,?)",
+                t,
+                warehouse.id(),
+                raw);
+
+        String path = "/api/inventory/lots";
+        query(warehouse, path + "?expiry=expired")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].id").value(containsInAnyOrder(expired)))
+                .andExpect(jsonPath("$.items[0].expiry_date")
+                        .value(today.minusDays(1).toString()));
+        query(warehouse, path + "?expiry=expiring")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].id").value(containsInAnyOrder(dueToday, dueInThirtyDays)));
+        query(warehouse, path + "?expiry=undated")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].id").value(containsInAnyOrder(resinLot)))
+                .andExpect(jsonPath("$.items[0].expiry_date").value(nullValue()));
+        query(warehouse, path + "?expiry=")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(5));
+        query(warehouse, path + "?expiry=unknown").andExpect(status().isConflict());
+        query(warehouse, path + "/" + dueInThirtyDays)
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.lot.expiry_date").value(today.plusDays(30).toString()));
+        query(warehouse, path + "/" + otherWarehouse).andExpect(status().isNotFound());
     }
 }

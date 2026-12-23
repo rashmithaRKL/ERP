@@ -1,0 +1,229 @@
+/* V105 import intake: paste box, column mapping and background import jobs. Uses the admin.css tokens. */
+.imp-source {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.imp-paste {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.imp-paste-box {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.imp-paste-box textarea {
+  width: 100%;
+  min-height: 120px;
+  resize: vertical;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 9px 11px;
+  background: var(--surface);
+  color: var(--text);
+  white-space: pre;
+  overflow-x: auto;
+}
+.imp-paste-box .adm-actions {
+  justify-content: flex-end;
+}
+
+.imp-details {
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+.imp-details > summary {
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: center;
+  padding: 11px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--heading);
+  background: var(--soft);
+  border-radius: 7px;
+}
+.imp-details[open] > summary {
+  border-bottom: 1px solid var(--border);
+  border-radius: 7px 7px 0 0;
+}
+.imp-details > summary .adm-muted {
+  font-weight: 400;
+}
+
+.imp-mapping {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+}
+.imp-mapping-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: flex-end;
+}
+.imp-mapping-head h3 {
+  font-size: 13px;
+}
+.imp-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.imp-sheet select,
+.imp-map-target select {
+  font-size: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  background: var(--surface);
+  color: var(--text);
+}
+.imp-map-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  overflow: hidden;
+}
+.imp-map-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.imp-map-row:last-child {
+  border-bottom: 0;
+}
+.imp-map-row.ignored .imp-map-source label {
+  color: var(--muted);
+  font-weight: 400;
+}
+.imp-map-source {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.imp-map-source label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--heading);
+  overflow-wrap: anywhere;
+}
+.imp-map-source span {
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.imp-map-arrow {
+  color: var(--muted);
+}
+.imp-map-target {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.imp-map-target select {
+  width: 100%;
+}
+.imp-map-target select[aria-invalid='true'] {
+  border-color: #c55b67;
+}
+.imp-map-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.imp-map-hint.danger {
+  color: #a8424e;
+}
+[data-theme='dark'] .imp-map-hint.danger {
+  color: #ef8f99;
+}
+.imp-map-actions {
+  justify-content: space-between;
+}
+
+.imp-accept {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.imp-accept input {
+  margin-top: 3px;
+}
+
+.imp-job {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 14px;
+}
+.imp-job-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: flex-start;
+}
+.imp-job-head .cell-stack {
+  min-width: 0;
+}
+.imp-job-head .cell-stack span {
+  overflow-wrap: anywhere;
+}
+.imp-job-status {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.imp-problems.warning > h3 {
+  color: #8a6420;
+}
+[data-theme='dark'] .imp-problems.warning > h3 {
+  color: #e2b867;
+}
+
+@media (max-width: 650px) {
+  .imp-map-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .imp-map-arrow {
+    display: none;
+  }
+  .imp-map-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .imp-job-head {
+    flex-direction: column-reverse;
+  }
+  .imp-job-status {
+    align-self: stretch;
+    justify-content: space-between;
+  }
+}
