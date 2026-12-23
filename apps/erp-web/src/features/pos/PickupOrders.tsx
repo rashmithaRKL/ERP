@@ -4,7 +4,7 @@ import { useWorkspace } from '../../app/workspace';
 import { Overlay } from '../../components';
 import { request } from '../../lib/api';
 import type { Row, Value } from '../../lib/api';
-import { text } from '../../lib/format';
+import { codeLabel, text } from '../../lib/format';
 import { centsToDecimal } from '../accounting/cents';
 import { serverCents } from '../receivables/money';
 import { POS, qs, usePosRefresh } from './api';
@@ -45,6 +45,7 @@ export function BookPickup({
   onClose: () => void;
 }) {
   const [kind, setKind] = useState<string>(initialKind);
+  const [pickupAt, setPickupAt] = useState('');
   const total = centsToDecimal(serverCents(quote.total_amount));
   return (
     <PosDialog
@@ -62,6 +63,18 @@ export function BookPickup({
             instructions: str(form, 'instructions'),
             advance: str(form, 'advance') || '0',
             expectedTotal: total,
+            customerReference: str(form, 'customerReference').trim() || undefined,
+            expiresAt: kind === 'RESERVATION' ? str(form, 'expiresAt') || undefined : undefined,
+            cake: kind === 'CAKE'
+              ? {
+                  event: str(form, 'event').trim() || undefined,
+                  productionAt: str(form, 'productionAt') || undefined,
+                  design: str(form, 'design').trim() || undefined,
+                  flavour: str(form, 'flavour').trim() || undefined,
+                  size: str(form, 'size').trim() || undefined,
+                  allergens: str(form, 'allergens').trim() || undefined,
+                }
+              : undefined,
             cart: cartBody(cart),
           },
           key,
@@ -84,13 +97,56 @@ export function BookPickup({
       </label>
       <p className="pos-muted">
         {kind === 'CAKE'
-          ? 'Add the design, inscription and any pickup instructions. For cakes tracked in stock, confirm availability before collection.'
-          : 'Available stock is held for this customer until collection or cancellation.'}
+          ? 'The production team must mark this cake ready before collection.'
+          : 'An expiry date releases any stock still held when the reservation closes.'}
       </p>
       <label>
         Pickup date and time (Sri Lanka)
-        <input name="pickupAt" type="datetime-local" required />
+        <input
+          name="pickupAt"
+          type="datetime-local"
+          value={pickupAt}
+          onChange={(event) => setPickupAt(event.target.value)}
+          required
+        />
       </label>
+      <label>
+        Customer reference
+        <input name="customerReference" maxLength={120} />
+      </label>
+      {kind === 'CAKE' ? (
+        <>
+          <label>
+            Production date and time (Sri Lanka)
+            <input name="productionAt" type="datetime-local" max={pickupAt || undefined} />
+          </label>
+          <label>
+            Event
+            <input name="event" maxLength={120} />
+          </label>
+          <label>
+            Design
+            <textarea name="design" rows={2} maxLength={1000} />
+          </label>
+          <label>
+            Flavour
+            <input name="flavour" maxLength={120} />
+          </label>
+          <label>
+            Size
+            <input name="size" maxLength={120} />
+          </label>
+          <label>
+            Allergens and dietary instructions
+            <textarea name="allergens" rows={2} maxLength={1000} />
+          </label>
+        </>
+      ) : (
+        <label>
+          Reservation expiry (optional, Sri Lanka)
+          <input name="expiresAt" type="datetime-local" min={pickupAt || undefined} />
+        </label>
+      )}
       <label>
         {kind === 'CAKE' ? 'Cake instructions' : 'Pickup notes'}
         <textarea name="instructions" rows={3} maxLength={1000} required={kind === 'CAKE'} />
@@ -107,6 +163,7 @@ const statuses: Record<string, { label: string; tone: string }> = {
   OPEN: { label: 'open', tone: 'blue' },
   COLLECTED: { label: 'collected', tone: 'teal' },
   CANCELLED: { label: 'cancelled', tone: 'gray' },
+  EXPIRED: { label: 'expired', tone: 'amber' },
 };
 
 export type PickupKind = 'CAKE' | 'RESERVATION';
@@ -224,7 +281,7 @@ export function PickupOrders({
             checked={!openOnly}
             onChange={(event) => setOpenOnly(!event.target.checked)}
           />
-          Include collected and cancelled
+          Include closed pickups
         </label>
         {onBook && (
           <button className="button primary" disabled={!online || !sessionId || !!reviewing} onClick={onBook}>
@@ -246,7 +303,8 @@ export function PickupOrders({
       {!!orders?.length && (
         <ul className="pos-orders">
           {orders.map((order) => {
-            const status = statuses[text(order.status)] ?? { label: text(order.status), tone: 'gray' };
+            const code = text(order.order_status === 'EXPIRED' ? 'EXPIRED' : order.status);
+            const status = statuses[code] ?? { label: codeLabel(code), tone: 'gray' };
             return (
               <li className="pos-order" key={order.id} aria-label={'Pickup ' + text(order.number)}>
                 <div className="pos-order-top">
@@ -264,6 +322,10 @@ export function PickupOrders({
                 <div className="pos-order-meta">
                   <span>{text(order.customer)}</span>
                   <span>Pickup {text(order.pickup_at).replace('T', ' ')}</span>
+                  {order.expires_at && <span>Expires {text(order.expires_at).replace('T', ' ')}</span>}
+                  {order.kind === 'CAKE' && order.status === 'OPEN' && order.fulfilment_status && (
+                    <span>{codeLabel(order.fulfilment_status)}</span>
+                  )}
                   {order.advance_receipt && <span>Advance receipt {text(order.advance_receipt)}</span>}
                   {order.sale_number && <span>Sale receipt {text(order.sale_number)}</span>}
                 </div>

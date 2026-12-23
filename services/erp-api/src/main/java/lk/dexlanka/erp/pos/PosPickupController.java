@@ -1,5 +1,6 @@
 package lk.dexlanka.erp.pos;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.validation.Valid;
 import java.util.Map;
 import lk.dexlanka.erp.platform.Actor;
@@ -17,9 +18,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/pos/pickups")
 class PosPickupController {
     private final PosPickupService pickups;
+    private final PosCakeProduction cakes;
 
-    PosPickupController(PosPickupService pickups) {
+    PosPickupController(PosPickupService pickups, PosCakeProduction cakes) {
         this.pickups = pickups;
+        this.cakes = cakes;
     }
 
     @GetMapping("/monitor")
@@ -32,6 +35,33 @@ class PosPickupController {
             @RequestParam(defaultValue = "") String after,
             @RequestParam(defaultValue = "30") int limit) {
         return pickups.monitor(Actor.of(a), status, registerId, kind, q, after, limit);
+    }
+
+    @GetMapping("/monitor/{id}")
+    Map<String, Object> monitorDetail(Authentication a, @PathVariable String id) {
+        return cakes.detail(Actor.of(a), id);
+    }
+
+    @GetMapping("/production")
+    Map<String, Object> production(
+            Authentication a,
+            @RequestParam String from,
+            @RequestParam String to,
+            @RequestParam(defaultValue = "") String registerId,
+            @RequestParam(defaultValue = "") String makerId,
+            @RequestParam(defaultValue = "") String fulfilmentStatus,
+            @RequestParam(defaultValue = "") String after,
+            @RequestParam(defaultValue = "30") int limit) {
+        return cakes.schedule(Actor.of(a), from, to, registerId, makerId, fulfilmentStatus, after, limit);
+    }
+
+    @PostMapping("/{id}/production")
+    Map<String, Object> updateProduction(
+            Authentication a,
+            @PathVariable String id,
+            @RequestBody ObjectNode command,
+            @RequestHeader("Idempotency-Key") String key) {
+        return cakes.update(Actor.of(a), id, command, key);
     }
 
     @GetMapping
