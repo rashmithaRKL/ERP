@@ -1439,3 +1439,13 @@ omitting `orders`, `machines`, `boms`, `bomLines`, `mrp`, `trend`, `lots`, `insp
 when their module is off (the web types them as required arrays). No new `/api/state` key (range 11900–11999 unused);
 demo seed `ClientModulesDemoSeed` at `DemoSeed.ORDER + 1130` (templates `RETAIL_POS` and `RETAIL_POS_WAREHOUSE`, the
 `trial` persona's workspace on `RETAIL_POS`).
+
+## Daily reconciliation (MB-27f, slot V119 unused)
+
+No migration: the report reads existing tables only (`journal_entries`/`journal_lines`, `stock_ledger`,
+`stock_balances`, `lots`, the receivables and payables documents and allocations, `pos_sales`, `pos_returns`,
+`pos_sale_tenders`, `pos_refunds`, `pos_sessions`, `pos_session_counts`, `pos_cash_movements`, `tax_lines`,
+`serial_units`, `serial_sales`, `warranty_registrations`) through the existing indexes
+(`journal_entries_tenant_posting`, `journal_entries(tenant_id, created_at DESC, id DESC)`, `tax_lines_tenant_period`,
+`stock_ledger_reference_reason`). Nothing is stored: the `/api/state` key `reconciliation` (12100) keeps its summary in
+an in-memory cache per workspace, keyed by the newest journal entry dated on or before the day.
