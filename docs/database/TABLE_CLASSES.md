@@ -106,7 +106,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 |---|---|---|---|---|---|---|---|---|---|
 | `outbox_consumers` | global | operational | — | no | — | no | platform | V87 | Consumer registry written by code; no workspace data. |
 
-## Tenant-owned tables (218)
+## Tenant-owned tables (220)
 
 | Table | Class | Kind | Tenant column | RLS | Guards | Personal data | Retention | From | Notes |
 |---|---|---|---|---|---|---|---|---|---|
@@ -223,6 +223,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `period_close_signoffs` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V28 |  |
 | `period_close_tasks` | tenant-owned | reference | `tenant_id` | required | guarded | no | workspace | V28 |  |
 | `period_closings` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V28 |  |
+| `pos_bank_transfers` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V118 | Bank transfers taken at the till awaiting or after verification; decided rows are final. |
 | `pos_cash_movements` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V84 |  |
 | `pos_manager_pins` | tenant-owned | security | `tenant_id` | required | — | yes | secret | V84 | Personal: PIN hash of a user. |
 | `pos_overrides` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V84 |  |
@@ -245,6 +246,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `pos_sales` | tenant-owned | history | `tenant_id` | required | truncate, guarded | yes | financial | V84 | Personal: customer name. |
 | `pos_session_counts` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V84 |  |
 | `pos_sessions` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V84 |  |
+| `pos_transfer_settings` | tenant-owned | reference | `tenant_id` | required | truncate, guarded | no | workspace | V118 | Turned off, never deleted. |
 | `pos_void_events` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V84 |  |
 | `production_actuals` | tenant-owned | business | `tenant_id` | required | — | no | financial | V1 |  |
 | `purchase_order_lines` | tenant-owned | business | `tenant_id` | required | — | no | financial | V6 |  |

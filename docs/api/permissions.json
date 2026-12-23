@@ -4,11 +4,11 @@
   "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
   "platformPrincipal": "PLATFORM_OPERATOR",
   "counts": {
-    "endpoints": 729,
-    "permissions": 545,
+    "endpoints": 738,
+    "permissions": 550,
     "read": 59,
-    "action": 372,
-    "state": 47,
+    "action": 376,
+    "state": 48,
     "page": 26,
     "field": 4,
     "approval": 7,
@@ -131,7 +131,7 @@
     "description": "Point of sale → Till",
     "modules": [ "POS" ],
     "roles": [ "ADMIN", "SALES", "CASHIER" ],
-    "source": "ReadAccess.RULES [/api/pos/till, /api/pos/catalog, /api/pos/scan, /api/pos/approvers, /api/pos/lookup, /api/pos/pickups, /api/pos/pickups/*, /api/pos/customers, /api/pos/insights/*]",
+    "source": "ReadAccess.RULES [/api/pos/till, /api/pos/catalog, /api/pos/scan, /api/pos/approvers, /api/pos/lookup, /api/pos/pickups, /api/pos/pickups/*, /api/pos/customers, /api/pos/insights/*, /api/pos/bank-transfer-methods]",
     "endpoints": [ {
       "method": "GET",
       "path": "/api/pos/approvers",
@@ -141,6 +141,18 @@
       "checks": [ {
         "kind": "roles",
         "at": "PosOverrideService#approvers",
+        "roles": [ "CASHIER", "SALES" ],
+        "detail": "allow(PosAccess.TILL)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/pos/bank-transfer-methods",
+      "handler": "PosTransferController#methods",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "PosTransferQuery#methods",
         "roles": [ "CASHIER", "SALES" ],
         "detail": "allow(PosAccess.TILL)"
       } ]
@@ -272,8 +284,33 @@
     "description": "Point of sale → Sessions, Receipts (cashier: own)",
     "modules": [ "POS" ],
     "roles": [ "ADMIN", "SALES", "FINANCE", "CASHIER" ],
-    "source": "ReadAccess.RULES [/api/pos/sessions, /api/pos/sessions/*, /api/pos/sessions/*/activity, /api/pos/sales, /api/pos/sales/*, /api/pos/returns, /api/pos/returns/*, /api/pos/export/sales]",
+    "source": "ReadAccess.RULES [/api/pos/sessions, /api/pos/sessions/*, /api/pos/sessions/*/activity, /api/pos/sales, /api/pos/sales/*, /api/pos/returns, /api/pos/returns/*, /api/pos/export/sales, /api/pos/bank-transfers, /api/pos/bank-transfers/*]",
     "endpoints": [ {
+      "method": "GET",
+      "path": "/api/pos/bank-transfers",
+      "handler": "PosTransferController#list",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "PosTransferQuery#list",
+        "roles": [ "CASHIER", "FINANCE", "SALES" ],
+        "detail": "allow(PosAccess.READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/pos/bank-transfers/{id}",
+      "handler": "PosTransferController#detail",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "PosTransferQuery#detail",
+        "roles": [ "CASHIER", "FINANCE", "SALES" ],
+        "detail": "allow(PosAccess.READERS)"
+      } ],
+      "roleLogic": [ "PosTransferQuery#detail" ]
+    }, {
       "method": "GET",
       "path": "/api/pos/export/sales",
       "handler": "PosController#salesCsv",
@@ -1206,6 +1243,30 @@
         "at": "BankingQuery#importDetail",
         "roles": [ "FINANCE" ],
         "detail": "allow(FINANCE)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/banking/pos-transfer-settings",
+      "handler": "PosTransferController#settings",
+      "module": "FINANCE",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "PosTransferQuery#settings",
+        "roles": [ "FINANCE" ],
+        "detail": "allow(PosTransferService.REVIEWER)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/banking/pos-transfers/{id}/candidates",
+      "handler": "PosTransferController#candidates",
+      "module": "FINANCE",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "PosTransferQuery#candidates",
+        "roles": [ "FINANCE" ],
+        "detail": "allow(PosTransferService.REVIEWER)"
       } ]
     }, {
       "method": "GET",
@@ -5076,6 +5137,90 @@
         "at": "MatchingService#unmatch",
         "roles": [ "FINANCE" ],
         "detail": "allow(FINANCE)"
+      } ]
+    } ]
+  }, {
+    "id": "banking.pos_transfer_settings.update",
+    "kind": "action",
+    "description": "POST /api/banking/pos-transfer-settings/{methodId}",
+    "modules": [ "FINANCE" ],
+    "roles": [ "ADMIN", "FINANCE" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/banking/pos-transfer-settings/{methodId}",
+      "handler": "PosTransferController#configure",
+      "module": "FINANCE",
+      "access": "workspace",
+      "roles": [ "ADMIN", "FINANCE" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "PosTransferService#configure",
+        "roles": [ "FINANCE" ],
+        "detail": "allow(REVIEWER)"
+      } ]
+    } ]
+  }, {
+    "id": "banking.pos_transfers.expire.create",
+    "kind": "action",
+    "description": "POST /api/banking/pos-transfers/expire",
+    "modules": [ "FINANCE" ],
+    "roles": [ "ADMIN", "FINANCE" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/banking/pos-transfers/expire",
+      "handler": "PosTransferController#expire",
+      "module": "FINANCE",
+      "access": "workspace",
+      "roles": [ "ADMIN", "FINANCE" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "PosTransferService#expire",
+        "roles": [ "FINANCE" ],
+        "detail": "allow(REVIEWER)"
+      } ]
+    } ]
+  }, {
+    "id": "banking.pos_transfers.reject",
+    "kind": "action",
+    "description": "POST /api/banking/pos-transfers/{id}/reject",
+    "modules": [ "FINANCE" ],
+    "roles": [ "ADMIN", "FINANCE" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/banking/pos-transfers/{id}/reject",
+      "handler": "PosTransferController#reject",
+      "module": "FINANCE",
+      "access": "workspace",
+      "roles": [ "ADMIN", "FINANCE" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "PosTransferService#reject",
+        "roles": [ "FINANCE" ],
+        "detail": "allow(REVIEWER)"
+      } ]
+    } ]
+  }, {
+    "id": "banking.pos_transfers.verify",
+    "kind": "action",
+    "description": "POST /api/banking/pos-transfers/{id}/verify",
+    "modules": [ "FINANCE" ],
+    "roles": [ "ADMIN", "FINANCE" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/banking/pos-transfers/{id}/verify",
+      "handler": "PosTransferController#verify",
+      "module": "FINANCE",
+      "access": "workspace",
+      "roles": [ "ADMIN", "FINANCE" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "PosTransferService#verify",
+        "roles": [ "FINANCE" ],
+        "detail": "allow(REVIEWER)"
       } ]
     } ]
   }, {
@@ -11772,6 +11917,14 @@
     "roles": [ "ADMIN", "SALES", "FINANCE" ],
     "source": "ReadAccess.STATE",
     "stateKey": "pos"
+  }, {
+    "id": "state.pos_transfers.read",
+    "kind": "state",
+    "description": "/api/state section pos_transfers",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES", "FINANCE" ],
+    "source": "ReadAccess.STATE",
+    "stateKey": "pos_transfers"
   }, {
     "id": "state.purchases.read",
     "kind": "state",
