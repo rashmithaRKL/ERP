@@ -3,6 +3,7 @@ package lk.dexlanka.erp.snapshots;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
 import lk.dexlanka.erp.TestDatabase;
 import lk.dexlanka.erp.platform.Store;
 import org.flywaydb.core.Flyway;
@@ -35,13 +36,23 @@ public final class LegacyWorkspace implements AutoCloseable {
     /** A private schema at V99 holding a copy of {@code tenant}'s rows from the test schema. */
     public static LegacyWorkspace copy(
             Store s, PlatformTransactionManager transactions, TestDatabase.Access database, String tenant) {
+        return copy(s, transactions, database, tenant, "99");
+    }
+
+    /** A private schema at {@code version} holding a copy of {@code tenant}'s rows from the test schema. */
+    public static LegacyWorkspace copy(
+            Store s,
+            PlatformTransactionManager transactions,
+            TestDatabase.Access database,
+            String tenant,
+            String version) {
         var legacy = new LegacyWorkspace(
                 s,
                 transactions,
                 database,
-                "legacy_v100_" + UUID.randomUUID().toString().replace("-", ""));
+                "legacy_v" + version + "_" + UUID.randomUUID().toString().replace("-", ""));
         String source = s.db().queryForObject("SELECT current_schema()", String.class);
-        legacy.flyway("99");
+        legacy.flyway(version);
         database.withTriggersOff(db -> {
             for (var table : db.queryForList("""
                             SELECT t.table_name FROM information_schema.tables t
@@ -71,6 +82,19 @@ public final class LegacyWorkspace implements AutoCloseable {
     /** Runs V100 on the copy: the backfill. */
     public void migrate() {
         flyway("100");
+    }
+
+    /** Upgrades the copy to {@code version}. */
+    public void migrate(String version) {
+        flyway(version);
+    }
+
+    /** A service read in one transaction with the private schema first on the search path. */
+    public <T> T call(Supplier<T> work) {
+        return tx.execute(status -> {
+            s.db().execute("SET LOCAL search_path TO " + schema);
+            return work.get();
+        });
     }
 
     /** One statement with the private schema first on the search path. */

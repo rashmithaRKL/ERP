@@ -39,6 +39,30 @@ class GoodsReceiptTest extends ProcurementFixture {
     }
 
     @Test
+    void theSingleLineRouteKeepsTheSupplierExpiryAndRefusesAnInvalidOne() throws Exception {
+        String po = approved(line(resin, "10", null, "480"));
+        String path = "/api/purchases/" + po + "/receive";
+        command(warehouse, path, new ProcurementCommands.Receive(bd("4"), raw, "LOT-SINGLE", "15-06-2027"))
+                .andExpect(status().isBadRequest());
+        command(warehouse, path, new ProcurementCommands.Receive(bd("4"), raw, "LOT-SINGLE", "2027-06-15"))
+                .andExpect(status().isOk());
+        assertThat(row(
+                        "SELECT expiry_date::text AS expiry_date FROM lots WHERE tenant_id=? AND number='LOT-SINGLE'",
+                        t))
+                .containsEntry("expiry_date", "2027-06-15");
+    }
+
+    @Test
+    void aReceiptWithoutAnExpiryKeepsTheRequestBodyThatRetriesAreMatchedOn() {
+        // The idempotency hash is over this JSON: an absent date must not change it for retries made across the
+        // upgrade.
+        assertThat(s.encode(new ProcurementCommands.Receive(bd("4"), "w", "L")))
+                .isEqualTo("{\"quantity\":4,\"warehouseId\":\"w\",\"supplierLot\":\"L\"}");
+        assertThat(s.encode(new ProcurementCommands.ReceiptLine("l", bd("4"), "kg", "L")))
+                .isEqualTo("{\"lineId\":\"l\",\"quantity\":4,\"unit\":\"kg\",\"supplierLot\":\"L\"}");
+    }
+
+    @Test
     void multiLineReceiptPostsOneQuarantinedLotPerLine() throws Exception {
         String po = approved(line(resin, "4", "bag", "12000"), line(carton, "9", "box", "100"));
         String number = str(header(po), "number");

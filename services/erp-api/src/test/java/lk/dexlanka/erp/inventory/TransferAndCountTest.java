@@ -43,7 +43,7 @@ class TransferAndCountTest extends InventoryTestSupport {
                 "destination_lot_id");
         update("UPDATE lots SET expiry_date=NULL WHERE tenant_id=? AND id IN (?,?)", t, child, grandchild);
 
-        var migration = new ClassPathResource("db/migration/V108__restore_transferred_lot_expiry.sql");
+        var migration = new ClassPathResource("db/migration/V117__restore_transferred_lot_expiry.sql");
         String sql = migration.getContentAsString(StandardCharsets.UTF_8);
         s.db().execute(sql);
         s.db().execute(sql);
