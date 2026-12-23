@@ -94,7 +94,15 @@ public class PosSaleService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> quote(Actor a, String registerId, PosCommands.Cart c, String pickupId) {
+        return quote(a, registerId, c, pickupId, null);
+    }
+
+    /** {@code pickupLines} (V115): the part of a reservation collected now; null quotes everything that remains. */
+    @Transactional(readOnly = true)
+    public Map<String, Object> quote(
+            Actor a, String registerId, PosCommands.Cart c, String pickupId, List<PosCommands.PickupLine> pickupLines) {
         a.allow(PosAccess.TILL);
+        require(pickupLines == null || !blank(pickupId), "Choose the pickup to collect");
         var register = access.sellingRegister(a, registerId, false);
         var open = s.list(
                 "SELECT business_date FROM pos_sessions WHERE tenant_id=? AND register_id=? AND status='OPEN'",
@@ -103,7 +111,7 @@ public class PosSaleService {
         LocalDate date = open.isEmpty()
                 ? Store.today()
                 : LocalDate.parse(String.valueOf(open.getFirst().get("business_date")));
-        var pickup = blank(pickupId) ? null : pickups.forCheckout(a, register, pickupId, false);
+        var pickup = blank(pickupId) ? null : pickups.forCheckout(a, register, pickupId, false, pickupLines, null);
         var priced = pricing.price(a, register, date, pickup == null ? c : pickup.cart());
         var out = new LinkedHashMap<String, Object>(priced.toMap());
         if (priced.customer() != null) {
@@ -118,6 +126,11 @@ public class PosSaleService {
             out.put("pickup_number", pickup.number());
             out.put("pickup_advance", appliedAdvance);
             out.put("balance_due", priced.total().subtract(appliedAdvance));
+            out.put("pickup_version", pickup.version());
+            out.put("pickup_final", pickup.finalCollection());
+            out.put("pickup_lines", pickup.selection());
+            out.put("pickup_remaining", pickup.remaining());
+            out.put("pickup_advance_remaining", pickup.advance().subtract(appliedAdvance));
         }
         out.put("business_date", date.toString());
         return out;
@@ -139,352 +152,454 @@ public class PosSaleService {
                 "Session " + originalSession.get("number") + " belongs to another cashier; open your own session");
         return s.once(a, key, "pos-sale:" + c.sessionId(), c, () -> {
             var session = access.openSession(a, c.sessionId());
-            String registerId = str(session, "register_id");
-            var register = access.register(a, registerId, false);
-            LocalDate date = LocalDate.parse(String.valueOf(session.get("business_date")));
-            var pickup = blank(c.pickupId()) ? null : pickups.forCheckout(a, register, c.pickupId(), true);
+            var register = access.register(a, str(session, "register_id"), false);
+            require(
+                    !blank(c.pickupId()) || c.pickupLines() == null && c.expectedVersion() == null,
+                    "Choose the pickup to collect");
+            var pickup = blank(c.pickupId())
+                    ? null
+                    : pickups.forCheckout(a, register, c.pickupId(), true, c.pickupLines(), c.expectedVersion());
             if (pickup != null)
                 require(blank(c.parkedId()) && blank(c.exchangeReturnId()), "Collect the pickup as its own sale");
-            var cart = pickup == null ? c.cart() : pickup.cart();
-            var priced = pricing.price(a, register, date, cart);
-            if (pickup != null)
-                require(
-                        priced.overrides().isEmpty(),
-                        "The saved order now requires approval. Cancel and rebook to change it");
-            // V104: a made-to-order item is sold only by collecting its pickup (cake) order.
-            for (var l : priced.lines())
-                require(
-                        pickup != null || !ItemTypes.madeToOrder(l.itemType()),
-                        "Book SKU " + l.sku() + " as a cake order: made-to-order items are sold through pickup orders");
-            BigDecimal total = priced.total();
-            require(total.signum() > 0, "A sale needs a total above zero");
-            if (cents(c.expectedTotal()).compareTo(total) != 0) {
-                var problem = ProblemDetail.forStatusAndDetail(
-                        HttpStatus.CONFLICT,
-                        "Prices changed: the total is now " + PosSessionService.rs(total) + ", not "
-                                + PosSessionService.rs(c.expectedTotal())
-                                + ". Check the cart and take the payment again.");
-                problem.setProperty("code", "PRICES_CHANGED");
-                problem.setProperty("total", total);
-                throw new ErrorResponseException(HttpStatus.CONFLICT, problem, null);
-            }
-            var customer = priced.customer();
-
-            // Tenders: card, bank, account and store credit first; cash covers the rest and gives change.
-            var plans = new ArrayList<TenderPlan>();
-            BigDecimal appliedAdvance =
-                    pickup == null ? BigDecimal.ZERO : pickup.advance().min(total);
-            BigDecimal nonCash = appliedAdvance;
-            if (appliedAdvance.signum() > 0) {
-                var method = pickups.advanceMethod(a);
-                plans.add(new TenderPlan(
-                        method,
-                        new PosCommands.Tender(str(method, "id"), appliedAdvance, pickup.number(), null, null),
-                        appliedAdvance,
-                        appliedAdvance));
-            }
-            BigDecimal cashTendered = null;
-            Map<String, Object> cashMethod = null;
-            PosCommands.Tender cashTender = null;
-            for (var t : c.tenders()) {
-                var m = s.one("SELECT * FROM pos_payment_methods WHERE tenant_id=? AND id=?", a.tenant(), t.methodId());
-                require(Boolean.TRUE.equals(m.get("active")), m.get("name") + " is not an active payment method");
-                String type = str(m, "type");
-                BigDecimal amount = cents(t.amount());
-                if (Boolean.TRUE.equals(m.get("reference_required")))
-                    require(!blank(t.reference()), m.get("name") + " needs a reference");
-                if (type.equals("ON_ACCOUNT") || type.equals("STORE_CREDIT"))
-                    require(customer != null, m.get("name") + " needs a named customer");
-                if (type.equals("CASH")) {
-                    require(cashTendered == null, "Take cash as one payment line");
-                    cashTendered = amount;
-                    cashMethod = m;
-                    cashTender = t;
-                } else {
-                    nonCash = nonCash.add(amount);
-                    plans.add(new TenderPlan(m, t, amount, amount));
-                }
-            }
-            require(
-                    nonCash.compareTo(total) <= 0,
-                    "Card, bank, account and store-credit payments (" + PosSessionService.rs(nonCash)
-                            + ") cannot be more than the total (" + PosSessionService.rs(total) + ")");
-            BigDecimal due = total.subtract(nonCash);
-            BigDecimal change = BigDecimal.ZERO;
-            if (cashTendered != null) {
-                require(due.signum() > 0, "No cash is due: the other payments cover the total");
-                require(
-                        cashTendered.compareTo(due) >= 0,
-                        "The cash given (" + PosSessionService.rs(cashTendered) + ") is less than the "
-                                + PosSessionService.rs(due) + " due");
-                change = cashTendered.subtract(due);
-                plans.add(new TenderPlan(cashMethod, cashTender, due, cashTendered));
-            } else require(due.signum() == 0, "The payments are " + PosSessionService.rs(due) + " short of the total");
-
-            // The receipt number: the next of the locked register's gap-free counter.
-            long no = s.db().queryForObject(
-                            "UPDATE pos_registers SET last_receipt_no=last_receipt_no+1 WHERE tenant_id=? AND id=? RETURNING last_receipt_no",
-                            Long.class,
-                            a.tenant(),
-                            registerId);
-            String number = register.get("receipt_prefix") + "-" + String.format("%06d", no);
-            overrides.consume(a, registerId, c.sessionId(), cart.overrideIds(), priced.overrides(), number);
-
-            BigDecimal onAccount = BigDecimal.ZERO;
-            BigDecimal storeCredit = BigDecimal.ZERO;
-            for (var p : plans) {
-                if (str(p.method(), "type").equals("ON_ACCOUNT")) onAccount = onAccount.add(p.amount());
-                if (str(p.method(), "type").equals("STORE_CREDIT")) storeCredit = storeCredit.add(p.amount());
-            }
-            String customerId = customer == null ? null : str(customer, "id");
-            if (onAccount.signum() > 0) credit.requireTillCredit(a, customerId, onAccount);
-            BigDecimal generalCredit = storeCredit.subtract(appliedAdvance);
-            if (generalCredit.signum() > 0) {
-                BigDecimal available = PosReceivables.advances(s, a, customerId, date);
-                require(
-                        available.compareTo(generalCredit) >= 0,
-                        customer.get("name") + " has " + PosSessionService.rs(available) + " of store credit, not "
-                                + PosSessionService.rs(generalCredit));
-            }
-
-            // Stock: what the item lines take (stocked items themselves, kits their components; services, non-stock,
-            // digital and made-to-order items nothing), in (item, line) order, FEFO/FIFO within the item.
-            if (pickup != null) pickups.release(a, pickup.id());
-            var issues = new HashMap<Integer, List<PosLedger.Issue>>();
-            var costs = new HashMap<Integer, BigDecimal>();
-            var inventory = new HashMap<Integer, Map<String, BigDecimal>>();
-            for (var d : ledger.demands(a, priced.lines())) {
-                // V112 (MB-6b): a serial-tracked line issues the lots of its scanned units (null: FEFO as before).
-                var line = cart.lines().get(d.lineNo() - 1);
-                var unitLots = d.itemId().equals(line.itemId())
-                        ? serials.saleLots(
-                                a,
-                                d.lineNo(),
-                                d.itemId(),
-                                str(register, "warehouse_id"),
-                                d.quantity(),
-                                line.serials(),
-                                date)
-                        : null;
-                var lineIssues = unitLots == null
-                        ? ledger.issue(
-                                a, d.itemId(), d.label(), str(register, "warehouse_id"), d.quantity(), date, number)
-                        : ledger.issueFrom(
-                                a, d.itemId(), d.label(), str(register, "warehouse_id"), unitLots, date, number);
-                issues.computeIfAbsent(d.lineNo(), k -> new ArrayList<>()).addAll(lineIssues);
-                BigDecimal cost = BigDecimal.ZERO;
-                for (var i : lineIssues) cost = cost.add(i.cost());
-                costs.merge(d.lineNo(), cost, BigDecimal::add);
-                inventory
-                        .computeIfAbsent(d.lineNo(), k -> new LinkedHashMap<>())
-                        .merge(PosLedger.inventoryAccount(d.itemType()), cost, BigDecimal::add);
-            }
-            costs.replaceAll((line, cost) -> Store.money(cost));
-
-            // One entry: tenders / revenue and output tax; cost of goods sold / inventory.
-            var taxAccounts = new HashMap<Integer, String>();
-            for (var lt : priced.taxResult().lines()) taxAccounts.put(lt.lineNo(), lt.accountCode());
-            var p = PosLedger.postings();
-            for (var plan : plans) PosLedger.add(p, str(plan.method(), "account"), plan.amount());
-            BigDecimal costTotal = BigDecimal.ZERO;
-            for (var l : priced.lines()) {
-                PosLedger.add(p, l.incomeAccount(), l.net().negate());
-                if (l.tax().signum() != 0)
-                    PosLedger.add(p, taxAccounts.get(l.lineNo()), l.tax().negate());
-                BigDecimal cost = costs.getOrDefault(l.lineNo(), BigDecimal.ZERO);
-                if (cost.signum() > 0) {
-                    // A kit credits each component's inventory account (V104); any other line its own.
-                    PosLedger.add(p, PosLedger.COGS, cost);
-                    for (var e : inventory.get(l.lineNo()).entrySet())
-                        PosLedger.add(p, e.getKey(), Store.money(e.getValue()).negate());
-                }
-                costTotal = costTotal.add(cost);
-            }
-            String entry = ledger.post(
+            return sell(
                     a,
-                    number,
-                    "Point-of-sale receipt " + number + (customer == null ? "" : " · " + customer.get("name")),
-                    date,
-                    p);
+                    new Checkout(
+                            session,
+                            register,
+                            pickup,
+                            pickup == null ? c.cart() : pickup.cart(),
+                            c.tenders(),
+                            c.expectedTotal(),
+                            c.parkedId(),
+                            c.exchangeReturnId(),
+                            null,
+                            null));
+        });
+    }
 
-            String saleId = id();
-            String invoiceId = null;
-            BigDecimal invoiced = onAccount.add(storeCredit);
-            if (invoiced.signum() > 0) {
-                invoiceId = PosReceivables.invoice(s, a, customerId, number, date, entry, shares(priced, invoiced));
-                if (appliedAdvance.signum() > 0)
-                    PosReceivables.applyPickupAdvance(
-                            s, a, pickup.advanceReceiptId(), customerId, invoiceId, appliedAdvance, date, entry);
-                if (generalCredit.signum() > 0)
-                    PosReceivables.applyAdvances(s, a, customerId, invoiceId, generalCredit, date, entry);
-            }
+    /** V116: a lot the courier took, issued as it is (base units of the item) when the delivery is confirmed. */
+    record DeliveredLot(String lotId, String itemId, BigDecimal quantity) {}
 
-            String parked = null;
-            if (!blank(c.parkedId())) {
-                var pk = s.one("SELECT * FROM pos_parked_sales WHERE tenant_id=? AND id=?", a.tenant(), c.parkedId());
-                require(
-                        str(pk, "status").equals("RESUMED") && registerId.equals(pk.get("register_id")),
-                        "That parked sale was not resumed on this register");
-                parked = c.parkedId();
+    /**
+     * What one completion sells. {@code cod} (V116) is the system cash-on-delivery method: the balance after the
+     * pickup advance becomes its tender. {@code delivered} (V116) maps each cart line to the courier's lots, issued
+     * instead of FEFO stock.
+     */
+    private record Checkout(
+            Map<String, Object> session,
+            Map<String, Object> register,
+            PosPickupService.Pickup pickup,
+            PosCommands.Cart cart,
+            List<PosCommands.Tender> tenders,
+            BigDecimal expectedTotal,
+            String parkedId,
+            String exchangeReturnId,
+            Map<String, Object> cod,
+            Map<Integer, List<DeliveredLot>> delivered) {}
+
+    /**
+     * V116: sells a delivered cash-on-delivery pickup in {@code session} (the open shift of the pickup's register, locked
+     * by the caller under the tenant lock): the advance as store credit, the rest as a {@code cod} tender, and exactly
+     * the courier's lots. Answers the receipt like {@link #complete}.
+     */
+    Map<String, Object> sellDelivery(
+            Actor a,
+            Map<String, Object> session,
+            Map<String, Object> register,
+            PosPickupService.Pickup pickup,
+            BigDecimal expectedTotal,
+            Map<String, Object> cod,
+            Map<Integer, List<DeliveredLot>> delivered) {
+        return sell(
+                a,
+                new Checkout(
+                        session,
+                        register,
+                        pickup,
+                        pickup.cart(),
+                        List.of(),
+                        expectedTotal,
+                        null,
+                        null,
+                        cod,
+                        delivered));
+    }
+
+    private Map<String, Object> sell(Actor a, Checkout k) {
+        var session = k.session();
+        String sessionId = str(session, "id");
+        String registerId = str(session, "register_id");
+        var register = k.register();
+        LocalDate date = LocalDate.parse(String.valueOf(session.get("business_date")));
+        var pickup = k.pickup();
+        var cart = k.cart();
+        var priced = pricing.price(a, register, date, cart);
+        if (pickup != null)
+            require(
+                    priced.overrides().isEmpty(),
+                    "The saved order now requires approval. Cancel and rebook to change it");
+        // V104: a made-to-order item is sold only by collecting its pickup (cake) order.
+        for (var l : priced.lines())
+            require(
+                    pickup != null || !ItemTypes.madeToOrder(l.itemType()),
+                    "Book SKU " + l.sku() + " as a cake order: made-to-order items are sold through pickup orders");
+        BigDecimal total = priced.total();
+        require(total.signum() > 0, "A sale needs a total above zero");
+        if (cents(k.expectedTotal()).compareTo(total) != 0) {
+            var problem = ProblemDetail.forStatusAndDetail(
+                    HttpStatus.CONFLICT,
+                    "Prices changed: the total is now " + PosSessionService.rs(total) + ", not "
+                            + PosSessionService.rs(k.expectedTotal())
+                            + ". Check the cart and take the payment again.");
+            problem.setProperty("code", "PRICES_CHANGED");
+            problem.setProperty("total", total);
+            throw new ErrorResponseException(HttpStatus.CONFLICT, problem, null);
+        }
+        var customer = priced.customer();
+
+        // Tenders: card, bank, account and store credit first; cash covers the rest and gives change.
+        var plans = new ArrayList<TenderPlan>();
+        BigDecimal appliedAdvance =
+                pickup == null ? BigDecimal.ZERO : pickup.advance().min(total);
+        BigDecimal nonCash = appliedAdvance;
+        if (appliedAdvance.signum() > 0) {
+            var method = pickups.advanceMethod(a);
+            plans.add(new TenderPlan(
+                    method,
+                    new PosCommands.Tender(str(method, "id"), appliedAdvance, pickup.number(), null, null),
+                    appliedAdvance,
+                    appliedAdvance));
+        }
+        BigDecimal cashTendered = null;
+        Map<String, Object> cashMethod = null;
+        PosCommands.Tender cashTender = null;
+        for (var t : k.tenders()) {
+            var m = s.one("SELECT * FROM pos_payment_methods WHERE tenant_id=? AND id=?", a.tenant(), t.methodId());
+            require(Boolean.TRUE.equals(m.get("active")), m.get("name") + " is not an active payment method");
+            String type = str(m, "type");
+            require(!type.equals("COD"), "Cash on delivery is taken by confirming the delivery");
+            BigDecimal amount = cents(t.amount());
+            if (Boolean.TRUE.equals(m.get("reference_required")))
+                require(!blank(t.reference()), m.get("name") + " needs a reference");
+            if (type.equals("ON_ACCOUNT") || type.equals("STORE_CREDIT"))
+                require(customer != null, m.get("name") + " needs a named customer");
+            if (type.equals("CASH")) {
+                require(cashTendered == null, "Take cash as one payment line");
+                cashTendered = amount;
+                cashMethod = m;
+                cashTender = t;
+            } else {
+                nonCash = nonCash.add(amount);
+                plans.add(new TenderPlan(m, t, amount, amount));
             }
-            String exchange = null;
-            if (!blank(c.exchangeReturnId())) {
-                var r = s.one("SELECT * FROM pos_returns WHERE tenant_id=? AND id=?", a.tenant(), c.exchangeReturnId());
-                require(
-                        c.sessionId().equals(r.get("session_id")),
-                        "An exchange sale follows a return of the same session");
-                exchange = c.exchangeReturnId();
+        }
+        if (k.cod() != null && total.compareTo(nonCash) > 0) {
+            BigDecimal cod = total.subtract(nonCash);
+            plans.add(new TenderPlan(
+                    k.cod(), new PosCommands.Tender(str(k.cod(), "id"), cod, pickup.number(), null, null), cod, cod));
+            nonCash = nonCash.add(cod);
+        }
+        require(
+                nonCash.compareTo(total) <= 0,
+                "Card, bank, account and store-credit payments (" + PosSessionService.rs(nonCash)
+                        + ") cannot be more than the total (" + PosSessionService.rs(total) + ")");
+        BigDecimal due = total.subtract(nonCash);
+        BigDecimal change = BigDecimal.ZERO;
+        if (cashTendered != null) {
+            require(due.signum() > 0, "No cash is due: the other payments cover the total");
+            require(
+                    cashTendered.compareTo(due) >= 0,
+                    "The cash given (" + PosSessionService.rs(cashTendered) + ") is less than the "
+                            + PosSessionService.rs(due) + " due");
+            change = cashTendered.subtract(due);
+            plans.add(new TenderPlan(cashMethod, cashTender, due, cashTendered));
+        } else require(due.signum() == 0, "The payments are " + PosSessionService.rs(due) + " short of the total");
+
+        // The receipt number: the next of the locked register's gap-free counter.
+        long no = s.db().queryForObject(
+                        "UPDATE pos_registers SET last_receipt_no=last_receipt_no+1 WHERE tenant_id=? AND id=? RETURNING last_receipt_no",
+                        Long.class,
+                        a.tenant(),
+                        registerId);
+        String number = register.get("receipt_prefix") + "-" + String.format("%06d", no);
+        overrides.consume(a, registerId, sessionId, cart.overrideIds(), priced.overrides(), number);
+
+        BigDecimal onAccount = BigDecimal.ZERO;
+        BigDecimal storeCredit = BigDecimal.ZERO;
+        for (var p : plans) {
+            if (str(p.method(), "type").equals("ON_ACCOUNT")) onAccount = onAccount.add(p.amount());
+            if (str(p.method(), "type").equals("STORE_CREDIT")) storeCredit = storeCredit.add(p.amount());
+        }
+        String customerId = customer == null ? null : str(customer, "id");
+        if (onAccount.signum() > 0) credit.requireTillCredit(a, customerId, onAccount);
+        BigDecimal generalCredit = storeCredit.subtract(appliedAdvance);
+        if (generalCredit.signum() > 0) {
+            BigDecimal available = PosReceivables.advances(s, a, customerId, date);
+            require(
+                    available.compareTo(generalCredit) >= 0,
+                    customer.get("name") + " has " + PosSessionService.rs(available) + " of store credit, not "
+                            + PosSessionService.rs(generalCredit));
+        }
+
+        // Stock: what the item lines take (stocked items themselves, kits their components; services, non-stock,
+        // digital and made-to-order items nothing), in (item, line) order, FEFO/FIFO within the item.
+        if (pickup != null) pickups.releaseFor(a, pickup, priced);
+        var issues = new HashMap<Integer, List<PosLedger.Issue>>();
+        var costs = new HashMap<Integer, BigDecimal>();
+        var inventory = new HashMap<Integer, Map<String, BigDecimal>>();
+        for (var d : ledger.demands(a, priced.lines())) {
+            // V112 (MB-6b): a serial-tracked line issues the lots of its scanned units (null: FEFO as before).
+            var line = cart.lines().get(d.lineNo() - 1);
+            var unitLots = d.itemId().equals(line.itemId())
+                    ? serials.saleLots(
+                            a,
+                            d.lineNo(),
+                            d.itemId(),
+                            str(register, "warehouse_id"),
+                            d.quantity(),
+                            line.serials(),
+                            date)
+                    : null;
+            var lineIssues = k.delivered() != null
+                    ? issueDelivered(a, d, k.delivered().getOrDefault(d.lineNo(), List.of()), number)
+                    : unitLots == null
+                            ? ledger.issue(
+                                    a, d.itemId(), d.label(), str(register, "warehouse_id"), d.quantity(), date, number)
+                            : ledger.issueFrom(
+                                    a, d.itemId(), d.label(), str(register, "warehouse_id"), unitLots, date, number);
+            issues.computeIfAbsent(d.lineNo(), n -> new ArrayList<>()).addAll(lineIssues);
+            BigDecimal cost = BigDecimal.ZERO;
+            for (var i : lineIssues) cost = cost.add(i.cost());
+            costs.merge(d.lineNo(), cost, BigDecimal::add);
+            inventory
+                    .computeIfAbsent(d.lineNo(), n -> new LinkedHashMap<>())
+                    .merge(PosLedger.inventoryAccount(d.itemType()), cost, BigDecimal::add);
+        }
+        costs.replaceAll((line, cost) -> Store.money(cost));
+
+        // One entry: tenders / revenue and output tax; cost of goods sold / inventory.
+        var taxAccounts = new HashMap<Integer, String>();
+        for (var lt : priced.taxResult().lines()) taxAccounts.put(lt.lineNo(), lt.accountCode());
+        var p = PosLedger.postings();
+        for (var plan : plans) PosLedger.add(p, str(plan.method(), "account"), plan.amount());
+        BigDecimal costTotal = BigDecimal.ZERO;
+        for (var l : priced.lines()) {
+            PosLedger.add(p, l.incomeAccount(), l.net().negate());
+            if (l.tax().signum() != 0)
+                PosLedger.add(p, taxAccounts.get(l.lineNo()), l.tax().negate());
+            BigDecimal cost = costs.getOrDefault(l.lineNo(), BigDecimal.ZERO);
+            if (cost.signum() > 0) {
+                // A kit credits each component's inventory account (V104); any other line its own.
+                PosLedger.add(p, PosLedger.COGS, cost);
+                for (var e : inventory.get(l.lineNo()).entrySet())
+                    PosLedger.add(p, e.getKey(), Store.money(e.getValue()).negate());
             }
-            // receipt_status starts PENDING (V103 column default): the till prints and confirms the receipt afterwards.
-            s.db().update(
-                            """
+            costTotal = costTotal.add(cost);
+        }
+        String entry = ledger.post(
+                a,
+                number,
+                "Point-of-sale receipt " + number + (customer == null ? "" : " · " + customer.get("name")),
+                date,
+                p);
+
+        String saleId = id();
+        String invoiceId = null;
+        BigDecimal invoiced = onAccount.add(storeCredit);
+        if (invoiced.signum() > 0) {
+            invoiceId = PosReceivables.invoice(s, a, customerId, number, date, entry, shares(priced, invoiced));
+            if (appliedAdvance.signum() > 0)
+                PosReceivables.applyPickupAdvance(
+                        s, a, pickup.advanceReceiptId(), customerId, invoiceId, appliedAdvance, date, entry);
+            if (generalCredit.signum() > 0)
+                PosReceivables.applyAdvances(s, a, customerId, invoiceId, generalCredit, date, entry);
+        }
+
+        String parked = null;
+        if (!blank(k.parkedId())) {
+            var pk = s.one("SELECT * FROM pos_parked_sales WHERE tenant_id=? AND id=?", a.tenant(), k.parkedId());
+            require(
+                    str(pk, "status").equals("RESUMED") && registerId.equals(pk.get("register_id")),
+                    "That parked sale was not resumed on this register");
+            parked = k.parkedId();
+        }
+        String exchange = null;
+        if (!blank(k.exchangeReturnId())) {
+            var r = s.one("SELECT * FROM pos_returns WHERE tenant_id=? AND id=?", a.tenant(), k.exchangeReturnId());
+            require(sessionId.equals(r.get("session_id")), "An exchange sale follows a return of the same session");
+            exchange = k.exchangeReturnId();
+        }
+        // receipt_status starts PENDING (V103 column default): the till prints and confirms the receipt afterwards.
+        s.db().update(
+                        """
                             INSERT INTO pos_sales(id,tenant_id,register_id,session_id,receipt_no,number,business_date,customer_id,
                                 customer_name,prices_include_tax,line_count,subtotal,discount_total,net_amount,tax_amount,
                                 total_amount,tendered_amount,change_amount,cost_amount,entry_id,invoice_id,parked_id,
                                 exchange_return_id,cashier_id)
                             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                            saleId,
-                            a.tenant(),
-                            registerId,
-                            c.sessionId(),
-                            no,
-                            number,
-                            date,
-                            customerId,
-                            customer == null ? "Walk-in customer" : str(customer, "name"),
-                            priced.pricesIncludeTax(),
-                            priced.lines().size(),
-                            priced.subtotal(),
-                            priced.discountTotal(),
-                            priced.net(),
-                            priced.tax(),
-                            total,
-                            total.add(change),
-                            change,
-                            costTotal,
-                            entry,
-                            invoiceId,
-                            parked,
-                            exchange,
-                            a.id());
-            for (var l : priced.lines()) {
-                String lineId = id();
-                s.db().update(
-                                """
+                        saleId,
+                        a.tenant(),
+                        registerId,
+                        sessionId,
+                        no,
+                        number,
+                        date,
+                        customerId,
+                        customer == null ? "Walk-in customer" : str(customer, "name"),
+                        priced.pricesIncludeTax(),
+                        priced.lines().size(),
+                        priced.subtotal(),
+                        priced.discountTotal(),
+                        priced.net(),
+                        priced.tax(),
+                        total,
+                        total.add(change),
+                        change,
+                        costTotal,
+                        entry,
+                        invoiceId,
+                        parked,
+                        exchange,
+                        a.id());
+        for (var l : priced.lines()) {
+            String lineId = id();
+            s.db().update(
+                            """
                                 INSERT INTO pos_sale_lines(id,tenant_id,sale_id,line_no,kind,item_id,charge_code,description,unit,
                                     factor,quantity,base_quantity,list_price,unit_price,price_entry_id,line_discount,
                                     sale_discount,amount,net_amount,tax_amount,gross_amount,tax_code_id,income_account,
                                     cost_amount)
                                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                                lineId,
-                                a.tenant(),
-                                saleId,
-                                l.lineNo(),
-                                l.kind(),
-                                l.itemId(),
-                                l.chargeCode(),
-                                l.description(),
-                                l.unit(),
-                                l.factor(),
-                                l.quantity(),
-                                l.baseQuantity(),
-                                l.listPrice(),
-                                l.unitPrice(),
-                                l.priceEntryId(),
-                                l.lineDiscount(),
-                                l.saleDiscount(),
-                                l.amount(),
-                                l.net(),
-                                l.tax(),
-                                l.gross(),
-                                l.taxCodeId(),
-                                l.incomeAccount(),
-                                costs.getOrDefault(l.lineNo(), BigDecimal.ZERO));
-                for (var i : issues.getOrDefault(l.lineNo(), List.of()))
-                    s.db().update(
-                                    "INSERT INTO pos_sale_line_lots(id,tenant_id,sale_line_id,lot_id,quantity,cost_amount) VALUES(?,?,?,?,?,?)",
-                                    id(),
-                                    a.tenant(),
-                                    lineId,
-                                    i.lotId(),
-                                    i.quantity(),
-                                    Store.money(i.cost()));
-            }
-            int tenderNo = 0;
-            for (var plan : plans) {
-                tenderNo++;
-                var t = plan.tender();
+                            lineId,
+                            a.tenant(),
+                            saleId,
+                            l.lineNo(),
+                            l.kind(),
+                            l.itemId(),
+                            l.chargeCode(),
+                            l.description(),
+                            l.unit(),
+                            l.factor(),
+                            l.quantity(),
+                            l.baseQuantity(),
+                            l.listPrice(),
+                            l.unitPrice(),
+                            l.priceEntryId(),
+                            l.lineDiscount(),
+                            l.saleDiscount(),
+                            l.amount(),
+                            l.net(),
+                            l.tax(),
+                            l.gross(),
+                            l.taxCodeId(),
+                            l.incomeAccount(),
+                            costs.getOrDefault(l.lineNo(), BigDecimal.ZERO));
+            for (var i : issues.getOrDefault(l.lineNo(), List.of()))
                 s.db().update(
-                                """
+                                "INSERT INTO pos_sale_line_lots(id,tenant_id,sale_line_id,lot_id,quantity,cost_amount) VALUES(?,?,?,?,?,?)",
+                                id(),
+                                a.tenant(),
+                                lineId,
+                                i.lotId(),
+                                i.quantity(),
+                                Store.money(i.cost()));
+        }
+        int tenderNo = 0;
+        for (var plan : plans) {
+            tenderNo++;
+            var t = plan.tender();
+            s.db().update(
+                            """
                                 INSERT INTO pos_sale_tenders(id,tenant_id,sale_id,line_no,method_id,type,account,amount,tendered,
                                     reference,card_last4,approval_code)
                                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
-                                id(),
-                                a.tenant(),
-                                saleId,
-                                tenderNo,
-                                plan.method().get("id"),
-                                plan.method().get("type"),
-                                plan.method().get("account"),
-                                plan.amount(),
-                                plan.tendered(),
-                                blank(t.reference()) ? null : t.reference().strip(),
-                                t.cardLast4(),
-                                t.approvalCode());
-            }
-            var coded = priced.taxResult().lines().stream()
-                    .filter(lt -> lt.taxCodeId() != null)
-                    .toList();
-            if (!coded.isEmpty()) {
-                var r = priced.taxResult();
-                taxes.record(
-                        a,
-                        new TaxService.Source(
-                                "POS_SALE",
-                                saleId,
-                                number,
-                                date,
-                                new TaxService.Result(
-                                        r.currency(),
-                                        r.scale(),
-                                        r.date(),
-                                        r.direction(),
-                                        r.partnerId(),
-                                        r.pricesIncludeTax(),
-                                        r.rounding(),
-                                        coded,
-                                        r.codes(),
-                                        r.net(),
-                                        r.tax(),
-                                        r.gross(),
-                                        r.warnings())));
-            }
-            // V112 (MB-6b): serial-tracked lines sell their scanned serials exactly once (409 rolls the sale back).
-            serials.posSaleCompleted(
+                            id(),
+                            a.tenant(),
+                            saleId,
+                            tenderNo,
+                            plan.method().get("id"),
+                            plan.method().get("type"),
+                            plan.method().get("account"),
+                            plan.amount(),
+                            plan.tendered(),
+                            blank(t.reference()) ? null : t.reference().strip(),
+                            t.cardLast4(),
+                            t.approvalCode());
+        }
+        var coded = priced.taxResult().lines().stream()
+                .filter(lt -> lt.taxCodeId() != null)
+                .toList();
+        if (!coded.isEmpty()) {
+            var r = priced.taxResult();
+            taxes.record(
                     a,
-                    saleId,
-                    cart.lines().stream().map(PosCommands.Line::serials).toList());
-            s.audit(
-                    a,
-                    "POS_SALE_COMPLETED",
-                    number,
-                    PosSessionService.rs(total) + " · " + priced.lines().size() + " line"
-                            + (priced.lines().size() == 1 ? "" : "s") + " · "
-                            + String.join(
-                                    ", ",
-                                    plans.stream()
-                                            .map(x -> x.method().get("name") + " " + PosSessionService.rs(x.amount()))
-                                            .toList())
-                            + (change.signum() > 0 ? " · change " + PosSessionService.rs(change) : "")
-                            + (customer == null ? "" : " · " + customer.get("name")),
-                    "POS_SALE",
-                    saleId);
-            if (pickup != null) pickups.collected(a, pickup, saleId);
-            // The on-account invoice's tax is recorded under the receipt, so capture it once the receipt is written.
-            if (invoiceId != null) DocumentSnapshots.capture(s, a, DocumentSnapshots.CUSTOMER_INVOICE, invoiceId);
-            DocumentSnapshots.capture(s, a, DocumentSnapshots.POS_SALE, saleId);
-            return query.receipt(a, saleId, false);
-        });
+                    new TaxService.Source(
+                            "POS_SALE",
+                            saleId,
+                            number,
+                            date,
+                            new TaxService.Result(
+                                    r.currency(),
+                                    r.scale(),
+                                    r.date(),
+                                    r.direction(),
+                                    r.partnerId(),
+                                    r.pricesIncludeTax(),
+                                    r.rounding(),
+                                    coded,
+                                    r.codes(),
+                                    r.net(),
+                                    r.tax(),
+                                    r.gross(),
+                                    r.warnings())));
+        }
+        // V112 (MB-6b): serial-tracked lines sell their scanned serials exactly once (409 rolls the sale back).
+        serials.posSaleCompleted(
+                a, saleId, cart.lines().stream().map(PosCommands.Line::serials).toList());
+        s.audit(
+                a,
+                "POS_SALE_COMPLETED",
+                number,
+                PosSessionService.rs(total) + " · " + priced.lines().size() + " line"
+                        + (priced.lines().size() == 1 ? "" : "s") + " · "
+                        + String.join(
+                                ", ",
+                                plans.stream()
+                                        .map(x -> x.method().get("name") + " " + PosSessionService.rs(x.amount()))
+                                        .toList())
+                        + (change.signum() > 0 ? " · change " + PosSessionService.rs(change) : "")
+                        + (customer == null ? "" : " · " + customer.get("name")),
+                "POS_SALE",
+                saleId);
+        if (pickup != null) pickups.collected(a, pickup, saleId, appliedAdvance);
+        // The on-account invoice's tax is recorded under the receipt, so capture it once the receipt is written.
+        if (invoiceId != null) DocumentSnapshots.capture(s, a, DocumentSnapshots.CUSTOMER_INVOICE, invoiceId);
+        DocumentSnapshots.capture(s, a, DocumentSnapshots.POS_SALE, saleId);
+        var receipt = query.receipt(a, saleId, false);
+        if (pickup != null) receipt.put("pickup", pickups.afterCollection(a, pickup));
+        return receipt;
+    }
+
+    /**
+     * V116: issues a delivered line's stock from the courier's lots of that item, which must add up to what the line
+     * takes. Goods already with the customer are issued even if a lot has expired or been put on hold since dispatch.
+     */
+    private List<PosLedger.Issue> issueDelivered(Actor a, PosLedger.Demand d, List<DeliveredLot> lots, String number) {
+        var out = new ArrayList<PosLedger.Issue>();
+        BigDecimal left = d.quantity();
+        for (var lot : lots) {
+            if (!lot.itemId().equals(d.itemId()) || left.signum() <= 0) continue;
+            BigDecimal take = left.min(lot.quantity());
+            BigDecimal value = s.ledger(a, lot.lotId(), take.negate(), number, "POS_SALE");
+            out.add(new PosLedger.Issue(
+                    lot.lotId(),
+                    str(s.one("SELECT number FROM lots WHERE tenant_id=? AND id=?", a.tenant(), lot.lotId()), "number"),
+                    take,
+                    value.negate()));
+            left = left.subtract(take);
+        }
+        require(left.signum() == 0, "The courier's goods of " + d.label() + " do not match the order");
+        return out;
     }
 
     /**

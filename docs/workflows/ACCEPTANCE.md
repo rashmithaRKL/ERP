@@ -1181,6 +1181,42 @@ Check each module loads without runtime errors; create an order, switch demo rol
 4. Cancel a different open reservation with a reason. Check that stock became available again and that any advance is available as customer credit or for Finance refund.
 5. Retry the same booking and collection requests with their original keys. Confirm that there is one booking, one cash advance and one sale.
 
+
+## Cake orders and reservations acceptance (V115)
+
+1. Sign in as **Ishara Gunawardena** (cashier) on Front counter. The demo seed shows three cakes and two reservations.
+   Open **Reservations**: the party-supplies booking shows two balloons collected, a deposit and a balance due.
+2. Collect two more balloons only: the quote applies no deposit (it was used) and asks for the balance; the booking
+   stays open as partly collected and the stock hold drops by two.
+3. Collect the rest without a selection: the booking completes, the hold is gone and the payment status is paid.
+4. Sign in as **Nimal Perera** (admin) or a SALES manager, open the cake calendar: tomorrow shows the birthday cake in
+   production and the anniversary cake ready. Move the wedding cake to in production; the version and audit advance.
+5. As finance, open the daily reconciliation: no line is flagged after the collections.
+6. Expiry: a reservation past its deadline disappears from the open till list, shows as expired to managers, and its
+   stock is released within a minute; its deposit appears as store credit on the customer's next quote.
+
+## Cash on delivery acceptance (V116)
+
+The screens are built on `v116-cod-web`; until it merges, each step can be checked through the API in
+`docs/api/bakery-cod-operations.md`.
+
+1. Sign in as **Nimal Perera** (admin) or a SALES manager and open the deliveries list. The demo seed shows two
+   couriers and three open deliveries: one planned, one out with Swift Lanka Couriers, one failed with Kandy Road
+   Riders. The delivered party order is not outstanding: it was collected in full and remitted.
+2. Dispatch the planned delivery to a courier with a new tracking reference. Planning or dispatching a booking twice,
+   or reusing a tracking reference, is refused; the booking no longer appears in the till's pickup list.
+3. Confirm the out-for-delivery order as delivered. The cashier's open shift on Front counter gets one sale on the
+   cash-on-delivery tender for the balance; the drawer does not change and the stock leaves the courier's lots.
+4. Record a part of the balance as collected by the courier, then the rest. A collection above what the customer owes
+   is refused; an unremitted collection can be reversed.
+5. Sign in as **Ishara Gunawardena** (cashier) on Front counter and record the courier's remittance with a courier fee:
+   without a reason it is refused, with a reason it asks for supervisor approval (demo PIN `482916`), then the cash
+   goes into the drawer as a cash-in.
+6. For the failed delivery, record the return with stock released and one unit quarantined: the booking is cancelled,
+   its deposit is customer credit and a QUARANTINE lot appears.
+7. As finance, open the daily reconciliation: `COD_RECEIVABLE_BALANCE` and `COD_CUSTODY_BALANCE` are not flagged, and
+   neither account appears under bank and cash.
+
 ## Cashier terminal sections and history (V91)
 
 1. Sign in as **Ishara Gunawardena**. Open each terminal sidebar item. Parked bills, Cake orders, Reservations, Receipts, Returns and My shift should replace New sale inside the terminal. Switch back to New sale and confirm any draft cart is still present.

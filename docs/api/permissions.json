@@ -4,10 +4,10 @@
   "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
   "platformPrincipal": "PLATFORM_OPERATOR",
   "counts": {
-    "endpoints": 738,
-    "permissions": 550,
+    "endpoints": 757,
+    "permissions": 560,
     "read": 59,
-    "action": 376,
+    "action": 386,
     "state": 48,
     "page": 26,
     "field": 4,
@@ -230,6 +230,19 @@
       } ]
     }, {
       "method": "GET",
+      "path": "/api/pos/pickups/calendar",
+      "handler": "PosPickupController#calendar",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "PosCakeProduction#calendar",
+        "roles": [ "SALES" ],
+        "detail": "allow(PosAccess.MANAGERS)"
+      } ],
+      "roles": [ "ADMIN", "SALES" ]
+    }, {
+      "method": "GET",
       "path": "/api/pos/pickups/monitor",
       "handler": "PosPickupController#monitor",
       "module": "POS",
@@ -237,6 +250,19 @@
       "checks": [ {
         "kind": "roles",
         "at": "PosPickupService#monitor",
+        "roles": [ "SALES" ],
+        "detail": "allow(PosAccess.MANAGERS)"
+      } ],
+      "roles": [ "ADMIN", "SALES" ]
+    }, {
+      "method": "GET",
+      "path": "/api/pos/pickups/production",
+      "handler": "PosPickupController#production",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "PosCakeProduction#schedule",
         "roles": [ "SALES" ],
         "detail": "allow(PosAccess.MANAGERS)"
       } ],
@@ -284,7 +310,7 @@
     "description": "Point of sale → Sessions, Receipts (cashier: own)",
     "modules": [ "POS" ],
     "roles": [ "ADMIN", "SALES", "FINANCE", "CASHIER" ],
-    "source": "ReadAccess.RULES [/api/pos/sessions, /api/pos/sessions/*, /api/pos/sessions/*/activity, /api/pos/sales, /api/pos/sales/*, /api/pos/returns, /api/pos/returns/*, /api/pos/export/sales, /api/pos/bank-transfers, /api/pos/bank-transfers/*]",
+    "source": "ReadAccess.RULES [/api/pos/sessions, /api/pos/sessions/*, /api/pos/sessions/*/activity, /api/pos/sales, /api/pos/sales/*, /api/pos/returns, /api/pos/returns/*, /api/pos/export/sales, /api/pos/cod-couriers, /api/pos/cod-collections, /api/pos/bank-transfers, /api/pos/bank-transfers/*]",
     "endpoints": [ {
       "method": "GET",
       "path": "/api/pos/bank-transfers",
@@ -310,6 +336,30 @@
         "detail": "allow(PosAccess.READERS)"
       } ],
       "roleLogic": [ "PosTransferQuery#detail" ]
+    }, {
+      "method": "GET",
+      "path": "/api/pos/cod-collections",
+      "handler": "CodDeliveryController#collections",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "CodDeliveryQuery#collections",
+        "roles": [ "CASHIER", "FINANCE", "SALES" ],
+        "detail": "allow(PosAccess.READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/pos/cod-couriers",
+      "handler": "CodDeliveryController#couriers",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "CodDeliveryQuery#couriers",
+        "roles": [ "CASHIER", "FINANCE", "SALES" ],
+        "detail": "allow(PosAccess.READERS)"
+      } ]
     }, {
       "method": "GET",
       "path": "/api/pos/export/sales",
@@ -416,6 +466,55 @@
     "source": "ReadAccess.RULES [/api/pos/**]",
     "endpoints": [ {
       "method": "GET",
+      "path": "/api/pos/cod-remittances",
+      "handler": "CodDeliveryController#remittances",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "CodDeliveryQuery#remittances",
+        "roles": [ "FINANCE", "SALES" ],
+        "detail": "allow(PosAccess.BACK_OFFICE)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/pos/cod-remittances/{id}",
+      "handler": "CodDeliveryController#remittance",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "CodDeliveryQuery#remittance",
+        "roles": [ "FINANCE", "SALES" ],
+        "detail": "allow(PosAccess.BACK_OFFICE)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/pos/deliveries/outstanding",
+      "handler": "CodDeliveryController#outstanding",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "CodDeliveryQuery#outstanding",
+        "roles": [ "FINANCE", "SALES" ],
+        "detail": "allow(PosAccess.BACK_OFFICE)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/pos/deliveries/{id}",
+      "handler": "CodDeliveryController#detail",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "CodDeliveryQuery#detail",
+        "roles": [ "SALES" ],
+        "detail": "allow(PosAccess.MANAGERS)"
+      } ],
+      "roles": [ "ADMIN", "SALES" ]
+    }, {
+      "method": "GET",
       "path": "/api/pos/export/report",
       "handler": "PosController#reportCsv",
       "module": "POS",
@@ -438,6 +537,19 @@
         "roles": [ "FINANCE", "SALES" ],
         "detail": "allow(PosAccess.BACK_OFFICE)"
       } ]
+    }, {
+      "method": "GET",
+      "path": "/api/pos/pickups/monitor/{id}",
+      "handler": "PosPickupController#monitorDetail",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "PosCakeProduction#detail",
+        "roles": [ "SALES" ],
+        "detail": "allow(PosAccess.MANAGERS)"
+      } ],
+      "roles": [ "ADMIN", "SALES" ]
     }, {
       "method": "GET",
       "path": "/api/pos/prices",
@@ -8126,6 +8238,194 @@
       } ]
     } ]
   }, {
+    "id": "pos.cod_collections.reverse",
+    "kind": "action",
+    "description": "POST /api/pos/cod-collections/{id}/reverse",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/pos/cod-collections/{id}/reverse",
+      "handler": "CodDeliveryController#reverseCollection",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "CodDeliveryService#reverseCollection",
+        "roles": [ "SALES" ],
+        "detail": "allow(PosAccess.MANAGERS)"
+      } ]
+    } ]
+  }, {
+    "id": "pos.cod_couriers.create",
+    "kind": "action",
+    "description": "POST /api/pos/cod-couriers",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/pos/cod-couriers",
+      "handler": "CodDeliveryController#courier",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "CodDeliveryService#courier",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
+    "id": "pos.cod_remittances.create",
+    "kind": "action",
+    "description": "POST /api/pos/cod-remittances",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES", "CASHIER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/pos/cod-remittances",
+      "handler": "CodDeliveryController#remit",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES", "CASHIER" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "CodRemittanceService#remit",
+        "roles": [ "CASHIER", "SALES" ],
+        "detail": "allow(PosAccess.TILL)"
+      } ]
+    } ]
+  }, {
+    "id": "pos.deliveries.cancel",
+    "kind": "action",
+    "description": "POST /api/pos/deliveries/{id}/cancel",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/pos/deliveries/{id}/cancel",
+      "handler": "CodDeliveryController#cancel",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "CodDeliveryService#cancel",
+        "roles": [ "SALES" ],
+        "detail": "allow(PosAccess.MANAGERS)"
+      } ]
+    } ]
+  }, {
+    "id": "pos.deliveries.collections.create",
+    "kind": "action",
+    "description": "POST /api/pos/deliveries/{id}/collections",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/pos/deliveries/{id}/collections",
+      "handler": "CodDeliveryController#collect",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "CodDeliveryService#collect",
+        "roles": [ "SALES" ],
+        "detail": "allow(PosAccess.MANAGERS)"
+      } ]
+    } ]
+  }, {
+    "id": "pos.deliveries.create",
+    "kind": "action",
+    "description": "POST /api/pos/deliveries",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/pos/deliveries",
+      "handler": "CodDeliveryController#plan",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "CodDeliveryService#plan",
+        "roles": [ "SALES" ],
+        "detail": "allow(PosAccess.MANAGERS)"
+      } ]
+    } ]
+  }, {
+    "id": "pos.deliveries.dispatch",
+    "kind": "action",
+    "description": "POST /api/pos/deliveries/{id}/dispatch",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/pos/deliveries/{id}/dispatch",
+      "handler": "CodDeliveryController#dispatch",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "CodDeliveryService#dispatch",
+        "roles": [ "SALES" ],
+        "detail": "allow(PosAccess.MANAGERS)"
+      } ]
+    } ]
+  }, {
+    "id": "pos.deliveries.outcomes.create",
+    "kind": "action",
+    "description": "POST /api/pos/deliveries/{id}/outcomes",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/pos/deliveries/{id}/outcomes",
+      "handler": "CodDeliveryController#outcome",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "CodDeliveryService#outcome",
+        "roles": [ "SALES" ],
+        "detail": "allow(PosAccess.MANAGERS)"
+      } ]
+    } ]
+  }, {
+    "id": "pos.deliveries.returns.create",
+    "kind": "action",
+    "description": "POST /api/pos/deliveries/{id}/returns",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/pos/deliveries/{id}/returns",
+      "handler": "CodDeliveryController#handback",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "CodDeliveryService#handback",
+        "roles": [ "SALES" ],
+        "detail": "allow(PosAccess.MANAGERS)"
+      } ]
+    } ]
+  }, {
     "id": "pos.overrides.create",
     "kind": "action",
     "description": "POST /api/pos/overrides",
@@ -8291,6 +8591,27 @@
         "at": "PosPickupService#create",
         "roles": [ "CASHIER", "SALES" ],
         "detail": "allow(PosAccess.TILL)"
+      } ]
+    } ]
+  }, {
+    "id": "pos.pickups.production.create",
+    "kind": "action",
+    "description": "POST /api/pos/pickups/{id}/production",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/pos/pickups/{id}/production",
+      "handler": "PosPickupController#updateProduction",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "PosCakeProduction#update",
+        "roles": [ "SALES" ],
+        "detail": "allow(PosAccess.MANAGERS)"
       } ]
     } ]
   }, {
@@ -12966,7 +13287,19 @@
     } ],
     "unresolvedChecks": [ ],
     "readsNarrowedByService": [ {
+      "path": "/api/pos/deliveries/{id}",
+      "roles": [ "ADMIN", "SALES" ]
+    }, {
+      "path": "/api/pos/pickups/calendar",
+      "roles": [ "ADMIN", "SALES" ]
+    }, {
       "path": "/api/pos/pickups/monitor",
+      "roles": [ "ADMIN", "SALES" ]
+    }, {
+      "path": "/api/pos/pickups/monitor/{id}",
+      "roles": [ "ADMIN", "SALES" ]
+    }, {
+      "path": "/api/pos/pickups/production",
       "roles": [ "ADMIN", "SALES" ]
     }, {
       "path": "/api/serials/pending-lots",

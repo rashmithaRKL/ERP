@@ -4,15 +4,17 @@ import { useWorkspace } from '../../app/workspace';
 import { request } from '../../lib/api';
 import { hasModule } from '../subscription/modules';
 import { num } from '../../lib/format';
-import { POS, posViews, SESSION_POLL_MS } from './api';
+import { BACK_OFFICE, POS, posViews, SESSION_POLL_MS, TILL_ROLES } from './api';
 import type { SessionCounts } from './api';
 import { badgeCount, TRANSFER_DECIDERS } from './bankTransfer';
+import { useCodEnabled } from './cod';
 import { activeNavKey, navChange, posNavItems, posPanel } from './shellNav';
 import './pos-navigation.css';
 
 export function PosNavigation({ compact = false }: { compact?: boolean }) {
   const { can, data, user } = useWorkspace();
-  const views = posViews(can);
+  const cod = useCodEnabled(can(...BACK_OFFICE, ...TILL_ROLES));
+  const views = posViews(can, cod);
   const decider = can(...TRANSFER_DECIDERS) && hasModule(user, 'FINANCE');
   const fallback = views[0] ?? 'till';
   const [tab] = useTabParam(views, fallback);
@@ -27,7 +29,7 @@ export function PosNavigation({ compact = false }: { compact?: boolean }) {
   if (!views.length) return null;
 
   const view = views.find((item) => item === tab) ?? fallback;
-  const items = posNavItems(views);
+  const items = posNavItems(views, cod);
   const active = activeNavKey(view, view === 'till' ? posPanel(params.get('panel')) : null);
   const reviews = alerts.data?.counts.review ?? num(data?.pos?.review_sessions);
   const stale = alerts.data?.counts.stale ?? num(data?.pos?.stale_sessions);

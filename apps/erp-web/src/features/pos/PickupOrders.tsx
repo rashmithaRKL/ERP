@@ -7,18 +7,30 @@ import type { Row, Value } from '../../lib/api';
 import { text } from '../../lib/format';
 import { centsToDecimal } from '../accounting/cents';
 import { serverCents } from '../receivables/money';
-import { POS, qs, usePosRefresh } from './api';
+import { BACK_OFFICE, MANAGERS, POS, qs, TILL_ROLES, usePosRefresh } from './api';
 import type { Quote } from './api';
 import { cartBody } from './cart';
+import { useCodEnabled } from './cod';
+import { CodPlanDialog } from './CodPlanDialog';
 import type { Approval, Cart } from './cart';
 import { OverrideDialog } from './OverrideDialog';
+import { OrderBadges, PaymentFacts } from './CakeOrderParts';
+import { awaitsProduction, canCollectInParts, canSeePayments, depositBalance, localTime } from './cakeOrders';
+import type { CakePickup, PickupSelection } from './cakeOrders';
+import { PartialCollection } from './PartialCollection';
+import { posCents } from './money';
 import { Money, PosDialog, ReasonDialog, str } from './shared';
+import './pos-cakes.css';
 
 export type SavedPickup = {
   id: string;
   number: string;
   cart: ReturnType<typeof cartBody>;
   quoted_total: Value;
+  /** V115: the booking version; a partial collection sends it back as `expectedVersion`. */
+  version?: number;
+  /** V115: the lines a partial collection takes (absent: everything that remains). */
+  selection?: PickupSelection[];
 };
 
 type Booked = {
@@ -45,6 +57,8 @@ export function BookPickup({
   onClose: () => void;
 }) {
   const [kind, setKind] = useState<string>(initialKind);
+  const [pickupAt, setPickupAt] = useState('');
+  const [advance, setAdvance] = useState('0');
   const total = centsToDecimal(serverCents(quote.total_amount));
   return (
     <PosDialog
@@ -62,6 +76,19 @@ export function BookPickup({
             instructions: str(form, 'instructions'),
             advance: str(form, 'advance') || '0',
             expectedTotal: total,
+            customerReference: str(form, 'customerReference').trim() || undefined,
+            expiresAt: kind === 'RESERVATION' ? str(form, 'expiresAt') || undefined : undefined,
+            cake:
+              kind === 'CAKE'
+                ? {
+                    event: str(form, 'event').trim() || undefined,
+                    productionAt: str(form, 'productionAt') || undefined,
+                    design: str(form, 'design').trim() || undefined,
+                    flavour: str(form, 'flavour').trim() || undefined,
+                    size: str(form, 'size').trim() || undefined,
+                    allergens: str(form, 'allergens').trim() || undefined,
+                  }
+                : undefined,
             cart: cartBody(cart),
           },
           key,
@@ -84,30 +111,82 @@ export function BookPickup({
       </label>
       <p className="pos-muted">
         {kind === 'CAKE'
-          ? 'Add the design, inscription and any pickup instructions. For cakes tracked in stock, confirm availability before collection.'
-          : 'Available stock is held for this customer until collection or cancellation.'}
+          ? 'The production team must mark this cake ready before collection.'
+          : 'An expiry date releases any stock still held when the reservation closes.'}
       </p>
       <label>
         Pickup date and time (Sri Lanka)
-        <input name="pickupAt" type="datetime-local" required />
+        <input
+          name="pickupAt"
+          type="datetime-local"
+          value={pickupAt}
+          onChange={(event) => setPickupAt(event.target.value)}
+          required
+        />
       </label>
+      <label>
+        Customer reference
+        <input name="customerReference" maxLength={120} />
+      </label>
+      {kind === 'CAKE' ? (
+        <fieldset className="pos-cake-fields">
+          <legend>Cake details</legend>
+          <label>
+            Event
+            <input name="event" maxLength={120} placeholder="Birthday, wedding…" />
+          </label>
+          <label>
+            Production date and time (Sri Lanka)
+            <input name="productionAt" type="datetime-local" max={pickupAt || undefined} />
+          </label>
+          <label>
+            Flavour
+            <input name="flavour" maxLength={120} />
+          </label>
+          <label>
+            Size
+            <input name="size" maxLength={120} placeholder="1 kg, two tiers…" />
+          </label>
+          <label className="wide">
+            Design
+            <textarea name="design" rows={2} maxLength={1000} />
+          </label>
+          <label className="wide">
+            Allergens and dietary needs
+            <textarea name="allergens" rows={2} maxLength={1000} />
+          </label>
+        </fieldset>
+      ) : (
+        <label>
+          Reservation expiry (optional, Sri Lanka)
+          <input name="expiresAt" type="datetime-local" min={pickupAt || undefined} />
+        </label>
+      )}
       <label>
         {kind === 'CAKE' ? 'Cake instructions' : 'Pickup notes'}
         <textarea name="instructions" rows={3} maxLength={1000} required={kind === 'CAKE'} />
       </label>
       <label>
-        Cash advance received
-        <input name="advance" type="number" min="0" max={total} step="0.01" defaultValue="0" required />
+        {kind === 'CAKE' ? 'Deposit received in cash' : 'Cash advance received'}
+        <input
+          name="advance"
+          type="number"
+          min="0"
+          max={total}
+          step="0.01"
+          value={advance}
+          onChange={(event) => setAdvance(event.target.value)}
+          required
+        />
       </label>
+      <p className="pos-cake-deposit" aria-live="polite">
+        <span>
+          Balance due at pickup <b>{posCents(depositBalance(quote.total_amount, advance))}</b>
+        </span>
+      </p>
     </PosDialog>
   );
 }
-
-const statuses: Record<string, { label: string; tone: string }> = {
-  OPEN: { label: 'open', tone: 'blue' },
-  COLLECTED: { label: 'collected', tone: 'teal' },
-  CANCELLED: { label: 'cancelled', tone: 'gray' },
-};
 
 export type PickupKind = 'CAKE' | 'RESERVATION';
 
@@ -136,15 +215,23 @@ export function PickupOrders({
   kind?: PickupKind;
   embedded?: boolean;
   onBook?: () => void;
-  onCollect: (id: string) => Promise<void>;
+  /** V115: `lines` collects part of a reservation; without it everything that remains is collected. */
+  onCollect: (id: string, lines?: PickupSelection[]) => Promise<void>;
   onClose: () => void;
 }) {
-  const { user } = useWorkspace();
+  const { user, can } = useWorkspace();
+  const payments = canSeePayments(can);
+  const codEnabled = useCodEnabled(can(...BACK_OFFICE, ...TILL_ROLES));
+  // V116: SALES and ADMIN book cash-on-delivery; cashiers collect at the counter only.
+  const canDeliver = codEnabled && can(...MANAGERS);
+  const [delivering, setDelivering] = useState<Row | null>(null);
+  const [notice, setNotice] = useState('');
   const [query, setQuery] = useState('');
   const [openOnly, setOpenOnly] = useState(true);
   const [cancel, setCancel] = useState<Row | null>(null);
   const [approval, setApproval] = useState<Approval | null>(null);
   const [reviewing, setReviewing] = useState('');
+  const [partial, setPartial] = useState<Row | null>(null);
   const [error, setError] = useState('');
   const refresh = usePosRefresh();
   const search = useDeferredValue(query.trim());
@@ -176,7 +263,7 @@ export function PickupOrders({
         requirement={{
           action: 'CANCEL_PICKUP',
           subject: cancel.id,
-          amount: cancel.advance_amount,
+          amount: cancel.advance_remaining ?? cancel.advance_amount,
           reason: 'Cancel pickup ' + text(cancel.number),
         }}
         onClose={closeCancellation}
@@ -185,19 +272,32 @@ export function PickupOrders({
     ) : (
       <ReasonDialog
         title={'Cancel pickup ' + text(cancel.number)}
-        subtitle="Reserved stock is released. Any cash advance becomes available as customer credit."
+        subtitle="Stock still reserved is released; anything already collected stays sold. Any deposit left becomes customer credit."
         submit="Cancel pickup order"
         onClose={closeCancellation}
         run={async (reason, key) => {
           await request(
             '/pos/pickups/' + encodeURIComponent(cancel.id) + '/cancel',
-            { sessionId, reason, overrideId: approval?.id },
+            { sessionId, reason, overrideId: approval?.id, expectedVersion: cancel.version ?? undefined },
             key,
           );
           await refresh();
         }}
       />
     ));
+
+  const partCollection = partial && (
+    <PartialCollection
+      pickupId={text(partial.id)}
+      registerId={registerId}
+      payments={payments}
+      onClose={() => setPartial(null)}
+      onCollect={async (lines) => {
+        await onCollect(text(partial.id), lines);
+        setPartial(null);
+      }}
+    />
+  );
 
   async function review(id: string) {
     setReviewing(id);
@@ -224,7 +324,7 @@ export function PickupOrders({
             checked={!openOnly}
             onChange={(event) => setOpenOnly(!event.target.checked)}
           />
-          Include collected and cancelled
+          Include closed pickups
         </label>
         {onBook && (
           <button className="button primary" disabled={!online || !sessionId || !!reviewing} onClick={onBook}>
@@ -238,6 +338,11 @@ export function PickupOrders({
       {!online && <p role="status">Reconnect to load or collect pickups.</p>}
       {online && pickups.isPending && <p role="status">Loading {title.toLowerCase()}…</p>}
       {orders?.length === 0 && <p className="pos-muted">No matching {title.toLowerCase()}.</p>}
+      {notice && (
+        <p className="pos-muted" role="status">
+          {notice}
+        </p>
+      )}
       {(error || pickups.error) && (
         <p className="form-error" role="alert">
           {error || pickups.error?.message}
@@ -246,15 +351,13 @@ export function PickupOrders({
       {!!orders?.length && (
         <ul className="pos-orders">
           {orders.map((order) => {
-            const status = statuses[text(order.status)] ?? { label: text(order.status), tone: 'gray' };
+            const cake = (order as CakePickup).cake;
+            const waiting = awaitsProduction(order);
             return (
               <li className="pos-order" key={order.id} aria-label={'Pickup ' + text(order.number)}>
                 <div className="pos-order-top">
                   <strong>{text(order.number)}</strong>
-                  <span className={`badge ${status.tone}`}>
-                    <i />
-                    {status.label}
-                  </span>
+                  <OrderBadges row={order} payments={payments} />
                   {!kind && (
                     <span className="badge violet">
                       {order.kind === 'CAKE' ? 'Custom cake' : 'Reservation'}
@@ -263,35 +366,43 @@ export function PickupOrders({
                 </div>
                 <div className="pos-order-meta">
                   <span>{text(order.customer)}</span>
-                  <span>Pickup {text(order.pickup_at).replace('T', ' ')}</span>
+                  <span>Pickup {localTime(order.pickup_at)}</span>
+                  {order.expires_at && <span>Expires {localTime(order.expires_at)}</span>}
+                  {order.customer_reference && <span>Ref {text(order.customer_reference)}</span>}
+                  {cake?.event && <span>{cake.event}</span>}
+                  {cake?.flavour && <span>{cake.flavour}</span>}
+                  {cake?.size && <span>{cake.size}</span>}
                   {order.advance_receipt && <span>Advance receipt {text(order.advance_receipt)}</span>}
                   {order.sale_number && <span>Sale receipt {text(order.sale_number)}</span>}
                 </div>
+                {cake?.allergens && <p className="pos-cake-allergens">Allergens: {cake.allergens}</p>}
                 {order.instructions && <p className="pos-order-note">{text(order.instructions)}</p>}
-                <div className="pos-order-money">
-                  <span>
-                    Booked{' '}
-                    <b>
-                      <Money value={order.quoted_total} />
-                    </b>
-                  </span>
-                  <span>
-                    Advance{' '}
-                    <b>
-                      <Money value={order.advance_amount} />
-                    </b>
-                  </span>
-                </div>
+                {payments && <PaymentFacts row={order} />}
+                {waiting && (
+                  <p className="pos-muted" role="note">
+                    Collect once production marks this cake ready.
+                  </p>
+                )}
                 {order.status === 'OPEN' && (
                   <div className="pos-actions">
                     <button
                       type="button"
                       className="button primary"
-                      disabled={!online || !canCollect || !sessionId || !!reviewing}
+                      disabled={!online || !canCollect || !sessionId || !!reviewing || waiting}
                       onClick={() => void review(order.id)}
                     >
                       {reviewing === order.id ? 'Loading…' : 'Review collection'}
                     </button>
+                    {canCollectInParts(order) && (
+                      <button
+                        type="button"
+                        className="button secondary"
+                        disabled={!online || !canCollect || !sessionId || !!reviewing}
+                        onClick={() => setPartial(order)}
+                      >
+                        Collect part
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="button secondary"
@@ -300,6 +411,19 @@ export function PickupOrders({
                     >
                       Cancel pickup
                     </button>
+                    {canDeliver && (
+                      <button
+                        type="button"
+                        className="button secondary"
+                        disabled={!online || !!reviewing}
+                        onClick={() => {
+                          setNotice('');
+                          setDelivering(order);
+                        }}
+                      >
+                        Deliver (COD)
+                      </button>
+                    )}
                   </div>
                 )}
               </li>
@@ -309,15 +433,30 @@ export function PickupOrders({
       )}
     </div>
   );
+  const delivery = delivering && (
+    <CodPlanDialog
+      order={delivering}
+      registerId={registerId}
+      onClose={() => setDelivering(null)}
+      onBooked={async (message) => {
+        setNotice(message);
+        await refresh();
+      }}
+    />
+  );
   if (embedded)
     return (
       <>
         {content}
         {cancellation}
+        {partCollection}
+        {delivery}
       </>
     );
   return (
-    cancellation || (
+    cancellation ||
+    partCollection ||
+    delivery || (
       <Overlay title={title} wide onClose={() => !reviewing && onClose()}>
         {content}
       </Overlay>

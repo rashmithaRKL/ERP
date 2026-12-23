@@ -45,7 +45,8 @@ export function PayDialog({
   preset?: PayPreset;
   named: boolean;
   storeCredit: bigint | null;
-  pickup?: { number: string; advance: bigint; bookedTotal: bigint; lines: Quote['lines'] };
+  /** `final: false` (V115) is a partial collection: the rest of the reservation stays booked. */
+  pickup?: { number: string; advance: bigint; bookedTotal: bigint; lines: Quote['lines']; final?: boolean };
   online: boolean;
   pending: boolean;
   error: string;
@@ -110,7 +111,10 @@ export function PayDialog({
       </div>
       {pickup && (
         <div className="pos-form">
-          {pickup.bookedTotal !== total + pickup.advance && (
+          {pickup.final === false && (
+            <p role="status">Part collection. The rest of the reservation stays booked for the customer.</p>
+          )}
+          {pickup.final !== false && pickup.bookedTotal !== total + pickup.advance && (
             <p role="status">
               Booked at {posCents(pickup.bookedTotal)} · Current total {posCents(total + pickup.advance)}
             </p>

@@ -35,6 +35,9 @@ export const POS_VIEWS = {
   till: 'Till',
   sessions: 'Sessions',
   'pickup-monitor': 'Pickup monitor',
+  'cake-calendar': 'Cake calendar',
+  deliveries: 'Deliveries',
+  'cod-outstanding': 'COD outstanding',
   'bank-transfers': 'Bank transfers',
   receipts: 'Receipts',
   prices: 'Price book & quick keys',
@@ -45,13 +48,17 @@ export type PosView = keyof typeof POS_VIEWS;
 
 /**
  * The tabs a role opens: CASHIER the till and their own receipts; SALES and ADMIN the full POS; FINANCE the reports,
- * receipts, sessions and register configuration reads. Bank transfers (V118) for every reader.
+ * receipts, sessions and register configuration reads. V116: with cash on delivery switched on (`cod`), SALES and
+ * ADMIN also run the Deliveries board, and SALES, FINANCE and ADMIN read the outstanding COD report. V118: bank
+ * transfers for every reader.
  */
-export function posViews(can: (...roles: string[]) => boolean): PosView[] {
+export function posViews(can: (...roles: string[]) => boolean, cod = false): PosView[] {
   const views: PosView[] = [];
   if (can(...TILL_ROLES)) views.push('till');
   if (can(...BACK_OFFICE)) views.push('sessions');
-  if (can(...MANAGERS)) views.push('pickup-monitor');
+  if (can(...MANAGERS)) views.push('pickup-monitor', 'cake-calendar');
+  if (cod && can(...MANAGERS)) views.push('deliveries');
+  if (cod && can(...BACK_OFFICE)) views.push('cod-outstanding');
   // V118: Finance verifies bank transfers; sales managers follow them; a cashier sees their own.
   if (can(...READERS)) views.push('bank-transfers');
   if (can(...READERS)) views.push('receipts');
@@ -99,6 +106,12 @@ export type Quote = {
   pickup_number?: string;
   pickup_advance?: Value;
   balance_due?: Value;
+  /** V115 partial collection: the booking version to send back, whether this completes it, and what remains after. */
+  pickup_version?: number;
+  pickup_final?: boolean;
+  pickup_lines?: { line_id: number; quantity: Value }[];
+  pickup_remaining?: { line_id: number; remaining_quantity: Value }[];
+  pickup_advance_remaining?: Value;
   business_date: string;
 };
 
@@ -164,6 +177,7 @@ export const OVERRIDE_LABELS: Record<string, string> = {
   NO_SALE: 'No-sale',
   VOID_LINE: 'Line void',
   REFUND_TENDER_CHANGE: 'Cash refund above cash taken',
+  COD_REMITTANCE: 'Courier remittance with a fee or cash difference',
 };
 
 export const SESSION_STATUS: Record<string, { label: string; tone: string }> = {

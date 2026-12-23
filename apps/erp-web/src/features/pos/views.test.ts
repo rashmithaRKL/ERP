@@ -18,6 +18,7 @@ describe('point-of-sale tabs per role (V84)', () => {
       'till',
       'sessions',
       'pickup-monitor',
+      'cake-calendar',
       'bank-transfers',
       'receipts',
       'prices',

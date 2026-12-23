@@ -131,6 +131,9 @@ public final class ReadAccess {
                     "/api/pos/returns",
                     "/api/pos/returns/*",
                     "/api/pos/export/sales",
+                    // V116: the couriers and the cash they hold, for the till's remittance form.
+                    "/api/pos/cod-couriers",
+                    "/api/pos/cod-collections",
                     // V118: bank transfers awaiting verification (cashier: own tenders, enforced in PosTransferQuery)
                     "/api/pos/bank-transfers",
                     "/api/pos/bank-transfers/*"),
