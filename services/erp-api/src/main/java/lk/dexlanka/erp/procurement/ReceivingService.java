@@ -8,6 +8,8 @@ import static lk.dexlanka.erp.procurement.PurchaseRules.blankToNull;
 import static lk.dexlanka.erp.procurement.PurchaseRules.plain;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -16,8 +18,10 @@ import java.util.Map;
 import lk.dexlanka.erp.catalog.UnitService;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Goods receipt: one or more lines of an approved order delivered under one delivery note into an active raw-material
@@ -69,7 +73,8 @@ public class ReceivingService {
                     id,
                     c.warehouseId(),
                     null,
-                    List.of(new ProcurementCommands.ReceiptLine(lineId, c.quantity(), base, c.supplierLot())));
+                    List.of(new ProcurementCommands.ReceiptLine(
+                            lineId, c.quantity(), base, c.supplierLot(), c.expiryDate())));
             @SuppressWarnings("unchecked")
             var receipt = ((List<Map<String, Object>>) posted.get("receipts")).getFirst();
             return Map.of("id", receipt.get("id"), "lot_id", receipt.get("lotId"), "status", "QUARANTINE");
@@ -99,6 +104,7 @@ public class ReceivingService {
         var details = new ArrayList<String>();
         for (var r : lines) {
             require(seen.add(r.lineId()), "Each order line can appear only once per goods receipt");
+            LocalDate expiry = expiryDate(r.expiryDate());
             var line = s.one("""
                     SELECT l.*,i.uom,i.sku,i.name AS item FROM purchase_order_lines l
                     JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
@@ -126,14 +132,15 @@ public class ReceivingService {
             String lot = id();
             String receipt = id();
             s.db().update(
-                            "INSERT INTO lots(id,tenant_id,number,item_id,warehouse_id,status,source_type,source_id,unit_cost) VALUES(?,?,?,?,?,'QUARANTINE','PURCHASE',?,?)",
+                            "INSERT INTO lots(id,tenant_id,number,item_id,warehouse_id,status,source_type,source_id,unit_cost,expiry_date) VALUES(?,?,?,?,?,'QUARANTINE','PURCHASE',?,?,?)",
                             lot,
                             a.tenant(),
                             lotNumber,
                             line.get("item_id"),
                             warehouseId,
                             id,
-                            line.get("base_unit_cost"));
+                            line.get("base_unit_cost"),
+                            expiry);
             BigDecimal value = s.ledger(a, lot, quantity, str(po, "number"), "GOODS_RECEIPT");
             s.db().update(
                             "INSERT INTO receipts(id,tenant_id,purchase_order_id,purchase_order_line_id,lot_id,quantity,number,delivery_note,entered_quantity,entered_unit,unit_cost,value_amount,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -185,5 +192,17 @@ public class ReceivingService {
         result.put("orderStatus", status);
         result.put("receipts", receipts);
         return result;
+    }
+
+    private static LocalDate expiryDate(String value) {
+        if (value == null) return null;
+        if (value.matches(ProcurementCommands.EXPIRY_DATE_FORMAT)) {
+            try {
+                return LocalDate.parse(value);
+            } catch (DateTimeParseException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use a valid expiry date in YYYY-MM-DD", e);
+            }
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use a valid expiry date in YYYY-MM-DD");
     }
 }

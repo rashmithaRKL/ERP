@@ -112,6 +112,7 @@ const LABELS: Record<string, string> = {
   TRANSFER_CREATED: 'Transfer drafted',
   TRANSFER_POSTED: 'Transfer posted',
   TRANSFER_CANCELLED: 'Transfer cancelled',
+  LOT_EXPIRY_RESTORED: 'Lot expiry dates restored',
   COUNT_STARTED: 'Cycle count started',
   COUNT_QUANTITIES_RECORDED: 'Count quantities recorded',
   COUNT_SUBMITTED: 'Count submitted for review',
