@@ -13,6 +13,7 @@ import {
   colomboInput,
   colomboToday,
   collectionProblem,
+  collectionRemitted,
   damagedProblem,
   defaultPromise,
   deliveryActions,
@@ -140,6 +141,15 @@ describe('delivery transitions', () => {
     expect(collectionProblem('1250.01', '1250')).toMatch(/more than the customer owes/);
     expect(collectionProblem('0', '1250')).toMatch(/Enter the amount/);
     expect(collectionProblem('abc', '1250')).toMatch(/Enter the amount/);
+  });
+});
+
+describe('collections', () => {
+  it('derives what was handed in when the detail read omits it', () => {
+    expect(collectionRemitted({ id: 'k', amount: '2000', with_courier: '500.00' })).toBe(150000n);
+    expect(collectionRemitted({ id: 'k', amount: '2000', with_courier: '0', remitted: '1999.99' })).toBe(
+      199999n,
+    );
   });
 });
 

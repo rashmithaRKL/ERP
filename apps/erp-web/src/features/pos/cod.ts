@@ -374,6 +374,13 @@ export function collectionProblem(amount: string, customerDue: Value): string {
   return '';
 }
 
+/** Cents of a collection already handed in at a till (the detail read omits `remitted`: amount less with courier). */
+export function collectionRemitted(collection: Row): bigint {
+  if (collection.remitted !== undefined && collection.remitted !== null && collection.remitted !== '')
+    return serverCents(collection.remitted);
+  return serverCents(collection.amount) - serverCents(collection.with_courier);
+}
+
 // ------------------------------------------------------------------ courier remittance at the till
 
 export type Allocation = { collectionId: string; amount: string };

@@ -16,6 +16,7 @@ import {
   collectionProblem,
   colomboInput,
   colomboToday,
+  collectionRemitted,
   damagedProblem,
   deliveryActions,
   deliveryStatus,
@@ -451,21 +452,15 @@ export function DeliveryPanel({ id, onClose }: { id: string; onClose: () => void
                     </span>
                     {collection.status !== 'REVERSED' && (
                       <p>
-                        Handed in {posCents(serverCents(collection.remitted))}, still with courier{' '}
+                        Handed in {posCents(collectionRemitted(collection))}, still with courier{' '}
                         {posCents(serverCents(collection.with_courier))}
                       </p>
                     )}
-                    {manager &&
-                      collection.status !== 'REVERSED' &&
-                      serverCents(collection.remitted) === 0n && (
-                        <button
-                          type="button"
-                          className="text-button"
-                          onClick={() => setReversing(collection)}
-                        >
-                          Reverse {text(collection.number)}
-                        </button>
-                      )}
+                    {manager && collection.status !== 'REVERSED' && collectionRemitted(collection) === 0n && (
+                      <button type="button" className="text-button" onClick={() => setReversing(collection)}>
+                        Reverse {text(collection.number)}
+                      </button>
+                    )}
                   </div>
                 </li>
               ))}
