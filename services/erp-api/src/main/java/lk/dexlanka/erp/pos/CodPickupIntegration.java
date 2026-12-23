@@ -49,12 +49,7 @@ class CodPickupIntegration {
         if (dispatch && pickup.get("cake_details") != null)
             require("READY".equals(pickup.get("cake_stage")), "Mark the cake ready before dispatch");
         var register = access.sellingRegister(a, str(pickup, "register_id"), false);
-        PosCommands.Cart cart;
-        try {
-            cart = json.readValue(str(pickup, "cart"), PosCommands.Cart.class);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Could not open the saved pickup cart", e);
-        }
+        var cart = cart(pickup);
         require(pickup.get("customer_id").equals(cart.customerId()), "Review the pickup customer");
         var priced = pricing.price(a, register, Store.today(), cart);
         require(priced.overrides().isEmpty(), "Review the pickup prices at the till");
@@ -81,15 +76,34 @@ class CodPickupIntegration {
         var lines = new ArrayList<HandoverLine>();
         for (var line : priced.lines()) {
             if (!"ITEM".equals(line.kind())) continue;
-            lines.add(new HandoverLine(Integer.toString(line.lineNo()), line.quantity(),
-                    byLine.getOrDefault(line.lineNo(), List.of())));
+            lines.add(new HandoverLine(
+                    Integer.toString(line.lineNo()), line.quantity(), byLine.getOrDefault(line.lineNo(), List.of())));
         }
         require(!lines.isEmpty(), "There are no goods for delivery");
         return new Quote(priced.total(), lines);
     }
 
+    private PosCommands.Cart cart(Map<String, Object> pickup) {
+        try {
+            return json.readValue(str(pickup, "cart"), PosCommands.Cart.class);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Could not open the saved pickup cart", e);
+        }
+    }
+
+    /** V116: the delivered pickup as the sale collects it (its saved cart, advance and advance receipt). */
+    PosPickupService.Pickup checkout(Map<String, Object> pickup) {
+        return new PosPickupService.Pickup(
+                str(pickup, "id"),
+                str(pickup, "number"),
+                cart(pickup),
+                (String) pickup.get("advance_receipt_id"),
+                dec(pickup.get("advance_amount")));
+    }
+
     private List<Map<String, Object>> holds(Actor a, Map<String, Object> pickup, LocalDate promised) {
-        var holds = s.list("""
+        var holds =
+                s.list("""
                 SELECT h.lot_id,h.quantity,l.item_id,l.warehouse_id,
                        (l.status='RELEASED' AND active_recall_hold(l.tenant_id,l.id) IS NULL
                         AND (l.expiry_date IS NULL OR l.expiry_date>=?)
@@ -102,7 +116,8 @@ class CodPickupIntegration {
                 FOR UPDATE OF h,b
                 """, promised.isAfter(Store.today()) ? promised : Store.today(), a.tenant(), pickup.get("id"));
         for (var lot : holds) {
-            require(pickup.get("warehouse_id").equals(lot.get("warehouse_id"))
+            require(
+                    pickup.get("warehouse_id").equals(lot.get("warehouse_id"))
                             && Boolean.TRUE.equals(lot.get("eligible")),
                     "A held lot is unavailable, expired or on hold");
         }
@@ -123,7 +138,9 @@ class CodPickupIntegration {
                 WHERE tenant_id=? AND delivery_id=? GROUP BY lot_id
                 """, a.tenant(), id)) {
             var quantity = held.remove(str(lot, "lot_id"));
-            require(quantity != null && quantity.compareTo(dec(lot.get("quantity"))) == 0, "Delivery holds have changed");
+            require(
+                    quantity != null && quantity.compareTo(dec(lot.get("quantity"))) == 0,
+                    "Delivery holds have changed");
         }
         require(held.isEmpty(), "Delivery holds have changed");
     }

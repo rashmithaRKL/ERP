@@ -36,8 +36,9 @@ import org.springframework.web.server.ResponseStatusException;
  *   <li><b>Point of sale</b>, per register (with its warehouse and site): the day's sales and returns (revenue, output
  *       tax, each tender, cost of goods from the stock ledger) against their own journal entries dated that day;
  *       floats and drawer cash movements against the till account; each shift closed that day (the drawer the
- *       documents leave against the till cash its close cleared; the count variance against cash over/short); and the
- *       till account's balance against the cash still held in shifts not closed by the end of the day.
+ *       documents leave against the till cash its close cleared; the count variance against cash over/short); the
+ *       till account's balance against the cash still held in shifts not closed by the end of the day; and (V116) cash
+ *       on delivery still due from customers and held by couriers against COD_RECEIVABLE and COURIER_CUSTODY.
  *   <li><b>Bank and cash</b>, per account: customer receipts and refunds, supplier payments (net of withholding tax)
  *       and refunds, their reversals, POS floats, banking, drawer movements and card or bank tenders, against the
  *       account's system postings of the day. Manual journals are excluded. A separate count checks for repeated
@@ -355,6 +356,7 @@ public class DailyReconciliationQuery {
                 ORDER BY r.code""", p)) lines.addAll(register(p, r));
         var till = till(p);
         if (till != null) lines.add(till);
+        lines.addAll(DailyReconciliationChecks.cod(named, p));
         return lines;
     }
 
@@ -711,7 +713,7 @@ public class DailyReconciliationQuery {
                                    WHERE m.tenant_id=g.tenant_id AND m.account=g.code AND m.type IN ('CARD','BANK'))) AS cash
                 FROM gl_accounts g WHERE g.tenant_id=:t AND g.type='ASSET'
                   AND g.code NOT IN ('POS_CASH','ACCOUNTS_RECEIVABLE','RAW_INVENTORY','FG_INVENTORY','WIP','REWORK_WIP',
-                                     'SUPPLIER_ADVANCES','INPUT_TAX')""", p)) names.put(str(r, "code"), r);
+                                     'SUPPLIER_ADVANCES','INPUT_TAX','COD_RECEIVABLE','COURIER_CUSTODY')""", p)) names.put(str(r, "code"), r);
         var documentEntries = new HashMap<String, Set<String>>();
         for (var m : named.queryForList(CASH_DOCUMENTS + " ORDER BY 1,2,3", p)) {
             String account = str(m, "account");
