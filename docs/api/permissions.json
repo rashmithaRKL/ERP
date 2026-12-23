@@ -4,11 +4,11 @@
   "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
   "platformPrincipal": "PLATFORM_OPERATOR",
   "counts": {
-    "endpoints": 726,
-    "permissions": 544,
+    "endpoints": 729,
+    "permissions": 545,
     "read": 59,
     "action": 372,
-    "state": 46,
+    "state": 47,
     "page": 26,
     "field": 4,
     "approval": 7,
@@ -941,6 +941,47 @@
       "checks": [ {
         "kind": "roles",
         "at": "AccountingQuery#policy",
+        "roles": [ "FINANCE" ],
+        "detail": "allow(FINANCE)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/accounting/reconciliation/daily",
+      "handler": "DailyReconciliationController#daily",
+      "module": "FINANCE",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "DailyReconciliationQuery#daily",
+        "roles": [ "FINANCE" ],
+        "detail": "allow(FINANCE)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/accounting/reconciliation/daily/export",
+      "handler": "DailyReconciliationController#export",
+      "module": "FINANCE",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "DailyReconciliationQuery#daily",
+        "roles": [ "FINANCE" ],
+        "detail": "allow(FINANCE)"
+      }, {
+        "kind": "roles",
+        "at": "StatementsQuery#recordExport",
+        "roles": [ "FINANCE" ],
+        "detail": "allow(FINANCE)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/accounting/reconciliation/days",
+      "handler": "DailyReconciliationController#days",
+      "module": "FINANCE",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "DailyReconciliationQuery#days",
         "roles": [ "FINANCE" ],
         "detail": "allow(FINANCE)"
       } ]
@@ -11772,6 +11813,14 @@
     "roles": [ "ADMIN", "FINANCE" ],
     "source": "ReadAccess.STATE",
     "stateKey": "receivables_settlement"
+  }, {
+    "id": "state.reconciliation.read",
+    "kind": "state",
+    "description": "/api/state section reconciliation",
+    "modules": [ "FINANCE" ],
+    "roles": [ "ADMIN", "FINANCE" ],
+    "source": "ReadAccess.STATE",
+    "stateKey": "reconciliation"
   }, {
     "id": "state.replenishment.read",
     "kind": "state",

@@ -32,11 +32,11 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 
 | | Count |
 |---|---:|
-| endpoints | 726 |
-| permissions | 544 |
+| endpoints | 729 |
+| permissions | 545 |
 | read | 59 |
 | action | 372 |
-| state | 46 |
+| state | 47 |
 | page | 26 |
 | field | 4 |
 | approval | 7 |
@@ -46,7 +46,7 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 
 | Role | read | action | state | page | field | approval | platform |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| ADMIN | 59 | 372 | 46 | 26 | 4 | 7 | 0 |
+| ADMIN | 59 | 372 | 47 | 26 | 4 | 7 | 0 |
 | PLANNER | 41 | 153 | 30 | 23 | 4 | 3 | 0 |
 | WAREHOUSE | 30 | 56 | 23 | 14 | 3 | 1 | 0 |
 | OPERATOR | 16 | 28 | 18 | 11 | 0 | 0 | 0 |
@@ -54,7 +54,7 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 | SALES | 28 | 61 | 23 | 12 | 1 | 0 | 0 |
 | VIEWER | 19 | 15 | 19 | 13 | 0 | 0 | 0 |
 | MAINTENANCE | 17 | 25 | 18 | 12 | 0 | 0 | 0 |
-| FINANCE | 35 | 129 | 32 | 15 | 4 | 4 | 0 |
+| FINANCE | 35 | 129 | 33 | 15 | 4 | 4 | 0 |
 | HR | 17 | 34 | 19 | 9 | 0 | 0 | 0 |
 | CASHIER | 7 | 33 | 3 | 1 | 1 | 0 | 0 |
 | PLATFORM_OPERATOR (platform) | 0 | 0 | 0 | 0 | 0 | 0 | 30 |
@@ -152,7 +152,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `approval.customer_write_off.approve` | ADMIN, FINANCE | `POST /api/receivables/write-offs/{id}/approve` |
 | `approval.supplier_write_off.approve` | ADMIN, FINANCE | `POST /api/payables/write-offs/{id}/approve` |
 
-## Workspace snapshot sections (`/api/state`) (46)
+## Workspace snapshot sections (`/api/state`) (47)
 
 | Permission | Module | Roles |
 |---|---|---|
@@ -189,6 +189,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `state.recalls.read` | QUALITY | every role but CASHIER |
 | `state.receivables.read` | FINANCE | ADMIN, SALES, FINANCE |
 | `state.receivables_settlement.read` | FINANCE | ADMIN, FINANCE |
+| `state.reconciliation.read` | FINANCE | ADMIN, FINANCE |
 | `state.replenishment.read` | INVENTORY | ADMIN, PLANNER, WAREHOUSE |
 | `state.sales.read` | SALES_PROCUREMENT | ADMIN, PLANNER, WAREHOUSE, SALES (others: empty list) |
 | `state.sales_lines.read` | SALES_PROCUREMENT | ADMIN, PLANNER |
@@ -218,7 +219,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `admin.industry_packages.read` | Administration → Industry packages (V83) | CORE | ADMIN | `GET /api/admin/industry-packages`<br>`GET /api/admin/industry-packages/applications`<br>`GET /api/admin/industry-packages/applications/{id}`<br>`GET /api/admin/industry-packages/{code}/versions/{version}`<br>`GET /api/admin/industry-packages/{code}/versions/{version}/preview` |
 | `admin.read` | Administration | CORE, WAREHOUSE | ADMIN | `GET /api/admin/approval-policies`<br>`GET /api/admin/audit`<br>`GET /api/admin/audit/export`<br>`GET /api/admin/audit/facets`<br>`GET /api/admin/backups`<br>`GET /api/admin/import-jobs`<br>`GET /api/admin/import-jobs/{id}`<br>`GET /api/admin/import-jobs/{id}/failed-rows`<br>`GET /api/admin/imports`<br>`GET /api/admin/imports/{kind}/template`<br>`GET /api/admin/imports/{kind}/template?format=xlsx`<br>`GET /api/admin/security-events`<br>`GET /api/admin/site-access`<br>`GET /api/admin/site-access/users/{id}`<br>`GET /api/admin/users`<br>`GET /api/admin/workspace-theme`<br>`GET /api/licence` |
 | `accounting.year_end.read` | Accounting → Year-end (V79) | FINANCE | ADMIN, FINANCE | `GET /api/accounting/year-end/cash-flow-categories`<br>`GET /api/accounting/year-end/years`<br>`GET /api/accounting/year-end/years/{year}`<br>`GET /api/accounting/year-end/years/{year}/preview`<br>`GET /api/accounting/year-end/years/{year}/statements`<br>`GET /api/accounting/year-end/years/{year}/statements/export` |
-| `accounting.read` | Accounting | FINANCE | ADMIN, FINANCE | `GET /api/accounting/accounts`<br>`GET /api/accounting/accounts/{id}/ledger`<br>`GET /api/accounting/close/checklist`<br>`GET /api/accounting/close/periods`<br>`GET /api/accounting/close/tasks`<br>`GET /api/accounting/entries/{id}`<br>`GET /api/accounting/journals`<br>`GET /api/accounting/journals/{id}`<br>`GET /api/accounting/policy`<br>`GET /api/accounting/statements/balance-sheet`<br>`GET /api/accounting/statements/balance-sheet/export`<br>`GET /api/accounting/statements/cash-accounts`<br>`GET /api/accounting/statements/cash-book`<br>`GET /api/accounting/statements/cash-book/export`<br>`GET /api/accounting/statements/profit-and-loss`<br>`GET /api/accounting/statements/profit-and-loss/export`<br>`GET /api/accounting/trial-balance` |
+| `accounting.read` | Accounting | FINANCE | ADMIN, FINANCE | `GET /api/accounting/accounts`<br>`GET /api/accounting/accounts/{id}/ledger`<br>`GET /api/accounting/close/checklist`<br>`GET /api/accounting/close/periods`<br>`GET /api/accounting/close/tasks`<br>`GET /api/accounting/entries/{id}`<br>`GET /api/accounting/journals`<br>`GET /api/accounting/journals/{id}`<br>`GET /api/accounting/policy`<br>`GET /api/accounting/reconciliation/daily`<br>`GET /api/accounting/reconciliation/daily/export`<br>`GET /api/accounting/reconciliation/days`<br>`GET /api/accounting/statements/balance-sheet`<br>`GET /api/accounting/statements/balance-sheet/export`<br>`GET /api/accounting/statements/cash-accounts`<br>`GET /api/accounting/statements/cash-book`<br>`GET /api/accounting/statements/cash-book/export`<br>`GET /api/accounting/statements/profit-and-loss`<br>`GET /api/accounting/statements/profit-and-loss/export`<br>`GET /api/accounting/trial-balance` |
 | `banking.read` | Accounting → Bank reconciliation (V80) | FINANCE | ADMIN, FINANCE | `GET /api/banking/accounts`<br>`GET /api/banking/accounts/{id}`<br>`GET /api/banking/accounts/{id}/candidates`<br>`GET /api/banking/accounts/{id}/imports`<br>`GET /api/banking/accounts/{id}/reconciliations`<br>`GET /api/banking/accounts/{id}/statement-lines`<br>`GET /api/banking/accounts/{id}/suggestions`<br>`GET /api/banking/eligible-accounts`<br>`GET /api/banking/imports/{id}`<br>`GET /api/banking/reconciliations/{id}`<br>`GET /api/banking/reconciliations/{id}/export` |
 | `backdating.read` | Backdating approvals (MB-27h) | CORE | ADMIN, SALES, FINANCE | `GET /api/backdating/requests`<br>`GET /api/backdating/settings` |
 | `tax.withholding.payments.read` | Payables → payment withholding | FINANCE | ADMIN, PLANNER, WAREHOUSE, FINANCE | `GET /api/tax/withholding/payments/{id}` |
