@@ -360,7 +360,8 @@
       ],
       "except": [],
       "state": [
-        "pos"
+        "pos",
+        "pos_transfers"
       ]
     }
   ]

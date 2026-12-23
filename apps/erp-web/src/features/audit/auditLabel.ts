@@ -485,6 +485,11 @@ const LABELS: Record<string, string> = {
   POS_RECEIPT_NOT_PRINTED: 'Sale closed without a printed receipt',
   POS_RETURN_POSTED: 'Point-of-sale return',
   POS_SALE_VOIDED: 'Receipt post-voided',
+  // Bank-transfer verification (V118).
+  POS_TRANSFER_SETTINGS_SAVED: 'Bank transfer verification settings saved',
+  POS_TRANSFER_VERIFIED: 'POS bank transfer verified',
+  POS_TRANSFER_REJECTED: 'POS bank transfer rejected',
+  POS_TRANSFER_EXPIRED: 'POS bank transfer expired',
   // Serial numbers and warranty (V112).
   ITEM_SERIAL_SETTINGS_UPDATED: 'Serial tracking and warranty terms updated',
   SERIALS_REGISTERED: 'Serial numbers registered on a lot',
