@@ -1,5 +1,5 @@
 import { useTabParam } from '../app/urlState';
-import { useStateData } from '../app/workspace';
+import { useStateData, useWorkspace } from '../app/workspace';
 import { Panel, TruncatedNotice } from '../components';
 import { AdjustmentsTab } from '../features/inventory/AdjustmentsTab';
 import { usePaged } from '../features/inventory/api';
@@ -8,25 +8,42 @@ import { LedgerTab } from '../features/inventory/LedgerTab';
 import { LotsTab } from '../features/inventory/LotsTab';
 import { TransfersTab } from '../features/inventory/TransfersTab';
 import { WarehousesTab } from '../features/inventory/WarehousesTab';
+import { SOURCING_READ_ROLES } from '../features/sourcing/api';
+import { ReorderTab } from '../features/sourcing/ReorderTab';
+import { mayReadSerials } from '../features/serials/api';
+import { SerialsTab } from '../features/serials/SerialsTab';
 import '../features/inventory/inventory.css';
 import { money, num } from '../lib/format';
 import { shows } from '../lib/rows';
 import { Tabs } from '../motion/motion';
+import { hasModule } from '../features/subscription/modules';
 
-const TABS = [
+const TABS: { value: string; label: string; module?: string }[] = [
   { value: 'lots', label: 'Lots' },
   { value: 'ledger', label: 'Ledger' },
   { value: 'adjustments', label: 'Adjustments' },
-  { value: 'transfers', label: 'Transfers' },
+  // V113: moving stock between warehouses and managing them is the Warehouses module.
+  { value: 'transfers', label: 'Transfers', module: 'WAREHOUSE' },
   { value: 'counts', label: 'Counts' },
-  { value: 'warehouses', label: 'Warehouses' },
+  { value: 'warehouses', label: 'Warehouses', module: 'WAREHOUSE' },
 ];
+// V112: serial units and warranty lookup, for every role that reads serials.
+const SERIALS_TAB = { value: 'serials', label: 'Serials' };
 
-/** Route `/inventory` (`?tab=ledger|adjustments|transfers|counts|warehouses`): lots, ledger, adjustments, transfers, cycle counts and warehouses. */
+/** MB-6d: reorder suggestions and stock levels for the roles that read them. */
+const REORDER_TAB = { value: 'reorder', label: 'Reorder' };
+
+/** Route `/inventory` (`?tab=ledger|adjustments|transfers|counts|warehouses|reorder|serials`): lots, ledger, adjustments, transfers, cycle counts, warehouses, reorder and serials. */
 export default function InventoryPage() {
   const data = useStateData();
+  const { user, allowed } = useWorkspace();
+  const visible = [
+    ...TABS.filter((t) => hasModule(user, t.module)),
+    ...(allowed(SOURCING_READ_ROLES) ? [REORDER_TAB] : []),
+    ...(mayReadSerials(user.role) ? [SERIALS_TAB] : []),
+  ];
   const [tab, setTab] = useTabParam(
-    TABS.map((t) => t.value),
+    visible.map((t) => t.value),
     'lots',
   );
   const approvals = usePaged('adjustments', '/inventory/adjustments', {
@@ -38,11 +55,13 @@ export default function InventoryPage() {
   const counting = openCounts.rows.length;
   return (
     <>
-      <div className="summary-strip">
-        <div>
-          <span>Active warehouses</span>
-          <strong>{data.warehouses.filter((w) => w.active !== false).length}</strong>
-        </div>
+      <div className={hasModule(user, 'WAREHOUSE') ? 'summary-strip' : 'summary-strip inv-summary-fill'}>
+        {hasModule(user, 'WAREHOUSE') && (
+          <div>
+            <span>Active warehouses</span>
+            <strong>{data.warehouses.filter((w) => w.active !== false).length}</strong>
+          </div>
+        )}
         <div>
           <span>Lots in stock</span>
           <strong>
@@ -71,12 +90,13 @@ export default function InventoryPage() {
       <Panel className="inventory-panel">
         <Tabs
           label="Inventory views"
-          items={TABS.map((t) => ({
-            ...t,
+          items={visible.map(({ value, label }) => ({
+            value,
+            label,
             count:
-              t.value === 'adjustments' && pending
+              value === 'adjustments' && pending
                 ? pending
-                : t.value === 'counts' && counting
+                : value === 'counts' && counting
                   ? counting
                   : undefined,
           }))}
@@ -89,6 +109,8 @@ export default function InventoryPage() {
         {tab === 'transfers' && <TransfersTab />}
         {tab === 'counts' && <CountsTab open={counting} />}
         {tab === 'warehouses' && <WarehousesTab />}
+        {tab === 'reorder' && <ReorderTab />}
+        {tab === 'serials' && <SerialsTab />}
       </Panel>
     </>
   );

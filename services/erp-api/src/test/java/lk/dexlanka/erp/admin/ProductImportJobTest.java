@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,11 +41,14 @@ class ProductImportJobTest extends AdminTestSupport {
     @BeforeEach
     void smallChunks() {
         jobs.chunkSize(100);
+        // The tests below rely on whole chunks of rows, however slow the machine is.
+        jobs.chunkTime(Duration.ofMinutes(10));
     }
 
     @AfterEach
     void defaults() {
         jobs.chunkSize(ImportJobService.DEFAULT_CHUNK);
+        jobs.chunkTime(ImportJobService.DEFAULT_CHUNK_TIME);
         jobs.beforeRow(null);
     }
 
@@ -453,6 +457,20 @@ class ProductImportJobTest extends AdminTestSupport {
     }
 
     @Test
+    void aChunkStopsTakingRowsWhenItsTimeIsUpAndTheRestFollowInLaterChunks() throws Exception {
+        category("Cakes");
+        jobs.chunkTime(Duration.ZERO);
+        var started = start(file("slow.csv", products(5, 1, "Cakes")));
+        String id = started.get("id").toString();
+        drain(id);
+        // One row a chunk, whoever ran it (this thread or the scheduled worker), and nothing left out or repeated.
+        assertThat(job(id)).containsEntry("status", "COMPLETED").containsEntry("imported_rows", 5);
+        assertThat(row("SELECT chunks FROM import_jobs WHERE id=?", id)).containsEntry("chunks", 5);
+        assertThat(count("SELECT COUNT(*) FROM items WHERE tenant_id=?", t)).isEqualTo(5);
+        consistent(id);
+    }
+
+    @Test
     void aCrashMidChunkRollsBackTheChunkAndRetriesNeverDuplicate() throws Exception {
         category("Cakes");
         var started = start(file("crash.csv", products(300, 1, "Cakes")));
@@ -754,6 +772,13 @@ class ProductImportJobTest extends AdminTestSupport {
                 .containsEntry("purchasable", true);
         assertThat(decimal("SELECT reorder_point FROM items WHERE tenant_id=? AND sku='TRADE'", t))
                 .isEqualByComparingTo("2");
+        // V111: the imported primary supplier is the item's preferred supplier link.
+        assertThat(row(
+                        "SELECT s.supplier_id,s.preferred,s.supplier_item_code FROM item_suppliers s JOIN items i ON i.id=s.item_id WHERE i.tenant_id=? AND i.sku='TRADE'",
+                        t))
+                .containsEntry("supplier_id", supplier)
+                .containsEntry("preferred", true)
+                .containsEntry("supplier_item_code", "00129");
         assertThat(row("SELECT type,brand,sold_at_pos FROM items WHERE tenant_id=? AND sku='DIGITAL'", t))
                 .containsEntry("type", "DIGITAL")
                 .containsEntry("brand", "Digital brand")

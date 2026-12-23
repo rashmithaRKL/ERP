@@ -21,6 +21,7 @@ import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.platform.WarehouseScope;
 import lk.dexlanka.erp.receivables.PosReceivables;
+import lk.dexlanka.erp.serials.SerialHooks;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,6 +39,7 @@ class PosPickupService {
     private final PosOverrideService overrides;
     private final ObjectMapper json;
     private final WarehouseScope warehouseScope;
+    private final SerialHooks serials;
     private final PosCakeProduction cakes;
 
     PosPickupService(
@@ -48,6 +50,7 @@ class PosPickupService {
             PosOverrideService overrides,
             ObjectMapper json,
             WarehouseScope warehouseScope,
+            SerialHooks serials,
             PosCakeProduction cakes) {
         this.s = s;
         this.access = access;
@@ -56,6 +59,7 @@ class PosPickupService {
         this.overrides = overrides;
         this.json = json;
         this.warehouseScope = warehouseScope;
+        this.serials = serials;
         this.cakes = cakes;
     }
 
@@ -239,6 +243,13 @@ class PosPickupService {
                         c.kind().equals("CAKE") || !ItemTypes.madeToOrder(l.itemType()),
                         "Book SKU " + l.sku() + " as a cake order: a reservation holds stock, and made-to-order items"
                                 + " have none");
+            // V112 (MB-6b): serial-tracked items are sold at the till with their serials, not booked.
+            serials.refuseInPickup(
+                    a,
+                    priced.lines().stream()
+                            .filter(l -> l.kind().equals("ITEM"))
+                            .map(PosPricing.PricedLine::itemId)
+                            .toList());
 
             String pickupId = id();
             String number = s.number(a, "PKU");

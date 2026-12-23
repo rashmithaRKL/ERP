@@ -10,7 +10,7 @@ import org.springframework.jdbc.core.ConnectionCallback;
 class BackdatingMigrationTest extends IntegrationTestBase {
     private Flyway flyway(String schema, String version) {
         return Flyway.configure()
-                .dataSource(s.db().getDataSource())
+                .dataSource(scratchSchema(schema))
                 .schemas(schema)
                 .defaultSchema(schema)
                 .locations("classpath:db/migration")
@@ -54,7 +54,7 @@ class BackdatingMigrationTest extends IntegrationTestBase {
             assertThat(count("SELECT COUNT(*) FROM " + schema + ".backdating_approvals"))
                     .isZero();
         } finally {
-            update("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+            dropScratchSchema(schema);
         }
     }
 }
