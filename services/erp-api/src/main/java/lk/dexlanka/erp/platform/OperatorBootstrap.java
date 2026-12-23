@@ -26,7 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
 class OperatorBootstrap implements ApplicationRunner {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(OperatorBootstrap.class);
     static final String DEMO_ID = "demo-platform-operator";
-    static final String DEMO_EMAIL = "demo.platform@dexlanka.test";
+    /** The demo operator's sign-in name (its sample password: {@link DemoAccounts}). */
+    static final String DEMO_EMAIL = "superadmin@demo.dexlanka.test";
 
     private final Store s;
     private final PlatformAudit audit;

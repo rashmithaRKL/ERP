@@ -139,6 +139,36 @@ class SecurityConfig {
                             session.removeAttribute(MfaService.PENDING);
                             session.removeAttribute(MfaService.ENROLLING);
                             res.setContentType("application/json");
+                            if (auth.getPrincipal() instanceof OperatorUser operator
+                                    && demo
+                                    && !hostedDemo
+                                    && OperatorBootstrap.DEMO_ID.equals(
+                                            operator.operator().id())) {
+                                // The local demo's sample super-admin sign-in (DemoAccounts) is the platform persona:
+                                // the same exemption as the persona switch (ADR-008), never outside the demo.
+                                signIns.succeeded(operator.operator().email());
+                                operatorSessions.begin(session);
+                                session.setAttribute(OperatorMfaService.DEMO_PERSONA, "platform");
+                                store.db()
+                                        .update(
+                                                "UPDATE platform_operators SET last_login_at=now() WHERE id=?",
+                                                operator.operator().id());
+                                audit.log(
+                                        operator.operator(),
+                                        "OPERATOR_SIGNED_IN",
+                                        null,
+                                        operator.operator().email(),
+                                        "Demo sample sign-in");
+                                events.record(
+                                        SecurityEvents.SIGN_IN_SUCCEEDED,
+                                        operator.operator(),
+                                        "Demo sample password",
+                                        req);
+                                res.getWriter()
+                                        .write(
+                                                "{\"authenticated\":true,\"kind\":\"OPERATOR\",\"mfaRequired\":false,\"mustChangePassword\":false}");
+                                return;
+                            }
                             if (auth.getPrincipal() instanceof OperatorUser operator) {
                                 // V42: operators always use two-step sign-in (the code step, or the set-up first).
                                 boolean second =

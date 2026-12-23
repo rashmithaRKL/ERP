@@ -16,7 +16,7 @@ import type { Session } from '../lib/api';
 import { reconcileStorageOwner, readDevice, storageOwner, writeDevice } from '../lib/browserStorage';
 import { Login } from './Login';
 import { PageErrorBoundary, PageSkeleton } from './PageLoader';
-import { OPERATOR_PATH, sessionScope, sessionSurface } from './session';
+import { OPERATOR_PATH, SIGN_IN_PATH, sessionScope, sessionSurface } from './session';
 
 const WorkspaceShell = lazy(() => import('./WorkspaceShell'));
 const ScopedWorkspace = lazy(() => import('./ScopedWorkspace'));
@@ -60,7 +60,7 @@ export default function App() {
           // Automatic demo sign-in can return the same account. Remount its surface after the old session ended.
           setSessionEpoch((current) => current + 1);
         }
-      });
+      }, window.location.pathname !== SIGN_IN_PATH);
       // MB-1f: only the signed-in account may keep scoped browser data (a forced sign-out, another account or workspace).
       reconcileStorageOwner(storageOwner(next));
       if (sessionScope(qc.getQueryData<Session | null>(['user'])) !== sessionScope(next)) {
@@ -179,6 +179,7 @@ export default function App() {
   return (
     <Routes>
       {user.role === 'CASHIER' && <Route path="/" element={<Navigate to="/pos" replace />} />}
+      <Route path={SIGN_IN_PATH} element={<Navigate to="/" replace />} />
       <Route
         path={OPERATOR_PATH}
         element={

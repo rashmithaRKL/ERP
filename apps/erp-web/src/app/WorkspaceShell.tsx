@@ -53,6 +53,7 @@ import { HelpDialog } from './HelpDialog';
 import { preloadWhenIdle } from './lazyPage';
 import { PageErrorBoundary, PageSkeleton } from './PageLoader';
 import { ProfileDialog } from './ProfileDialog';
+import { SignOutButton } from './SignOutButton';
 import {
   findRoute,
   navItems,
@@ -376,6 +377,7 @@ export default function WorkspaceShell({
                   .slice(0, 2)
                   .join('')}
               </button>
+              <SignOutButton user={user} onError={notify} />
             </div>
           </header>
           <main id="main-content" tabIndex={-1} className={compactPos ? 'pos-workspace-main' : undefined}>
