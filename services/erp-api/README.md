@@ -539,6 +539,17 @@ The frontend depends on these keys and their row shapes: changing an existing se
 - Add indexes for the tenant-scoped list/filter columns your read endpoints use.
 - Update [MODEL.md](../../docs/database/MODEL.md) when you add tables.
 
+**Database table classification (MB-1a).** Every table and view a migration creates needs one row in
+[TABLE_CLASSES.md](../../docs/database/TABLE_CLASSES.md), in the same change: class (`tenant-owned` for anything with
+`tenant_id`), kind, tenant column, RLS, guards, personal data, retention, the creating migration (`From`) and notes;
+the file's Vocabulary section defines every value. Dropping or renaming a table updates its row. `npm run check:tables`
+(seconds, static, also in CI before the API tests) checks names and `From` against the migration files;
+`TableClassificationTest` (in `npm run test:api`) checks every row against the migrated catalogue — tenant column and
+its nullability, the `via` parent's foreign key, the RLS state (`required`/`invoker` until MB-1c, `enforced` once the
+table is enabled, forced and has the `tenant_isolation` policy; never half on) and the
+`truncate`/`immutable`/`undeletable`/`guarded` triggers — and prints one line per disagreement. A table created inside a
+`DO` block counts too.
+
 ### 8. Database triggers (do not work around them)
 
 The database, not the Java code, is the last line of defence:
