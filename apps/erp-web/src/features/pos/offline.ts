@@ -67,7 +67,12 @@ export function saveCart(key: string, cart: Cart, storage = getBrowserStorage())
 }
 
 /** Records the completion about to be sent, before the request leaves, so a reload can resend the same key. */
-export function savePending(key: string, cart: Cart, pending: PendingCompletion, storage = getBrowserStorage()) {
+export function savePending(
+  key: string,
+  cart: Cart,
+  pending: PendingCompletion,
+  storage = getBrowserStorage(),
+) {
   write(storage, key, { cart, pending, savedAt: new Date().toISOString() });
 }
 

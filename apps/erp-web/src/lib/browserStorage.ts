@@ -10,6 +10,10 @@ import type { Session } from './api';
  *   `<prefix>:<tenant>:<user>[:<suffix>]`. Sign-out, a forced sign-out (401), a workspace or persona switch and the
  *   next sign-in of anyone else remove it, except the families that `survivesSignOut`: the point-of-sale till and its
  *   register pointer, which keep a sale whose answer was never received until the same account signs in again.
+ * - **Session caches** (`SESSION_KEYS`): a copy of the signed-in workspace's data read before `/api/auth/me` answers
+ *   (the V110 theme, so a reload does not flash the default look). The key is fixed because the reader has no owner
+ *   yet; the value carries its owner, and the cache lives only as long as that account's session: sign-out, a forced
+ *   sign-out and any other account or workspace remove it, so the sign-in page never shows another workspace's look.
  *
  * This helper opens browser storage for the app and POS till. The offline write queue uses its owner-indexed
  * IndexedDB store (`features/offline/store.ts`). `browserStorage.test.ts` checks those access points.
@@ -26,10 +30,18 @@ export const DEVICE_KEYS = {
 } as const;
 export type DeviceKey = keyof typeof DEVICE_KEYS;
 
+/** Copies of the signed-in workspace's data for the moment before the session is known: see `readSessionCache`. */
+export const SESSION_KEYS = {
+  workspaceTheme: 'dex-workspace-theme',
+} as const;
+export type SessionKey = keyof typeof SESSION_KEYS;
+
 type Family = {
   prefix: string;
   /** The unscoped key written before MB-1f, dropped because it has no provable owner. */
   legacy?: string;
+  /** The same for a family whose unscoped keys carried a suffix (`<legacyPrefix><suffix>`). */
+  legacyPrefix?: string;
   /** Pending point-of-sale work: bound to its owner and kept when that owner signs out. */
   survivesSignOut: boolean;
 };
@@ -39,6 +51,11 @@ export const SCOPED_FAMILIES = {
   workCenter: {
     prefix: 'dex-shopfloor-work-center',
     legacy: 'dex-shopfloor-work-center',
+    survivesSignOut: false,
+  },
+  importMapping: {
+    prefix: 'dex-import-mapping',
+    legacyPrefix: 'erp.imports.mapping.',
     survivesSignOut: false,
   },
   posRegister: { prefix: 'dex-pos-register', survivesSignOut: true },
@@ -66,14 +83,15 @@ export function scopedKey(family: ScopedFamily, owner: StorageOwner, suffix?: st
   return suffix === undefined ? base : `${base}:${suffix}`;
 }
 
-/** The scoped record, or `null`. Earlier unscoped values are never read. */
+/** The scoped record (of one `suffix`, such as an import type), or `null`. Earlier unscoped values are never read. */
 export function readScoped(
   family: ScopedFamily,
   owner: StorageOwner,
-  storage: Storage | undefined = getBrowserStorage(),
+  storage: Pick<Storage, 'getItem'> | undefined = getBrowserStorage(),
+  suffix?: string,
 ): string | null {
   try {
-    return storage?.getItem(scopedKey(family, owner)) ?? null;
+    return storage?.getItem(scopedKey(family, owner, suffix)) ?? null;
   } catch {
     return null;
   }
@@ -83,9 +101,53 @@ export function writeScoped(
   family: ScopedFamily,
   owner: StorageOwner,
   value: string,
-  storage: Storage | undefined = getBrowserStorage(),
+  storage: Pick<Storage, 'setItem'> | undefined = getBrowserStorage(),
+  suffix?: string,
 ) {
-  attempt(() => storage?.setItem(scopedKey(family, owner), value));
+  attempt(() => storage?.setItem(scopedKey(family, owner, suffix), value));
+}
+
+type SessionRecord = { tenant: string; user: string; value: string };
+
+function sessionRecord(raw: string | null): SessionRecord | null {
+  try {
+    const parsed = raw ? (JSON.parse(raw) as Partial<SessionRecord> | null) : null;
+    return parsed &&
+      typeof parsed.tenant === 'string' &&
+      typeof parsed.user === 'string' &&
+      typeof parsed.value === 'string'
+      ? (parsed as SessionRecord)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The cached copy, whoever wrote it, or `null`. Only for the moment before `/api/auth/me` answers: once it has,
+ * `reconcileStorageOwner` has already removed a copy that belongs to anyone but the signed-in account.
+ */
+export function readSessionCache(name: SessionKey, storage = getBrowserStorage()): string | null {
+  try {
+    return sessionRecord(storage?.getItem(SESSION_KEYS[name]) ?? null)?.value ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Stores the signed-in account's copy; `null` (or no owner) removes it. */
+export function writeSessionCache(
+  name: SessionKey,
+  owner: StorageOwner | null,
+  value: string | null,
+  storage = getBrowserStorage(),
+) {
+  attempt(() => {
+    if (owner?.tenantId && owner.userId && value !== null) {
+      const record: SessionRecord = { tenant: owner.tenantId, user: owner.userId, value };
+      storage?.setItem(SESSION_KEYS[name], JSON.stringify(record));
+    } else storage?.removeItem(SESSION_KEYS[name]);
+  });
 }
 
 export function readDevice(name: DeviceKey, storage = getBrowserStorage()): string | null {
@@ -107,10 +169,14 @@ export function storageOwner(user: Session | null | undefined): StorageOwner | n
   return typeof tenantId === 'string' && tenantId && user.id ? { tenantId, userId: user.id } : null;
 }
 
-/** Sign-out: removes this owner's data (and any legacy unscoped value) from the browser. */
+/**
+ * Sign-out: removes this owner's data, every session cache (the sign-in page that follows has no owner) and any
+ * legacy unscoped value from the browser.
+ */
 export function clearOwnerData(owner: StorageOwner, storage: Storage | undefined = getBrowserStorage()) {
   const doomed = (key: string) => isLegacy(key) || (isSignOutData(key) && belongsTo(key, owner));
   removeWhere(storage, doomed);
+  clearSessionCaches(storage, null);
 }
 
 /**
@@ -124,6 +190,20 @@ export function reconcileStorageOwner(
 ) {
   const doomed = (key: string) => isLegacy(key) || (isSignOutData(key) && !(owner && belongsTo(key, owner)));
   removeWhere(storage, doomed);
+  clearSessionCaches(storage, owner);
+}
+
+/** Removes every session cache that is not `keep`'s (all of them for `null`, and any without a readable owner). */
+function clearSessionCaches(storage: Storage | undefined, keep: StorageOwner | null) {
+  if (!storage) return;
+  for (const key of Object.values(SESSION_KEYS)) {
+    attempt(() => {
+      const raw = storage.getItem(key);
+      if (raw === null) return;
+      const record = sessionRecord(raw);
+      if (!keep || record?.tenant !== keep.tenantId || record.user !== keep.userId) storage.removeItem(key);
+    });
+  }
 }
 
 /** The explicit sign-out of a session (the server session ended or is ending): see `clearOwnerData`. */
@@ -160,7 +240,10 @@ function removeWhere(storage: Storage | undefined, doomed: (key: string) => bool
 }
 
 function isLegacy(key: string) {
-  return families.some((family) => family.legacy === key);
+  return families.some(
+    (family) =>
+      family.legacy === key || (family.legacyPrefix !== undefined && key.startsWith(family.legacyPrefix)),
+  );
 }
 
 /** A scoped key of a family that sign-out removes (the owner segments are checked by `belongsTo`). */

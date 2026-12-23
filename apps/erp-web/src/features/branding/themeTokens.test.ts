@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SESSION_KEYS } from '../../lib/browserStorage';
 import { contrastMessage } from './ThemeForm';
 import {
   applyTheme,
@@ -10,7 +11,6 @@ import {
   sanitizeTheme,
   themeColors,
   themeStyle,
-  THEME_CACHE,
 } from './themeTokens';
 import { safeMode } from './useWorkspaceTheme';
 
@@ -145,24 +145,31 @@ describe('V110 theme tokens', () => {
     expect(themeStyle(sanitizeTheme({ fontBody: 'url(x)' }), 'light').properties).toEqual({});
   });
 
-  it('caches the theme for the sign-in page and drops a tampered cache', () => {
+  it('caches the theme for its account only and drops a tampered or ownerless cache', () => {
     const store = new Map<string, string>();
     vi.stubGlobal('localStorage', {
       getItem: (k: string) => store.get(k) ?? null,
       setItem: (k: string, v: string) => store.set(k, v),
       removeItem: (k: string) => store.delete(k),
     });
-    cacheTheme({ signInLayout: 'CENTERED' });
+    const owner = { tenantId: 'acme', userId: 'alice' };
+    const key = SESSION_KEYS.workspaceTheme;
+    cacheTheme({ signInLayout: 'CENTERED' }, owner);
     expect(cachedTheme()).toEqual({ signInLayout: 'CENTERED' });
-    store.set(
-      THEME_CACHE,
-      JSON.stringify({ fontBody: 'url(x)', colors: { dark: { text: 'expression(1)' } } }),
-    );
+    expect(JSON.parse(store.get(key) ?? '{}')).toMatchObject({ tenant: 'acme', user: 'alice' });
+    const tampered = JSON.stringify({ fontBody: 'url(x)', colors: { dark: { text: 'expression(1)' } } });
+    store.set(key, JSON.stringify({ tenant: 'acme', user: 'alice', value: tampered }));
     expect(cachedTheme()).toEqual({});
-    store.set(THEME_CACHE, '{not json');
+    store.set(key, '{not json');
     expect(cachedTheme()).toEqual({});
-    cacheTheme({});
-    expect(store.has(THEME_CACHE)).toBe(false);
+    // The V110 shape (a bare theme with no owner) is never shown.
+    store.set(key, JSON.stringify({ signInLayout: 'CENTERED' }));
+    expect(cachedTheme()).toEqual({});
+    cacheTheme({ signInLayout: 'CENTERED' });
+    expect(store.has(key)).toBe(false);
+    cacheTheme({ signInLayout: 'CENTERED' }, owner);
+    cacheTheme({}, owner);
+    expect(store.has(key)).toBe(false);
   });
 
   it('describes a contrast warning in words', () => {

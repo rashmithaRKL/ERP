@@ -8,15 +8,18 @@ import type { OperatorUser, User } from './api';
 import {
   DEVICE_KEYS,
   SCOPED_FAMILIES,
+  SESSION_KEYS,
   clearOwnerData,
   endBrowserSession,
   readDevice,
   readScoped,
+  readSessionCache,
   reconcileStorageOwner,
   scopedKey,
   storageOwner,
   writeDevice,
   writeScoped,
+  writeSessionCache,
 } from './browserStorage';
 
 /** An in-memory `Storage` (the tests run without a browser). */
@@ -107,6 +110,63 @@ describe('browser storage keys (MB-1f)', () => {
   });
 });
 
+describe('session caches (the V110 theme read before /auth/me answers)', () => {
+  const theme = SESSION_KEYS.workspaceTheme;
+
+  it('stores the copy under a fixed key with its owner, and an ownerless write removes it', () => {
+    const storage = memory();
+    writeSessionCache('workspaceTheme', alice, '{"radius":3}', storage);
+    expect(JSON.parse(storage.getItem(theme) ?? '')).toEqual({
+      tenant: 'acme',
+      user: 'alice',
+      value: '{"radius":3}',
+    });
+    expect(readSessionCache('workspaceTheme', storage)).toBe('{"radius":3}');
+    writeSessionCache('workspaceTheme', null, '{"radius":3}', storage);
+    expect(storage.getItem(theme)).toBeNull();
+    writeSessionCache('workspaceTheme', alice, '{"radius":3}', storage);
+    writeSessionCache('workspaceTheme', alice, null, storage);
+    expect(storage.getItem(theme)).toBeNull();
+  });
+
+  it('is kept only while its own account is signed in', () => {
+    const storage = memory();
+    writeSessionCache('workspaceTheme', alice, '{}', storage);
+    reconcileStorageOwner(alice, storage);
+    expect(readSessionCache('workspaceTheme', storage)).toBe('{}');
+    for (const other of [bob, aliceElsewhere]) {
+      writeSessionCache('workspaceTheme', alice, '{}', storage);
+      reconcileStorageOwner(other, storage);
+      expect(storage.getItem(theme)).toBeNull();
+    }
+    writeSessionCache('workspaceTheme', alice, '{}', storage);
+    reconcileStorageOwner(null, storage);
+    expect(storage.getItem(theme)).toBeNull();
+  });
+
+  it.each([
+    (storage: Storage) => clearOwnerData(alice, storage),
+    (storage: Storage) => endBrowserSession(tenantUser(alice), storage),
+    (storage: Storage) => endBrowserSession(operator, storage),
+    (storage: Storage) => endBrowserSession(null, storage),
+  ])('is removed at every sign-out, so the sign-in page shows no workspace’s look (%#)', (signOut) => {
+    const storage = memory();
+    writeSessionCache('workspaceTheme', alice, '{}', storage);
+    signOut(storage);
+    expect(storage.getItem(theme)).toBeNull();
+  });
+
+  it('never shows a copy without a readable owner, and removes it', () => {
+    const storage = memory();
+    for (const raw of ['{"radius":3}', '{not json', '{"tenant":"acme","user":"alice"}']) {
+      storage.setItem(theme, raw);
+      expect(readSessionCache('workspaceTheme', storage)).toBeNull();
+      reconcileStorageOwner(alice, storage);
+      expect(storage.getItem(theme)).toBeNull();
+    }
+  });
+});
+
 describe('legacy unscoped keys', () => {
   it('does not expose ownerless preferences to either account', () => {
     const storage = memory();
@@ -134,9 +194,13 @@ describe('legacy unscoped keys', () => {
     const storage = memory();
     storage.setItem('dex-favorites', '["/orders"]');
     storage.setItem('dex-shopfloor-work-center', 'wc-9');
+    storage.setItem('erp.imports.mapping.products', '{"itemcode":"sku"}');
+    storage.setItem('dex-workspace-theme', '{"signInLayout":"CENTERED"}');
     clear(storage);
     expect(storage.getItem('dex-favorites')).toBeNull();
     expect(storage.getItem('dex-shopfloor-work-center')).toBeNull();
+    expect(storage.getItem('erp.imports.mapping.products')).toBeNull();
+    expect(storage.getItem('dex-workspace-theme')).toBeNull();
   });
 });
 
@@ -145,6 +209,7 @@ function populated() {
   for (const owner of [alice, bob, aliceElsewhere]) {
     writeScoped('favorites', owner, `["/${owner.tenantId}-${owner.userId}"]`, storage);
     writeScoped('workCenter', owner, `wc-${owner.userId}`, storage);
+    writeScoped('importMapping', owner, `{"sku":"${owner.userId}"}`, storage, 'products');
     writeScoped('posRegister', owner, `register-${owner.userId}`, storage);
     saveCart(tillKey(owner.tenantId, owner.userId, 'FC'), emptyCart(), storage);
     savePending(
@@ -197,9 +262,11 @@ describe('sign-out clears scoped browser data', () => {
     clearOwnerData(alice, storage);
     expect(has(storage, 'favorites', alice)).toBe(false);
     expect(has(storage, 'workCenter', alice)).toBe(false);
+    expect(has(storage, 'importMapping', alice, 'products')).toBe(false);
     for (const other of [bob, aliceElsewhere]) {
       expect(has(storage, 'favorites', other)).toBe(true);
       expect(has(storage, 'workCenter', other)).toBe(true);
+      expect(has(storage, 'importMapping', other, 'products')).toBe(true);
     }
   });
 
@@ -237,9 +304,11 @@ describe('sign-out clears scoped browser data', () => {
     reconcileStorageOwner(bob, storage);
     expect(has(storage, 'favorites', bob)).toBe(true);
     expect(has(storage, 'workCenter', bob)).toBe(true);
+    expect(has(storage, 'importMapping', bob, 'products')).toBe(true);
     for (const gone of [alice, aliceElsewhere]) {
       expect(has(storage, 'favorites', gone)).toBe(false);
       expect(has(storage, 'workCenter', gone)).toBe(false);
+      expect(has(storage, 'importMapping', gone, 'products')).toBe(false);
     }
     reconcileStorageOwner(null, storage);
     expect(has(storage, 'favorites', bob)).toBe(false);
@@ -358,6 +427,17 @@ describe('key inventory (apps/erp-web/README.md, "Browser storage")', () => {
   });
 
   it('names no storage key outside the storage helper', () => {
-    expect(touching(/['"`]dex-[a-z]/)).toEqual(['lib/browserStorage.ts']);
+    expect(touching(/['"`](?:dex-|erp\.)[a-z]/)).toEqual(['lib/browserStorage.ts']);
+  });
+
+  it('reads and writes a Storage only in the helper and through the till key of the POS till', () => {
+    expect(touching(/\.(?:getItem|setItem|removeItem)\(/)).toEqual([
+      'features/pos/offline.ts',
+      'lib/browserStorage.ts',
+    ]);
+  });
+
+  it('writes no cookie, uses no Cache API and registers no service worker', () => {
+    expect(touching(/document\.cookie|\bcaches\.|serviceWorker/)).toEqual([]);
   });
 });
