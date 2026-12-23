@@ -1452,7 +1452,8 @@ that read tenant tables). No migration: MB-1a adds checks only.
 - `scripts/table-classes.mjs` (`npm run check:tables`, CI step *Check table classification*) compares the register
   with the migration files without a database.
 - `TableClassificationTest` compares it with the migrated catalogue and fails on an unclassified or stale table, a
-  table with `tenant_id` that is not tenant-owned, a tenant-owned table with neither `tenant_id` nor a tenant-owned
-  parent, row-level security half on, an `enforced` row the catalogue does not show, or guards that differ from
-  `pg_trigger`. MB-1c switches `RLS_ON_EVERY_TENANT_TABLE` on, which makes every tenant-owned table without enabled
-  and forced RLS fail.
+  relation with `tenant_id` (or a foreign key to, or view over, a tenant-owned table) that is not tenant-owned, a
+  tenant-owned table with neither `tenant_id` nor a tenant-owned parent, row-level security half on, an `enforced`
+  row the catalogue does not show (enabled, forced, exactly one permissive policy with section 5's expression), or
+  guards that differ from `pg_trigger`. Once MB-1c creates `app_current_tenant()`, every tenant-owned table without
+  enabled and forced RLS fails (plan section 5).
