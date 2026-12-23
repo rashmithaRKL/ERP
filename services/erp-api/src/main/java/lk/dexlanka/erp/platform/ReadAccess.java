@@ -322,6 +322,7 @@ public final class ReadAccess {
             Map.entry("payables_settlement", ACCOUNTING_PAGE),
             Map.entry("year_end", ACCOUNTING_PAGE),
             Map.entry("banking", ACCOUNTING_PAGE),
+            Map.entry("reconciliation", ACCOUNTING_PAGE), // MB-27f: the latest closed day's reconciliation
             Map.entry("costing", COSTING_PAGE),
             Map.entry("workforce", WORKFORCE_SUPERVISORS),
             // Administration → Industry packages applies; planners review the BOM and routing drafts it creates.

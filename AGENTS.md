@@ -71,8 +71,8 @@ If you find that the work you intended is already reserved, choose something els
 | V116 | Codex (was V107) | moved 22 December 2026 | see the V107 row: same work, new number |
 | V117 | Codex (was V108) | moved 22 December 2026 | see the V108 row: same work, new number |
 | V118 | Codex (was V109) | moved 22 December 2026 | see the V109 row: same work, new number |
-| V119 | Claude lead wave 23 Dec (MB-27f) | reserved 23 December 2026 | daily reconciliation and subledger balances; state 12100–12199, demo seed ORDER + 1190; released unused if no migration is needed |
-| V120 | Claude lead wave 23 Dec (MB-27e) | reserved 23 December 2026 | lock benchmark; granular locks only if the benchmark justifies them; state 12200–12299, demo seed ORDER + 1200; released unused if no migration is needed |
+| V119 | Claude lead wave 23 Dec (MB-27f) | reserved 23 December 2026 | daily reconciliation and subledger balances; state 12100–12199, demo seed ORDER + 1190; **released unused 23 December 2026** (no migration needed) |
+| V120 | Claude lead wave 23 Dec (MB-27e) | reserved 23 December 2026 | lock benchmark; granular locks only if the benchmark justifies them; state 12200–12299, demo seed ORDER + 1200; **released unused 23 December 2026** (no migration needed) |
 | — (MB-1b, no slot) | Claude Code lead (carrying Codex's queue) | delivered 21 December 2026 (merged `eeb98ea`; 1,070 API tests, 0 failures, 2 skips; independent security review, findings fixed; real Docker run still to prove) | runtime/migration database role split: `compose.yaml`, `compose.hosted.yaml`, `infrastructure/docker/postgres/`, the `migrate` deploy step (`lk.dexlanka.erp.deploy.SchemaMigrate`, `db/callback/`), integration tests under the runtime role; branch `phase1-mb1b` |
 
 ## Previous plan — 17 December 2026 (Claude Code lead session)
