@@ -20,18 +20,19 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 class CodDeliveryQuery {
-    private static final Set<String> STATUSES = Set.of("PLANNED", "DISPATCHED", "FAILED", "REFUSED");
+    private static final Set<String> STATUSES = Set.of("PLANNED", "DISPATCHED", "FAILED", "REFUSED", "RETURNED", "CANCELLED");
     private static final String VISIBLE = """
             WITH visible AS (
                 SELECT d.tenant_id,d.id,d.pickup_id,p.number AS pickup_number,p.register_id,p.warehouse_id,
                        d.promised_at,d.goods_total,d.delivery_charge,d.goods_total+d.delivery_charge AS quoted_total,
                        first_event.courier_id,cr.name AS courier,COALESCE(last_event.status,'PLANNED') AS status,
-                       first_event.delivery_id IS NOT NULL AS in_courier_custody
+                       (first_event.delivery_id IS NOT NULL AND last_event.status<>'RETURNED') AS in_courier_custody
                 FROM pos_cod_deliveries d
                 JOIN pos_pickup_orders p ON p.tenant_id=d.tenant_id AND p.id=d.pickup_id
                 JOIN pos_registers r ON r.tenant_id=p.tenant_id AND r.id=p.register_id
                 LEFT JOIN pos_cod_events first_event
                   ON first_event.tenant_id=d.tenant_id AND first_event.delivery_id=d.id AND first_event.event_no=1
+                 AND first_event.status='DISPATCHED'
                 LEFT JOIN pos_cod_couriers cr ON cr.tenant_id=d.tenant_id AND cr.id=first_event.courier_id
                 LEFT JOIN LATERAL (
                     SELECT status FROM pos_cod_events e
@@ -50,16 +51,34 @@ class CodDeliveryQuery {
         this.warehouses = warehouses;
     }
 
+    public Map<String, Object> couriers(Actor a, String after, int limit) {
+        a.allow(PosAccess.MANAGERS);
+        require(limit >= 1 && limit <= 100, "Choose a page size between 1 and 100");
+        var rows = s.list("""
+                WITH available AS (SELECT id,name FROM pos_cod_couriers WHERE tenant_id=? AND active)
+                SELECT id,name FROM available
+                WHERE (?='' OR (name,id)>(SELECT name,id FROM available WHERE id=?))
+                ORDER BY name,id LIMIT ?
+                """, a.tenant(), after, after, limit + 1);
+        boolean more = rows.size() > limit;
+        var items = more ? rows.subList(0, limit) : rows;
+        return Map.of("items", items, "next", more ? items.getLast().get("id") : "");
+    }
+
     public Map<String, Object> detail(Actor a, String id) {
         a.allow(PosAccess.MANAGERS);
         var scope = warehouses.snapshot(a);
         var delivery = s.one(VISIBLE + """
-                SELECT v.*,d.recipient,d.phone,d.address,d.instructions,d.created_at,d.created_by
+                SELECT v.id,v.pickup_id,v.pickup_number,v.register_id,v.warehouse_id,v.status,v.courier_id,v.courier,
+                       v.in_courier_custody,v.goods_total,v.delivery_charge,v.quoted_total,
+                       to_char(v.promised_at,'YYYY-MM-DD"T"HH24:MI:SS') AS promised_at,
+                       d.recipient,d.phone,d.address,d.instructions,d.created_at,d.created_by
                 FROM visible v JOIN pos_cod_deliveries d ON d.tenant_id=v.tenant_id AND d.id=v.id
                 WHERE v.id=?
                 """, a.tenant(), scope.warehouseIds(), scope.warehouseIds(), id);
         var events = s.list("""
-                SELECT event_no,status,courier_id,tracking,reason,occurred_at,recorded_at,recorded_by
+                SELECT event_no,status,courier_id,tracking,reason,
+                       to_char(occurred_at,'YYYY-MM-DD"T"HH24:MI:SS') AS occurred_at,recorded_at,recorded_by
                 FROM pos_cod_events WHERE tenant_id=? AND delivery_id=? ORDER BY event_no
                 """, a.tenant(), id);
         var lines = s.list("""
@@ -107,7 +126,7 @@ class CodDeliveryQuery {
         if (status != null && !status.isBlank()) {
             sql.append(" AND status=?");
             args.add(status);
-        }
+        } else sql.append(" AND status NOT IN ('CANCELLED','RETURNED')");
         if (from != null) {
             sql.append(" AND promised_at>=?");
             args.add(from.atStartOfDay());
@@ -125,7 +144,8 @@ class CodDeliveryQuery {
                 FROM filtered
                 """, args.toArray());
         sql.append("""
-                SELECT id,pickup_id,pickup_number,register_id,warehouse_id,promised_at,status,courier_id,courier,
+                SELECT id,pickup_id,pickup_number,register_id,warehouse_id,
+                       to_char(promised_at,'YYYY-MM-DD"T"HH24:MI:SS') AS promised_at,status,courier_id,courier,
                        in_courier_custody,goods_total,delivery_charge,quoted_total
                 FROM filtered
                 """);
@@ -134,7 +154,7 @@ class CodDeliveryQuery {
             args.add(after);
         }
         args.add(limit + 1);
-        var rows = s.list(sql + " ORDER BY promised_at,id LIMIT ?", args.toArray());
+        var rows = s.list(sql + " ORDER BY filtered.promised_at,id LIMIT ?", args.toArray());
         boolean more = rows.size() > limit;
         var items = more ? rows.subList(0, limit) : rows;
         return Map.of(

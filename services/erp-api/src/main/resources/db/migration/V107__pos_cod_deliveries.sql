@@ -12,6 +12,8 @@ CREATE TABLE pos_cod_couriers (
     FOREIGN KEY (tenant_id, created_by) REFERENCES users(tenant_id, id)
 );
 
+CREATE UNIQUE INDEX pos_cod_courier_name ON pos_cod_couriers (tenant_id, lower(btrim(name)));
+
 CREATE TABLE pos_cod_deliveries (
     id text PRIMARY KEY,
     tenant_id text NOT NULL REFERENCES tenants(id),
@@ -26,34 +28,38 @@ CREATE TABLE pos_cod_deliveries (
     created_at timestamptz NOT NULL DEFAULT now(),
     created_by text NOT NULL,
     UNIQUE (tenant_id, id),
-    UNIQUE (tenant_id, pickup_id),
+    UNIQUE (tenant_id, pickup_id, id),
     FOREIGN KEY (tenant_id, pickup_id) REFERENCES pos_pickup_orders(tenant_id, id),
     FOREIGN KEY (tenant_id, created_by) REFERENCES users(tenant_id, id)
 );
 CREATE INDEX pos_cod_deliveries_due ON pos_cod_deliveries (tenant_id, promised_at, id);
+ALTER TABLE pos_pickup_orders ADD CONSTRAINT pos_cod_pickup_assignment
+    FOREIGN KEY (tenant_id, id, cod_delivery_id) REFERENCES pos_cod_deliveries(tenant_id, pickup_id, id);
 
 CREATE FUNCTION check_pos_cod_plan() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    PERFORM 1 FROM pos_pickup_orders p
-    JOIN pos_registers r ON r.tenant_id=p.tenant_id AND r.id=p.register_id AND r.warehouse_id=p.warehouse_id
+    UPDATE pos_pickup_orders p SET cod_delivery_id=NEW.id, version=p.version+1
+    FROM pos_registers r
     WHERE p.tenant_id=NEW.tenant_id AND p.id=NEW.pickup_id AND p.status='OPEN' AND r.active
-    FOR UPDATE OF p;
+      AND r.tenant_id=p.tenant_id AND r.id=p.register_id AND r.warehouse_id=p.warehouse_id
+      AND p.cod_delivery_id IS NULL
+      AND (p.expires_at IS NULL OR p.expires_at > (clock_timestamp() AT TIME ZONE 'Asia/Colombo'));
     IF NOT FOUND THEN
         RAISE EXCEPTION 'A delivery requires an open pickup at its original warehouse';
     END IF;
     RETURN NEW;
 END $$;
-CREATE TRIGGER pos_cod_plan_check BEFORE INSERT ON pos_cod_deliveries
+CREATE TRIGGER pos_cod_plan_check AFTER INSERT ON pos_cod_deliveries
     FOR EACH ROW EXECUTE FUNCTION check_pos_cod_plan();
 
 -- No event means PLANNED. Event 1 fixes the courier and tracking reference. A retry is a
 -- further attempt by that courier, never a second handover. Neither refusal nor failure
--- releases custody. Completion and physical returns require the stock and posting integration.
+-- releases custody. A full handback or pre-dispatch cancellation restores pickup ownership.
 CREATE TABLE pos_cod_events (
     tenant_id text NOT NULL,
     delivery_id text NOT NULL,
     event_no integer NOT NULL CHECK (event_no > 0),
-    status text NOT NULL CHECK (status IN ('DISPATCHED', 'FAILED', 'REFUSED')),
+    status text NOT NULL CHECK (status IN ('DISPATCHED', 'FAILED', 'REFUSED', 'CANCELLED', 'RETURNED')),
     courier_id text,
     tracking text CHECK (length(btrim(tracking)) BETWEEN 1 AND 120),
     reason text CHECK (length(btrim(reason)) BETWEEN 3 AND 400),
@@ -62,8 +68,8 @@ CREATE TABLE pos_cod_events (
     recorded_by text NOT NULL,
     recorded_txid bigint NOT NULL,
     PRIMARY KEY (tenant_id, delivery_id, event_no),
-    CHECK ((event_no = 1) = (courier_id IS NOT NULL)),
-    CHECK ((event_no = 1) = (tracking IS NOT NULL)),
+    CHECK ((event_no = 1 AND status='DISPATCHED') = (courier_id IS NOT NULL)),
+    CHECK ((event_no = 1 AND status='DISPATCHED') = (tracking IS NOT NULL)),
     CHECK ((status = 'DISPATCHED') = (reason IS NULL)),
     FOREIGN KEY (tenant_id, delivery_id) REFERENCES pos_cod_deliveries(tenant_id, id),
     FOREIGN KEY (tenant_id, courier_id) REFERENCES pos_cod_couriers(tenant_id, id),
@@ -80,7 +86,7 @@ BEGIN
     SELECT d.created_at AT TIME ZONE 'Asia/Colombo' INTO planned_at
     FROM pos_cod_deliveries d
     JOIN pos_pickup_orders p ON p.tenant_id=d.tenant_id AND p.id=d.pickup_id
-    WHERE d.tenant_id=NEW.tenant_id AND d.id=NEW.delivery_id AND p.status='OPEN'
+    WHERE d.tenant_id=NEW.tenant_id AND d.id=NEW.delivery_id AND p.status='OPEN' AND p.cod_delivery_id=d.id
     FOR UPDATE OF p,d;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'A delivery attempt requires an open pickup';
@@ -89,7 +95,12 @@ BEGIN
     WHERE tenant_id=NEW.tenant_id AND delivery_id=NEW.delivery_id
     ORDER BY event_no DESC LIMIT 1;
     IF NEW.event_no <> COALESCE(previous_event.event_no,0)+1
-       OR (NEW.status='DISPATCHED') = (COALESCE(previous_event.status,'PLANNED')='DISPATCHED')
+       OR NOT (CASE COALESCE(previous_event.status,'PLANNED')
+           WHEN 'PLANNED' THEN NEW.status IN ('DISPATCHED','CANCELLED')
+           WHEN 'DISPATCHED' THEN NEW.status IN ('FAILED','REFUSED')
+           WHEN 'FAILED' THEN NEW.status IN ('DISPATCHED','RETURNED')
+           WHEN 'REFUSED' THEN NEW.status IN ('DISPATCHED','RETURNED')
+           ELSE false END)
        OR NEW.occurred_at < COALESCE(previous_event.occurred_at, date_trunc('minute',planned_at))
        OR NEW.occurred_at > (clock_timestamp() AT TIME ZONE 'Asia/Colombo') THEN
         RAISE EXCEPTION 'Invalid COD delivery transition or time';
@@ -100,9 +111,21 @@ END $$;
 CREATE TRIGGER pos_cod_event_check BEFORE INSERT ON pos_cod_events
     FOR EACH ROW EXECUTE FUNCTION check_pos_cod_event();
 
+CREATE FUNCTION release_pos_cod_assignment() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE pos_pickup_orders SET cod_delivery_id=NULL, version=version+1
+    WHERE tenant_id=NEW.tenant_id AND cod_delivery_id=NEW.delivery_id;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'This pickup is no longer assigned to the delivery';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER pos_cod_release AFTER INSERT ON pos_cod_events
+    FOR EACH ROW WHEN (NEW.status IN ('CANCELLED','RETURNED'))
+    EXECUTE FUNCTION release_pos_cod_assignment();
+
 -- Snapshot the remaining sales units even for made-to-order cakes with no stock lots.
--- V89 has no persistent line key. Bind the identifier to the pickup line table when V106
--- supplies one, before enabling the pickup integration.
+-- Whole bookings use the saved cart line number until stable partial collection IDs are available.
 CREATE TABLE pos_cod_handover_lines (
     tenant_id text NOT NULL,
     delivery_id text NOT NULL,
@@ -133,7 +156,7 @@ BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM pos_cod_events e
         WHERE e.tenant_id=NEW.tenant_id AND e.delivery_id=NEW.delivery_id
-          AND e.event_no=1 AND e.recorded_txid=txid_current()
+          AND e.event_no=1 AND e.status='DISPATCHED' AND e.recorded_txid=txid_current()
     ) THEN
         RAISE EXCEPTION 'Record the goods in the initial COD handover transaction';
     END IF;
@@ -166,7 +189,7 @@ BEGIN
     RETURN NULL;
 END $$;
 CREATE CONSTRAINT TRIGGER pos_cod_handover_required AFTER INSERT ON pos_cod_events
-    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.event_no=1)
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.event_no=1 AND NEW.status='DISPATCHED')
     EXECUTE FUNCTION require_pos_cod_handover();
 
 CREATE TRIGGER pos_cod_deliveries_history BEFORE UPDATE OR DELETE ON pos_cod_deliveries

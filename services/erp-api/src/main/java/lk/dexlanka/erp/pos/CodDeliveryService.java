@@ -4,6 +4,7 @@ import static lk.dexlanka.erp.platform.Store.require;
 import static lk.dexlanka.erp.platform.Store.str;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
@@ -14,25 +15,29 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.platform.WarehouseScope;
-import org.springframework.http.HttpStatus;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Internal only. No checkout, sale, payment, journal or return endpoint is enabled by V107.
- * Writes require the shared pickup integration. Never substitute the original V89 cart or
- * aggregate lot holds for the uncollected lines of a partially fulfilled booking.
+ * Operational custody only. Every mutation joins the pickup lock before checking eligibility.
+ * No customer sale, payment, journal, or stock balance is posted by these commands.
  */
 @Service
+@ConditionalOnProperty(name = "app.pos.cod-operations", havingValue = "true")
 @Validated
 @Transactional
 class CodDeliveryService {
+    record Courier(@NotBlank @Size(max = 120) String name) {}
+
+    record Cancel(@NotBlank @Size(min = 3, max = 400) String reason) {}
+
+    record Handback(@NotBlank @Size(min = 3, max = 400) String reason, @NotNull @AssertTrue Boolean allCustodyConfirmed) {}
+
     record Plan(
             @NotBlank @Size(max = 80) String pickupId,
             @NotBlank @Size(max = 120) String recipient,
@@ -63,34 +68,31 @@ class CodDeliveryService {
 
     record HandoverLine(String pickupLineId, BigDecimal quantity, List<HeldLot> lots) {}
 
-    /**
-     * Implement only once till completion, cancellation and expiry check delivery ownership
-     * under the same lock. The implementation must join this transaction and reject any
-     * unconfigured posting event. No client-provided amount or lot list authorizes a change.
-     */
-    interface PickupIntegration {
-        /** Reprice the eligible remainder and validate the customer delivery charge. */
-        BigDecimal remainingGoodsTotal(Actor actor, String pickupId, BigDecimal deliveryCharge);
-
-        /** Validate readiness and move the remainder once. Return sales units by line and base units by lot. */
-        List<HandoverLine> handOver(Actor actor, String pickupId, String deliveryId, LocalDateTime occurredAt);
-    }
-
     private final Store s;
     private final WarehouseScope warehouses;
     private final PosAccess access;
-    private final Optional<PickupIntegration> pickups;
+    private final CodPickupIntegration pickups;
 
-    CodDeliveryService(Store s, WarehouseScope warehouses, PosAccess access, Optional<PickupIntegration> pickups) {
+    CodDeliveryService(Store s, WarehouseScope warehouses, PosAccess access, CodPickupIntegration pickups) {
         this.s = s;
         this.warehouses = warehouses;
         this.access = access;
         this.pickups = pickups;
     }
 
-    private PickupIntegration integration() {
-        return pickups.orElseThrow(() -> new ResponseStatusException(
-                HttpStatus.CONFLICT, "COD requires the shared pickup controls and approved posting rules"));
+    public Map<String, Object> courier(Actor a, @Valid @NotNull Courier c, String key) {
+        a.allow();
+        lock(a);
+        return s.once(a, key, "cod-courier:" + a.id(), c, () -> {
+            String name = c.name().strip();
+            require(s.list("SELECT 1 FROM pos_cod_couriers WHERE tenant_id=? AND lower(btrim(name))=lower(?)",
+                            a.tenant(), name).isEmpty(), "Choose a distinct courier name");
+            String id = Store.id();
+            s.db().update("INSERT INTO pos_cod_couriers(id,tenant_id,name,created_by) VALUES(?,?,?,?)",
+                    id, a.tenant(), name, a.id());
+            s.audit(a, "POS_COD_COURIER", id, "Courier added", "POS_COD_COURIER", id);
+            return Map.of("id", id);
+        });
     }
 
     public Map<String, Object> plan(Actor a, @Valid @NotNull Plan c, String key) {
@@ -99,14 +101,10 @@ class CodDeliveryService {
         return s.once(a, key, "cod-plan:" + a.id(), c, () -> {
             requireOpen(pickup);
             require(c.promisedAt().isAfter(now()), "The promised delivery time must be in the future");
-            require(
-                    s.list(
-                                    "SELECT 1 FROM pos_cod_deliveries WHERE tenant_id=? AND pickup_id=?",
-                                    a.tenant(),
-                                    c.pickupId())
-                            .isEmpty(),
-                    "This pickup already has a delivery");
-            BigDecimal goods = integration().remainingGoodsTotal(a, c.pickupId(), c.deliveryCharge());
+            require(pickup.get("cod_delivery_id") == null, "This pickup already has a delivery");
+            require(!Boolean.TRUE.equals(pickup.get("expired")), "This reservation has expired");
+            require(c.deliveryCharge().signum() == 0, "Delivery charges require approved posting rules");
+            BigDecimal goods = pickups.quote(a, pickup, c.promisedAt().toLocalDate(), false).total();
             require(
                     goods.signum() > 0 && goods.add(c.deliveryCharge()).compareTo(c.expectedTotal()) == 0,
                     "Review the remaining goods and delivery charge before booking");
@@ -139,9 +137,10 @@ class CodDeliveryService {
                 "SELECT active FROM pos_cod_couriers WHERE tenant_id=? AND id=? FOR SHARE", a.tenant(), c.courierId());
         return s.once(a, key, "cod-dispatch:" + a.id() + ":" + id, c, () -> {
             requireOpen(pickup);
+            assigned(pickup, id);
             require(Boolean.TRUE.equals(courier.get("active")), "Choose an active courier");
             var delivery = s.one("""
-                    SELECT goods_total,delivery_charge,
+                    SELECT goods_total,promised_at::date AS promised_date,
                            date_trunc('minute',created_at AT TIME ZONE 'Asia/Colombo') AS planned_at
                     FROM pos_cod_deliveries WHERE tenant_id=? AND id=? FOR UPDATE
                     """, a.tenant(), id);
@@ -157,15 +156,13 @@ class CodDeliveryService {
                     WHERE tenant_id=? AND courier_id=? AND event_no=1 AND lower(btrim(tracking))=lower(?)
                     """, a.tenant(), c.courierId(), tracking).isEmpty(),
                     "This tracking reference is already in use");
-            String pickupId = str(pickup, "id");
-            BigDecimal goods =
-                    integration().remainingGoodsTotal(a, pickupId, Store.dec(delivery.get("delivery_charge")));
-            require(goods.compareTo(Store.dec(delivery.get("goods_total"))) == 0, "The remaining goods have changed");
+            var quote = pickups.quote(a, pickup, ((java.sql.Date) delivery.get("promised_date")).toLocalDate(), true);
+            require(quote.total().compareTo(Store.dec(delivery.get("goods_total"))) == 0, "The remaining goods have changed");
             s.db().update("""
                     INSERT INTO pos_cod_events(tenant_id,delivery_id,event_no,status,courier_id,tracking,
                         occurred_at,recorded_by) VALUES(?,?,1,'DISPATCHED',?,?,?,?)
                     """, a.tenant(), id, c.courierId(), tracking, c.handedOverAt(), a.id());
-            recordCustody(a, id, integration().handOver(a, pickupId, id, c.handedOverAt()));
+            recordCustody(a, id, quote.lines());
             return result(a, pickup, id, "DISPATCHED");
         });
     }
@@ -193,7 +190,7 @@ class CodDeliveryService {
         var scope = lock(a);
         var pickup = deliveryPickup(a, scope, id);
         return s.once(a, key, "cod-outcome:" + a.id() + ":" + id, c, () -> {
-            requireOpen(pickup);
+            assigned(pickup, id);
             var events = s.list("""
                     SELECT event_no,status,occurred_at FROM pos_cod_events
                     WHERE tenant_id=? AND delivery_id=? ORDER BY event_no DESC LIMIT 1
@@ -201,7 +198,11 @@ class CodDeliveryService {
             require(!events.isEmpty(), "Hand the delivery to a courier first");
             var previous = events.getFirst();
             boolean retry = "DISPATCHED".equals(c.status());
-            require(retry != "DISPATCHED".equals(previous.get("status")), "This delivery is not awaiting that outcome");
+            require(retry ? exception(previous) : "DISPATCHED".equals(previous.get("status")), "This delivery is not awaiting that outcome");
+            if (retry) {
+                requireOpen(pickup);
+                pickups.checkRetry(a, id, pickup);
+            }
             checkTime(c.occurredAt(), previous, "occurred_at");
             String reason = c.reason() == null ? "" : c.reason().strip();
             require(retry ? reason.isEmpty() : reason.length() >= 3, "Only a failure or refusal needs a reason");
@@ -214,9 +215,46 @@ class CodDeliveryService {
         });
     }
 
+    private static boolean exception(Map<String, Object> event) {
+        return "FAILED".equals(event.get("status")) || "REFUSED".equals(event.get("status"));
+    }
+
+    private static void assigned(Map<String, Object> pickup, String id) {
+        require(id.equals(pickup.get("cod_delivery_id")), "This pickup is no longer assigned to the delivery");
+    }
+
+    public Map<String, Object> cancel(Actor a, String id, @Valid @NotNull Cancel c, String key) {
+        return end(a, id, "CANCELLED", c, c.reason(), key);
+    }
+
+    public Map<String, Object> handback(Actor a, String id, @Valid @NotNull Handback c, String key) {
+        require(Boolean.TRUE.equals(c.allCustodyConfirmed()), "Confirm physical receipt of every line and lot");
+        return end(a, id, "RETURNED", c, c.reason(), key);
+    }
+
+    private Map<String, Object> end(Actor a, String id, String status, Object body, String reason, String key) {
+        var scope = lock(a);
+        var pickup = deliveryPickup(a, scope, id);
+        return s.once(a, key, "cod-" + status + ":" + a.id() + ":" + id, body, () -> {
+            assigned(pickup, id);
+            require(reason.strip().length() >= 3, "Provide a reason for ending this delivery");
+            var events = s.list("""
+                    SELECT event_no,status FROM pos_cod_events
+                    WHERE tenant_id=? AND delivery_id=? ORDER BY event_no DESC LIMIT 1
+                    """, a.tenant(), id);
+            if ("CANCELLED".equals(status)) require(events.isEmpty(), "Only a planned delivery can be cancelled");
+            else require(!events.isEmpty() && exception(events.getFirst()), "Only failed or refused deliveries can be handed back");
+            int next = events.isEmpty() ? 1 : ((Number) events.getFirst().get("event_no")).intValue() + 1;
+            s.db().update("""
+                    INSERT INTO pos_cod_events(tenant_id,delivery_id,event_no,status,occurred_at,reason,recorded_by)
+                    VALUES(?,?,?,?,clock_timestamp() AT TIME ZONE 'Asia/Colombo',?,?)
+                    """, a.tenant(), id, next, status, reason.strip(), a.id());
+            return result(a, pickup, id, status);
+        });
+    }
+
     private WarehouseScope.Snapshot lock(Actor a) {
         a.allow(PosAccess.MANAGERS);
-        integration();
         s.lock(a);
         return warehouses.lockedSnapshot(a);
     }
@@ -231,7 +269,8 @@ class CodDeliveryService {
         var probe = s.one("SELECT register_id FROM pos_pickup_orders WHERE tenant_id=? AND id=?", a.tenant(), pickupId);
         var register = access.register(a, str(probe, "register_id"), true);
         var pickup = s.one("""
-                SELECT p.id,p.number,p.status,p.warehouse_id,r.active,r.warehouse_id AS register_warehouse
+                SELECT p.*,r.active,r.warehouse_id AS register_warehouse,
+                       (p.expires_at<=clock_timestamp() AT TIME ZONE 'Asia/Colombo') AS expired
                 FROM pos_pickup_orders p JOIN pos_registers r ON r.tenant_id=p.tenant_id AND r.id=p.register_id
                 WHERE p.tenant_id=? AND p.id=? AND p.register_id=? FOR UPDATE OF p
                 """, a.tenant(), pickupId, register.get("id"));
