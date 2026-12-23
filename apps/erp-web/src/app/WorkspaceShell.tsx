@@ -53,7 +53,15 @@ import { HelpDialog } from './HelpDialog';
 import { preloadWhenIdle } from './lazyPage';
 import { PageErrorBoundary, PageSkeleton } from './PageLoader';
 import { ProfileDialog } from './ProfileDialog';
-import { findRoute, navItems, navSections, preloadRoute, routes } from './routes';
+import {
+  findRoute,
+  navItems,
+  navRoutes,
+  navSections,
+  preloadRoute,
+  routes,
+  workspaceCaptionKey,
+} from './routes';
 import type { PageRoute } from './routes';
 import { useWorkspaceState, WorkspaceProvider } from './workspace';
 
@@ -112,7 +120,7 @@ export default function WorkspaceShell({
   // V42: pages of modules outside the workspace's plan are hidden from navigation and show a notice instead.
   const included = hasModule(user, current?.module);
   const compactPos = path === '/pos' && included;
-  const visibleItems = navItems.filter((route) => canNavigate(user, route));
+  const visibleItems = navRoutes(navItems, user);
   const quick = quickDestinations(visibleItems, user.role);
   const favoriteItems = visibleItems.filter((route) => favorites.includes(route.path));
   const ready = !!data;
@@ -209,7 +217,7 @@ export default function WorkspaceShell({
                 </span>
                 <span>
                   <strong>{text(data?.company.name) || text(user.tenant.name)}</strong>
-                  <small>{t('shell.manufacturingWorkspace')}</small>
+                  <small>{t(workspaceCaptionKey(user))}</small>
                 </span>
                 <ChevronDown size={14} />
               </button>

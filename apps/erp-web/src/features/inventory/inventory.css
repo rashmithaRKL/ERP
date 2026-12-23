@@ -140,3 +140,18 @@
   .count-input input { height: 60px; font-size: 26px; }
   .inv-load-more { padding: 12px 14px; }
 }
+
+/* Without the Warehouses module the strip has one figure fewer: the remaining ones share the full width. */
+@media (min-width: 901px) {
+  .summary-strip.inv-summary-fill {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 900px) {
+  .summary-strip.inv-summary-fill > div:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+    border-inline-end: 0;
+  }
+}

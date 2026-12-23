@@ -55,11 +55,13 @@ export default function InventoryPage() {
   const counting = openCounts.rows.length;
   return (
     <>
-      <div className="summary-strip">
-        <div>
-          <span>Active warehouses</span>
-          <strong>{data.warehouses.filter((w) => w.active !== false).length}</strong>
-        </div>
+      <div className={hasModule(user, 'WAREHOUSE') ? 'summary-strip' : 'summary-strip inv-summary-fill'}>
+        {hasModule(user, 'WAREHOUSE') && (
+          <div>
+            <span>Active warehouses</span>
+            <strong>{data.warehouses.filter((w) => w.active !== false).length}</strong>
+          </div>
+        )}
         <div>
           <span>Lots in stock</span>
           <strong>
