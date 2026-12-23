@@ -77,6 +77,14 @@ export type State = {
   payables_settlement?: PayablesSettlementSummary;
   /** V80 bank reconciliation attention (ADMIN and FINANCE only); Accounting → Bank reconciliation reads `GET /banking/**`. */
   banking?: BankingSummary;
+  /** MB-27f: yesterday's daily reconciliation (ADMIN and FINANCE), or null before anything is posted. */
+  reconciliation?: {
+    date: string;
+    lines: number;
+    flagged: number;
+    balanced: boolean;
+    flagged_sections: string[];
+  } | null;
   /** V82 workforce attention (ADMIN, HR and PLANNER): timesheets and leave awaiting approval, this week's crew gaps. */
   workforce?: WorkforceSummary;
   /** V41 statutory-tax reminders (ADMIN and FINANCE). */

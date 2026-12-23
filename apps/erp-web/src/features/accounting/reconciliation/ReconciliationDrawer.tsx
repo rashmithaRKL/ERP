@@ -5,6 +5,7 @@ import { date, text } from '../../../lib/format';
 import {
   basisLabel,
   figure,
+  referenceEntry,
   referencePage,
   referenceTypeLabel,
   scopeLabel,
@@ -57,6 +58,16 @@ export function ReconciliationDrawer({
           </div>
         </dl>
         {line.detail && <p className="recon-detail">{line.detail}</p>}
+        {line.components && line.components.length > 0 && (
+          <dl className="recon-components" aria-label={`Parts of the ${sides.source.toLowerCase()} figure`}>
+            {line.components.map((part) => (
+              <div key={part.label}>
+                <dt>{part.label}</dt>
+                <dd className="acc-amount">{figure(line, part.amount)}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
         {line.accounts.length > 0 && (
           <p className="recon-accounts">
             <span>Control accounts</span>
@@ -85,9 +96,12 @@ export function ReconciliationDrawer({
               <ul>
                 {line.references.map((reference, index) => {
                   const page = referencePage(reference, line);
+                  const entry = referenceEntry(reference);
                   const number = text(reference.number) || 'No number';
                   return (
-                    <li key={`${reference.type}-${number}-${reference.entry_id ?? index}`}>
+                    <li
+                      key={`${reference.type}-${number}-${reference.document_id ?? reference.entry_id ?? index}`}
+                    >
                       <div className="cell-stack">
                         <strong>{number}</strong>
                         <span>
@@ -97,11 +111,11 @@ export function ReconciliationDrawer({
                         </span>
                       </div>
                       <div className="recon-ref-actions">
-                        {reference.entry_id && (
+                        {entry && (
                           <button
                             type="button"
                             className="button secondary small"
-                            onClick={() => onOpenEntry(reference.entry_id as string)}
+                            onClick={() => onOpenEntry(entry)}
                             aria-label={`Open the journal entry of ${number}`}
                           >
                             <BookOpen size={13} />

@@ -67,7 +67,7 @@ export default function AccountingPage() {
   const { can, user } = useWorkspace();
   const data = useStateData();
   const tabs = TABS.filter((t) => hasModule(user, t.module));
-  const [tab, setTab] = useTabParam(
+  const [tab] = useTabParam(
     tabs.map((t) => t.value),
     'chart',
   );
@@ -123,10 +123,12 @@ export default function AccountingPage() {
                   ? review
                   : t.value === 'bank-reconciliation' && num(data.banking?.unmatched_lines)
                     ? num(data.banking?.unmatched_lines)
-                    : undefined,
+                    : t.value === 'reconciliation' && num(data.reconciliation?.flagged)
+                      ? num(data.reconciliation?.flagged)
+                      : undefined,
           }))}
           value={tab}
-          onChange={setTab}
+          onChange={(next) => update({ tab: next === 'chart' ? null : next, day: null })}
         />
         {tab === 'chart' && <ChartTab onOpenAccount={(id) => update({ account: id })} />}
         {tab === 'journals' && <JournalsTab onOpen={(id) => update({ journal: id })} />}

@@ -10,7 +10,15 @@ import { MotionProvider } from '../../../motion/motion';
 import AccountingPage from '../../../pages/AccountingPage';
 import { LocaleProvider } from '../../i18n/LocaleProvider';
 import { ACCOUNTING } from '../api';
-import { canReconcile, coverageNotes, figure, referencePage, scopeLabel, signedFigure } from './api';
+import {
+  canReconcile,
+  coverageNotes,
+  figure,
+  referenceEntry,
+  referencePage,
+  scopeLabel,
+  signedFigure,
+} from './api';
 import type { DailyReconciliation, ReconLine } from './api';
 import { ReconciliationDrawer } from './ReconciliationDrawer';
 import ReconciliationTab from './ReconciliationTab';
@@ -122,7 +130,7 @@ const canOf =
   (...roles: string[]) =>
     user.role === 'ADMIN' || roles.includes(user.role);
 
-type Seed = { data?: DailyReconciliation; error?: Error; day?: string };
+type Seed = { data?: DailyReconciliation; error?: Error; day?: string; state?: Partial<State> };
 
 async function render(user: User, node: ReactNode, seed: Seed = {}, url = '/accounting?tab=reconciliation') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false } } });
@@ -133,7 +141,11 @@ async function render(user: User, node: ReactNode, seed: Seed = {}, url = '/acco
       .getQueryCache()
       .build(client, { queryKey: key })
       .setState({ status: 'error', error: seed.error, fetchStatus: 'idle' });
-  const workspace = { user, can: canOf(user), data: { accounting: {}, banking: {} } as unknown as State };
+  const workspace = {
+    user,
+    can: canOf(user),
+    data: { accounting: {}, banking: {}, ...seed.state } as unknown as State,
+  };
   const stream = await renderToReadableStream(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[url]}>
@@ -181,7 +193,7 @@ describe('MB-27f daily reconciliation view', () => {
     expect(html).toContain('>difference<');
     expect(html).toContain('>balanced<');
     expect(html).toContain('25 documents');
-    expect(html).toContain('Lot balances are only kept live');
+    expect(html).toContain('Lot balances and serial units are only kept live');
     expect(html).toContain('provider settlements are not compared yet');
     // The date picker shows the report's day and stops at the server's today.
     expect(html).toContain('value="2026-12-22"');
@@ -192,7 +204,7 @@ describe('MB-27f daily reconciliation view', () => {
     const { html } = await render(person('ADMIN'), tab, { data: quiet });
     expect(html).toContain('Nothing to reconcile on');
     expect(html).toContain('Nothing to check');
-    expect(html).not.toContain('Lot balances are only kept live');
+    expect(html).not.toContain('Lot balances and serial units are only kept live');
   });
 
   it('shows loading while the report is on its way and the error with a retry', async () => {
@@ -230,6 +242,23 @@ describe('MB-27f daily reconciliation view', () => {
     const { html } = await render(person('FINANCE'), <AccountingPage />, { data: report });
     expect(html).toContain('Daily reconciliation');
     expect(html).toContain('Reconciliation summary');
+    expect(html).not.toContain('tab-count');
+  });
+
+  it("badges the tab with yesterday's checks that have a difference", async () => {
+    const state = {
+      reconciliation: {
+        date: '2026-12-22',
+        lines: 30,
+        flagged: 3,
+        balanced: false,
+        flagged_sections: ['STOCK'],
+      },
+    };
+    const { html } = await render(person('FINANCE'), <AccountingPage />, { data: report, state });
+    expect(html).toMatch(
+      /Daily reconciliation<\/span><span class="tab-count">3<\/span>|Daily reconciliation.{0,80}tab-count">3</,
+    );
   });
 });
 
@@ -264,6 +293,21 @@ describe('MB-27f reconciliation drawer', () => {
     expect(html).not.toContain('Open the journal entry');
   });
 
+  it('lists the named parts of the subledger figure', async () => {
+    const ageing: ReconLine = {
+      ...receivables,
+      code: 'AR_AGEING',
+      components: [
+        { label: 'Not yet due', amount: 60000 },
+        { label: '1–30 days', amount: 38765.4 },
+      ],
+    };
+    const { html } = await render(person('FINANCE'), drawer(ageing));
+    expect(html).toContain('Parts of the subledger figure');
+    expect(html).toContain('Not yet due');
+    expect(html).toContain('Rs. 38,765.4');
+  });
+
   it('says there is nothing to review for a balanced check', async () => {
     const { html } = await render(person('FINANCE'), drawer(receivables));
     expect(html).toContain('Nothing to review: the two sides agree.');
@@ -289,6 +333,39 @@ describe('MB-27f reconciliation helpers', () => {
     expect(page('SUPPLIER_REFUND_REVERSAL')).toBe('/payables?tab=refunds');
     expect(page('UNMATCHED_ENTRY')).toBeNull();
     expect(page('SOMETHING_NEW')).toBe('/pos?tab=sessions');
+    expect(page('SERIAL_UNIT')).toBe('/inventory?tab=serials');
+  });
+
+  it('opens the exact record when the page has a deep link and the reference carries its id', () => {
+    const page = (type: string, document_id: string | null = 'doc-1') =>
+      referencePage({ type, number: 'X', entry_id: null, date: null, document_id }, tillCash);
+    expect(page('POS_SESSION')).toBe('/pos?tab=sessions&shift=doc-1');
+    expect(page('POS_SALE')).toBe('/pos?tab=receipts');
+    expect(page('POS_CASH_IN')).toBe('/pos?tab=sessions');
+    expect(page('CUSTOMER_RECEIPT_REVERSAL')).toBe('/receivables?tab=receipts&receipt=doc-1');
+    expect(page('CUSTOMER_REFUND')).toBe('/receivables?tab=refunds&refund=doc-1');
+    expect(page('CUSTOMER_INVOICE')).toBe('/receivables?invoice=doc-1');
+    expect(page('CUSTOMER_CREDIT_NOTE')).toBe('/receivables?tab=credit-notes&credit=doc-1');
+    expect(page('SUPPLIER_PAYMENT')).toBe('/payables?tab=payments&payment=doc-1');
+    expect(page('SUPPLIER_REFUND_REVERSAL')).toBe('/payables?tab=refunds&refund=doc-1');
+    expect(page('SUPPLIER_INVOICE')).toBe('/payables?invoice=doc-1');
+    expect(page('SUPPLIER_DEBIT_NOTE')).toBe('/payables?tab=debit-notes');
+    expect(page('LOT')).toBe('/inventory?tab=lots');
+    expect(page('JOURNAL_ENTRY')).toBeNull();
+    expect(page('STOCK_REFERENCE', null)).toBe('/pos?tab=sessions');
+    expect(page('CUSTOMER_INVOICE', 'a b')).toBe('/receivables?invoice=a%20b');
+    expect(
+      referenceEntry({
+        type: 'JOURNAL_ENTRY',
+        number: 'JV-1',
+        entry_id: null,
+        date: null,
+        document_id: 'e-9',
+      }),
+    ).toBe('e-9');
+    expect(
+      referenceEntry({ type: 'LOT', number: 'L', entry_id: null, date: null, document_id: 'lot-1' }),
+    ).toBeNull();
   });
 
   it('labels scopes and coverage', () => {
