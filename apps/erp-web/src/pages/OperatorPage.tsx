@@ -23,6 +23,7 @@ import { IdleGuard, LastSignIn } from '../features/operator/SessionGuard';
 import { StepUpHost } from '../features/operator/StepUpDialog';
 import { request, token } from '../lib/api';
 import type { OperatorUser } from '../lib/api';
+import { endBrowserSession } from '../lib/browserStorage';
 
 const areas: { value: string; label: string; icon: LucideIcon }[] = [
   { value: 'clients', label: 'Clients', icon: Building2 },
@@ -78,10 +79,11 @@ export default function OperatorPage({
     } finally {
       // Nothing from this operator session may outlive it in the browser.
       qc.clear();
+      endBrowserSession(user);
       await token().catch(() => undefined);
       window.location.replace('/');
     }
-  }, [qc]);
+  }, [qc, user]);
 
   const expire = useCallback(() => void signOut(), [signOut]);
 

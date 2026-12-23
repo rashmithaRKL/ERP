@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { request } from '../../lib/api';
 import type { Row, Value } from '../../lib/api';
+import { readScoped, writeScoped } from '../../lib/browserStorage';
 import type { DocumentSnapshot } from '../documents/snapshot';
 import type { Requirement } from './cart';
 
@@ -189,21 +190,12 @@ export function usePosRefresh() {
     Promise.all([qc.invalidateQueries({ queryKey: [POS] }), qc.invalidateQueries({ queryKey: ['state'] })]);
 }
 
-/** The register the user last worked on (per workspace and user). */
-export const registerKey = (tenant: string, user: string) => `dex-pos-register:${tenant}:${user}`;
-
+/** The register the user last worked on (per workspace and user). Kept at sign-out so the till holding a pending payment reopens on its register. */
 export function lastRegister(tenant: string, user: string): string {
-  try {
-    return localStorage.getItem(registerKey(tenant, user)) ?? '';
-  } catch {
-    return '';
-  }
+  return readScoped('posRegister', { tenantId: tenant, userId: user }) ?? '';
 }
 
+/** Storage blocked: the first register is chosen next time. */
 export function rememberRegister(tenant: string, user: string, id: string) {
-  try {
-    localStorage.setItem(registerKey(tenant, user), id);
-  } catch {
-    // Storage blocked: the first register is chosen next time.
-  }
+  writeScoped('posRegister', { tenantId: tenant, userId: user }, id);
 }

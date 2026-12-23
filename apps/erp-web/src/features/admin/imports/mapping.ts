@@ -1,4 +1,6 @@
 /** V105 import intake helpers: upload encoding, remembered column mappings and their merge with suggestions. */
+import { getBrowserStorage, readScoped, writeScoped } from '../../../lib/browserStorage';
+import type { StorageOwner } from '../../../lib/browserStorage';
 
 export type Format = 'CSV' | 'PASTE' | 'XLSX';
 
@@ -50,12 +52,17 @@ export function pasted(text: string): Upload {
   return { fileName: 'Pasted cells', content: text, format: text.includes('\t') ? 'PASTE' : 'CSV' };
 }
 
-const STORE = 'erp.imports.mapping.';
-
-/** The mapping this browser used last time for an import type (`source key → column`, '' = ignored). */
-export function remembered(kind: string, storage: Pick<Storage, 'getItem'> | undefined = safeStorage()) {
+/**
+ * The mapping this account used last time in this workspace for an import type (`source key → column`, '' =
+ * ignored). MB-1f: scoped to the account and removed at sign-out like every scoped preference.
+ */
+export function remembered(
+  kind: string,
+  owner: StorageOwner,
+  storage: Pick<Storage, 'getItem'> | undefined = getBrowserStorage(),
+) {
   try {
-    const raw = storage?.getItem(STORE + kind);
+    const raw = readScoped('importMapping', owner, storage, kind);
     const parsed = raw ? (JSON.parse(raw) as unknown) : {};
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
     return Object.fromEntries(
@@ -68,25 +75,15 @@ export function remembered(kind: string, storage: Pick<Storage, 'getItem'> | und
 
 export function remember(
   kind: string,
+  owner: StorageOwner,
   mapping: Record<string, string>,
   headers: SourceHeader[],
-  storage: Pick<Storage, 'getItem' | 'setItem'> | undefined = safeStorage(),
+  storage: Pick<Storage, 'getItem' | 'setItem'> | undefined = getBrowserStorage(),
 ) {
-  try {
-    const next = { ...remembered(kind, storage) };
-    for (const h of headers) next[h.key] = mapping[h.source] ?? '';
-    storage?.setItem(STORE + kind, JSON.stringify(next));
-  } catch {
-    // Private windows and blocked storage: the mapping is simply not remembered.
-  }
-}
-
-function safeStorage(): Storage | undefined {
-  try {
-    return typeof window === 'undefined' ? undefined : window.localStorage;
-  } catch {
-    return undefined;
-  }
+  const next = { ...remembered(kind, owner, storage) };
+  for (const h of headers) next[h.key] = mapping[h.source] ?? '';
+  // Private windows and blocked storage: the mapping is simply not remembered.
+  writeScoped('importMapping', owner, JSON.stringify(next), storage, kind);
 }
 
 /**

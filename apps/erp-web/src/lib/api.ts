@@ -547,10 +547,11 @@ export async function request<T>(
   }
   return res.status === 204 ? (undefined as T) : res.json();
 }
-export async function session(): Promise<Session | null> {
+export async function session(onUnauthorized: () => void): Promise<Session | null> {
   const res = await fetch('/api/auth/me');
   if (res.ok) return res.json();
   if (res.status !== 401) throw new Error('Unable to load your session.');
+  onUnauthorized();
   const config = await request<{ demo: boolean }>('/auth/config');
   if (config.demo) {
     await token();

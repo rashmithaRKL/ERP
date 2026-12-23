@@ -90,6 +90,70 @@ The public V97 activation page `/activate` (`pages/ActivationPage.tsx`, `feature
 starts a demo session. The token arrives in the fragment (`/activate#token=…`), is kept only in memory and is removed
 from the address bar with `history.replaceState` on first render; a reload therefore shows the invalid-link message.
 
+## Browser storage (MB-1f)
+
+All browser storage is named in `src/lib/browserStorage.ts`. That helper opens `localStorage` for the app and POS
+till. Only the offline write queue opens IndexedDB.
+`src/lib/browserStorage.test.ts` scans the source tree and fails on a new key or a new caller. To add a key, add a
+family or device key there, decide whether it survives sign-out, and add a row below.
+
+**Rule:** only the signed-in account may keep scoped data in the browser. A scoped key is
+`<prefix>:<tenant>:<user>[:<suffix>]` (IDs percent-encoded, so a `:` cannot shift the boundary). Everything scoped is
+removed
+
+- on sign-out, a demo persona switch and the operator sign-out (`endBrowserSession`, called after the server ended
+  the session and before the page reloads);
+- after `/api/auth/me` confirms a different account or workspace (`reconcileStorageOwner` in `App`). A 401 clears
+  scoped account data before any automatic demo sign-in, including after a reload. A network or server failure
+  preserves the data.
+
+**Session caches** (`SESSION_KEYS`) are copies of the signed-in workspace's data that must be readable before
+`/api/auth/me` answers, so their key has no owner segment. The value is `{tenant, user, value}`, and the copy is removed
+whenever its account is not the one signed in: at every sign-out above, on a 401, for an operator, and when another
+account or workspace signs in. A copy without a readable owner (the V110 bare theme) is never shown and is removed.
+
+| Store | Key or name | Written by | Scope | Removed |
+|---|---|---|---|---|
+| localStorage | `dex-theme` | `app/App.tsx` | device | never (also styles the sign-in screen) |
+| localStorage | `dex-locale` | `features/i18n/locale.ts` | device | never (also translates the sign-in screen) |
+| localStorage | `dex-motion` | `motion/motion.tsx` | device | never |
+| localStorage | `dex-workspace-theme` = `{tenant, user, value}` | `features/branding/themeTokens.ts` (`useWorkspaceTheme`) | session cache | sign-out rule above, a 401, an operator, any other account |
+| localStorage | `dex-favorites:<tenant>:<user>` | `app/workspace.tsx` | account | sign-out rule above |
+| localStorage | `dex-shopfloor-work-center:<tenant>:<user>` | `pages/ShopFloorPage.tsx` | account | sign-out rule above |
+| localStorage | `dex-import-mapping:<tenant>:<user>:<import type>` | `features/admin/imports/mapping.ts` | account | sign-out rule above |
+| localStorage | `dex-pos-register:<tenant>:<user>` | `features/pos/api.ts` | account | kept at sign-out (see below) |
+| localStorage | `dex-pos-till:<tenant>:<user>:<register>` | `features/pos/offline.ts` | account, register | kept at sign-out; removed when the sale completes or is refused |
+| IndexedDB | `dexlanka-offline-queue`, store `jobs` (index on owner tenant and user) | `features/offline/store.ts` | account | kept at sign-out; removed when delivered or discarded |
+
+Not storage: the `dexlanka-offline-queue` BroadcastChannel carries only the text `queue-changed`. The session and CSRF
+cookies are set by the server (HttpOnly session); the web app writes no cookie, uses no `sessionStorage`, Cache API or
+service worker. The React Query cache is memory only and is dropped when the account, workspace or role changes. Ask
+ERP conversations live in the chat panel's React state (gone on reload); the super-admin console keeps nothing in the
+browser (operator session clock, step-up and activation links are memory only, see "Super-admin console").
+
+The unscoped keys `dex-favorites`, `dex-shopfloor-work-center` and `erp.imports.mapping.<type>` were written before
+MB-1f. Session reconciliation and sign-out discard these entries because the old keys cannot identify the account or
+workspace that wrote them.
+
+The sign-in page therefore always shows the default look: the V110 theme cache used to carry the last workspace's
+theme there, which on a shared browser showed one workspace's branding to the next person. MB-2d brands the sign-in
+page by host instead.
+
+**What survives sign-out, and why.** Only pending point-of-sale work: the till record (cart and the pending payment
+with its idempotency key; the Lock terminal dialog promises both stay for the next sign-in), the register pointer (so
+the till holding the pending payment reopens on its register) and the IndexedDB write queue (V43). They stay bound to
+the account that created them and are never sent under another:
+
+- the till key contains workspace, user and register, and the till loads only the key of the signed-in account;
+- every queue operation takes the owner and the index is `(tenant, user, id)`; an engine only drains its own owner;
+- before each send the engine checks `/api/auth/me` against the saved owner (`verifyQueueSession`: another user,
+  another workspace, an operator or an account gate holds the write for sign-in) and the request carries
+  `X-Dex-Queue-Tenant` and `X-Dex-Queue-User`, which the API compares with the session (`QueuedWriteOwner`, 403
+  `QUEUED_SESSION_REQUIRED`).
+
+Consequences: favorites, the last work center, remembered import column mappings and other scoped preferences are
+forgotten at every sign-out and session timeout by design. If they should persist they belong in a per-user server setting, not in the browser.
+
 ## Super-admin console (MB-0h, MB-0i)
 
 `/operator` (`pages/OperatorPage.tsx`, lazy) is DexLanka's console: **Clients** (search, status, sections, users,

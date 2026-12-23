@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, KeyRound, LoaderCircle, LogOut } from 'lucide-react';
 import { request, token } from '../../lib/api';
 import type { Session } from '../../lib/api';
+import { endBrowserSession } from '../../lib/browserStorage';
 import { PASSWORD_MIN } from './api';
 import { PasswordFields, usePasswordChange } from './PasswordFields';
 import './admin.css';
@@ -60,6 +61,7 @@ export function ForcePasswordChange({ user, onDone }: { user: Session; onDone: (
           className="text-button"
           onClick={async () => {
             await request('/auth/logout', {});
+            endBrowserSession(user);
             await token();
             qc.clear();
             window.location.reload();

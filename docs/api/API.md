@@ -1408,8 +1408,10 @@ buttons use the V96 accent with a black or white label chosen for contrast. The 
 
 - Opening any page with `?theme=default` shows the default look for that page load. The page ignores both the theme
   and its cached copy.
-- The web caches the last theme it loaded (`localStorage` `dex-workspace-theme`) for the sign-in page. Signing out and
-  operator sessions clear that cache.
+- The web caches the signed-in workspace's theme (`localStorage` `dex-workspace-theme`, tagged with its workspace and
+  user) only so a reload does not flash the default look. MB-1f removes it at sign-out, on a 401, for an operator and
+  when another account or workspace signs in, so the sign-in page shows the default look until MB-2d brands it by
+  host.
 - The platform operator's reset above removes a workspace's theme.
 
 ### First-administrator activation links (MB-0g, V97)

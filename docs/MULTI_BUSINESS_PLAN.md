@@ -1087,7 +1087,7 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-1c | R1 | P0 | Planned | MB-1a, MB-1b | Codex | — | — | RLS migration, tenant-context component | Claude A + human (gate 15) | — | — | no | — |
 | MB-1d | R1 | P0 | Planned | MB-2a | Claude A | — | — | FK migrations (expand/contract) | Codex | — | — | no | — |
 | MB-1e | R1 | P0 | Planned | MB-1c | Codex | — | — | `jobs/`, `outbox/`, schedulers, exports, imports | Claude A | — | — | no | — |
-| MB-1f | R1 | P1 | In progress 23 Dec 2026 (Claude wave, resumed) | — | Codex | — | `mb1f-storage` | web storage helper, owner scoping, offline queue and tests | Independent reviewer | `691777f`, static review | Test approval pending | no | — |
+| MB-1f | R1 | P1 | In progress 23 Dec 2026 (Claude wave, resumed) | — | Codex | — | `mb1f-storage` | web storage helper, owner scoping, offline queue and tests; 23 Dec: V110 theme cache (owner-bound session cache), V105 import mappings scoped | Independent reviewer | `691777f`, `fdd06bf`; vitest 579/579, static inventory tests | Test approval pending | no | — |
 | MB-1g | R1 | P0 | Planned | MB-1c | Codex | — | — | `src/test/.../tenancy/` | Claude A | — | — | no | — |
 | MB-2a | R1 | P0 | Planned | MB-1c, MB-28a | Claude A | — | — | `persons`, users migration, auth | Codex + human | — | — | no | — |
 | MB-2b | R1 | P0 | Planned | MB-2a, MB-20a | Codex | — | — | invitation/recovery/verification | Claude A | — | — | no | — |
