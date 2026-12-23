@@ -3,14 +3,15 @@ import { useTabParam, useUrlParams } from '../../app/urlState';
 import { useWorkspace } from '../../app/workspace';
 import { request } from '../../lib/api';
 import { num } from '../../lib/format';
-import { POS, posViews, SESSION_POLL_MS } from './api';
+import { BACK_OFFICE, POS, posViews, SESSION_POLL_MS } from './api';
 import type { SessionCounts } from './api';
+import { useCodEnabled } from './cod';
 import { activeNavKey, navChange, posNavItems, posPanel } from './shellNav';
 import './pos-navigation.css';
 
 export function PosNavigation({ compact = false }: { compact?: boolean }) {
   const { can, data } = useWorkspace();
-  const views = posViews(can);
+  const views = posViews(can, useCodEnabled(can(...BACK_OFFICE)));
   const fallback = views[0] ?? 'till';
   const [tab] = useTabParam(views, fallback);
   const [params, update] = useUrlParams();

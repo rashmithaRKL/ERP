@@ -1,7 +1,10 @@
 import { useTabParam } from '../app/urlState';
 import { useWorkspace } from '../app/workspace';
 import { Empty, Panel } from '../components';
-import { posViews } from '../features/pos/api';
+import { BACK_OFFICE, posViews } from '../features/pos/api';
+import { useCodEnabled } from '../features/pos/cod';
+import { PosCodOutstanding } from '../features/pos/PosCodOutstanding';
+import { PosDeliveries } from '../features/pos/PosDeliveries';
 import { PosReceipts, PosReports, PosSessions } from '../features/pos/PosHistory';
 import { PosRegisterToolbar } from '../features/pos/PosRegisterToolbar';
 import { PosPriceBook, PosRegisters } from '../features/pos/PosSetup';
@@ -13,7 +16,7 @@ import '../features/pos/pos.css';
 /** Point of sale inside the ERP workspace. The existing tab and cashier-panel URLs continue to select the same views. */
 export default function PosPage() {
   const { can } = useWorkspace();
-  const views = posViews(can);
+  const views = posViews(can, useCodEnabled(can(...BACK_OFFICE)));
   const fallback = views[0] ?? 'till';
   const [tab] = useTabParam(views, fallback);
   if (!views.length) {
@@ -38,6 +41,8 @@ export default function PosPage() {
       {view === 'receipts' && <PosReceipts />}
       {view === 'sessions' && <PosSessions />}
       {view === 'pickup-monitor' && <PosPickupMonitor />}
+      {view === 'deliveries' && <PosDeliveries />}
+      {view === 'cod-outstanding' && <PosCodOutstanding />}
       {view === 'prices' && <PosPriceBook />}
       {view === 'setup' && <PosRegisters />}
       {view === 'reports' && <PosReports />}

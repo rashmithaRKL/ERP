@@ -7,9 +7,11 @@ import type { Row, Value } from '../../lib/api';
 import { codeLabel, text } from '../../lib/format';
 import { centsToDecimal } from '../accounting/cents';
 import { serverCents } from '../receivables/money';
-import { POS, qs, usePosRefresh } from './api';
+import { BACK_OFFICE, MANAGERS, POS, qs, usePosRefresh } from './api';
 import type { Quote } from './api';
 import { cartBody } from './cart';
+import { useCodEnabled } from './cod';
+import { CodPlanDialog } from './CodPlanDialog';
 import type { Approval, Cart } from './cart';
 import { OverrideDialog } from './OverrideDialog';
 import { Money, PosDialog, ReasonDialog, str } from './shared';
@@ -65,16 +67,17 @@ export function BookPickup({
             expectedTotal: total,
             customerReference: str(form, 'customerReference').trim() || undefined,
             expiresAt: kind === 'RESERVATION' ? str(form, 'expiresAt') || undefined : undefined,
-            cake: kind === 'CAKE'
-              ? {
-                  event: str(form, 'event').trim() || undefined,
-                  productionAt: str(form, 'productionAt') || undefined,
-                  design: str(form, 'design').trim() || undefined,
-                  flavour: str(form, 'flavour').trim() || undefined,
-                  size: str(form, 'size').trim() || undefined,
-                  allergens: str(form, 'allergens').trim() || undefined,
-                }
-              : undefined,
+            cake:
+              kind === 'CAKE'
+                ? {
+                    event: str(form, 'event').trim() || undefined,
+                    productionAt: str(form, 'productionAt') || undefined,
+                    design: str(form, 'design').trim() || undefined,
+                    flavour: str(form, 'flavour').trim() || undefined,
+                    size: str(form, 'size').trim() || undefined,
+                    allergens: str(form, 'allergens').trim() || undefined,
+                  }
+                : undefined,
             cart: cartBody(cart),
           },
           key,
@@ -196,7 +199,12 @@ export function PickupOrders({
   onCollect: (id: string) => Promise<void>;
   onClose: () => void;
 }) {
-  const { user } = useWorkspace();
+  const { user, can } = useWorkspace();
+  const codEnabled = useCodEnabled(can(...BACK_OFFICE));
+  // V116: SALES and ADMIN book cash-on-delivery; cashiers collect at the counter only.
+  const canDeliver = codEnabled && can(...MANAGERS);
+  const [delivering, setDelivering] = useState<Row | null>(null);
+  const [notice, setNotice] = useState('');
   const [query, setQuery] = useState('');
   const [openOnly, setOpenOnly] = useState(true);
   const [cancel, setCancel] = useState<Row | null>(null);
@@ -295,6 +303,11 @@ export function PickupOrders({
       {!online && <p role="status">Reconnect to load or collect pickups.</p>}
       {online && pickups.isPending && <p role="status">Loading {title.toLowerCase()}…</p>}
       {orders?.length === 0 && <p className="pos-muted">No matching {title.toLowerCase()}.</p>}
+      {notice && (
+        <p className="pos-muted" role="status">
+          {notice}
+        </p>
+      )}
       {(error || pickups.error) && (
         <p className="form-error" role="alert">
           {error || pickups.error?.message}
@@ -362,6 +375,19 @@ export function PickupOrders({
                     >
                       Cancel pickup
                     </button>
+                    {canDeliver && (
+                      <button
+                        type="button"
+                        className="button secondary"
+                        disabled={!online || !!reviewing}
+                        onClick={() => {
+                          setNotice('');
+                          setDelivering(order);
+                        }}
+                      >
+                        Deliver (COD)
+                      </button>
+                    )}
                   </div>
                 )}
               </li>
@@ -371,15 +397,27 @@ export function PickupOrders({
       )}
     </div>
   );
+  const delivery = delivering && (
+    <CodPlanDialog
+      order={delivering}
+      onClose={() => setDelivering(null)}
+      onBooked={async (message) => {
+        setNotice(message);
+        await refresh();
+      }}
+    />
+  );
   if (embedded)
     return (
       <>
         {content}
         {cancellation}
+        {delivery}
       </>
     );
   return (
-    cancellation || (
+    cancellation ||
+    delivery || (
       <Overlay title={title} wide onClose={() => !reviewing && onClose()}>
         {content}
       </Overlay>

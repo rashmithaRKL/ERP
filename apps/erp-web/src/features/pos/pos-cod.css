@@ -1,0 +1,102 @@
+/* V116 cash on delivery: board, outstanding report and delivery timeline. Theme tokens only (light and dark). */
+.cod-totals {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0 0 10px;
+}
+.cod-heading {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--heading);
+}
+
+.cod-timeline {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0 0 0 6px;
+  list-style: none;
+}
+.cod-timeline::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 11px;
+  width: 2px;
+  background: var(--border);
+}
+.cod-event {
+  position: relative;
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.cod-event strong {
+  display: block;
+  color: var(--heading);
+  font-size: 13px;
+}
+.cod-event p {
+  margin: 4px 0 0;
+  color: var(--text);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cod-dot {
+  width: 12px;
+  height: 12px;
+  margin-top: 3px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--tone-blue);
+  box-shadow: 0 0 0 1px var(--border);
+}
+.cod-dispatched .cod-dot {
+  background: var(--tone-teal);
+}
+.cod-failed .cod-dot,
+.cod-refused .cod-dot {
+  background: var(--tone-red);
+}
+.cod-returned .cod-dot,
+.cod-cancelled .cod-dot {
+  background: var(--muted);
+}
+
+.cod-actions {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@container pos-workspace (max-width: 640px) {
+  .cod-totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 480px) {
+  .cod-totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cod-filters .pos-register-filter {
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+  .cod-filters .pos-register-filter select {
+    flex: 1;
+    min-width: 0;
+  }
+  .cod-actions .button {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+}
+@media (pointer: coarse) {
+  .cod-filters select,
+  .cod-actions .button {
+    min-height: 44px;
+  }
+}
