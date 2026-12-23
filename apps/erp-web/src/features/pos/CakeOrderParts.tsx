@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Overlay } from '../../components';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
@@ -153,7 +153,6 @@ export function NextStageButton({
   onError: (message: string) => void;
 }) {
   const refresh = usePosRefresh();
-  const key = useRef(newRequestKey());
   const [pending, setPending] = useState(false);
   const next = canChangeProduction(pickup) ? nextStage(fulfilmentStatus(pickup)) : null;
   if (!next) return null;
@@ -164,12 +163,13 @@ export function NextStageButton({
       await request(
         '/pos/pickups/' + encodeURIComponent(text(pickup.id)) + '/production',
         productionBody(pickup, { stage: next ?? undefined }),
-        key.current,
+        // One key per click: expectedVersion already stops a repeated move, and a stale one needs a fresh command.
+        newRequestKey(),
       );
-      key.current = newRequestKey();
       await refresh();
     } catch (problem) {
       onError((problem as Error).message);
+      void refresh();
     } finally {
       setPending(false);
     }
