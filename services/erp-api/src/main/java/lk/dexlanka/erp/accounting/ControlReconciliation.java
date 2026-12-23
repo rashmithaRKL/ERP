@@ -100,6 +100,7 @@ final class ControlReconciliation {
                 + " open by days past due, less unapplied receipts) plus " + amount(receivables.unbilled())
                 + " delivered but not yet invoiced or credited, against receivables less customer advances";
         arAgeing.link("/receivables?tab=balances", "Open customer balances and ageing");
+        manualEntries(named, p, arAgeing, false);
 
         var ap = line("AP_CONTROL", "Supplier open items against payables", "BALANCE", List.of("ACCOUNTS_PAYABLE"));
         ap.source = payables.payables();
@@ -170,6 +171,7 @@ final class ControlReconciliation {
                 + ", against accounts payable less supplier advances. Goods received not invoiced ("
                 + amount(dec(owed.get("grni"))) + ") are in GRNI and not compared here";
         apAgeing.link("/payables?tab=balances", "Open supplier balances and ageing");
+        manualEntries(named, p, apAgeing, false);
         return List.of(ar, arDay, arAgeing, ap, apDay, advances, advancesDay, apAgeing);
     }
 
@@ -236,11 +238,12 @@ final class ControlReconciliation {
                         .addValue("cap", MAX_REFERENCES));
         if (rows.isEmpty()) return;
         long before = line.referenceCount;
+        long manual = ((Number) rows.getFirst().get("total")).longValue();
         for (var r : rows) line.entry(r.get("id"), r.get("reference"), r.get("posting_date"));
-        line.referenceCount = before + ((Number) rows.getFirst().get("total")).longValue();
-        line.detail += ". " + line.referenceCount + " manual journal or reversal"
-                + (line.referenceCount == 1 ? "" : "s") + " on these accounts " + (day ? "this day" : "to date")
-                + (line.referenceCount == 1 ? " is" : " are") + " listed; no subledger includes them";
+        line.referenceCount = before + manual;
+        line.detail += ". " + manual + " manual journal or reversal" + (manual == 1 ? "" : "s") + " on these accounts "
+                + (day ? "this day" : "to date") + (manual == 1 ? " is" : " are")
+                + " listed; no subledger includes them";
     }
 
     // ------------------------------------------------------------------ stock

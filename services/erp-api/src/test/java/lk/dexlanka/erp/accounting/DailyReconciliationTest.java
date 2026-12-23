@@ -3,9 +3,11 @@ package lk.dexlanka.erp.accounting;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.payables.PayablesCommands;
+import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.receivables.ReceivablesCommands;
 import lk.dexlanka.erp.receivables.RefundService;
 import lk.dexlanka.erp.receivables.SettlementCommands;
@@ -15,9 +17,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 /** MB-27f. Real posting commands for mixed activity, historical cutoffs and cross-document references. */
 class DailyReconciliationTest extends PeriodCloseTestSupport {
     private static final String DAILY = "/api/accounting/reconciliation/daily";
+    private static final String DAYS = "/api/accounting/reconciliation/days";
 
     @Autowired
     RefundService refunds;
+
+    @Autowired
+    ReconciliationStateSections stateSections;
 
     private static Map<String, Object> line(Map<String, Object> report, String code) {
         return list(report, "sections").stream()
@@ -37,6 +43,28 @@ class DailyReconciliationTest extends PeriodCloseTestSupport {
                 .toList();
     }
 
+    private static List<Object> flaggedCodes(Map<String, Object> report) {
+        return list(report, "sections").stream()
+                .flatMap(section -> list(section, "lines").stream())
+                .filter(l -> Boolean.TRUE.equals(l.get("flagged")))
+                .map(l -> l.get("code"))
+                .toList();
+    }
+
+    /** Every reference names the document the UI opens; only a stock reference (no document table) may not. */
+    private static void assertDocumentIds(Map<String, Object> report) {
+        assertThat(list(report, "sections").stream()
+                        .flatMap(section -> list(section, "lines").stream())
+                        .flatMap(l -> list(l, "references").stream()))
+                .allSatisfy(r -> {
+                    assertThat(r).containsKey("document_id");
+                    if (!"STOCK_REFERENCE".equals(r.get("type")))
+                        assertThat(r.get("document_id"))
+                                .as("document_id of %s", r)
+                                .isNotNull();
+                });
+    }
+
     @Test
     void mixedDayAgreesWithPeriodCloseAndOtherTenantsCannotSeeTheFigures() throws Exception {
         delivery("100", "25", "DN-1");
@@ -47,9 +75,27 @@ class DailyReconciliationTest extends PeriodCloseTestSupport {
         payments.submit(finance, payment, id());
         payments.approve(admin, payment, id());
 
+        // The test fixture books a finished good's opening value to materials inventory: the total agrees, the
+        // per-account split does not, until it is reclassified.
+        var misclassified = get(finance, DAILY);
+        assertThat(flaggedCodes(misclassified)).containsExactly("STOCK_VALUE_ACCOUNT", "STOCK_VALUE_ACCOUNT");
+        assertThat(amount(line(misclassified, "STOCK_VALUE"), "difference")).isZero();
+        s.journal(admin, "RECLASS", "Finished goods opening value", "FG_INVENTORY", "RAW_INVENTORY", bd("1000"));
+
         var report = get(finance, DAILY);
         assertThat(flags(report)).isEmpty();
         assertThat(map(report, "summary")).containsEntry("balanced", true);
+        assertDocumentIds(report);
+        assertThat(amount(line(report, "AR_CONTROL_DAY"), "source"))
+                .isEqualByComparingTo(amount(line(report, "AR_CONTROL"), "source"));
+        assertThat(list(line(report, "AR_AGEING"), "components")).isNotEmpty();
+        assertThat(list(line(report, "AP_AGEING"), "components"))
+                .extracting(c -> c.get("label"))
+                .contains("Open advances");
+        assertThat(line(report, "TAX_ACCOUNT_BALANCE")).containsEntry("flagged", false);
+        assertThat(list(line(report, "CASH_ACCOUNT"), "references"))
+                .extracting(r -> r.get("type"))
+                .contains("CUSTOMER_RECEIPT", "SUPPLIER_PAYMENT");
         assertThat(amount(line(report, "AR_CONTROL"), "source")).isEqualByComparingTo("2090");
         assertThat(amount(line(report, "AP_ADVANCES"), "source")).isEqualByComparingTo("250");
         assertThat(amount(line(report, "CASH_ACCOUNT"), "source")).isEqualByComparingTo("750");
@@ -97,6 +143,7 @@ class DailyReconciliationTest extends PeriodCloseTestSupport {
         assertThat(amount(line(before, "CASH_ACCOUNT"), "source")).isEqualByComparingTo("50");
         assertThat(amount(line(before, "AR_CONTROL"), "source")).isEqualByComparingTo("-80");
 
+        assertDocumentIds(before);
         var after = get(finance, DAILY);
         assertThat(map(after, "summary")).containsEntry("balanced", true);
         assertThat(amount(line(after, "CASH_ACCOUNT"), "source")).isEqualByComparingTo("20");
@@ -136,5 +183,98 @@ class DailyReconciliationTest extends PeriodCloseTestSupport {
                         "SELECT COUNT(*) FROM audit_events WHERE tenant_id=? AND action='FINANCIAL_STATEMENT_EXPORTED'",
                         t))
                 .isEqualTo(1);
+    }
+
+    @Test
+    void aManualJournalOnReceivablesBreaksTheControlOnItsDayAndAfterUntilItIsReversed() throws Exception {
+        var yesterday = today.minusDays(1);
+        stateSections.clear();
+        assertThat(json(query(finance, "/api/state?days=7").andExpect(status().isOk()))
+                        .get("reconciliation"))
+                .isNull();
+
+        String entry = s.journal(
+                finance,
+                "MJ-TEST",
+                "Invoice keyed as a journal",
+                yesterday,
+                Store.MANUAL,
+                null,
+                List.of(
+                        new Store.JournalLine("ACCOUNTS_RECEIVABLE", bd("500"), BigDecimal.ZERO, null),
+                        new Store.JournalLine("SALES_REVENUE", BigDecimal.ZERO, bd("500"), null)));
+
+        var day = get(finance, DAILY + "?date=" + yesterday);
+        assertThat(flaggedCodes(day)).containsExactlyInAnyOrder("AR_CONTROL_DAY", "AR_CONTROL", "AR_AGEING");
+        for (String code : List.of("AR_CONTROL_DAY", "AR_CONTROL", "AR_AGEING")) {
+            assertThat(amount(line(day, code), "difference")).isEqualByComparingTo("-500");
+            assertThat(list(line(day, code), "references"))
+                    .anySatisfy(r -> assertThat(r)
+                            .containsEntry("type", "JOURNAL_ENTRY")
+                            .containsEntry("entry_id", entry)
+                            .containsEntry("document_id", entry));
+        }
+        assertThat(line(day, "AR_CONTROL")).extracting(l -> l.get("link")).isNotNull();
+
+        // Today posts nothing on receivables: the day line agrees, the balances still carry the journal.
+        var now = get(finance, DAILY);
+        assertThat(flaggedCodes(now)).containsExactlyInAnyOrder("AR_CONTROL", "AR_AGEING");
+
+        var range = get(finance, DAYS + "?from=" + yesterday + "&to=" + today);
+        assertThat(range).containsEntry("from", yesterday.toString()).containsEntry("to", today.toString());
+        assertThat(list(range, "days")).hasSize(2);
+        assertThat(list(range, "days").getFirst())
+                .containsEntry("date", yesterday.toString())
+                .containsEntry("flagged", 3)
+                .containsEntry("balanced", false)
+                .containsEntry("flagged_sections", List.of("CONTROL"));
+        assertThat(list(range, "days").getLast()).containsEntry("flagged", 2);
+        assertThat(list(get(finance, DAYS), "days")).hasSize(14);
+        query(finance, DAYS + "?from=" + today + "&to=" + yesterday).andExpect(status().isBadRequest());
+        query(finance, DAYS + "?from=" + today.minusDays(31) + "&to=" + today).andExpect(status().isBadRequest());
+        query(finance, DAYS + "?to=" + today.plusDays(1)).andExpect(status().isBadRequest());
+        query(finance, DAYS + "?from=2026-02-30").andExpect(status().isBadRequest());
+        query(salesRep, DAYS).andExpect(status().isForbidden());
+
+        // The state key reports yesterday, recomputed once an entry dated on or before it is posted.
+        assertThat(map(json(query(finance, "/api/state?days=7").andExpect(status().isOk())), "reconciliation"))
+                .containsEntry("date", yesterday.toString())
+                .containsEntry("flagged", 3)
+                .containsEntry("balanced", false);
+        assertThat(map(json(query(admin, "/api/state?days=7").andExpect(status().isOk())), "reconciliation"))
+                .containsEntry("flagged", 3);
+        assertThat(json(query(salesRep, "/api/state?days=7").andExpect(status().isOk())))
+                .doesNotContainKey("reconciliation");
+        s.journal(
+                finance,
+                "MJ-TEST-2",
+                "Supplier bill keyed as a journal",
+                yesterday,
+                Store.MANUAL,
+                null,
+                List.of(
+                        new Store.JournalLine("SALES_REVENUE", bd("100"), BigDecimal.ZERO, null),
+                        new Store.JournalLine("ACCOUNTS_PAYABLE", BigDecimal.ZERO, bd("100"), null)));
+        assertThat(map(json(query(finance, "/api/state?days=7").andExpect(status().isOk())), "reconciliation"))
+                .containsEntry("date", yesterday.toString())
+                .containsEntry("flagged", 6)
+                .containsEntry("flagged_sections", List.of("CONTROL"));
+
+        // The report never corrects anything: reversing the journal today clears the balances from today on.
+        s.journal(
+                finance,
+                "MJ-TEST-REV",
+                "Reversal of the misposted invoice",
+                today,
+                Store.REVERSAL,
+                entry,
+                List.of(
+                        new Store.JournalLine("SALES_REVENUE", bd("500"), BigDecimal.ZERO, null),
+                        new Store.JournalLine("ACCOUNTS_RECEIVABLE", BigDecimal.ZERO, bd("500"), null)));
+        var reversed = get(finance, DAILY);
+        assertThat(flaggedCodes(reversed)).containsExactlyInAnyOrder("AR_CONTROL_DAY", "AP_CONTROL", "AP_AGEING");
+        assertThat(flaggedCodes(get(finance, DAILY + "?date=" + yesterday)))
+                .containsExactlyInAnyOrder(
+                        "AR_CONTROL_DAY", "AR_CONTROL", "AR_AGEING", "AP_CONTROL_DAY", "AP_CONTROL", "AP_AGEING");
     }
 }
