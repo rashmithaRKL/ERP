@@ -1457,3 +1457,13 @@ that read tenant tables). No migration: MB-1a adds checks only.
   row the catalogue does not show (enabled, forced, exactly one permissive policy with section 5's expression), or
   guards that differ from `pg_trigger`. Once MB-1c creates `app_current_tenant()`, every tenant-owned table without
   enabled and forced RLS fails (plan section 5).
+
+## Daily reconciliation (MB-27f, slot V119 unused)
+
+No migration: the report reads existing tables only (`journal_entries`/`journal_lines`, `stock_ledger`,
+`stock_balances`, `lots`, the receivables and payables documents and allocations, `pos_sales`, `pos_returns`,
+`pos_sale_tenders`, `pos_refunds`, `pos_sessions`, `pos_session_counts`, `pos_cash_movements`, `tax_lines`,
+`serial_units`, `serial_sales`, `warranty_registrations`) through the existing indexes
+(`journal_entries_tenant_posting`, `journal_entries(tenant_id, created_at DESC, id DESC)`, `tax_lines_tenant_period`,
+`stock_ledger_reference_reason`). Nothing is stored: the `/api/state` key `reconciliation` (12100) keeps its summary in
+an in-memory cache per workspace, keyed by the newest journal entry dated on or before the day.

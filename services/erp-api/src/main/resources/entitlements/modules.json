@@ -283,7 +283,8 @@
         "payables_settlement",
         "tax_compliance",
         "year_end",
-        "banking"
+        "banking",
+        "reconciliation"
       ]
     },
     {
