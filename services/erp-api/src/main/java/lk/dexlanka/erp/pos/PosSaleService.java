@@ -94,7 +94,15 @@ public class PosSaleService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> quote(Actor a, String registerId, PosCommands.Cart c, String pickupId) {
+        return quote(a, registerId, c, pickupId, null);
+    }
+
+    /** {@code pickupLines} (V115): the part of a reservation collected now; null quotes everything that remains. */
+    @Transactional(readOnly = true)
+    public Map<String, Object> quote(
+            Actor a, String registerId, PosCommands.Cart c, String pickupId, List<PosCommands.PickupLine> pickupLines) {
         a.allow(PosAccess.TILL);
+        require(pickupLines == null || !blank(pickupId), "Choose the pickup to collect");
         var register = access.sellingRegister(a, registerId, false);
         var open = s.list(
                 "SELECT business_date FROM pos_sessions WHERE tenant_id=? AND register_id=? AND status='OPEN'",
@@ -103,7 +111,7 @@ public class PosSaleService {
         LocalDate date = open.isEmpty()
                 ? Store.today()
                 : LocalDate.parse(String.valueOf(open.getFirst().get("business_date")));
-        var pickup = blank(pickupId) ? null : pickups.forCheckout(a, register, pickupId, false);
+        var pickup = blank(pickupId) ? null : pickups.forCheckout(a, register, pickupId, false, pickupLines, null);
         var priced = pricing.price(a, register, date, pickup == null ? c : pickup.cart());
         var out = new LinkedHashMap<String, Object>(priced.toMap());
         if (priced.customer() != null) {
@@ -118,6 +126,11 @@ public class PosSaleService {
             out.put("pickup_number", pickup.number());
             out.put("pickup_advance", appliedAdvance);
             out.put("balance_due", priced.total().subtract(appliedAdvance));
+            out.put("pickup_version", pickup.version());
+            out.put("pickup_final", pickup.finalCollection());
+            out.put("pickup_lines", pickup.selection());
+            out.put("pickup_remaining", pickup.remaining());
+            out.put("pickup_advance_remaining", pickup.advance().subtract(appliedAdvance));
         }
         out.put("business_date", date.toString());
         return out;
@@ -142,7 +155,12 @@ public class PosSaleService {
             String registerId = str(session, "register_id");
             var register = access.register(a, registerId, false);
             LocalDate date = LocalDate.parse(String.valueOf(session.get("business_date")));
-            var pickup = blank(c.pickupId()) ? null : pickups.forCheckout(a, register, c.pickupId(), true);
+            require(
+                    !blank(c.pickupId()) || c.pickupLines() == null && c.expectedVersion() == null,
+                    "Choose the pickup to collect");
+            var pickup = blank(c.pickupId())
+                    ? null
+                    : pickups.forCheckout(a, register, c.pickupId(), true, c.pickupLines(), c.expectedVersion());
             if (pickup != null)
                 require(blank(c.parkedId()) && blank(c.exchangeReturnId()), "Collect the pickup as its own sale");
             var cart = pickup == null ? c.cart() : pickup.cart();
@@ -249,7 +267,7 @@ public class PosSaleService {
 
             // Stock: what the item lines take (stocked items themselves, kits their components; services, non-stock,
             // digital and made-to-order items nothing), in (item, line) order, FEFO/FIFO within the item.
-            if (pickup != null) pickups.release(a, pickup.id());
+            if (pickup != null) pickups.releaseFor(a, pickup, priced);
             var issues = new HashMap<Integer, List<PosLedger.Issue>>();
             var costs = new HashMap<Integer, BigDecimal>();
             var inventory = new HashMap<Integer, Map<String, BigDecimal>>();
@@ -479,11 +497,13 @@ public class PosSaleService {
                             + (customer == null ? "" : " · " + customer.get("name")),
                     "POS_SALE",
                     saleId);
-            if (pickup != null) pickups.collected(a, pickup, saleId);
+            if (pickup != null) pickups.collected(a, pickup, saleId, appliedAdvance);
             // The on-account invoice's tax is recorded under the receipt, so capture it once the receipt is written.
             if (invoiceId != null) DocumentSnapshots.capture(s, a, DocumentSnapshots.CUSTOMER_INVOICE, invoiceId);
             DocumentSnapshots.capture(s, a, DocumentSnapshots.POS_SALE, saleId);
-            return query.receipt(a, saleId, false);
+            var receipt = query.receipt(a, saleId, false);
+            if (pickup != null) receipt.put("pickup", pickups.afterCollection(a, pickup));
+            return receipt;
         });
     }
 

@@ -33,8 +33,20 @@ class PosPickupController {
             @RequestParam(defaultValue = "") String kind,
             @RequestParam(defaultValue = "") String q,
             @RequestParam(defaultValue = "") String after,
-            @RequestParam(defaultValue = "30") int limit) {
-        return pickups.monitor(Actor.of(a), status, registerId, kind, q, after, limit);
+            @RequestParam(defaultValue = "30") int limit,
+            @RequestParam(defaultValue = "") String from,
+            @RequestParam(defaultValue = "") String to) {
+        return pickups.monitor(Actor.of(a), status, registerId, kind, q, after, limit, from, to);
+    }
+
+    @GetMapping("/calendar")
+    Map<String, Object> calendar(
+            Authentication a,
+            @RequestParam String from,
+            @RequestParam String to,
+            @RequestParam(defaultValue = "") String registerId,
+            @RequestParam(defaultValue = "") String kind) {
+        return cakes.calendar(Actor.of(a), from, to, registerId, kind);
     }
 
     @GetMapping("/monitor/{id}")

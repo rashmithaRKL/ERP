@@ -1,10 +1,15 @@
 package lk.dexlanka.erp.pos;
 
+import static lk.dexlanka.erp.platform.Store.dec;
 import static lk.dexlanka.erp.platform.Store.require;
 import static lk.dexlanka.erp.platform.Store.str;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -27,21 +32,46 @@ class PosCakeProduction {
             "(CASE WHEN p.status='OPEN' AND " + DUE_FOR_READ + " THEN 'EXPIRED' ELSE p.status END)";
     static final String LEGACY_STATUS =
             "CASE " + EFFECTIVE_STATUS + " WHEN 'EXPIRED' THEN 'CANCELLED' ELSE p.status END AS status";
-    static final String PROJECTION = """
+    private static final String COLLECTIONS =
+            "FROM pos_pickup_collections pc WHERE pc.tenant_id=p.tenant_id AND pc.pickup_id=p.id";
+    private static final String ADVANCE_RECEIPT =
+            "FROM customer_receipts ar WHERE ar.tenant_id=p.tenant_id AND ar.id=p.advance_receipt_id";
+    private static final String ADVANCE_REMAINING =
+            "COALESCE((SELECT ar.unallocated_amount " + ADVANCE_RECEIPT + "),0)";
+    /** Open bookings: the booked value of the uncollected units less the deposit still held; closed ones owe nothing. */
+    static final String BALANCE_DUE = "(CASE WHEN " + EFFECTIVE_STATUS + "='OPEN' THEN GREATEST(0,p.quoted_total"
+            + "-COALESCE((SELECT SUM(pc.booked_value) " + COLLECTIONS + "),0)-" + ADVANCE_REMAINING
+            + ") ELSE 0 END)";
+
+    static final String PROJECTION =
+            """
             , p.version, p.customer_reference, p.cod_delivery_id,
-              CASE WHEN p.status='COLLECTED' THEN 'COMPLETED' ELSE %s END AS order_status,
+              CASE WHEN p.status='COLLECTED' THEN 'COMPLETED' ELSE %1$s END AS order_status,
               TO_CHAR(p.expires_at,'YYYY-MM-DD"T"HH24:MI') AS expires_at,
               CASE WHEN p.status='EXPIRED' THEN p.closed_at END AS expired_at,
               CASE WHEN p.status='COLLECTED' THEN 'COLLECTED'
                    WHEN p.status IN ('CANCELLED','EXPIRED') THEN 'RELEASED'
+                   WHEN p.kind='RESERVATION' AND EXISTS (SELECT 1 %2$s) THEN 'PARTIALLY_COLLECTED'
                    WHEN p.kind='RESERVATION' THEN 'HELD'
                    ELSE COALESCE(p.cake_stage,'AWAITING_PRODUCTION') END AS fulfilment_status,
               CASE WHEN p.kind='CAKE' THEN
                   (COALESCE(p.cake_details,'{}'::jsonb) || jsonb_build_object(
                       'production_at', TO_CHAR(p.production_at,'YYYY-MM-DD"T"HH24:MI'),
-                      'maker_id', p.maker_id))::text
-              END AS cake_json
-            """.formatted(EFFECTIVE_STATUS);
+                      'maker_id', p.maker_id,
+                      'maker_name', (SELECT mu.name FROM users mu WHERE mu.tenant_id=p.tenant_id AND mu.id=p.maker_id)))::text
+              END AS cake_json,
+              p.advance_amount AS pay_advance,
+              COALESCE((SELECT SUM(pc.advance_applied) %2$s),0) AS advance_applied,
+              ROUND(%3$s,2) AS advance_remaining,
+              ROUND(COALESCE((SELECT SUM(cs.total_amount) FROM pos_pickup_collections pc
+                  JOIN pos_sales cs ON cs.tenant_id=pc.tenant_id AND cs.id=pc.sale_id
+                  WHERE pc.tenant_id=p.tenant_id AND pc.pickup_id=p.id),0),2) AS collected_total,
+              ROUND(COALESCE((SELECT SUM(rt.total_amount) FROM pos_pickup_collections pc
+                  JOIN pos_returns rt ON rt.tenant_id=pc.tenant_id AND rt.sale_id=pc.sale_id
+                  WHERE pc.tenant_id=p.tenant_id AND pc.pickup_id=p.id),0)
+                  + COALESCE((SELECT ar.refunded_amount %4$s),0),2) AS refunded_total,
+              ROUND(%5$s,2) AS balance_due
+            """.formatted(EFFECTIVE_STATUS, COLLECTIONS, ADVANCE_REMAINING, ADVANCE_RECEIPT, BALANCE_DUE);
     private static final String SCOPED_ORDERS = """
             FROM pos_pickup_orders p
             JOIN pos_registers r ON r.tenant_id=p.tenant_id AND r.id=p.register_id
@@ -62,10 +92,12 @@ class PosCakeProduction {
 
     private final Store s;
     private final WarehouseScope warehouses;
+    private final ObjectMapper json;
 
-    PosCakeProduction(Store s, WarehouseScope warehouses) {
+    PosCakeProduction(Store s, WarehouseScope warehouses, ObjectMapper json) {
         this.s = s;
         this.warehouses = warehouses;
+        this.json = json;
     }
 
     @Transactional(readOnly = true)
@@ -113,7 +145,151 @@ class PosCakeProduction {
     @Transactional(readOnly = true)
     public Map<String, Object> detail(Actor a, String id) {
         a.allow(PosAccess.MANAGERS);
-        return unpack(find(a, warehouses.snapshot(a), id, false));
+        return withLines(a, unpack(find(a, warehouses.snapshot(a), id, false)), id);
+    }
+
+    /**
+     * V115: day summaries for the manager calendar over the local days {@code [from, to)} (up to 93), one entry per day,
+     * zero-filled: bookings by pickup day, cakes by production day and reservations by expiry day.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> calendar(Actor a, String from, String to, String registerId, String kind) {
+        a.allow(PosAccess.MANAGERS);
+        LocalDate start = day(from);
+        LocalDate end = day(to);
+        require(end.isAfter(start) && !end.isAfter(start.plusDays(93)), "Choose a calendar range of up to 93 days");
+        require(List.of("", "CAKE", "RESERVATION").contains(kind), "Choose cakes or reservations");
+        var scope = warehouses.snapshot(a);
+        var days = new java.util.LinkedHashMap<String, Map<String, Object>>();
+        for (var d = start; d.isBefore(end); d = d.plusDays(1)) {
+            var entry = new java.util.LinkedHashMap<String, Object>();
+            entry.put("date", d.toString());
+            for (String key : List.of(
+                    "cakes",
+                    "reservations",
+                    "production",
+                    "awaiting_production",
+                    "in_production",
+                    "ready",
+                    "collected",
+                    "expiring")) entry.put(key, 0);
+            entry.put("balance_due", BigDecimal.ZERO.setScale(2));
+            days.put(d.toString(), entry);
+        }
+        String live = EFFECTIVE_STATUS + " NOT IN ('CANCELLED','EXPIRED')";
+        String filters = " AND (?='' OR p.register_id=?) AND (?='' OR p.kind=?)";
+        var args = scopeArgs(a, scope);
+        args.addAll(List.of(start.atStartOfDay(), end.atStartOfDay(), registerId, registerId, kind, kind));
+        merge(
+                days,
+                s.list(
+                        """
+                SELECT TO_CHAR(p.pickup_at,'YYYY-MM-DD') AS day,
+                       COUNT(*) FILTER (WHERE p.kind='CAKE' AND %1$s) AS cakes,
+                       COUNT(*) FILTER (WHERE p.kind='RESERVATION' AND %1$s) AS reservations,
+                       COUNT(*) FILTER (WHERE p.status='COLLECTED') AS collected,
+                       ROUND(COALESCE(SUM(%2$s),0),2) AS balance_due
+                """.formatted(live, BALANCE_DUE) + SCOPED_ORDERS + " AND p.pickup_at>=? AND p.pickup_at<?"
+                                + filters
+                                + " GROUP BY 1",
+                        args.toArray()));
+        if (!"RESERVATION".equals(kind)) {
+            var production = scopeArgs(a, scope);
+            production.addAll(List.of(start.atStartOfDay(), end.atStartOfDay(), registerId, registerId));
+            String stage = "COALESCE(p.cake_stage,'AWAITING_PRODUCTION')";
+            merge(
+                    days,
+                    s.list(
+                            """
+                    SELECT TO_CHAR(%1$s,'YYYY-MM-DD') AS day,
+                           COUNT(*) FILTER (WHERE %2$s) AS production,
+                           COUNT(*) FILTER (WHERE %3$s='OPEN' AND %4$s='AWAITING_PRODUCTION') AS awaiting_production,
+                           COUNT(*) FILTER (WHERE %3$s='OPEN' AND %4$s='IN_PRODUCTION') AS in_production,
+                           COUNT(*) FILTER (WHERE %3$s='OPEN' AND %4$s='READY') AS ready
+                    """.formatted(SCHEDULE_TIME, live, EFFECTIVE_STATUS, stage) + SCOPED_ORDERS
+                                    + " AND p.kind='CAKE' AND " + SCHEDULE_TIME + ">=? AND " + SCHEDULE_TIME + "<?"
+                                    + " AND (?='' OR p.register_id=?) GROUP BY 1",
+                            production.toArray()));
+        }
+        if (!"CAKE".equals(kind)) {
+            var expiring = scopeArgs(a, scope);
+            expiring.addAll(List.of(start.atStartOfDay(), end.atStartOfDay(), registerId, registerId));
+            merge(
+                    days,
+                    s.list(
+                            """
+                    SELECT TO_CHAR(p.expires_at,'YYYY-MM-DD') AS day, COUNT(*) AS expiring
+                    """ + SCOPED_ORDERS
+                                    + " AND p.kind='RESERVATION' AND p.status='OPEN' AND p.cod_delivery_id IS NULL"
+                                    + " AND p.expires_at>=? AND p.expires_at<? AND (?='' OR p.register_id=?) GROUP BY 1",
+                            expiring.toArray()));
+        }
+        return Map.of("days", List.copyOf(days.values()));
+    }
+
+    private static void merge(Map<String, Map<String, Object>> days, List<Map<String, Object>> rows) {
+        for (var row : rows) {
+            var entry = days.get(str(row, "day"));
+            if (entry == null) continue;
+            for (var e : row.entrySet())
+                if (!e.getKey().equals("day"))
+                    entry.put(
+                            e.getKey(),
+                            e.getValue() instanceof Number n && !(e.getValue() instanceof BigDecimal)
+                                    ? n.intValue()
+                                    : e.getValue());
+        }
+    }
+
+    private static LocalDate day(String value) {
+        if (value != null && value.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) {
+            try {
+                return LocalDate.parse(value);
+            } catch (DateTimeParseException e) {
+                // falls through to the 400 below
+            }
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use YYYY-MM-DD for the calendar days");
+    }
+
+    /** V115: the saved lines with their collected, released and remaining quantities, and the collections so far. */
+    Map<String, Object> withLines(Actor a, Map<String, Object> row, String pickupId) {
+        var lines = s.list("""
+                SELECT pl.line_no AS line_id,pl.kind,pl.item_id,pl.charge_code,i.sku,
+                       COALESCE(i.name,pl.charge_code) AS name,COALESCE(pl.unit,i.uom,'each') AS unit,
+                       pl.booked_quantity,pl.collected_quantity,pl.released_quantity,
+                       pl.booked_quantity-pl.collected_quantity-pl.released_quantity AS remaining_quantity,
+                       pl.booked_amount
+                FROM pos_pickup_lines pl LEFT JOIN items i ON i.tenant_id=pl.tenant_id AND i.id=pl.item_id
+                WHERE pl.tenant_id=? AND pl.pickup_id=? ORDER BY pl.line_no
+                """, a.tenant(), pickupId);
+        for (var line : lines)
+            for (String key :
+                    List.of("booked_quantity", "collected_quantity", "released_quantity", "remaining_quantity"))
+                line.put(key, quantity(dec(line.get(key))));
+        var collections = s.list("""
+                SELECT pc.sale_id,cs.number AS sale_number,
+                       TO_CHAR(pc.created_at AT TIME ZONE 'Asia/Colombo','YYYY-MM-DD"T"HH24:MI') AS collected_at,
+                       pc.final,ROUND(cs.total_amount,2) AS sale_total,pc.advance_applied,pc.lines::text AS lines
+                FROM pos_pickup_collections pc JOIN pos_sales cs ON cs.tenant_id=pc.tenant_id AND cs.id=pc.sale_id
+                WHERE pc.tenant_id=? AND pc.pickup_id=? ORDER BY pc.seq
+                """, a.tenant(), pickupId);
+        for (var collection : collections) {
+            try {
+                collection.put("lines", json.readValue(str(collection, "lines"), List.class));
+            } catch (JsonProcessingException e) {
+                throw new IllegalStateException("Could not read a pickup collection", e);
+            }
+        }
+        row.put("lines", lines);
+        row.put("collections", collections);
+        return row;
+    }
+
+    /** A quantity without trailing zeros and never in exponent form (2.000000 becomes 2). */
+    static BigDecimal quantity(BigDecimal value) {
+        BigDecimal plain = value.stripTrailingZeros();
+        return plain.scale() < 0 ? plain.setScale(0) : plain;
     }
 
     @Transactional
@@ -189,7 +365,43 @@ class PosCakeProduction {
         row.remove("production_at");
         row.remove("maker_id");
         row.put("cake", cake == null ? null : s.decode(cake.toString()));
+        BigDecimal advance = PosPricing.round2(dec(row.remove("pay_advance")));
+        BigDecimal collected = dec(row.get("collected_total"));
+        BigDecimal paid = advance.add(collected).subtract(dec(row.get("advance_applied")));
+        row.put("paid_total", PosPricing.round2(paid));
+        row.put(
+                "payment_status",
+                paymentStatus(
+                        str(row, "order_status"),
+                        dec(row.get("balance_due")),
+                        paid,
+                        dec(row.get("refunded_total")),
+                        collected,
+                        advance,
+                        dec(row.get("advance_remaining"))));
         return row;
+    }
+
+    /** V115: the payment status of a booking from its posted figures (docs/api/bakery-cake-operations.md). */
+    static String paymentStatus(
+            String order,
+            BigDecimal balanceDue,
+            BigDecimal paid,
+            BigDecimal refunded,
+            BigDecimal collected,
+            BigDecimal advance,
+            BigDecimal advanceRemaining) {
+        boolean refundedAll = refunded.signum() > 0 && refunded.compareTo(paid) >= 0;
+        return switch (order) {
+            case "OPEN" -> balanceDue.signum() == 0 ? "PAID" : paid.signum() > 0 ? "DEPOSIT_PAID" : "UNPAID";
+            case "COMPLETED" -> refundedAll ? "REFUNDED" : "PAID";
+            default -> {
+                if (advanceRemaining.signum() > 0) yield "CREDIT_AVAILABLE";
+                if (refundedAll) yield "REFUNDED";
+                if (collected.signum() > 0) yield "PAID";
+                yield advance.signum() > 0 ? "CREDIT_USED" : "NO_PAYMENT";
+            }
+        };
     }
 
     String validMaker(Actor a, String warehouse, String maker) {
