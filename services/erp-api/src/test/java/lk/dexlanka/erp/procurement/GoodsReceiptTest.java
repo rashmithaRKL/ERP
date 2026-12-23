@@ -7,10 +7,61 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.platform.Store;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
 
 class GoodsReceiptTest extends ProcurementFixture {
+    @Test
+    void supplierExpiryIsValidatedAndStaysOnTheQuarantinedLotOnRetry() throws Exception {
+        String po = approved(line(resin, "10", null, "480"));
+        String path = "/api/purchases/orders/" + po + "/receipts";
+        String line = lineId(po, 1);
+        String date = Store.today().minusDays(1).toString();
+        var invalid = new ProcurementCommands.GoodsReceipt(
+                raw,
+                "DN-DATED",
+                List.of(new ProcurementCommands.ReceiptLine(line, bd("5"), null, "LOT-DATED", "2027-02-30")));
+        command(warehouse, path, invalid).andExpect(status().isBadRequest());
+        var valid = new ProcurementCommands.GoodsReceipt(
+                raw, "DN-DATED", List.of(new ProcurementCommands.ReceiptLine(line, bd("5"), null, "LOT-DATED", date)));
+        String key = id();
+        var first = json(command(warehouse, path, valid, key).andExpect(status().isOk()));
+        var replay = json(command(warehouse, path, valid, key).andExpect(status().isOk()));
+        assertThat(replay.get("receipts")).isEqualTo(first.get("receipts"));
+        var lot = row(
+                "SELECT status,expiry_date::text AS expiry_date FROM lots WHERE tenant_id=? AND number=?",
+                t,
+                "LOT-DATED");
+        assertThat(lot).containsEntry("status", "QUARANTINE").containsEntry("expiry_date", date);
+        assertThat(dec(poLine(po, 1).get("received"))).isEqualByComparingTo("5");
+        assertThat(ledgerReconciles()).isTrue();
+    }
+
+    @Test
+    void theSingleLineRouteKeepsTheSupplierExpiryAndRefusesAnInvalidOne() throws Exception {
+        String po = approved(line(resin, "10", null, "480"));
+        String path = "/api/purchases/" + po + "/receive";
+        command(warehouse, path, new ProcurementCommands.Receive(bd("4"), raw, "LOT-SINGLE", "15-06-2027"))
+                .andExpect(status().isBadRequest());
+        command(warehouse, path, new ProcurementCommands.Receive(bd("4"), raw, "LOT-SINGLE", "2027-06-15"))
+                .andExpect(status().isOk());
+        assertThat(row(
+                        "SELECT expiry_date::text AS expiry_date FROM lots WHERE tenant_id=? AND number='LOT-SINGLE'",
+                        t))
+                .containsEntry("expiry_date", "2027-06-15");
+    }
+
+    @Test
+    void aReceiptWithoutAnExpiryKeepsTheRequestBodyThatRetriesAreMatchedOn() {
+        // The idempotency hash is over this JSON: an absent date must not change it for retries made across the
+        // upgrade.
+        assertThat(s.encode(new ProcurementCommands.Receive(bd("4"), "w", "L")))
+                .isEqualTo("{\"quantity\":4,\"warehouseId\":\"w\",\"supplierLot\":\"L\"}");
+        assertThat(s.encode(new ProcurementCommands.ReceiptLine("l", bd("4"), "kg", "L")))
+                .isEqualTo("{\"lineId\":\"l\",\"quantity\":4,\"unit\":\"kg\",\"supplierLot\":\"L\"}");
+    }
+
     @Test
     void multiLineReceiptPostsOneQuarantinedLotPerLine() throws Exception {
         String po = approved(line(resin, "4", "bag", "12000"), line(carton, "9", "box", "100"));
