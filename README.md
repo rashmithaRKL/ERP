@@ -13,6 +13,15 @@ npm start
 
 Open **http://127.0.0.1:5173**. The API runs at `127.0.0.1:8080`. The explicit `demo` profile opens a clearly labelled sample workspace with demo-only role switching. Its database uses local trust authentication and must remain loopback-only. Never deploy that profile to a customer environment.
 
+Demo sign-in and sign-out: **Sign out** sits in the header (next to the avatar) and in the profile dialog; in the demo it opens the sign-in page (`/sign-in`) instead of starting a new persona session, and **Restart demo session** in the profile dialog keeps the old behaviour. The demo's sign-in page lists its sample accounts (fictional, demo profile only, reset at every demo start):
+
+| Account | Email | Password | Opens |
+|---|---|---|---|
+| Super admin (platform operator) | `superadmin@demo.dexlanka.test` | `DexDemo-SuperAdmin-2026` | the operator console at `/operator` |
+| Workspace administrator | `demo.admin@dexlanka.test` | `DexDemo-Admin-2026` | the demo workspace |
+
+The public hosted demo (`hosted-demo` profile) has neither account: it has no platform operator and refuses password sign-ins.
+
 Separate terminals are also supported:
 
 ```sh

@@ -51,7 +51,7 @@ export function DemoAccounts({
   }
   return (
     <section className="demo-accounts" aria-labelledby="demo-accounts-title">
-      <h3 id="demo-accounts-title">Demo accounts</h3>
+      <h3 id="demo-accounts-title">{accounts.length > 0 ? 'Demo accounts' : 'Explore the demo'}</h3>
       {accounts.length > 0 && (
         <ul>
           {accounts.map((account) => (
@@ -84,7 +84,7 @@ export function DemoAccounts({
           ))}
         </ul>
       )}
-      <p className="muted">Sample data only. Resets with the demo.</p>
+      {accounts.length > 0 && <p className="muted">Sample data only. Resets with the demo.</p>}
       {copied && (
         <p className="demo-account-status" role="status">
           {copied}

@@ -83,6 +83,25 @@ each client's own modules (for example *POS + Accounts + Inventory*, or the same
 template, or let the client follow its plan; plans keep the seat limit and trial. Every change needs the current
 revision and a reason and is audited; turning a module off hides it and refuses its routes but never deletes data.
 
+**Demo sign-in and sign-out (23 December 2026).** Every surface has a visible **Sign out**: the workspace and scoped
+inventory headers (icon only below 600 px), the profile dialog, the POS register toolbar and the operator console header.
+It ends the session and opens the sign-in page (`/sign-in`); in the demo that page no longer signs a persona in
+automatically, and **Restart demo session** (profile dialog) is the separate way back to the same persona. The local
+`demo` profile's sign-in page shows a **Demo accounts** panel with copy buttons and *Sample data only. Resets with the
+demo.*:
+
+| Demo account | Email | Password |
+|---|---|---|
+| Super admin (platform operator; opens `/operator`) | `superadmin@demo.dexlanka.test` | `DexDemo-SuperAdmin-2026` |
+| Workspace administrator (demo workspace) | `demo.admin@dexlanka.test` | `DexDemo-Admin-2026` |
+
+`platform.DemoAccounts` sets these fictional passwords at every demo start on the existing demo operator (V114's one
+operator, renamed to the address above) and the demo administrator. The bean exists only with `app.demo=true` and
+without `hosted-demo`; `/api/auth/config` carries `demoAccounts` only then. A password sign-in of the demo operator is the
+platform persona (no two-step sign-in, step-up or one-session rule, ADR-008); outside the demo the operator hardening is
+unchanged (`DemoAccountsTest`, `OperatorHardeningTest`). The public hosted demo has no operator and refuses password
+sign-ins, so its sign-in page offers only *Explore the demo without a password*.
+
 Hosted deployments can serve a public read-only demo on a separate database and hostname alongside private client
 workspaces. Operators can apply a starter package at provisioning and set each workspace's logo and accent.
 Client administrators can manage their workspace appearance under **Administration → Organization**.
