@@ -552,8 +552,8 @@ public class DailyReconciliationQuery {
             cleared.source = dec(x.get("drawer"));
             cleared.ledger = dec(x.get("cleared"));
             cleared.detail = "Cash the shift's documents leave in the drawer (business date " + x.get("business_date")
-                    + "), against the till cash its close credited. Expected " + amount(expected)
-                    + ", counted " + amount(counted) + " to " + x.get("cash_destination");
+                    + "), against the till cash its close credited. Expected " + readable(expected)
+                    + ", counted " + readable(counted) + " to " + x.get("cash_destination");
             cleared.reference("POS_SESSION", x.get("id"), x.get("number"), x.get("close_entry_id"), base.getValue("d"));
             lines.add(cleared);
             var variance = posLine(
@@ -563,7 +563,7 @@ public class DailyReconciliationQuery {
             variance.accounts.add("CASH_OVER_SHORT");
             variance.source = counted.subtract(expected);
             variance.ledger = dec(x.get("over_short"));
-            variance.detail = "Counted " + amount(counted) + " against expected " + amount(expected)
+            variance.detail = "Counted " + readable(counted) + " against expected " + readable(expected)
                     + ". Cash over/short receives a credit for an overage and a debit for a shortage";
             variance.reference(
                     "POS_SESSION", x.get("id"), x.get("number"), x.get("close_entry_id"), base.getValue("d"));
@@ -775,7 +775,7 @@ public class DailyReconciliationQuery {
                             ? ""
                             : "; " + others + " manual journal" + (others == 1 ? "" : "s")
                                     + " or opening balance" + (others == 1 ? "" : "s") + " moved it by "
-                                    + amount(other) + " (excluded)");
+                                    + readable(other) + " (excluded)");
             out.add(line);
         }
         return out;
@@ -875,7 +875,7 @@ public class DailyReconciliationQuery {
                     + (others == 0
                             ? ""
                             : "; " + others + " manual journal" + (others == 1 ? "" : "s") + " moved it by "
-                                    + amount(debit ? other.negate() : other) + " (excluded)");
+                                    + readable(debit ? other.negate() : other) + " (excluded)");
             out.add(line);
         }
         return out;
@@ -938,8 +938,8 @@ public class DailyReconciliationQuery {
                     + (others == 0
                             ? ""
                             : "; " + others + " manual journal" + (others == 1 ? "" : "s") + " moved it by "
-                                    + amount(debit ? other.negate() : other) + " (excluded)")
-                    + ". Account balance " + amount(balance);
+                                    + readable(debit ? other.negate() : other) + " (excluded)")
+                    + ". Account balance " + readable(balance);
             line.link("/accounting?tab=taxes", "Open taxes");
             if (line.flagged()) {
                 for (var e :
@@ -980,6 +980,11 @@ public class DailyReconciliationQuery {
     static String amount(BigDecimal value) {
         BigDecimal exact = value.stripTrailingZeros();
         return exact.setScale(Math.max(2, exact.scale())).toPlainString();
+    }
+
+    // Detail text is read by people: two decimals with thousands separators (exports keep amount()'s precision).
+    static String readable(BigDecimal value) {
+        return String.format(java.util.Locale.ROOT, "%,.2f", value.setScale(2, java.math.RoundingMode.HALF_UP));
     }
 
     private static String quantity(Map<String, Object> line, String field) {

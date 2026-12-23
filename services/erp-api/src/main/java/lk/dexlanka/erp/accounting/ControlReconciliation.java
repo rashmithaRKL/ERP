@@ -3,7 +3,7 @@ package lk.dexlanka.erp.accounting;
 import static lk.dexlanka.erp.accounting.DailyReconciliationQuery.CONTROL;
 import static lk.dexlanka.erp.accounting.DailyReconciliationQuery.MAX_REFERENCES;
 import static lk.dexlanka.erp.accounting.DailyReconciliationQuery.STOCK;
-import static lk.dexlanka.erp.accounting.DailyReconciliationQuery.amount;
+import static lk.dexlanka.erp.accounting.DailyReconciliationQuery.readable;
 import static lk.dexlanka.erp.accounting.DailyReconciliationQuery.workspace;
 import static lk.dexlanka.erp.platform.Store.dec;
 import static lk.dexlanka.erp.platform.Store.str;
@@ -67,9 +67,10 @@ final class ControlReconciliation {
         var ar = line("AR_CONTROL", "Customer open items against receivables", "BALANCE", RECEIVABLES);
         ar.source = receivables.total();
         ar.ledger = SubledgerBalances.Receivables.control(ledger);
-        ar.detail = "Invoices and refunds less credit notes, receipts and write-offs " + amount(receivables.documents())
-                + ", plus uninvoiced deliveries less uncredited returns " + amount(receivables.unbilled())
-                + ", against receivables less customer advances";
+        ar.detail =
+                "Invoices and refunds less credit notes, receipts and write-offs " + readable(receivables.documents())
+                        + ", plus uninvoiced deliveries less uncredited returns " + readable(receivables.unbilled())
+                        + ", against receivables less customer advances";
         ar.link("/receivables?tab=balances", "Open customer balances");
         manualEntries(named, p, ar, false);
 
@@ -96,8 +97,8 @@ final class ControlReconciliation {
                         "Returns awaiting a credit note", receivables.unbilled().subtract(uninvoiced));
         arAgeing.source = dec(totals.get("balance")).add(receivables.unbilled());
         arAgeing.ledger = SubledgerBalances.Receivables.control(ledger);
-        arAgeing.detail = "The customer ageing (" + amount(dec(totals.get("balance")))
-                + " open by days past due, less unapplied receipts) plus " + amount(receivables.unbilled())
+        arAgeing.detail = "The customer ageing (" + readable(dec(totals.get("balance")))
+                + " open by days past due, less unapplied receipts) plus " + readable(receivables.unbilled())
                 + " delivered but not yet invoiced or credited, against receivables less customer advances";
         arAgeing.link("/receivables?tab=balances", "Open customer balances and ageing");
         manualEntries(named, p, arAgeing, false);
@@ -166,10 +167,10 @@ final class ControlReconciliation {
         apAgeing.detail = "The supplier ageing (open invoices by days past due, less open debit notes and advances)"
                 + (timing.signum() == 0
                         ? ""
-                        : ", less " + amount(timing) + " for invoices and debit notes the ageing dates by their own"
+                        : ", less " + readable(timing) + " for invoices and debit notes the ageing dates by their own"
                                 + " date while the ledger has them on another posting date")
                 + ", against accounts payable less supplier advances. Goods received not invoiced ("
-                + amount(dec(owed.get("grni"))) + ") are in GRNI and not compared here";
+                + readable(dec(owed.get("grni"))) + ") are in GRNI and not compared here";
         apAgeing.link("/payables?tab=balances", "Open supplier balances and ageing");
         manualEntries(named, p, apAgeing, false);
         return List.of(ar, arDay, arAgeing, ap, apDay, advances, advancesDay, apAgeing);
@@ -255,9 +256,10 @@ final class ControlReconciliation {
         value.accounts.addAll(INVENTORY);
         value.source = stock.total();
         value.ledger = SubledgerBalances.Stock.control(ledger);
-        value.detail = "Materials " + amount(stock.raw()) + " and finished goods " + amount(stock.finished())
+        value.detail = "Materials " + readable(stock.raw()) + " and finished goods " + readable(stock.finished())
                 + " on hand. Work in progress "
-                + amount(SubledgerBalances.balance(ledger, "WIP").add(SubledgerBalances.balance(ledger, "REWORK_WIP")))
+                + readable(
+                        SubledgerBalances.balance(ledger, "WIP").add(SubledgerBalances.balance(ledger, "REWORK_WIP")))
                 + " is held on open orders";
         value.link("/inventory?tab=ledger", "Open the stock ledger");
         manualEntries(named, p, value, false);
@@ -296,7 +298,7 @@ final class ControlReconciliation {
                         + "=:d GROUP BY l.reason ORDER BY abs(SUM(l.value_delta)) DESC,l.reason",
                 p)) {
             movement.source = movement.source.add(dec(r.get("value")));
-            reasons.add(r.get("reason") + " " + amount(dec(r.get("value"))));
+            reasons.add(r.get("reason") + " " + readable(dec(r.get("value"))));
         }
         movement.ledger =
                 SubledgerBalances.balance(day, "RAW_INVENTORY").add(SubledgerBalances.balance(day, "FG_INVENTORY"));
