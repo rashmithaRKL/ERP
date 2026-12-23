@@ -10,10 +10,14 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.AppenderBase;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import lk.dexlanka.erp.IntegrationTestBase;
+import lk.dexlanka.erp.accounting.DailyReconciliationQuery;
+import lk.dexlanka.erp.accounting.ReconciliationDemoSeed;
+import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
@@ -227,6 +231,83 @@ class DemoSeedChainTest extends IntegrationTestBase {
                 .containsEntry("status", "CLOSED");
         assertThat(count("SELECT COUNT(*) FROM journal_entries WHERE tenant_id=? AND source='CLOSING'", T))
                 .isOne();
+    }
+
+    @Autowired
+    DailyReconciliationQuery reconciliation;
+
+    /**
+     * MB-27f: every demo workspace reconciles on every day the demo posted something, except the one deliberate,
+     * labelled difference of the V119 seed (a manual journal to materials inventory, today), and the reconciliation
+     * state key reports the latest closed day.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void theDailyReconciliationBalancesOnEveryDemoDayButTheDeliberateDifference() throws Exception {
+        LocalDate today = Store.today();
+        var days =
+                rows("""
+                        SELECT DISTINCT d::text AS d FROM (
+                          SELECT posting_date AS d FROM journal_entries WHERE tenant_id=?
+                          UNION SELECT (created_at AT TIME ZONE 'Asia/Colombo')::date FROM stock_ledger WHERE tenant_id=?
+                          UNION SELECT business_date FROM pos_sessions WHERE tenant_id=?) x
+                        WHERE d<=? ORDER BY 1""", T, T, T, today).stream().map(r -> (String) r.get("d")).toList();
+        assertThat(days).contains(today.toString());
+        var difference = row(
+                "SELECT j.number,j.entry_id FROM manual_journals j WHERE j.tenant_id=? AND j.narration LIKE ? AND j.status='POSTED'",
+                T,
+                ReconciliationDemoSeed.LABEL + "%");
+        var flags = new ArrayList<String>();
+        var deliberate = new ArrayList<String>();
+        for (String day : days) {
+            var report = reconciliation.daily(DemoPersonas.FINANCE, day);
+            for (var section : (List<Map<String, Object>>) report.get("sections"))
+                for (var line : (List<Map<String, Object>>) section.get("lines")) {
+                    if (!Boolean.TRUE.equals(line.get("flagged"))) continue;
+                    var references = (List<Map<String, Object>>) line.get("references");
+                    boolean labelled = day.equals(today.toString())
+                            && new java.math.BigDecimal(line.get("difference").toString())
+                                            .compareTo(new java.math.BigDecimal("-1250"))
+                                    == 0
+                            && references.stream()
+                                    .anyMatch(r -> "JOURNAL_ENTRY".equals(r.get("type"))
+                                            && difference.get("entry_id").equals(r.get("document_id")));
+                    (labelled ? deliberate : flags)
+                            .add(day + " " + line.get("code") + " " + line.get("scope") + ": " + line.get("source")
+                                    + " vs " + line.get("ledger") + " refs " + references + " · "
+                                    + line.get("detail"));
+                }
+        }
+        assertThat(flags)
+                .as("flagged reconciliation lines on the demo days " + days)
+                .isEmpty();
+        // The V119 seed's one labelled difference: the valuation, the materials account and the day's movements.
+        assertThat(deliberate).hasSize(3).allSatisfy(l -> assertThat(l).startsWith(today.toString()));
+        assertThat(String.join("\n", deliberate))
+                .contains("STOCK_VALUE ", "STOCK_VALUE_ACCOUNT ", "STOCK_MOVEMENT ", "RAW_INVENTORY");
+
+        // The state key: yesterday's result for FINANCE and ADMIN, nothing for the planner.
+        var state = json(query(DemoPersonas.FINANCE, "/api/state?days=7").andExpect(status().isOk()));
+        assertThat(section(state, "reconciliation"))
+                .containsEntry("date", today.minusDays(1).toString())
+                .containsEntry("balanced", true);
+        assertThat(json(query(DemoPersonas.PLANNER, "/api/state?days=7").andExpect(status().isOk())))
+                .doesNotContainKey("reconciliation");
+
+        // The trial client (POS + Accounts + Inventory) starts empty and balanced.
+        var trial = rows("""
+                SELECT u.id,u.tenant_id,u.email,u.name FROM users u JOIN tenants t ON t.id=u.tenant_id
+                WHERE lower(u.email)='demo.trial@dexlanka.test'""");
+        if (!trial.isEmpty()) {
+            var admin = new Actor(
+                    (String) trial.getFirst().get("id"),
+                    (String) trial.getFirst().get("tenant_id"),
+                    (String) trial.getFirst().get("email"),
+                    (String) trial.getFirst().get("name"),
+                    "ADMIN");
+            var report = reconciliation.daily(admin, null);
+            assertThat((Map<String, Object>) report.get("summary")).containsEntry("balanced", true);
+        }
     }
 
     @SuppressWarnings("unchecked")

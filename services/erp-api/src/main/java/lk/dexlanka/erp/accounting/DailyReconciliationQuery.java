@@ -99,6 +99,11 @@ public class DailyReconciliationQuery {
                  - COALESCE((SELECT SUM(f.amount) FROM pos_refunds f JOIN pos_returns r ON r.tenant_id=f.tenant_id AND r.id=f.return_id
                              WHERE r.tenant_id=x.tenant_id AND r.session_id=x.id AND f.type='CASH'),0)""";
 
+    /** True for an entry {@code e} that posts against opening equity: an opening balance, which no document owns. */
+    private static final String OPENING = """
+            EXISTS (SELECT 1 FROM journal_lines o WHERE o.tenant_id=e.tenant_id AND o.entry_id=e.id
+                    AND o.account='OPENING_EQUITY')""";
+
     /** A register's sales and returns of the day (shifts of register {@code :r} with business date {@code :d}). */
     private static final String POS_DOCUMENTS = """
             SELECT 'POS_SALE' AS type,x.number,x.entry_id,x.net_amount AS net,x.tax_amount AS tax,x.total_amount AS total,
@@ -727,12 +732,14 @@ public class DailyReconciliationQuery {
         if (watched.isEmpty()) return List.of();
         var manual = new HashMap<String, BigDecimal>();
         var manualCount = new HashMap<String, Long>();
-        for (var r : named.queryForList("""
-                SELECT l.account,e.source='SYSTEM' AS system,COALESCE(SUM(l.debit-l.credit),0) AS amount,
-                       COUNT(DISTINCT e.id) AS entries
+        // Opening balances (any entry against OPENING_EQUITY) have no document either and are left out like journals.
+        for (var r : named.queryForList(
+                """
+                SELECT l.account,e.source='SYSTEM' AND NOT %s AS system,
+                       COALESCE(SUM(l.debit-l.credit),0) AS amount,COUNT(DISTINCT e.id) AS entries
                 FROM journal_entries e JOIN journal_lines l ON l.tenant_id=e.tenant_id AND l.entry_id=e.id
                 WHERE e.tenant_id=:t AND e.posting_date=:d AND l.account IN (:accounts)
-                GROUP BY 1,2""", new MapSqlParameterSource(p.getValues()).addValue("accounts", watched))) {
+                GROUP BY 1,2""".formatted(OPENING), new MapSqlParameterSource(p.getValues()).addValue("accounts", watched))) {
             String account = str(r, "account");
             if (Boolean.TRUE.equals(r.get("system"))) {
                 var line = accounts.computeIfAbsent(account, a -> cashLine(a, names.get(a)));
@@ -749,7 +756,9 @@ public class DailyReconciliationQuery {
                 SELECT DISTINCT l.account,e.id,e.reference
                 FROM journal_entries e JOIN journal_lines l ON l.tenant_id=e.tenant_id AND l.entry_id=e.id
                 WHERE e.tenant_id=:t AND e.posting_date=:d AND e.source='SYSTEM' AND l.account IN (:accounts)
-                ORDER BY 1,3""", new MapSqlParameterSource(p.getValues()).addValue("accounts", accounts.keySet()))) {
+                  AND NOT %s
+                ORDER BY 1,3""".formatted(OPENING),
+                new MapSqlParameterSource(p.getValues()).addValue("accounts", accounts.keySet()))) {
             String account = str(e, "account");
             if (documentEntries.getOrDefault(account, Set.of()).contains(str(e, "id"))) continue;
             var line = accounts.get(account);
@@ -764,7 +773,8 @@ public class DailyReconciliationQuery {
             line.detail = "Receipts, payments, refunds and POS cash of the day, against the account's system postings"
                     + (others == 0
                             ? ""
-                            : "; " + others + " manual journal" + (others == 1 ? "" : "s") + " moved it by "
+                            : "; " + others + " manual journal" + (others == 1 ? "" : "s")
+                                    + " or opening balance" + (others == 1 ? "" : "s") + " moved it by "
                                     + amount(other) + " (excluded)");
             out.add(line);
         }

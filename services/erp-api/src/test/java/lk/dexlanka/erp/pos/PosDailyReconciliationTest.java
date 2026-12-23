@@ -12,7 +12,10 @@ class PosDailyReconciliationTest extends PosTestSupport {
     void splitTenderVoidAndCardSaleReconcileBeforeAndAfterClosingTheSession() throws Exception {
         lot(bottle, "100", "12", null);
         String customer = id();
-        update("INSERT INTO partners(id,tenant_id,name,type) VALUES(?,?,'Store customer','CUSTOMER')", customer, t.id());
+        update(
+                "INSERT INTO partners(id,tenant_id,name,type) VALUES(?,?,'Store customer','CUSTOMER')",
+                customer,
+                t.id());
         var receipt = sale(sell(
                 cart(customer, line(bottle, "10")), total -> List.of(method("ON_ACCOUNT", bd("200")), cash("100"))));
         var before = reconciled();
@@ -59,6 +62,9 @@ class PosDailyReconciliationTest extends PosTestSupport {
     }
 
     private static Map<String, Object> check(List<Map<String, Object>> lines, String code) {
-        return lines.stream().filter(l -> code.equals(l.get("code"))).findFirst().orElseThrow();
+        return lines.stream()
+                .filter(l -> code.equals(l.get("code")))
+                .findFirst()
+                .orElseThrow();
     }
 }

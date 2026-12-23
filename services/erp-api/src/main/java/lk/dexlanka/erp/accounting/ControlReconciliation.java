@@ -156,14 +156,55 @@ final class ControlReconciliation {
                 .component("Over 90 days overdue", dec(owed.get("days_over_90")))
                 .component("Open debit notes", dec(owed.get("debit_notes")).negate())
                 .component("Open advances", dec(owed.get("advances")).negate());
-        apAgeing.source = dec(owed.get("balance"));
+        BigDecimal timing = ageingTiming(named, p);
+        if (timing.signum() != 0)
+            apAgeing.component("Dated on one side of the day, posted on the other (timing)", timing.negate());
+        apAgeing.source = dec(owed.get("balance")).subtract(timing);
         apAgeing.ledger =
                 SubledgerBalances.Payables.control(ledger).subtract(SubledgerBalances.Payables.advancesControl(ledger));
-        apAgeing.detail = "The supplier ageing (open invoices by days past due, less open debit notes and advances),"
-                + " against accounts payable less supplier advances. Goods received not invoiced ("
+        apAgeing.detail = "The supplier ageing (open invoices by days past due, less open debit notes and advances)"
+                + (timing.signum() == 0
+                        ? ""
+                        : ", less " + amount(timing) + " for invoices and debit notes the ageing dates by their own"
+                                + " date while the ledger has them on another posting date")
+                + ", against accounts payable less supplier advances. Goods received not invoiced ("
                 + amount(dec(owed.get("grni"))) + ") are in GRNI and not compared here";
         apAgeing.link("/payables?tab=balances", "Open supplier balances and ageing");
         return List.of(ar, arDay, arAgeing, ap, apDay, advances, advancesDay, apAgeing);
+    }
+
+    /**
+     * The supplier ageing dates invoices by invoice date and debit notes by note date; the ledger has them on their
+     * posting date (an invoice entered after its date) and creation date. For each document on one side of the day by
+     * one date and on the other by the other, what the ageing counts less what the ledger counts: an invoice the ageing
+     * already shows contributes its open amount there and, in the ledger, only the payments, advances and write-offs
+     * applied to it; a debit note likewise its open amount against the refunds of it.
+     */
+    private static BigDecimal ageingTiming(NamedParameterJdbcTemplate named, MapSqlParameterSource p) {
+        return dec(named.queryForObject("""
+                SELECT COALESCE((
+                  SELECT SUM(CASE WHEN si.invoice_date<=:d
+                                  THEN GREATEST(si.total_amount-COALESCE(a.applied,0),0)+COALESCE(a.ledger,0)
+                                  ELSE -(si.total_amount-COALESCE(a.ledger,0)) END)
+                  FROM supplier_invoices si
+                  LEFT JOIN LATERAL (
+                      SELECT SUM(x.amount) AS applied,
+                             SUM(x.amount) FILTER (WHERE x.source_type IN ('PAYMENT','WRITE_OFF')
+                                                      OR (x.source_type='ADVANCE' AND x.amount>0)) AS ledger
+                      FROM payable_allocations x
+                      WHERE x.tenant_id=si.tenant_id AND x.invoice_id=si.id AND x.allocation_date<=:d) a ON true
+                  WHERE si.tenant_id=:t AND (si.invoice_date<=:d)<>(si.posting_date<=:d)),0)
+                + COALESCE((
+                  SELECT SUM(CASE WHEN n.note_date<=:d
+                                  THEN -(n.total_amount-COALESCE(a.applied,0))-COALESCE(a.ledger,0)
+                                  ELSE n.total_amount-COALESCE(a.ledger,0) END)
+                  FROM supplier_debit_notes n
+                  LEFT JOIN LATERAL (
+                      SELECT SUM(x.amount) AS applied,SUM(x.amount) FILTER (WHERE x.source_type='REFUND') AS ledger
+                      FROM payable_allocations x
+                      WHERE x.tenant_id=n.tenant_id AND x.debit_note_id=n.id AND x.allocation_date<=:d) a ON true
+                  WHERE n.tenant_id=:t
+                    AND (n.note_date<=:d)<>((n.created_at AT TIME ZONE 'Asia/Colombo')::date<=:d)),0)""", p, BigDecimal.class));
     }
 
     @SuppressWarnings("unchecked")
@@ -186,10 +227,10 @@ final class ControlReconciliation {
                 """
                 SELECT e.id,e.reference,e.posting_date,COUNT(*) OVER () AS total
                 FROM journal_entries e
-                WHERE e.tenant_id=:t AND e.source NOT IN ('SYSTEM','CLOSING') AND """ + (day ? "e.posting_date=:d" : "e.posting_date<=:d") + """
-                         AND EXISTS (SELECT 1 FROM journal_lines l
-                                     WHERE l.tenant_id=e.tenant_id AND l.entry_id=e.id AND l.account IN (:accounts))
-                        ORDER BY e.posting_date DESC,e.created_at DESC,e.id DESC LIMIT :cap""",
+                WHERE e.tenant_id=:t AND e.source NOT IN ('SYSTEM','CLOSING') AND e.posting_date %s :d
+                  AND EXISTS (SELECT 1 FROM journal_lines l
+                              WHERE l.tenant_id=e.tenant_id AND l.entry_id=e.id AND l.account IN (:accounts))
+                ORDER BY e.posting_date DESC,e.created_at DESC,e.id DESC LIMIT :cap""".formatted(day ? "=" : "<="),
                 new MapSqlParameterSource(p.getValues())
                         .addValue("accounts", line.accounts)
                         .addValue("cap", MAX_REFERENCES));

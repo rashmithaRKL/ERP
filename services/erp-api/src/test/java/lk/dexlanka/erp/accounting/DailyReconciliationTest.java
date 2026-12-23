@@ -27,6 +27,16 @@ class DailyReconciliationTest extends PeriodCloseTestSupport {
                 .orElseThrow();
     }
 
+    /** The flagged lines as {@code CODE scope: source vs ledger} (empty when the report balances). */
+    static List<String> flags(Map<String, Object> report) {
+        return list(report, "sections").stream()
+                .flatMap(section -> list(section, "lines").stream())
+                .filter(l -> Boolean.TRUE.equals(l.get("flagged")))
+                .map(l -> l.get("code") + " " + l.get("scope") + ": " + l.get("source") + " vs " + l.get("ledger")
+                        + " refs " + l.get("references") + " · " + l.get("detail"))
+                .toList();
+    }
+
     @Test
     void mixedDayAgreesWithPeriodCloseAndOtherTenantsCannotSeeTheFigures() throws Exception {
         delivery("100", "25", "DN-1");
@@ -38,6 +48,7 @@ class DailyReconciliationTest extends PeriodCloseTestSupport {
         payments.approve(admin, payment, id());
 
         var report = get(finance, DAILY);
+        assertThat(flags(report)).isEmpty();
         assertThat(map(report, "summary")).containsEntry("balanced", true);
         assertThat(amount(line(report, "AR_CONTROL"), "source")).isEqualByComparingTo("2090");
         assertThat(amount(line(report, "AP_ADVANCES"), "source")).isEqualByComparingTo("250");
@@ -72,10 +83,7 @@ class DailyReconciliationTest extends PeriodCloseTestSupport {
         payments.submit(finance, str(payment, "id"), id());
         payments.approve(admin, str(payment, "id"), id());
         refunds.reverse(
-                finance,
-                str(refund, "id"),
-                new ReceivablesCommands.Reverse(today.toString(), "Cheque returned"),
-                id());
+                finance, str(refund, "id"), new ReceivablesCommands.Reverse(today.toString(), "Cheque returned"), id());
 
         var before = get(admin, DAILY + "?date=" + yesterday);
         assertThat(number(map(before, "summary"), "flagged")).isEqualTo(1);
@@ -124,7 +132,9 @@ class DailyReconciliationTest extends PeriodCloseTestSupport {
                 .getResponse()
                 .getContentAsString();
         assertThat(csv).contains("Currency,\"USD\"", "0.000001,-0.000001,YES").doesNotContain("Rs. ");
-        assertThat(count("SELECT COUNT(*) FROM audit_events WHERE tenant_id=? AND action='FINANCIAL_STATEMENT_EXPORTED'", t))
+        assertThat(count(
+                        "SELECT COUNT(*) FROM audit_events WHERE tenant_id=? AND action='FINANCIAL_STATEMENT_EXPORTED'",
+                        t))
                 .isEqualTo(1);
     }
 }
