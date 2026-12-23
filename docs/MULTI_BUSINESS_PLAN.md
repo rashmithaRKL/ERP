@@ -1098,7 +1098,7 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-2g | R1 | P0 | Planned | MB-2a | Codex | — | — | `MfaPolicy`, operator MFA | Claude A | — | — | no | — |
 | MB-2h | R1 opt. | P1 | Planned | MB-2d | Codex | — | — | domain verification, Caddy `ask` | Claude A | — | D3, D17 | no | — |
 | MB-3a | R1 | P1 | Delivered 22 Dec 2026 (merged to main with V110; full API 1,263/0, web 528, Brave QA 44/44) | MB-0a | Claude B | V110 | `mb3a-v110` | `styles.css`, theme tokens | Codex | `WorkspaceThemeTest`, `themeTokens.test.ts`, `docs/VERIFICATION.md` V110 section | full API suite and browser QA run at merge | no | — |
-| MB-3b | R1 | P1 | In progress 23 Dec 2026 (Claude wave) | MB-3a | Claude B | — | — | brand strings web + API | Claude A | — | — | no | — |
+| MB-3b | R1 | P1 | In progress 23 Dec 2026 (Claude wave) | MB-3a | Claude B | — (no migration) | `mb3b-brand` | brand strings web + API: `features/branding/brand.ts` (workspace brand, monogram, tab title and favicon), sign-in style pages, loading/error pages, footer, Manufacturing-module wording and icon; `platform.PlatformBrand` (platform-only name, workspace-named TOTP issuer); neutral Ask ERP texts and prompts. Kept: super-admin console, licence messages (licensor), backup tooling, demo seeds, removable "Powered by" line (D5) | Claude A | `brand.test.tsx`, `PlatformBrandTest`, `MfaTest` issuer case | — | no | — |
 | MB-3c | R1 | P1 | Planned | MB-3a, MB-11a, MB-4a | Claude B | — | — | theme editor | Codex | — | — | no | — |
 | MB-3d | R1 | P1 | Planned | MB-3a, MB-20a | Claude B | — | — | PDF/receipt/e-mail branding | Claude A | — | — | no | — |
 | MB-3e | R1 | P1 | Planned | MB-3a, MB-2d | Claude B | — | — | manifest, icons | Codex | — | — | no | — |

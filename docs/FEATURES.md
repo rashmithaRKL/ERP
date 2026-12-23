@@ -91,8 +91,19 @@ Client administrators can manage their workspace appearance under **Administrati
 **Administration → Organization → Workspace theme**. The theme covers colours for the light and dark themes, including
 status colours, plus body and heading fonts from a fixed list, text size, corner radius, density, light or dark
 navigation and the sign-in layout. Saving reports WCAG contrast warnings without blocking the change. Workspaces
-without a theme keep today's look. The editor with drafts, publishing and history is MB-3c, and removing hard-coded
-brand text is MB-3b.
+without a theme keep today's look. The editor with drafts, publishing and history is MB-3c.
+
+**Workspace brand instead of hard-coded DexLanka (MB-3b, built on branch).** A workspace with its own logo, accent
+colour or theme is shown under its own name: browser tab title, favicon (its logo, or a monogram of its first letter on
+its accent colour), sidebar and phone header mark, footer (with a "Powered by DexLanka" line, owner decision D5), and the
+two-step and forced password change pages. Authenticator apps list the account under the workspace's name. The loading
+page carries no brand, the page title is neutral until the session is known, and the connection error no longer shows a
+developer command. Ask ERP's texts and model prompts no longer name the vendor ("That's outside this system"). The POS
+printer test slip and the licence request download (`licence-request.json`) carry no vendor name. Clients without the
+Manufacturing module see "Business workspace", "BUSINESS, CONNECTED." and a building icon instead of factory wording.
+Workspaces without their own branding, the sign-in page (before MB-2d resolves the workspace from the address), the
+activation page and the super-admin console keep the platform default. Licence messages still name DexLanka as the
+licensor.
 
 **Activation links replace temporary passwords (V97).** Provisioning a workspace, and **Issue new activation link** in
 the workspace drawer (with a reason), give the operator a single-use activation link for the first administrator instead

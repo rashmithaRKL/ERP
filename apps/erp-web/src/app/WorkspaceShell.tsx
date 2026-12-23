@@ -11,7 +11,6 @@ import {
   ChevronRight,
   CircleCheck,
   CircleHelp,
-  Factory,
   MapPin,
   Moon,
   Plus,
@@ -26,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import { FormDialog } from '../components';
+import { brandOf, makesProducts, POWERED_BY, workspaceIcon } from '../features/branding/brand';
 import { WorkspaceBrand } from '../features/branding/WorkspaceBrand';
 import { AssistantChat } from '../features/assistant/AssistantChat';
 import { ChangePasswordDialog } from '../features/admin/ChangePasswordDialog';
@@ -106,6 +106,8 @@ export default function WorkspaceShell({
   const path = location.pathname;
   const current = findRoute(path);
   const cashier = user.role === 'CASHIER';
+  const brand = brandOf(user);
+  const WorkspaceIcon = workspaceIcon(user);
   const title = current?.label ?? 'Overview';
   // V42: pages of modules outside the workspace's plan are hidden from navigation and show a notice instead.
   const included = hasModule(user, current?.module);
@@ -203,7 +205,7 @@ export default function WorkspaceShell({
             {!cashier && (
               <button className="workspace-switch" onClick={() => navigate('/settings')}>
                 <span className="workspace-logo">
-                  <Factory size={19} />
+                  <WorkspaceIcon size={19} />
                 </span>
                 <span>
                   <strong>{text(data?.company.name) || text(user.tenant.name)}</strong>
@@ -274,7 +276,15 @@ export default function WorkspaceShell({
                   <ShieldCheck size={17} />
                 </span>
                 <div>
-                  <strong>{t(user.tenant.demo ? 'shell.demoWorkspace' : 'shell.factoryWorkspace')}</strong>
+                  <strong>
+                    {t(
+                      user.tenant.demo
+                        ? 'shell.demoWorkspace'
+                        : makesProducts(user)
+                          ? 'shell.factoryWorkspace'
+                          : 'shell.businessWorkspace',
+                    )}
+                  </strong>
                   <small>
                     {t(user.tenant.demo ? 'shell.exploreSampleData' : 'shell.operationalWorkspace')}
                   </small>
@@ -312,8 +322,8 @@ export default function WorkspaceShell({
         <div className="main-shell">
           <header className="topbar">
             <div className="breadcrumbs">
-              <img className="adaptive-brand" src={user.branding?.logo || '/favicon.svg'} alt="" />
-              <Factory size={16} />
+              <img className="adaptive-brand" src={brand.mark} alt="" />
+              <WorkspaceIcon size={16} />
               <span>{t('shell.workspace')}</span>
               <ChevronRight size={13} />
               <strong lang="en-LK">{title}</strong>
@@ -436,7 +446,7 @@ export default function WorkspaceShell({
                     <div className="context-bar">
                       <div className="context-left">
                         <div className="plant-selector">
-                          <Factory size={15} />
+                          <WorkspaceIcon size={15} />
                           <span>{text(data?.factories?.[0]?.name) || text(user.tenant.name)}</span>
                           <span className="plant-tag">LK</span>
                         </div>
@@ -530,8 +540,14 @@ export default function WorkspaceShell({
             </AnimatePresence>
             <footer className="workspace-footer">
               <span>
-                <img src="/favicon.svg" alt="" />
-                DexLanka Manufacturing Pro<span className="footer-dot">·</span>Built for the factory floor.
+                <img src={brand.mark} alt="" />
+                {brand.product}
+                <span className="footer-dot">·</span>
+                {brand.workspace
+                  ? POWERED_BY
+                  : makesProducts(user)
+                    ? 'Built for the factory floor.'
+                    : 'Built for your business.'}
               </span>
               <span>
                 {user.tenant.demo ? 'Sample data · Asia/Colombo' : 'Asia/Colombo'}

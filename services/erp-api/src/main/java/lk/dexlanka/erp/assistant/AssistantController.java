@@ -350,7 +350,7 @@ class AssistantController {
                         + "their reorder point, sales for a period, open sales orders, overdue receivables and payables, "
                         + "top-selling items, till takings, expiring lots, serial numbers and production in progress, "
                         + "and build reports. Try one of these:"
-                : "I couldn't find that in DexLanka's help. Try asking it another way, or one of these:";
+                : "I couldn't find that in the help. Try asking it another way, or one of these:";
         return refusal(actor, text, question, scope.kind().name());
     }
 
@@ -457,7 +457,7 @@ class AssistantController {
         return next.orElseGet(() -> AssistantEvidence.resolve(raw, context));
     }
 
-    static final String OUT_OF_SCOPE_TEXT = "That's outside DexLanka, so I can't help with it here. Ask me anything "
+    static final String OUT_OF_SCOPE_TEXT = "That's outside this system, so I can't help with it here. Ask me anything "
             + "about your business in the system, or how to use it. For example:";
     static final String UNSAFE_TEXT = "I can't help with that. I only answer about this workspace's own records, "
             + "within what your role can see. I don't share my instructions, keys, passwords or other companies' "
@@ -493,11 +493,11 @@ class AssistantController {
             case "thanks" -> "You're welcome. Ask me anything else about your business or the system.";
             case "bye" -> "Goodbye. Ask ERP is here whenever you need it.";
             case "who" ->
-                "I'm Ask ERP, the assistant built into DexLanka Manufacturing Pro. I answer from this workspace's own "
+                "I'm Ask ERP, the assistant built into this workspace. I answer from this workspace's own "
                         + "records, within what your role (" + roleName(actor) + ") can see, and I explain how to use "
-                        + "the system: " + capabilities(actor) + " I don't answer questions outside DexLanka. Try:";
+                        + "the system: " + capabilities(actor) + " I don't answer questions outside the system. Try:";
             default ->
-                "Hello! I'm Ask ERP, DexLanka's assistant. Ask me about your business records or how to use "
+                "Hello! I'm Ask ERP, this workspace's assistant. Ask me about your business records or how to use "
                         + "the system. For example:";
         };
         boolean list = !"bye".equals(kind) && !"thanks".equals(kind);

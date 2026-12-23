@@ -2,6 +2,8 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { ArrowRight, Factory, LoaderCircle } from 'lucide-react';
 import { token } from '../lib/api';
+import { platformBrand } from '../features/branding/brand';
+import { SignInBrand, SignInFoot } from '../features/branding/WorkspaceBrand';
 
 /** Sign-in screen, shown by the App gate when there is no session (non-demo deployments). */
 export function Login({ onSuccess }: { onSuccess: () => void }) {
@@ -31,10 +33,7 @@ export function Login({ onSuccess }: { onSuccess: () => void }) {
   return (
     <div className="login-page">
       <div className="login-story">
-        <div className="brand">
-          <span>Dex</span>Lanka
-        </div>
-        <span className="login-eyebrow">MANUFACTURING PRO</span>
+        <SignInBrand brand={platformBrand} />
         <div>
           <span className="eyebrow">BUILT FOR THE FACTORY FLOOR</span>
           <h1>
@@ -48,7 +47,7 @@ export function Login({ onSuccess }: { onSuccess: () => void }) {
             Bring your entire manufacturing operation together.
           </p>
         </div>
-        <span className="login-foot">Precision in every process.</span>
+        <SignInFoot brand={platformBrand} />
       </div>
       <div className="login-form">
         <Factory size={30} />

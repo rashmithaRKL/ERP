@@ -68,7 +68,7 @@ export function receiptPrinterTestHtml(register: unknown, receiptWidth: unknown)
     'POS printer test',
     width,
     `${header('Receipt printer test', register, '')}
-<div class="rule"></div><div>Paper setting: ${width} mm</div><div>DexLanka PRO ERP</div>`,
+<div class="rule"></div><div>Paper setting: ${width} mm</div>`,
   );
 }
 

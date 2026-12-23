@@ -6,6 +6,7 @@ import { Empty } from '../components';
 import { ACTIVATE_PATH } from '../features/activation/activation';
 import { ForcePasswordChange } from '../features/admin/ForcePasswordChange';
 import { MfaChallenge, MfaSetupRequired } from '../features/admin/TwoStep';
+import { brandOf, platformBrand, useDocumentBrand } from '../features/branding/brand';
 import { accentForeground } from '../features/branding/branding';
 import { useWorkspaceTheme } from '../features/branding/useWorkspaceTheme';
 import { OfflineQueueProvider } from '../features/offline/OfflineQueueProvider';
@@ -22,12 +23,10 @@ const ScopedWorkspace = lazy(() => import('./ScopedWorkspace'));
 const OperatorPage = lazy(() => import('../pages/OperatorPage'));
 const ActivationPage = lazy(() => import('../pages/ActivationPage'));
 
+/** Shown before the session is known, so it carries no brand: neither the vendor's nor the last workspace's. */
 function OpeningWorkspace() {
   return (
     <div className="boot" role="status">
-      <div className="brand">
-        <span>Dex</span>Lanka
-      </div>
       <LoaderCircle className="spin" />
       <p>Opening your workspace…</p>
     </div>
@@ -88,6 +87,7 @@ export default function App() {
     };
   }, [accent]);
   useWorkspaceTheme(user, dark);
+  useDocumentBrand(activating ? platformBrand : userQuery.isPending ? null : brandOf(user));
   const recheck = () => qc.invalidateQueries({ queryKey: ['user'] });
 
   useEffect(() => {
@@ -140,9 +140,7 @@ export default function App() {
         <TriangleAlert size={32} />
         <h2>The workspace could not connect</h2>
         <p>{userQuery.error.message}</p>
-        <p>
-          Start the backend with <code>npm run api</code>, then retry.
-        </p>
+        <p>Check the connection to the server, then try again.</p>
         <button className="button primary" onClick={() => userQuery.refetch()}>
           Try again
         </button>

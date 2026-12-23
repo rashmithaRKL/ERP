@@ -4,12 +4,7 @@ import { Overlay } from '../components';
 /** "Help & resources" dialog (sidebar, demo ribbon and footer links). */
 export function HelpDialog({ onClose }: { onClose: () => void }) {
   return (
-    <Overlay
-      title="Built around your factory"
-      subtitle="DexLanka Manufacturing Pro · Release 0.1.0 with Phase 2 factory operations"
-      onClose={onClose}
-      wide
-    >
+    <Overlay title="Built around your factory" subtitle="Release 0.1.0" onClose={onClose} wide>
       <div className="help-body">
         <div className="info-banner">
           <BookOpen size={22} />

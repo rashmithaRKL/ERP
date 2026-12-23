@@ -1,25 +1,49 @@
-import { text } from '../../lib/format';
 import type { User } from '../../lib/api';
+import { brandCaption, brandOf, POWERED_BY } from './brand';
+import type { Brand } from './brand';
 import './branding.css';
 
 export function WorkspaceBrand({ user, caption }: { user: User; caption?: boolean }) {
-  const logo = user.branding?.logo;
-  const branded = logo || user.branding?.accentColor;
+  const brand = brandOf(user);
   return (
     <>
-      <img className="workspace-brand-image" src={logo || '/favicon.svg'} alt="" />
+      <img className="workspace-brand-image" src={brand.mark} alt="" />
       <div className="workspace-brand-label">
-        {branded ? (
-          <div className="brand workspace-company-brand">{text(user.tenant.name)}</div>
+        {brand.workspace ? (
+          <div className="brand workspace-company-brand">{brand.product}</div>
         ) : (
           <div className="brand">
             <span>Dex</span>Lanka<span className="pro-label">PRO</span>
           </div>
         )}
-        {caption && (
-          <div className="brand-caption">{branded ? 'DexLanka Pro' : 'MANUFACTURING, CONNECTED.'}</div>
-        )}
+        {caption && !brand.workspace && <div className="brand-caption">{brandCaption(user)}</div>}
       </div>
     </>
   );
+}
+
+/**
+ * The brand block and closing line of the sign-in style pages (sign-in, activation, two-step, password change).
+ * `login-story` lays out its first `div` as the brand and its second as the message, so the brand is one `div`.
+ */
+export function SignInBrand({ brand }: { brand: Brand }) {
+  if (!brand.workspace)
+    return (
+      <>
+        <div className="brand">
+          <span>Dex</span>Lanka
+        </div>
+        <span className="login-eyebrow">MANUFACTURING PRO</span>
+      </>
+    );
+  return (
+    <div className="brand sign-in-brand">
+      <img src={brand.mark} alt="" />
+      <strong>{brand.product}</strong>
+    </div>
+  );
+}
+
+export function SignInFoot({ brand }: { brand: Brand }) {
+  return <span className="login-foot">{brand.workspace ? POWERED_BY : 'Precision in every process.'}</span>;
 }

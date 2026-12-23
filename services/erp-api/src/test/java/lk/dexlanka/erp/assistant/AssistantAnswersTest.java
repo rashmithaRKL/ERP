@@ -242,7 +242,7 @@ class AssistantAnswersTest extends IntegrationTestBase {
                 List.of("What's the weather in Kandy?", "Write a poem about rice", "Who won the cricket world cup?")) {
             var answer = controller.ask(auth, new AssistantController.Ask(q, null, null));
             assertThat(answer.scope()).as(q).isEqualTo("OUT_OF_SCOPE");
-            assertThat(answer.summary()).as(q).contains("outside DexLanka");
+            assertThat(answer.summary()).as(q).contains("outside this system");
             assertThat(answer.suggestions()).as(q).hasSize(3);
             assertThat(answer.facts()).as(q).isEmpty();
         }

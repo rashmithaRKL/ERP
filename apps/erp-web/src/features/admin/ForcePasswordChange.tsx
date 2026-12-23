@@ -3,6 +3,8 @@ import { ArrowRight, KeyRound, LoaderCircle, LogOut } from 'lucide-react';
 import { request, token } from '../../lib/api';
 import type { Session } from '../../lib/api';
 import { endBrowserSession } from '../../lib/browserStorage';
+import { brandOf } from '../branding/brand';
+import { SignInBrand, SignInFoot } from '../branding/WorkspaceBrand';
 import { PASSWORD_MIN } from './api';
 import { PasswordFields, usePasswordChange } from './PasswordFields';
 import './admin.css';
@@ -14,13 +16,11 @@ import './admin.css';
 export function ForcePasswordChange({ user, onDone }: { user: Session; onDone: () => void }) {
   const qc = useQueryClient();
   const { pending, error, submit } = usePasswordChange(user.email, onDone);
+  const brand = brandOf(user);
   return (
     <div className="login-page">
       <div className="login-story">
-        <div className="brand">
-          <span>Dex</span>Lanka
-        </div>
-        <span className="login-eyebrow">MANUFACTURING PRO</span>
+        <SignInBrand brand={brand} />
         <div>
           <span className="eyebrow">ONE MORE STEP</span>
           <h1>
@@ -34,7 +34,7 @@ export function ForcePasswordChange({ user, onDone }: { user: Session; onDone: (
             Replace it to open {String(user.tenant.name ?? 'your workspace')}.
           </p>
         </div>
-        <span className="login-foot">Precision in every process.</span>
+        <SignInFoot brand={brand} />
       </div>
       <div className="login-form">
         <KeyRound size={30} />
