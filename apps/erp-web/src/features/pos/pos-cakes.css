@@ -1,0 +1,24 @@
+/* V115: cake calendar, order badges and the cake form at the till. Colours come from the theme tokens (dark mode). */
+.pos-cake-calendar { position: relative; }
+.pos-cake-days { display: grid; gap: 12px; }
+.pos-cake-days.week { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.pos-cake-day { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pos-cake-day h3 { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--heading); font-size: 13px; }
+.pos-cake-day .pos-muted { margin: 0; font-size: 12px; }
+.pos-cake-card { position: relative; min-width: 0; }
+.pos-cake-badges { position: relative; display: inline-flex; flex-wrap: wrap; gap: 4px 6px; }
+.pos-cake-badges .badge { font-size: 11px; }
+.pos-cake-allergens { margin: 0; padding-left: 8px; border-left: 3px solid var(--red); color: var(--heading); font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+.pos-order-note.pos-cake-allergens { padding: 8px 10px; }
+.pos-cake-balance { color: var(--heading); }
+.pos-cake-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; }
+.pos-cake-fields legend { padding: 0 4px; color: var(--muted); font-size: 12px; }
+.pos-cake-fields .wide { grid-column: 1 / -1; }
+.pos-cake-deposit { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; }
+@media (max-width: 520px) {
+  .pos-cake-fields { grid-template-columns: minmax(0, 1fr); }
+  .pos-cake-days.week { grid-template-columns: minmax(0, 1fr); }
+}
+@media (pointer: coarse) {
+  .pos-cake-card .button, .pos-cake-calendar .pos-toolbar input[type='date'] { min-height: 44px; }
+}

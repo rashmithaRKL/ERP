@@ -32,6 +32,7 @@ describe('POS workspace tabs per role', () => {
       'shift',
       'sessions',
       'pickup-monitor',
+      'cake-calendar',
       'prices',
       'setup',
       'reports',
