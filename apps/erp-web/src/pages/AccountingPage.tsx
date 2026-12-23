@@ -17,6 +17,7 @@ import { JournalDrawer } from '../features/accounting/JournalDrawer';
 import { JournalsTab } from '../features/accounting/JournalsTab';
 import { LedgerDrawer } from '../features/accounting/LedgerDrawer';
 import { TrialBalanceTab } from '../features/accounting/TrialBalanceTab';
+import { hasModule } from '../features/subscription/modules';
 import { fmt, num } from '../lib/format';
 import { Tabs } from '../motion/motion';
 
@@ -33,8 +34,10 @@ const YearEndTab = lazy(() =>
 );
 // V80: loaded on demand.
 const BankReconciliationTab = lazy(() => import('../features/banking/BankReconciliationTab'));
+// MB-27f: the daily subledger-to-ledger reconciliation.
+const ReconciliationTab = lazy(() => import('../features/accounting/reconciliation/ReconciliationTab'));
 
-const TABS = [
+const TABS: { value: string; label: string; module?: string }[] = [
   { value: 'chart', label: 'Chart of accounts' },
   { value: 'journals', label: 'Journals' },
   { value: 'trial-balance', label: 'Trial balance' },
@@ -43,6 +46,7 @@ const TABS = [
   { value: 'balance-sheet', label: 'Balance sheet' },
   { value: 'cash-book', label: 'Cash book' },
   { value: 'bank-reconciliation', label: 'Bank reconciliation' },
+  { value: 'reconciliation', label: 'Daily reconciliation', module: 'FINANCE' },
   { value: 'period-close', label: 'Period close' },
   { value: 'year-end', label: 'Year-end' },
   { value: 'taxes', label: 'Taxes' },
@@ -57,13 +61,14 @@ const loading = (
 /**
  * Route `/accounting` (V24, FINANCE and ADMIN): chart of accounts with balances and the account ledger, manual journals
  * with independent approval and reversal, the trial balance and the accounting periods (`?tab=journals|trial-balance|
- * periods|bank-reconciliation`; `?journal=<id>` opens a journal, `?account=<id>` an account ledger).
+ * periods|bank-reconciliation|reconciliation`; `?journal=<id>` opens a journal, `?account=<id>` an account ledger).
  */
 export default function AccountingPage() {
-  const { can } = useWorkspace();
+  const { can, user } = useWorkspace();
   const data = useStateData();
-  const [tab, setTab] = useTabParam(
-    TABS.map((t) => t.value),
+  const tabs = TABS.filter((t) => hasModule(user, t.module));
+  const [tab] = useTabParam(
+    tabs.map((t) => t.value),
     'chart',
   );
   const [params, update] = useUrlParams();
@@ -109,7 +114,7 @@ export default function AccountingPage() {
       >
         <Tabs
           label="Accounting views"
-          items={TABS.map((t) => ({
+          items={tabs.map((t) => ({
             ...t,
             count:
               t.value === 'journals' && awaiting
@@ -118,10 +123,12 @@ export default function AccountingPage() {
                   ? review
                   : t.value === 'bank-reconciliation' && num(data.banking?.unmatched_lines)
                     ? num(data.banking?.unmatched_lines)
-                    : undefined,
+                    : t.value === 'reconciliation' && num(data.reconciliation?.flagged)
+                      ? num(data.reconciliation?.flagged)
+                      : undefined,
           }))}
           value={tab}
-          onChange={setTab}
+          onChange={(next) => update({ tab: next === 'chart' ? null : next, day: null })}
         />
         {tab === 'chart' && <ChartTab onOpenAccount={(id) => update({ account: id })} />}
         {tab === 'journals' && <JournalsTab onOpen={(id) => update({ journal: id })} />}
@@ -139,6 +146,11 @@ export default function AccountingPage() {
         {tab === 'bank-reconciliation' && (
           <Suspense fallback={loading}>
             <BankReconciliationTab />
+          </Suspense>
+        )}
+        {tab === 'reconciliation' && (
+          <Suspense fallback={loading}>
+            <ReconciliationTab onOpenJournal={(id) => update({ journal: id })} />
           </Suspense>
         )}
       </Panel>

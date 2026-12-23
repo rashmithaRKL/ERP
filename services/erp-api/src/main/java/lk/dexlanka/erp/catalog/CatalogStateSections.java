@@ -63,10 +63,10 @@ class CatalogStateSections implements StateContributor {
     }
 
     private List<Map<String, Object>> items(StateRequest r, int limit) {
-        return s.list("""
+        return ItemQuery.withoutLifecycleDetail(s.list("""
                 SELECT i.*,st.on_hand,st.reserved,st.available,st.stock_value
                 FROM (SELECT * FROM items WHERE tenant_id=? ORDER BY sku LIMIT ?) i
-                """ + ItemQuery.STOCK + " ORDER BY i.sku", r.tenant(), limit);
+                """ + ItemQuery.STOCK + " ORDER BY i.sku", r.tenant(), limit));
     }
 
     private List<Map<String, Object>> boms(StateRequest r, int limit) {

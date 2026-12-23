@@ -17,6 +17,7 @@ import lk.dexlanka.erp.forecasting.ShipmentForecaster.Prediction;
 import lk.dexlanka.erp.forecasting.ShipmentForecaster.Status;
 import lk.dexlanka.erp.forecasting.ShipmentForecaster.Week;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.Entitlements;
 import lk.dexlanka.erp.platform.Store;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -37,9 +38,11 @@ class ForecastQuery {
             """;
 
     private final Store s;
+    private final Entitlements entitlements;
 
-    ForecastQuery(Store s) {
+    ForecastQuery(Store s, Entitlements entitlements) {
         this.s = s;
+        this.entitlements = entitlements;
     }
 
     record Item(String id, String sku, String name, String unit) {}
@@ -68,6 +71,9 @@ class ForecastQuery {
 
     public Result item(Actor actor, String itemId, LocalDate requestedAsOf, int horizonWeeks) {
         actor.allow("PLANNER");
+        // Security review 22 December 2026 (L4): the history is deliveries, which belong to Sales and procurement;
+        // without that section the item has no shipment history here (the forecast then reports too little history).
+        boolean shipments = entitlements.of(actor.tenant()).includes("SALES_PROCUREMENT");
         LocalDate today = Store.today();
         LocalDate asOf = requestedAsOf == null ? today : requestedAsOf;
         if (asOf.isAfter(today) || asOf.getYear() < 2)
@@ -87,28 +93,31 @@ class ForecastQuery {
 
         // Shipment allocations are posted by SalesService in the stock and delivery transaction. Their quantity is
         // already in base units. The shipped lot also identifies the item on older migrated deliveries.
-        var actuals = s.db().query(
-                        """
+        var actuals = !shipments
+                ? List.<Week>of()
+                : s.db().query(
+                                """
                         SELECT date_trunc('week',d.created_at AT TIME ZONE 'Asia/Colombo')::date AS week_start,
                                SUM(d.quantity) AS quantity,COUNT(*) AS shipment_rows
                         """ + SHIPMENT_ROWS + """
                                    AND d.created_at>=? AND d.created_at<?
                                  GROUP BY 1 ORDER BY 1
                                 """,
-                        (rs, rowNum) -> new Week(
-                                rs.getObject("week_start", LocalDate.class),
-                                rs.getBigDecimal("quantity"),
-                                rs.getLong("shipment_rows")),
-                        actor.tenant(),
-                        itemId,
-                        startAt,
-                        cutoffAt);
-        boolean earlierShipment = Boolean.TRUE.equals(s.db().queryForObject(
-                        "SELECT EXISTS (SELECT 1 " + SHIPMENT_ROWS + " AND d.created_at<?)",
-                        Boolean.class,
-                        actor.tenant(),
-                        itemId,
-                        startAt));
+                                (rs, rowNum) -> new Week(
+                                        rs.getObject("week_start", LocalDate.class),
+                                        rs.getBigDecimal("quantity"),
+                                        rs.getLong("shipment_rows")),
+                                actor.tenant(),
+                                itemId,
+                                startAt,
+                                cutoffAt);
+        boolean earlierShipment = shipments
+                && Boolean.TRUE.equals(s.db().queryForObject(
+                                "SELECT EXISTS (SELECT 1 " + SHIPMENT_ROWS + " AND d.created_at<?)",
+                                Boolean.class,
+                                actor.tenant(),
+                                itemId,
+                                startAt));
         LocalDate observedFrom = earlierShipment
                 ? start
                 : actuals.isEmpty() ? null : actuals.getFirst().weekStart();

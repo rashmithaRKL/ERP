@@ -32,6 +32,15 @@ regexes = [
 ]
 
 [[allowlists]]
+description = "Published sample passwords of the local demo profile (fictional demo accounts, not credentials)"
+regexes = [
+  # services/erp-api/src/main/java/lk/dexlanka/erp/platform/DemoAccounts.java sets them only with app.demo=true and
+  # without hosted-demo, on the demo's sample operator and administrator; the demo sign-in page lists them on purpose.
+  '''DexDemo-SuperAdmin-2026''',
+  '''DexDemo-Admin-2026''',
+]
+
+[[allowlists]]
 description = "Development licence tool (test source set): builds PEM text at run time, no key is stored"
 targetRules = ["private-key"]
 paths = [

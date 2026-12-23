@@ -10,9 +10,20 @@ export function pageModule(path: string) {
   return pages.get(path);
 }
 
-/** Earlier API releases do not send entitlements. All modules were available on those releases. */
+const known = new Set(modules.map((module) => module.code));
+
+/**
+ * Earlier API releases do not send entitlements. All modules were available on those releases. A code the catalog
+ * does not list yet (a tab tagged for a newer catalog, such as V113 `WAREHOUSE`) is treated as included.
+ */
 export function hasModule(user: User, module: string | undefined) {
-  return !module || module === core || !user.entitlements || user.entitlements.modules.includes(module);
+  return (
+    !module ||
+    module === core ||
+    !known.has(module) ||
+    !user.entitlements ||
+    user.entitlements.modules.includes(module)
+  );
 }
 
 export function canNavigate(user: User, route: { roles?: string[]; module?: string }) {

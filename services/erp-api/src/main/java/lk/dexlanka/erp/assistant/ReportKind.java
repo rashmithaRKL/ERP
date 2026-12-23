@@ -54,7 +54,7 @@ enum ReportKind {
             "Inventory report",
             "inventory|stock|stocks|warehouses?|lots|valuation|reorder|stock value",
             Set.of("PLANNER", "WAREHOUSE"),
-            null,
+            "INVENTORY",
             new Source("Inventory", "/inventory", null),
             "stock value by warehouse and quality status, and items below their reorder level"),
     PURCHASING(
@@ -75,7 +75,7 @@ enum ReportKind {
             "Production report",
             "production|manufacturing|output|scrap|yield|factory|shop floor|work orders|late orders",
             Set.of(),
-            null,
+            "MANUFACTURING",
             new Source("Manufacturing orders", "/manufacturing", null),
             "output and scrap by product, open orders by status and late orders"),
     QUALITY(

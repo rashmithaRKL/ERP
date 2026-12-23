@@ -87,8 +87,8 @@ public class OperatorMfaService {
         audit.log(op, "OPERATOR_MFA_SETUP_STARTED", null, op.email(), "Requested a two-step sign-in setup secret");
         var result = new LinkedHashMap<String, Object>();
         result.put("secret", secret);
-        result.put("uri", Totp.uri(MfaService.ISSUER + " operators", op.email(), secret));
-        result.put("issuer", MfaService.ISSUER + " operators");
+        result.put("uri", Totp.uri(PlatformBrand.PRODUCT + " operators", op.email(), secret));
+        result.put("issuer", PlatformBrand.PRODUCT + " operators");
         result.put("account", op.email());
         return result;
     }
@@ -110,7 +110,7 @@ public class OperatorMfaService {
             }
             attempts.succeeded(limitKey(op));
             s.db().update(
-                            "UPDATE platform_operators SET mfa_secret=?,mfa_enabled_at=now(),mfa_last_step=?,session_version=session_version+1,last_login_at=now(),updated_at=now() WHERE id=?",
+                            "UPDATE platform_operators SET mfa_secret=?,mfa_enabled_at=now(),mfa_last_step=?,session_version=session_version+1,updated_at=now() WHERE id=?",
                             secrets.encrypt(op.id(), enrolling),
                             step.getAsLong(),
                             op.id());
@@ -120,7 +120,9 @@ public class OperatorMfaService {
                     "OPERATOR_MFA_ENABLED",
                     null,
                     op.email(),
-                    "Two-step sign-in turned on; " + MfaService.RECOVERY_CODES + " recovery codes issued");
+                    "Two-step sign-in turned on; " + MfaService.RECOVERY_CODES + " recovery codes issued",
+                    Map.of("mfaEnabled", false),
+                    Map.of("mfaEnabled", true, "recoveryCodesLeft", MfaService.RECOVERY_CODES));
             return Map.of("status", "ENABLED");
         });
         return withCodes(stored, issued);
@@ -132,8 +134,31 @@ public class OperatorMfaService {
         var u = lock(op);
         require(u.get("mfa_enabled_at") != null, "Two-step sign-in is not on for this account");
         String method = checkCode(op, u, code);
-        s.db().update("UPDATE platform_operators SET last_login_at=now() WHERE id=?", op.id());
         audit.log(op, "OPERATOR_SIGNED_IN", null, op.email(), "Signed in with a password and " + label(method));
+        var result = new LinkedHashMap<String, Object>();
+        result.put("method", method);
+        result.put("recoveryCodesLeft", codesLeft(op));
+        return result;
+    }
+
+    /**
+     * V114 (MB-0i): the step-up before a dangerous console action: the operator's password and an authenticator code (or
+     * an unused recovery code, which is then used up), under the same attempt limits as the sign-in. Records
+     * {@code OPERATOR_STEP_UP}; the caller marks the session ({@link OperatorStepUp}).
+     */
+    @Transactional
+    public Map<String, Object> stepUp(Operator op, String password, String code) {
+        var u = lock(op);
+        require(u.get("mfa_enabled_at") != null, "Turn on two-step sign-in first");
+        checkPassword(op, u, password);
+        String method = checkCode(op, u, code);
+        audit.log(
+                op,
+                "OPERATOR_STEP_UP",
+                null,
+                op.email(),
+                "Confirmed the password and " + label(method) + " for the next " + OperatorStepUp.VALID_MINUTES
+                        + " minutes");
         var result = new LinkedHashMap<String, Object>();
         result.put("method", method);
         result.put("recoveryCodesLeft", codesLeft(op));
@@ -149,6 +174,7 @@ public class OperatorMfaService {
             require(u.get("mfa_enabled_at") != null, "Turn on two-step sign-in first");
             checkPassword(op, u, c.currentPassword());
             checkCode(op, u, c.code());
+            long before = codesLeft(op);
             s.db().update("DELETE FROM platform_operator_recovery_codes WHERE operator_id=?", op.id());
             issued.addAll(newRecoveryCodes(op));
             audit.log(
@@ -156,7 +182,9 @@ public class OperatorMfaService {
                     "OPERATOR_RECOVERY_CODES_REGENERATED",
                     null,
                     op.email(),
-                    MfaService.RECOVERY_CODES + " new recovery codes issued; the previous codes no longer work");
+                    MfaService.RECOVERY_CODES + " new recovery codes issued; the previous codes no longer work",
+                    Map.of("recoveryCodesLeft", before),
+                    Map.of("recoveryCodesLeft", MfaService.RECOVERY_CODES));
             return Map.of("status", "REGENERATED");
         });
         return withCodes(stored, issued);
@@ -182,7 +210,14 @@ public class OperatorMfaService {
                             "UPDATE platform_operators SET password_hash=?,password_changed_at=now(),session_version=session_version+1,updated_at=now() WHERE id=?",
                             passwords.encode(c.newPassword()),
                             op.id());
-            audit.log(op, "OPERATOR_PASSWORD_CHANGED", null, op.email(), "Other sessions signed out");
+            audit.log(
+                    op,
+                    "OPERATOR_PASSWORD_CHANGED",
+                    null,
+                    op.email(),
+                    "Other sessions signed out",
+                    Store.values("passwordChangedAt", u.get("password_changed_at")),
+                    Store.values("passwordChangedAt", "now"));
             return Map.of("status", "CHANGED");
         });
     }
@@ -204,10 +239,16 @@ public class OperatorMfaService {
         passwordAttempts.succeeded(limitKey(op));
     }
 
+    /**
+     * An authenticator code or an unused recovery code. V114: a recovery code is checked even while the attempt limit
+     * refuses authenticator codes (50 random bits each: guessing one is not feasible), so whoever learns the password
+     * and sends wrong codes cannot keep the operator out.
+     */
     private String checkCode(Operator op, Map<String, Object> u, String raw) {
-        attempts.check(limitKey(op));
         String code = raw == null ? "" : raw.strip().replace(" ", "");
-        if (code.matches("\\d{" + Totp.DIGITS + "}")) {
+        boolean totp = code.matches("\\d{" + Totp.DIGITS + "}");
+        if (totp) attempts.check(limitKey(op));
+        if (totp) {
             String secret = secrets.decrypt(op.id(), u.get("mfa_secret").toString());
             var step = Totp.match(secret, code, clock.getAsLong() / 1000);
             Object last = u.get("mfa_last_step");

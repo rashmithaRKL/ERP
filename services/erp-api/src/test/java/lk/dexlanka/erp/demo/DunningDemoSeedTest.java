@@ -67,14 +67,7 @@ class DunningDemoSeedTest extends IntegrationTestBase {
 
     @AfterEach
     void removeDemoTenant() {
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            update("SET LOCAL session_replication_role = replica");
-            for (var table : rows(
-                    "SELECT c.table_name FROM information_schema.columns c JOIN information_schema.tables t ON t.table_schema=c.table_schema AND t.table_name=c.table_name WHERE c.table_schema=current_schema() AND c.column_name='tenant_id' AND t.table_type='BASE TABLE'")) {
-                update("DELETE FROM " + table.get("table_name") + " WHERE tenant_id=?", DemoPersonas.TENANT);
-            }
-            update("DELETE FROM tenants WHERE id=?", DemoPersonas.TENANT);
-        });
+        removeTenant(DemoPersonas.TENANT);
     }
 
     @Test

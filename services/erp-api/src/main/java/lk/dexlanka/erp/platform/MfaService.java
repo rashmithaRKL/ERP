@@ -33,7 +33,6 @@ public class MfaService {
 
     static final long PENDING_MILLIS = 5 * 60_000;
     static final int RECOVERY_CODES = 10;
-    static final String ISSUER = "DexLanka Manufacturing Pro";
 
     /** Lower case without 0/o, 1/l/i: recovery codes are written down and typed. */
     private static final String ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
@@ -102,8 +101,11 @@ public class MfaService {
         String secret = Totp.newSecret();
         var result = new LinkedHashMap<String, Object>();
         result.put("secret", secret);
-        result.put("uri", Totp.uri(ISSUER, a.email(), secret));
-        result.put("issuer", ISSUER);
+        // MB-3b: the authenticator app lists the account under the workspace's name, not the vendor's.
+        String issuer = PlatformBrand.issuer(
+                s.db().queryForObject("SELECT name FROM tenants WHERE id=?", String.class, a.tenant()));
+        result.put("uri", Totp.uri(issuer, a.email(), secret));
+        result.put("issuer", issuer);
         result.put("account", a.email());
         return result;
     }

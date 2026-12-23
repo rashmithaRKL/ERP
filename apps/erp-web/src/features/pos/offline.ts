@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { getBrowserStorage, scopedKey } from '../../lib/browserStorage';
 import { emptyCart } from './cart';
 import type { Cart } from './cart';
 
@@ -14,15 +15,16 @@ export type PendingCompletion = { key: string; body: unknown; total: string; sta
 
 type Saved = { cart: Cart; pending: PendingCompletion | null; savedAt: string };
 
-const PREFIX = 'dex-pos-till';
-
-/** The storage key of one register's till for one user in one workspace (never shared between accounts). */
+/**
+ * The till key includes the register and workspace account. It survives sign-out so that account can reopen
+ * the cart or retry a pending completion.
+ */
 export const tillKey = (tenant: string, user: string, register: string) =>
-  `${PREFIX}:${tenant}:${user}:${register}`;
+  scopedKey('posTill', { tenantId: tenant, userId: user }, register);
 
-function read(storage: Storage, key: string): Saved | null {
+function read(storage: Storage | undefined, key: string): Saved | null {
   try {
-    const raw = storage.getItem(key);
+    const raw = storage?.getItem(key);
     if (!raw) return null;
     const saved = JSON.parse(raw) as Saved;
     if (!saved || typeof saved !== 'object' || !saved.cart || !Array.isArray(saved.cart.lines)) return null;
@@ -36,14 +38,14 @@ function read(storage: Storage, key: string): Saved | null {
   }
 }
 
-function write(storage: Storage, key: string, saved: Saved | null) {
+function write(storage: Storage | undefined, key: string, saved: Saved | null) {
   try {
     if (
       !saved ||
       (!saved.cart.lines.length && !saved.cart.customerId && !saved.cart.exchangeReturnId && !saved.pending)
     )
-      storage.removeItem(key);
-    else storage.setItem(key, JSON.stringify(saved));
+      storage?.removeItem(key);
+    else storage?.setItem(key, JSON.stringify(saved));
   } catch {
     // Storage full or blocked (private mode): the cart still works in memory.
   }
@@ -52,14 +54,14 @@ function write(storage: Storage, key: string, saved: Saved | null) {
 /** The saved cart and pending completion of a till, or an empty cart. */
 export function loadTill(
   key: string,
-  storage: Storage = localStorage,
+  storage = getBrowserStorage(),
 ): { cart: Cart; pending: PendingCompletion | null } {
   const saved = read(storage, key);
   return saved ? { cart: saved.cart, pending: saved.pending } : { cart: emptyCart(), pending: null };
 }
 
 /** Saves the cart (keeps the pending completion). An empty cart without a pending completion clears the entry. */
-export function saveCart(key: string, cart: Cart, storage: Storage = localStorage) {
+export function saveCart(key: string, cart: Cart, storage = getBrowserStorage()) {
   const pending = read(storage, key)?.pending ?? null;
   write(storage, key, { cart, pending, savedAt: new Date().toISOString() });
 }
@@ -69,18 +71,18 @@ export function savePending(
   key: string,
   cart: Cart,
   pending: PendingCompletion,
-  storage: Storage = localStorage,
+  storage = getBrowserStorage(),
 ) {
   write(storage, key, { cart, pending, savedAt: new Date().toISOString() });
 }
 
 /** The sale was completed (or definitely refused): forget the pending completion and start an empty cart. */
-export function clearTill(key: string, storage: Storage = localStorage) {
+export function clearTill(key: string, storage = getBrowserStorage()) {
   write(storage, key, null);
 }
 
 /** Forgets only the pending completion (the server refused it: the cashier fixes the cart and pays again). */
-export function clearPending(key: string, storage: Storage = localStorage) {
+export function clearPending(key: string, storage = getBrowserStorage()) {
   const saved = read(storage, key);
   if (saved) write(storage, key, { ...saved, pending: null });
 }

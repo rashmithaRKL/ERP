@@ -30,6 +30,9 @@ class WarehouseAccessEnforcement implements HandlerInterceptor, WebMvcConfigurer
 
     private static final Set<String> GET = Set.of(
             "/api/health",
+            "/api/health/live",
+            "/api/health/ready",
+            "/api/version",
             "/api/auth/config",
             "/api/auth/csrf",
             "/api/auth/me",

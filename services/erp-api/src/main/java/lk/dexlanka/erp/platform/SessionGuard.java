@@ -47,12 +47,26 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * every gate and to operator sessions: they neither need nor change a session, so a browser that happens to be signed
  * in elsewhere can still activate an account.
  *
+ * <p>Security hardening review, 22 December 2026 (H2): the route checks use the decoded path ({@link
+ * CanonicalApiPath#decodedPath}), never the raw request URI, so an encoded spelling of {@code /api/operator/} is refused
+ * to a workspace user like the plain one.
+ * <p>MB-14a: the request limit ({@link RequestRateLimit}) runs just before this filter, so a principal over its limit
+ * costs no revalidation query. While the password-change or two-step set-up gate holds, this filter marks the session
+ * ({@link RequestRateLimit#SESSION_SCOPED}) so the limit counts it on its own, like a session whose code is pending.
+ *
+ * <p>V114 (MB-0i): an operator session also follows {@link OperatorSessions}: 15 minutes idle, 8 hours absolute, and
+ * one current session (the marker in {@code platform_operators.session_marker}). A session ended for one of these
+ * reasons continues anonymously like any revoked session; the 401 then names the reason ({@code
+ * OPERATOR_SESSION_ENDED}).
+ *
  * <p>A per-user version in the database (rather than an in-memory session registry) works across restarts and several
  * API processes. Added to the security filter chain by {@link SecurityConfig}; deliberately not a Spring bean.
  */
 class SessionGuard extends OncePerRequestFilter {
     static final Set<String> OPEN_DURING_PASSWORD_CHANGE = Set.of(
             "/api/health",
+            "/api/health/live",
+            "/api/health/ready",
             "/api/auth/config",
             "/api/auth/csrf",
             "/api/auth/me",
@@ -64,6 +78,8 @@ class SessionGuard extends OncePerRequestFilter {
 
     static final Set<String> OPEN_DURING_MFA = Set.of(
             "/api/health",
+            "/api/health/live",
+            "/api/health/ready",
             "/api/auth/config",
             "/api/auth/csrf",
             "/api/auth/me",
@@ -75,6 +91,8 @@ class SessionGuard extends OncePerRequestFilter {
 
     static final Set<String> OPEN_DURING_MFA_SETUP = Set.of(
             "/api/health",
+            "/api/health/live",
+            "/api/health/ready",
             "/api/auth/config",
             "/api/auth/csrf",
             "/api/auth/me",
@@ -86,9 +104,15 @@ class SessionGuard extends OncePerRequestFilter {
             "/api/auth/mfa/setup",
             "/api/auth/mfa/enable");
 
-    /** The account routes a verified platform operator may use besides {@code /api/operator/**} (V42). */
+    /**
+     * The account routes a verified platform operator may use besides {@code /api/operator/**} (V42; MB-14a adds the
+     * health probes and {@code /api/version}).
+     */
     static final Set<String> OPERATOR_PATHS = Set.of(
             "/api/health",
+            "/api/health/live",
+            "/api/health/ready",
+            "/api/version",
             "/api/auth/config",
             "/api/auth/csrf",
             "/api/auth/me",
@@ -109,12 +133,14 @@ class SessionGuard extends OncePerRequestFilter {
     private final JdbcTemplate db;
     private final MfaPolicy mfa;
     private final boolean demo;
+    private final OperatorSessions operatorSessions;
     private final HttpSessionSecurityContextRepository sessions = new HttpSessionSecurityContextRepository();
 
-    SessionGuard(JdbcTemplate db, MfaPolicy mfa, boolean demo) {
+    SessionGuard(JdbcTemplate db, MfaPolicy mfa, boolean demo, OperatorSessions operatorSessions) {
         this.db = db;
         this.mfa = mfa;
         this.demo = demo;
+        this.operatorSessions = operatorSessions;
     }
 
     @Override
@@ -162,7 +188,7 @@ class SessionGuard extends OncePerRequestFilter {
                     if (req.getSession(false) != null) sessions.saveContext(context, req, res);
                 }
                 var session = req.getSession(false);
-                String uri = req.getRequestURI().substring(req.getContextPath().length());
+                String uri = CanonicalApiPath.decodedPath(req);
                 if (uri.startsWith(CONSOLE)) {
                     deny(res, "Only platform operators can use the operator console", "OPERATOR_ONLY");
                     return;
@@ -179,16 +205,18 @@ class SessionGuard extends OncePerRequestFilter {
                     chain.doFilter(req, res);
                     return;
                 }
-                if (Boolean.TRUE.equals(row.get("must_change_password"))
-                        && !OPEN_DURING_PASSWORD_CHANGE.contains(uri)) {
+                boolean passwordChange = Boolean.TRUE.equals(row.get("must_change_password"));
+                boolean mfaSetup = session != null
+                        && session.getAttribute(MfaService.PASSWORD_SESSION) != null
+                        && row.get("mfa_enabled_at") == null
+                        && mfa.required(Objects.toString(row.get("role")), Boolean.TRUE.equals(row.get("demo")));
+                // MB-14a: while either gate holds, the request limit counts this session on its own.
+                if (session != null) RequestRateLimit.markSessionScoped(session, passwordChange || mfaSetup);
+                if (passwordChange && !OPEN_DURING_PASSWORD_CHANGE.contains(uri)) {
                     deny(res, "Change your temporary password to continue", "PASSWORD_CHANGE_REQUIRED");
                     return;
                 }
-                if (session != null
-                        && session.getAttribute(MfaService.PASSWORD_SESSION) != null
-                        && row.get("mfa_enabled_at") == null
-                        && mfa.required(Objects.toString(row.get("role")), Boolean.TRUE.equals(row.get("demo")))
-                        && !OPEN_DURING_MFA_SETUP.contains(uri)) {
+                if (mfaSetup && !OPEN_DURING_MFA_SETUP.contains(uri)) {
                     deny(res, "Set up two-step sign-in to continue", "MFA_SETUP_REQUIRED");
                     return;
                 }
@@ -204,7 +232,7 @@ class SessionGuard extends OncePerRequestFilter {
     private boolean operator(HttpServletRequest req, HttpServletResponse res, OperatorUser principal)
             throws IOException {
         var rows = db.queryForList(
-                "SELECT email,name,active,session_version,mfa_enabled_at FROM platform_operators WHERE id=?",
+                "SELECT email,name,active,session_version,mfa_enabled_at,session_marker FROM platform_operators WHERE id=? AND retired_at IS NULL",
                 principal.operator().id());
         var row = rows.isEmpty() ? null : rows.getFirst();
         var session = req.getSession(false);
@@ -216,6 +244,21 @@ class SessionGuard extends OncePerRequestFilter {
             return true;
         }
         var op = principal.operator();
+        boolean demoPersona = demo
+                && OperatorBootstrap.DEMO_ID.equals(op.id())
+                && "platform".equals(session.getAttribute(OperatorMfaService.DEMO_PERSONA));
+        boolean verified = session.getAttribute(OperatorMfaService.VERIFIED) != null || demoPersona;
+        // V114: idle and absolute timeouts, and one current session (OperatorSessions).
+        String ended = operatorSessions.check(
+                session,
+                (String) row.get("session_marker"),
+                verified && session.getAttribute(MfaService.PENDING) == null,
+                demoPersona);
+        if (ended != null) {
+            req.setAttribute(OperatorSessions.ENDED, ended);
+            end(req);
+            return true;
+        }
         if (!op.email().equals(row.get("email")) || !op.name().equals(row.get("name"))) {
             var fresh = new OperatorUser(
                     new Operator(op.id(), Objects.toString(row.get("email")), Objects.toString(row.get("name"))),
@@ -227,7 +270,7 @@ class SessionGuard extends OncePerRequestFilter {
             SecurityContextHolder.setContext(context);
             sessions.saveContext(context, req, res);
         }
-        String uri = req.getRequestURI().substring(req.getContextPath().length());
+        String uri = CanonicalApiPath.decodedPath(req);
         // Even incomplete operator sign-ins cannot reach a tenant handler.
         if (!(uri.startsWith(CONSOLE) || OPERATOR_PATHS.contains(uri))) {
             deny(res, "Platform operators cannot open workspace data", "OPERATOR_FORBIDDEN");
@@ -243,10 +286,6 @@ class SessionGuard extends OncePerRequestFilter {
             deny(res, "Enter the code from your authenticator app to finish signing in", "MFA_REQUIRED");
             return false;
         }
-        boolean verified = session.getAttribute(OperatorMfaService.VERIFIED) != null
-                || (demo
-                        && OperatorBootstrap.DEMO_ID.equals(op.id())
-                        && "platform".equals(session.getAttribute(OperatorMfaService.DEMO_PERSONA)));
         if (!verified) {
             if (session.getAttribute(MfaService.PASSWORD_SESSION) == null || row.get("mfa_enabled_at") != null) {
                 // Fail closed: an operator session that is neither verified nor setting up two-step sign-in ends.

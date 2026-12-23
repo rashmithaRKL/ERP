@@ -36,7 +36,8 @@ import { createItem } from '../features/products/forms';
 import { createPurchase } from '../features/purchasing/forms';
 import { createSalesOrder } from '../features/sales/forms';
 import { requestNewRouting } from '../features/routings/events';
-import { pageModule } from '../features/subscription/modules';
+import type { User } from '../lib/api';
+import { canNavigate, hasModule, pageModule } from '../features/subscription/modules';
 import { lazyPage } from './lazyPage';
 import type { LazyPage } from './lazyPage';
 
@@ -79,6 +80,26 @@ export function navSections<T extends { group: NavGroup | null }>(items: T[]) {
     .filter((section) => section.items.length > 0);
 }
 
+/**
+ * The pages a user's navigation offers. Without the Manufacturing module there is no Manufacturing section: what is
+ * left of it (quality control, traceability) joins the Workspace section next to Inventory.
+ */
+export function navRoutes<T extends { group: NavGroup | null; roles?: string[]; module?: string }>(
+  items: T[],
+  user: User,
+) {
+  const visible = items.filter((item) => canNavigate(user, item));
+  if (hasModule(user, 'MANUFACTURING')) return visible;
+  return visible.map((item) =>
+    item.group === 'MANUFACTURING' ? { ...item, group: 'WORKSPACE' as const } : item,
+  );
+}
+
+/** Caption under the company name in the sidebar. */
+export function workspaceCaptionKey(user: User) {
+  return hasModule(user, 'MANUFACTURING') ? 'shell.manufacturingWorkspace' : 'shell.workspace';
+}
+
 /** Primary button in the page heading. Shown when `workspace.can(...roles)` (ADMIN always included). */
 export type PageAction = {
   label: string;
@@ -116,6 +137,7 @@ export type PageRoute = {
 };
 
 const newOrder: PageAction = {
+  module: 'MANUFACTURING',
   label: 'New manufacturing order',
   roles: ['PLANNER'],
   run: (workspace) => createOrder(workspace),

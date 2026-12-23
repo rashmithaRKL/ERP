@@ -5,9 +5,14 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.LockedException;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
@@ -18,9 +23,16 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * RequestCorrelation}), so users behind the Docker nginx proxy no longer share one bucket, while a forwarded header
  * from an untrusted address is ignored. After the address check, a sign-in name locked by {@link SignInProtection} is
  * refused with 429 {@code ACCOUNT_LOCKED} and a {@code Retry-After} header, before the password is checked.
+ *
+ * <p>Security hardening review, 22 December 2026 (H1): the route is matched on the decoded path, like the form login
+ * itself ({@link #SIGN_IN}), so an encoded spelling of {@code /api/auth/login} is limited too ({@link CanonicalApiPath}
+ * refuses such spellings before this filter anyway). The lock is also enforced inside authentication ({@link
+ * LockAwareAuthentication}), which answers through {@link #refuseLocked} with the same response.
  */
 class LoginRateLimit extends OncePerRequestFilter {
     static final int MAX_PER_MINUTE = 10;
+    static final RequestMatcher SIGN_IN =
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/login");
 
     private final Map<String, ArrayDeque<Long>> attempts = new ConcurrentHashMap<>();
     private final SignInProtection accounts;
@@ -32,7 +44,7 @@ class LoginRateLimit extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
             throws IOException, ServletException {
-        if (req.getMethod().equals("POST") && req.getRequestURI().equals("/api/auth/login")) {
+        if (SIGN_IN.matches(req)) {
             long now = System.currentTimeMillis();
             synchronized (attempts) {
                 attempts.entrySet()
@@ -52,17 +64,36 @@ class LoginRateLimit extends OncePerRequestFilter {
                 var left = accounts.lockedFor(email);
                 if (!left.isZero()) {
                     accounts.blocked(email, left, req);
-                    long minutes = SignInProtection.minutes(left);
-                    res.setStatus(429);
-                    res.setHeader("Retry-After", String.valueOf(Math.max(1, left.toSeconds())));
-                    res.setContentType("application/json");
-                    res.getWriter()
-                            .write("{\"message\":\"Too many failed sign-ins for this account. Try again in " + minutes
-                                    + (minutes == 1 ? " minute" : " minutes") + ".\",\"code\":\"ACCOUNT_LOCKED\"}");
+                    refuseLocked(res, left);
                     return;
                 }
             }
         }
         chain.doFilter(req, res);
+    }
+
+    /** The answer to a sign-in name that {@link SignInProtection} has locked: 429 {@code ACCOUNT_LOCKED}. */
+    static void refuseLocked(HttpServletResponse res, Duration left) throws IOException {
+        long minutes = SignInProtection.minutes(left);
+        res.setStatus(429);
+        res.setHeader("Retry-After", String.valueOf(Math.max(1, left.toSeconds())));
+        res.setContentType("application/json");
+        res.getWriter()
+                .write("{\"message\":\"Too many failed sign-ins for this account. Try again in " + minutes
+                        + (minutes == 1 ? " minute" : " minutes") + ".\",\"code\":\"ACCOUNT_LOCKED\"}");
+    }
+
+    /** A sign-in name refused inside authentication because it is locked, with the time left. */
+    static final class Locked extends LockedException {
+        private final transient Duration left;
+
+        Locked(Duration left) {
+            super("Too many failed sign-ins for this account");
+            this.left = left;
+        }
+
+        Duration left() {
+            return left;
+        }
     }
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { scopedKey } from '../../../lib/browserStorage';
 import {
   columnLabel,
   duplicateTargets,
@@ -17,6 +18,7 @@ const headers = [
   { source: 'Retail', key: 'retail', suggested: 'selling_price', samples: ['450'] },
   { source: 'Notes', key: 'notes', suggested: '', samples: [] },
 ];
+const alice = { tenantId: 'acme', userId: 'alice' };
 const columns = ['sku', 'name', 'selling_price', 'barcode', 'description'];
 
 function memory() {
@@ -50,11 +52,17 @@ describe('import column mapping', () => {
 
   it('remembers the mapping per import type and survives broken or blocked storage', () => {
     const store = memory();
-    remember('products', { 'Item Code': 'sku', Notes: '' }, headers.slice(0, 1).concat(headers[3]), store);
-    expect(remembered('products', store)).toEqual({ itemcode: 'sku', notes: '' });
-    expect(remembered('items', store)).toEqual({});
-    store.setItem('erp.imports.mapping.items', '{not json');
-    expect(remembered('items', store)).toEqual({});
+    remember(
+      'products',
+      alice,
+      { 'Item Code': 'sku', Notes: '' },
+      headers.slice(0, 1).concat(headers[3]),
+      store,
+    );
+    expect(remembered('products', alice, store)).toEqual({ itemcode: 'sku', notes: '' });
+    expect(remembered('items', alice, store)).toEqual({});
+    store.setItem(scopedKey('importMapping', alice, 'items'), '{not json');
+    expect(remembered('items', alice, store)).toEqual({});
     const blocked = {
       getItem: () => {
         throw new Error('blocked');
@@ -63,8 +71,18 @@ describe('import column mapping', () => {
         throw new Error('blocked');
       },
     };
-    expect(remembered('products', blocked)).toEqual({});
-    expect(() => remember('products', {}, headers, blocked)).not.toThrow();
+    expect(remembered('products', alice, blocked)).toEqual({});
+    expect(() => remember('products', alice, {}, headers, blocked)).not.toThrow();
+  });
+
+  it('keeps each account’s mapping to itself (MB-1f)', () => {
+    const store = memory();
+    remember('products', alice, { 'Item Code': 'sku' }, headers.slice(0, 1), store);
+    expect(remembered('products', { tenantId: 'acme', userId: 'bob' }, store)).toEqual({});
+    expect(remembered('products', { tenantId: 'globex', userId: 'alice' }, store)).toEqual({});
+    // The unscoped V105 key has no provable owner and is never read.
+    store.setItem('erp.imports.mapping.items', JSON.stringify({ itemcode: 'sku' }));
+    expect(remembered('items', alice, store)).toEqual({});
   });
 
   it('finds columns chosen twice and labels columns for people', () => {

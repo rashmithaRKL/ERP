@@ -41,7 +41,13 @@ class SignInProtectionTest extends IntegrationTestBase {
     SecurityEvents events;
 
     @Autowired
+    PlatformAudit platformAudit;
+
+    @Autowired
     PlatformTransactionManager transactions;
+
+    @Autowired
+    OperatorAccess operatorAccess;
 
     String t;
 
@@ -138,7 +144,8 @@ class SignInProtectionTest extends IntegrationTestBase {
         assertThat(str(failure, "request_id")).isNotBlank();
 
         // Stored in the database: a fresh protection and a fresh address limit (an API restart) still refuse.
-        var restarted = new SignInProtection(s, events, transactions, 5, 15, 15);
+        var restarted =
+                new SignInProtection(s, events, platformAudit, operatorAccess, transactions, 5, 15, 15, 3, 60, 30);
         assertThat(restarted.lockedFor(planner.email())).isPositive();
         var request = new MockHttpServletRequest("POST", "/api/auth/login");
         request.setRemoteAddr(address());

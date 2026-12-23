@@ -1,0 +1,8 @@
+# V114 (MB-0i), security review 22 December 2026 (M2): used only by scripts/operator-recovery.sh, added after the
+# deployment's own compose files. The one-off break-glass container prints a single-use activation link on the
+# operator's terminal; with the `none` log driver Docker keeps no copy of that output (`docker compose run` still shows
+# it on the terminal). A different driver replaces the base file's json-file driver and its options.
+services:
+  api:
+    logging:
+      driver: none

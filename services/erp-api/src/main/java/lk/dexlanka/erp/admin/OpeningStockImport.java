@@ -34,8 +34,10 @@ class OpeningStockImport implements ImportKind {
 
     @Override
     public String kind() {
-        return "OPENING_STOCK";
+        return KIND;
     }
+
+    static final String KIND = "OPENING_STOCK";
 
     @Override
     public List<String> required() {
