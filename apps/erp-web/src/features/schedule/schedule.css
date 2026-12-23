@@ -165,7 +165,7 @@
 .sched-compare-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-bottom: 16px; }
 .sched-compare-strip > div { padding: 10px 12px; border: 1px solid var(--border); border-radius: 7px; background: var(--soft); }
 .sched-compare-strip span { display: block; font-size: 11px; color: var(--muted); }
-.sched-compare-strip strong { font-family: 'Manrope Variable', sans-serif; font-size: 19px; color: var(--heading); }
+.sched-compare-strip strong { font-family: var(--font-heading); font-size: 19px; color: var(--heading); }
 .sched-compare-strip .tone-red { color: var(--tone-red); } .sched-compare-strip .tone-green { color: var(--tone-green); }
 .sched-compare-strip .tone-amber { color: var(--tone-amber); } .sched-compare-strip .tone-blue { color: var(--tone-blue); }
 .sched-compare-strip .tone-violet { color: var(--tone-violet); } .sched-compare-strip .tone-gray { color: var(--tone-gray); }

@@ -105,6 +105,42 @@ class PosLedger {
     }
 
     /**
+     * V112 (MB-6b): issues exactly {@code wanted} (lot id → base units) for a serial-tracked line, whose scanned units
+     * name their lots. Each lot must be sellable here as in {@link #issue} (released, not expired, not on a recall hold)
+     * with enough free stock; the balances are locked in the same order.
+     */
+    List<Issue> issueFrom(
+            Actor a,
+            String itemId,
+            String sku,
+            String warehouseId,
+            Map<String, BigDecimal> wanted,
+            LocalDate date,
+            String reference) {
+        var left = new LinkedHashMap<>(wanted);
+        var out = new ArrayList<Issue>();
+        for (var l : sellableLots(a, itemId, warehouseId, date)) {
+            BigDecimal take = left.remove(str(l, "id"));
+            if (take == null) continue;
+            require(
+                    dec(l.get("available")).compareTo(take) >= 0,
+                    "Not enough free stock of SKU " + sku + " in lot " + l.get("number") + " for its serial numbers: "
+                            + dec(l.get("available")).stripTrailingZeros().toPlainString() + " free, "
+                            + take.stripTrailingZeros().toPlainString() + " needed");
+            BigDecimal value = s.ledger(a, str(l, "id"), take.negate(), reference, "POS_SALE");
+            out.add(new Issue(str(l, "id"), str(l, "number"), take, value.negate()));
+        }
+        for (var lot : left.keySet())
+            require(
+                    false,
+                    "SKU " + sku + ": lot "
+                            + s.one("SELECT number FROM lots WHERE tenant_id=? AND id=?", a.tenant(), lot)
+                                    .get("number")
+                            + " of its serial numbers is on a recall hold or has no free stock at this register");
+        return out;
+    }
+
+    /**
      * V104: base units of one stocked item that a receipt line issues (or a pickup reserves). {@code label} names it in
      * messages: the SKU, and for a kit component also the kit.
      */

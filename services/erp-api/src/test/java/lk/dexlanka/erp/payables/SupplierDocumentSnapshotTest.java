@@ -171,7 +171,7 @@ class SupplierDocumentSnapshotTest extends PayablesFixture {
         returns.returnToSupplier(
                 warehouse, receipt, new ProcurementCommands.SupplierReturn(bd("2"), "Torn bag", "SR-9"), id());
 
-        try (var legacy = LegacyWorkspace.copy(s, transactions, t)) {
+        try (var legacy = LegacyWorkspace.copy(s, transactions, testDatabase(), t)) {
             // After posting, that code's rate is changed back to yesterday: 20 % on the documents' date.
             String component = str(
                     legacy.rows("SELECT id FROM tax_components WHERE tenant_id=? AND tax_code_id=?", t, charged)

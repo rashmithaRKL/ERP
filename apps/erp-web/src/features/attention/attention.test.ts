@@ -85,6 +85,51 @@ describe('the shared attention model', () => {
     expect(buildAttention(input(data)).caughtUp).toBe(true);
   });
 
+  it('tells workspace admins about every provider change to an administrator login (M5)', () => {
+    const data = state({
+      subscription: {
+        plan: { code: 'STANDARD', name: 'Standard' },
+        modules: ['CORE'],
+        seatLimit: null,
+        seatsUsed: 2,
+        trialEndsOn: null,
+        trialDaysLeft: null,
+        readOnly: false,
+        status: 'ACTIVE',
+        attention: { trialEnding: false, seatsFull: false, providerActions: 2 },
+        providerActions: [
+          {
+            id: 'a2',
+            action: 'WORKSPACE_ADMIN_PASSWORD_RESET',
+            account: 'owner@client.test',
+            detail: 'Asked by phone',
+            by: 'Dex Operator (service provider)',
+            at: '2026-12-21T10:00:00Z',
+          },
+          {
+            id: 'a1',
+            action: 'WORKSPACE_ADMIN_ADDED',
+            account: 'second@client.test',
+            detail: '',
+            by: 'Dex Operator (service provider)',
+            at: '2026-12-20T10:00:00Z',
+          },
+        ],
+      },
+    });
+    const admin = buildAttention(input(data, { user: { id: 'admin', role: 'ADMIN' } }));
+    expect(admin.total).toBe(2);
+    const group = admin.groups.find((g) => g.key === 'provider-admin-logins');
+    expect(group).toMatchObject({ tone: 'amber', count: 2, path: '/settings?tab=audit' });
+    expect(group?.items.map((i) => i.title)).toEqual([
+      'Administrator password reset: owner@client.test',
+      'Administrator added: second@client.test',
+    ]);
+    expect(group?.items[0].body).toContain('Dex Operator (service provider)');
+    expect(group?.items[0].body).toContain('Asked by phone');
+    expect(buildAttention(input(data)).caughtUp).toBe(true);
+  });
+
   it('counts every record once and lists the same records the overview summarizes', () => {
     const data = state({
       maintenance: {

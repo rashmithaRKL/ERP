@@ -22,6 +22,7 @@ import { fmt, labelState, text } from '../lib/format';
 import { Tabs } from '../motion/motion';
 import { AdaptiveNavigation } from './AdaptiveNavigation';
 import { ProfileDialog } from './ProfileDialog';
+import { SignOutButton } from './SignOutButton';
 import { useTabParam } from './urlState';
 import './scopedWorkspace.css';
 
@@ -95,6 +96,7 @@ export default function ScopedWorkspace({
               .slice(0, 2)
               .join('')}
           </button>
+          <SignOutButton user={user} onError={notify} />
         </div>
       </header>
       <main id="scoped-inventory" tabIndex={-1}>

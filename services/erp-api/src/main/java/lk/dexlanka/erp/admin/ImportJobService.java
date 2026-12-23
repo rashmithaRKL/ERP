@@ -7,6 +7,7 @@ import static lk.dexlanka.erp.platform.Store.str;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -36,7 +37,8 @@ import org.springframework.web.server.ResponseStatusException;
  * ImportJobHandler}).
  *
  * <p>Each chunk runs in the background job's transaction: it locks the workspace (like every command) and the import
- * job, runs the next {@link #chunkSize} PENDING rows each in a savepoint through the import type's domain commands,
+ * job, runs the next {@link #chunkSize} PENDING rows (fewer once {@link #chunkTime} has passed, so that sales never
+ * wait long behind it) each in a savepoint through the import type's domain commands,
  * posts the chunk's opening-stock journals, updates the counters and enqueues the next chunk — all or nothing. A crash
  * or a failed attempt therefore repeats a whole chunk and never half of it; each row's commands also use idempotency
  * keys derived from the job and row, and an IMPORTED row can never be processed again (database trigger). Rows that fail
@@ -51,10 +53,19 @@ public class ImportJobService {
     static final String JOB_KIND = "ADMIN_IMPORT_CHUNK";
     static final int MAX_ATTEMPTS = 5;
     static final int DEFAULT_CHUNK = 100;
+    /**
+     * MB-27e: a chunk takes no further row once it has held the workspace lock this long. 100 rows held it for seconds,
+     * and every other command of the workspace waits behind it ({@code docs/operations/LOCK_BENCHMARK.md}).
+     */
+    static final Duration DEFAULT_CHUNK_TIME = Duration.ofMillis(500);
+
     static final int MAX_LISTED_ERRORS = 100;
 
     /** Rows per chunk (one background job and transaction). */
     private volatile int chunkSize = DEFAULT_CHUNK;
+
+    /** How long a chunk keeps taking rows. */
+    private volatile Duration chunkTime = DEFAULT_CHUNK_TIME;
 
     /** Test hook called before each row with (import job id, row number); throwing simulates a crash. */
     private volatile BiConsumer<String, Integer> beforeRow;
@@ -79,6 +90,11 @@ public class ImportJobService {
         chunkSize = rows;
     }
 
+    /** Tests and the lock benchmark: how long a chunk keeps taking rows. */
+    void chunkTime(Duration time) {
+        chunkTime = time;
+    }
+
     /** Tests: a hook before each row; throwing from it simulates a crash in the middle of a chunk. */
     void beforeRow(BiConsumer<String, Integer> hook) {
         beforeRow = hook;
@@ -97,7 +113,7 @@ public class ImportJobService {
     @Transactional(readOnly = true)
     public Map<String, Object> inspect(Actor a, String kind, AdminCommands.ImportUpload f) {
         a.allow();
-        var k = imports.kindOf(kind);
+        var k = imports.kindOf(a, kind);
         int maxRows = k.background() ? MAX_ROWS : ImportService.MAX_ROWS;
         var source =
                 ImportSource.decode(f.fileName(), f.content(), f.format(), f.sheet(), null, maxRows, k.codeColumns());
@@ -156,7 +172,7 @@ public class ImportJobService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Map<String, Object> validate(Actor a, String kind, AdminCommands.ImportUpload f) {
         a.allow();
-        var k = backgroundKind(kind);
+        var k = backgroundKind(a, kind);
         var result = new LinkedHashMap<String, Object>();
         result.put("kind", k.kind());
         result.put("fileName", f.fileName());
@@ -206,7 +222,7 @@ public class ImportJobService {
     @Transactional
     public Map<String, Object> start(Actor a, String kind, AdminCommands.ImportUpload f, String key) {
         a.allow();
-        var k = backgroundKind(kind);
+        var k = backgroundKind(a, kind);
         var source = decode(k, f);
         boolean accept = Boolean.TRUE.equals(f.acceptErrors());
         var payload = new StartPayload(k.kind(), f.fileName().strip(), source.format(), source.hash(), accept);
@@ -368,6 +384,7 @@ public class ImportJobService {
         if (found.isEmpty()) return;
         // Lock order of every import command: workspace, then the import job.
         s.one("SELECT id FROM tenants WHERE id=? FOR UPDATE", tenant);
+        long locked = System.nanoTime();
         var job = s.one("""
                 SELECT j.*,COALESCE(b.payload->>'actorId',j.created_by) AS worker_actor_id
                 FROM import_jobs j LEFT JOIN background_jobs b ON b.tenant_id=j.tenant_id AND b.id=j.background_job_id
@@ -420,6 +437,8 @@ public class ImportJobService {
         int imported = 0;
         int failed = 0;
         for (var row : chunk) {
+            // MB-27e: at least one row a chunk; the rows not taken stay PENDING for the next one.
+            if (imported + failed > 0 && System.nanoTime() - locked >= chunkTime.toNanos()) break;
             int line = ((Number) row.get("line")).intValue();
             var values = cells(str(row, "cells"));
             var accounts = new TreeMap<>(context.accounts);
@@ -644,8 +663,8 @@ public class ImportJobService {
         return view(rows.getFirst());
     }
 
-    private ProductImport backgroundKind(String kind) {
-        var k = imports.kindOf(kind);
+    private ProductImport backgroundKind(Actor a, String kind) {
+        var k = imports.kindOf(a, kind);
         if (!k.kind().equals(ProductImport.KIND))
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND, ImportService.label(k.kind()) + " are imported with validate and commit");

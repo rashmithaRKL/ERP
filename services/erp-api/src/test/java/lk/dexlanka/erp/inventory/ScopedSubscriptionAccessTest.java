@@ -99,11 +99,14 @@ class ScopedSubscriptionAccessTest extends InventoryTestSupport {
                 warehouseId);
     }
 
-    /** The workspace moves to a plan with only the core modules whose trial ends today (read-only from today). */
+    /**
+     * The workspace moves to a plan with only the former core modules (V113: Base, Inventory, Warehouses,
+     * Manufacturing) whose trial ends today (read-only from today).
+     */
     private void endedTrialOnTheCorePlan() {
         String plan = "plan-" + id();
         update(
-                "INSERT INTO subscription_plans(id,code,name,modules) VALUES(?,?,'Core trial',ARRAY[]::text[])",
+                "INSERT INTO subscription_plans(id,code,name,modules) VALUES(?,?,'Core trial',ARRAY['INVENTORY','WAREHOUSE','MANUFACTURING'])",
                 plan,
                 "MERGE_" + id().substring(0, 8).toUpperCase(Locale.ROOT));
         update("""

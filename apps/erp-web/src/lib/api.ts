@@ -1,4 +1,6 @@
 import type { WorkspaceAppearance } from '../features/branding/branding';
+import { cacheTheme } from '../features/branding/themeTokens';
+import type { ThemeTokens } from '../features/branding/themeTokens';
 import { newRequestKey } from './idempotency';
 
 export type Value = string | number | boolean | null;
@@ -75,6 +77,14 @@ export type State = {
   payables_settlement?: PayablesSettlementSummary;
   /** V80 bank reconciliation attention (ADMIN and FINANCE only); Accounting → Bank reconciliation reads `GET /banking/**`. */
   banking?: BankingSummary;
+  /** MB-27f: yesterday's daily reconciliation (ADMIN and FINANCE), or null before anything is posted. */
+  reconciliation?: {
+    date: string;
+    lines: number;
+    flagged: number;
+    balanced: boolean;
+    flagged_sections: string[];
+  } | null;
   /** V82 workforce attention (ADMIN, HR and PLANNER): timesheets and leave awaiting approval, this week's crew gaps. */
   workforce?: WorkforceSummary;
   /** V41 statutory-tax reminders (ADMIN and FINANCE). */
@@ -395,8 +405,20 @@ export type SubscriptionEntitlements = {
   status: 'ACTIVE' | 'SUSPENDED';
 };
 
+/** MB-0i security review (M5): the service provider's change to one of this workspace's administrator logins. */
+export type ProviderAction = {
+  id: string;
+  action: string;
+  account: string;
+  detail: string;
+  by: string;
+  at: string;
+};
+
 export type SubscriptionSummary = SubscriptionEntitlements & {
-  attention: { trialEnding: boolean; seatsFull: boolean };
+  attention: { trialEnding: boolean; seatsFull: boolean; providerActions?: number };
+  /** The last 7 days' provider changes to administrator logins, newest first (at most 20). */
+  providerActions?: ProviderAction[];
 };
 
 export type User = Account & {
@@ -404,6 +426,8 @@ export type User = Account & {
   role: string;
   tenant: Row;
   branding?: WorkspaceAppearance;
+  /** V110: the workspace's theme tokens that differ from the defaults (`{}` for today's look). */
+  theme?: ThemeTokens;
   publicDemo?: boolean;
   /** V37: this account uses the warehouse-scoped inventory workspace. */
   warehouseScoped?: boolean;
@@ -414,6 +438,12 @@ export type OperatorUser = Account & {
   kind: 'OPERATOR';
   role: 'PLATFORM_OPERATOR';
   tenant: { id: null; name: string; currency: null; demo: boolean };
+  /** MB-0i (V114): the address of this sign-in. */
+  lastLoginAddress?: string | null;
+  /** MB-0i: the completed sign-in before this one, shown so the operator notices one that was not theirs. */
+  previousSignIn?: { at: string; address: string | null } | null;
+  /** MB-0i: idle (15 minutes) and absolute (8 hours) limits of this operator session. */
+  session?: { startedAt: string; expiresAt: string; idleTimeoutMinutes: number; stepUpUntil: string | null };
 };
 
 export type Session = User | OperatorUser;
@@ -452,6 +482,8 @@ type RequestOptions = {
   headers?: Record<string, string>;
   serializedBody?: string;
   refreshSessionOnError?: boolean;
+  /** False for the few writes that take no `Idempotency-Key` (MB-0i operator step-up and keep-alive). */
+  idempotencyKey?: boolean;
 };
 export async function request<T>(
   url: string,
@@ -460,6 +492,8 @@ export async function request<T>(
   options: RequestOptions = {},
 ): Promise<T> {
   const write = body !== undefined || options.serializedBody !== undefined;
+  // V110: signing out forgets the workspace theme cached for the sign-in page.
+  if (url === '/auth/logout') cacheTheme({});
   if (write && !csrf) await token(options.signal);
   const res = await fetch(`/api${url}`, {
     method: write ? 'POST' : 'GET',
@@ -471,7 +505,7 @@ export async function request<T>(
           ...options.headers,
           'Content-Type': 'application/json',
           [csrf!.headerName]: csrf!.token,
-          'Idempotency-Key': key || newRequestKey(),
+          ...(options.idempotencyKey === false ? {} : { 'Idempotency-Key': key || newRequestKey() }),
         },
     body: write ? (options.serializedBody ?? JSON.stringify(body)) : undefined,
   });
@@ -481,6 +515,8 @@ export async function request<T>(
     // password or the two-step sign-in code first: let the app shell re-check the session instead of showing errors on every request.
     if (
       options.refreshSessionOnError !== false &&
+      // MB-0i: a step-up refusal keeps the session; the operator console asks for the password and code instead.
+      err.code !== 'STEP_UP_REQUIRED' &&
       ((res.status === 401 && !url.startsWith('/auth/')) ||
         [
           'PASSWORD_CHANGE_REQUIRED',
@@ -519,12 +555,14 @@ export async function request<T>(
   }
   return res.status === 204 ? (undefined as T) : res.json();
 }
-export async function session(): Promise<Session | null> {
+export async function session(onUnauthorized: () => void, demoSignIn = true): Promise<Session | null> {
   const res = await fetch('/api/auth/me');
   if (res.ok) return res.json();
   if (res.status !== 401) throw new Error('Unable to load your session.');
+  onUnauthorized();
   const config = await request<{ demo: boolean }>('/auth/config');
-  if (config.demo) {
+  // `demoSignIn` is false on the sign-in page, which a sign-out opens: the demo then waits for a choice there.
+  if (config.demo && demoSignIn) {
     await token();
     await request('/auth/demo', {});
     await token();

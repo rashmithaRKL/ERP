@@ -13,6 +13,15 @@ npm start
 
 Open **http://127.0.0.1:5173**. The API runs at `127.0.0.1:8080`. The explicit `demo` profile opens a clearly labelled sample workspace with demo-only role switching. Its database uses local trust authentication and must remain loopback-only. Never deploy that profile to a customer environment.
 
+Demo sign-in and sign-out: **Sign out** sits in the header (next to the avatar) and in the profile dialog; in the demo it opens the sign-in page (`/sign-in`) instead of starting a new persona session, and **Restart demo session** in the profile dialog keeps the old behaviour. The demo's sign-in page lists its sample accounts (fictional, demo profile only, reset at every demo start):
+
+| Account | Email | Password | Opens |
+|---|---|---|---|
+| Super admin (platform operator) | `superadmin@demo.dexlanka.test` | `DexDemo-SuperAdmin-2026` | the operator console at `/operator` |
+| Workspace administrator | `demo.admin@dexlanka.test` | `DexDemo-Admin-2026` | the demo workspace |
+
+The public hosted demo (`hosted-demo` profile) has neither account: it has no platform operator and refuses password sign-ins.
+
 Separate terminals are also supported:
 
 ```sh
@@ -117,7 +126,7 @@ Database tests launch an isolated real PostgreSQL process; Docker is not require
 
 ## Production deployment
 
-A Docker Compose configuration includes PostgreSQL, the API, a built web app and Caddy HTTPS. It intentionally publishes **only** HTTP/HTTPS ports. Supply unique credentials and a valid DNS hostname in your secret manager or an ignored `.env`; see `.env.example` and [deployment instructions](docs/deployment/OPERATIONS.md). This Docker configuration requires validation on the target host before use; Docker was unavailable in the build environment.
+A Docker Compose configuration includes PostgreSQL, the API, a built web app and Caddy HTTPS. It intentionally publishes **only** HTTP/HTTPS ports. Create the secret files with `scripts/init-secrets.sh` (they live in the git-ignored `./secrets/`, never in `.env`), and set a valid DNS hostname in your environment or an ignored `.env`; see `.env.example` and [deployment instructions](docs/deployment/OPERATIONS.md). This Docker configuration requires validation on the target host before use; Docker was unavailable in the build environment.
 
 Production uses an external database and disables the demo login. First startup requires `BOOTSTRAP_EMAIL` and a unique `BOOTSTRAP_PASSWORD` of at least 16 characters. The API also requires `MFA_ENCRYPTION_KEY` (the base64 of 32 random bytes, for example `openssl rand -base64 32`) and refuses to start without it; it encrypts the two-step sign-in secrets, so keep it with the database backups: it cannot be rotated, and losing it means every user's two-step sign-in must be reset by an administrator (or, if no administrator can sign in, cleared in the database). At the first sign-in the bootstrap administrator must set up two-step sign-in with an authenticator app before using the workspace, and so must every later administrator (`MFA_REQUIRED_FOR_ADMINS`, default `true`). Create a second authorized user for independent approvals, and a second administrator who can reset a lost phone. Production is initially empty: configure the organization, then create items, customers/suppliers and opening stock by hand or with **Administration → Imports**, register work centers and BOMs, and procure and quality-release further materials.
 

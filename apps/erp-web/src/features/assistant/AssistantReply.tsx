@@ -18,6 +18,14 @@ export type Answer = {
   action?: 'START_CYCLE_COUNT' | null;
   contextQuestion?: string;
   report?: ReportCard | null;
+  /** DATA, HOWTO, NAVIGATION, SMALL_TALK, OUT_OF_SCOPE, UNSAFE, ROLE, REPORT or UNKNOWN. */
+  scope?: string | null;
+  /** A note about the answer itself, for example that a Sinhala question was answered in English. */
+  notice?: string | null;
+  /** Questions to try next, already limited to the workspace's plan and the user's role. */
+  suggestions?: string[];
+  period?: string | null;
+  warehouse?: string | null;
 };
 
 export type ReportCard = {
@@ -53,12 +61,16 @@ export function AssistantReply({
   saving,
   onCount,
   onClose,
+  onAsk,
+  busy = false,
 }: {
   turn: Turn;
   canCount: boolean;
   saving: boolean;
   onCount: (input: CountInput) => void;
   onClose: () => void;
+  onAsk?: (question: string) => void;
+  busy?: boolean;
 }) {
   const { openOrder } = useWorkspace();
   const [copyStatus, setCopyStatus] = useState<'ready' | 'copied' | 'failed'>('ready');
@@ -66,7 +78,16 @@ export function AssistantReply({
   if (!answer) return null;
   const steps = answer.steps ?? [];
   const report = answer.report ?? null;
-  const answerText = answer.checkedAt ? answer.summary : (answer.explanation ?? answer.summary);
+  const suggestions = onAsk ? (answer.suggestions ?? []) : [];
+  const replyText = answer.checkedAt ? answer.summary : (answer.explanation ?? answer.summary);
+  // The suggestions are listed in the text for other clients; here they are buttons.
+  const answerText = suggestions.length
+    ? replyText
+        .split('\n')
+        .filter((line) => !suggestions.includes(line.replace(/^- /, '')))
+        .join('\n')
+        .trim()
+    : replyText;
   const additionalExplanation =
     !report && answer.explanation && answer.explanation.trim() !== answerText.trim()
       ? answer.explanation
@@ -81,7 +102,7 @@ export function AssistantReply({
       report?.findings.length ? 'Findings\n' + report.findings.join('\n') : '',
       report && answer.explanation ? 'AI analysis\n' + answer.explanation : '',
       answer.facts.map(({ label, value }) => `${label} — ${value}`).join('\n'),
-      answer.sources.length ? 'Sources\n' + answer.sources.map(({ label }) => label).join('\n') : '',
+      answer.sources.length ? 'Open\n' + answer.sources.map(({ label }) => label).join('\n') : '',
     ];
     try {
       await navigator.clipboard.writeText(sections.filter(Boolean).join('\n\n'));
@@ -101,6 +122,22 @@ export function AssistantReply({
       </h3>
       <div className="assistant-answer-body">
         <AssistantProse text={answerText} />
+        {answer.notice && <p className="assistant-mode assistant-language">{answer.notice}</p>}
+        {suggestions.length > 0 && (
+          <div className="assistant-suggestions" aria-label="Suggested questions">
+            {suggestions.map((question) => (
+              <button
+                key={question}
+                type="button"
+                className="assistant-suggestion"
+                disabled={busy}
+                onClick={() => onAsk?.(question)}
+              >
+                {question}
+              </button>
+            ))}
+          </div>
+        )}
         {steps.length > 0 && (
           <div className="assistant-answer-section">
             <h4>Steps</h4>
@@ -169,7 +206,7 @@ export function AssistantReply({
         )}
         {answer.sources.length > 0 && (
           <div className="assistant-answer-section">
-            <h4>Sources</h4>
+            <h4>Open</h4>
             <div className="assistant-sources">
               {answer.sources.map((source) => (
                 <Link

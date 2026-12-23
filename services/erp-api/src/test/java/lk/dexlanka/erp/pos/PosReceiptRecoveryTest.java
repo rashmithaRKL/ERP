@@ -14,10 +14,7 @@ import java.util.concurrent.TimeUnit;
 import lk.dexlanka.erp.platform.Actor;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.ResultActions;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * MB-10e (V103) receipt recovery: a printer failure (an offline printer, a cancelled print dialog, a tab closed after
@@ -25,9 +22,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  * original receipt; the till recovers an unprinted receipt from {@code GET /pos/till}.
  */
 class PosReceiptRecoveryTest extends PosTestSupport {
-    @Autowired
-    PlatformTransactionManager transactions;
-
     @Test
     void aPrinterFailureNeverRepeatsOrCancelsThePostedSale() throws Exception {
         String lot = lot(bottle, "100", "12", null);
@@ -382,10 +376,7 @@ class PosReceiptRecoveryTest extends PosTestSupport {
 
         // A sale posted before V103 (no print status) is never recovered by the till and prints copies only.
         String legacy = str(sale(sell(cart(null, line(bottle, "1")), due -> tenders(cash("50")))), "id");
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            update("SET LOCAL session_replication_role = replica");
-            update("UPDATE pos_sales SET receipt_status=NULL WHERE id=?", legacy);
-        });
+        withTriggersOff(db -> db.update("UPDATE pos_sales SET receipt_status=NULL WHERE id=?", legacy));
         assertThat(till(cashier)).containsEntry("unprinted_receipt", null);
         printCommand(cashier, legacy, "PRINT", null)
                 .andExpect(status().isConflict())
@@ -421,12 +412,7 @@ class PosReceiptRecoveryTest extends PosTestSupport {
     }
 
     private void backdate(String sessionId) {
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            update("SET LOCAL session_replication_role = replica");
-            update(
-                    "UPDATE pos_sessions SET business_date=business_date-1 WHERE tenant_id=? AND id=?",
-                    t.id(),
-                    sessionId);
-        });
+        withTriggersOff(db -> db.update(
+                "UPDATE pos_sessions SET business_date=business_date-1 WHERE tenant_id=? AND id=?", t.id(), sessionId));
     }
 }

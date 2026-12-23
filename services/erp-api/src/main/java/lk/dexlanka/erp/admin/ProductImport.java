@@ -29,6 +29,7 @@ import lk.dexlanka.erp.catalog.ItemService;
 import lk.dexlanka.erp.catalog.ItemTypes;
 import lk.dexlanka.erp.catalog.VariantService;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.Entitlements;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.pos.PosCommands;
 import lk.dexlanka.erp.pos.PosSetupService;
@@ -85,6 +86,7 @@ class ProductImport implements ImportKind {
     private final OpeningStockImport openingStock;
     private final Validator validator;
     private final ObjectMapper json;
+    private final Entitlements entitlements;
 
     ProductImport(
             Store s,
@@ -93,7 +95,9 @@ class ProductImport implements ImportKind {
             PosSetupService prices,
             OpeningStockImport openingStock,
             Validator validator,
-            ObjectMapper json) {
+            ObjectMapper json,
+            Entitlements entitlements) {
+        this.entitlements = entitlements;
         this.s = s;
         this.items = items;
         this.variants = variants;
@@ -174,11 +178,14 @@ class ProductImport implements ImportKind {
         final Map<String, String> barcodes = new HashMap<>();
         final Set<String> lots = new HashSet<>();
         final Set<String> variantKeys = new HashSet<>();
+        /** L4: whether the workspace has the Inventory section (opening quantities need it). */
+        boolean inventory = true;
     }
 
     Lookups lookups(Actor a, boolean existing) {
         var l = new Lookups();
         String t = a.tenant();
+        l.inventory = entitlements.of(t).includes(ImportService.INVENTORY);
         for (var u : s.list("SELECT code,decimals,active FROM units WHERE tenant_id=?", t))
             l.units.put(str(u, "code").toLowerCase(Locale.ROOT), u);
         for (var c : s.list("SELECT id,name,active FROM item_categories WHERE tenant_id=?", t))
@@ -370,7 +377,11 @@ class ProductImport implements ImportKind {
         String quality =
                 field(errors, () -> choice(row, "quality_status", List.of("RELEASED", "QUARANTINE"), "RELEASED"));
         boolean hasOpening = opening != null && opening.signum() > 0;
-        if (hasOpening && unstocked) {
+        if (hasOpening && !l.inventory) {
+            errors.add(new RowError(
+                    "opening_quantity",
+                    "Opening stock needs the Inventory section, which is not in your plan; leave this empty"));
+        } else if (hasOpening && unstocked) {
             errors.add(new RowError("opening_quantity", "A " + ItemTypes.label(type) + " item holds no stock"));
         } else if (hasOpening) {
             if (Math.max(0, opening.scale()) > places)

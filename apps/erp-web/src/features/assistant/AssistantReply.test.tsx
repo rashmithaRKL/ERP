@@ -28,12 +28,19 @@ const answer: Answer = {
   },
 };
 
-function render(value: Answer) {
+function render(value: Answer, onAsk?: (question: string) => void) {
   const turn: Turn = { id: 't1', question: 'Tax report', page: '/', answer: value };
   return renderToStaticMarkup(
     <MemoryRouter>
       <WorkspaceProvider value={{ openOrder: () => {} } as unknown as Workspace}>
-        <AssistantReply turn={turn} canCount={false} saving={false} onCount={() => {}} onClose={() => {}} />
+        <AssistantReply
+          turn={turn}
+          canCount={false}
+          saving={false}
+          onCount={() => {}}
+          onClose={() => {}}
+          onAsk={onAsk}
+        />
       </WorkspaceProvider>
     </MemoryRouter>,
   );
@@ -56,5 +63,28 @@ describe('Ask ERP report reply', () => {
     expect(html).not.toContain('Download PDF');
     expect(html).toContain('ERP facts');
     expect(html).toContain('<details');
+  });
+
+  it('turns example questions into buttons instead of repeating them as text', () => {
+    const refusal: Answer = {
+      ...answer,
+      report: null,
+      checkedAt: null,
+      explanation: null,
+      model: null,
+      facts: [],
+      sources: [],
+      scope: 'OUT_OF_SCOPE',
+      summary: "That's outside this system.\n\n- Which customers are overdue?\n- Show open sales orders",
+      suggestions: ['Which customers are overdue?', 'Show open sales orders'],
+      notice: 'I understood your question in Sinhala and answered in English.',
+    };
+    const html = render(refusal, () => {});
+    expect(html).toContain('outside this system');
+    expect(html).toContain('class="assistant-suggestion"');
+    expect(html.match(/Which customers are overdue\?/g)).toHaveLength(1);
+    expect(html).toContain('answered in English');
+    expect(render(refusal).match(/Which customers are overdue\?/g)).toHaveLength(1);
+    expect(render(refusal)).not.toContain('assistant-suggestion"');
   });
 });

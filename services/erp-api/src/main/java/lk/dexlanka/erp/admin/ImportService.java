@@ -12,15 +12,18 @@ import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.Entitlements;
 import lk.dexlanka.erp.platform.Store;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.interceptor.TransactionAspectSupport;
+import org.springframework.web.ErrorResponseException;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
@@ -45,11 +48,32 @@ public class ImportService {
 
     private final Store s;
     private final Map<String, ImportKind> kinds;
+    private final Entitlements entitlements;
 
-    ImportService(Store s, List<ImportKind> kinds) {
+    ImportService(Store s, List<ImportKind> kinds, Entitlements entitlements) {
         this.s = s;
         this.kinds = kinds.stream().collect(Collectors.toMap(ImportKind::kind, Function.identity()));
+        this.entitlements = entitlements;
     }
+
+    /**
+     * Security review 22 December 2026 (L4): opening stock posts lots, the stock ledger and inventory journals, so it
+     * needs the Inventory section. The import routes sit under the base's {@code /api/admin/**}, so the kind is checked
+     * here (403 {@code MODULE_NOT_ENTITLED}, the same code as a route outside the workspace's modules).
+     */
+    void entitled(Actor a, ImportKind k) {
+        if (!OpeningStockImport.KIND.equals(k.kind())
+                || entitlements.of(a.tenant()).includes(INVENTORY)) return;
+        String message = "Opening stock needs the Inventory section, which is not included in your plan."
+                + " Ask your service provider to add it.";
+        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, message);
+        problem.setProperty("message", message);
+        problem.setProperty("code", "MODULE_NOT_ENTITLED");
+        problem.setProperty("module", INVENTORY);
+        throw new ErrorResponseException(HttpStatus.FORBIDDEN, problem, null);
+    }
+
+    static final String INVENTORY = "INVENTORY";
 
     /** Idempotency payload of a commit: the file is identified by its content hash, not stored in the key table. */
     private record Payload(String kind, String fileName, String contentHash) {}
@@ -67,6 +91,7 @@ public class ImportService {
     public Map<String, Object> preview(Actor a, String kind, AdminCommands.ImportFile f) {
         a.allow();
         var k = directKind(kind);
+        entitled(a, k);
         var status = TransactionAspectSupport.currentTransactionStatus();
         status.setRollbackOnly();
         s.lock(a);
@@ -118,6 +143,7 @@ public class ImportService {
     public Map<String, Object> commit(Actor a, String kind, AdminCommands.ImportFile f, String key) {
         a.allow();
         var k = directKind(kind);
+        entitled(a, k);
         var source = decode(k, f);
         String hash = source.hash();
         return s.once(a, key, "import:" + k.kind(), new Payload(k.kind(), f.fileName(), hash), () -> {
@@ -187,13 +213,16 @@ public class ImportService {
     /** The CSV template of a kind (header plus fictional example rows). */
     public String template(Actor a, String kind) {
         a.allow();
-        return kind(kind).template();
+        var k = kind(kind);
+        entitled(a, k);
+        return k.template();
     }
 
     /** V105: the same template as an Excel workbook; code columns are formatted as Text. */
     public byte[] templateWorkbook(Actor a, String kind) {
         a.allow();
         var k = kind(kind);
+        entitled(a, k);
         var records = CsvFile.records(CsvFile.normalize(k.template()));
         var rows = records.subList(1, records.size()).stream()
                 .map(CsvFile.Record::cells)
@@ -202,8 +231,10 @@ public class ImportService {
     }
 
     /** V105: an import type by code (every type, including background ones). */
-    ImportKind kindOf(String kind) {
-        return kind(kind);
+    ImportKind kindOf(Actor a, String kind) {
+        var k = kind(kind);
+        entitled(a, k);
+        return k;
     }
 
     // ------------------------------------------------------------------ internals
