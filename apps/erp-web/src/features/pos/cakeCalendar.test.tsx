@@ -95,7 +95,7 @@ describe('order status badges (V115)', () => {
       <PaymentFacts row={cake({ order_status: 'EXPIRED', advance_available_as_credit: '1500.00' })} />,
     );
     expect(expired).not.toContain('Balance due');
-    expect(expired).toMatch(/Advance as credit.*1,500\.00/);
+    expect(expired).toMatch(/Deposit as credit.*1,500\.00/);
   });
 });
 

@@ -13,8 +13,9 @@ import { cartBody } from './cart';
 import type { Approval, Cart } from './cart';
 import { OverrideDialog } from './OverrideDialog';
 import { OrderBadges, PaymentFacts } from './CakeOrderParts';
-import { awaitsProduction, canSeePayments, depositBalance, localTime } from './cakeOrders';
-import type { CakePickup } from './cakeOrders';
+import { awaitsProduction, canCollectInParts, canSeePayments, depositBalance, localTime } from './cakeOrders';
+import type { CakePickup, PickupSelection } from './cakeOrders';
+import { PartialCollection } from './PartialCollection';
 import { posCents } from './money';
 import { Money, PosDialog, ReasonDialog, str } from './shared';
 import './pos-cakes.css';
@@ -24,6 +25,10 @@ export type SavedPickup = {
   number: string;
   cart: ReturnType<typeof cartBody>;
   quoted_total: Value;
+  /** V115: the booking version; a partial collection sends it back as `expectedVersion`. */
+  version?: number;
+  /** V115: the lines a partial collection takes (absent: everything that remains). */
+  selection?: PickupSelection[];
 };
 
 type Booked = {
@@ -208,7 +213,8 @@ export function PickupOrders({
   kind?: PickupKind;
   embedded?: boolean;
   onBook?: () => void;
-  onCollect: (id: string) => Promise<void>;
+  /** V115: `lines` collects part of a reservation; without it everything that remains is collected. */
+  onCollect: (id: string, lines?: PickupSelection[]) => Promise<void>;
   onClose: () => void;
 }) {
   const { user, can } = useWorkspace();
@@ -218,6 +224,7 @@ export function PickupOrders({
   const [cancel, setCancel] = useState<Row | null>(null);
   const [approval, setApproval] = useState<Approval | null>(null);
   const [reviewing, setReviewing] = useState('');
+  const [partial, setPartial] = useState<Row | null>(null);
   const [error, setError] = useState('');
   const refresh = usePosRefresh();
   const search = useDeferredValue(query.trim());
@@ -249,7 +256,7 @@ export function PickupOrders({
         requirement={{
           action: 'CANCEL_PICKUP',
           subject: cancel.id,
-          amount: cancel.advance_amount,
+          amount: cancel.advance_remaining ?? cancel.advance_amount,
           reason: 'Cancel pickup ' + text(cancel.number),
         }}
         onClose={closeCancellation}
@@ -258,19 +265,32 @@ export function PickupOrders({
     ) : (
       <ReasonDialog
         title={'Cancel pickup ' + text(cancel.number)}
-        subtitle="Reserved stock is released. Any cash advance becomes available as customer credit."
+        subtitle="Stock still reserved is released; anything already collected stays sold. Any deposit left becomes customer credit."
         submit="Cancel pickup order"
         onClose={closeCancellation}
         run={async (reason, key) => {
           await request(
             '/pos/pickups/' + encodeURIComponent(cancel.id) + '/cancel',
-            { sessionId, reason, overrideId: approval?.id },
+            { sessionId, reason, overrideId: approval?.id, expectedVersion: cancel.version ?? undefined },
             key,
           );
           await refresh();
         }}
       />
     ));
+
+  const partCollection = partial && (
+    <PartialCollection
+      pickupId={text(partial.id)}
+      registerId={registerId}
+      payments={payments}
+      onClose={() => setPartial(null)}
+      onCollect={async (lines) => {
+        await onCollect(text(partial.id), lines);
+        setPartial(null);
+      }}
+    />
+  );
 
   async function review(id: string) {
     setReviewing(id);
@@ -361,6 +381,16 @@ export function PickupOrders({
                     >
                       {reviewing === order.id ? 'Loading…' : 'Review collection'}
                     </button>
+                    {canCollectInParts(order) && (
+                      <button
+                        type="button"
+                        className="button secondary"
+                        disabled={!online || !canCollect || !sessionId || !!reviewing}
+                        onClick={() => setPartial(order)}
+                      >
+                        Collect part
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="button secondary"
@@ -383,10 +413,12 @@ export function PickupOrders({
       <>
         {content}
         {cancellation}
+        {partCollection}
       </>
     );
   return (
-    cancellation || (
+    cancellation ||
+    partCollection || (
       <Overlay title={title} wide onClose={() => !reviewing && onClose()}>
         {content}
       </Overlay>

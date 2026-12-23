@@ -4,6 +4,7 @@ import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
 import { newRequestKey } from '../../lib/idempotency';
 import { text } from '../../lib/format';
+import { serverCents } from '../receivables/money';
 import { posCents } from './money';
 import { usePosRefresh } from './api';
 import {
@@ -17,6 +18,7 @@ import {
   fulfilmentStatus,
   hasProductionChange,
   localTime,
+  makerName,
   nextStage,
   orderStatus,
   paymentStatus,
@@ -49,7 +51,9 @@ export function OrderBadges({ row, payments }: { row: Row; payments: boolean }) 
   );
 }
 
-/** Booked total, deposit and balance due of a booking. */
+const has = (value: unknown) => value !== null && value !== undefined && value !== '';
+
+/** Booked total, deposit, balance due and (from V115 reads) paid, collected, refunded and credit figures. */
 export function PaymentFacts({ row }: { row: Row }) {
   const open = orderStatus(row) === 'OPEN';
   return (
@@ -71,11 +75,37 @@ export function PaymentFacts({ row }: { row: Row }) {
           Balance due <b className="pos-cake-balance">{posCents(balanceDueCents(row))}</b>
         </span>
       )}
-      {row.advance_available_as_credit !== null && row.advance_available_as_credit !== undefined && (
+      {has(row.paid_total) && (
         <span>
-          Advance as credit{' '}
+          Paid{' '}
           <b>
-            <Money value={row.advance_available_as_credit} />
+            <Money value={row.paid_total} />
+          </b>
+        </span>
+      )}
+      {has(row.collected_total) && serverCents(row.collected_total) > 0n && (
+        <span>
+          Collected sales{' '}
+          <b>
+            <Money value={row.collected_total} />
+          </b>
+        </span>
+      )}
+      {has(row.refunded_total) && serverCents(row.refunded_total) > 0n && (
+        <span>
+          Refunded{' '}
+          <b>
+            <Money value={row.refunded_total} />
+          </b>
+        </span>
+      )}
+      {!open && (has(row.advance_remaining) || has(row.advance_available_as_credit)) && (
+        <span>
+          Deposit as credit{' '}
+          <b>
+            <Money
+              value={has(row.advance_remaining) ? row.advance_remaining : row.advance_available_as_credit}
+            />
           </b>
         </span>
       )}
@@ -87,11 +117,10 @@ export function PaymentFacts({ row }: { row: Row }) {
 export function CakeFacts({ pickup, makers }: { pickup: CakePickup; makers?: Row[] }) {
   const cake = pickup.cake;
   if (!cake) return null;
-  const maker = makers?.find((user) => user.id === cake.maker_id);
   const facts: [string, string][] = [
     ['Event', text(cake.event)],
     ['Production', localTime(cake.production_at)],
-    ['Maker', maker ? text(maker.name) : cake.maker_id ? 'Assigned' : ''],
+    ['Maker', makerName(cake, makers)],
     ['Flavour', text(cake.flavour)],
     ['Size', text(cake.size)],
   ];

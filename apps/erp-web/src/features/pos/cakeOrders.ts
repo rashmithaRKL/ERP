@@ -12,6 +12,7 @@ export type CakeDetails = {
   size?: string | null;
   allergens?: string | null;
   maker_id: string | null;
+  maker_name?: string | null;
 };
 
 export type CakePickup = Row & { cake: CakeDetails | null };
@@ -44,6 +45,7 @@ export const FULFILMENT_STATUS: Record<string, Status> = {
   IN_PRODUCTION: { label: 'in production', tone: 'blue' },
   READY: { label: 'ready', tone: 'teal' },
   HELD: { label: 'held', tone: 'violet' },
+  PARTIALLY_COLLECTED: { label: 'partly collected', tone: 'blue' },
   COLLECTED: { label: 'collected', tone: 'green' },
   RELEASED: { label: 'released', tone: 'gray' },
 };
@@ -52,7 +54,9 @@ export const PAYMENT_STATUS: Record<string, Status> = {
   UNPAID: { label: 'unpaid', tone: 'red' },
   DEPOSIT_PAID: { label: 'deposit paid', tone: 'amber' },
   PAID: { label: 'paid', tone: 'green' },
-  CREDIT_AVAILABLE: { label: 'advance held as credit', tone: 'violet' },
+  CREDIT_AVAILABLE: { label: 'deposit held as credit', tone: 'violet' },
+  CREDIT_USED: { label: 'credit used', tone: 'gray' },
+  REFUNDED: { label: 'refunded', tone: 'gray' },
   NO_PAYMENT: { label: 'no payment', tone: 'gray' },
 };
 
@@ -87,8 +91,9 @@ export function fulfilmentStatus(row: Row): string {
   return row.kind === 'CAKE' ? 'AWAITING_PRODUCTION' : 'HELD';
 }
 
-/** What the customer still owes on an open booking (never negative), in cents. */
+/** What the customer still owes on an open booking (never negative), in cents: the server's `balance_due` when sent. */
 export function balanceDueCents(row: Row): bigint {
+  if (row.balance_due !== undefined && row.balance_due !== null) return serverCents(row.balance_due);
   const due = serverCents(row.quoted_total) - serverCents(row.advance_amount);
   return due > 0n ? due : 0n;
 }
@@ -208,4 +213,88 @@ export function awaitsProduction(row: Row): boolean {
   const cake = (row as CakePickup).cake;
   const structured = !!cake && Object.keys(cake).some((key) => key !== 'production_at' && key !== 'maker_id');
   return structured && fulfilmentStatus(row) !== 'READY';
+}
+
+/** V115 detail read: one saved cart line with its booked, collected, released and remaining quantities. */
+export type PickupLine = {
+  line_id: number;
+  kind: 'ITEM' | 'CHARGE';
+  sku?: string | null;
+  name: string;
+  unit?: string | null;
+  booked_quantity: number;
+  collected_quantity: number;
+  released_quantity: number;
+  remaining_quantity: number;
+  booked_amount?: number | null;
+};
+
+export type PickupSelection = { lineId: number; quantity: string };
+
+const QUANTITY = /^\d+(\.\d{1,6})?$/;
+
+/**
+ * The lines a partial collection takes, from the quantities typed per line (blank or 0 = not now). Only item lines with
+ * units remaining; at most six decimals; never more than remains. An error names the first bad line.
+ */
+export function pickupSelection(
+  lines: PickupLine[],
+  typed: Record<number, string>,
+): { selection: PickupSelection[]; error: string } {
+  const selection: PickupSelection[] = [];
+  for (const line of lines) {
+    const raw = (typed[line.line_id] ?? '').trim();
+    if (!raw || Number(raw) === 0) continue;
+    if (line.kind !== 'ITEM')
+      return { selection: [], error: `${line.name} is collected with the last items.` };
+    if (!QUANTITY.test(raw))
+      return { selection: [], error: `Enter a quantity for ${line.name} with up to six decimals.` };
+    if (Number(raw) > Number(line.remaining_quantity))
+      return { selection: [], error: `Only ${line.remaining_quantity} of ${line.name} remain.` };
+    selection.push({ lineId: line.line_id, quantity: raw });
+  }
+  if (!selection.length) return { selection, error: 'Enter the quantity the customer takes now.' };
+  return { selection, error: '' };
+}
+
+/** `pickupLines` for the till quote: `1:2,3:0.5`. */
+export const pickupLinesParam = (selection: PickupSelection[]) =>
+  selection.map((line) => `${line.lineId}:${line.quantity}`).join(',');
+
+/** True for an open reservation that can be collected in parts (cake orders are always collected whole). */
+export const canCollectInParts = (row: Row) => row.kind === 'RESERVATION' && orderStatus(row) === 'OPEN';
+
+/** V115 `GET /pos/pickups/calendar`: one zero-filled summary per day. */
+export type CalendarDay = {
+  date: string;
+  cakes: number;
+  reservations: number;
+  production: number;
+  awaiting_production: number;
+  in_production: number;
+  ready: number;
+  collected: number;
+  expiring: number;
+  balance_due: number;
+};
+
+/** The words under a calendar day heading, for example `3 cakes · 1 ready · 2 reservations`. */
+export function daySummary(day: CalendarDay | undefined) {
+  if (!day) return '';
+  const plural = (count: number, one: string, many = one + 's') => `${count} ${count === 1 ? one : many}`;
+  const parts = [plural(day.production, 'cake') + ' to make'];
+  if (day.ready) parts.push(`${day.ready} ready`);
+  if (day.cakes) parts.push(plural(day.cakes, 'cake pickup'));
+  if (day.reservations) parts.push(plural(day.reservations, 'reservation'));
+  if (day.collected) parts.push(`${day.collected} collected`);
+  if (day.expiring) parts.push(`${day.expiring} expiring`);
+  return parts.join(' · ');
+}
+
+/** The maker's name: the server's `maker_name`, else the register users' list, else blank. */
+export function makerName(cake: CakeDetails | null | undefined, users?: Row[]) {
+  if (!cake?.maker_id) return '';
+  if (cake.maker_name) return cake.maker_name;
+  const user = users?.find((candidate) => candidate.id === cake.maker_id);
+  return user ? text(user.name) : 'Assigned';
 }

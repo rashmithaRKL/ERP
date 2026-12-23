@@ -15,10 +15,12 @@ import {
   canChangeProduction,
   canRunProduction,
   canSeePayments,
+  daySummary,
   groupByDay,
   localTime,
+  makerName,
 } from './cakeOrders';
-import type { CakePickup, CalendarView } from './cakeOrders';
+import type { CakePickup, CalendarDay, CalendarView } from './cakeOrders';
 import { Money } from './shared';
 import './pos-cakes.css';
 
@@ -58,6 +60,18 @@ export function PosCakeCalendar() {
             after,
             limit: PAGE,
           }),
+        undefined,
+        undefined,
+        { signal },
+      ),
+    refetchInterval: 30_000,
+  });
+  const summaries = useQuery({
+    queryKey: [POS, 'pickup-calendar', range.days[0], range.days.at(-1), registerId],
+    queryFn: ({ signal }) =>
+      request<{ days: CalendarDay[] }>(
+        '/pos/pickups/calendar' +
+          qs({ from: range.days[0], to: addDays(range.days.at(-1) ?? range.days[0], 1), registerId }),
         undefined,
         undefined,
         { signal },
@@ -181,6 +195,10 @@ export function PosCakeCalendar() {
                   {date(day)}
                   {day === today() && <span className="badge blue">today</span>}
                 </h3>
+                <DaySummary
+                  day={summaries.data?.days.find((entry) => entry.date === day)}
+                  payments={payments}
+                />
                 {orders.length ? (
                   <ul className="pos-orders">
                     {orders.map((pickup) => (
@@ -255,7 +273,7 @@ function CakeCard({
   onError: (message: string) => void;
 }) {
   const cake = pickup.cake;
-  const maker = makers.find((user) => user.id === cake?.maker_id);
+  const maker = makerName(cake, makers);
   return (
     <li className="pos-order pos-cake-card">
       <div className="pos-order-top">
@@ -268,7 +286,7 @@ function CakeCard({
       <div className="pos-order-meta">
         {cake?.production_at && <span>Production {localTime(cake.production_at).split(' ').at(-1)}</span>}
         <span>Pickup {localTime(pickup.pickup_at)}</span>
-        <span>{maker ? 'Maker ' + text(maker.name) : 'No maker'}</span>
+        <span>{maker ? 'Maker ' + maker : 'No maker'}</span>
         {cake?.event && <span>{cake.event}</span>}
         {cake?.size && <span>{cake.size}</span>}
       </div>
@@ -289,5 +307,20 @@ function CakeCard({
         </div>
       )}
     </li>
+  );
+}
+
+function DaySummary({ day, payments }: { day: CalendarDay | undefined; payments: boolean }) {
+  if (!day) return null;
+  return (
+    <p className="pos-cake-summary">
+      {daySummary(day)}
+      {payments && day.balance_due > 0 && (
+        <>
+          {' · Balance due '}
+          <Money value={day.balance_due} />
+        </>
+      )}
+    </p>
   );
 }

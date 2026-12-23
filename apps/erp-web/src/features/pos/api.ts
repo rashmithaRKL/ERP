@@ -97,6 +97,12 @@ export type Quote = {
   pickup_number?: string;
   pickup_advance?: Value;
   balance_due?: Value;
+  /** V115 partial collection: the booking version to send back, whether this completes it, and what remains after. */
+  pickup_version?: number;
+  pickup_final?: boolean;
+  pickup_lines?: { line_id: number; quantity: Value }[];
+  pickup_remaining?: { line_id: number; remaining_quantity: Value }[];
+  pickup_advance_remaining?: Value;
   business_date: string;
 };
 
