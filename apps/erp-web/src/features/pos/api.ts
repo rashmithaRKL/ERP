@@ -35,6 +35,7 @@ export const POS_VIEWS = {
   till: 'Till',
   sessions: 'Sessions',
   'pickup-monitor': 'Pickup monitor',
+  'bank-transfers': 'Bank transfers',
   receipts: 'Receipts',
   prices: 'Price book & quick keys',
   setup: 'Registers & payment methods',
@@ -44,13 +45,15 @@ export type PosView = keyof typeof POS_VIEWS;
 
 /**
  * The tabs a role opens: CASHIER the till and their own receipts; SALES and ADMIN the full POS; FINANCE the reports,
- * receipts, sessions and register configuration reads.
+ * receipts, sessions and register configuration reads. Bank transfers (V118) need the Finance module (`banking`).
  */
-export function posViews(can: (...roles: string[]) => boolean): PosView[] {
+export function posViews(can: (...roles: string[]) => boolean, banking = true): PosView[] {
   const views: PosView[] = [];
   if (can(...TILL_ROLES)) views.push('till');
   if (can(...BACK_OFFICE)) views.push('sessions');
   if (can(...MANAGERS)) views.push('pickup-monitor');
+  // V118: Finance and POS managers verify bank transfers against imported statements (the Finance module).
+  if (banking && can(...BACK_OFFICE)) views.push('bank-transfers');
   if (can(...READERS)) views.push('receipts');
   if (can(...BACK_OFFICE)) views.push('prices', 'setup', 'reports');
   return views;

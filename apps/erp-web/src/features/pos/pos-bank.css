@@ -1,0 +1,74 @@
+/* V118 bank-transfer verification: checkout details, the verification queue and the bank payment settings. Built on
+   the shared tokens (light and dark); touch targets at least 44 px; cards stack at 390 px. */
+
+.pos-bank-tender {
+  grid-column: 1 / -1; display: grid; gap: 8px; padding: 10px 12px; border-radius: 8px;
+  border: 1px dashed var(--tone-blue, var(--border)); background: var(--surface); color: var(--text);
+}
+.pos-bank-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
+.pos-bank-ask strong { color: var(--heading); font-variant-numeric: tabular-nums; }
+.pos-bank-note { color: var(--muted); font-size: 12px; }
+
+.pos-bank-account { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: 13px; }
+.pos-bank-account dt { color: var(--muted); }
+.pos-bank-account dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; color: var(--text); }
+.pos-bank-account .icon-button { min-width: 44px; min-height: 44px; }
+.pos-bank-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.3px; overflow-wrap: anywhere; }
+.pos-bank-ref { font-size: 15px; font-weight: 700; color: var(--heading); }
+
+.pos-bank-warning, .pos-bank-block {
+  display: flex; align-items: flex-start; gap: 8px; margin: 0 0 10px; padding: 10px 12px; border-radius: 8px;
+  background: var(--soft); font-size: 13px; color: var(--text);
+}
+.pos-bank-warning { border: 1px solid var(--tone-amber); }
+.pos-bank-warning svg { color: var(--tone-amber); }
+.pos-bank-block { border: 1px solid var(--tone-red); }
+.pos-bank-block svg { color: var(--tone-red); }
+
+.pos-bank-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+.pos-bank-card {
+  display: grid; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
+  min-width: 0;
+}
+.pos-bank-card.age-warn { border-left: 4px solid var(--tone-amber); }
+.pos-bank-card.age-overdue { border-left: 4px solid var(--tone-red); }
+.pos-bank-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pos-bank-card-head strong { font-size: 16px; color: var(--heading); margin-right: auto; }
+.pos-bank-card dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 10px; margin: 0; font-size: 13px; }
+.pos-bank-card dt { color: var(--muted); }
+.pos-bank-card dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.pos-bank-card dd svg { vertical-align: -2px; }
+.pos-bank-card > .button { justify-self: start; min-height: 44px; }
+
+.pos-bank-credits { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px 12px; margin: 0; display: grid; gap: 6px; min-width: 0; }
+.pos-bank-credits legend { padding: 0 4px; font-size: 13px; font-weight: 600; color: var(--heading); }
+.pos-bank-credit {
+  display: flex !important; flex-direction: row !important; align-items: flex-start; gap: 10px; padding: 8px 10px;
+  min-height: 44px; border: 1px solid var(--border); border-radius: 8px; background: var(--soft); cursor: pointer;
+}
+.pos-bank-credit:has(input:checked) { border-color: var(--tone-teal, var(--red)); }
+.pos-bank-credit input { width: 18px; height: 18px; min-height: 0; margin-top: 2px; }
+.pos-bank-credit span { display: grid; gap: 2px; font-size: 13px; min-width: 0; }
+.pos-bank-credit small { color: var(--muted); overflow-wrap: anywhere; }
+.pos-bank-review textarea { min-height: 80px; }
+
+.pos-bank-settings { list-style: none; margin: 0; padding: 0 16px 14px; display: grid; gap: 10px; }
+.pos-bank-settings li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: start; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--soft);
+}
+.pos-bank-settings li > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pos-bank-settings li > div strong { color: var(--heading); }
+.pos-bank-settings dl { grid-column: 1; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 10px; margin: 0; font-size: 13px; }
+.pos-bank-settings dt { color: var(--muted); }
+.pos-bank-settings dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.pos-bank-settings .button { grid-column: 2; grid-row: 1 / span 2; min-height: 44px; }
+.pos-bank-empty { padding: 0 16px 14px; }
+
+@media (max-width: 600px) {
+  .pos-bank-list { grid-template-columns: minmax(0, 1fr); }
+  .pos-bank-settings li { grid-template-columns: minmax(0, 1fr); }
+  .pos-bank-settings .button { grid-column: 1; grid-row: auto; justify-self: start; }
+  .pos-bank-account, .pos-bank-card dl, .pos-bank-settings dl { grid-template-columns: minmax(0, 1fr); }
+  .pos-bank-account dt, .pos-bank-card dt, .pos-bank-settings dt { margin-top: 4px; }
+}

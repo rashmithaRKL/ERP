@@ -32,6 +32,7 @@ describe('POS workspace tabs per role', () => {
       'shift',
       'sessions',
       'pickup-monitor',
+      'bank-transfers',
       'prices',
       'setup',
       'reports',
@@ -41,7 +42,7 @@ describe('POS workspace tabs per role', () => {
   });
 
   it('gives finance receipts and the back office but nothing that needs the till', () => {
-    expect(keys('FINANCE')).toEqual(['receipts', 'sessions', 'prices', 'setup', 'reports']);
+    expect(keys('FINANCE')).toEqual(['receipts', 'sessions', 'bank-transfers', 'prices', 'setup', 'reports']);
   });
 
   it('gives other roles nothing', () => {
@@ -63,6 +64,7 @@ describe('POS workspace routing', () => {
     expect(navChange(item('receipts'), 'till')).toEqual({ tab: 'receipts', panel: null });
     expect(navChange(item('sessions'), 'till')).toEqual({ tab: 'sessions', panel: null });
     expect(navChange(item('pickup-monitor'), 'till')).toEqual({ tab: 'pickup-monitor', panel: null });
+    expect(navChange(item('bank-transfers'), 'till')).toEqual({ tab: 'bank-transfers', panel: null });
   });
 
   it('drops the tab parameter for the role default view', () => {

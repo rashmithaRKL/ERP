@@ -11,8 +11,14 @@ import { checkTenders, lineKey, proposeAmount, quickCash } from './cart';
 import type { MethodType, TenderDraft } from './cart';
 import type { Quote } from './api';
 import type { PayPreset } from './sale';
+import { BankTransferTender } from './BankTransferTender';
+import { needsVerification, payeeAccount, transferReference } from './bankTransfer';
 
-type CheckoutTender = TenderDraft & { terminalApproval?: 'manual' | 'demo' };
+type CheckoutTender = TenderDraft & {
+  terminalApproval?: 'manual' | 'demo';
+  /** V118: the shop's account on a bank method that verifies transfers. */
+  transfer?: { holder: string; bank: string; number: string };
+};
 
 /**
  * Split tenders (V84): card, bank/QR, on account and store credit first, one cash line for the rest with change. The
@@ -29,6 +35,7 @@ export function PayDialog({
   online,
   pending,
   error,
+  transferContext,
   onPay,
   onClose,
 }: {
@@ -42,11 +49,14 @@ export function PayDialog({
   online: boolean;
   pending: boolean;
   error: string;
+  /** V118: the register code and business date in the reference a bank-transfer customer quotes. */
+  transferContext?: { register: string; date: string };
   onPay: (tenders: TenderDraft[]) => void;
   onClose: () => void;
 }) {
   const { user } = useWorkspace();
   const demo = user.tenant.demo === true;
+  const draft = (method: Row, amount: string) => tenderDraft(method, amount, transferContext);
   const [tenders, setTenders] = useState<CheckoutTender[]>(() => {
     if (total <= 0n) return [];
     if (preset === 'split') return [];
@@ -175,9 +185,17 @@ export function PayDialog({
                   placeholder={t.referenceRequired ? 'Reference (required)' : 'Reference'}
                   maxLength={80}
                   value={t.reference}
+                  readOnly={!!t.transfer}
                   onChange={(e) => update(t.key, { reference: e.target.value })}
                   disabled={pending}
                 />
+                {t.transfer && (
+                  <BankTransferTender
+                    amount={toCents(t.amount) ?? 0n}
+                    account={t.transfer}
+                    reference={t.reference}
+                  />
+                )}
                 {t.type === 'CARD' && (
                   <>
                     <input
@@ -300,16 +318,31 @@ export function PayDialog({
   );
 }
 
-function draft(method: Row, amount: string): TenderDraft {
+function tenderDraft(
+  method: Row,
+  amount: string,
+  context?: { register: string; date: string },
+): CheckoutTender {
+  const transfer = needsVerification(method);
   return {
     key: lineKey(),
     methodId: method.id,
     type: text(method.type) as MethodType,
     name: text(method.name),
-    referenceRequired: method.reference_required === true,
+    referenceRequired: method.reference_required === true || transfer,
     amount,
-    reference: '',
+    reference: transfer
+      ? text(method.transfer_reference) ||
+        transferReference(text(method.reference_format), {
+          register: context?.register ?? '',
+          date: context?.date ?? new Date().toISOString().slice(0, 10),
+          code: newRequestKey()
+            .replace(/[^A-Za-z0-9]/g, '')
+            .slice(0, 6),
+        })
+      : '',
     cardLast4: '',
     approvalCode: '',
+    ...(transfer ? { transfer: payeeAccount(method) } : {}),
   };
 }

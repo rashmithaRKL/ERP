@@ -250,6 +250,8 @@ export type PosSummary = {
   parked_sales: number;
   receipts_today: number;
   sales_today: Value;
+  /** V118: bank transfers awaiting verification (Finance and POS managers). */
+  pending_bank_transfers?: number;
 };
 
 export type DunningSummary = {

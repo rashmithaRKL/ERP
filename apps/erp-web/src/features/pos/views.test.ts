@@ -14,13 +14,35 @@ describe('point-of-sale tabs per role (V84)', () => {
   });
 
   it('gives sales managers and administrators every tab', () => {
-    const all = ['till', 'sessions', 'pickup-monitor', 'receipts', 'prices', 'setup', 'reports'];
+    const all = [
+      'till',
+      'sessions',
+      'pickup-monitor',
+      'bank-transfers',
+      'receipts',
+      'prices',
+      'setup',
+      'reports',
+    ];
     expect(posViews(as('SALES'))).toEqual(all);
     expect(posViews(as('ADMIN'))).toEqual(all);
   });
 
   it('gives finance sessions, receipts, configuration and reports', () => {
-    expect(posViews(as('FINANCE'))).toEqual(['sessions', 'receipts', 'prices', 'setup', 'reports']);
+    expect(posViews(as('FINANCE'))).toEqual([
+      'sessions',
+      'bank-transfers',
+      'receipts',
+      'prices',
+      'setup',
+      'reports',
+    ]);
+  });
+
+  it('drops Bank transfers without the Finance module (V118)', () => {
+    expect(posViews(as('FINANCE'), false)).toEqual(['sessions', 'receipts', 'prices', 'setup', 'reports']);
+    expect(posViews(as('SALES'), false)).not.toContain('bank-transfers');
+    expect(posViews(as('CASHIER'))).not.toContain('bank-transfers');
   });
 
   it('gives other roles nothing', () => {

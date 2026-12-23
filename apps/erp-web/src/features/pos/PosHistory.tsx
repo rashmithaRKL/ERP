@@ -21,6 +21,7 @@ import { SESSION_FILTERS, sessionFilter } from './shellNav';
 import { reportActions } from './shiftRecovery';
 import type { SessionFilter } from './shellNav';
 import { Money, opt, PosDialog, ReasonDialog, StatusBadge, str, Variance } from './shared';
+import { TransferBadge } from './BankTransferTender';
 
 type History = 'sessions' | 'sales' | 'returns';
 type ListResult = { items: Row[]; next: string; counts?: SessionCounts };
@@ -505,6 +506,15 @@ function SaleDetail({ receipt }: { receipt: Receipt }) {
           moneyColumn('Amount', 'amount'),
           moneyColumn('Tendered', 'tendered'),
           ['Reference', 'reference'],
+          ...(receipt.tenders.some((t) => t.verification_status)
+            ? [
+                [
+                  'Verification',
+                  'verification_status',
+                  (row: Rec) => <TransferBadge value={row.verification_status} />,
+                ] as Column,
+              ]
+            : []),
           moneyColumn('Refunded', 'refunded_amount'),
         ]}
       />

@@ -945,6 +945,10 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
           online={online}
           pending={busy}
           error={error}
+          transferContext={{
+            register: text(till.register?.code) || text(till.register?.name),
+            date: quote.business_date,
+          }}
           onClose={() => {
             setPaying(false);
             if (collecting) {
