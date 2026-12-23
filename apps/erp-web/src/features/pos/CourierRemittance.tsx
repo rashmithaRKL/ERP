@@ -262,7 +262,7 @@ export function CourierRemittance({
               <input
                 value={reference}
                 required
-                maxLength={120}
+                maxLength={100}
                 autoComplete="off"
                 onChange={(event) => setReference(event.target.value)}
               />
