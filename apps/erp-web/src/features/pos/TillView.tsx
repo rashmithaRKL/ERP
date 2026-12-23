@@ -45,6 +45,7 @@ import { useWedge } from './useWedge';
 import type { PendingCompletion } from './offline';
 import { OverrideDialog } from './OverrideDialog';
 import { PayDialog } from './PayDialog';
+import { useTransferMethods } from './bankTransfer';
 import { BookPickup, PickupOrders } from './PickupOrders';
 import type { PickupKind, SavedPickup } from './PickupOrders';
 import { PosHistory, SessionReportView } from './PosHistory';
@@ -146,6 +147,10 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
     return () => window.removeEventListener('keydown', listener);
   }, []);
   const sessionId = text(till.session?.id);
+  const transferMethods = useTransferMethods(
+    sessionId,
+    !!sessionId && till.methods.some((method) => method.type === 'BANK'),
+  );
   const maySell = !!sessionId && till.session_is_mine === true && !till.session_stale;
   const block = shiftBlock(till, can(...MANAGERS));
   const recoverAction = block?.recover && (
@@ -945,10 +950,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
           online={online}
           pending={busy}
           error={error}
-          transferContext={{
-            register: text(till.register?.code) || text(till.register?.name),
-            date: quote.business_date,
-          }}
+          transferMethods={transferMethods.data?.items}
           onClose={() => {
             setPaying(false);
             if (collecting) {

@@ -1,71 +1,116 @@
-import { useRef, useState } from 'react';
+import { useDeferredValue, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, Clock, LoaderCircle, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, Clock, LoaderCircle, Search, ShieldAlert } from 'lucide-react';
 import { useWorkspace } from '../../app/workspace';
 import { Empty, Overlay } from '../../components';
 import { request } from '../../lib/api';
-import type { Value } from '../../lib/api';
 import { text } from '../../lib/format';
 import { newRequestKey } from '../../lib/idempotency';
 import { Tabs } from '../../motion/motion';
-import { usePosRefresh } from './api';
+import { hasModule } from '../subscription/modules';
+import { usePosRefresh, useRegisters } from './api';
 import {
+  accountLabel,
   ageWarning,
-  BANK_REVIEWERS,
-  rankCredits,
-  rejectReasonProblem,
+  expireOverdue,
+  noteProblem,
   rejectTransfer,
   reviewRule,
+  TRANSFER_DECIDERS,
+  TRANSFER_FILTERS,
   transferKey,
   useTransfers,
   verifyTransfer,
 } from './bankTransfer';
-import type { BankCredit, BankTransfer, TransferStatus } from './bankTransfer';
+import type { BankTransfer, Candidate, Candidates, TransferDetail, TransferFilter } from './bankTransfer';
 import { TransferBadge } from './BankTransferTender';
-import { Money } from './shared';
+import { Money, PosDialog } from './shared';
 import './pos-bank.css';
-
-const filters: { value: TransferStatus | 'ALL'; label: string }[] = [
-  { value: 'PENDING', label: 'Pending' },
-  { value: 'VERIFIED', label: 'Verified' },
-  { value: 'REJECTED', label: 'Rejected' },
-  { value: 'ALL', label: 'All transfers' },
-];
 
 const when = (iso: unknown) => text(iso).replace('T', ' ').slice(0, 16);
 
-/** V118 Bank transfers tab: pending bank tenders for Finance or a POS manager to verify or reject. */
+/**
+ * V118 Bank transfers tab: Finance (or ADMIN) verifies pending transfers against imported bank credits, rejects them,
+ * or expires the overdue ones; sales managers follow them; a cashier sees their own.
+ */
 export function PosBankTransfers() {
-  const { can, user } = useWorkspace();
-  const reviewer = can(...BANK_REVIEWERS);
-  const [status, setStatus] = useState<TransferStatus | 'ALL'>('PENDING');
+  const { can, user, data, notify } = useWorkspace();
+  const decider = can(...TRANSFER_DECIDERS) && hasModule(user, 'FINANCE');
+  const [status, setStatus] = useState<TransferFilter>('PENDING');
+  const [registerId, setRegisterId] = useState('');
+  const [query, setQuery] = useState('');
   const [cursors, setCursors] = useState(['']);
   const [open, setOpen] = useState<BankTransfer | null>(null);
-  const after = cursors[cursors.length - 1];
-  const list = useTransfers(status, reviewer, after);
-  const counts = list.data?.counts;
-  if (!reviewer)
-    return <Empty title="Finance access required" body="Finance or a POS manager verifies bank transfers." />;
+  const [expiring, setExpiring] = useState(false);
+  const refresh = usePosRefresh();
+  const q = useDeferredValue(query.trim());
+  const before = cursors[cursors.length - 1];
+  const registers = useRegisters();
+  const list = useTransfers({ status, q, registerId, before });
+  const state = data?.pos_transfers;
+  const counts: Partial<Record<TransferFilter, number>> = {
+    PENDING: state?.pending,
+    OVERDUE: state?.overdue,
+  };
+  const reset = () => setCursors(['']);
   return (
     <>
       <Tabs
         label="Transfer status"
-        items={filters.map((filter) => ({
-          ...filter,
-          count: filter.value === 'PENDING' ? counts?.pending : undefined,
-        }))}
+        items={TRANSFER_FILTERS.map((filter) => ({ ...filter, count: counts[filter.value] }))}
         value={status}
         onChange={(value) => {
-          setStatus(value as TransferStatus | 'ALL');
-          setCursors(['']);
+          setStatus(value as TransferFilter);
+          reset();
         }}
       />
       <section className="pos-pane-body" aria-label="Bank transfers">
         <div className="pos-toolbar">
-          <p className="pos-muted">
-            Match each pending transfer to an imported bank credit. Import statements in Accounting, Banking.
-          </p>
+          <label className="search-input pos-receipt-search">
+            <Search size={16} aria-hidden="true" />
+            <input
+              type="search"
+              aria-label="Search transfer, reference or receipt"
+              placeholder="Search transfer, reference or receipt"
+              maxLength={100}
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                reset();
+              }}
+            />
+          </label>
+          {registers.data && registers.data.items.length > 1 && (
+            <label className="pos-register-filter">
+              Register
+              <select
+                value={registerId}
+                onChange={(event) => {
+                  setRegisterId(event.target.value);
+                  reset();
+                }}
+              >
+                <option value="">All registers</option>
+                {registers.data.items.map((register) => (
+                  <option key={register.id} value={register.id}>
+                    {text(register.name)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <span className="pos-spacer" />
+          {decider && (
+            <button
+              type="button"
+              className="button secondary small"
+              disabled={!state?.overdue}
+              title={state?.overdue ? undefined : 'No transfer is past its expiry date'}
+              onClick={() => setExpiring(true)}
+            >
+              Expire overdue
+            </button>
+          )}
           <button
             type="button"
             className="button secondary small"
@@ -75,12 +120,17 @@ export function PosBankTransfers() {
             Refresh transfers
           </button>
         </div>
-        {counts?.overdue ? (
+        {state && state.overdue > 0 && (
           <p className="pos-bank-warning" role="status">
-            <AlertTriangle size={16} aria-hidden="true" /> {counts.overdue}{' '}
-            {counts.overdue === 1 ? 'transfer has' : 'transfers have'} waited more than three days.
+            <AlertTriangle size={16} aria-hidden="true" />
+            {state.overdue} {state.overdue === 1 ? 'transfer is' : 'transfers are'} past the expiry date
+            {state.oldest_business_date ? ` (oldest from ${state.oldest_business_date})` : ''}. Check the
+            latest bank statement, then verify or expire them.
           </p>
-        ) : null}
+        )}
+        {!decider && can(...TRANSFER_DECIDERS) && (
+          <p className="pos-muted">Verifying transfers needs the Finance module in this workspace.</p>
+        )}
         {list.isPending && <p role="status">Loading transfers…</p>}
         {list.isError && (
           <p role="alert" className="form-error">
@@ -88,12 +138,7 @@ export function PosBankTransfers() {
           </p>
         )}
         {list.data && (
-          <TransferList
-            items={list.data.items}
-            userId={user.id}
-            status={status}
-            onOpen={(transfer) => setOpen(transfer)}
-          />
+          <TransferList items={list.data.items} userId={user.id} filter={status} onOpen={setOpen} />
         )}
         {list.data && (cursors.length > 1 || list.data.next) && (
           <div className="pos-toolbar">
@@ -120,34 +165,64 @@ export function PosBankTransfers() {
         )}
       </section>
       {open && (
-        <ReviewTransfer transfer={open} userId={user.id} reviewer={reviewer} onClose={() => setOpen(null)} />
+        <TransferDialog
+          transfer={open}
+          userId={user.id}
+          decider={decider}
+          onDone={(message) => {
+            notify(message);
+            setOpen(null);
+          }}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {expiring && (
+        <PosDialog
+          title="Expire overdue transfers"
+          subtitle="Each pending transfer past its expiry date is written off to its loss account. Your own tenders are skipped."
+          submit="Expire overdue transfers"
+          onClose={() => setExpiring(false)}
+          run={async (form, key) => {
+            const result = await expireOverdue(text(form.get('note')), key);
+            await refresh();
+            notify(
+              `${result.expired} ${result.expired === 1 ? 'transfer' : 'transfers'} expired` +
+                (result.skipped_own ? `; ${result.skipped_own} of your own left for another reviewer.` : '.'),
+            );
+          }}
+        >
+          <label>
+            Note (optional)
+            <input name="note" maxLength={400} autoComplete="off" placeholder="No matching bank credit" />
+          </label>
+        </PosDialog>
       )}
     </>
   );
 }
 
-/** The transfers as cards (they stack at 390 px), with their age warning and the reviewer's own-payment block. */
+/** The transfers as cards (they stack at 390 px), with their age warning and the reader's own tenders marked. */
 export function TransferList({
   items,
   userId,
-  status,
+  filter,
   now = Date.now(),
   onOpen,
 }: {
   items: BankTransfer[];
   userId: string;
-  status: TransferStatus | 'ALL';
+  filter: TransferFilter;
   now?: number;
   onOpen: (transfer: BankTransfer) => void;
 }) {
   if (!items.length)
     return (
       <Empty
-        title={status === 'PENDING' ? 'No transfers waiting' : 'No transfers found'}
+        title={filter === 'PENDING' ? 'No transfers waiting' : 'No transfers found'}
         body={
-          status === 'PENDING'
-            ? 'Bank transfers taken at the till appear here until they are verified.'
-            : 'Change the status filter to see other transfers.'
+          filter === 'PENDING'
+            ? 'Bank transfers taken at the till appear here until Finance verifies them.'
+            : 'Change the status, register or search to see other transfers.'
         }
       />
     );
@@ -155,7 +230,7 @@ export function TransferList({
     <ul className="pos-bank-list">
       {items.map((transfer) => {
         const age = ageWarning(transfer, now);
-        const own = transfer.requested_by === userId;
+        const own = transfer.cashier_id === userId;
         return (
           <li key={transfer.id} className={`pos-bank-card age-${age.level}`}>
             <div className="pos-bank-card-head">
@@ -174,33 +249,37 @@ export function TransferList({
               <dt>Reference</dt>
               <dd className="pos-bank-mono">{transfer.reference}</dd>
               <dt>Receipt</dt>
-              <dd>{text(transfer.receipt_number) || '—'}</dd>
+              <dd>{transfer.sale_number}</dd>
+              <dt>Account</dt>
+              <dd>{accountLabel(transfer.bank_name, transfer.account_last4) || '—'}</dd>
               <dt>Register</dt>
               <dd>{transfer.register_name}</dd>
-              <dt>Taken by</dt>
+              <dt>Cashier</dt>
               <dd>
-                {text(transfer.requested_by_name) || '—'}
+                {transfer.cashier_name}
                 {own && ' (you)'}
               </dd>
               <dt>Taken</dt>
               <dd>
                 <Clock size={13} aria-hidden="true" /> {when(transfer.created_at)}
-                {transfer.status === 'PENDING' && ` · ${age.label} ago`}
+                {transfer.status === 'PENDING' && ` · expires ${transfer.expires_on}`}
               </dd>
-              {transfer.decision_reason && (
+              {transfer.status !== 'PENDING' && transfer.decided_by_name && (
                 <>
-                  <dt>Reason</dt>
-                  <dd>{transfer.decision_reason}</dd>
+                  <dt>Decided</dt>
+                  <dd>
+                    {transfer.decided_by_name} · {transfer.decided_on ?? when(transfer.decided_at)}
+                  </dd>
                 </>
               )}
             </dl>
             <button
               type="button"
               className="button secondary small"
-              aria-label={`${transfer.status === 'PENDING' ? 'Review' : 'Open'} transfer ${transfer.reference}`}
+              aria-label={`Open transfer ${transfer.number}`}
               onClick={() => onOpen(transfer)}
             >
-              {transfer.status === 'PENDING' ? 'Review' : 'Open'}
+              {transfer.status === 'PENDING' ? 'Review' : 'Details'}
             </button>
           </li>
         );
@@ -209,42 +288,44 @@ export function TransferList({
   );
 }
 
-type TransferDetail = { transfer?: BankTransfer; suggestions?: BankCredit[]; tolerance?: Value };
-
-function ReviewTransfer({
+function TransferDialog({
   transfer,
   userId,
-  reviewer,
+  decider,
+  onDone,
   onClose,
 }: {
   transfer: BankTransfer;
   userId: string;
-  reviewer: boolean;
+  decider: boolean;
+  onDone: (message: string) => void;
   onClose: () => void;
 }) {
   const refresh = usePosRefresh();
   const key = useRef(newRequestKey());
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const id = encodeURIComponent(transfer.id);
   const detail = useQuery({
     queryKey: transferKey('detail', transfer.id),
     queryFn: ({ signal }) =>
-      request<TransferDetail>(
-        `/pos/bank-transfers/${encodeURIComponent(transfer.id)}`,
-        undefined,
-        undefined,
-        { signal },
-      ),
-    enabled: transfer.status === 'PENDING',
+      request<TransferDetail>(`/pos/bank-transfers/${id}`, undefined, undefined, { signal }),
   });
-  const current = detail.data?.transfer ?? transfer;
-  async function run(write: (key: string) => Promise<unknown>) {
+  const current = detail.data ?? transfer;
+  const allowed = reviewRule(current, userId, decider).allowed && !!detail.data;
+  const candidates = useQuery({
+    queryKey: transferKey('candidates', transfer.id),
+    queryFn: ({ signal }) =>
+      request<Candidates>(`/banking/pos-transfers/${id}/candidates`, undefined, undefined, { signal }),
+    enabled: allowed,
+  });
+  async function run(write: (key: string) => Promise<unknown>, message: string) {
     setPending(true);
     setError('');
     try {
       await write(key.current);
       await refresh();
-      onClose();
+      onDone(message);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -254,23 +335,35 @@ function ReviewTransfer({
   return (
     <Overlay
       wide
-      title={`Bank transfer ${current.reference}`}
-      subtitle={`${current.method_name} · ${current.register_name}`}
+      title={`Bank transfer ${transfer.number}`}
+      subtitle={`${transfer.method_name} · ${transfer.register_name}`}
       onClose={() => !pending && onClose()}
       focusFirstField={false}
     >
+      {detail.isError && (
+        <p role="alert" className="form-error pos-bank-inset">
+          The transfer could not be loaded: {detail.error.message}
+        </p>
+      )}
       <TransferReview
         transfer={current}
+        loading={detail.isPending}
         userId={userId}
-        reviewer={reviewer}
-        credits={detail.data?.suggestions ?? current.suggestions ?? []}
-        creditsLoading={detail.isPending && transfer.status === 'PENDING'}
-        creditsError={detail.isError ? detail.error.message : ''}
-        tolerance={detail.data?.tolerance ?? 0}
+        decider={decider}
+        candidates={candidates.data}
+        candidatesLoading={allowed && candidates.isPending}
+        candidatesError={candidates.isError ? candidates.error.message : ''}
         pending={pending}
         error={error}
-        onVerify={(lineId) => void run((k) => verifyTransfer(current.id, lineId, k))}
-        onReject={(reason) => void run((k) => rejectTransfer(current.id, reason, k))}
+        onVerify={(lineId, note) =>
+          void run(
+            (k) => verifyTransfer(transfer.id, lineId, note, k),
+            `Transfer ${transfer.number} verified.`,
+          )
+        }
+        onReject={(reason) =>
+          void run((k) => rejectTransfer(transfer.id, reason, k), `Transfer ${transfer.number} rejected.`)
+        }
         onClose={onClose}
       />
     </Overlay>
@@ -278,17 +371,17 @@ function ReviewTransfer({
 }
 
 /**
- * The review body: the transfer, the suggested bank credits within the tolerance (best first) and the verify and
- * reject actions. The cashier who took the payment sees why they cannot verify it.
+ * The review body: the transfer, the candidate credits (best first), Verify (a note when the reference does not
+ * match) and Reject with a reason. The cashier who took the payment sees why they cannot decide it.
  */
 export function TransferReview({
   transfer,
+  loading = false,
   userId,
-  reviewer,
-  credits,
-  creditsLoading,
-  creditsError,
-  tolerance,
+  decider,
+  candidates,
+  candidatesLoading,
+  candidatesError,
   pending,
   error,
   now = Date.now(),
@@ -296,31 +389,39 @@ export function TransferReview({
   onReject,
   onClose,
 }: {
-  transfer: BankTransfer;
+  transfer: TransferDetail;
+  loading?: boolean;
   userId: string;
-  reviewer: boolean;
-  credits: BankCredit[];
-  creditsLoading: boolean;
-  creditsError: string;
-  tolerance: Value;
+  decider: boolean;
+  candidates: Candidates | undefined;
+  candidatesLoading: boolean;
+  candidatesError: string;
   pending: boolean;
   error: string;
   now?: number;
-  onVerify: (statementLineId: string) => void;
+  onVerify: (statementLineId: string, note: string) => void;
   onReject: (reason: string) => void;
   onClose: () => void;
 }) {
-  const rule = reviewRule(transfer, userId, reviewer);
-  const matches = rankCredits(transfer, credits, tolerance);
+  const rule = reviewRule(transfer, userId, decider);
+  const allowed = rule.allowed && !loading;
+  const items = candidates?.items ?? [];
   const [chosen, setChosen] = useState('');
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
+  const [note, setNote] = useState('');
   const [touched, setTouched] = useState(false);
   const age = ageWarning(transfer, now);
-  const selected = matches.some((match) => match.credit.statement_line_id === chosen)
-    ? chosen
-    : (matches[0]?.credit.statement_line_id ?? '');
-  const reasonProblem = rejectReasonProblem(reason);
+  const selected: Candidate | undefined = items.find((item) => item.id === chosen) ?? items[0];
+  const needsNote = !!selected && !selected.reference_matched;
+  const reasonProblem = noteProblem(reason);
+  const verifyProblem = !selected
+    ? 'Choose a bank credit.'
+    : needsNote
+      ? noteProblem(note, 'note')
+      : note.trim()
+        ? noteProblem(note, 'note')
+        : '';
   return (
     <>
       <div className="pos-form pos-bank-review">
@@ -333,81 +434,134 @@ export function TransferReview({
           <dd>
             <TransferBadge value={transfer.status} />
           </dd>
+          <dt>Reference</dt>
+          <dd className="pos-bank-mono">{transfer.reference}</dd>
           <dt>Receipt</dt>
-          <dd>{text(transfer.receipt_number) || '—'}</dd>
-          <dt>Taken by</dt>
           <dd>
-            {text(transfer.requested_by_name) || '—'} · {when(transfer.created_at)}
+            {transfer.sale_number} · business date {transfer.business_date}
           </dd>
-          {transfer.reviewed_by_name && (
+          <dt>Account</dt>
+          <dd>{accountLabel(transfer.bank_name, transfer.account_last4) || '—'}</dd>
+          <dt>Cashier</dt>
+          <dd>
+            {transfer.cashier_name} · {when(transfer.created_at)}
+          </dd>
+          {transfer.status === 'PENDING' && (
             <>
-              <dt>Reviewed by</dt>
+              <dt>Expires</dt>
+              <dd>{transfer.expires_on}</dd>
+            </>
+          )}
+          {transfer.decided_by_name && (
+            <>
+              <dt>Decided by</dt>
               <dd>
-                {transfer.reviewed_by_name} · {when(transfer.reviewed_at)}
+                {transfer.decided_by_name} · {transfer.decided_on ?? when(transfer.decided_at)}
               </dd>
             </>
           )}
-          {transfer.decision_reason && (
+          {transfer.note && (
             <>
-              <dt>Reason</dt>
-              <dd>{transfer.decision_reason}</dd>
+              <dt>Note</dt>
+              <dd>{transfer.note}</dd>
+            </>
+          )}
+          {transfer.statement_line && (
+            <>
+              <dt>Bank credit</dt>
+              <dd>
+                <Money value={transfer.statement_line.amount} /> · {transfer.statement_line.txn_date} ·{' '}
+                {transfer.statement_line.reference || transfer.statement_line.description}
+              </dd>
+            </>
+          )}
+          {transfer.entry_reference && (
+            <>
+              <dt>Journal</dt>
+              <dd>{transfer.entry_reference}</dd>
             </>
           )}
         </dl>
+        {loading && <p role="status">Loading the transfer…</p>}
         {age.level !== 'none' && (
           <p className="pos-bank-warning" role="status">
             <AlertTriangle size={16} aria-hidden="true" /> Waiting {age.label}.{' '}
             {age.level === 'overdue'
-              ? 'Check the bank and contact the customer if the credit has not arrived.'
-              : 'Import the latest bank statement if the credit is missing.'}
+              ? `It passed its expiry date (${transfer.expires_on}). Check the bank, then verify or expire it.`
+              : 'Import the latest bank statement in Banking if the credit is missing.'}
           </p>
         )}
-        {!rule.allowed && rule.reason !== 'status' && (
+        {!loading && !rule.allowed && rule.reason === 'self' && (
           <p className="pos-bank-block" role="note">
             <ShieldAlert size={16} aria-hidden="true" /> {rule.message}
           </p>
         )}
-        {transfer.status === 'PENDING' && rule.allowed && !rejecting && (
+        {!loading && !rule.allowed && rule.reason === 'role' && <p className="pos-muted">{rule.message}</p>}
+        {allowed && !rejecting && (
           <fieldset className="pos-bank-credits">
             <legend>Matching bank credits</legend>
-            {creditsLoading && <p role="status">Looking for bank credits…</p>}
-            {creditsError && (
-              <p role="alert" className="form-error">
-                Bank credits could not be loaded: {creditsError}
-              </p>
-            )}
-            {!creditsLoading && !creditsError && !matches.length && (
+            {candidates && (
               <p className="pos-muted">
-                No imported credit matches this amount and reference yet. Import the latest statement in
-                Banking, or reject the transfer if the customer did not pay.
+                Unmatched credits from {candidates.window.from} to {candidates.window.to} within{' '}
+                <Money value={candidates.tolerance} dash={false} />.
               </p>
             )}
-            {matches.map(({ credit, exactAmount, reference }) => (
-              <label key={credit.statement_line_id} className="pos-bank-credit">
+            {candidatesLoading && <p role="status">Looking for bank credits…</p>}
+            {candidatesError && (
+              <p role="alert" className="form-error">
+                Bank credits could not be loaded: {candidatesError}
+              </p>
+            )}
+            {candidates && !items.length && (
+              <p className="pos-muted">
+                No imported credit matches yet. Import the latest statement in Accounting, Banking, or reject
+                the transfer if the customer did not pay.
+              </p>
+            )}
+            {items.map((item) => (
+              <label key={item.id} className="pos-bank-credit">
                 <input
                   type="radio"
                   name="credit"
-                  value={credit.statement_line_id}
-                  checked={selected === credit.statement_line_id}
+                  value={item.id}
+                  checked={selected?.id === item.id}
                   disabled={pending}
-                  onChange={() => setChosen(credit.statement_line_id)}
+                  onChange={() => setChosen(item.id)}
                 />
                 <span>
                   <strong>
-                    <Money value={credit.amount} />
+                    <Money value={item.amount} />
                   </strong>{' '}
-                  · {credit.date}
-                  {credit.bank_account_name && ` · ${credit.bank_account_name}`}
+                  · {item.txn_date} · score {item.score}
                   <small>
-                    {credit.reference || text(credit.description) || 'No reference'}
+                    {item.reference || item.description || 'No reference'}
                     {' · '}
-                    {reference ? 'reference matches' : 'reference differs'}
+                    {item.reference_matched ? 'reference matches' : 'reference differs'}
                     {' · '}
-                    {exactAmount ? 'exact amount' : 'within tolerance'}
+                    {Number(item.difference) === 0 ? (
+                      'exact amount'
+                    ) : (
+                      <>
+                        difference <Money value={item.difference} />
+                      </>
+                    )}
                   </small>
                 </span>
               </label>
             ))}
+            {selected && (
+              <label>
+                {needsNote ? 'Note (required: the reference differs)' : 'Note (optional)'}
+                <input
+                  value={note}
+                  maxLength={400}
+                  autoComplete="off"
+                  disabled={pending}
+                  aria-invalid={needsNote && !!verifyProblem}
+                  onChange={(event) => setNote(event.target.value)}
+                />
+              </label>
+            )}
           </fieldset>
         )}
         {rejecting && (
@@ -415,7 +569,7 @@ export function TransferReview({
             Reason for rejecting
             <textarea
               rows={3}
-              maxLength={200}
+              maxLength={400}
               value={reason}
               disabled={pending}
               aria-invalid={touched && !!reasonProblem}
@@ -458,7 +612,7 @@ export function TransferReview({
             <button type="button" className="button secondary" disabled={pending} onClick={onClose}>
               Close
             </button>
-            {rule.allowed && (
+            {allowed && (
               <>
                 <button
                   type="button"
@@ -471,8 +625,9 @@ export function TransferReview({
                 <button
                   type="button"
                   className="button primary"
-                  disabled={pending || !selected}
-                  onClick={() => onVerify(selected)}
+                  disabled={pending || !!verifyProblem}
+                  title={verifyProblem || undefined}
+                  onClick={() => selected && onVerify(selected.id, note)}
                 >
                   {pending && <LoaderCircle className="spin" size={15} />}
                   Verify against this credit

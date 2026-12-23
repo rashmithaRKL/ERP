@@ -115,7 +115,7 @@ export function receiptHtml(receipt: Receipt): string {
         t.card_last4 ? `**** ${text(t.card_last4)}` : '',
         text(t.reference),
         text(t.approval_code),
-        tenderVerificationNote(t).toUpperCase(),
+        tenderVerificationNote(t),
       ]
         .filter(Boolean)
         .join(' ');

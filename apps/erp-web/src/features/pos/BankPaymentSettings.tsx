@@ -1,50 +1,57 @@
 import { useState } from 'react';
 import { useWorkspace } from '../../app/workspace';
 import { text } from '../../lib/format';
+import { hasModule } from '../subscription/modules';
 import { usePosRefresh } from './api';
 import {
-  BANK_SETTINGS_EDITORS,
+  accountLabel,
+  daysProblem,
   DEFAULT_REFERENCE_FORMAT,
+  referenceExample,
   referenceFormatProblem,
-  saveBankSetting,
+  saveTransferSetting,
   toleranceProblem,
-  transferReference,
-  useBankSettings,
+  TRANSFER_DECIDERS,
+  useTransferSettings,
 } from './bankTransfer';
-import type { BankAccountOption, BankSetting } from './bankTransfer';
+import type { TransferSetting, TransferSettings } from './bankTransfer';
 import { Money, PosDialog } from './shared';
 import './pos-bank.css';
 
-const sample = (format: string) =>
-  transferReference(format, { register: 'FC1', date: '2026-12-23', code: 'K7Q2MX' });
-
-/** V118 Bank payments card in Registers & payments: each bank method's account, reference format and tolerance. */
+/**
+ * V118 Bank transfer verification card in Registers & payments: per BANK method, the receiving account, reference
+ * format and hint, amount tolerance, match window, expiry and loss account. Finance and administrators only.
+ */
 export function BankPaymentSettings() {
-  const { can } = useWorkspace();
-  const edit = can(...BANK_SETTINGS_EDITORS);
-  const settings = useBankSettings();
-  const [open, setOpen] = useState<BankSetting | null>(null);
+  const { can, user, notify } = useWorkspace();
+  const allowed = can(...TRANSFER_DECIDERS) && hasModule(user, 'FINANCE');
+  const settings = useTransferSettings(allowed);
+  const [open, setOpen] = useState<TransferSetting | null>(null);
+  if (!allowed) return null;
   return (
     <div className="panel pos-config-card">
       <header className="panel-heading pos-config-head">
         <h3>Bank transfer verification</h3>
         <span className="pos-spacer" />
         <p>
-          Bank methods that verify transfers show the shop&apos;s account and a reference at checkout. The
-          payment stays pending until Finance matches the bank credit.
+          A verifying bank method shows its account and a suggested reference at checkout. The payment stays
+          pending until Finance matches the imported bank credit.
         </p>
       </header>
-      {settings.isPending && <p role="status">Loading bank payment settings…</p>}
+      {settings.isPending && <p role="status">Loading bank transfer settings…</p>}
       {settings.isError && (
-        <p role="alert" className="form-error">
-          Bank payment settings could not be loaded: {settings.error.message}
+        <p role="alert" className="form-error pos-bank-empty">
+          Bank transfer settings could not be loaded: {settings.error.message}
         </p>
       )}
-      {settings.data && (
-        <BankSettingsList items={settings.data.items} canEdit={edit} onEdit={(row) => setOpen(row)} />
-      )}
-      {open && settings.data && edit && (
-        <BankSettingDialog setting={open} accounts={settings.data.accounts} onClose={() => setOpen(null)} />
+      {settings.data && <BankSettingsList items={settings.data.items} canEdit onEdit={setOpen} />}
+      {open && settings.data && (
+        <BankSettingDialog
+          setting={open}
+          options={settings.data}
+          onSaved={(row) => notify(`Bank transfer settings for ${row.name} saved.`)}
+          onClose={() => setOpen(null)}
+        />
       )}
     </div>
   );
@@ -55,14 +62,15 @@ export function BankSettingsList({
   canEdit,
   onEdit,
 }: {
-  items: BankSetting[];
+  items: TransferSetting[];
   canEdit: boolean;
-  onEdit: (row: BankSetting) => void;
+  onEdit: (row: TransferSetting) => void;
 }) {
   if (!items.length)
     return (
       <p className="pos-muted pos-bank-empty">
-        No bank transfer or QR payment method yet. Add one under Payment methods, then set its account here.
+        No bank transfer or QR payment method yet. Add one under Payment methods, then turn verification on
+        here.
       </p>
     );
   return (
@@ -70,42 +78,49 @@ export function BankSettingsList({
       {items.map((row) => (
         <li key={row.method_id}>
           <div>
-            <strong>{row.method_name}</strong>{' '}
-            <span className={`badge ${row.required ? 'teal' : 'gray'}`}>
+            <strong>{row.name}</strong>{' '}
+            <span className={`badge ${row.enabled ? 'teal' : 'gray'}`}>
               <i />
-              {row.required ? 'verification on' : 'verification off'}
+              {row.enabled ? 'verification on' : 'verification off'}
             </span>
-            {row.active === false && (
+            {!row.active && (
               <span className="badge gray">
                 <i />
                 inactive
               </span>
             )}
+            {row.pending > 0 && (
+              <span className="badge amber">
+                <i />
+                {row.pending} pending
+              </span>
+            )}
           </div>
           <dl>
             <dt>Account</dt>
-            <dd>
-              {row.bank_account_id
-                ? [row.bank_account_name, row.bank_name, row.account_number].filter(Boolean).join(' · ')
-                : 'Not set'}
-            </dd>
+            <dd>{row.bank_account_id ? accountLabel(row.bank_name, row.account_last4) : 'Not set'}</dd>
             <dt>Reference</dt>
             <dd>
-              <span className="pos-bank-mono">{row.reference_format || DEFAULT_REFERENCE_FORMAT}</span>{' '}
-              <span className="pos-muted">
-                e.g. {sample(row.reference_format || DEFAULT_REFERENCE_FORMAT)}
-              </span>
+              <span className="pos-bank-mono">{row.reference_format || 'no suggestion'}</span>
+              {row.reference_format && (
+                <span className="pos-muted"> e.g. {referenceExample(row.reference_format)}</span>
+              )}
             </dd>
             <dt>Tolerance</dt>
             <dd>
-              <Money value={row.tolerance ?? 0} dash={false} />
+              <Money value={row.amount_tolerance ?? 0} dash={false} />
+            </dd>
+            <dt>Match window</dt>
+            <dd>
+              ± {row.match_window_days} days · expires after {row.expiry_days} days · loss to{' '}
+              {row.loss_account}
             </dd>
           </dl>
           {canEdit && (
             <button
               type="button"
               className="button secondary small"
-              aria-label={`Edit bank settings for ${row.method_name}`}
+              aria-label={`Edit bank transfer settings for ${row.name}`}
               onClick={() => onEdit(row)}
             >
               Edit
@@ -117,87 +132,172 @@ export function BankSettingsList({
   );
 }
 
+type FormValues = {
+  enabled: boolean;
+  account: string;
+  format: string;
+  hint: string;
+  tolerance: string;
+  window: string;
+  expiry: string;
+  loss: string;
+};
+
+/** The first problem with the settings form, or '' (the server checks the same). */
+export function bankSettingProblem(values: FormValues): string {
+  if (values.enabled && !values.account) return 'Choose the bank account before turning verification on.';
+  if (values.hint.length > 200) return 'Keep the customer instructions to 200 characters.';
+  return (
+    referenceFormatProblem(values.format) ||
+    toleranceProblem(values.tolerance) ||
+    daysProblem('The match window', values.window, 0, 31) ||
+    daysProblem('The expiry', values.expiry, 1, 90) ||
+    (values.loss ? '' : 'Choose the loss account.')
+  );
+}
+
 function BankSettingDialog({
   setting,
-  accounts,
+  options,
+  onSaved,
   onClose,
 }: {
-  setting: BankSetting;
-  accounts: BankAccountOption[];
+  setting: TransferSetting;
+  options: TransferSettings;
+  onSaved: (row: TransferSetting) => void;
   onClose: () => void;
 }) {
   const refresh = usePosRefresh();
-  const [required, setRequired] = useState(setting.required);
-  const [account, setAccount] = useState(setting.bank_account_id ?? '');
-  const [format, setFormat] = useState(setting.reference_format || DEFAULT_REFERENCE_FORMAT);
-  const [tolerance, setTolerance] = useState(text(setting.tolerance) || '0');
-  const problem = bankSettingProblem({ required, account, format, tolerance });
+  const [values, setValues] = useState<FormValues>({
+    enabled: setting.enabled,
+    account: setting.bank_account_id ?? '',
+    format: setting.updated_at || setting.enabled ? setting.reference_format : DEFAULT_REFERENCE_FORMAT,
+    hint: setting.reference_hint ?? '',
+    tolerance: text(setting.amount_tolerance) || '0',
+    window: String(setting.match_window_days ?? 3),
+    expiry: String(setting.expiry_days ?? 7),
+    loss: setting.loss_account || 'CASH_OVER_SHORT',
+  });
+  const set = (changes: Partial<FormValues>) => setValues((all) => ({ ...all, ...changes }));
+  const problem = bankSettingProblem(values);
   return (
     <PosDialog
-      title={`Bank settings: ${setting.method_name}`}
-      subtitle="Checkout shows this account and reference. Finance verifies credits within the tolerance."
-      submit="Save bank settings"
+      wide
+      title={`Bank transfer settings: ${setting.name}`}
+      subtitle="Turning verification on posts this method's tenders to the transfer clearing account until Finance verifies them."
+      submit="Save settings"
       disabled={!!problem}
       onClose={onClose}
       run={async (_form, key) => {
-        await saveBankSetting(
+        const row = await saveTransferSetting(
           setting.method_id,
           {
-            required,
-            bankAccountId: account || null,
-            referenceFormat: format.trim(),
-            tolerance: tolerance.trim(),
+            enabled: values.enabled,
+            bankAccountId: values.account || null,
+            referenceFormat: values.format.trim(),
+            referenceHint: values.hint.trim(),
+            amountTolerance: values.tolerance.trim(),
+            matchWindowDays: Number(values.window),
+            expiryDays: Number(values.expiry),
+            lossAccount: values.loss,
           },
           key,
         );
         await refresh();
+        onSaved(row ?? setting);
       }}
     >
       <label className="pos-check">
-        <input type="checkbox" checked={required} onChange={(event) => setRequired(event.target.checked)} />
-        Verify transfers before they count as paid
+        <input
+          type="checkbox"
+          checked={values.enabled}
+          onChange={(event) => set({ enabled: event.target.checked })}
+        />
+        Verify transfers before they count as received
       </label>
+      {!values.enabled && setting.enabled && setting.pending > 0 && (
+        <p className="pos-bank-warning" role="status">
+          {setting.pending} pending {setting.pending === 1 ? 'transfer stays' : 'transfers stay'} to be
+          decided after verification is turned off.
+        </p>
+      )}
       <label>
-        Bank account
-        <select value={account} onChange={(event) => setAccount(event.target.value)}>
+        Receiving bank account
+        <select value={values.account} onChange={(event) => set({ account: event.target.value })}>
           <option value="">Choose the account customers pay into</option>
-          {accounts.map((option) => (
-            <option key={option.id} value={option.id}>
-              {[option.name, option.bank_name, option.account_number].filter(Boolean).join(' · ')}
+          {options.bank_accounts.map((account) => (
+            <option key={account.id} value={account.id}>
+              {accountLabel(account.bank_name, account.account_last4)} ({account.account_code})
             </option>
           ))}
         </select>
       </label>
-      {!accounts.length && (
-        <p className="pos-muted">Add the shop&apos;s bank account in Accounting, Banking first.</p>
+      {!options.bank_accounts.length && (
+        <p className="pos-muted">Register the shop&apos;s bank account in Accounting, Banking first.</p>
       )}
       <label>
         Reference format
         <input
-          value={format}
+          value={values.format}
           maxLength={40}
           autoComplete="off"
           spellCheck={false}
           aria-describedby="bank-format-help"
-          onChange={(event) => setFormat(event.target.value)}
+          onChange={(event) => set({ format: event.target.value.toUpperCase() })}
         />
         <small id="bank-format-help" className="pos-muted">
-          Parts: {'{REGISTER}'} register code, {'{DATE}'} business date (YYMMDD), {'{CODE}'} a code for each
-          payment. Example: <span className="pos-bank-mono">{sample(format)}</span>
+          {'{REGISTER}'} register code, {'{DATE}'} business date (YYMMDD), {'{SEQ}'} the register&apos;s
+          transfer number. Leave empty for no suggestion. Example: {referenceExample(values.format)}
         </small>
       </label>
       <label>
-        Amount tolerance (Rs.)
+        Instructions for the customer
         <input
-          inputMode="decimal"
-          value={tolerance}
-          aria-describedby="bank-tolerance-help"
-          onChange={(event) => setTolerance(event.target.value)}
+          value={values.hint}
+          maxLength={200}
+          autoComplete="off"
+          placeholder="Quote the reference in the transfer description"
+          onChange={(event) => set({ hint: event.target.value })}
         />
-        <small id="bank-tolerance-help" className="pos-muted">
-          A bank credit within this amount of the sale is suggested for verification. Use 0 for exact amounts
-          only.
-        </small>
+      </label>
+      <div className="pos-bank-grid">
+        <label>
+          Amount tolerance (Rs.)
+          <input
+            inputMode="decimal"
+            value={values.tolerance}
+            onChange={(event) => set({ tolerance: event.target.value })}
+          />
+        </label>
+        <label>
+          Match window (days)
+          <input
+            inputMode="numeric"
+            value={values.window}
+            onChange={(event) => set({ window: event.target.value })}
+          />
+        </label>
+        <label>
+          Expires after (days)
+          <input
+            inputMode="numeric"
+            value={values.expiry}
+            onChange={(event) => set({ expiry: event.target.value })}
+          />
+        </label>
+      </div>
+      <label>
+        Loss account (differences, rejections and expiries)
+        <select value={values.loss} onChange={(event) => set({ loss: event.target.value })}>
+          {!options.loss_accounts.some((account) => account.code === values.loss) && (
+            <option value={values.loss}>{values.loss}</option>
+          )}
+          {options.loss_accounts.map((account) => (
+            <option key={account.code} value={account.code}>
+              {account.code} · {account.name}
+            </option>
+          ))}
+        </select>
       </label>
       {problem && (
         <p className="form-error" role="status">
@@ -206,15 +306,4 @@ function BankSettingDialog({
       )}
     </PosDialog>
   );
-}
-
-/** The first problem with the settings form, or ''. Verification needs an account. */
-export function bankSettingProblem(values: {
-  required: boolean;
-  account: string;
-  format: string;
-  tolerance: string;
-}) {
-  if (values.required && !values.account) return 'Choose the bank account before turning verification on.';
-  return referenceFormatProblem(values.format) || toleranceProblem(values.tolerance);
 }

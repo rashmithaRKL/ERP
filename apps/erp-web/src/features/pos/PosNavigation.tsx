@@ -6,13 +6,14 @@ import { hasModule } from '../subscription/modules';
 import { num } from '../../lib/format';
 import { POS, posViews, SESSION_POLL_MS } from './api';
 import type { SessionCounts } from './api';
-import { pendingCount, useTransfers } from './bankTransfer';
+import { badgeCount, TRANSFER_DECIDERS } from './bankTransfer';
 import { activeNavKey, navChange, posNavItems, posPanel } from './shellNav';
 import './pos-navigation.css';
 
 export function PosNavigation({ compact = false }: { compact?: boolean }) {
   const { can, data, user } = useWorkspace();
-  const views = posViews(can, hasModule(user, 'FINANCE'));
+  const views = posViews(can);
+  const decider = can(...TRANSFER_DECIDERS) && hasModule(user, 'FINANCE');
   const fallback = views[0] ?? 'till';
   const [tab] = useTabParam(views, fallback);
   const [params, update] = useUrlParams();
@@ -23,7 +24,6 @@ export function PosNavigation({ compact = false }: { compact?: boolean }) {
     enabled: !compact && !!data && views.includes('sessions'),
     refetchInterval: SESSION_POLL_MS,
   });
-  const transfers = useTransfers('PENDING', !compact && !!data && views.includes('bank-transfers'));
   if (!views.length) return null;
 
   const view = views.find((item) => item === tab) ?? fallback;
@@ -32,7 +32,8 @@ export function PosNavigation({ compact = false }: { compact?: boolean }) {
   const reviews = alerts.data?.counts.review ?? num(data?.pos?.review_sessions);
   const stale = alerts.data?.counts.stale ?? num(data?.pos?.stale_sessions);
   const exceptions = reviews + stale;
-  const pendingTransfers = views.includes('bank-transfers') ? pendingCount(transfers.data, data?.pos) : 0;
+  // V118: what awaits this Finance reviewer, else every pending transfer (the state's `pos_transfers`).
+  const pendingTransfers = views.includes('bank-transfers') ? badgeCount(data?.pos_transfers, decider) : 0;
   const count = (key: string) =>
     key === 'sessions' ? exceptions : key === 'bank-transfers' ? pendingTransfers : 0;
   function select(key: string) {
@@ -77,7 +78,7 @@ export function PosNavigation({ compact = false }: { compact?: boolean }) {
             {count(key) > 0 && (
               <span
                 className="nav-count"
-                aria-label={key === 'bank-transfers' ? `${count(key)} pending transfers` : undefined}
+                aria-label={key === 'bank-transfers' ? `${count(key)} transfers to verify` : undefined}
               >
                 {count(key)}
               </span>

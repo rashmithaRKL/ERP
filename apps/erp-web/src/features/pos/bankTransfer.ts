@@ -1,147 +1,204 @@
 import { useQuery } from '@tanstack/react-query';
 import { request } from '../../lib/api';
-import type { Row, Value } from '../../lib/api';
-import { num, text } from '../../lib/format';
-import { serverCents } from '../receivables/money';
+import type { PosTransferSummary, Value } from '../../lib/api';
+import { text } from '../../lib/format';
 import { POS, qs } from './api';
 
 /**
- * V118 bank-transfer verification (Bakery POS). A bank tender on a method that requires verification completes the
- * sale with the payment pending; Finance or a POS manager other than the cashier verifies it against an imported bank
- * credit, or rejects it with a reason.
+ * V118 bank-transfer verification (Bakery POS, contract `docs/api/bakery-bank-transfer.md`). A tender on a verifying
+ * bank method posts to `POS_TRANSFER_CLEARING` and opens a PENDING transfer; Finance (or ADMIN), never the cashier who
+ * took it, verifies it against an imported bank credit, rejects it, or expires it after `expires_on`.
  */
 
-/** Who reviews pending transfers (ADMIN always). */
-export const BANK_REVIEWERS = ['FINANCE', 'SALES'];
-/** Who changes the bank-payment settings (ADMIN only). */
-export const BANK_SETTINGS_EDITORS: string[] = [];
+/** Who lists transfers (ADMIN always; a CASHIER sees their own). */
+export const TRANSFER_READERS = ['SALES', 'FINANCE', 'CASHIER'];
+/** Who verifies, rejects, expires and configures (ADMIN always). Their endpoints need the Finance module. */
+export const TRANSFER_DECIDERS = ['FINANCE'];
 
-/** Age warnings on a pending transfer, in hours. */
+/** Hours after which a pending transfer is flagged as waiting (the server flags `overdue` after `expires_on`). */
 export const AGE_WARN_HOURS = 24;
-export const AGE_OVERDUE_HOURS = 72;
 
-export type TransferStatus = 'PENDING' | 'VERIFIED' | 'REJECTED' | 'CANCELLED';
-
-/** An imported bank credit the server suggests for a pending transfer. */
-export type BankCredit = {
-  statement_line_id: string;
-  date: string;
-  amount: Value;
-  reference: string;
-  description?: string;
-  bank_account_name?: string;
-};
+export type TransferStatus = 'PENDING' | 'VERIFIED' | 'REJECTED' | 'EXPIRED' | 'REFUNDED';
+export type TransferFilter = TransferStatus | 'OVERDUE' | 'ALL';
 
 /** A row of `GET /pos/bank-transfers`. */
 export type BankTransfer = {
   id: string;
+  number: string;
   status: TransferStatus;
+  overdue: boolean;
   amount: Value;
   reference: string;
-  method_id: string;
-  method_name: string;
-  register_name: string;
-  session_id: string;
-  sale_id?: string | null;
-  receipt_number?: string | null;
-  requested_by: string;
-  requested_by_name?: string;
+  business_date: string;
+  expires_on: string;
   created_at: string;
-  decision_reason?: string;
-  reviewed_by_name?: string | null;
-  reviewed_at?: string | null;
-  statement_line_id?: string | null;
-  /** The server's answer to "may this reader verify it" (false for the cashier who took it). */
-  can_review?: boolean;
-  suggestions?: BankCredit[];
-};
-
-export type TransferList = {
-  items: BankTransfer[];
-  next?: string;
-  counts?: { pending: number; overdue?: number };
-};
-
-/** One bank method's verification settings (`GET /pos/bank-payment-settings`). */
-export type BankSetting = {
+  sale_id: string;
+  sale_number: string;
+  session_id?: string;
+  session_number?: string;
+  register_id?: string;
+  register_code?: string;
+  register_name: string;
   method_id: string;
   method_name: string;
-  active?: boolean;
-  required: boolean;
-  bank_account_id: string | null;
-  bank_account_name?: string | null;
-  bank_name?: string | null;
-  account_number?: string | null;
-  reference_format: string;
-  tolerance: Value;
+  cashier_id: string;
+  cashier_name: string;
+  bank_account_id?: string;
+  bank_name: string;
+  account_last4: string;
+  decided_by_name?: string | null;
+  decided_at?: string | null;
+  decided_on?: string | null;
+  note?: string | null;
+  statement_line_id?: string | null;
+  bank_amount?: Value;
+  difference?: Value;
+  reference_matched?: boolean | null;
 };
 
-export type BankAccountOption = { id: string; name: string; bank_name?: string; account_number?: string };
-export type BankSettings = { items: BankSetting[]; accounts: BankAccountOption[] };
+export type TransferPage = { items: BankTransfer[]; next?: string | null };
+
+/** `GET /pos/bank-transfers/{id}`. */
+export type TransferDetail = BankTransfer & {
+  statement_line?: {
+    id: string;
+    txn_date: string;
+    description: string;
+    reference: string;
+    amount: Value;
+  } | null;
+  entry_reference?: string | null;
+  journal?: { account: string; debit: Value; credit: Value }[];
+  may_decide?: boolean;
+};
+
+/** An unmatched credit of the transfer's bank account (`GET /banking/pos-transfers/{id}/candidates`). */
+export type Candidate = {
+  id: string;
+  txn_date: string;
+  description: string;
+  reference: string;
+  amount: Value;
+  difference: Value;
+  days: number;
+  reference_matched: boolean;
+  score: number;
+};
+
+export type Candidates = {
+  window: { from: string; to: string };
+  tolerance: Value;
+  items: Candidate[];
+};
+
+/** A verifying bank method at the till (`GET /pos/bank-transfer-methods?sessionId=`). */
+export type TransferMethod = {
+  method_id: string;
+  code: string;
+  name: string;
+  bank_account_id: string;
+  bank_name: string;
+  account_last4: string;
+  reference_format: string;
+  reference_hint: string;
+  suggested_reference: string | null;
+};
+
+/** One BANK method's settings (`GET /banking/pos-transfer-settings`). */
+export type TransferSetting = {
+  method_id: string;
+  code: string;
+  name: string;
+  active: boolean;
+  account?: string;
+  enabled: boolean;
+  bank_account_id: string | null;
+  bank_name: string | null;
+  account_last4: string | null;
+  settle_account?: string | null;
+  reference_format: string;
+  reference_hint: string;
+  amount_tolerance: Value;
+  match_window_days: number;
+  expiry_days: number;
+  loss_account: string;
+  updated_at?: string | null;
+  pending: number;
+};
+
+export type TransferSettings = {
+  items: TransferSetting[];
+  bank_accounts: { id: string; bank_name: string; account_last4: string; account_code: string }[];
+  loss_accounts: { code: string; name: string }[];
+};
+
+/** `/api/state` → `pos_transfers`. */
+export type TransferState = PosTransferSummary;
 
 export const TRANSFER_STATUS: Record<TransferStatus, { label: string; tone: string }> = {
   PENDING: { label: 'pending verification', tone: 'amber' },
   VERIFIED: { label: 'verified', tone: 'teal' },
   REJECTED: { label: 'rejected', tone: 'red' },
-  CANCELLED: { label: 'cancelled', tone: 'gray' },
+  EXPIRED: { label: 'expired', tone: 'red' },
+  REFUNDED: { label: 'refunded', tone: 'gray' },
 };
 
-export const DEFAULT_REFERENCE_FORMAT = '{REGISTER}-{DATE}-{CODE}';
-export const REFERENCE_TOKENS = ['{REGISTER}', '{DATE}', '{CODE}'] as const;
+export const TRANSFER_FILTERS: { value: TransferFilter; label: string }[] = [
+  { value: 'PENDING', label: 'Pending' },
+  { value: 'OVERDUE', label: 'Overdue' },
+  { value: 'VERIFIED', label: 'Verified' },
+  { value: 'REJECTED', label: 'Rejected' },
+  { value: 'EXPIRED', label: 'Expired' },
+  { value: 'REFUNDED', label: 'Refunded' },
+  { value: 'ALL', label: 'All transfers' },
+];
+
+export const DEFAULT_REFERENCE_FORMAT = '{REGISTER}-{DATE}-{SEQ}';
 
 // ------------------------------------------------------------------ pure rules
 
-/** True when a till method needs the transfer verified before the money counts. */
-export function needsVerification(method: Row | Record<string, Value>): boolean {
-  return method.type === 'BANK' && method.bank_verification_required === true;
+/** `Bank ····1234`. */
+export function accountLabel(bank: string | null | undefined, last4: string | null | undefined): string {
+  return [text(bank), last4 ? `····${last4}` : ''].filter(Boolean).join(' ');
 }
 
-/** The shop's account as the customer should see it, from a till method row. */
-export function payeeAccount(method: Row | Record<string, Value>) {
-  return {
-    holder: text(method.account_holder) || text(method.bank_account_name),
-    bank: text(method.bank_name),
-    number: text(method.account_number),
-  };
-}
-
-/** A problem with a reference format, or '' when it is usable. */
+/** The reference format, as the server checks it: '' (no suggestion), or A–Z 0–9 / - and the parts, with {SEQ}. */
 export function referenceFormatProblem(format: string): string {
-  const value = format.trim();
-  if (!value) return 'Enter a reference format.';
-  if (value.length > 40) return 'Keep the reference format to 40 characters.';
-  if (!value.includes('{CODE}')) return 'Include {CODE} so every payment gets its own reference.';
-  const unknown = value
-    .match(/\{[^}]*\}/g)
-    ?.find((token) => !(REFERENCE_TOKENS as readonly string[]).includes(token));
-  if (unknown) return `${unknown} is not a known part. Use ${REFERENCE_TOKENS.join(', ')}.`;
-  if (/[^A-Za-z0-9{}\-/_.]/.test(value)) return 'Use letters, digits and - / _ . only.';
+  if (format === '') return '';
+  if (format.length > 40) return 'Keep the reference format to 40 characters.';
+  if (!/^([A-Z0-9/-]|\{REGISTER\}|\{DATE\}|\{SEQ\})+$/.test(format))
+    return 'Use capital letters, digits, / and - with {REGISTER}, {DATE} and {SEQ}.';
+  if (!format.includes('{SEQ}')) return 'Include {SEQ} so every transfer gets its own reference.';
   return '';
 }
 
-/**
- * The reference the customer quotes: the format with the register code, the business date (YYMMDD) and a short code.
- * The server's own reference wins when it sends one.
- */
-export function transferReference(
-  format: string,
-  parts: { register: string; date: string; code: string },
-): string {
-  const usable = referenceFormatProblem(format) ? DEFAULT_REFERENCE_FORMAT : format.trim();
-  const date = parts.date.replaceAll('-', '').slice(2, 8);
-  const register = parts.register.replace(/[^A-Za-z0-9]/g, '').toUpperCase() || 'POS';
-  return usable
-    .replaceAll('{REGISTER}', register)
-    .replaceAll('{DATE}', date)
-    .replaceAll('{CODE}', parts.code.toUpperCase())
-    .slice(0, 80);
+/** The format rendered for a sample register and day (the server renders the real one at the till). */
+export function referenceExample(format: string): string {
+  if (!format) return 'no suggestion';
+  return format.replaceAll('{REGISTER}', 'FC').replaceAll('{DATE}', '261223').replaceAll('{SEQ}', '004');
 }
 
-/** A tolerance entry (Rs., two decimals, 0 to 1,000), or '' when it is usable. */
+/** Rupees, two decimals, 0 to 1,000. */
 export function toleranceProblem(value: string): string {
   const raw = value.trim();
   if (!/^\d+(\.\d{1,2})?$/.test(raw)) return 'Enter the tolerance in rupees, for example 0 or 5.00.';
   if (Number(raw) > 1000) return 'The tolerance cannot be more than Rs. 1,000.00.';
+  return '';
+}
+
+/** A whole number of days within `min`–`max`. */
+export function daysProblem(label: string, value: string, min: number, max: number): string {
+  const raw = value.trim();
+  if (!/^\d+$/.test(raw) || Number(raw) < min || Number(raw) > max)
+    return `${label} is a whole number of days from ${min} to ${max}.`;
+  return '';
+}
+
+/** A reason or note of 3 to 400 characters, or ''. */
+export function noteProblem(value: string, what = 'reason'): string {
+  const length = value.trim().length;
+  if (length < 3) return `Give the ${what} in at least 3 characters.`;
+  if (length > 400) return `Keep the ${what} to 400 characters.`;
   return '';
 }
 
@@ -153,16 +210,16 @@ export function ageHours(iso: string, now: number = Date.now()): number {
 
 export type AgeWarning = { level: 'none' | 'warn' | 'overdue'; label: string };
 
-/** How long a pending transfer has waited, with a warning after a day and an overdue mark after three. */
+/** How long a transfer has waited: a warning after a day, overdue once the server says it passed `expires_on`. */
 export function ageWarning(
-  transfer: Pick<BankTransfer, 'status' | 'created_at'>,
+  transfer: Pick<BankTransfer, 'status' | 'created_at' | 'overdue'>,
   now = Date.now(),
 ): AgeWarning {
   const hours = ageHours(transfer.created_at, now);
   const label =
     hours < 1 ? 'under an hour' : hours < 48 ? `${Math.floor(hours)} h` : `${Math.floor(hours / 24)} days`;
   if (transfer.status !== 'PENDING') return { level: 'none', label };
-  if (hours >= AGE_OVERDUE_HOURS) return { level: 'overdue', label };
+  if (transfer.overdue) return { level: 'overdue', label };
   if (hours >= AGE_WARN_HOURS) return { level: 'warn', label };
   return { level: 'none', label };
 }
@@ -171,99 +228,72 @@ export type Review =
   { allowed: true } | { allowed: false; reason: 'self' | 'role' | 'status'; message: string };
 
 /**
- * Whether `userId` may verify or reject the transfer: never the cashier who took it (the server's rule too), only a
- * reviewer role, and only while pending. The server's `can_review` wins when present.
+ * Whether `userId` may verify or reject: only while pending, never the cashier who took it (the database's rule too),
+ * only Finance or an administrator with the Finance module. The server's `may_decide` wins when present.
  */
-export function reviewRule(transfer: BankTransfer, userId: string, reviewer: boolean): Review {
+export function reviewRule(transfer: TransferDetail, userId: string, decider: boolean): Review {
   if (transfer.status !== 'PENDING')
     return {
       allowed: false,
       reason: 'status',
-      message: `This transfer is already ${transfer.status.toLowerCase()}.`,
+      message: `This transfer is ${TRANSFER_STATUS[transfer.status]?.label ?? transfer.status.toLowerCase()}.`,
     };
-  if (transfer.requested_by === userId)
+  if (transfer.cashier_id === userId)
     return {
       allowed: false,
       reason: 'self',
-      message: 'You took this payment, so another finance user or manager must verify it.',
+      message: 'You took this payment at the till, so a different finance user must verify or reject it.',
     };
-  if (!reviewer || transfer.can_review === false)
-    return { allowed: false, reason: 'role', message: 'Finance or a POS manager verifies bank transfers.' };
+  if (!decider || transfer.may_decide === false)
+    return {
+      allowed: false,
+      reason: 'role',
+      message: 'Finance verifies bank transfers against the imported bank statement.',
+    };
   return { allowed: true };
 }
 
-export type CreditMatch = {
-  credit: BankCredit;
-  exactAmount: boolean;
-  withinTolerance: boolean;
-  reference: boolean;
-};
-
-/**
- * The suggested credits, best first: matching reference and exact amount, then within the tolerance. Credits outside
- * the tolerance are dropped (the server refuses them).
- */
-export function rankCredits(
-  transfer: Pick<BankTransfer, 'amount' | 'reference'>,
-  credits: BankCredit[],
-  tolerance: Value,
-) {
-  const want = serverCents(transfer.amount);
-  const slack = serverCents(tolerance ?? 0);
-  const ref = normalise(transfer.reference);
-  return credits
-    .map((credit): CreditMatch => {
-      const diff = serverCents(credit.amount) - want;
-      const gap = diff < 0n ? -diff : diff;
-      return {
-        credit,
-        exactAmount: gap === 0n,
-        withinTolerance: gap <= slack,
-        reference: !!ref && normalise(credit.reference + ' ' + text(credit.description)).includes(ref),
-      };
-    })
-    .filter((match) => match.withinTolerance)
-    .sort((a, b) => score(b) - score(a));
+/** The navigation badge: what awaits this reviewer (Finance/ADMIN), else every pending transfer. */
+export function badgeCount(state: Partial<TransferState> | undefined, decider: boolean): number {
+  if (!state) return 0;
+  return (decider ? state.awaiting_my_review : state.pending) ?? 0;
 }
 
-const normalise = (value: string) => value.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-const score = (match: CreditMatch) => (match.reference ? 2 : 0) + (match.exactAmount ? 1 : 0);
-
-/** A rejection reason (3 to 200 characters), or ''. */
-export function rejectReasonProblem(reason: string): string {
-  const value = reason.trim();
-  if (value.length < 3) return 'Give the reason in at least 3 characters.';
-  if (value.length > 200) return 'Keep the reason to 200 characters.';
-  return '';
-}
-
-/** The pending count for the navigation badge: the queue's own count, else the workspace state. */
-export function pendingCount(
-  queue: TransferList | undefined,
-  state: { pending_bank_transfers?: number } | undefined,
-): number {
-  return queue?.counts?.pending ?? num(state?.pending_bank_transfers);
-}
-
-/** The tender note on a receipt: "pending verification" until Finance verifies it. */
+/** The receipt note on a bank tender: "Transfer pending verification" until Finance verifies it. */
 export function tenderVerificationNote(tender: Record<string, Value>): string {
-  const status = text(tender.verification_status);
-  if (status === 'PENDING') return 'pending verification';
-  if (status === 'REJECTED') return 'transfer rejected';
-  if (status === 'VERIFIED') return 'verified';
-  return '';
+  switch (text(tender.transfer_status)) {
+    case 'PENDING':
+      return 'Transfer pending verification';
+    case 'VERIFIED':
+      return 'Transfer verified';
+    case 'REJECTED':
+    case 'EXPIRED':
+      return 'Transfer not received';
+    default:
+      return '';
+  }
 }
 
 // ------------------------------------------------------------------ reads
 
 export const transferKey = (...rest: unknown[]) => [POS, 'bank-transfers', ...rest];
 
-export function useTransfers(status: TransferStatus | 'ALL', enabled = true, after = '') {
+export function useTransfers(
+  filter: { status: TransferFilter; q: string; registerId: string; before: string },
+  enabled = true,
+) {
   return useQuery({
-    queryKey: transferKey('list', status, after),
+    queryKey: transferKey('list', filter),
     queryFn: ({ signal }) =>
-      request<TransferList>(
-        '/pos/bank-transfers' + qs({ status: status === 'ALL' ? null : status, after, limit: 30 }),
+      request<TransferPage>(
+        '/pos/bank-transfers' +
+          qs({
+            status: filter.status,
+            q: filter.q,
+            registerId: filter.registerId,
+            before: filter.before,
+            limit: 25,
+          }),
         undefined,
         undefined,
         { signal },
@@ -273,37 +303,64 @@ export function useTransfers(status: TransferStatus | 'ALL', enabled = true, aft
   });
 }
 
-export function useBankSettings(enabled = true) {
+export function useTransferMethods(sessionId: string | null | undefined, enabled = true) {
+  return useQuery({
+    queryKey: transferKey('methods', sessionId ?? ''),
+    queryFn: ({ signal }) =>
+      request<{ items: TransferMethod[] }>(
+        '/pos/bank-transfer-methods' + qs({ sessionId }),
+        undefined,
+        undefined,
+        { signal },
+      ),
+    enabled,
+  });
+}
+
+export function useTransferSettings(enabled = true) {
   return useQuery({
     queryKey: transferKey('settings'),
     queryFn: ({ signal }) =>
-      request<BankSettings>('/pos/bank-payment-settings', undefined, undefined, { signal }),
+      request<TransferSettings>('/banking/pos-transfer-settings', undefined, undefined, { signal }),
     enabled,
   });
 }
 
 // ------------------------------------------------------------------ writes
 
-export function verifyTransfer(id: string, statementLineId: string, key: string) {
-  return request(
-    `/pos/bank-transfers/${encodeURIComponent(id)}/review`,
-    { decision: 'VERIFIED', statementLineId },
-    key,
-  );
+const banking = (id: string, action: string) => `/banking/pos-transfers/${encodeURIComponent(id)}/${action}`;
+
+export function verifyTransfer(id: string, statementLineId: string, note: string, key: string) {
+  return request(banking(id, 'verify'), { statementLineId, note: note.trim() || null }, key);
 }
 
 export function rejectTransfer(id: string, reason: string, key: string) {
-  return request(
-    `/pos/bank-transfers/${encodeURIComponent(id)}/review`,
-    { decision: 'REJECTED', reason },
+  return request(banking(id, 'reject'), { reason: reason.trim() }, key);
+}
+
+export function expireOverdue(note: string, key: string) {
+  return request<{ expired: number; skipped_own: number; numbers: string[] }>(
+    '/banking/pos-transfers/expire',
+    { note: note.trim() || null },
     key,
   );
 }
 
-export function saveBankSetting(
-  methodId: string,
-  body: { required: boolean; bankAccountId: string | null; referenceFormat: string; tolerance: string },
-  key: string,
-) {
-  return request(`/pos/payment-methods/${encodeURIComponent(methodId)}/bank-verification`, body, key);
+export type SettingBody = {
+  enabled: boolean;
+  bankAccountId: string | null;
+  referenceFormat: string;
+  referenceHint: string;
+  amountTolerance: string;
+  matchWindowDays: number;
+  expiryDays: number;
+  lossAccount: string;
+};
+
+export function saveTransferSetting(methodId: string, body: SettingBody, key: string) {
+  return request<TransferSetting>(
+    `/banking/pos-transfer-settings/${encodeURIComponent(methodId)}`,
+    body,
+    key,
+  );
 }

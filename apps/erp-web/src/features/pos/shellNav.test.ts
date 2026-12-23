@@ -18,6 +18,7 @@ describe('POS workspace tabs per role', () => {
       'receipts',
       'return',
       'shift',
+      'bank-transfers',
     ]);
   });
 

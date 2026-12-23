@@ -69,6 +69,8 @@ export type State = {
   dunning?: DunningSummary;
   /** V84 point-of-sale attention counts (ADMIN, SALES and FINANCE); the Point of sale page reads `GET /pos/**`. */
   pos?: PosSummary;
+  /** V118: bank transfers taken at the till awaiting Finance verification (ADMIN, SALES, FINANCE; POS module). */
+  pos_transfers?: PosTransferSummary;
   /** V27 payables attention counts (ADMIN and FINANCE only); the Payables page reads `GET /payables/**`. */
   payables?: PayablesSummary;
   /** V46 write-offs awaiting approval and refundable customer advances (ADMIN and FINANCE only). */
@@ -243,6 +245,14 @@ export type WorkforceSummary = {
  * `pos` state key (V84): open till sessions, those still open from an earlier business date, sessions counted outside
  * the register's threshold and waiting for a manager's review, parked carts, and today's receipts with their total.
  */
+export type PosTransferSummary = {
+  pending: number;
+  pending_amount: Value;
+  overdue: number;
+  awaiting_my_review: number;
+  oldest_business_date: string | null;
+};
+
 export type PosSummary = {
   open_sessions: number;
   stale_sessions: number;
@@ -250,8 +260,6 @@ export type PosSummary = {
   parked_sales: number;
   receipts_today: number;
   sales_today: Value;
-  /** V118: bank transfers awaiting verification (Finance and POS managers). */
-  pending_bank_transfers?: number;
 };
 
 export type DunningSummary = {

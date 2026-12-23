@@ -64,9 +64,11 @@
 .pos-bank-settings dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .pos-bank-settings .button { grid-column: 2; grid-row: 1 / span 2; min-height: 44px; }
 .pos-bank-empty { padding: 0 16px 14px; }
+.pos-bank-inset { margin: 10px 22px 0; }
+.pos-bank-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 
 @media (max-width: 600px) {
-  .pos-bank-list { grid-template-columns: minmax(0, 1fr); }
+  .pos-bank-list, .pos-bank-grid { grid-template-columns: minmax(0, 1fr); }
   .pos-bank-settings li { grid-template-columns: minmax(0, 1fr); }
   .pos-bank-settings .button { grid-column: 1; grid-row: auto; justify-self: start; }
   .pos-bank-account, .pos-bank-card dl, .pos-bank-settings dl { grid-template-columns: minmax(0, 1fr); }

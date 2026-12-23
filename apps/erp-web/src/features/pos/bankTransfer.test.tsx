@@ -2,19 +2,24 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { Receipt } from './api';
 import {
+  accountLabel,
   ageWarning,
-  needsVerification,
-  payeeAccount,
-  pendingCount,
-  rankCredits,
+  badgeCount,
+  daysProblem,
+  noteProblem,
+  referenceExample,
   referenceFormatProblem,
-  rejectReasonProblem,
   reviewRule,
   tenderVerificationNote,
   toleranceProblem,
-  transferReference,
 } from './bankTransfer';
-import type { BankCredit, BankSetting, BankTransfer } from './bankTransfer';
+import type {
+  BankTransfer,
+  Candidates,
+  TransferDetail,
+  TransferMethod,
+  TransferSetting,
+} from './bankTransfer';
 import { bankSettingProblem, BankSettingsList } from './BankPaymentSettings';
 import { TransferList, TransferReview } from './BankTransferQueue';
 import { BankTransferTender, TransferBadge } from './BankTransferTender';
@@ -22,80 +27,99 @@ import { receiptHtml } from './receipt';
 
 const NOW = Date.parse('2026-12-23T12:00:00Z');
 const hoursAgo = (hours: number) => new Date(NOW - hours * 3_600_000).toISOString();
-
-const transfer = (over: Partial<BankTransfer> = {}): BankTransfer => ({
-  id: 'bt-1',
-  status: 'PENDING',
-  amount: '2450.00',
-  reference: 'FC1-261223-K7Q2MX',
-  method_id: 'm-bank',
-  method_name: 'Bank transfer',
-  register_name: 'Front counter',
-  session_id: 's-1',
-  receipt_number: 'FC-000108',
-  requested_by: 'u-cashier',
-  requested_by_name: 'Nimali Perera',
-  created_at: hoursAgo(2),
-  ...over,
-});
-
-const credit = (over: Partial<BankCredit> = {}): BankCredit => ({
-  statement_line_id: 'sl-1',
-  date: '2026-12-23',
-  amount: '2450.00',
-  reference: 'FC1-261223-K7Q2MX',
-  bank_account_name: 'Commercial Bank current',
-  ...over,
-});
-
 const noop = () => undefined;
 
+const transfer = (over: Partial<TransferDetail> = {}): TransferDetail => ({
+  id: 'bt-1',
+  number: 'FC-000108-T1',
+  status: 'PENDING',
+  overdue: false,
+  amount: '2450.00',
+  reference: 'FC-261223-004',
+  business_date: '2026-12-23',
+  expires_on: '2026-12-30',
+  created_at: hoursAgo(2),
+  sale_id: 'sale-1',
+  sale_number: 'FC-000108',
+  register_name: 'Front counter',
+  method_id: 'm-bank',
+  method_name: 'Bank transfer',
+  cashier_id: 'u-cashier',
+  cashier_name: 'Nimali Perera',
+  bank_name: 'Commercial Bank',
+  account_last4: '6789',
+  may_decide: true,
+  ...over,
+});
+
+const candidates = (over: Partial<Candidates> = {}): Candidates => ({
+  window: { from: '2026-12-20', to: '2026-12-26' },
+  tolerance: '5.00',
+  items: [
+    {
+      id: 'sl-1',
+      txn_date: '2026-12-23',
+      description: 'CEFT FC-261223-004',
+      reference: 'FC-261223-004',
+      amount: '2450.00',
+      difference: '0.00',
+      days: 0,
+      reference_matched: true,
+      score: 100,
+    },
+    {
+      id: 'sl-2',
+      txn_date: '2026-12-24',
+      description: 'Transfer',
+      reference: 'CAKE',
+      amount: '2447.00',
+      difference: '-3.00',
+      days: 1,
+      reference_matched: false,
+      score: 55,
+    },
+  ],
+  ...over,
+});
+
+const method: TransferMethod = {
+  method_id: 'm-bank',
+  code: 'BANK',
+  name: 'Bank transfer',
+  bank_account_id: 'ba-1',
+  bank_name: 'Commercial Bank',
+  account_last4: '6789',
+  reference_format: '{REGISTER}-{DATE}-{SEQ}',
+  reference_hint: 'Quote the reference in the description',
+  suggested_reference: 'FC-261223-004',
+};
+
 describe('bank-transfer checkout (V118)', () => {
-  it('needs verification only on bank methods marked so', () => {
-    expect(needsVerification({ id: 'm', type: 'BANK', bank_verification_required: true })).toBe(true);
-    expect(needsVerification({ id: 'm', type: 'BANK', bank_verification_required: false })).toBe(false);
-    expect(needsVerification({ id: 'm', type: 'CARD', bank_verification_required: true })).toBe(false);
-  });
-
-  it('builds the reference from the format, register and business date', () => {
-    const parts = { register: 'fc-1', date: '2026-12-23', code: 'k7q2mx' };
-    expect(transferReference('{REGISTER}-{DATE}-{CODE}', parts)).toBe('FC1-261223-K7Q2MX');
-    expect(transferReference('CRB/{CODE}', parts)).toBe('CRB/K7Q2MX');
-    // An unusable format falls back to the default, so every payment still gets its own code.
-    expect(transferReference('{NAME}', parts)).toBe('FC1-261223-K7Q2MX');
-    expect(transferReference('{CODE}', { ...parts, register: '' })).toBe('K7Q2MX');
-  });
-
-  it('shows the shop’s account and the reference, and says the payment stays pending', () => {
+  it('shows the bank, last four digits, hint and suggested reference, and says the payment stays pending', () => {
     const html = renderToStaticMarkup(
-      <BankTransferTender
-        amount={245000n}
-        account={payeeAccount({
-          id: 'm',
-          account_holder: 'CakeRBakers (Pvt) Ltd',
-          bank_name: 'Commercial Bank',
-          account_number: '1000 2345 6789',
-        })}
-        reference="FC1-261223-K7Q2MX"
-      />,
+      <BankTransferTender amount={245000n} method={method} onUseSuggestion={noop} />,
     );
     expect(html).toContain('Rs. 2,450.00');
-    expect(html).toContain('CakeRBakers (Pvt) Ltd');
-    expect(html).toContain('1000 2345 6789');
-    expect(html).toContain('FC1-261223-K7Q2MX');
+    expect(html).toContain('Commercial Bank ····6789');
+    expect(html).toContain('Quote the reference in the description');
+    expect(html).toContain('FC-261223-004');
+    expect(html).toContain('Use this reference');
     expect(html).toContain('pending verification');
     expect(html).toContain('aria-label="Copy reference"');
   });
 
-  it('warns when the method has no account', () => {
+  it('leaves out the suggestion when the format has none', () => {
     const html = renderToStaticMarkup(
-      <BankTransferTender amount={100n} account={{ holder: '', bank: '', number: '' }} reference="X" />,
+      <BankTransferTender
+        amount={100n}
+        method={{ ...method, suggested_reference: null, reference_hint: '' }}
+      />,
     );
-    expect(html).toContain('role="alert"');
-    expect(html).toContain('No bank account is set');
+    expect(html).not.toContain('Reference to quote');
+    expect(html).not.toContain('Instructions');
   });
 
-  it('marks the receipt tender pending verification', () => {
+  it('labels the receipt tender while the transfer is pending', () => {
     const receipt: Receipt = {
       copy: false,
       sale: { number: 'FC-000108', total_amount: 2450, change_amount: 0, subtotal: 2450, tax_amount: 0 },
@@ -105,82 +129,67 @@ describe('bank-transfer checkout (V118)', () => {
           name: 'Bank transfer',
           type: 'BANK',
           amount: 2450,
-          reference: 'FC1-261223-K7Q2MX',
-          verification_status: 'PENDING',
+          reference: 'FC-261223-004',
+          transfer_status: 'PENDING',
         },
       ],
       tax: [],
       returns: [],
     };
-    expect(receiptHtml(receipt)).toContain('FC1-261223-K7Q2MX PENDING VERIFICATION');
-    expect(tenderVerificationNote({ verification_status: 'VERIFIED' })).toBe('verified');
+    expect(receiptHtml(receipt)).toContain('FC-261223-004 Transfer pending verification');
+    expect(tenderVerificationNote({ transfer_status: 'VERIFIED' })).toBe('Transfer verified');
+    expect(tenderVerificationNote({ transfer_status: 'EXPIRED' })).toBe('Transfer not received');
     expect(tenderVerificationNote({ type: 'CASH' })).toBe('');
     expect(renderToStaticMarkup(<TransferBadge value="PENDING" />)).toContain('badge amber');
-    expect(renderToStaticMarkup(<TransferBadge value="REJECTED" />)).toContain('badge red');
+    expect(renderToStaticMarkup(<TransferBadge value="EXPIRED" />)).toContain('badge red');
+    expect(accountLabel('Commercial Bank', '6789')).toBe('Commercial Bank ····6789');
   });
 });
 
 describe('bank-transfer verification queue (V118)', () => {
-  it('warns after a day and marks overdue after three, only while pending', () => {
+  it('warns after a day and marks overdue from the server flag, only while pending', () => {
     expect(ageWarning(transfer({ created_at: hoursAgo(2) }), NOW)).toEqual({ level: 'none', label: '2 h' });
     expect(ageWarning(transfer({ created_at: hoursAgo(30) }), NOW).level).toBe('warn');
-    expect(ageWarning(transfer({ created_at: hoursAgo(80) }), NOW)).toEqual({
+    expect(ageWarning(transfer({ created_at: hoursAgo(200), overdue: true }), NOW)).toEqual({
       level: 'overdue',
-      label: '3 days',
+      label: '8 days',
     });
-    expect(ageWarning(transfer({ created_at: hoursAgo(80), status: 'VERIFIED' }), NOW).level).toBe('none');
+    expect(ageWarning(transfer({ created_at: hoursAgo(200), status: 'VERIFIED' }), NOW).level).toBe('none');
   });
 
   it('blocks the cashier who took the payment, other roles and decided transfers', () => {
     expect(reviewRule(transfer(), 'u-finance', true)).toEqual({ allowed: true });
     expect(reviewRule(transfer(), 'u-cashier', true)).toMatchObject({ allowed: false, reason: 'self' });
-    expect(reviewRule(transfer(), 'u-other', false)).toMatchObject({ allowed: false, reason: 'role' });
-    expect(reviewRule(transfer({ can_review: false }), 'u-other', true)).toMatchObject({ reason: 'role' });
+    expect(reviewRule(transfer(), 'u-sales', false)).toMatchObject({ allowed: false, reason: 'role' });
+    expect(reviewRule(transfer({ may_decide: false }), 'u-finance', true)).toMatchObject({ reason: 'role' });
     expect(reviewRule(transfer({ status: 'REJECTED' }), 'u-finance', true)).toMatchObject({
       reason: 'status',
+      message: 'This transfer is rejected.',
     });
   });
 
-  it('ranks credits by reference and exact amount and drops those outside the tolerance', () => {
-    const credits = [
-      credit({ statement_line_id: 'near', amount: '2445.00', reference: 'FC1-261223-K7Q2MX' }),
-      credit({ statement_line_id: 'other', amount: '2450.00', reference: 'SALARY' }),
-      credit({ statement_line_id: 'best', amount: '2450.00', reference: 'fc1 261223 k7q2mx' }),
-      credit({ statement_line_id: 'far', amount: '2300.00' }),
+  it('lists transfers with age warnings and the reader’s own tenders', () => {
+    const items: BankTransfer[] = [
+      transfer({ id: 'a', overdue: true, created_at: hoursAgo(200) }),
+      transfer({ id: 'b', number: 'FC-000109-T1', cashier_id: 'u-me' }),
     ];
-    expect(rankCredits(transfer(), credits, '5.00').map((m) => m.credit.statement_line_id)).toEqual([
-      'best',
-      'near',
-      'other',
-    ]);
-    expect(rankCredits(transfer(), credits, 0).map((m) => m.credit.statement_line_id)).toEqual([
-      'best',
-      'other',
-    ]);
-  });
-
-  it('lists transfers with age warnings and the reviewer’s own payments', () => {
     const html = renderToStaticMarkup(
-      <TransferList
-        items={[transfer({ id: 'a', created_at: hoursAgo(80) }), transfer({ id: 'b', requested_by: 'u-me' })]}
-        userId="u-me"
-        status="PENDING"
-        now={NOW}
-        onOpen={noop}
-      />,
+      <TransferList items={items} userId="u-me" filter="PENDING" now={NOW} onOpen={noop} />,
     );
-    expect(html).toContain('overdue · 3 days');
+    expect(html).toContain('overdue · 8 days');
     expect(html).toContain('age-overdue');
     expect(html).toContain('Nimali Perera (you)');
-    expect(html).toContain('aria-label="Review transfer FC1-261223-K7Q2MX"');
+    expect(html).toContain('Commercial Bank ····6789');
+    expect(html).toContain('expires 2026-12-30');
+    expect(html).toContain('aria-label="Open transfer FC-000109-T1"');
   });
 
   it('has an empty state per filter', () => {
     const pending = renderToStaticMarkup(
-      <TransferList items={[]} userId="u" status="PENDING" onOpen={noop} />,
+      <TransferList items={[]} userId="u" filter="PENDING" onOpen={noop} />,
     );
     expect(pending).toContain('No transfers waiting');
-    const all = renderToStaticMarkup(<TransferList items={[]} userId="u" status="ALL" onOpen={noop} />);
+    const all = renderToStaticMarkup(<TransferList items={[]} userId="u" filter="ALL" onOpen={noop} />);
     expect(all).toContain('No transfers found');
   });
 
@@ -189,11 +198,10 @@ describe('bank-transfer verification queue (V118)', () => {
       <TransferReview
         transfer={transfer()}
         userId="u-finance"
-        reviewer
-        credits={[credit()]}
-        creditsLoading={false}
-        creditsError=""
-        tolerance="0"
+        decider
+        candidates={candidates()}
+        candidatesLoading={false}
+        candidatesError=""
         pending={false}
         error=""
         now={NOW}
@@ -204,99 +212,173 @@ describe('bank-transfer verification queue (V118)', () => {
       />,
     );
 
-  it('offers the suggested credit, verify and reject to another reviewer', () => {
+  it('offers the best candidate first, with verify and reject, to another finance user', () => {
     const html = review({});
     expect(html).toContain('Matching bank credits');
+    expect(html).toContain('Unmatched credits from 2026-12-20 to 2026-12-26');
     expect(html).toContain('reference matches · exact amount');
-    expect(html).toContain('checked=""');
+    expect(html).toContain('reference differs · difference');
+    expect(html).toContain('checked="" value="sl-1"');
+    expect(html).toContain('Note (optional)');
     expect(html).toContain('Verify against this credit');
     expect(html).toContain('Reject…');
   });
 
+  it('asks for a note when the best credit’s reference differs', () => {
+    const only = candidates();
+    const html = review({ candidates: { ...only, items: [only.items[1]] } });
+    expect(html).toContain('Note (required: the reference differs)');
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*title="Give the note in at least 3 characters\."/);
+  });
+
   it('shows the self-verification block instead of the actions', () => {
     const html = review({ userId: 'u-cashier' });
-    expect(html).toContain('You took this payment, so another finance user or manager must verify it.');
+    expect(html).toContain(
+      'You took this payment at the till, so a different finance user must verify or reject it.',
+    );
+    expect(html).toContain('pos-bank-block');
     expect(html).not.toContain('Verify against this credit');
     expect(html).not.toContain('Matching bank credits');
   });
 
-  it('says when no imported credit matches yet, and when credits fail to load', () => {
-    expect(review({ credits: [] })).toContain('No imported credit matches');
-    expect(review({ credits: [], creditsError: 'Network down' })).toContain(
+  it('shows a sales manager the transfer without decisions', () => {
+    const html = review({ userId: 'u-sales', decider: false });
+    expect(html).toContain('Finance verifies bank transfers');
+    expect(html).not.toContain('Reject…');
+  });
+
+  it('says when no credit matches yet, and when credits fail to load', () => {
+    expect(review({ candidates: candidates({ items: [] }) })).toContain('No imported credit matches yet');
+    expect(review({ candidates: undefined, candidatesError: 'Network down' })).toContain(
       'Bank credits could not be loaded: Network down',
     );
-    expect(review({ credits: [], creditsLoading: true })).toContain('Looking for bank credits');
+    expect(review({ candidates: undefined, candidatesLoading: true })).toContain('Looking for bank credits');
+  });
+
+  it('shows a decided transfer’s bank credit and journal', () => {
+    const html = review({
+      transfer: transfer({
+        status: 'VERIFIED',
+        decided_by_name: 'Sanjaya Finance',
+        decided_on: '2026-12-24',
+        statement_line: {
+          id: 'sl-1',
+          txn_date: '2026-12-23',
+          description: 'CEFT',
+          reference: 'FC-261223-004',
+          amount: '2450.00',
+        },
+        entry_reference: 'POS-TRF-FC-000108-T1',
+      }),
+    });
+    expect(html).toContain('Sanjaya Finance · 2026-12-24');
+    expect(html).toContain('POS-TRF-FC-000108-T1');
+    expect(html).not.toContain('Verify against this credit');
   });
 
   it('warns on an old transfer inside the review', () => {
     expect(review({ transfer: transfer({ created_at: hoursAgo(30) }) })).toContain('Waiting 30 h.');
+    expect(review({ transfer: transfer({ created_at: hoursAgo(200), overdue: true }) })).toContain(
+      'It passed its expiry date (2026-12-30).',
+    );
   });
 
-  it('needs a 3 to 200 character rejection reason', () => {
-    expect(rejectReasonProblem(' no')).toBe('Give the reason in at least 3 characters.');
-    expect(rejectReasonProblem('No credit after 3 days')).toBe('');
-    expect(rejectReasonProblem('x'.repeat(201))).toBe('Keep the reason to 200 characters.');
+  it('needs 3 to 400 characters for reasons and notes', () => {
+    expect(noteProblem(' no')).toBe('Give the reason in at least 3 characters.');
+    expect(noteProblem('No credit after 7 days')).toBe('');
+    expect(noteProblem('x'.repeat(401), 'note')).toBe('Keep the note to 400 characters.');
   });
 
-  it('counts pending transfers for the navigation badge', () => {
-    expect(pendingCount({ items: [], counts: { pending: 4 } }, { pending_bank_transfers: 1 })).toBe(4);
-    expect(pendingCount(undefined, { pending_bank_transfers: 2 })).toBe(2);
-    expect(pendingCount(undefined, undefined)).toBe(0);
+  it('counts what awaits a finance reviewer, else every pending transfer', () => {
+    const state = {
+      pending: 5,
+      pending_amount: 0,
+      overdue: 1,
+      awaiting_my_review: 3,
+      oldest_business_date: null,
+    };
+    expect(badgeCount(state, true)).toBe(3);
+    expect(badgeCount(state, false)).toBe(5);
+    expect(badgeCount(undefined, true)).toBe(0);
   });
 });
 
-describe('bank payment settings (V118)', () => {
-  const setting = (over: Partial<BankSetting> = {}): BankSetting => ({
+describe('bank transfer settings (V118)', () => {
+  const setting = (over: Partial<TransferSetting> = {}): TransferSetting => ({
     method_id: 'm-bank',
-    method_name: 'Bank transfer',
-    required: true,
+    code: 'BANK',
+    name: 'Bank transfer',
+    active: true,
+    enabled: true,
     bank_account_id: 'ba-1',
-    bank_account_name: 'Current account',
     bank_name: 'Commercial Bank',
-    account_number: '1000 2345 6789',
-    reference_format: 'CRB-{CODE}',
-    tolerance: '5.00',
+    account_last4: '6789',
+    reference_format: 'CRB-{SEQ}',
+    reference_hint: '',
+    amount_tolerance: '5.00',
+    match_window_days: 3,
+    expiry_days: 7,
+    loss_account: 'CASH_OVER_SHORT',
+    pending: 2,
     ...over,
   });
 
-  it('checks the reference format and tolerance', () => {
-    expect(referenceFormatProblem('')).toBe('Enter a reference format.');
-    expect(referenceFormatProblem('{REGISTER}-{DATE}')).toContain('Include {CODE}');
-    expect(referenceFormatProblem('{SHOP}-{CODE}')).toContain('{SHOP} is not a known part');
-    expect(referenceFormatProblem('CRB {CODE}')).toBe('Use letters, digits and - / _ . only.');
-    expect(referenceFormatProblem('{REGISTER}-{DATE}-{CODE}')).toBe('');
+  it('checks the reference format as the server does', () => {
+    expect(referenceFormatProblem('')).toBe('');
+    expect(referenceFormatProblem('{REGISTER}-{DATE}')).toContain('Include {SEQ}');
+    expect(referenceFormatProblem('{SHOP}-{SEQ}')).toContain('Use capital letters');
+    expect(referenceFormatProblem('crb-{SEQ}')).toContain('Use capital letters');
+    expect(referenceFormatProblem('{REGISTER}-{DATE}-{SEQ}')).toBe('');
+    expect(referenceExample('{REGISTER}-{DATE}-{SEQ}')).toBe('FC-261223-004');
+    expect(referenceExample('')).toBe('no suggestion');
+  });
+
+  it('checks the tolerance and day ranges', () => {
     expect(toleranceProblem('5.00')).toBe('');
     expect(toleranceProblem('-1')).toContain('Enter the tolerance');
     expect(toleranceProblem('1000.01')).toBe('The tolerance cannot be more than Rs. 1,000.00.');
+    expect(daysProblem('The expiry', '0', 1, 90)).toBe('The expiry is a whole number of days from 1 to 90.');
+    expect(daysProblem('The match window', '0', 0, 31)).toBe('');
   });
 
   it('needs an account before verification is on', () => {
-    const values = { required: true, account: '', format: '{CODE}', tolerance: '0' };
+    const values = {
+      enabled: true,
+      account: '',
+      format: '{SEQ}',
+      hint: '',
+      tolerance: '0',
+      window: '3',
+      expiry: '7',
+      loss: 'CASH_OVER_SHORT',
+    };
     expect(bankSettingProblem(values)).toBe('Choose the bank account before turning verification on.');
-    expect(bankSettingProblem({ ...values, required: false })).toBe('');
-    expect(bankSettingProblem({ ...values, account: 'ba-1' })).toBe('');
+    expect(bankSettingProblem({ ...values, enabled: false })).toBe('');
+    expect(bankSettingProblem({ ...values, account: 'ba-1', expiry: '91' })).toContain('The expiry');
   });
 
-  it('lists each bank method with its account, reference example and tolerance', () => {
+  it('lists each bank method with its account, example reference, tolerance and windows', () => {
     const html = renderToStaticMarkup(<BankSettingsList items={[setting()]} canEdit onEdit={noop} />);
     expect(html).toContain('verification on');
-    expect(html).toContain('Current account · Commercial Bank · 1000 2345 6789');
-    expect(html).toContain('e.g. CRB-K7Q2MX');
+    expect(html).toContain('2 pending');
+    expect(html).toContain('Commercial Bank ····6789');
+    expect(html).toContain('e.g. CRB-004');
     expect(html).toContain('Rs. 5.00');
-    expect(html).toContain('Edit bank settings for Bank transfer');
+    expect(html).toContain('± 3 days · expires after 7 days · loss to CASH_OVER_SHORT');
+    expect(html).toContain('Edit bank transfer settings for Bank transfer');
   });
 
   it('hides Edit from readers and explains an empty list', () => {
     const html = renderToStaticMarkup(
       <BankSettingsList
-        items={[setting({ required: false, bank_account_id: null })]}
+        items={[setting({ enabled: false, bank_account_id: null, pending: 0 })]}
         canEdit={false}
         onEdit={noop}
       />,
     );
     expect(html).toContain('verification off');
     expect(html).toContain('Not set');
-    expect(html).not.toContain('Edit bank settings');
+    expect(html).not.toContain('Edit bank transfer settings');
     expect(renderToStaticMarkup(<BankSettingsList items={[]} canEdit onEdit={noop} />)).toContain(
       'No bank transfer or QR payment method yet',
     );
