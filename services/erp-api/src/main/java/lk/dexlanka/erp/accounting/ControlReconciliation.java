@@ -177,33 +177,29 @@ final class ControlReconciliation {
 
     /**
      * The supplier ageing dates invoices by invoice date and debit notes by note date; the ledger has them on their
-     * posting date (an invoice entered after its date) and creation date. For each document on one side of the day by
-     * one date and on the other by the other, what the ageing counts less what the ledger counts: an invoice the ageing
-     * already shows contributes its open amount there and, in the ledger, only the payments, advances and write-offs
-     * applied to it; a debit note likewise its open amount against the refunds of it.
+     * posting date (an invoice entered after its date) and creation date. Everything applied to such a document
+     * (payments, advances, debit notes, write-offs, refunds) is on both sides, so a document the ageing counts and the
+     * ledger does not yet is its whole amount, and one the ledger counts and the ageing does not yet is its amount less
+     * what was applied to it by the day. Returns what the ageing counts less what the ledger counts.
      */
     private static BigDecimal ageingTiming(NamedParameterJdbcTemplate named, MapSqlParameterSource p) {
         return dec(named.queryForObject("""
                 SELECT COALESCE((
                   SELECT SUM(CASE WHEN si.invoice_date<=:d
-                                  THEN GREATEST(si.total_amount-COALESCE(a.applied,0),0)+COALESCE(a.ledger,0)
-                                  ELSE -(si.total_amount-COALESCE(a.ledger,0)) END)
+                                  THEN GREATEST(si.total_amount-COALESCE(a.applied,0),0)+COALESCE(a.applied,0)
+                                  ELSE -(si.total_amount-COALESCE(a.applied,0)) END)
                   FROM supplier_invoices si
                   LEFT JOIN LATERAL (
-                      SELECT SUM(x.amount) AS applied,
-                             SUM(x.amount) FILTER (WHERE x.source_type IN ('PAYMENT','WRITE_OFF')
-                                                      OR (x.source_type='ADVANCE' AND x.amount>0)) AS ledger
-                      FROM payable_allocations x
+                      SELECT SUM(x.amount) AS applied FROM payable_allocations x
                       WHERE x.tenant_id=si.tenant_id AND x.invoice_id=si.id AND x.allocation_date<=:d) a ON true
                   WHERE si.tenant_id=:t AND (si.invoice_date<=:d)<>(si.posting_date<=:d)),0)
                 + COALESCE((
                   SELECT SUM(CASE WHEN n.note_date<=:d
-                                  THEN -(n.total_amount-COALESCE(a.applied,0))-COALESCE(a.ledger,0)
-                                  ELSE n.total_amount-COALESCE(a.ledger,0) END)
+                                  THEN -GREATEST(n.total_amount-COALESCE(a.applied,0),0)-COALESCE(a.applied,0)
+                                  ELSE n.total_amount-COALESCE(a.applied,0) END)
                   FROM supplier_debit_notes n
                   LEFT JOIN LATERAL (
-                      SELECT SUM(x.amount) AS applied,SUM(x.amount) FILTER (WHERE x.source_type='REFUND') AS ledger
-                      FROM payable_allocations x
+                      SELECT SUM(x.amount) AS applied FROM payable_allocations x
                       WHERE x.tenant_id=n.tenant_id AND x.debit_note_id=n.id AND x.allocation_date<=:d) a ON true
                   WHERE n.tenant_id=:t
                     AND (n.note_date<=:d)<>((n.created_at AT TIME ZONE 'Asia/Colombo')::date<=:d)),0)""", p, BigDecimal.class));

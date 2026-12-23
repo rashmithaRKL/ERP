@@ -298,16 +298,15 @@ class DemoSeedChainTest extends IntegrationTestBase {
         var trial = rows("""
                 SELECT u.id,u.tenant_id,u.email,u.name FROM users u JOIN tenants t ON t.id=u.tenant_id
                 WHERE lower(u.email)='demo.trial@dexlanka.test'""");
-        if (!trial.isEmpty()) {
-            var admin = new Actor(
-                    (String) trial.getFirst().get("id"),
-                    (String) trial.getFirst().get("tenant_id"),
-                    (String) trial.getFirst().get("email"),
-                    (String) trial.getFirst().get("name"),
-                    "ADMIN");
-            var report = reconciliation.daily(admin, null);
-            assertThat((Map<String, Object>) report.get("summary")).containsEntry("balanced", true);
-        }
+        assertThat(trial).as("the trial persona").hasSize(1);
+        var trialAdmin = new Actor(
+                (String) trial.getFirst().get("id"),
+                (String) trial.getFirst().get("tenant_id"),
+                (String) trial.getFirst().get("email"),
+                (String) trial.getFirst().get("name"),
+                "ADMIN");
+        var trialReport = reconciliation.daily(trialAdmin, null);
+        assertThat((Map<String, Object>) trialReport.get("summary")).containsEntry("balanced", true);
     }
 
     @SuppressWarnings("unchecked")

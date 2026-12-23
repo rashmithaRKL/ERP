@@ -25,6 +25,9 @@ class DailyReconciliationTest extends PeriodCloseTestSupport {
     @Autowired
     ReconciliationStateSections stateSections;
 
+    @Autowired
+    lk.dexlanka.erp.payables.PayableInvoiceService payableInvoices;
+
     private static Map<String, Object> line(Map<String, Object> report, String code) {
         return list(report, "sections").stream()
                 .flatMap(section -> list(section, "lines").stream())
@@ -276,5 +279,41 @@ class DailyReconciliationTest extends PeriodCloseTestSupport {
         assertThat(flaggedCodes(get(finance, DAILY + "?date=" + yesterday)))
                 .containsExactlyInAnyOrder(
                         "AR_CONTROL_DAY", "AR_CONTROL", "AR_AGEING", "AP_CONTROL_DAY", "AP_CONTROL", "AP_AGEING");
+    }
+
+    @Test
+    void anInvoiceAndDebitNoteEnteredAfterTheirDatesAreBridgedInThePayablesAgeing() throws Exception {
+        update(
+                "INSERT INTO gl_accounts(id,tenant_id,code,name,type) VALUES(?,?,'UTILITIES','Electricity and water','EXPENSE')",
+                id(),
+                t);
+        var dated = today.minusDays(3);
+        var invoice = payableInvoices.createExpense(
+                finance,
+                new PayablesCommands.ExpenseInvoice(
+                        supplier,
+                        "PWR-1103",
+                        dated.toString(),
+                        null,
+                        "Electricity",
+                        List.of(new PayablesCommands.ExpenseLine("Electricity", "UTILITIES", bd("400"), null))),
+                id());
+        payableInvoices.debitNote(
+                finance,
+                str(invoice, "id"),
+                new PayablesCommands.DebitNote(bd("40"), "Meter misread", null, dated.toString(), null),
+                id());
+
+        // The ageing has both since their dates; the ledger has them from today, when they were entered.
+        var before = get(finance, DAILY + "?date=" + today.minusDays(1));
+        assertThat(flags(before)).isEmpty();
+        var ageing = line(before, "AP_AGEING");
+        assertThat(amount(ageing, "ledger")).isZero();
+        assertThat(list(ageing, "components"))
+                .anySatisfy(c -> assertThat(String.valueOf(c.get("label"))).startsWith("Dated on one side"));
+        var now = get(finance, DAILY);
+        assertThat(flags(now)).isEmpty();
+        assertThat(list(line(now, "AP_AGEING"), "components"))
+                .noneSatisfy(c -> assertThat(String.valueOf(c.get("label"))).startsWith("Dated on one side"));
     }
 }
