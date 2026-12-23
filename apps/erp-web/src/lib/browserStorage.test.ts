@@ -295,7 +295,7 @@ describe('unavailable or partial browser storage', () => {
     });
     const key = tillKey('acme', 'alice', 'FC');
     const cart = emptyCart();
-    expect(loadTill(key)).toEqual({ cart, pending: null });
+    expect(loadTill(key)).toEqual({ cart: { ...cart, cartId: expect.any(String) }, pending: null });
     expect(() => saveCart(key, cart)).not.toThrow();
     const pending = { key: 'sale', body: {}, total: '10.00', startedAt: '2026-12-18T09:00:00Z' };
     expect(() => savePending(key, cart, pending)).not.toThrow();
