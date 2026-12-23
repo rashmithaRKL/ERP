@@ -397,22 +397,52 @@ warehouse, lot and count lookups use the normal not-found response for inaccessi
 
 ### MB-7a permission catalogue
 
-[PERMISSIONS.md](PERMISSIONS.md) and [permissions.json](permissions.json) describe the current fixed-role rules.
-The catalogue covers endpoint reads and actions, `/state` sections, page visibility, masked field groups and
-built-in approval defaults. Use `version` to identify the catalogue format and `id` to reference a permission.
-At an endpoint, read its `access`, `roles` (when present), `checks` and `conditional` fields alongside the parent
-permission. A permission's role list summarizes the generated rules. The server still evaluates the session,
-entitlements, organization and record scope, approval policy and any request-specific checks. An entry in
-`findings.actionsWithoutRoleCheck` means the scanner found no explicit role check for that handler. Other access
-rules can still apply.
+[PERMISSIONS.md](PERMISSIONS.md) and [permissions.json](permissions.json) describe today's fixed-role rules, generated
+by `PermissionCatalogueTest` from the handler mappings, `ReadAccess`, the `Actor.allow` and approval-policy checks each
+handler reaches, `FieldAccess`, `entitlements/modules.json`, `routes.tsx` and the operator console guards. Every
+`/api` route belongs to exactly one permission (726 routes, 544 permissions on 23 December 2026). Kinds: `read` (a `ReadAccess`
+rule), `action` (a write), `state` (an `/api/state` section), `page`, `field` (a masked field class), `approval` (an
+approval-policy document type) and `platform`. Use `version` to identify the format and `id` to reference a
+permission; ids are derived from paths, never typed.
 
-[permissions.openapi.json](permissions.openapi.json) specifies the planned permission API for dependent phases.
-The catalogue is a repository artifact. See the authentication and V37 warehouse access sections for the current
-HTTP contracts. The operations and `/auth/me` fields below are pending implementation.
+- **Platform permissions.** The 30 operator console routes (`/api/operator/**`) are `platform.*` permissions held by the
+  platform operator (`PLATFORM_OPERATOR`) alone: their `roles` are empty, no workspace role holds them (ADMIN
+  included; the server answers `OPERATOR_ONLY`), they belong to no plan module, and their writes need a fresh step-up
+  (`stepUp`, except the step-up and keep-alive routes themselves).
+- **Endpoint rows.** Read `access` (`public`, `workspace` or `platform`), `roles` (when present), `params` (two handlers
+  on one path), `checks` (each with the `when` condition it sits under) and `conditional` alongside the parent
+  permission. A read row with `narrowedRoles` is narrowed by its service only on some requests (`when`). The server
+  still evaluates the session, entitlements, organization and record scope, approval policy and request checks.
+- **Failing on an unmapped route.** `PermissionCatalogueTest` fails when a GET has no `ReadAccess` rule, a route is
+  missing from (or moved within) the committed `permissions.json`, a workspace write reaches no role check and is not
+  listed with its reason in `PermissionCatalogue.UNGUARDED_BY_DESIGN`, a check cannot be read, a page's web roles
+  differ from `ReadAccess.PAGES`, or a file is stale. It also probes the API: each role a scanned check leaves out is
+  refused on the record-bound actions, and every workspace role is refused every platform endpoint. Regenerate with
+  `node scripts/maven.mjs -f services/erp-api/pom.xml test -Dtest=PermissionCatalogueTest -Dpermissions.write=true`
+  after adding or changing a route.
+- **Cross-check.** `PermissionCatalogueCrossCheckTest` reads the committed catalogue and fails on any contradiction
+  with `RoleAccessMatrixTest` (the pages each role sees, the reads those pages make, the refusals it asserts and the
+  `/api/state` sections per role) or with `modules.json` (page, route and state-section modules).
+
+Where the running API differs from what a role list alone suggests (listed, not changed; MB-7c/7d decide):
+
+| Difference | Where |
+|---|---|
+| 12 workspace writes reach no role check: own-account MFA and password, the tax preview, own attendance, leave and timesheets. Every signed-in role may call them, the till-only CASHIER included. | `findings.actionsWithoutRoleCheck` |
+| Reads a service narrows below the rule: `/api/pos/pickups/monitor` (ADMIN, SALES; the rule adds CASHIER), `/api/serials/pending-lots` (the rule adds VIEWER, FINANCE and CASHIER), `/api/telemetry/observations` (ADMIN only without `machineId`; with it, every back-office role). | `findings.readsNarrowedByService` |
+| Checks on a branch: the owner completes a CAPA action or submits a CAPA whatever the role; manufacturing actions, PO cancel, journal return and serial status checks depend on the action or the record's state. | `checks[].when`, `conditional` |
+| 15 page reads belong to another plan module than the page's (Inventory → transfers and warehouses, Quality → NCRs and CAPAs, Machines → OEE and telemetry, Reports → journal, Administration → periods, site access, credit policy, telemetry). Without that module the read answers `MODULE_NOT_ENTITLED`; the page hides the tab with `hasModule`. | `PermissionCatalogueCrossCheckTest.CROSS_MODULE_READS` |
+
+[permissions.openapi.json](permissions.openapi.json) (0.2.0) specifies the planned permission API for dependent
+phases; `apps/erp-web/src/features/permissions/contract.ts` is its typed client (one function per `operationId`,
+not called by the app yet), held equal to the document by `contract.test.ts`. The catalogue is a repository artifact.
+See the authentication and V37 warehouse access sections for the current HTTP contracts. The operations and
+`/auth/me` fields below are pending implementation.
 
 | Method | Path | Planned contract |
 |---|---|---|
-| GET | `/auth/me` | Add `permissions` to tenant sessions. Each item has a catalogue `id` and the server-resolved `scopes` for that permission. |
+| GET | `/auth/me` | Add `permissions` to tenant sessions. Each item has a catalogue `id` and the server-resolved `scopes` for that permission. Operator sessions omit it (the operator holds every `platform.*` permission). |
+| GET | `/admin/permissions` | The workspace catalogue a role editor (MB-7f) and role templates (MB-5) choose from: `{version, items}` with `id`, `kind`, `description`, `modules`, `builtInRoles`, `conditional`, `sensitive` (MB-7d). No `platform.*` ids. |
 | GET | `/admin/roles` | List built-in roles and workspace custom roles. Custom roles require MB-7b. |
 | POST | `/admin/roles`, `/admin/roles/{roleId}` | Create or update a custom role using `{name, permissionIds}` (MB-7b). |
 | GET, POST | `/admin/users/{userId}/access` | Read or replace the user's `{assignments}`. Each assignment pairs a `roleId` with explicit scopes (MB-7c). Direct `sensitivePermissionGrants` follow in MB-7d. |
@@ -425,11 +455,11 @@ the actual record and scope. Before a tenant session completes the existing sign
 permission list is empty. Platform operator sessions omit the tenant permission list.
 
 Role and scope administration is workspace-bound and requires explicit administrator authorization. The server
-rejects assignments that would exceed the caller's delegation authority. Writes require CSRF and an
-`Idempotency-Key`. Planned errors include `400` for invalid input, `401` for a missing session, `403` for an
-authorization failure (including `PERMISSION_ESCALATION` for grants outside the caller's authority), `404`
-for a missing or inaccessible target and `409` for conflicts. The OpenAPI document includes the payloads and
-operation-specific errors.
+rejects assignments that would exceed the caller's delegation authority, and any `platform.*` permission in a role,
+assignment or grant. Writes require CSRF and an `Idempotency-Key`. Planned errors include `400` for invalid input,
+`401` for a missing session, `403` for an authorization failure (including `PERMISSION_ESCALATION` for grants outside
+the caller's authority), `404` for a missing or inaccessible target and `409` for conflicts. The OpenAPI document
+includes the payloads and operation-specific errors.
 
 ### Replaying browser writes after a LAN outage (V43)
 

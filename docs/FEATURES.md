@@ -329,6 +329,18 @@ Decision point: QUALITY, OPERATOR and MAINTENANCE enter labour hours and costs (
 labour) but no longer see the money totals of those records; the hours stay visible. If the owner wants them to see
 the cost of their own records, add the role to the Cost group.
 
+### Permission catalogue (MB-7a, contract first, no behaviour change)
+
+Every `/api` route belongs to exactly one permission of a catalogue generated from the tables above, the role checks
+in the handlers, the plan modules and the web navigation: `docs/api/PERMISSIONS.md` and `permissions.json` (726 routes,
+544 permissions on 23 December 2026). The operator console's 30 routes are `platform.*` permissions held only by the
+platform operator, never by a workspace role. `PermissionCatalogueTest` fails on a route without a permission (a new
+route must be regenerated into the catalogue; a write without a role check needs a reviewed reason) and
+`PermissionCatalogueCrossCheckTest` fails on any contradiction with this matrix (`RoleAccessMatrixTest`) or with
+`entitlements/modules.json`. The planned permission API (session permissions, workspace catalogue, roles, user access)
+is specified in `docs/api/permissions.openapi.json` with a typed web client in `features/permissions/contract.ts`;
+`docs/api/API.md` ("MB-7a permission catalogue") lists where today's server differs from the role lists.
+
 ## Screen patterns actually implemented
 
 Application shell, responsive navigation, dashboard, order tables, search/filter/sort/pagination, create forms, form validation/error/loading states, modal dialogs, detail drawer, touch-oriented shop-floor cards, approved BOM cards and component editor, inventory ledger, QC decision forms, costing charts, audit table, organization and team configuration, profile/persona selection, attention dialog, help and keyboard command palette. Light/dark tokens and reduced-motion preferences are implemented. Responsive/keyboard checks are recorded separately; no completed accessibility certification is asserted.
