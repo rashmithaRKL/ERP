@@ -120,6 +120,13 @@ still narrows a section further. A new cost, value or price field either reuses 
 (Maps and lists; a record body is not walked) for roles outside the field's group, and a query that builds the
 figure itself (as `MaintenanceQuery#history` does) checks `FieldAccess.sees`.
 
+Permission catalogue (MB-7a): every route belongs to one permission in `docs/api/permissions.json`. After adding or
+changing a route, a role check, a `ReadAccess` rule, a page or a module, regenerate it with
+`node scripts/maven.mjs -f services/erp-api/pom.xml test -Dtest=PermissionCatalogueTest -Dpermissions.write=true` and
+review the diff. A new write must reach an `Actor.allow` (or approval-policy) check, or be listed with its reason in
+`PermissionCatalogue.UNGUARDED_BY_DESIGN` (test sources); `/api/operator/**` routes become `platform.*` permissions.
+`PermissionCatalogueCrossCheckTest` holds the catalogue against `RoleAccessMatrixTest` and `modules.json`.
+
 Route ownership:
 
 | Controller | Routes under `/api` |
