@@ -8,7 +8,7 @@ import { text } from '../../lib/format';
 import { newRequestKey } from '../../lib/idempotency';
 import { Tabs } from '../../motion/motion';
 import { hasModule } from '../subscription/modules';
-import { usePosRefresh, useRegisters } from './api';
+import { BACK_OFFICE, usePosRefresh, useRegisters } from './api';
 import {
   accountLabel,
   ageWarning,
@@ -45,7 +45,6 @@ export function PosBankTransfers() {
   const refresh = usePosRefresh();
   const q = useDeferredValue(query.trim());
   const before = cursors[cursors.length - 1];
-  const registers = useRegisters();
   const list = useTransfers({ status, q, registerId, before });
   const state = data?.pos_transfers;
   const counts: Partial<Record<TransferFilter, number>> = {
@@ -80,24 +79,14 @@ export function PosBankTransfers() {
               }}
             />
           </label>
-          {registers.data && registers.data.items.length > 1 && (
-            <label className="pos-register-filter">
-              Register
-              <select
-                value={registerId}
-                onChange={(event) => {
-                  setRegisterId(event.target.value);
-                  reset();
-                }}
-              >
-                <option value="">All registers</option>
-                {registers.data.items.map((register) => (
-                  <option key={register.id} value={register.id}>
-                    {text(register.name)}
-                  </option>
-                ))}
-              </select>
-            </label>
+          {can(...BACK_OFFICE) && (
+            <RegisterFilter
+              value={registerId}
+              onChange={(value) => {
+                setRegisterId(value);
+                reset();
+              }}
+            />
           )}
           <span className="pos-spacer" />
           {decider && (
@@ -198,6 +187,25 @@ export function PosBankTransfers() {
         </PosDialog>
       )}
     </>
+  );
+}
+
+/** The register filter for the back office (a cashier's list is their own tenders). */
+function RegisterFilter({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const registers = useRegisters();
+  if (!registers.data || registers.data.items.length < 2) return null;
+  return (
+    <label className="pos-register-filter">
+      Register
+      <select value={value} onChange={(event) => onChange(event.target.value)}>
+        <option value="">All registers</option>
+        {registers.data.items.map((register) => (
+          <option key={register.id} value={register.id}>
+            {text(register.name)}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
