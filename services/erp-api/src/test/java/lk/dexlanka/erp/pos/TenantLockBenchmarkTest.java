@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -45,15 +46,21 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.util.AopTestUtils;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * MB-27e: what does the one tenant-row lock of {@code Store.once} cost? Skipped in the normal suite; run it with
  *
  * <pre>node scripts/maven.mjs -f services/erp-api/pom.xml test -Dtest=TenantLockBenchmarkTest -Derp.lockBenchmark=true -DargLine=-Xmx768m</pre>
  *
+ * <p>About 23 minutes; {@code -Derp.lockBenchmark.only=import} runs only the import scenarios (about 5 minutes).
+ *
  * <p>It drives the real HTTP commands (MockMvc: security, module check, validation, service, database) from many threads
- * against one workspace on embedded PostgreSQL with {@code fsync} and {@code synchronous_commit} on, through a Hikari
- * pool of 10 (the production default). A wrapper around the data source measures, for every command, the wait for the
+ * against one workspace on embedded PostgreSQL ({@code synchronous_commit} on; the embedded server is started with
+ * {@code fsync} off, so the same-host numbers omit the disk flush of a commit), through a Hikari pool of 10 (the
+ * production default). A wrapper around the data source measures, for every command, the wait for the
  * workspace lock, the time the lock is held (from the {@code SELECT ... FOR UPDATE} until commit or rollback returns),
  * the statements executed and the wait for a pooled connection. Two profiles add a delay to every database round trip
  * and to every commit, because the lock is held across them and a database server is often not on the app's host.
@@ -63,6 +70,8 @@ import org.springframework.context.annotation.Bean;
  */
 @Tag("benchmark")
 @EnabledIfSystemProperty(named = "erp.lockBenchmark", matches = "true")
+// The benchmark runs the import chunks itself, on one thread like the job runner; the runner must not join in.
+@TestPropertySource(properties = "app.jobs.poll-interval=PT24H")
 class TenantLockBenchmarkTest extends PosTestSupport {
     private static final String LOCK_SQL = "SELECT id FROM tenants WHERE id=? FOR UPDATE";
     private static final String SCAN = "Barcode scan (read)";
@@ -72,6 +81,8 @@ class TenantLockBenchmarkTest extends PosTestSupport {
     private static final int[] WRITERS = {1, 4, 8, 16};
     private static final int OPERATIONS = 240;
     private static final int IMPORT_ROWS = 1_000;
+    private static final int ONE_SHOT_ROWS = 500;
+    private static final boolean IMPORTS_ONLY = "import".equals(System.getProperty("erp.lockBenchmark.only"));
     /** A short run that only proves the harness: {@code -Derp.lockBenchmark.scale=0.1}. Record numbers at 1. */
     private static final double SCALE = Double.parseDouble(System.getProperty("erp.lockBenchmark.scale", "1"));
 
@@ -149,9 +160,7 @@ class TenantLockBenchmarkTest extends PosTestSupport {
 
     @Test
     void measuresTheTenantLock() throws Exception {
-        // Embedded PostgreSQL starts with fsync off; a real server flushes its log before a commit returns.
-        superuser().execute("ALTER SYSTEM SET fsync = on");
-        superuser().execute("SELECT pg_reload_conf()");
+        long begun = System.nanoTime();
         setUpShop();
         network(SAME_HOST);
         closedLoop("warm-up", MIXED, 4, scaled(300));
@@ -159,7 +168,29 @@ class TenantLockBenchmarkTest extends PosTestSupport {
         startLoad = load();
         line("# MB-27e tenant lock benchmark, raw results");
         if (SCALE != 1) line("\nSMOKE RUN at scale " + SCALE + ": not for the record.");
+        if (!IMPORTS_ONLY) checkout();
 
+        // The scheduled job runner polls once, 15 s after start-up, and then not again: let that pass first.
+        waitUntil(begun + TimeUnit.SECONDS.toNanos(25));
+        line("\n## POS sales while a " + scaled(IMPORT_ROWS) + "-row product import runs (large peak, 3.33 sales/s)\n");
+        int run = 0;
+        for (var network : List.of(SAME_HOST, LAN)) {
+            importInterference(network, "whole 100-row chunks", Duration.ofMinutes(10), "479" + (++run), 21);
+            importInterference(network, "500 ms chunks", Duration.ofMillis(500), "479" + (++run), 21);
+        }
+        oneShotImport();
+        network(SAME_HOST);
+
+        environment();
+        integrity();
+        var out = Path.of("target", "lock-benchmark.md");
+        Files.writeString(out, report);
+        System.out.println("MB-27e report written to " + out.toAbsolutePath());
+        assertThat(failures).isEmpty();
+    }
+
+    /** Sales by basket size, back-to-back writers and paced arrivals: everything except the imports. */
+    private void checkout() throws Exception {
         line("\n## One till alone: the lock hold time of a sale by basket size\n");
         line(
                 "| Database | Lines | Sales | Statements per sale | Hold mean ms | Hold p95 ms | Request p95 ms | Sales/s one workspace can post |");
@@ -188,19 +219,6 @@ class TenantLockBenchmarkTest extends PosTestSupport {
             paced(at + "large peak plus back office 1 op/s", 3.33, 60, TILLS, 1.0, 13);
             paced(at + "twice the large peak", 6.67, 45, TILLS, 0, 14);
         }
-
-        line("\n## POS sales while a " + scaled(IMPORT_ROWS) + "-row product import runs (large peak, 3.33 sales/s)\n");
-        importInterference(SAME_HOST, "4791", 21);
-        importInterference(LAN, "4792", 22);
-        importInterference(SLOW, "4793", 23);
-        network(SAME_HOST);
-
-        environment();
-        integrity();
-        var out = Path.of("target", "lock-benchmark.md");
-        Files.writeString(out, report);
-        System.out.println("MB-27e report written to " + out.toAbsolutePath());
-        assertThat(failures).isEmpty();
     }
 
     // ------------------------------------------------------------------ fixture
@@ -435,11 +453,14 @@ class TenantLockBenchmarkTest extends PosTestSupport {
 
     /**
      * A product import (every tenth row with opening stock) started by an administrator, its chunks run back to back by
-     * one worker thread (the production chunk size; the production job runner also takes the next chunk at once), while
-     * sales arrive at the large-tenant peak. {@code prefix} keeps each run's SKUs and barcodes apart.
+     * one worker thread (the production job runner also takes the next chunk at once, but rests 5 s after every 12),
+     * while sales arrive at the large-tenant peak. {@code prefix} keeps each run's SKUs and barcodes apart.
      */
-    private void importInterference(Network network, String prefix, long seed) throws Exception {
+    private void importInterference(Network network, String chunks, Duration chunkTime, String prefix, long seed)
+            throws Exception {
         network(network);
+        Object target = AopTestUtils.getUltimateTargetObject(imports);
+        ReflectionTestUtils.invokeMethod(target, "chunkTime", chunkTime);
         var csv =
                 new StringBuilder("sku,name,uom,barcode,standard_cost,selling_price,opening_quantity,warehouse_code\n");
         for (int i = 0; i < scaled(IMPORT_ROWS); i++)
@@ -448,7 +469,7 @@ class TenantLockBenchmarkTest extends PosTestSupport {
                     .append("%09d,100.00,150.00,".formatted(i))
                     .append(i % 10 == 0 ? "5," + warehouseCode : ",")
                     .append('\n');
-        String scenario = network.name() + ": during the import";
+        String scenario = network.name() + ": import, " + chunks;
         var started = send(
                 scenario,
                 "Import start (all rows checked)",
@@ -473,7 +494,7 @@ class TenantLockBenchmarkTest extends PosTestSupport {
                 CURRENT.remove();
                 rows.add(new Row(
                         scenario,
-                        "Import chunk (100 rows)",
+                        "Import chunk",
                         c1 - c0,
                         sample.lockWait,
                         sample.hold,
@@ -485,6 +506,7 @@ class TenantLockBenchmarkTest extends PosTestSupport {
         var arrivals = arrivals(3.33, 900, seed);
         ExecutorService pool = Executors.newFixedThreadPool(48);
         long wall;
+        double imported;
         try {
             var futures = new ArrayList<Future<?>>();
             long start = System.nanoTime();
@@ -498,16 +520,58 @@ class TenantLockBenchmarkTest extends PosTestSupport {
                     return null;
                 }));
             }
-            for (var f : futures) f.get(5, TimeUnit.MINUTES);
             worker.join(TimeUnit.MINUTES.toMillis(10));
+            imported = (System.nanoTime() - start) / 1e9;
+            for (var f : futures) f.get(5, TimeUnit.MINUTES);
             wall = System.nanoTime() - start;
         } finally {
             pool.shutdownNow();
         }
         assertThat(status(job)).isEqualTo("COMPLETED");
-        line("\n**" + network.name() + "** (the import took %.0f s)\n".formatted(wall / 1e9));
+        var taken = of(scenario, "Import chunk");
+        line(
+                "\n**%s, %s**: the import took %.0f s in %d chunks (%.0f rows each); lock held per chunk p50 %.0f ms, max %.0f ms\n"
+                        .formatted(
+                                network.name(),
+                                chunks,
+                                imported,
+                                taken.size(),
+                                (double) scaled(IMPORT_ROWS) / taken.size(),
+                                percentile(taken, Row::hold, 50),
+                                percentile(taken, Row::hold, 100)));
         pacedHeader();
         pacedRows(scenario, 3.33, wall);
+    }
+
+    /**
+     * The one-request CSV import (items, partners, opening stock): validate and commit each run the whole file in one
+     * transaction under the workspace lock.
+     */
+    private void oneShotImport() throws Exception {
+        line("\n## The one-request CSV import (" + scaled(ONE_SHOT_ROWS) + " items): the lock hold of each step\n");
+        line("| Database | Step | Statements | Lock held s | ms per row |");
+        line("|---|---|---|---|---|");
+        int run = 0;
+        for (var network : List.of(SAME_HOST, LAN)) {
+            network(network);
+            var csv = new StringBuilder("sku,name,type,uom,standard_cost\n");
+            for (int i = 0; i < scaled(ONE_SHOT_ROWS); i++)
+                csv.append("ONE%d-%05d,Item %d,FINISHED_GOOD,pcs,10\n".formatted(run, i, i));
+            run++;
+            var file = Map.of("fileName", "items" + run + ".csv", "content", csv.toString());
+            for (String step : new String[] {"validate", "commit"}) {
+                String scenario = "one-shot " + network.name();
+                send(scenario, step, admin, "/api/admin/imports/items/" + step, file, 0);
+                var done = of(scenario, step).getFirst();
+                line("| %s | %s | %d | %.1f | %.1f |"
+                        .formatted(
+                                network.name(),
+                                step,
+                                done.statements(),
+                                done.hold() / 1e9,
+                                done.hold() / 1e6 / scaled(ONE_SHOT_ROWS)));
+            }
+        }
     }
 
     private String status(String importJob) {

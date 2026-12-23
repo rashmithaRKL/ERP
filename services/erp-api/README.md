@@ -770,6 +770,12 @@ Cover for every command: the happy path with its ledger/journal/audit effects, r
 record (404), each `require` rule (409), the idempotent replay and key reuse with a different body, and rollback of
 partial work on failure.
 
+Opt-in load evidence, skipped in the normal suite: `-Dtest=ProductImportLoadTest -Derp.importLoad=true` (10,000-row
+import) and `-Dtest=TenantLockBenchmarkTest -Derp.lockBenchmark=true` (MB-27e: what the workspace lock costs under
+concurrent writes; method, numbers and decision in `docs/operations/LOCK_BENCHMARK.md`). Every statement inside
+`once` runs while all other commands of the workspace wait, so keep that work short and split long batch work into
+bounded transactions.
+
 ### Ledger reasons and journal accounts added by features
 
 | Feature | Stock ledger `reason` | Journal accounts |
