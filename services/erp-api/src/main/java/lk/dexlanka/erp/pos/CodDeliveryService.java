@@ -328,7 +328,8 @@ class CodDeliveryService {
                        COALESCE((SELECT SUM(t.amount) FROM pos_sale_tenders t
                                  WHERE t.tenant_id=p.tenant_id AND t.sale_id=p.id AND t.type='COD'),0) AS cod
                 FROM pos_sales p WHERE p.tenant_id=? AND p.id=?""", a.tenant(), saleId);
-        BigDecimal cod = Store.money(dec(posted.get("cod")));
+        // Cents, as the COD tender and pos_cod_sales store it, so a client can send it back as a collection.
+        BigDecimal cod = dec(posted.get("cod")).setScale(2, java.math.RoundingMode.HALF_UP);
         s.db().update("""
                 UPDATE pos_sales SET receipt_status='NOT_PRINTED',receipt_resolved_at=now(),receipt_resolved_by=?
                 WHERE tenant_id=? AND id=? AND receipt_status='PENDING'
