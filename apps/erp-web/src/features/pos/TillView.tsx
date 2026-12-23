@@ -11,9 +11,8 @@ import { text } from '../../lib/format';
 import { newRequestKey } from '../../lib/idempotency';
 import { centsToDecimal } from '../accounting/cents';
 import { serverCents } from '../receivables/money';
-import { printHtml } from '../receivables/statement';
 import { MANAGERS, POS, qs, usePosRefresh } from './api';
-import type { Quote, Receipt, SessionReport, Till } from './api';
+import type { PendingReceipt, Quote, Receipt, SessionReport, Till } from './api';
 import {
   addToCart,
   cartBody,
@@ -30,13 +29,19 @@ import { CurrentSale } from './CurrentSale';
 import {
   clearPending,
   clearTill,
+  completionAttempt,
   loadTill,
+  resendOnReconnect,
   saveCart,
   savePending,
   completionFailure,
   tillKey,
   useOnline,
 } from './offline';
+import { useItemDetails } from './insights';
+import { lookupFirst, pendingQuantity, scanProblem, splitQuantity } from './scanner';
+import { ShortcutHelp } from './TillShortcuts';
+import { useWedge } from './useWedge';
 import type { PendingCompletion } from './offline';
 import { OverrideDialog } from './OverrideDialog';
 import { PayDialog } from './PayDialog';
@@ -45,7 +50,7 @@ import type { PickupKind, SavedPickup } from './PickupOrders';
 import { PosHistory, SessionReportView } from './PosHistory';
 import { posPanel } from './shellNav';
 import { recoveryLink, shiftBlock } from './shiftRecovery';
-import { receiptHtml } from './receipt';
+import { ReceiptRecovery } from './ReceiptRecovery';
 import { ReturnSale } from './ReturnSale';
 import { estimateSale, panelDialog, payPreset, tenderTiles, toEntry } from './sale';
 import type { PanelDialog, TileKey } from './sale';
@@ -95,6 +100,11 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
   const storageKey = tillKey(user.tenant.id, user.id, registerId);
   const [saved] = useState(() => loadTill(storageKey));
   const [cart, setCart] = useState(saved.cart);
+  // The latest cart, for scans answered after a later scan already changed it.
+  const cartRef = useRef(saved.cart);
+  useEffect(() => {
+    cartRef.current = cart;
+  }, [cart]);
   const [pending, setPending] = useState(saved.pending);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -109,14 +119,25 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
   const [paying, setPaying] = useState(false);
   const [approval, setApproval] = useState<Requirement | null>(null);
   const [approvalOnly, setApprovalOnly] = useState(false);
-  const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const [lastReceipt, setLastReceipt] = useState<PendingReceipt | null>(null);
+  const [showReceipt, setShowReceipt] = useState(false);
+  const [resolvedReceiptId, setResolvedReceiptId] = useState('');
+  const receiptCandidate = lastReceipt ?? till.unprinted_receipt;
+  const receipt = !pending && receiptCandidate?.id !== resolvedReceiptId ? receiptCandidate : null;
   const [voidDraft, setVoidDraft] = useState<VoidDraft | null>(null);
   const [xReport, setXReport] = useState(false);
   const [parkNow, setParkNow] = useState(false);
   const [tileChoice, setTileChoice] = useState<TileKey | null>(null);
   const [cashReceived, setCashReceived] = useState('');
+  const [help, setHelp] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
   const scanning = useRef(false);
+  /** Scans waiting for the one being looked up (a scanner can send the next code before the first answer). */
+  const scanQueue = useRef<{ code: string; quantity: string | null }[]>([]);
+  /** A completion request is on its way (set synchronously, so a double click or double Enter sends nothing more). */
+  const inFlight = useRef(false);
+  // A pending completion found after a reload is checked as soon as the till is online, like a reconnect.
+  const wasOnline = useRef(saved.pending ? false : online);
   // F2 search, F4 pay, F8 park, Esc clears the search: one window listener calling the latest handler.
   const shortcuts = useRef<(event: KeyboardEvent) => void>(() => undefined);
   useEffect(() => {
@@ -153,6 +174,11 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
   });
 
   const problem = cartProblem(cart);
+  const cartDetails = useItemDetails(
+    registerId,
+    cart.lines.map((line) => line.itemId ?? ''),
+    online && maySell,
+  );
   // The live quote: the server prices the cart as it is edited, so the panel shows real tax and totals before Pay.
   const body = JSON.stringify(cartBody(cart));
   const settledBody = useSettled(body, 350);
@@ -193,6 +219,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
   }
 
   function change(next: Cart) {
+    cartRef.current = next;
     setCart(next);
     saveCart(storageKey, next);
     setQuote(null);
@@ -216,30 +243,97 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
   }
 
   function add(entry: Entry, quantity?: string) {
-    change(addToCart(cart, entry, quantity));
+    change(addToCart(cartRef.current, entry, quantity));
   }
 
-  async function scan(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const code = query.trim();
-    if (locked || scanning.current || !online || !code) return;
+  /** A tapped tile or chosen result: the quantity typed before it ("6*") applies, then the search clears. */
+  function addRow(row: Row) {
+    const { quantity } = splitQuantity(query);
+    if (quantity) setQuery('');
+    add(toEntry(row), quantity ?? undefined);
+  }
+
+  /** Queues a scanned code; codes are looked up one after another and each adds its item. */
+  function lookUp(code: string, quantity: string | null) {
+    scanQueue.current.push({ code, quantity });
+    void drainScans();
+  }
+
+  async function drainScans() {
+    if (scanning.current) return;
     scanning.current = true;
-    setBusy(true);
     setError('');
     try {
-      const found = await request<Row>('/pos/scan' + qs({ registerId, code }));
-      add(toEntry(found), text(found.quantity ?? 1));
-      setQuery('');
-    } catch (err) {
-      setError((err as Error).message);
+      while (scanQueue.current.length) {
+        const { code, quantity } = scanQueue.current.shift()!;
+        try {
+          const { found } = await lookupFirst(code, (candidate) =>
+            request<Row>('/pos/scan' + qs({ registerId, code: candidate })),
+          );
+          // A weight label carries its own quantity; a "6*" prefix multiplies packed items only.
+          add(toEntry(found), found.quantity != null ? text(found.quantity) : (quantity ?? '1'));
+        } catch (err) {
+          const failure = err as Error & { status?: number };
+          setError(scanProblem(code, failure.status, failure.message));
+        }
+      }
     } finally {
       scanning.current = false;
-      setBusy(false);
-      searchInput.current?.focus();
     }
   }
 
+  /** The search form's Enter: the field's code (after any "6*") is looked up as a barcode. */
+  function scan(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const { quantity, rest } = splitQuantity(query);
+    if (locked || !online || !rest) return;
+    setQuery('');
+    lookUp(rest, quantity);
+    searchInput.current?.focus();
+  }
+
+  // Keyboard-wedge scans with focus anywhere on the sale screen (a tile, a button, a cart field).
+  useWedge({
+    enabled: !panel && maySell,
+    searchInput,
+    onScan: (code) => {
+      if (locked) setError('Finish or check the payment in progress before scanning the next item.');
+      else if (!online) setError('Reconnect to scan: the cart stays on this device.');
+      else {
+        const quantity = pendingQuantity(query);
+        if (quantity) setQuery('');
+        lookUp(code, quantity);
+      }
+    },
+    onBlocked: (code) => {
+      // The completed-sale window is the only one open: the next customer's first scan closes it and is added.
+      const onlyReceipt =
+        showReceipt &&
+        receipt &&
+        !active &&
+        !paying &&
+        !approval &&
+        !voidDraft &&
+        !searchCustomers &&
+        !xReport &&
+        !help;
+      if (onlyReceipt && online && !locked) {
+        setShowReceipt(false);
+        lookUp(code, null);
+      } else notify(`Scan ${code} was not added. Close the open window first, then scan again.`);
+    },
+    onType: (typed) => {
+      if (locked) return;
+      setQuery((current) => current + typed);
+      searchInput.current?.focus();
+    },
+  });
+
   async function reviewPayment() {
+    if (receipt) {
+      setShowReceipt(true);
+      return;
+    }
     if (locked || !online || !maySell || cartProblem(cart)) return;
     setBusy(true);
     setError('');
@@ -281,6 +375,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
   }
 
   async function reviewPickup(pickupId: string) {
+    if (receipt || locked || !online || !maySell) return;
     const pickup = await request<SavedPickup>(
       `/pos/pickups/${encodeURIComponent(pickupId)}` + qs({ registerId }),
     );
@@ -292,7 +387,13 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
   }
 
   async function complete(attempt: PendingCompletion) {
-    if (busy || !online) return;
+    if (inFlight.current || !online) return;
+    if (!pending && receipt) {
+      setPaying(false);
+      setShowReceipt(true);
+      return;
+    }
+    inFlight.current = true;
     setBusy(true);
     setError('');
     setPending(attempt);
@@ -306,10 +407,22 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
       setQuote(null);
       setCollecting(null);
       setPaying(false);
-      setReceipt(result);
+      cartRef.current = emptyCart();
+      if (result.sale.receipt_status === 'PENDING') {
+        setLastReceipt({
+          id: text(result.sale.id),
+          number: text(result.sale.number),
+          total_amount: result.sale.total_amount,
+          change_amount: result.sale.change_amount,
+          print_attempts: Number(result.sale.print_attempts ?? 0),
+        });
+        setShowReceipt(true);
+      } else {
+        notify(`Sale ${text(result.sale.number)} saved. Copies are available in Receipts.`);
+      }
       void refresh();
     } catch (err) {
-      const failure = completionFailure(err);
+      const failure = completionFailure(err, pending?.key === attempt.key);
       if (failure === 'uncertain') {
         setPaying(false);
         setError('The sale may have been recorded. Retry to get its result before ringing up another sale.');
@@ -327,14 +440,23 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
         setQuote(null);
         setCollecting(null);
         const next = { ...cart, approvals: [] };
+        cartRef.current = next;
         setCart(next);
         saveCart(storageKey, next);
         setError((err as Error).message);
       }
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
+
+  // Back online (or reloaded) with a payment awaiting its answer: resend it with its saved key.
+  useEffect(() => {
+    const was = wasOnline.current;
+    wasOnline.current = online;
+    if (pending && resendOnReconnect(was, online, pending, inFlight.current)) void complete(pending);
+  }, [online]);
 
   /** Hold Bill / F8: park the current sale, or open the parked bills when there is nothing to park. */
   function holdBill() {
@@ -381,7 +503,15 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
     );
   }
 
-  const idle = !active && !paying && !approval && !voidDraft && !searchCustomers && !receipt && !xReport;
+  const idle =
+    !active &&
+    !paying &&
+    !approval &&
+    !voidDraft &&
+    !searchCustomers &&
+    !(showReceipt && receipt) &&
+    !xReport &&
+    !help;
   useEffect(() => {
     shortcuts.current = keyboard;
   });
@@ -397,6 +527,20 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
     } else if (event.key === 'F8') {
       event.preventDefault();
       holdBill();
+    } else if (event.key === 'F3') {
+      event.preventDefault();
+      const last = document.getElementById(`pos-qty-${cart.lines.length - 1}`) as HTMLInputElement | null;
+      last?.focus();
+      last?.select();
+    } else if (event.key === 'F7') {
+      event.preventDefault();
+      if (cart.lines.length) document.getElementById('pos-sale-discount-input')?.focus();
+    } else if (event.key === 'F9') {
+      event.preventDefault();
+      if (!locked && online) setSearchCustomers(true);
+    } else if (event.key === 'F1') {
+      event.preventDefault();
+      setHelp(true);
     } else if (event.key === 'Escape' && query) {
       event.preventDefault();
       setQuery('');
@@ -419,6 +563,20 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
             onClick={() => void complete(pending)}
           >
             Check payment
+          </button>
+        </div>
+      )}
+      {receipt && !paying && (
+        <div className="pos-pending" role="status">
+          <strong>Sale {receipt.number} saved · receipt not printed</strong>
+          {(till.unprinted_receipts ?? 0) > 1 && <span>{till.unprinted_receipts} to resolve</span>}
+          <button
+            type="button"
+            className="button secondary"
+            disabled={busy}
+            onClick={() => setShowReceipt(true)}
+          >
+            Resolve receipt
           </button>
         </div>
       )}
@@ -467,7 +625,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
               kind={panelOpen === 'pickups' ? 'CAKE' : 'RESERVATION'}
               registerId={registerId}
               sessionId={sessionId}
-              canCollect={!cart.lines.length && !cart.exchangeReturnId}
+              canCollect={!receipt && !cart.lines.length && !cart.exchangeReturnId}
               online={online}
               onCollect={reviewPickup}
               onBook={() => startPickup(panelOpen === 'pickups' ? 'CAKE' : 'RESERVATION')}
@@ -548,7 +706,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
             onQuery={setQuery}
             onScan={scan}
             inputRef={searchInput}
-            onAdd={(row) => add(toEntry(row))}
+            onAdd={addRow}
           >
             <section className="pos-sale-quick" aria-labelledby="pos-sale-quick-title">
               <h3 id="pos-sale-quick-title">
@@ -609,7 +767,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
             sessionNumber={text(till.session?.number)}
             locked={locked}
             online={online}
-            problem={problem}
+            problem={receipt ? 'Resolve the previous receipt before taking payment.' : problem}
             missing={missing}
             tiles={tiles}
             tile={tile}
@@ -626,6 +784,8 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
             }}
             onCustomer={() => setSearchCustomers(true)}
             onReview={() => void reviewPayment()}
+            details={cartDetails}
+            onHelp={() => setHelp(true)}
           />
         </div>
       )}
@@ -794,7 +954,8 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
           }}
           onPay={(tenders: TenderDraft[]) => {
             const total = centsToDecimal(serverCents(quote.total_amount));
-            void complete({
+            // One attempt per payment: a second click while it is sent does nothing; a saved one keeps its key.
+            const attempt = completionAttempt(inFlight.current, pending, () => ({
               key: newRequestKey(),
               startedAt: new Date().toISOString(),
               total,
@@ -807,33 +968,26 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
                 exchangeReturnId: cart.exchangeReturnId,
                 pickupId: collecting?.id,
               },
-            });
+            }));
+            if (attempt) void complete(attempt);
           }}
         />
       )}
       {receipt && (
-        <Overlay title={`Receipt ${text(receipt.sale.number)}`} onClose={() => setReceipt(null)}>
-          <div className="pos-sale-done" aria-live="polite">
-            <span>Sale completed</span>
-            <strong>
-              <Money value={receipt.sale.total_amount} />
-            </strong>
-            <div className="pos-sale-change">
-              <span>Change</span>
-              <strong>
-                <Money value={receipt.sale.change_amount} dash={false} />
-              </strong>
-            </div>
-          </div>
-          <div className="dialog-footer">
-            <button className="button secondary" onClick={() => setReceipt(null)}>
-              Done
-            </button>
-            <button className="button primary" onClick={() => printHtml(receiptHtml(receipt))}>
-              Print receipt
-            </button>
-          </div>
-        </Overlay>
+        <ReceiptRecovery
+          key={receipt.id}
+          receipt={receipt}
+          open={showReceipt}
+          online={online}
+          onClose={() => setShowReceipt(false)}
+          onResolved={(message) => {
+            setResolvedReceiptId(receipt.id);
+            setLastReceipt(null);
+            setShowReceipt(false);
+            notify(message);
+            void refresh();
+          }}
+        />
       )}
       {active === 'close' && maySell && (
         <CloseSession
@@ -862,6 +1016,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
         />
       )}
       {xReport && <XReport sessionId={sessionId} onClose={() => setXReport(false)} />}
+      {help && <ShortcutHelp onClose={() => setHelp(false)} />}
       {!panel && active === 'parked' && (
         <ParkedSales
           parkNow={parkNow}

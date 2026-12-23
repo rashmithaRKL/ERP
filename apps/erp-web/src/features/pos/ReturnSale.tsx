@@ -17,9 +17,12 @@ import type { Ask, ReturnQuote } from './controls';
 import { OverrideDialog, useAsk } from './OverrideDialog';
 import { returnReceiptHtml } from './receipt';
 import { Money, PosDialog, opt, str } from './shared';
+import { lineSerialProps, ReturnLineSerials, returnSerials } from '../serials/PosSerials';
 
 type ReturnLine = {
   saleLineId?: string;
+  /** V112: the returned units of a serial-tracked item. */
+  serials?: string[];
   itemId?: string;
   chargeCode?: string;
   unit?: string;
@@ -322,7 +325,20 @@ export function ReturnSale({
               const id = text(line.id);
               const quantity = str(form, id);
               return validQuantity(quantity)
-                ? [{ saleLineId: id, quantity, restock: opt(form, id + '-restock') }]
+                ? [
+                    {
+                      saleLineId: id,
+                      quantity,
+                      restock: opt(form, id + '-restock'),
+                      ...returnSerials(
+                        form,
+                        id + '-serials',
+                        quantity,
+                        text(line.description),
+                        lineSerialProps(line).factor,
+                      ),
+                    },
+                  ]
                 : [];
             })
           : selected.map(({ key, product }) => ({
@@ -331,6 +347,7 @@ export function ReturnSale({
               unit: text(product.unit) || undefined,
               quantity: str(form, key),
               unitPrice: opt(form, key + '-price'),
+              ...returnSerials(form, key + '-serials', str(form, key), text(product.name)),
             }));
         if (!returnLines.length) throw new Error('Enter a quantity to return.');
         const body = {
@@ -380,6 +397,13 @@ export function ReturnSale({
                     <option value="QUARANTINE">Quarantine</option>
                   </select>
                 )}
+                <ReturnLineSerials
+                  name={text(line.id) + '-serials'}
+                  quantityName={text(line.id)}
+                  itemId={text(line.item_id)}
+                  description={text(line.description)}
+                  {...lineSerialProps(line)}
+                />
               </div>
             ))}
           {completed && receipt.sale.session_id === sessionId && receipt.returns.length === 0 && (
@@ -419,6 +443,13 @@ export function ReturnSale({
                   Quantity{' '}
                   <input name={key} type="number" min="0.000001" step="0.000001" defaultValue="1" required />
                 </label>
+                <ReturnLineSerials
+                  name={key + '-serials'}
+                  quantityName={key}
+                  itemId={text(product.item_id)}
+                  description={text(product.name)}
+                  {...lineSerialProps(product, false)}
+                />
                 <label>
                   Refund unit price{' '}
                   <input

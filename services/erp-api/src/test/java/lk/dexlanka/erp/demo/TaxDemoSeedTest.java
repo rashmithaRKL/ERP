@@ -5,35 +5,25 @@ import static org.assertj.core.api.Assertions.assertThat;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.tax.TaxAdminService;
 import lk.dexlanka.erp.tax.TaxDemoSeed;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The V25 tax demo seed against a minimal {@code demo} tenant with the base seed's item, partner and administrator ids:
- * the Sri Lanka template, item and partner defaults, the exempt customer; idempotent on a second run. The tenant is
- * removed afterwards (the other demo seed tests expect none).
+ * the Sri Lanka template, item and partner defaults, the exempt customer; idempotent on a second run. An explicit
+ * demo-disabled context isolates the minimal tenant from other tests that run the base seed.
  */
+@TestPropertySource(properties = "app.demo=false")
+@DirtiesContext
 class TaxDemoSeedTest extends IntegrationTestBase {
     @Autowired
     TaxAdminService admin;
 
     @Autowired
     PlatformTransactionManager transactions;
-
-    @AfterEach
-    void removeDemoTenant() {
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            update("SET LOCAL session_replication_role = replica");
-            for (var table : rows(
-                    "SELECT c.table_name FROM information_schema.columns c JOIN information_schema.tables t ON t.table_schema=c.table_schema AND t.table_name=c.table_name WHERE c.table_schema=current_schema() AND c.column_name='tenant_id' AND t.table_type='BASE TABLE'")) {
-                update("DELETE FROM " + table.get("table_name") + " WHERE tenant_id=?", DemoPersonas.TENANT);
-            }
-            update("DELETE FROM tenants WHERE id=?", DemoPersonas.TENANT);
-        });
-    }
 
     @Test
     void appliesTheTemplateSetsDefaultsAndRunsOnce() {

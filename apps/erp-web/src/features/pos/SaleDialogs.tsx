@@ -82,6 +82,7 @@ export function WeightSale({
               onChange={(event) => setLabel(event.target.value)}
               inputMode="numeric"
               autoComplete="off"
+              data-pos-scan="accept"
               maxLength={40}
               disabled={busy || !online}
             />

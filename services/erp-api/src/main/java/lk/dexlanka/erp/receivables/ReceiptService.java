@@ -20,6 +20,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import lk.dexlanka.erp.backdating.BackdatingControl;
+import lk.dexlanka.erp.backdating.BackdatingDocument;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.snapshots.DocumentSnapshots;
@@ -37,8 +39,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReceiptService {
     private final Store s;
 
-    ReceiptService(Store s) {
+    private final BackdatingControl backdating;
+
+    ReceiptService(Store s, BackdatingControl backdating) {
         this.s = s;
+        this.backdating = backdating;
     }
 
     /** A validated allocation to one locked invoice. */
@@ -68,6 +73,7 @@ public class ReceiptService {
             add(postings, account, c.amount());
             add(postings, AR, allocated.negate());
             add(postings, ADVANCES, allocated.subtract(c.amount()));
+            backdating.authorise(a, BackdatingDocument.CUSTOMER_RECEIPT, c.customerId(), date, number);
             String entry = ReceivablesRules.journal(
                     s, a, number, "Receipt " + number + " from " + customer.get("name"), date, postings);
             s.db().update(
@@ -135,6 +141,7 @@ public class ReceiptService {
             add(postings, ADVANCES, amount);
             add(postings, AR, amount.negate());
             String number = str(r, "number");
+            backdating.authorise(a, BackdatingDocument.RECEIPT_ALLOCATION, id, date, number);
             String entry = ReceivablesRules.journal(
                     s, a, number, "Advance of receipt " + number + " applied to invoices", date, postings);
             apply(a, id, "ADVANCE", date, entry, applied);
@@ -202,6 +209,7 @@ public class ReceiptService {
             add(postings, AR, allocated);
             add(postings, ADVANCES, amount.subtract(allocated));
             add(postings, account, amount.negate());
+            backdating.authorise(a, BackdatingDocument.RECEIPT_REVERSAL, id, date, number);
             String entry = ReceivablesRules.journal(
                     s,
                     a,

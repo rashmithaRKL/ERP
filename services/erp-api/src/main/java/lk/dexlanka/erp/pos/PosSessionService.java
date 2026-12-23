@@ -12,6 +12,8 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.backdating.BackdatingControl;
+import lk.dexlanka.erp.backdating.BackdatingDocument;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.pos.PosOverrideService.Requirement;
@@ -36,12 +38,15 @@ public class PosSessionService {
     private final PosAccess access;
     private final PosLedger ledger;
     private final PosOverrideService overrides;
+    private final BackdatingControl backdating;
 
-    PosSessionService(Store s, PosAccess access, PosLedger ledger, PosOverrideService overrides) {
+    PosSessionService(
+            Store s, PosAccess access, PosLedger ledger, PosOverrideService overrides, BackdatingControl backdating) {
         this.s = s;
         this.access = access;
         this.ledger = ledger;
         this.overrides = overrides;
+        this.backdating = backdating;
     }
 
     private static boolean blank(String v) {
@@ -463,6 +468,7 @@ public class PosSessionService {
             }
             boolean recovery = session.get("recovery_reason") != null;
             LocalDate postingDate = recovery ? Store.today() : PosAccess.businessDate(session);
+            // V101 requires an open recovery date even when a balanced zero count posts no journal.
             if (recovery) s.openPeriod(a, postingDate);
             String entry = postClose(a, session, expected, counted, str(session, "cash_destination"), postingDate);
             s.db().update("""
@@ -527,7 +533,9 @@ public class PosSessionService {
         PosLedger.add(p, destination, counted);
         PosLedger.add(p, PosLedger.OVER_SHORT, expected.subtract(counted));
         PosLedger.add(p, PosLedger.POS_CASH, expected.negate());
+        if (p.values().stream().allMatch(amount -> Store.money(amount).signum() == 0)) return null;
         String number = str(session, "number");
+        backdating.authorise(a, BackdatingDocument.POS_SESSION_CLOSE, str(session, "id"), date, number);
         return ledger.post(a, number, "Close of till session " + number, date, p);
     }
 

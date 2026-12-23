@@ -7,6 +7,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.Entitlements;
 import lk.dexlanka.erp.platform.Store;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -55,9 +56,11 @@ public class OperationsAnalyticsQuery {
             """;
 
     private final Store store;
+    private final Entitlements entitlements;
 
-    OperationsAnalyticsQuery(Store store) {
+    OperationsAnalyticsQuery(Store store, Entitlements entitlements) {
         this.store = store;
+        this.entitlements = entitlements;
     }
 
     public record Counts(
@@ -79,6 +82,15 @@ public class OperationsAnalyticsQuery {
     }
 
     public record Day(LocalDate date, Counts counts) {}
+
+    private static Counts visible(Counts c, boolean sales, boolean production) {
+        return new Counts(
+                sales ? c.salesOrders() : 0,
+                production ? c.productionPostings() : 0,
+                sales ? c.deliveryLines() : 0,
+                c.inspectionsPassed(),
+                c.inspectionsFailed());
+    }
 
     public record Operations(LocalDate from, LocalDate to, String timezone, Counts totals, List<Day> daily) {}
 
@@ -112,8 +124,13 @@ public class OperationsAnalyticsQuery {
                         actor.tenant(),
                         first.atStartOfDay(BUSINESS_ZONE).toOffsetDateTime(),
                         endExclusive.atStartOfDay(BUSINESS_ZONE).toOffsetDateTime());
+        // Security review 22 December 2026 (L4): ANALYTICS requires Inventory; the sales, delivery and production
+        // counts follow their own sections, so a section that is off (or turned off later) reads as zero.
+        var plan = entitlements.of(actor.tenant());
+        boolean sales = plan.includes("SALES_PROCUREMENT");
+        boolean production = plan.includes("MANUFACTURING");
         var daily = first.datesUntil(endExclusive)
-                .map(day -> new Day(day, counts.getOrDefault(day, Counts.ZERO)))
+                .map(day -> new Day(day, visible(counts.getOrDefault(day, Counts.ZERO), sales, production)))
                 .toList();
         var totals = daily.stream().map(Day::counts).reduce(Counts.ZERO, Counts::plus);
         return new Operations(first, last, BUSINESS_ZONE.getId(), totals, daily);

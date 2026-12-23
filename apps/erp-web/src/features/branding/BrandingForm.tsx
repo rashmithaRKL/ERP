@@ -11,11 +11,14 @@ export function BrandingForm({
   endpoint,
   blocked,
   onSaved,
+  send = request,
 }: {
   appearance: WorkspaceAppearance;
   endpoint: string;
   blocked?: string;
   onSaved: () => Promise<unknown>;
+  /** The request function; the operator console passes its step-up aware `operatorRequest`. */
+  send?: (url: string, body: unknown, key: string) => Promise<unknown>;
 }) {
   const [color, setColor] = useState(appearance.accentColor ?? defaultAccent);
   const [removeLogo, setRemoveLogo] = useState(false);
@@ -35,7 +38,7 @@ export function BrandingForm({
       const payload = JSON.stringify(style);
       const key = pendingRequest.current?.payload === payload ? pendingRequest.current.key : newRequestKey();
       pendingRequest.current = { payload, key };
-      await request(endpoint, style, key);
+      await send(endpoint, style, key);
       await onSaved();
       pendingRequest.current = undefined;
       if (fileInput.current) fileInput.current.value = '';

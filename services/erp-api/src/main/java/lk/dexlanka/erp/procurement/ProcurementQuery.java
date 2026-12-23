@@ -352,23 +352,38 @@ public class ProcurementQuery {
     }
 
     /**
-     * Where each item would be bought: its preferred supplier (the active supplier it was last ordered from, drafts and
-     * cancelled orders ignored) with that order line's base unit cost, plus the item's standard cost and lead time.
+     * Where each item would be bought: its preferred supplier (the V111 preferred supplier link, else its next active
+     * link, else the active supplier it was last ordered from, drafts and cancelled orders ignored) with the base unit
+     * cost of its last order line from that supplier, plus the item's standard cost, lead time and lifecycle status.
      */
     public Map<String, Object> sources(Actor a, String items) {
         String ids = items == null ? "" : items.strip();
         require(!ids.isEmpty() && ids.split(",").length <= 200, "Name between 1 and 200 items");
         var rows = s.list("""
-                SELECT i.id AS item_id,i.sku,i.name,i.uom,i.standard_cost,i.lead_time_days,
-                       src.supplier_id,src.supplier,src.base_unit_cost,src.ordered_at
+                SELECT i.id AS item_id,i.sku,i.name,i.uom,i.standard_cost,i.lead_time_days,i.lifecycle_status,
+                       sup.supplier_id,sup.supplier,src.base_unit_cost,src.ordered_at
                 FROM items i
                 LEFT JOIN LATERAL (
-                    SELECT po.supplier_id,p.name AS supplier,l.base_unit_cost,po.created_at AS ordered_at
+                    SELECT x.supplier_id,x.supplier FROM (
+                        (SELECT s.supplier_id,p.name AS supplier,0 AS rank
+                         FROM item_suppliers s JOIN partners p ON p.tenant_id=s.tenant_id AND p.id=s.supplier_id
+                         WHERE s.tenant_id=i.tenant_id AND s.item_id=i.id AND p.active
+                         ORDER BY s.preferred DESC,s.created_at,s.id LIMIT 1)
+                        UNION ALL
+                        (SELECT po.supplier_id,p.name,1
+                         FROM purchase_order_lines l
+                         JOIN purchase_orders po ON po.tenant_id=l.tenant_id AND po.id=l.purchase_order_id
+                         JOIN partners p ON p.tenant_id=po.tenant_id AND p.id=po.supplier_id
+                         WHERE l.tenant_id=i.tenant_id AND l.item_id=i.id AND po.status NOT IN ('CANCELLED','DRAFT')
+                           AND p.active
+                         ORDER BY po.created_at DESC,po.id DESC LIMIT 1)) x
+                    ORDER BY x.rank LIMIT 1) sup ON true
+                LEFT JOIN LATERAL (
+                    SELECT l.base_unit_cost,po.created_at AS ordered_at
                     FROM purchase_order_lines l
                     JOIN purchase_orders po ON po.tenant_id=l.tenant_id AND po.id=l.purchase_order_id
-                    JOIN partners p ON p.tenant_id=po.tenant_id AND p.id=po.supplier_id
-                    WHERE l.tenant_id=i.tenant_id AND l.item_id=i.id AND po.status NOT IN ('CANCELLED','DRAFT')
-                      AND p.active
+                    WHERE l.tenant_id=i.tenant_id AND l.item_id=i.id AND po.supplier_id=sup.supplier_id
+                      AND po.status NOT IN ('CANCELLED','DRAFT')
                     ORDER BY po.created_at DESC,po.id DESC,l.line_no
                     LIMIT 1) src ON true
                 WHERE i.tenant_id=? AND i.id=ANY(string_to_array(?,','))

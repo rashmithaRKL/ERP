@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.demo.DemoPersonas;
+import lk.dexlanka.erp.operations.BuildVersion;
 import lk.dexlanka.erp.sites.SiteAccessDemoSeed;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -42,6 +43,10 @@ class AuthController {
     private final PlatformAudit audit;
     private final SecurityEvents events;
     private final WorkspaceBranding branding;
+    private final BuildVersion build;
+    private final WorkspaceTheme theme;
+    private final OperatorSessions operatorSessions;
+    private final OperatorStepUp stepUp;
     private final boolean demo;
     private final boolean hostedDemo;
 
@@ -58,6 +63,10 @@ class AuthController {
             PlatformAudit audit,
             SecurityEvents events,
             WorkspaceBranding branding,
+            BuildVersion build,
+            WorkspaceTheme theme,
+            OperatorSessions operatorSessions,
+            OperatorStepUp stepUp,
             @Value("${app.demo:false}") boolean demo,
             @Value("${app.hosted-demo:false}") boolean hostedDemo) {
         this.s = s;
@@ -69,6 +78,10 @@ class AuthController {
         this.audit = audit;
         this.events = events;
         this.branding = branding;
+        this.build = build;
+        this.theme = theme;
+        this.operatorSessions = operatorSessions;
+        this.stepUp = stepUp;
         this.demo = demo;
         this.hostedDemo = hostedDemo;
     }
@@ -92,10 +105,11 @@ class AuthController {
         return Map.of("status", "UP");
     }
 
+    /** MB-14a: {@code version} is the build's release number (only that; {@code /api/version} has the rest). */
     @WarehouseScopedRoute
     @GetMapping("/api/auth/config")
     Map<String, Object> config() {
-        return Map.of("demo", demo, "publicDemo", hostedDemo, "version", "0.1.0");
+        return Map.of("demo", demo, "publicDemo", hostedDemo, "version", build.version());
     }
 
     @WarehouseScopedRoute
@@ -108,7 +122,7 @@ class AuthController {
      * The signed-in user. {@code mustChangePassword} is true after an administrator reset (and for new accounts). V17:
      * {@code mfaPending} while the code step of a sign-in is due, {@code mfaSetupRequired} while an administrator still
      * has to set up two-step sign-in, plus the account's {@code mfaEnabled}, {@code mfaRequired} and
-     * {@code recoveryCodesLeft}.
+     * {@code recoveryCodesLeft}. V110: {@code theme}, the workspace's theme tokens that differ from the defaults.
      */
     @WarehouseScopedRoute
     @GetMapping("/api/auth/me")
@@ -127,6 +141,7 @@ class AuthController {
         result.put("kind", "TENANT");
         result.put("tenant", s.one("SELECT id,name,currency,demo FROM tenants WHERE id=?", a.tenant()));
         result.put("branding", branding.read(a.tenant()));
+        result.put("theme", theme.tokens(a.tenant()));
         result.put("publicDemo", hostedDemo);
         result.put("entitlements", entitlements.describe(a.tenant(), "ADMIN".equals(a.role())));
         result.put("mustChangePassword", Boolean.TRUE.equals(account.get("must_change_password")));
@@ -148,10 +163,13 @@ class AuthController {
 
     /**
      * {@code /api/auth/me} for a platform operator (V42). {@code tenant} is a placeholder naming the platform, so the
-     * shared sign-in screens can address the operator; it carries no workspace.
+     * shared sign-in screens can address the operator; it carries no workspace. V114 adds {@code lastLoginAddress},
+     * {@code previousSignIn} (the completed sign-in before this one) and {@code session} ({@link OperatorSessions}).
      */
     private Map<String, Object> operator(Operator op, HttpServletRequest req) {
-        var account = s.one("SELECT last_login_at,password_changed_at FROM platform_operators WHERE id=?", op.id());
+        var account = s.one(
+                "SELECT last_login_at,last_login_ip,previous_login_at,previous_login_ip,password_changed_at FROM platform_operators WHERE id=?",
+                op.id());
         var result = new LinkedHashMap<String, Object>();
         result.put("id", op.id());
         result.put("name", op.name());
@@ -166,10 +184,19 @@ class AuthController {
         result.put("tenant", tenant);
         result.put("mustChangePassword", false);
         result.put("lastLoginAt", account.get("last_login_at"));
+        result.put("lastLoginAddress", account.get("last_login_ip"));
+        if (account.get("previous_login_at") == null) result.put("previousSignIn", null);
+        else {
+            var previous = new LinkedHashMap<String, Object>();
+            previous.put("at", account.get("previous_login_at"));
+            previous.put("address", account.get("previous_login_ip"));
+            result.put("previousSignIn", previous);
+        }
         result.put("passwordChangedAt", account.get("password_changed_at"));
         var status = operatorMfa.status(op);
         result.putAll(status);
         var session = req.getSession(false);
+        result.put("session", operatorSessions.describe(session));
         result.put("mfaPending", session != null && session.getAttribute(MfaService.PENDING) != null);
         result.put(
                 "mfaSetupRequired",
@@ -194,6 +221,8 @@ class AuthController {
             HttpServletRequest req,
             HttpServletResponse res) {
         if (auth != null && auth.getPrincipal() instanceof OperatorUser) {
+            // Security review 22 December 2026 (M4): the operator's password change needs a current step-up too.
+            stepUp.require(req);
             var op = Operator.of(auth);
             var result = operatorMfa.changePassword(op, c, k);
             signIn(users.loadUserByUsername(op.email()), req, res);
@@ -258,6 +287,8 @@ class AuthController {
         session.removeAttribute(OperatorMfaService.VERIFIED);
         session.setAttribute(OperatorMfaService.DEMO_PERSONA, role);
         if (u instanceof OperatorUser operator) {
+            // V114: the demo persona gets the operator session clocks, not the one-session rule (several visitors).
+            operatorSessions.begin(session);
             s.db().update(
                             "UPDATE platform_operators SET last_login_at=now() WHERE id=?",
                             operator.operator().id());
@@ -272,9 +303,9 @@ class AuthController {
         return Map.of("authenticated", true);
     }
 
-    /** Stores {@code u} as the session principal under a fresh session id. */
+    /** Stores {@code u} as the session principal under a fresh session id, with the signed-in idle time. */
     static void signIn(UserDetails u, HttpServletRequest req, HttpServletResponse res) {
-        req.getSession();
+        SessionLimits.signedIn(req.getSession());
         req.changeSessionId();
         var ctx = SecurityContextHolder.createEmptyContext();
         ctx.setAuthentication(new UsernamePasswordAuthenticationToken(u, null, u.getAuthorities()));

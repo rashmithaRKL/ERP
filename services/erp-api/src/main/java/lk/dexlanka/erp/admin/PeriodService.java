@@ -55,14 +55,16 @@ public class PeriodService {
                 ORDER BY x.end_date DESC
                 LIMIT 120""", a.tenant());
         var result = new LinkedHashMap<String, Object>();
+        LocalDate today = Store.today();
         result.put("items", items);
-        result.put("today", s.db().queryForObject("SELECT CURRENT_DATE::text", String.class));
+        result.put("today", today.toString());
         result.put("latestClosed", latestClosed(a));
         result.put(
                 "postingBlocked",
                 !s.list(
-                                "SELECT 1 FROM financial_periods WHERE tenant_id=? AND closed=true AND end_date>=CURRENT_DATE",
-                                a.tenant())
+                                "SELECT 1 FROM financial_periods WHERE tenant_id=? AND closed=true AND end_date>=?",
+                                a.tenant(),
+                                today)
                         .isEmpty());
         return result;
     }
@@ -72,7 +74,7 @@ public class PeriodService {
         a.allow("FINANCE");
         LocalDate end = date(c.endDate());
         return s.once(a, key, "close-period:" + end, c, () -> {
-            LocalDate today = LocalDate.parse(s.db().queryForObject("SELECT CURRENT_DATE::text", String.class));
+            LocalDate today = Store.today();
             require(!end.isAfter(today), "A period can be closed once its end date has been reached");
             String latest = latestClosed(a);
             require(

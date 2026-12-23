@@ -4,15 +4,42 @@ import { useWorkspace } from '../../app/workspace';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
 
-/** Item type codes in display order (V4 adds `SEMI_FINISHED`; V11 `SPARE_PART`: maintenance stock, never a BOM component). */
+/**
+ * Item type codes in display order (V4 adds `SEMI_FINISHED`; V11 `SPARE_PART`: maintenance stock, never a BOM
+ * component; V104 the retail types from `TRADING_GOOD`).
+ */
 export const itemTypes = [
   'RAW_MATERIAL',
   'SEMI_FINISHED',
   'FINISHED_GOOD',
   'PACKAGING',
   'SPARE_PART',
+  'TRADING_GOOD',
+  'CONSUMABLE',
+  'SERVICE',
+  'NON_STOCK',
+  'DIGITAL',
+  'KIT',
+  'MADE_TO_ORDER',
 ] as const;
 export type ItemType = (typeof itemTypes)[number];
+
+/**
+ * V104: types without lots, stock movements or counts. Services, non-stock and digital items post revenue and tax
+ * only; a kit issues its components; a made-to-order item sells through a cake (pickup) order.
+ */
+export const unstockedItemTypes: readonly string[] = [
+  'SERVICE',
+  'NON_STOCK',
+  'DIGITAL',
+  'KIT',
+  'MADE_TO_ORDER',
+];
+/** Types that keep stock (counts, lots, BOM materials, kit components). */
+export const stockedItemTypes = itemTypes.filter((t) => !unstockedItemTypes.includes(t));
+/** V104: made or assembled here, never bought in (the purchasable flag stays off). */
+export const neverPurchasedTypes: readonly string[] = ['FINISHED_GOOD', 'KIT', 'MADE_TO_ORDER'];
+export const isStockedType = (type: unknown) => !unstockedItemTypes.includes(String(type));
 
 export const itemTypeLabels: Record<string, string> = {
   RAW_MATERIAL: 'Raw material',
@@ -20,6 +47,13 @@ export const itemTypeLabels: Record<string, string> = {
   FINISHED_GOOD: 'Finished good',
   PACKAGING: 'Packaging',
   SPARE_PART: 'Spare part',
+  TRADING_GOOD: 'Trading good',
+  CONSUMABLE: 'Consumable',
+  SERVICE: 'Service',
+  NON_STOCK: 'Non-stock',
+  DIGITAL: 'Digital',
+  KIT: 'Kit or hamper',
+  MADE_TO_ORDER: 'Made to order',
 };
 export const itemTypePlural: Record<string, string> = {
   RAW_MATERIAL: 'Raw materials',
@@ -27,6 +61,36 @@ export const itemTypePlural: Record<string, string> = {
   FINISHED_GOOD: 'Finished goods',
   PACKAGING: 'Packaging',
   SPARE_PART: 'Spare parts',
+  TRADING_GOOD: 'Trading goods',
+  CONSUMABLE: 'Consumables',
+  SERVICE: 'Services',
+  NON_STOCK: 'Non-stock',
+  DIGITAL: 'Digital',
+  KIT: 'Kits',
+  MADE_TO_ORDER: 'Made to order',
+};
+/** One line per type for the type picker: what the type does with stock and at the till. */
+export const itemTypeHints: Record<string, string> = {
+  RAW_MATERIAL: 'Bought and consumed in production; stocked.',
+  SEMI_FINISHED: 'Made here and used in another product; stocked.',
+  FINISHED_GOOD: 'Made here and sold; stocked, never purchased.',
+  PACKAGING: 'Packing material; stocked.',
+  SPARE_PART: 'Maintenance stock; never a BOM component.',
+  TRADING_GOOD: 'Bought in and resold as it is (cake tools, party items); stocked.',
+  CONSUMABLE: 'Bought and sold or used by weight, volume or count (ingredients); stocked.',
+  SERVICE: 'Work you charge for (cake decoration); no stock, revenue and tax only.',
+  NON_STOCK: 'A charge or item you never count (delivery); no stock, revenue and tax only.',
+  DIGITAL: 'Codes, vouchers or downloads; no stock, revenue and tax only.',
+  KIT: 'A bundle or hamper of stocked items; selling it issues the components.',
+  MADE_TO_ORDER: 'Made for one customer (custom cakes); booked as a cake order, no finished stock.',
+};
+
+/** V104 storage conditions of an item. */
+export const storageConditions = ['AMBIENT', 'CHILLED', 'FROZEN'] as const;
+export const storageLabels: Record<string, string> = {
+  AMBIENT: 'Ambient',
+  CHILLED: 'Chilled',
+  FROZEN: 'Frozen',
 };
 
 export const unitKinds = ['COUNT', 'MASS', 'VOLUME', 'LENGTH', 'AREA', 'PACKAGE'] as const;
@@ -37,8 +101,10 @@ export type ItemPage = {
   total: number;
   next: string;
   facets: Record<string, number>;
+  /** V104: the workspace's brands with their item counts. */
+  brands?: { brand: string; items: number }[];
 };
-export type ItemFilters = { q: string; type: string; category: string; active: string };
+export type ItemFilters = { q: string; type: string; category: string; active: string; brand: string };
 
 export type UnitChoice = {
   code: string;
@@ -69,6 +135,8 @@ export type ItemDetail = {
     skuLocked: boolean;
     unitLocked: boolean;
     typeLocked: boolean;
+    /** V104: why the type cannot change now (stock, documents, open orders, kit components), or null. */
+    typeLockReason?: string | null;
   };
   categoryPath: Row[];
   units: UnitChoice[];
@@ -81,6 +149,12 @@ export type ItemDetail = {
   producedBy: Row[];
   movements: Row[];
   activity: Row[];
+  /** V104: the kit's components (component base units per kit) with their available stock. */
+  kit?: Row[];
+  /** V104: whole kits the components' available stock makes (kits only). */
+  kitAvailable?: number | string | null;
+  /** V104: the kits this item is a component of. */
+  kitOf?: Row[];
 };
 
 /** `GET /api/item-templates/{id}` */

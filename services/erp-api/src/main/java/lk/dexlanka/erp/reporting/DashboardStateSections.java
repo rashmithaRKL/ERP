@@ -2,6 +2,7 @@ package lk.dexlanka.erp.reporting;
 
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.platform.Entitlements;
 import lk.dexlanka.erp.platform.Store;
 import org.springframework.stereotype.Component;
 
@@ -12,10 +13,15 @@ import org.springframework.stereotype.Component;
 @Component
 class DashboardStateSections implements StateContributor {
     private final Store s;
+    private final Entitlements entitlements;
 
-    DashboardStateSections(Store s) {
+    DashboardStateSections(Store s, Entitlements entitlements) {
         this.s = s;
+        this.entitlements = entitlements;
     }
+
+    /** The {@code metrics} figures that belong to Manufacturing; {@code pending_qc} belongs to Inventory. */
+    static final List<String> MANUFACTURING_METRICS = List.of("active_orders", "output", "scrap", "overdue");
 
     @Override
     public List<StateSection> sections() {
@@ -34,7 +40,20 @@ class DashboardStateSections implements StateContributor {
                 ORDER BY d""", r.days(), r.tenant());
     }
 
+    /**
+     * Security review 22 December 2026 (L4): {@code metrics} is shared by every workspace, so each figure follows its
+     * own section: without Manufacturing the order and production figures are null, without Inventory {@code
+     * pending_qc} is null.
+     */
     private Map<String, Object> metrics(StateRequest r) {
+        var row = figures(r);
+        var entitlement = entitlements.of(r.tenant());
+        if (!entitlement.includes("MANUFACTURING")) MANUFACTURING_METRICS.forEach(k -> row.put(k, null));
+        if (!entitlement.includes("INVENTORY")) row.put("pending_qc", null);
+        return row;
+    }
+
+    private Map<String, Object> figures(StateRequest r) {
         var t = r.tenant();
         var days = r.days();
         return s.one("""

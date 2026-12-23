@@ -848,7 +848,7 @@ class ItemMasterTest extends IntegrationTestBase {
     @Test
     void v4MigrationUpgradesAnExistingTenant() throws Exception {
         String schema = "v4_upgrade_" + id().replace("-", "");
-        var dataSource = s.db().getDataSource();
+        var dataSource = scratchSchema(schema);
         try {
             Flyway.configure()
                     .dataSource(dataSource)
@@ -914,7 +914,7 @@ class ItemMasterTest extends IntegrationTestBase {
                         .isEqualTo(15);
             });
         } finally {
-            s.db().execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+            dropScratchSchema(schema);
         }
     }
 

@@ -267,7 +267,7 @@ class PosDocumentSnapshotTest extends PosTestSupport {
                         "STORE_CREDIT",
                         "30.00"));
 
-        try (var legacy = LegacyWorkspace.copy(s, transactions, t.id())) {
+        try (var legacy = LegacyWorkspace.copy(s, transactions, testDatabase(), t.id())) {
             String component = str(
                     legacy.rows("SELECT id FROM tax_components WHERE tenant_id=? AND tax_code_id=?", t.id(), vat)
                             .getFirst(),

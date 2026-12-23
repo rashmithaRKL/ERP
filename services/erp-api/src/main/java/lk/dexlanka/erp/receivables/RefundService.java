@@ -16,6 +16,8 @@ import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import lk.dexlanka.erp.backdating.BackdatingControl;
+import lk.dexlanka.erp.backdating.BackdatingDocument;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import org.springframework.stereotype.Service;
@@ -35,8 +37,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class RefundService {
     private final Store s;
 
-    RefundService(Store s) {
+    private final BackdatingControl backdating;
+
+    RefundService(Store s, BackdatingControl backdating) {
         this.s = s;
+        this.backdating = backdating;
     }
 
     @Transactional
@@ -80,6 +85,7 @@ public class RefundService {
             var postings = ReceivablesRules.postings();
             add(postings, ADVANCES, c.amount());
             add(postings, account, c.amount().negate());
+            backdating.authorise(a, BackdatingDocument.CUSTOMER_REFUND, c.receiptId(), date, number);
             String entry = ReceivablesRules.journal(
                     s,
                     a,
@@ -154,6 +160,7 @@ public class RefundService {
             add(postings, account, amount);
             add(postings, ADVANCES, amount.negate());
             String reason = c.reason().strip();
+            backdating.authorise(a, BackdatingDocument.REFUND_REVERSAL, id, date, number);
             String entry =
                     ReceivablesRules.journal(s, a, number, "Refund " + number + " reversed: " + reason, date, postings);
             s.db().update(

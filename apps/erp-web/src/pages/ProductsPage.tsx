@@ -12,8 +12,10 @@ import { ItemTypeBadge } from '../features/products/ItemTypeBadge';
 import { ProductMark } from '../features/products/ProductMark';
 import { createCategory, createFamily, createUnit, editCategory, editUnit } from '../features/products/forms';
 import {
+  isStockedType,
   itemTypePlural,
   itemTypes,
+  storageLabels,
   readItemBarcode,
   useCategories,
   useFamilies,
@@ -31,7 +33,13 @@ export default function ProductsPage() {
   const { can, notify } = workspace;
   useItemMasterSync();
   const [search, setSearch] = useState('');
-  const [filters, setFilters] = useState<ItemFilters>({ q: '', type: '', category: '', active: '' });
+  const [filters, setFilters] = useState<ItemFilters>({
+    q: '',
+    type: '',
+    category: '',
+    active: '',
+    brand: '',
+  });
   const [cursors, setCursors] = useState<string[]>(['']);
   const [itemId, setItemId] = useState<string>();
   const [familyId, setFamilyId] = useState<string>();
@@ -76,8 +84,13 @@ export default function ProductsPage() {
   const rows = page.data?.items || [];
   const total = page.data?.total || 0;
   const start = (cursors.length - 1) * PAGE_SIZE;
-  const filtered = !!(filters.q || filters.type || filters.category || filters.active);
+  const filtered = !!(filters.q || filters.type || filters.category || filters.active || filters.brand);
   const categoryRows = categories.data?.items || [];
+  const brands = page.data?.brands || [];
+  // V104: the manufacturing types always have a tab; a retail type gets one once the workspace has such items.
+  const typeTabs = itemTypes.filter(
+    (t) => itemTypes.indexOf(t) < 5 || num(facets[t]) > 0 || filters.type === t,
+  );
 
   return (
     <>
@@ -109,7 +122,7 @@ export default function ProductsPage() {
               label: 'All items',
               count: page.data ? num(facets.active) + num(facets.inactive) : undefined,
             },
-            ...itemTypes.map((t) => ({
+            ...typeTabs.map((t) => ({
               value: t,
               label: itemTypePlural[t],
               count: page.data ? num(facets[t]) : undefined,
@@ -134,7 +147,7 @@ export default function ProductsPage() {
           </div>
           <select
             className="filter-select"
-            aria-label="Category"
+            aria-label="Category or subcategory"
             value={filters.category}
             onChange={(e) => setFilter({ category: e.target.value })}
           >
@@ -146,6 +159,22 @@ export default function ProductsPage() {
               </option>
             ))}
           </select>
+          {(brands.length > 0 || filters.brand) && (
+            <select
+              className="filter-select"
+              aria-label="Brand"
+              value={filters.brand}
+              onChange={(e) => setFilter({ brand: e.target.value })}
+            >
+              <option value="">All brands</option>
+              <option value="none">No brand</option>
+              {brands.map((b) => (
+                <option key={b.brand} value={b.brand}>
+                  {`${b.brand} (${fmt(b.items)})`}
+                </option>
+              ))}
+            </select>
+          )}
           <select
             className="filter-select"
             aria-label="Status"
@@ -173,7 +202,7 @@ export default function ProductsPage() {
             title={filtered ? 'No matching items' : 'No items yet'}
             body={
               filtered
-                ? 'Try a different search, type, category or status.'
+                ? 'Try a different search, type, category, brand or status.'
                 : 'Create your first product or material to start planning.'
             }
           />
@@ -201,9 +230,44 @@ export default function ProductsPage() {
                   ),
                 },
                 { label: 'Type', render: (r) => <ItemTypeBadge type={r.type} /> },
-                { label: 'Category', render: (r) => text(r.category) || '—' },
+                {
+                  label: 'Category',
+                  render: (r) =>
+                    r.subcategory ? (
+                      <div className="cell-stack">
+                        <strong>{text(r.subcategory)}</strong>
+                        <span>{text(r.top_category)}</span>
+                      </div>
+                    ) : (
+                      text(r.category) || '—'
+                    ),
+                },
+                {
+                  label: 'Brand',
+                  render: (r) =>
+                    r.brand ? (
+                      <div className="cell-stack">
+                        <strong>{text(r.brand)}</strong>
+                        {r.storage_condition && r.storage_condition !== 'AMBIENT' && (
+                          <span>{storageLabels[text(r.storage_condition)]}</span>
+                        )}
+                      </div>
+                    ) : r.storage_condition && r.storage_condition !== 'AMBIENT' ? (
+                      storageLabels[text(r.storage_condition)]
+                    ) : (
+                      '—'
+                    ),
+                },
                 { label: 'Base unit', render: (r) => text(r.uom) },
-                { label: 'Available', render: (r) => `${fmt(r.available, 3)} ${text(r.uom)}` },
+                {
+                  label: 'Available',
+                  render: (r) =>
+                    isStockedType(r.type)
+                      ? `${fmt(r.available, 3)} ${text(r.uom)}`
+                      : r.type === 'KIT'
+                        ? `${fmt(r.kit_components)} components`
+                        : 'No stock kept',
+                },
                 { label: 'Safety stock', render: (r) => fmt(r.reorder_level, 3) },
                 { label: 'Standard cost', render: (r) => money(r.standard_cost) },
                 { label: 'State', render: (r) => <Badge value={r.active ? 'ACTIVE' : 'INACTIVE'} /> },

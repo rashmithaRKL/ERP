@@ -226,7 +226,7 @@ class ApprovalPolicyTest extends AdminTestSupport {
                     folder.resolve("V5_1__threshold.sql"),
                     "UPDATE inventory_settings SET approval_threshold=1234.5,updated_by='u1' WHERE tenant_id='t1';");
             Flyway.configure()
-                    .dataSource(s.db().getDataSource())
+                    .dataSource(scratchSchema(schema))
                     .schemas(schema)
                     .defaultSchema(schema)
                     .locations("classpath:db/migration", "filesystem:" + folder)
@@ -251,7 +251,7 @@ class ApprovalPolicyTest extends AdminTestSupport {
             assertThat(user.get("session_version")).isEqualTo(0);
             assertThat(user.get("must_change_password")).isEqualTo(false);
         } finally {
-            update("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+            dropScratchSchema(schema);
             try (var files = Files.list(folder)) {
                 for (var file : files.toList()) Files.delete(file);
             }

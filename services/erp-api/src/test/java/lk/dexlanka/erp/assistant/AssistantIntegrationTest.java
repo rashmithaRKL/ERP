@@ -1,6 +1,8 @@
 package lk.dexlanka.erp.assistant;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -53,16 +55,21 @@ class AssistantIntegrationTest extends IntegrationTestBase {
 
         var answer = ask(admin, "Stock for Fictional Resin")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.facts.length()").value(1))
+                .andExpect(jsonPath("$.scope").value("DATA"))
+                .andExpect(jsonPath("$.summary").value(containsString("Fictional Resin")))
+                .andExpect(jsonPath("$.summary").value(containsString("9 kg on hand in all warehouses")))
+                .andExpect(jsonPath("$.facts[?(@.label=='On hand')].value").value(hasItem("9 kg")))
+                .andExpect(jsonPath("$.facts[?(@.label=='Warehouse')].value").value(hasItem("All warehouses")))
+                .andExpect(jsonPath("$.sources[0].path").value("/inventory?tab=lots"))
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
-        assertThat(answer).contains("9 kg on hand").doesNotContain("197", "37.26", "42.03");
+        assertThat(answer).doesNotContain("197", "37.26", "42.03");
 
         ask(admin, "What about Fictional Resin?", "Stock for unsupplied SKU")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.contextQuestion").value("Stock for Fictional Resin"))
-                .andExpect(jsonPath("$.facts[0].value").value(org.hamcrest.Matchers.containsString("9 kg on hand")));
+                .andExpect(jsonPath("$.contextQuestion").value("Stock on hand of fictional resin"))
+                .andExpect(jsonPath("$.summary").value(containsString("9 kg on hand")));
 
         var scoped = createUser(tenant.id(), "WAREHOUSE");
         update("UPDATE users SET warehouse_scoped=true WHERE id=?", scoped.id());
@@ -133,7 +140,7 @@ class AssistantIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.explanation").isEmpty());
         ask(admin, "Can you show me the steps?", "Start a cycle count")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.steps[0]").value("Open Inventory and select Counts."))
+                .andExpect(jsonPath("$.steps[0]").value("Open Inventory and choose the Counts tab."))
                 .andExpect(jsonPath("$.action").isEmpty());
         assertThat(count("SELECT COUNT(*) FROM stock_counts WHERE tenant_id=?", tenant.id()))
                 .isZero();
@@ -222,12 +229,12 @@ class AssistantIntegrationTest extends IntegrationTestBase {
                 .content(json.writeValueAsString(Map.of("question", question, "contextQuestion", context))));
     }
 
-    private void stock(TestTenant tenant, Actor admin, String name, String amount, String cost) {
+    private String stock(TestTenant tenant, Actor admin, String name, String amount, String cost) {
         String item = id();
         update("""
                 INSERT INTO items(id,tenant_id,sku,name,type,uom,standard_cost)
                 VALUES(?,?,?,?,'RAW_MATERIAL','kg',?)
                 """, item, tenant.id(), "RESIN-" + item.substring(0, 8), name, bd(cost));
-        openingStock(admin, item, tenant.rawWarehouse(), amount, cost);
+        return openingStock(admin, item, tenant.rawWarehouse(), amount, cost);
     }
 }

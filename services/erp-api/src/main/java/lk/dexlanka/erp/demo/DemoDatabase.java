@@ -6,9 +6,13 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 
-/** Real, file-backed PostgreSQL for loopback-only demonstration. Never used by production. */
+/**
+ * Real, file-backed PostgreSQL for loopback-only demonstration. Never used by production. The API connects as the
+ * embedded cluster's superuser and runs Flyway itself (a throwaway local database); the integration tests use their
+ * own embedded database with the deployment's role split instead (MB-1b, {@code TestDatabase} under src/test).
+ */
 @Configuration
-@Profile({"demo", "test"})
+@Profile("demo")
 class DemoDatabase {
     @Bean(destroyMethod = "close")
     EmbeddedPostgres embeddedPostgres() throws Exception {

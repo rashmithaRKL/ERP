@@ -1,4 +1,4 @@
-import { Fragment, Suspense, useEffect, useState } from 'react';
+import { Fragment, lazy, Suspense, useEffect, useState } from 'react';
 import type { SyntheticEvent } from 'react';
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
@@ -39,7 +39,7 @@ import { OrderDrawer } from '../features/manufacturing/OrderDrawer';
 import { canNavigate, hasModule } from '../features/subscription/modules';
 import { NotIncluded, TrialBanner } from '../features/subscription/SubscriptionNotices';
 import { writeBlock } from '../features/subscription/subscription';
-import { LICENCE_CHANGED } from '../lib/api';
+import { BACKDATING_REQUIRED, LICENCE_CHANGED } from '../lib/api';
 import { OfflineOutbox } from '../features/offline/OfflineOutbox';
 import type { User } from '../lib/api';
 import { csv, text } from '../lib/format';
@@ -56,6 +56,10 @@ import { ProfileDialog } from './ProfileDialog';
 import { findRoute, navItems, navSections, preloadRoute, routes } from './routes';
 import type { PageRoute } from './routes';
 import { useWorkspaceState, WorkspaceProvider } from './workspace';
+
+const BackdatingRequestDialog = lazy(async () => ({
+  default: (await import('../features/backdating/BackdatingRequestDialog')).BackdatingRequestDialog,
+}));
 
 /** Delegated hover/focus handler: starts loading the page behind a navigation link before it is clicked. */
 const preloadLink = (event: SyntheticEvent) => {
@@ -96,6 +100,7 @@ export default function WorkspaceShell({
   const [help, setHelp] = useState(false);
   const [assistant, setAssistant] = useState(false);
   const [navigationOpen, setNavigationOpen] = useState(false);
+  const [backdatingProblem, setBackdatingProblem] = useState<Record<string, unknown> | null>(null);
   const workspace = useWorkspaceState(user);
   const { data, stateQuery, summary, favorites, notify, refresh } = workspace;
   const path = location.pathname;
@@ -137,6 +142,14 @@ export default function WorkspaceShell({
     window.addEventListener(LICENCE_CHANGED, reload);
     return () => window.removeEventListener(LICENCE_CHANGED, reload);
   }, [qc]);
+  useEffect(() => {
+    const open = (event: Event) => {
+      const { detail } = event as CustomEvent<Record<string, unknown>>;
+      if (detail?.code === 'BACKDATING_APPROVAL_REQUIRED') setBackdatingProblem(detail);
+    };
+    window.addEventListener(BACKDATING_REQUIRED, open);
+    return () => window.removeEventListener(BACKDATING_REQUIRED, open);
+  }, []);
   const ws = { ...workspace, user };
   const { active, shortages } = summary;
   // The heading's Export button: the route's rows (derived or fetched), manufacturing orders by default, none for null.
@@ -672,6 +685,19 @@ export default function WorkspaceShell({
           onClose={() => setAssistant(false)}
         />
       </div>
+      {backdatingProblem && (
+        <Suspense fallback={null}>
+          <BackdatingRequestDialog
+            key={JSON.stringify([
+              backdatingProblem.documentType,
+              backdatingProblem.subjectId,
+              backdatingProblem.postingDate,
+            ])}
+            problem={backdatingProblem}
+            onClose={() => setBackdatingProblem(null)}
+          />
+        </Suspense>
+      )}
     </WorkspaceProvider>
   );
 }

@@ -104,6 +104,10 @@ public final class FieldAccess {
             // supplier prices
             Map.entry("base_unit_cost", Group.PURCHASE_PRICE),
             Map.entry("po_unit_cost", Group.PURCHASE_PRICE),
+            // V111 supplier links and reorder suggestions: agreed and last supplier prices, the suggested order value
+            Map.entry("agreed_price", Group.PURCHASE_PRICE),
+            Map.entry("last_price", Group.PURCHASE_PRICE),
+            Map.entry("estimated_value", Group.PURCHASE_PRICE),
             Map.entry("price_variance", Group.PURCHASE_PRICE),
             // customer prices
             Map.entry("unit_price", Group.SALES_PRICE),
@@ -178,7 +182,9 @@ public final class FieldAccess {
             new Scoped("/api/sales/orders/*", "credit", "limit", Group.SALES_PRICE),
             new Scoped("/api/sales/orders/*", "overrides", "exposure", Group.SALES_PRICE),
             // V81: the costing state key's largest unfavourable variances
-            new Scoped("/api/state", "unfavourable", "variance", Group.COST));
+            new Scoped("/api/state", "unfavourable", "variance", Group.COST),
+            // V111: a reorder suggestion's unit_price is the supplier's price, not a customer price
+            new Scoped("/api/purchases/reorder-suggestions", ANY_PARENT, "unit_price", Group.PURCHASE_PRICE));
 
     private static List<Scoped> scoped(Scoped... rules) {
         var out = new ArrayList<>(List.of(rules));

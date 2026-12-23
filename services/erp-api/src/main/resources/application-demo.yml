@@ -1,3 +1,8 @@
+spring:
+  flyway:
+    # MB-1b: Flyway is off by default (deployments migrate in a separate step). The loopback demo migrates its own
+    # embedded database at start, as that cluster's superuser (DemoDatabase).
+    enabled: true
 app:
   demo: true
   mfa:

@@ -28,7 +28,7 @@ All business mutations require a unique `Idempotency-Key` header; keep it across
 | POST | `/manufacturing/{id}/complete` | Partial/final output, scrap and actual conversion cost; OPERATOR |
 | POST | `/purchases` | Original single-item contract: creates a purchase order with one base-unit line and submits it for approval; PLANNER/WAREHOUSE |
 | POST | `/purchases/{id}/approve` | Independent approval (same command as `/purchases/orders/{id}/approve`); PLANNER |
-| POST | `/purchases/{id}/receive` | Original single-lot receipt `{quantity, warehouseId, supplierLot}` of the order's only open line; WAREHOUSE |
+| POST | `/purchases/{id}/receive` | Original single-lot receipt `{quantity, warehouseId, supplierLot, expiryDate?}` of the order's only open line; WAREHOUSE |
 | POST | `/receipts/{id}/invoice` | Original whole-receipt match `{reference}` at the order price (creates a matched supplier invoice); ADMIN |
 | POST | `/quality/{id}/inspect` | Finalize pending inspection `{result, notes, measurements?}`; V12: measurements are required when an inspection plan governs it, a critical characteristic out of specification fails it, and a FAILED decision raises an NCR (see Quality management below); V70: a PASSED decision on a lot under a recall hold is recorded but leaves the lot's status unchanged and the response adds `recallHold` (the recall number) — releasing the lot from the recall applies it; QUALITY |
 | GET | `/quality/inspections?status=&type=&q=&limit=&before=` | V9: inspections, newest first, keyset-paged. `status` `all`/PENDING/PASSED/FAILED, `type` INCOMING/FINAL/RETURN/OPENING/REWORK (V12), `q` matches lot number, item name/SKU and notes. `{items, next, total, counts}`; rows add `sku`, `uom`, `lot_status` and `source_number` (MO, PO, SO or, V12, rework order number), and V12 `plan_id` (pending inspections governed by a plan), `ncr_id`, `ncr_number`; `counts` per status are tenant-wide; all roles |
@@ -48,9 +48,9 @@ All business mutations require a unique `Idempotency-Key` header; keep it across
 | GET | `/partners?type=&q=&status=&limit=&before=` | Partner directory by name, keyset-paged; `type` CUSTOMER/SUPPLIER, `status` all/active/inactive, `q` matches name/email/phone/tax ID; rows include `open_documents` and (customers) `receivables` (dispatched net less return credits) and, since V26, `open_balance` (what the customer owes now) |
 | GET | `/partners/{id}` | `{partner, documents, activity}` (last 10 orders or purchases, partner audit events) |
 | POST | `/partners/{id}` | Edit name, email, phone, addresses, tax ID, payment days, credit limit (customers), active; audited; SALES(customer), WAREHOUSE(supplier), PLANNER. EP-1c: a changed `creditLimit` is ADMIN only (403 otherwise; resend the current value unchanged), audited old → new |
-| POST | `/items` | Create item (`RAW_MATERIAL`/`SEMI_FINISHED`/`FINISHED_GOOD`/`PACKAGING`/`SPARE_PART` (V11: maintenance stock, never a BOM component), any active tenant unit, optional `description`, `categoryId`, `reorderQuantity`, `leadTimeDays`); PLANNER |
-| GET | `/items?q=&type=&category=&active=&limit=&after=` | Item page ordered by SKU (keyset cursor `after` = `next`), `total` and type/active `facets`; `q` matches SKU/name/description or an exact barcode; `category` includes sub-categories (`none` = uncategorized); all roles |
-| GET | `/items/{id}` | Item detail: usage locks, category path, units, conversions, barcodes, variant family, stock by warehouse/lot, where-used, producing BOMs, recent movements, item history; all roles |
+| POST | `/items` | Create item (`RAW_MATERIAL`/`SEMI_FINISHED`/`FINISHED_GOOD`/`PACKAGING`/`SPARE_PART` (V11: maintenance stock, never a BOM component), V104 `TRADING_GOOD`/`CONSUMABLE`/`SERVICE`/`NON_STOCK`/`DIGITAL`/`KIT`/`MADE_TO_ORDER`, any active tenant unit, optional `description`, `categoryId`, `reorderQuantity`, `leadTimeDays` and the V104 retail fields `brand`, `primarySupplierId`, `supplierSku`, `storageCondition`, `reorderPoint`, `soldAtPos`, `purchasable`; see "Retail item types and kits (V104 contract)"); PLANNER |
+| GET | `/items?q=&type=&category=&active=&brand=&limit=&after=` | Item page ordered by SKU (keyset cursor `after` = `next`), `total`, type/active `facets` (all twelve types) and (V104) `brands` `[{brand, items}]`; `q` matches SKU/name/description or an exact barcode; `category` includes sub-categories (`none` = uncategorized); V104 `brand` (case-insensitive, `none` = without a brand); rows add the V104 retail fields, `stocked`, `top_category`, `subcategory` and `kit_components`; all roles |
+| GET | `/items/{id}` | Item detail: usage locks (V104: `typeLocked` is computed, with `typeLockReason`), category path, units, conversions, barcodes, variant family, stock by warehouse/lot, where-used, producing BOMs, recent movements, item history; V104 `kit` (components with `available`), `kitAvailable` (whole kits) and `kitOf` (kits using the item); all roles |
 | GET | `/items/{id}/movements?limit=&before=` | Stock ledger of the item, newest first, keyset cursor; all roles |
 | GET | `/items/{id}/units` | Units a quantity of the item can be entered in (base, item conversions with purchase/sales flags, same-kind standard units) with factors; all roles |
 | GET | `/items/{id}/convert?quantity=&unit=` | The conversion service: `{quantity, unit, factor, baseQuantity, baseUnit, baseDecimals, exact}`, half-up at the base unit's precision; 409 when no conversion exists or the quantity has more decimals than the unit allows; all roles |
@@ -61,6 +61,9 @@ All business mutations require a unique `Idempotency-Key` header; keep it across
 | POST | `/items/{id}/conversions/{unit}/remove` | Remove a conversion (409 while a barcode scans as that unit); PLANNER |
 | POST | `/items/{id}/barcodes`, `/items/{id}/barcodes/{barcodeId}/remove` | Add `{barcode, unit?}` (unique per tenant) / remove; PLANNER |
 | POST | `/items/{id}/scale-label`, `/items/{id}/scale-label/remove` | Configure or remove a weight label for an item. Save accepts `{prefix, decimalPlaces}`. ADMIN and PLANNER. |
+| POST | `/items/{id}/type` | V104: `{type}`; 409 once the item has stock, documents, postings, an open pickup order, a parked sale, kit components or (to a type without stock) kit use; `{id, type, changes}`; PLANNER |
+| POST | `/items/{id}/retail` | V104: full replacement of `{brand, primarySupplierId, supplierSku, storageCondition, reorderPoint, soldAtPos, purchasable}`; `{id, status, changes}`; PLANNER |
+| POST | `/items/{id}/kit` | V104: `{components:[{itemId, quantity}]}` replaces a kit's components (empty clears); `{id, components}`; PLANNER |
 | GET / POST | `/units`, `/units/{code}` | List; create `{code, name, kind, decimals, ratio?}`; update `{name, decimals, active}` (decimals fixed once used); PLANNER for writes |
 | GET / POST | `/item-categories`, `/item-categories/{id}` | Tree-ordered list with paths and item counts; create `{name, parentId?, description?}`; update `{name, parentId, description, active}` (cycles rejected); PLANNER for writes |
 | GET / POST | `/item-templates`, `/item-templates/{id}` | Variant families: list/detail; create `{code, name, description, type, uom, categoryId, attributes:[{name, values}]}`; update `{name, description, categoryId, attributes}` (attribute names fixed and used values kept once variants exist); PLANNER for writes |
@@ -91,7 +94,7 @@ All business mutations require a unique `Idempotency-Key` header; keep it across
 | POST | `/purchases/orders/{id}/approve` | SUBMITTED → APPROVED by an approver role of the `PURCHASE_ORDER` policy (default PLANNER; ADMIN always; 403 otherwise) who neither created nor submitted it (409); supplier and items must still be active |
 | POST | `/purchases/orders/{id}/cancel` | `{reason}`; DRAFT/SUBMITTED/APPROVED (or PARTIAL whose receipts were all rejected) with nothing received; PLANNER, WAREHOUSE for drafts |
 | POST | `/purchases/orders/{id}/close` | `{reason}`; PARTIAL → CLOSED (close short); the remainder leaves MRP supply; PLANNER |
-| POST | `/purchases/orders/{id}/receipts` | `{warehouseId, deliveryNote, lines:[{lineId, quantity, unit?, supplierLot?}]}`: one goods receipt (shared `GRN-…` number) into an **active RAW** warehouse; per line a quarantined lot at the line's base unit cost, a `GOODS_RECEIPT` ledger entry, Dr RAW_INVENTORY / Cr GRNI and an INCOMING inspection; WAREHOUSE |
+| POST | `/purchases/orders/{id}/receipts` | `{warehouseId, deliveryNote, lines:[{lineId, quantity, unit?, supplierLot?, expiryDate?}]}`: one goods receipt (shared `GRN-…` number) into an **active RAW** warehouse; per line a quarantined lot at the line's base unit cost, a `GOODS_RECEIPT` ledger entry, Dr RAW_INVENTORY / Cr GRNI and an INCOMING inspection; WAREHOUSE |
 | POST | `/purchases/orders/{id}/invoices` | `{supplierReference, invoiceDate, notes?, lines:[{receiptId, quantity, unitPrice, unit?, taxCodeId?}], dueDate?}`; FINANCE (V27) and ADMIN. `unit` is the item's base unit (default) or the order line's purchase unit (converted exactly; price per that unit, compared with the order price in that unit); `dueDate` defaults to the invoice date + the supplier's payment days (not before the invoice date, 409); input tax is calculated, recorded and posted (see Payables). Returns `{id, number, status, amount, matchedAmount, priceVariance, taxAmount, nonRecoverableTax, totalAmount, dueDate, taxWarnings}` |
 | POST | `/purchases/receipts/{id}/returns` | `{quantity, reason, debitNote}`: released stock back to the supplier; WAREHOUSE |
 | POST | `/purchases/recommendations` | `{lines:[{itemId, quantity, supplierId?}], dueDate?}`: draft orders from planning shortages, one per supplier; returns `{purchases:[{id, number, supplierId, supplier, lines, total}], count}`; PLANNER/WAREHOUSE |
@@ -113,8 +116,12 @@ Supplier returns: only quality-released receipt lots; quantity ≤ received − 
 ```
 
 ```json
-{"warehouseId":"opaque-raw-warehouse","deliveryNote":"DN-7781","lines":[{"lineId":"opaque-line-1","quantity":"2","unit":"bag","supplierLot":"SUP-LOT-1"}]}
+{"warehouseId":"opaque-raw-warehouse","deliveryNote":"DN-7781","lines":[{"lineId":"opaque-line-1","quantity":"2","unit":"bag","supplierLot":"SUP-LOT-1","expiryDate":"2027-06-15"}]}
 ```
+
+V108 receiving additions are scheduled. On both receiving routes, `expiryDate` is an optional calendar date in
+`YYYY-MM-DD` format. Omission or `null` leaves the lot date unrecorded. An expired date can be recorded for an
+incoming inspection. The receipt goes into quarantine and checkout applies its existing expiry rules after release.
 
 ```json
 {"supplierReference":"INV-88213","invoiceDate":"2026-11-23","notes":null,"lines":[{"receiptId":"opaque-receipt","quantity":"100","unitPrice":"10.5"}]}
@@ -129,8 +136,8 @@ Supplier returns: only quality-released receipt lots; quantity ≤ received − 
 | POST | `/inventory/warehouses/{id}` | Edit `{name, code, kind, active}`; PLANNER/WAREHOUSE |
 | GET / POST | `/inventory/settings` | Read / set `{approvalThreshold}` (default 50,000) — the threshold of the `STOCK_ADJUSTMENT` approval policy (V8; `0` when the policy has no threshold). The read also returns `approvalRequired` and `approverRoles`; set is ADMIN only and keeps the policy's other fields |
 | GET | `/inventory/valuation` | Value per warehouse and quality status, and per inventory account; ADMIN/PLANNER/WAREHOUSE |
-| GET | `/inventory/lots?warehouseId&itemId&status&q&includeEmpty&movable&limit&before` | Lots with balances (available = on hand − reserved) |
-| GET | `/inventory/lots/{id}` | Lot, movements, lots transferred from it, inspections |
+| GET | `/inventory/lots?warehouseId&itemId&status&q&includeEmpty&movable&expiry&limit&before` | Lots with balances (available = on hand − reserved) and nullable `expiry_date` in `YYYY-MM-DD` |
+| GET | `/inventory/lots/{id}` | Lot with nullable `expiry_date`, movements, lots transferred from it, and inspections |
 | GET | `/inventory/ledger?warehouseId&itemId&lotId&reference&q&from&to&limit&before` | Stock ledger; dates are Asia/Colombo calendar days |
 | GET | `/inventory/adjustments?status&reason&q&limit&before`, `/inventory/adjustments/{id}` | Adjustments; detail adds lines, ledger, journal (ADMIN/PLANNER only) and audit events |
 | POST | `/inventory/adjustments` | Draft `{reason, notes, lines[]}`; WAREHOUSE/PLANNER |
@@ -143,6 +150,11 @@ Supplier returns: only quality-released receipt lots; quantity ≤ received − 
 | POST | `/inventory/counts` | Start `{warehouseId, itemId?, itemType?, blind, notes, categoryId?}`: snapshots every countable lot; V9: `categoryId` limits the count to items of that category and all of its sub-categories (combinable with `itemType`; list and detail rows carry `category_id`, `category`); WAREHOUSE/PLANNER |
 | POST | `/inventory/counts/{id}/entries` | `{entries[{lineId, countedQty}]}` while COUNTING; WAREHOUSE/PLANNER |
 | POST | `/inventory/counts/{id}/submit`, `/reopen`, `/post`, `/cancel` | COUNTING → REVIEW → POSTED (variance adjustment), REVIEW → COUNTING, cancel; WAREHOUSE/PLANNER |
+
+The optional `expiry` filter accepts `expired` (earlier than today), `expiring` (today through 30 days
+after today, inclusive), or `undated` (no date recorded). Dates use the Asia/Colombo business calendar,
+as POS checkout does. A missing or blank filter returns lots of every expiry status. Other values return 409.
+Warehouse access, stock filters, sorting and pagination apply in every view.
 
 Lists return `{items, next}`; pass `next` as `before` for the next page (keyset on `created_at, id`; `limit` 1–200, default 50). Adjustment line kinds: `DECREASE` / `INCREASE` (`lotId`, at the lot's current cost; decreases never go below the reserved quantity) and `FOUND` (`itemId`, `warehouseId`, `unitCost`, optional `lotNumber`: a new released lot). Reasons restrict kinds: `DAMAGE`, `EXPIRY`, `SAMPLE` decrease only; `FOUND` increases or adds found stock; `COUNT_VARIANCE`, `OTHER` any. The approval rule compares the **gross** value (increases + decreases) with the threshold. Posting values each line like the existing depletion (balance average value; a full depletion removes the exact remaining value) and posts one balanced journal entry per inventory account and direction against `INVENTORY_ADJUSTMENT`. Transfers post a value-neutral `TRANSFER_OUT`/`TRANSFER_IN` ledger pair and no journal (inventory accounts follow the item type, not the warehouse). Receipts awaiting incoming inspection (quarantined `PURCHASE` lots) cannot be adjusted, transferred or counted. Count posting compares each counted quantity with the lot's ledger quantity when it was counted (V70: the sum of `stock_ledger.delta` up to the line's `counted_at`; before V70 the balance at posting time, which turned movements after counting into phantom variances), applies that variance to the current balance and returns `moved` (lots that changed after the snapshot) and the generated `adjustment`. 409 when later movements leave less than a shortfall to post, or when the result would fall below the reserved quantity. The count detail shows the same `system_qty` while under review (the live balance for lines not yet counted).
 
@@ -305,6 +317,8 @@ reached again is listed once more as `repeated` and not expanded). At most 2,000
 
 ### Administration (`/admin/*`, ADMIN only; accounting periods also FINANCE since V24)
 
+V105 product intake accepts V104 item types. A blank `type` uses the variant family's type or defaults to `FINISHED_GOOD` for a standalone item. Opening quantity, safety stock and reorder quantity must be zero or blank for types without their own stock. The optional retail columns are `brand`, `primary_supplier_id` (active supplier in the workspace), `supplier_sku` (requires the supplier), `storage_condition` (`AMBIENT`, `CHILLED`, `FROZEN`), `reorder_point` (stocked items only, at least the safety stock), `sold_at_pos` and `purchasable` (`TRUE` or `FALSE`). Blank retail fields use the item creation defaults.
+
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/admin/users?q&role&status&limit&before` | Users by name (keyset on `lower(name), id`); `q` matches name/email, `status` `ACTIVE`/`INACTIVE`. Rows: `id, email, name, role, active, created_at, last_login_at, password_changed_at, deactivated_at, must_change_password, mfa_enabled, mfa_enabled_at` (the last two V17); `summary` = `{total, active, inactive, admins, pending_password}` |
@@ -314,10 +328,18 @@ reached again is listed once more as `repeated` and not expanded). At most 2,000
 | POST | `/admin/users/{id}/reset-mfa` | V17: turns off another user's two-step sign-in (lost phone): removes the encrypted secret and every recovery code and signs out the user's open sessions; returns the user row (`mfa_enabled: false`). Not for yourself (409, use the profile menu), 409 when two-step sign-in is not on, 404 for a user of another tenant; an administrator must set it up again at the next password sign-in; audited `USER_MFA_RESET` |
 | GET | `/admin/approval-policies` | `{items}`: one policy per `MANUFACTURING_ORDER`, `PURCHASE_ORDER`, `STOCK_ADJUSTMENT` (the operational documents; the V24 `MANUAL_JOURNAL` policy is read from `GET /accounting/policy` and `GET /approval-policies`) with `approvalRequired, amountThreshold, approverRoles, customized, wired, updatedAt, updatedBy` (`wired` is true for all three since V9) |
 | POST | `/admin/approval-policies/{documentType}` | `{approvalRequired, amountThreshold (null = every document), approverRoles ⊆ PLANNER, WAREHOUSE, QUALITY, SALES, OPERATOR}`; ADMIN always approves, a creator never approves their own document; audited `APPROVAL_POLICY_UPDATED`. In effect for every document type (V9): stock adjustments and count variances when posted (gross value), manufacturing orders when created (estimated cost), purchase orders when submitted (order total). A document at or below the threshold, or any document while approval is off, takes effect directly (`MO_AUTO_APPROVED` / `PO_AUTO_APPROVED` / posted adjustment); approve rights always follow the current approver roles, so a document already waiting is never stranded. V24: `documentType` may be `MANUAL_JOURNAL` (manual journals when submitted, amount = total debits; approver roles ⊆ `FINANCE`, 409 otherwise); `FINANCE` is refused (409) as an approver of the other documents. V46: `CUSTOMER_WRITE_OFF` (invoice write-offs when submitted, amount = the write-off; default approval above Rs. 1,000, approver roles ⊆ `FINANCE`, 409 otherwise) |
-| POST | `/admin/imports/{kind}/validate` | `kind` = `items`, `partners` or `opening-stock`. Dry run of `{fileName, content}` (CSV text): runs the whole import in a rolled-back transaction and returns `{rows, validRows, valid, errors:[{row, column, message}], preview, summary, alreadyImported}`; no Idempotency-Key needed, nothing is kept |
+| POST | `/admin/imports/{kind}/validate` | `kind` = `items`, `partners` or `opening-stock`. Dry run of `{fileName, content, format?, sheet?, mapping?}` (V105 upload body: `format` `CSV` (default), `PASTE` (tab-separated cells copied from a spreadsheet) or `XLSX` (base64 workbook, at most 5 MB, 64 MB uncompressed, 2,000 zip entries; `.xls` is refused); `sheet` picks a worksheet (default the first); `mapping` `{sourceHeader: column | ""}` renames or ignores columns. XLSX formulas read their cached value, dates become `yyyy-MM-dd`, and a number cell in a code column such as `sku` adds a warning because leading zeros may be lost; the response adds `warnings`): runs the whole import in a rolled-back transaction and returns `{rows, validRows, valid, errors:[{row, column, message}], preview, summary, alreadyImported}`; no Idempotency-Key needed, nothing is kept |
 | POST | `/admin/imports/{kind}/commit` | Imports the same file in one transaction, only when every row is valid (409 with the first error otherwise). Idempotent per file content: an already imported file returns its batch with `duplicate: true`. Audited `IMPORT_COMMITTED` plus the per-record audit of each created record |
 | GET | `/admin/imports?limit&before` | Committed batches, newest first |
-| GET | `/admin/imports/{kind}/template` | CSV template (`text/csv` attachment) |
+| GET | `/admin/imports/{kind}/template` | CSV template (`text/csv` attachment); V105: `?format=xlsx` returns the same headers and example row as an Excel workbook (code columns such as `sku` and `barcode` are formatted as text so leading zeros survive). Kinds include `products` |
+| POST | `/admin/imports/{kind}/inspect` | V105, any kind. `{fileName, content, format?, sheet?}` (see the upload body below); nothing is stored. Returns `{kind, fileName, format, sheets, sheet, rows, headers:[{source, key, suggested, samples}], columns:{required, optional, code}, background, limits:{maxRows, maxChars}}`: `suggested` is the import column for each spreadsheet header (exact name ignoring case, spaces and `_-./`, then synonyms such as `Item Code`→`sku`, `Retail Price`→`selling_price`; each column once) |
+| POST | `/admin/import-jobs/{kind}/validate` | V105, `kind` = `products` (the background kinds; others 404). Dry run of every row without the workspace lock: `{kind, fileName, format, sheet, contentHash, rows, validRows, errorRows, valid, errors:[{row, column, message}] (first 500), errorCount, warnings (same shape, first 500), warningCount, preview (first 200), summary {products, variants, barcodes, prices, openingLots, openingValue, accounts, creditAccount}, alreadyImported (job or null), columns, limits}`. Checks required fields, units, categories, variant families and values, tax codes, warehouses, number and date formats, and duplicate SKU, barcode, lot and variant combination within the file and against existing records |
+| POST | `/admin/import-jobs/{kind}` | V105, Idempotency-Key. Starts a chunked background import of the upload plus `acceptErrors` (boolean). 409 when no row is valid, or when rows have errors and `acceptErrors` is not true (invalid rows are then stored as FAILED). The same mapped table again returns the existing job with `duplicate: true`. Returns the job (fields below). Audited `IMPORT_JOB_STARTED` |
+| GET | `/admin/import-jobs?limit=20&before=` | V105 import jobs, newest first, keyset-paged (`{items, next}`, limit 1–200). Job fields: `id, number (IMP-…, shared with the V8 batches), kind, file_name, file_format, status (QUEUED, RUNNING, COMPLETED, COMPLETED_WITH_ERRORS, CANCELLED), total_rows, imported_rows, failed_rows, cancelled_rows, processed_rows, pending_rows, progress (0–100), opening_value, retries, columns, created_by, created_at, updated_at, finished_at, cancelled_by, cancelled_at, worker_status, worker_attempts, stalled` (`stalled`: queued or running while its background job is DEAD) |
+| GET | `/admin/import-jobs/{id}` | One job plus `errors` (first 100 failed rows: `row, sku, column, message`); another workspace's job is 404 |
+| POST | `/admin/import-jobs/{id}/cancel` | Idempotency-Key. Pending rows become CANCELLED; rows already imported stay imported (409 unless QUEUED or RUNNING). Audited `IMPORT_JOB_CANCELLED` |
+| POST | `/admin/import-jobs/{id}/retry` | Idempotency-Key. Failed and cancelled rows go back to PENDING and the job is queued again (409 unless COMPLETED_WITH_ERRORS or CANCELLED with such rows, or stalled). Imported rows are never processed again. Audited `IMPORT_JOB_RETRIED` |
+| GET | `/admin/import-jobs/{id}/failed-rows` | CSV (UTF-8 with BOM, `<number>-failed-rows.csv`) of the failed and cancelled rows: `source_row`, the mapped columns and `import_error`; formula-like cells are prefixed with `'`. The file can be corrected and imported again (the two extra columns are ignored) |
 | GET | `/admin/audit?actor&action&q&from&to&limit&before` | Audit trail, newest first (keyset on `created_at, id`); `actor` and `action` exact, `q` matches reference or detail, `from`/`to` inclusive Asia/Colombo dates. EP-1b (V68): optional exact filters `actorId`, `entityType`, `entityId`; rows add `actor_id, actor_email, actor_name` (the user's current name), `entity_type, entity_id, changes` (`{before, after}` with only the changed fields, `before` null for a created record), `request_id, ip, user_agent`. All are null on rows written before V68 |
 | GET | `/admin/audit/facets` | `{actors, actions}` for the filter pickers; EP-1b adds `people` (`[{id, name, email}]`, users with audit entries) for `actorId` |
 | GET | `/admin/audit/export?actor&action&q&from&to` | The same filter as a streamed CSV (UTF-8 with BOM, at most 50,000 rows; header `X-Export-Truncated`); formula-like cells are prefixed with `'`; the export is audited `AUDIT_EXPORTED`. EP-1b appends the columns `Actor email, Actor id, Record type, Record id, Changes, Client address, User agent, Request id` (empty for older rows) and accepts `actorId`, `entityType`, `entityId` |
@@ -801,7 +823,7 @@ Sales lines (V9) store the entered `quantity`, `unit`, `factor` (base units per 
 
 Units: stock, BOM quantities and documents are stored in the item's base unit. `GET /items/{id}/convert?quantity=3&unit=bag` returns `{"baseQuantity":75,"baseUnit":"kg","exact":true,...}`. Other features convert with `catalog.UnitService.toBase(actor, itemId, quantity, unit)` (or `toBaseExact`, which refuses rounding) inside their own transaction; purchase-order lines and goods receipts use it since V6, sales-order lines since V9 (supplier invoice lines are still entered in the base unit).
 
-Errors use HTTP 400 (invalid input), 401 (unauthenticated), 403 (role/CSRF/password change required/two-step sign-in code or set-up required), 404 (missing/unowned record), 409 (business state/quantity/reference conflict), 429 (login limit; account sign-in lockout, EP-1b; repeated wrong current passwords; repeated wrong two-step sign-in codes), and sanitized 500s. The body depends on where the error is raised:
+Errors use HTTP 400 (invalid input), 401 (unauthenticated), 403 (role/CSRF/password change required/two-step sign-in code or set-up required), 404 (missing/unowned record), 409 (business state/quantity/reference conflict), 429 (login limit; account sign-in lockout, EP-1b; repeated wrong current passwords; repeated wrong two-step sign-in codes; the per-user and per-workspace request limit, MB-14a), and sanitized 500s. The body depends on where the error is raised:
 
 | Cause | Status | Body |
 |---|---|---|
@@ -822,13 +844,14 @@ Errors use HTTP 400 (invalid input), 401 (unauthenticated), 403 (role/CSRF/passw
 | Unexpected server fault (EP-1b) | 500 | `application/problem+json`; `detail` "The request could not be completed. Try again or contact your administrator."; logged once at ERROR with the stack trace and the `requestId` |
 | Password change attempt limit (V9) | 429 | `application/problem+json`; `detail` "Too many incorrect current passwords. Try again in N minutes." |
 | Two-step sign-in code attempt limit (V17) | 429 | `application/problem+json`; `detail` "Too many incorrect codes. Try again in N minutes." |
+| Request limit (MB-14a) | 429 | `application/problem+json` `{"title":"Too Many Requests","status":429,"detail":"Your workspace is sending too many requests. Wait a moment and try again.","message":(same),"code":"WORKSPACE_RATE_LIMITED",requestId}` with `Retry-After` (whole seconds); when the user's (or session's) own bucket refused, `"code":"USER_RATE_LIMITED"` and `"detail":"You are sending too many requests. Wait a moment and try again."`; see Production operations (MB-14a) |
 | Business write while the licence makes the workspace read-only (V36) | 403 | `{"message":"Read-only: … Your data is safe and can still be viewed and exported. …","code":"LICENCE_READ_ONLY","state":"EXPIRED"}` (`state` EXPIRED, MISSING or INVALID) |
 | Creating or reactivating a user beyond the licence's `maxActiveUsers` (V36, trigger) | 409 | `application/problem+json`; `detail` "Your licence allows N active users and N are active. Deactivate a user or install a licence with more users." |
 | Rejected licence file (V36) | 422 / 413 | `{"message","code"}`, `code` `LICENCE_…` (see Licensing) |
 
 Clients should show `message`, falling back to `detail`. A lost response is resolved by retrying with the same key, not creating another logical transaction.
 
-Request ids (EP-1b): every response carries an `X-Request-Id` header. A client may send its own (8–128 characters: letters, digits, `.`, `_`, `:`, `-`, starting with a letter or digit); any other value is replaced by a generated UUID. Every `application/problem+json` body also carries it as `requestId`, and every server log line of that request carries it in brackets. Audit entries and sign-in events store it as `request_id`.
+Request ids (EP-1b): every response carries an `X-Request-Id` header. A trusted proxy (`TRUSTED_PROXIES`; MB-14a: the gateway and nginx set it) may send one (8–128 characters: letters, digits, `.`, `_`, `:`, `-`, starting with a letter or digit); any other value, and any id sent by a client directly, is replaced by a generated UUID. Every `application/problem+json` body also carries it as `requestId`, and every server log line of that request carries it in brackets. Audit entries and sign-in events store it as `request_id`. MB-14a: with JSON logs, every log line of the request also carries `tenantId` (the workspace), `userId` (the user or platform operator id, never an email address) and `route` (`METHOD /path`, no query string) as fields; background jobs log under `job-<job id>-<attempt>` and the outbox relay under `outbox-<uuid>`.
 
 `/state` key `purchases` is one summary row per purchase order (supplier, status, total, `line_count`, aggregated item names as `item`, summed base `quantity`/`received`/`returned` with `uom` when all lines share one); it replaces the former single-item rows. MRP `incoming` = open base quantity on lines of APPROVED/PARTIAL orders.
 `/state` key `bomCosts` (V7) carries the roll-up of every revision (`bom_id, unitCost, singleLevelCost, levels, depth, missingBoms, cycle, active, source_bom_id, source_revision, semi_finished`); `orders` rows carry `parent_order_id`; `mrp` rows keep their original columns and add the multi-level ones listed above (without `pegging`).
@@ -1330,6 +1353,7 @@ All commands below require CSRF and an idempotency key. Lists return `{rows,next
 | POST | `/operator/workspaces/{id}/change-plan` | `{planCode,effectiveFrom,trialEndsOn?,reason}` appends a dated assignment. |
 | GET, POST | `/operator/plans` | List plans or save `{code,name,modules,seatLimit?,trialDays?,active}`. |
 | GET | `/operator/audit` | Paged platform audit, including operator access to workspace metadata. |
+| GET | `/operator/metrics` | MB-14a: the operations metrics of this API process (see Production operations (MB-14a)); `Cache-Control: no-store`; audited `OPERATIONS_METRICS_VIEWED`. |
 
 Absent modules return HTTP 403 with `MODULE_NOT_ENTITLED` and the module code. The
 `/state` response omits unavailable optional sections and keeps sales and purchase arrays empty
@@ -1357,6 +1381,56 @@ unsafe HTTP methods with 403 `DEMO_READ_ONLY`.
 
 Branding commands take an `Idempotency-Key` and a JSON object with `accentColor` (six-digit hex) and `logo`
 (PNG or JPEG data URI, up to 192 KB and 1024 × 1024 pixels). Set either value to null to restore its default.
+
+### Workspace theme tokens (MB-3a, V110)
+
+`GET /auth/me` adds `theme`: the workspace's theme tokens that differ from the defaults (`{}` for today's look). The web
+applies them as CSS custom properties in light and dark mode. The V96 accent colour and logo are unchanged and stay in
+`branding`.
+
+| Method | Route | Use |
+|---|---|---|
+| GET | `/admin/workspace-theme` | ADMIN. `{schema: 1, tokens, defaults, revision, updatedAt, updatedBy, warnings, choices}`. `revision` is 0 before the first save; `choices` lists the colour keys, font ids, densities, navigation styles, sign-in layouts and the numeric ranges. |
+| POST | `/admin/workspace-theme` | ADMIN, CSRF, `Idempotency-Key`. Body `{tokens: {...}, expectedRevision?}` replaces the whole theme (`{tokens: {}}` resets it). When `expectedRevision` is sent and is not the current revision (0 before the first save), the response is 409 and nothing changes. Returns `{saved: true, changed, revision, tokens, warnings}`. Saving the theme already stored returns `changed: false` with the same revision and writes no audit entry. Any other save writes audit `WORKSPACE_THEME_CHANGED` (entity `WORKSPACE_THEME`) with the changed tokens before and after. Refused with 403 `SUBSCRIPTION_EXPIRED` while the workspace is read-only. |
+| POST | `/operator/workspaces/{id}/theme/reset` | Platform operator, CSRF, `Idempotency-Key`, no body. Removes the workspace's theme so it shows the defaults, for a theme that locked its users out. Recorded in the platform audit as `WORKSPACE_THEME_RESET`. Returns 404 for an unknown workspace. |
+
+Token object (schema 1). Every key is optional; a value equal to its default is dropped and not stored:
+
+| Key | Values | Default |
+|---|---|---|
+| `colors.light`, `colors.dark` | objects keyed by `background`, `surface`, `soft`, `border`, `text`, `heading`, `muted`, `secondary`, `focus`, `success`, `warning`, `danger`, `info`, `sidebar`, `sidebarText`; each a six-digit hex colour (`#1a2b3c`, stored lower case) | today's palette (light `text` `#243047`, dark `background` `#101724`, …; `GET` returns all) |
+| `fontBody`, `fontHeading` | `DM_SANS`, `MANROPE`, `SYSTEM`, `HUMANIST`, `SERIF` (ids; the web maps them to its own font stacks, no font URLs) | `DM_SANS`, `MANROPE` |
+| `fontScale` | whole number 90–120: per cent of the font sizes in the shell stylesheets (`styles.css`, which holds the navigation, header, tables, forms, dialogs and badges, and `adaptiveWorkspace.css`). The 39 feature stylesheets keep their own sizes for now. Phone form fields stay at 16 px or more. | 100 |
+| `radius` | whole number 0–12 (pixels for controls; panels and dialogs scale with it) | 5 |
+| `density` | `COMPACT`, `COMFORTABLE`, `SPACIOUS`: the vertical padding of shared table cells, navigation items, buttons and form fields. A component's own padding, such as tables in dialogs, takes precedence. | `COMFORTABLE` |
+| `navigation` | `DARK`, `LIGHT`. With `LIGHT`, only the sidebar takes the surface and secondary colours, and the `sidebar`/`sidebarText` tokens are not used. Those two tokens colour only the sidebar, never the sign-in panel or POS screens. | `DARK` |
+| `signInLayout` | `SPLIT`, `SPLIT_REVERSED`, `CENTERED` | `SPLIT` |
+
+An unknown key or colour name, a colour in another format (`red`, `#abc`, `rgb()`), a font that is not an id, a
+non-integer or out-of-range number, or a missing `tokens` object answers 409 and stores nothing.
+
+**Contrast.** `warnings` lists WCAG 2.2 AA shortfalls in both modes as `{mode, foreground, background, ratio, minimum,
+blocking}`:
+
+- 4.5:1 for `text` on `surface`, `background` and `soft`.
+- 4.5:1 for `heading` on `surface` and `background`.
+- 4.5:1 for `muted` on `surface` and `background`.
+- 4.5:1 for `secondary` and the four status colours on `surface`.
+- 4.5:1 for `sidebarText` on `sidebar`, checked only with the dark navigation.
+- 3:1 for `focus` on `surface`.
+
+The core pairs are `text` on `surface`, `background` and `soft`, `heading` on `background`, and `sidebarText` on
+`sidebar` with the dark navigation. A core pair below **3:1** is unreadable: the save is refused with 409, and the
+message names each such pair. Every other shortfall is advisory. Secondary buttons are `text` on `surface`. Primary
+buttons use the V96 accent with a black or white label chosen for contrast. The defaults produce no warnings.
+
+**Recovery.**
+
+- Opening any page with `?theme=default` shows the default look for that page load. The page ignores both the theme
+  and its cached copy.
+- The web caches the last theme it loaded (`localStorage` `dex-workspace-theme`) for the sign-in page. Signing out and
+  operator sessions clear that cache.
+- The platform operator's reset above removes a workspace's theme.
 
 ### First-administrator activation links (MB-0g, V97)
 
@@ -1406,6 +1480,190 @@ filterable by `event`): `ACTIVATION_ISSUED`, `ACTIVATION_SUCCEEDED`, `ACTIVATION
 reset of another user's password (`POST /admin/users/{id}/reset-password`) is unchanged and still returns a one-time
 `temporaryPassword`.
 
+### MB-0i super-admin and client admins (V114 contract)
+
+DexLanka is the **one** platform operator ("super admin"). Workspace administrators (role `ADMIN` inside a client's
+workspace) can be many; the operator is exactly one, never sees a workspace's business data, never sets or sees a
+password, and **cannot sign in as a client: there is no impersonation route and none will be added**. Every rule below
+is enforced by the API (and the database where noted); the web console only reflects it.
+
+**Exactly one operator.** The database refuses a second operator (`platform_operators_exactly_one`, a unique index on a
+constant over the rows that are not retired). No API route creates, deletes or retires an operator. The environment
+bootstrap (`PLATFORM_OPERATOR_EMAIL`/`PASSWORD`) creates the operator only on a database that has none. A lost
+password or authenticator is recovered on the server only (break-glass, `scripts/operator-recovery.sh`, see
+`docs/deployment/OPERATIONS.md`); it is not reachable over HTTP. It prints one link (30 minutes, single use) that goes
+through the same public `POST /auth/activation/check` and `POST /auth/activation` as a workspace link; the check then
+answers `workspaceName: "the DexLanka platform"`, and the operator sets up two-step sign-in again at the next sign-in.
+
+**Step-up (fresh password + authenticator code).** Every unsafe request (`POST`, `PUT`, `PATCH`, `DELETE`) under
+`/api/operator/**` except `/api/operator/step-up` and `/api/operator/session/keep-alive`, and an operator's
+`POST /api/auth/mfa/recovery-codes`, needs a step-up confirmed within the last **5 minutes** in this session. New
+console routes (for example MB-0h's module routes) are covered without code of their own. Otherwise (exact shape, as
+the tests assert it; clients key on the `code` field and the 401 status, never on the text):
+
+```
+401 Unauthorized
+Content-Type: application/problem+json
+{"type":"about:blank","title":"Unauthorized","status":401,
+ "detail":"Confirm your password and authenticator code to continue","instance":"/api/operator/…",
+ "code":"STEP_UP_REQUIRED","message":"Confirm your password and authenticator code to continue",
+ "stepUpValidMinutes":5,"requestId":"…"}
+```
+
+This 401 is not a sign-out: the session stays valid. A signed-out or ended session never answers `STEP_UP_REQUIRED`
+(it answers `{"message":"Please sign in"}`, with `code: OPERATOR_SESSION_ENDED` when the operator rules ended it).
+
+The check runs after CSRF and the session checks and before the body is read or the `Idempotency-Key` is looked at, so
+an identical replay after the window also needs a new step-up. Completing a sign-in (the code step, or finishing the
+two-step set-up) counts as a step-up. The local demo's platform persona (loopback only, no password) is exempt, like its
+two-step exemption (ADR-008). Clients: on `STEP_UP_REQUIRED`, ask for the password and a code, call the step-up route,
+then repeat the original request **with the same `Idempotency-Key`**. Do not treat this 401 as a sign-out.
+
+| Method | Path | Contract |
+|---|---|---|
+| POST | `/operator/step-up` | `{password, code}` (code: a 6-digit authenticator code or an unused recovery code, which is then used up). 200 `{stepUpUntil, method: "TOTP"\|"RECOVERY_CODE", recoveryCodesLeft}`, `Cache-Control: no-store`. CSRF required; no `Idempotency-Key` (ignored if sent). Wrong password or code: 409 problem, `detail` names which; too many wrong passwords or codes: 429 (the existing per-account password and code limits). Audited `OPERATOR_STEP_UP`; a refusal is a security event (`MFA_FAILED`). |
+
+**Operator sessions.**
+
+- Idle timeout **15 minutes**, absolute timeout **8 hours** from the password sign-in, whatever the activity.
+- **One session.** Completing a sign-in (code step or two-step set-up; not the password step alone, so knowing the
+  password cannot sign the operator out) ends every other operator session at its next request.
+- A session ended for one of these reasons answers its next request like any signed-out request, 401
+  `{"message":"Please sign in","code":"OPERATOR_SESSION_ENDED","reason":"REPLACED"|"IDLE"|"EXPIRED"}`.
+- `GET /auth/me` for an operator adds:
+  - `lastLoginAddress` (the address of this sign-in; `lastLoginAt` keeps its meaning, the time of this sign-in);
+  - `previousSignIn: {at, address}` or `null` (the completed sign-in before this one: show it so the operator notices a
+    sign-in that was not theirs);
+  - `session: {startedAt, expiresAt, idleTimeoutMinutes: 15, stepUpUntil}` (`stepUpUntil` null when no step-up is
+    current).
+- Addresses are the client address behind a trusted proxy (`TRUSTED_PROXIES`).
+- **Keep-alive.** Every request of a signed-in operator session renews the idle timer, `GET /auth/me` included, so a
+  console that polls in the background never goes idle: poll nothing on a timer. "Stay signed in" calls
+  `POST /operator/session/keep-alive` (CSRF; no `Idempotency-Key`, no step-up, not audited): 200
+  `{session: {startedAt, expiresAt, idleTimeoutMinutes, stepUpUntil}}`, `Cache-Control: no-store`. It renews only the
+  idle timer; the 8-hour limit (`expiresAt`) is never extended. An ended session answers it with the 401 above.
+
+**Operator sign-in protection (stricter, but strangers cannot lock DexLanka out).** The operator's sign-in name is
+never hard-locked. Instead, failed operator passwords are counted per client address (kept in the database,
+`platform_operator_sign_in_failures`, 24 hours): after 3 failures from an address, that address must wait 1 minute
+after its last failure, then 2, 4, 8 … up to 60 minutes, before the operator password is checked again from it. While it
+waits, a sign-in with the operator's name from that address answers the usual 429 `ACCOUNT_LOCKED` with `Retry-After`
+(the password is not checked). When more than 30 operator failures arrive from all addresses within an hour (a
+distributed attack), every address waits after its first failure. An address without failures (the operator's own) is
+never delayed by other addresses' failures. The per-address limit of 10 sign-in attempts a minute still applies. At the
+code step, a valid unused recovery code is accepted even while authenticator codes are refused for too many wrong
+codes.
+
+**Operator host and networks (optional, off by default).**
+
+| Setting | Effect |
+|---|---|
+| `OPERATOR_HOST` (`app.operator.host`), for example `ops.example.com` | `/api/operator/**` answers only on requests whose `Host` is that name, and the operator's sign-in name is accepted only there. On that host, workspace routes (everything except the operator console, `/api/auth/**` and the health probes) are refused and workspace sign-in names are refused. |
+| `OPERATOR_ALLOWED_NETWORKS` (`app.operator.allowed-networks`), comma-separated CIDRs or addresses | `/api/operator/**` and the operator's sign-in answer only for client addresses (behind `TRUSTED_PROXIES`) inside these networks. Empty = no network limit. |
+
+A refused console request answers 404 `{"message":"Not found"}` (the console's existence is not revealed). A refused
+sign-in answers exactly like a wrong password (401 `{"message":"Email or password is incorrect"}`) without checking
+the password or counting a failure. A signed-in operator session seen on another host, or from outside the networks,
+is ended.
+
+**Tamper-evident platform audit.** Each `platform_audit_events` row has a `chain_no` (1, 2, 3 …) and stores
+`row_hash = sha256(canonical row including prev_hash)` where `prev_hash` is the previous row's `row_hash` (64 zeros for
+the first). The database computes it on insert (the client cannot choose it) and refuses UPDATE, DELETE and TRUNCATE.
+Operator actions record `changes: {before, after}` (only the fields that changed; never a password, hash, token, code
+or secret), plus the client `ip` and the request's `requestId`.
+
+| Method | Path | Contract |
+|---|---|---|
+| GET | `/operator/audit` | Existing page (`limit` 1–100, default 25; `cursor` = the previous page's `nextCursor`); rows also carry `chainNo`, `changes`, `ip`, `requestId`. Optional `workspaceId` keeps only that workspace's rows, applied before paging (pass the same `workspaceId` with the cursor); a malformed id is 400, an unknown one an empty page. Audited `PLATFORM_AUDIT_VIEWED` (with the workspace when filtered). |
+| GET | `/operator/audit/verify` | Recomputes the whole chain in the API: 200 `{intact, rows, head: {chainNo, hash} \| null, firstBroken: null \| {chainNo, id, reason}, checkedAt}`. `reason` is `HASH_MISMATCH` (the row was changed), `LINK_MISMATCH` (its `prev_hash` is not the previous row's hash: a row was removed, inserted or changed before it) or `GAP` (a chain number is missing). Record `head.hash` outside the server now and then: a later rewrite of the whole chain would not match it. Audited `PLATFORM_AUDIT_VERIFIED`. |
+
+**Client administrators** (`OperatorClientAdminsController`). Only users with role `ADMIN` of the workspace in the path
+are visible or changeable; an unknown workspace, an unknown user, a user of another workspace or a non-ADMIN user all
+answer the same 404 `{"detail":"Not found",…}`. Responses carry metadata only (never business data, never a password
+hash, MFA secret or recovery code). Every write needs CSRF, a current step-up (401 `STEP_UP_REQUIRED`) and an
+`Idempotency-Key` (missing: 400; reused with a different body: 409; identical replay: the stored answer, with
+`activation: null`). Every write body is `{reason}` (5–400 characters) unless noted, and every write is recorded in the
+platform audit (with before/after) and in the workspace's own audit trail as done by "<operator name> (service
+provider)". Activation links work like V97's (`/activate#token=…`, 24 hours, single use, SHA-256 stored, revoke the
+earlier open link), with purpose `ADMIN_ACTIVATION`; the administrator opens it, sets their own password through
+`POST /auth/activation`, then signs in, where the two-step policy applies. Sending the link (e-mail) follows with
+MB-20a; until then the console shows the link once to hand over through a separate channel.
+
+| Method | Path under `/operator/workspaces/{id}` | Contract |
+|---|---|---|
+| GET | `/admins` | `{workspaceId, workspaceName, workspaceStatus, seatLimit, seatsUsed, rows: [{id, name, email, status, firstAdmin, mfaEnabled, locked, lockedUntil, lastSignInAt, createdAt, activationExpiresAt}]}`; `status` is `ACTIVE`, `PENDING_ACTIVATION` (must still set a password with a link) or `DISABLED`; `activationExpiresAt` is the open link's expiry or null. Audited `WORKSPACE_ADMINS_VIEWED`. |
+| POST | `/admins` | `{name, email, reason}` (name ≤ 160, email ≤ 254) adds an administrator who cannot sign in until they use the link: 200 `{id, workspaceId, name, email, status: "PENDING_ACTIVATION", activation: {path, expiresAt}}`, `Cache-Control: no-store`. 409: the email belongs to a workspace user or the operator; the plan's seat limit is reached (the V42 seat trigger's message); the workspace is not `ACTIVE`. |
+| POST | `/admins/{userId}/disable` | The login stops working and every session of that user ends at its next request; open links are revoked. 200 `{id, status: "DISABLED"}`. 409 when already disabled. |
+| POST | `/admins/{userId}/enable` | 200 `{id, status}` (`ACTIVE` or `PENDING_ACTIVATION`). 409 when already enabled or when the seat limit is reached. |
+| POST | `/admins/{userId}/reset-password` | Forced reset: the old password stops working at once (replaced by an unusable one), sessions end, earlier links are revoked, a new link is issued. 200 `{id, status: "PENDING_ACTIVATION", activation}`, `no-store`. 409 when the workspace is not `ACTIVE` or the login is disabled. |
+| POST | `/admins/{userId}/reset-mfa` | Two-step sign-in is turned off, its recovery codes deleted and sessions ended; the administrator sets it up again at the next sign-in. 200 `{id, mfaEnabled: false}`. 409 when it is already off. |
+| POST | `/admins/{userId}/unlock` | Clears the sign-in lock and the counted failures of the administrator's sign-in name. 200 `{id, locked: false, wasLocked}`. |
+| POST | `/admins/{userId}/activation-link` | Resends: a new link for an administrator still `PENDING_ACTIVATION` (the earlier one stops working). 200 `{id, activation}`, `no-store`. 409 otherwise, or when the workspace is not `ACTIVE`. |
+
+Workspace audit codes (for `features/audit/auditLabel.ts`): `WORKSPACE_ADMIN_ADDED`, `WORKSPACE_ADMIN_DISABLED`,
+`WORKSPACE_ADMIN_ENABLED`, `WORKSPACE_ADMIN_PASSWORD_RESET`, `WORKSPACE_ADMIN_MFA_RESET`, `WORKSPACE_ADMIN_UNLOCKED`
+and the existing `WORKSPACE_ADMIN_ACTIVATION_LINK_ISSUED`. Platform audit adds the same codes plus
+`WORKSPACE_ADMINS_VIEWED`, `OPERATOR_STEP_UP`, `PLATFORM_AUDIT_VERIFIED`, `OPERATOR_RECOVERED`,
+`OPERATOR_ACTIVATED` and `OPERATOR_SIGN_IN_DELAYED`.
+
+**Attack surface summary (what the tests prove).** A workspace user (any role, `ADMIN` included) gets 403
+`OPERATOR_ONLY` on every `/api/operator/**` route; the operator gets 403 `OPERATOR_FORBIDDEN` on workspace data routes;
+unknown workspace ids give 404 with no detail; missing CSRF is 403 and a missing `Idempotency-Key` 400; an encoded
+spelling of a route (`/api/%6Fperator/…`, `…/susp%65nd`) meets the same refusal or a 400 (`CanonicalApiPath`); step-up
+is required and expires; a second operator session ends the first; a second operator cannot be inserted, retired or
+deleted; a changed audit row is reported by `/operator/audit/verify`; host and network limits refuse as above.
+(`OperatorHardeningTest`, `OperatorClientAdminsTest`.)
+
+#### Security review fixes (22 December 2026)
+
+- **One folding of sign-in names.** The entered email is NFKC-normalised, trimmed and lower-cased with Java's root
+  locale once (`SecurityEvents.account`); the account lookup compares that value with `lower(email)` and the lockout,
+  the operator's address delay and the operator host/network gate use the same value. The database never folds what
+  was typed. After the account is loaded, and before its password is checked, the operator rules are applied again
+  from the loaded account (not the typed spelling): outside `OPERATOR_HOST`/`OPERATOR_ALLOWED_NETWORKS` the sign-in
+  answers like a wrong password (the password is still hashed, so the answer takes as long) and is not counted; a
+  waiting address answers 429 `ACCOUNT_LOCKED`; a workspace account on the operator host answers like a wrong password.
+- **Operator sign-in delays.** Failures are counted per client address, and for IPv6 per `/64`
+  (`2001:db8:1:2::/64`). Above `app.operator.sign-in.global-failures-per-hour` (30) failures within an hour from all
+  addresses, every address waits (429 `ACCOUNT_LOCKED`, `Retry-After`) until the failures of the last hour fall back to
+  the ceiling; refused attempts are not counted, so a distributed attack gets about 30 guesses an hour. Never delayed
+  by that global wait: addresses inside `OPERATOR_ALLOWED_NETWORKS` and the addresses of the operator's last two
+  completed sign-ins within 30 days (their own failures still count). The operator's name is still never locked.
+  The platform audit records only the start of an address's wait (`OPERATOR_SIGN_IN_DELAYED`, once per address and
+  24 hours, none during a global wait) and at most one global entry an hour (reference `all addresses`); every
+  failure stays a security event.
+- **Limits per process (risk R13).** The per-address sign-in limit (`LoginRateLimit`, 10 a minute), the activation
+  request limit (`ActivationRateLimit`), and the password and authenticator-code attempt limits (`PasswordAttemptLimit`,
+  `MfaAttemptLimit`, used by sign-in codes and the step-up) are kept in memory per API process: they start at zero on
+  a restart, and two API processes each allow their own count. The workspace lockout, the operator's address delays and
+  the invalid-activation-link limit are in the database and hold across processes and restarts.
+- **Operator password change.** `POST /auth/password` by the operator needs a current step-up (401
+  `STEP_UP_REQUIRED`, as above), like the console's other dangerous actions.
+- **Audit anchor.** `GET /operator/audit/verify?anchorChainNo=&anchorHash=` adds `anchor: {chainNo, found, matches}`:
+  whether that row still has the hash written down earlier, outside the server (both parameters or neither, else 400).
+- **Workspace list filters.** `GET /operator/workspaces` takes `q` (part of the name, code, package code or name, or an
+  administrator's email; case ignored; searched as text, never as a pattern; at most 100 characters, else 400) and
+  `status` (`ACTIVE` or `SUSPENDED`, else 400). Both are applied before paging; pass them again with the `cursor`. The
+  `WORKSPACES_VIEWED` entry names the filters.
+- **Client-administrator notices (accepted risk until MB-20a).** The console still answers activation links for the
+  administrators it adds or resets, so the operator could open such a link before the administrator does. Every
+  operator action on a workspace's administrator logins (`WORKSPACE_ADMIN_ADDED`, `_DISABLED`, `_ENABLED`,
+  `_PASSWORD_RESET`, `_MFA_RESET`, `_UNLOCKED`, `_ACTIVATION_LINK_ISSUED`) is therefore shown to that workspace's
+  administrators: the ADMIN-only `subscription` state section adds `providerActions` (the last 7 days, newest first,
+  at most 20: `{id, action, account, detail, by, at}`, from the workspace's own audit trail, never the link) and
+  `attention.providerActions` (their number); the web lists them in the attention center and on the overview, linking
+  to the audit trail. A taken-over login also stops working for its owner (a reset replaces the password), so it is
+  noticed. Deliver links to the administrator's mailbox only once MB-20a exists; then stop answering them.
+- **Module gaps.** Without `INVENTORY`, `GET /items` and `GET /items/{id}` answer `on_hand`, `reserved`, `available`
+  and `stock_value` as null (also on variant rows and `GET /items/by-barcode`), `stock` and `movements` empty and
+  `kitAvailable` null; opening-stock imports (`/admin/imports/opening-stock/…` and `/admin/imports/…/inspect` for that
+  kind) answer 403 `{"code":"MODULE_NOT_ENTITLED","module":"INVENTORY",…}`, and a product-import row with an opening
+  quantity is a row error. The `metrics` state section keeps its keys: `active_orders`, `output`, `scrap` and
+  `overdue` are null without `MANUFACTURING`, `pending_qc` null without `INVENTORY`. `ANALYTICS` requires `INVENTORY`;
+  its operations counts follow their own sections (sales orders and deliveries zero without `SALES_PROCUREMENT`,
+  production zero without `MANUFACTURING`), and a shipment forecast has no history without `SALES_PROCUREMENT`.
+- **Base only.** A client may be added with no optional section (`modules: []`): the workspace has the base only.
+
 ### Point of sale (`/pos/*`, V84)
 
 POS plan module (403 `MODULE_NOT_ENTITLED` otherwise). Roles: till = CASHIER, SALES (a CASHIER only on the registers
@@ -1418,9 +1676,11 @@ warehouses (V37) gets 403 `WAREHOUSE_SCOPE_REQUIRED` on every POS call.
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/pos/till?registerId=` | Till: `{registers (the caller may sell on), register, session (open, or null), session_is_mine, methods, quick_keys (priced on the business date), parked, denominations, pin_set}` |
-| GET | `/pos/catalog?registerId=&q=&limit=` | Priced items (per sales unit) and charges matching `q`: `item_id`/`charge_code`, `name`, `sku`, `unit`, `unit_price`, `open_price`, `min_price`, `max_price`, `tax_code` |
+| GET | `/pos/till?registerId=` | Till: `{registers (the caller may sell on), register, session (open, or null), session_is_mine, methods, quick_keys (priced on the business date, excluding inactive items and items not sold at the till), parked, denominations, pin_set}` |
+| GET | `/pos/catalog?registerId=&q=&limit=` | Priced items (per sales unit) and charges matching `q`: `item_id`/`charge_code`, `name`, `sku`, `unit`, `unit_price`, `open_price`, `min_price`, `max_price`, `tax_code`, `available`; V104 adds, for items, `type`, `stocked`, `brand`, `category` and `subcategory` (an item in a child category has its parent as `category` and its own category as `subcategory`, the rule of `/pos/insights/details`), `category_id`, `top_category`, `storage_condition` and `availability` (`AVAILABLE`, `OUT_OF_STOCK` for a stocked item or kit with no sellable stock in the register's warehouse, `MADE_TO_ORDER` for a cake-order item). The catalog excludes items not sold at the till. `available` follows the sellable stock rule of `/pos/insights/details`. |
 | GET | `/pos/scan?registerId=&code=` | The priced entry for an exact barcode or a configured weight label. A weight label adds the decoded `quantity` in the selling unit. Unknown or unpriced items return 404. Invalid configured labels return 409. |
+| GET | `/pos/insights/items?registerId=&limit=` | Bakery POS Phase 2 till shortcuts (no migration): `{recent, frequent, frequent_days: 30, business_date}`. `recent` = what the caller sold last on this register (newest first, from their latest 50 completed receipts); `frequent` = the register's entries by number of completed receipts in the last 30 days (all cashiers). Rows are shaped like `/pos/catalog` rows (`kind`, `item_id`/`charge_code`, `unit`, `name`, `sku`, `unit_price`, `open_price`, `min_price`, `max_price`, items also `available` = sellable stock) plus `last_sold` or `receipts`; entries no longer priced today or inactive are left out. `limit` 1–20 (default 12; 409 outside). TILL roles on a register they may sell on (another tenant's or an unassigned register: 404; FINANCE: 403). No cost fields. V104: rows add `type`, `available` follows the `sellable` rule of `/pos/insights/details`, and items not sold at the till are left out. |
+| GET | `/pos/insights/details?registerId=&itemIds=a,b,…` | Stock and browse attributes of up to 100 items (409 above, or with none) in the register's warehouse: `{items: [{item_id, sku, uom, reorder_level, category, subcategory, family_id, family, variant (attributes, e.g. `{"Size":"500ml"}`), variant_label, sellable, expired, units}], business_date}`. `sellable` = released, unexpired, off recall hold, less reservations (what checkout can issue on the business date); `expired` = left only in released lots past their expiry date; `units` = sales unit factors (`{"box": 50}`); a category with a parent is reported as that parent's subcategory. Unknown, inactive and other tenants' ids are left out. Same access as above. V104 adds `type`; `sellable` is null for a service, non-stock, digital or made-to-order item (nothing to count) and the whole kits the components' sellable stock makes for a kit. |
 | GET | `/pos/pickups?registerId=&openOnly=&q=&kind=`, `/pos/pickups/{id}?registerId=` | Register pickup list and saved cart. Filter by `CAKE` or `RESERVATION` before the result limit. CASHIER and SALES use their authorized registers. |
 | GET | `/pos/pickups/monitor?status=&registerId=&kind=&q=&after=&limit=` | Manager-only pickup schedule across authorized registers. Status is `OPEN`, `TODAY`, `OVERDUE`, `COLLECTED`, `CANCELLED` or `ALL`. Returns `{items, next, counts: {open, today, overdue}}`. Use `next` as `after` for the next page. Totals reflect register, type and search filters. |
 | POST | `/pos/pickups` | Book `{sessionId, kind, pickupAt, instructions, advance, expectedTotal, cart}`. Kind is `CAKE` or `RESERVATION`, and pickup time is local Sri Lanka time. |
@@ -1794,3 +2054,802 @@ V100 review fixes (as built, 18 December 2026):
   one. Regenerating an old period after a partner's TIN changes gives the TIN the document was issued with.
 - The capture-at-commit triggers are created before the backfill, and a snapshot's lines can be added only by the
   transaction that wrote it (`captured_txid`, stamped by the database; internal, not in the API).
+
+## MB-27h backdating window (V102 contract)
+
+Agreed 18 December 2026, contract first. Additive: no existing request changes and no existing response loses a field.
+A workspace without the control switched on behaves exactly as before.
+
+**Rule.** A posting whose accounting date is earlier than the workspace's **window start** needs an approval by a
+FINANCE user or an administrator **other than the person asking for the posting**. Window start = today's business
+date (Asia/Colombo, ADR-006) minus `windowDays`; a date on or after it needs nothing. The existing period and fiscal-year
+locks are checked first and keep refusing a date inside a closed period or a closed fiscal year: an approval never
+opens a closed period, and a request for such a date is refused. Year-end closing journals (`source = CLOSING`) and
+their reversals are exempt: they are dated the year's last day by definition and have their own maker-checker (V79).
+Stock movements carry no accounting date (`stock_ledger` is dated when it is written), and every posting dated today
+is inside any window, so stock-only and today-dated postings never need an approval.
+
+**Settings** (per workspace). `enabled` (boolean) and `windowDays` (whole days, 0–366; 0 = only today). Default window
+**30 days**. Existing workspaces start **switched off** (unchanged behaviour on upgrade) until an administrator turns
+the control on; workspaces provisioned by the platform operator after V102 start **on, 30 days**; the demo workspace
+is switched on (30 days) by its V102 demo seed.
+
+| Method and path | Who | Body | Answer |
+|---|---|---|---|
+| `GET /backdating/settings` | ADMIN, FINANCE, SALES | — | `{enabled, windowDays, windowStart, today, defaultWindowDays, updatedAt, updatedByName}`; `windowStart` is null while off |
+| `POST /backdating/settings` | ADMIN | `{enabled, windowDays}` (`windowDays` 0–366, required) | the settings as above; audited `BACKDATING_WINDOW_UPDATED` with before/after |
+| `GET /backdating/requests?status=&mine=&limit=&before=` | ADMIN, FINANCE, SALES | — | keyset page `{items, next}`, newest first; FINANCE and ADMIN see all requests within their access, SALES only their own POS requests (`mine=true` narrows anyone to their own); `status` one of the states below; `limit` 1–200 (default 50) |
+| `POST /backdating/requests` | ADMIN, FINANCE, SALES | `{documentType, subjectId?, postingDate, reason}` | the request (`status: REQUESTED`) |
+| `POST /backdating/requests/{id}/approve` | ADMIN, FINANCE; never the requester | — | the request (`APPROVED`) |
+| `POST /backdating/requests/{id}/reject` | ADMIN, FINANCE; never the requester | `{reason}` | the request (`REJECTED`) |
+| `POST /backdating/requests/{id}/cancel` | the requester | — | the request (`CANCELLED`) |
+
+Every POST needs CSRF and an `Idempotency-Key`. The same user repeating the same command and body with the same key
+receives the stored answer while still authorized. Reuse by another user cannot return that answer.
+
+**Access.** ADMIN and FINANCE can request approvals for financial postings. ADMIN and SALES can request POS session
+close approvals. Requests, decisions, lists and state respect the workspace's subscribed modules and the viewer's
+current warehouse access to a session's register. The inventory-only account restriction still returns 403 before
+these handlers run. Inaccessible records return 404. A receipt subject must be a customer.
+The `documentTypes` list on settings includes the types the current user can request.
+
+**Request row** (`items[]` and every command answer): `id`, `document_type`, `subject_id` (nullable), `subject_label`
+(the document number, customer or supplier name the server resolved; nullable), `posting_date`, `window_start` and
+`window_days` when requested, `reason`, `status`, `requested_by`, `requested_by_name`, `requested_at`, `approved_by_name`,
+`approved_at`, `rejected_reason`, `used_reference` (the posted document's number), `used_at`, `used_by_name`,
+`cancelled_at`, `source` (`REQUEST`, or `DOCUMENT_APPROVAL` for a posting covered by its own independent approval,
+see below), and for the reader: `can_approve` (an approver who is not the requester, while `REQUESTED`) and
+`can_cancel` (the requester, while `REQUESTED` or `APPROVED`).
+
+**States.** `REQUESTED` → `APPROVED`, `REJECTED` or `CANCELLED`; `APPROVED` → `USED` or `CANCELLED`. `USED`,
+`REJECTED` and `CANCELLED` are final. Requests are never deleted or edited (database trigger).
+
+**Request rules** (409 with the reason in `detail` unless stated): `postingDate` must be before the current window
+start ("No approval is needed …") and inside an open period and fiscal year; the control must be on; one open
+(`REQUESTED` or `APPROVED`) request per requester, document type, subject and date; `subjectId`, when given, must be
+a record of this workspace of the kind the document type names (404 otherwise); `reason` 5–400 characters after
+trimming (400). `documentType` and its subject:
+
+| `documentType` | Posting it covers | `subjectId` |
+|---|---|---|
+| `MANUAL_JOURNAL` | a manual journal that posts on submit (its approval policy needs no second person) | the journal |
+| `JOURNAL_REVERSAL` | `POST /accounting/entries/{id}/reverse` on a chosen date | the entry reversed |
+| `CUSTOMER_INVOICE` | posting an invoice draft | the invoice |
+| `CUSTOMER_CREDIT_NOTE` | issuing a credit note | the invoice credited |
+| `CUSTOMER_RECEIPT` | recording a receipt | the customer |
+| `RECEIPT_ALLOCATION` | applying a receipt's advance | the receipt |
+| `RECEIPT_REVERSAL` | reversing a receipt | the receipt |
+| `CUSTOMER_REFUND` | refunding a receipt's advance | the receipt |
+| `REFUND_REVERSAL` | reversing a customer refund | the refund |
+| `CUSTOMER_WRITE_OFF` | one customer write-off that posts on submit | the write-off |
+| `CUSTOMER_WRITE_OFF_BATCH` | one small-balance batch of customer write-offs | omit |
+| `WRITE_OFF_REVERSAL` | reversing a customer write-off | the write-off |
+| `SUPPLIER_PAYMENT` | a supplier payment that posts on submit | the payment |
+| `SUPPLIER_WRITE_OFF` | one supplier write-off that posts on submit | the write-off for an existing draft, empty for create-and-submit |
+| `SUPPLIER_WRITE_OFF_BATCH` | one batch of supplier write-offs | omit |
+| `SUPPLIER_REFUND` | recording a supplier refund | the payment or debit note refunded |
+| `POS_SESSION_CLOSE` | a POS manager's review that posts an earlier day's session close | the session |
+
+A request without `subjectId` covers one posting of that type and date by the requester, for any accessible subject.
+The posting refusal names the subject when one exists. A supplier write-off created and submitted in one command has
+no persistent ID if the command rolls back. The requester uses an empty subject for this case.
+
+A single write-off approval, including one with an empty subject, cannot authorize a batch. The two batch types
+require an empty subject (400 if an ID is supplied). A batch approval covers the automatically posted members of one
+bulk command by the requester on that date. It does not identify specific invoices or set an amount limit. Members
+requiring independent document approval still follow that process. If all members await separate approval, the batch
+consumes no backdating approval.
+
+A POS review with no journal consumes no approval. A recovery review still requires today's period and fiscal year
+to be open even for an empty drawer. A refusal leaves the shift in review.
+
+**Using an approval.** No posting command changes. When a covered command's date is before the window start, the
+server looks for an `APPROVED` request of the **same requester** (the signed-in user posting), document type and
+posting date whose subject is the posting's subject or empty (an exact subject first, then the oldest approval). It
+marks it `USED` with the posted document's number in the same transaction (audited `BACKDATING_APPROVAL_USED`), so one
+approval covers one posting; an idempotent replay of that posting answers from its key and uses nothing. Without
+one the command is refused:
+
+```json
+HTTP 409 application/problem+json
+{"code": "BACKDATING_APPROVAL_REQUIRED",
+ "detail": "This customer receipt is dated 2026-10-01, before the backdating window that starts on 2026-11-18 (30 days). Ask a finance user or an administrator other than you to approve a backdating request, then post again.",
+ "documentType": "CUSTOMER_RECEIPT", "subjectId": "…", "subjectLabel": "Ceylon Beverage Industries",
+ "postingDate": "2026-10-01", "windowStart": "2026-11-18", "windowDays": 30,
+ "pendingRequestId": null}
+```
+
+`pendingRequestId` names the caller's open `REQUESTED` request for the same posting (the `detail` then says it is
+waiting for approval). Nothing of the refused command is written; retry it with the same or a new `Idempotency-Key`
+after the approval.
+
+**Postings covered by their own independent approval.** Manual journals, customer write-offs, supplier payments and
+supplier write-offs that wait for a second person under their approval policy (FINANCE and ADMIN approvers only, never
+the creator, editor or submitter) need no separate request: when such an approval posts a backdated document, the
+server records a `USED` row with `source: DOCUMENT_APPROVAL` (requester = the submitter, approver = the approving user)
+and audits `BACKDATING_APPROVED_WITH_DOCUMENT`. The same documents posted on submit by policy need a request.
+
+**Approve and reject.** 403 for other roles; 404 for a request of another workspace; 409 with `code`
+`BACKDATING_SELF_APPROVAL` for the requester (an administrator included); 409 unless `REQUESTED`; approving also
+re-checks that the date is still inside an open period. A request stays valid until used or cancelled, even if the
+window or the setting changes later.
+
+**Errors.** 409 `BACKDATING_APPROVAL_REQUIRED` (above), 409 `BACKDATING_SELF_APPROVAL`, 403 roles, 404 other workspace,
+409 other rules, 400 validation.
+
+**Database last line.** A trigger on `journal_entries` refuses an entry dated before the window start of a workspace
+with the control on unless the same transaction marked a matching approval `USED` and authorized that journal
+reference. The trigger clears the permission after each entry. Closing entries and their reversals are exempt.
+A refusal answers 409 with its message, like the period lock.
+
+**`/api/state` key `backdating`** (order 10800; ADMIN, FINANCE and SALES): `enabled`, `window_days`, `window_start`,
+`awaiting_approval` (all `REQUESTED`; FINANCE and ADMIN, else 0), `awaiting_my_approval` (those the viewer may approve),
+`awaiting` (up to five of those, oldest first: `id`, `document_type`, `subject_label`, `posting_date`,
+`requested_by_name`, `requested_at`), `my_requested` and `my_approved` (the viewer's own open requests).
+
+**Audit actions:** `BACKDATING_WINDOW_UPDATED`, `BACKDATING_REQUESTED`, `BACKDATING_APPROVED`, `BACKDATING_REJECTED`,
+`BACKDATING_CANCELLED`, `BACKDATING_APPROVAL_USED`, `BACKDATING_APPROVED_WITH_DOCUMENT`.
+
+**Web.** Any refused write with `BACKDATING_APPROVAL_REQUIRED` opens a dialog that explains the window and lets the
+user request the approval with a reason (or says the request is waiting). Accounting → Periods and Administration →
+Periods show the window (administrators change it) and the requests (approve, reject, cancel). The attention center
+lists requests waiting for the viewer's approval.
+
+## MB-10e receipt recovery (V103 contract)
+
+A printer failure never repeats, cancels or voids a posted sale. The sale is posted once by `POST /pos/sales` (its
+`Idempotency-Key` replays the same receipt); printing its receipt is a separate, audited step that never calls the
+completion again. The browser cannot tell a printed page from a cancelled dialog or an offline printer, so the cashier
+confirms what came out of the printer.
+
+**Print status of the original receipt** (on the sale; `GET /pos/sales/{id}`, `GET /pos/lookup`, `POST /pos/sales` and
+the commands below carry it in `sale`):
+
+| Field | Meaning |
+|---|---|
+| `receipt_status` | `PENDING` (posted, the original receipt not confirmed yet), `PRINTED` (the cashier confirmed it printed) or `NOT_PRINTED` (closed without a receipt). `null` for sales posted before V103 (not tracked; they print copies only). |
+| `print_attempts` | How many times the original was sent to the printer (0 until the first print). |
+| `receipt_resolved_at`, `receipt_resolved_by` | When and by whom it became `PRINTED` or `NOT_PRINTED` (null while `PENDING`). |
+
+`POST /pos/sales/{id}/print` (TILL roles: a cashier their own receipts, managers any receipt of a register in scope;
+CSRF and `Idempotency-Key`; a replay with the same key answers the first result) with `{action, reason?}`:
+
+| `action` | Allowed when | Effect | Audit |
+|---|---|---|---|
+| `PRINT` | `PENDING` | `print_attempts` + 1; answers the printable receipt with `copy: false` and `print_attempt` (the new count). Attempt 2 and later print **REPRINT** and the attempt number (an earlier attempt may have printed after all, so two papers never look like two sales). | `POS_RECEIPT_PRINT_RETRIED` from attempt 2 |
+| `PRINTED` | `PENDING` with `print_attempts >= 1` | `receipt_status` = `PRINTED` | none (the row records it) |
+| `NO_RECEIPT` | `PENDING` | `receipt_status` = `NOT_PRINTED` (`reason` optional, at most 200 characters) | `POS_RECEIPT_NOT_PRINTED` when a print was attempted (a printer problem), with the reason; none when the customer simply wanted no receipt |
+
+- Every action answers the receipt (`{copy, sale, lines, tenders, tax, returns, snapshot}`); only `PRINT` adds
+  `print_attempt`.
+- 409 `RECEIPT_RESOLVED` (with `receipt_status`) when the original is already `PRINTED` or `NOT_PRINTED`, was posted
+  before V103, or the sale was voided: print a copy with `POST /pos/sales/{id}/reprint` (`copy: true`, "COPY",
+  `POS_RECEIPT_REPRINTED`, unchanged). 409 when the sale's session is counted (REVIEW or CLOSED): copies only. 409
+  `PRINTED` before any `PRINT`. 400 for an unknown action or a reason over 200 characters. 404 for a receipt the actor
+  may not read.
+- Not session-bound in the V101 sense: an open shift of an earlier business date (after midnight) still prints and
+  confirms its receipts; only selling waits for the shift recovery.
+- The print status never changes the sale, its stock, tenders, journal, receipt number or `status`. A database trigger
+  allows only `PENDING` → `PRINTED` or `NOT_PRINTED`, a rising `print_attempts` while `PENDING`, and the resolution
+  fields once.
+
+`GET /pos/till` adds, for the caller's own open session on the register (also an earlier-day one):
+
+- `unprinted_receipt`: the latest `PENDING` sale of that session that is not voided, `{id, number, total_amount,
+  change_amount, completed_at, print_attempts}`, or `null`;
+- `unprinted_receipts`: how many such sales the session has.
+
+The till shows "Sale … saved · receipt not printed" with **Print receipt** / **Retry print**, **It printed** (after an
+attempt) and **No receipt**, recovers it after a reload or on another device from these fields, and asks for it to be
+resolved before the next payment. Pending completions (V84 offline key) keep priority: the till confirms the payment
+with its key first, which replays the same receipt.
+
+## Retail item types and kits (V104 contract)
+
+Bakery POS Phase 2, product slice, and MB-6a item types, for the pilot bakery and celebration-supplies shop.
+
+**Types.** Next to `RAW_MATERIAL`, `SEMI_FINISHED`, `FINISHED_GOOD`, `PACKAGING` and `SPARE_PART`:
+
+| Type | Stock | At the till |
+|---|---|---|
+| `TRADING_GOOD` | Stocked, valued in `RAW_INVENTORY` | Issued FEFO, COGS like any stocked item |
+| `CONSUMABLE` | Stocked, valued in `RAW_INVENTORY` | Same; sold by weight, volume or count |
+| `SERVICE`, `NON_STOCK`, `DIGITAL` | None: no lots, stock movements, counts, COGS or BOM use | Revenue and output tax only; a return restocks nothing |
+| `KIT` | None of its own; whole-number base unit; a list of stocked components | Issues each component FEFO; COGS = the components' issue cost, credited to each component's inventory account; returns and post-voids restore the components |
+| `MADE_TO_ORDER` | None | Only through a `CAKE` pickup order (no stock held at booking); collection posts revenue and tax, no COGS; a direct sale or a `RESERVATION` booking answers 409 |
+
+**Item fields** (create, `/items/{id}/retail`, reads): `brand` (1–80), `primarySupplierId` (a `SUPPLIER` partner;
+404 for another workspace's, 409 for a customer or a newly chosen inactive supplier), `supplierSku` (1–60, needs the
+supplier), `storageCondition` `AMBIENT` (default) / `CHILLED` / `FROZEN`, `reorderPoint` (stocked types only, not
+below `reorderLevel` = minimum/safety stock; null reorders at the minimum), `soldAtPos` (default true), `purchasable`
+(default true; never true for `FINISHED_GOOD`, `KIT`, `MADE_TO_ORDER`). Types without stock keep `reorderLevel` and
+`reorderQuantity` at 0 (409). Subcategories are child categories (`/item-categories` with `parentId`); reads add
+`top_category` and `subcategory`. Retail changes are audited `ITEM_RETAIL_UPDATED` with before/after values.
+
+**Type change** `POST /items/{id}/type` `{type}` (PLANNER; key action `item-type:{id}`). Refused with 409 and the
+reason when the item is a variant, has stock movements, is on an open pickup order or a parked/resumed till sale, is a
+kit with components, is a kit component and the new type has no stock, or has any document or posting reference
+(price-book entries and quick keys do not count); to `KIT` needs a whole-number base unit. A type without stock clears
+the planning levels, `FINISHED_GOOD`/`KIT`/`MADE_TO_ORDER` clear `purchasable`; both are listed in `changes` and in
+the `ITEM_TYPE_CHANGED` audit event. The database refuses the same change outside the API.
+
+**Kits** `POST /items/{id}/kit` `{components:[{itemId, quantity}]}` (PLANNER; up to 30; replaces the list).
+`quantity` is component base units per kit base unit, at the component unit's precision; components are active,
+stocked, distinct and not the kit; audit `ITEM_KIT_UPDATED`. While a kit has components its type and unit are fixed,
+and a component keeps its unit and a stocked type. The till checks each component's stock and names the component
+and kit in a 409 response. Catalog availability counts the whole kits the register warehouse can make from released,
+unexpired components, excluding reservations and recall holds. A receipted return restores each component's share
+of what the receipt issued, with the final return restoring the remainder. `QUARANTINE` creates one quarantine lot
+per component. A return without a receipt quarantines the current components at standard cost.
+
+**Till availability.** Catalog search and till quick keys exclude items with `soldAtPos` false. Barcode scans and
+pricing return 409 with "is not sold at the till" for those items. Pricing applies to quotes, checkout, parked carts,
+and pickup bookings. `purchasable` is recorded and shown. Procurement enforcement is pending.
+
+**Units (P0.4).** Prices are whole cents per selling unit: sell decimal kilograms at a per-kg price, or grams at a
+per-gram price of at least one cent (0.85 per g = 850 per kg). A quantity with more decimals than its unit allows, or
+part of a piece, answers 409. A pack base unit cannot be split into singles (sell singles from a `pcs` base unit with
+a `box` conversion instead).
+
+## MB-6d item suppliers and reorder (V111 contract)
+
+Multiple suppliers per item, per-warehouse min/max/reorder point, reorder suggestions grouped by preferred supplier,
+one-way substitutions, compatibility and item lifecycle. Package `lk.dexlanka.erp.sourcing`. Paths are under `/api`.
+Every write is a `POST` with JSON (bodiless commands send `{}`), the CSRF token and an `Idempotency-Key`; a retry with
+the same key and body replays the first answer, the same key with another body or target is 409. Everything is
+tenant-scoped: another workspace's item, supplier, warehouse or entry is 404. Quantities are **base units** of the
+item unless named `purchase`; decimals follow the usual `@Digits(12,6)` rule (400 beyond). Response rows use
+snake_case columns; top-level keys are camelCase. Warehouse-scoped accounts cannot call these routes (403
+`WAREHOUSE_SCOPE_REQUIRED`, like every unreviewed route).
+
+**Roles.** Reads: ADMIN, PLANNER, WAREHOUSE (`/items/**` = Products page, `/purchases/**` = Purchasing page; the
+read-access table already covers both). Writes: supplier links and stock levels PLANNER or WAREHOUSE (the purchasing
+and inventory roles); substitutes, compatibility and lifecycle PLANNER (item master). ADMIN passes every check. Other
+roles (FINANCE included) get 403. WAREHOUSE may move the preferred flag, which changes the item's primary supplier
+although the retail form is PLANNER-only; this is kept on purpose (WAREHOUSE already picks the supplier of every
+purchase order it raises) and is an owner decision to revisit.
+
+### Reads
+
+| Method | Path | Answer |
+|---|---|---|
+| GET | `/items/{id}/sourcing` | `{item, suppliers, stockLevels, substitutes, substituteFor, compatibility, lifecycleHistory, currency, openPurchaseLines}` for one item (fields below). `currency` is the workspace currency; `openPurchaseLines` counts lines of the item on DRAFT, SUBMITTED, APPROVED or PARTIAL purchase orders |
+| GET | `/items/stock-levels?warehouseId=&q=&belowOnly=&limit=50&after=` | Paged `{items, next}` of every stock-level row (sorted by SKU, then warehouse code). Rows: `id, item_id, sku, name, uom, lifecycle_status, warehouse_id, warehouse_code, warehouse` (display name)`, min_qty, reorder_point, max_qty, reorder_qty, on_hand, reserved, available, below_reorder_point, updated_at`. `q` searches SKU/name; `belowOnly=true` keeps rows whose `available` is at or below `reorder_point` (on hand only, see suggestions for the full position); `limit` 1–200; pass `next` back as `after` |
+| GET | `/items/compatibility/search?q=&limit=50` | `{items}`: compatibility entries whose model text, or compatible item's SKU/name, matches `q` (1–80 chars, case-insensitive); rows `id, item_id, sku, name, lifecycle_status, model, compatible_item_id, compatible_sku, compatible_name` |
+| GET | `/purchases/reorder-suggestions?warehouseId=&supplierId=&includePhaseOut=false&limit=500` | Reorder suggestions grouped by supplier (below); at most `limit` lines (1–2000, default 500) |
+
+`item`: `id, sku, name, type, uom, unit_decimals, stocked, purchasable, active, standard_cost, lead_time_days,
+lifecycle_status, lifecycle_reason, lifecycle_replacement_id, lifecycle_replacement_sku, lifecycle_replacement_name,
+lifecycle_changed_at, lifecycle_changed_by_name`.
+
+`suppliers[]` (preferred first, then supplier name): `id, supplier_id, supplier, supplier_active, supplier_item_code,
+purchase_unit, purchase_factor` (base units in one purchase unit), `pack_size` (purchase units per supplier pack),
+`min_order_qty` (purchase units), `agreed_price` (per purchase unit, may be null), `currency, lead_time_days,
+preferred, notes, last_price, last_unit, last_price_at, last_order_number` (the latest line of a non-draft,
+non-cancelled purchase order from this supplier for the item, read-only), `created_at, updated_at`.
+
+`stockLevels[]` (by warehouse code): `id, warehouse_id, warehouse_code, warehouse, min_qty, reorder_point, max_qty,
+reorder_qty, on_hand, reserved, available, updated_at`. Stock is counted on `RELEASED` and `QUARANTINE` lots of that
+warehouse (rejected lots never count); `available = on_hand - reserved`.
+
+`substitutes[]` (by priority, then SKU): `id, substitute_item_id, sku, name, uom, priority, notes, lifecycle_status,
+active, available` (released stock less reservations, all warehouses). `substituteFor[]`: `id, item_id, sku, name,
+priority` — the items this item may replace.
+
+`compatibility[]`: `id, compatible_item_id, sku, name, model, notes, created_at` — an item link is listed on both items
+(`compatible_item_id` is always the *other* item); a model entry has `compatible_item_id = null` and `model` set.
+
+`lifecycleHistory[]` (newest first, at most 20): `id, from_status, to_status, reason, replacement_item_id,
+replacement_sku, changed_by_name, changed_at`.
+
+### Reorder suggestions
+
+`GET /purchases/reorder-suggestions` answers `{asOf, currency, groups, lineCount, totalLineCount, truncated, skipped}`.
+`lineCount` counts the lines returned; when more than `limit` were due, the first `limit` in answer order (supplier
+groups, then SKU and warehouse code) are returned, `truncated` is true and `totalLineCount` says how many were due
+(a cut group's `line_count` and `estimated_value` cover its returned lines).
+
+- `groups[]`: `{supplier_id, supplier, line_count, estimated_value, lines}`, sorted by supplier name; the group with
+  `supplier_id = null` (no supplier known) comes last. `estimated_value` sums the lines' `estimated_value` (always in
+  the workspace currency, from `po_unit_cost`).
+- `skipped`: `{phase_out, discontinued, blocked, inactive, not_purchasable}` = rows at or below their reorder point
+  that were left out (PHASE_OUT only when `includePhaseOut` is not true).
+- Filters: `warehouseId` keeps that warehouse's rows; `supplierId` keeps lines whose resolved supplier is that one.
+
+**Levels used.** An item with V111 stock-level rows is planned per warehouse (`scope: "WAREHOUSE"`). An item without
+any keeps the item-level V4/V104 fields — `reorder_level` (min), `reorder_point` (null = min), `reorder_qty` — across
+all warehouses (`scope: "ITEM"`, `warehouse_id = null`), when its reorder point or minimum is above zero. Rows of an
+inactive warehouse are not planned.
+
+**Math (per row).** `on_hand`, `reserved` as above; `available = on_hand - reserved`. Purchase orders carry no
+warehouse, so the item's open purchase quantity (`base_quantity - received` of its lines) is shared over its warehouse
+rows in warehouse-code order, each row taking up to `target - available` (target = `max_qty`, else
+`reorder_point + reorder_qty`): APPROVED/PARTIAL first into `on_order`, then DRAFT/SUBMITTED into `pending`.
+`position = available + on_order + pending`. A row is suggested when `position <= reorder_point` and the raw quantity
+is above zero. Raw quantity = `max_qty - position` when a maximum is set, else the larger of `reorder_qty` and the
+shortfall (an item-level row with `reorder_qty` 0 orders the shortfall). With a supplier link it is then at least
+`min_order_qty x purchase_factor` and rounded **up** to whole supplier packs (`pack_size x purchase_factor` base
+units); without a link it is rounded up to the unit's decimals. A preferred link whose supplier is inactive is passed
+over for the item's next link with an active supplier (oldest first; `supplier_source: "ALTERNATE"`, with that link's
+terms), then the V104 primary supplier if active. A link whose purchase unit has no conversion left keeps its supplier
+but none of its unit, pack, minimum or agreed price (the line is planned in the base unit) and says so in
+`link_warning`.
+
+`lines[]`: `key` (`item_id:warehouse_id` or `item_id:*`), `item_id, sku, name, uom, lifecycle_status, scope,
+warehouse_id, warehouse_code, warehouse, on_hand, reserved, available, on_order, pending, item_on_order, item_pending,
+position, min_qty, reorder_point, max_qty, reorder_qty, below_min` (position below `min_qty`), `shortfall`
+(`reorder_point - position`, at least 0), `suggested_quantity` (base), `supplier_id, supplier, supplier_source`
+(`PREFERRED` link, `ALTERNATE` link, `PRIMARY` = the V104 item field when no link has an active supplier, or null),
+`supplier_link_id, supplier_item_code, link_warning` (null, or why the link's terms were not used), `purchase_unit, purchase_factor, pack_size, min_order_qty, suggested_purchase_quantity` (in
+`purchase_unit`), `unit_price` (per purchase unit), `price_source` (`AGREED`, `LAST` purchase price, or `STANDARD` cost
+x factor), `currency, po_unit_cost` (the price when `currency` is the workspace currency, else the last purchase price,
+else standard cost x factor),
+`estimated_value` (`suggested_purchase_quantity x po_unit_cost`), `lead_time_days` (link, else item), `expected_date`
+(today + lead time, Asia/Colombo).
+
+**Creating draft purchase orders** uses the existing command, one call per group: `POST /purchases/orders` with
+`{supplierId: group.supplier_id, supplierReference: null, dueDate: <latest expected_date>, notes: "From reorder
+suggestions <asOf>", lines: [{itemId, quantity: suggested_purchase_quantity, unit: purchase_unit, unitCost:
+po_unit_cost, expectedDate: expected_date}]}` (merge lines of the same item by adding their purchase quantities).
+The new drafts count as `pending` on the next read, so the same shortage is not suggested twice.
+
+### Writes
+
+| Path | Body | Rules (409 unless noted) | Answer, audit |
+|---|---|---|---|
+| `/items/{id}/suppliers` | `SupplierLink` | Item purchasable (not `FINISHED_GOOD`, `KIT`, `MADE_TO_ORDER`, nor `purchasable = false`); supplier is an active `SUPPLIER` partner; one link per supplier and item; `purchaseUnit` is the base unit or a conversion of the item flagged for purchase. The item's first link is always preferred; `preferred: true` moves the flag from the old link | `{id, itemId, supplierId, preferred, preferredLinkId}`; `ITEM_SUPPLIER_LINKED` |
+| `/items/{id}/suppliers/{linkId}` | `SupplierLink` | Same rules; `supplierId` must stay the link's supplier; `preferred: false` on the preferred link is refused ("mark another supplier preferred instead") | same; `ITEM_SUPPLIER_UPDATED` (before/after) |
+| `/items/{id}/suppliers/{linkId}/preferred` | `{}` | — (already preferred: answers unchanged) | same; `ITEM_SUPPLIER_PREFERRED` |
+| `/items/{id}/suppliers/{linkId}/remove` | `{}` | Removing the preferred link promotes the oldest remaining link | `{id, removed: true, preferredLinkId}`; `ITEM_SUPPLIER_REMOVED` |
+| `/items/{id}/stock-levels` | `StockLevel` | Item is a stocked type; warehouse of the workspace and active; `minQty >= 0`; `reorderPoint >= minQty`; `maxQty >= reorderPoint` and `> 0` when set; `maxQty` or `reorderQty` (> 0) is required. Sets (creates or replaces) the item+warehouse row | `{id, itemId, warehouseId, created}`; `ITEM_STOCK_LEVEL_SET` (before/after) |
+| `/items/{id}/stock-levels/{warehouseId}/remove` | `{}` | The row exists (404 otherwise) | `{id, removed: true}`; `ITEM_STOCK_LEVEL_REMOVED` |
+| `/items/{id}/substitutes` | `Substitute` | Not the item itself; one entry per pair; the substitute is active and neither DISCONTINUED nor BLOCKED. One-way: B substituting A says nothing about A substituting B | `{id}`; `ITEM_SUBSTITUTE_ADDED` |
+| `/items/{id}/substitutes/{entryId}` | `Substitute` | `substituteItemId` must stay the entry's; changes `priority`, `notes` | `{id}`; `ITEM_SUBSTITUTE_UPDATED` |
+| `/items/{id}/substitutes/{entryId}/remove` | `{}` | — | `{id, removed: true}`; `ITEM_SUBSTITUTE_REMOVED` |
+| `/items/{id}/compatibility` | `Compatibility` | Exactly one of `compatibleItemId` (not the item; a pair is stored once whichever side adds it) and `model`; no duplicate (model compared case-insensitively) | `{id}`; `ITEM_COMPATIBILITY_ADDED` |
+| `/items/{id}/compatibility/{entryId}/remove` | `{}` | The entry names this item on either side | `{id, removed: true}`; `ITEM_COMPATIBILITY_REMOVED` |
+| `/items/{id}/lifecycle` | `Lifecycle` | `status` differs from the current one; `reason` required for PHASE_OUT, DISCONTINUED and BLOCKED; `replacementItemId` only for PHASE_OUT/DISCONTINUED, another active item that is ACTIVE | `{id, status, previousStatus, openPurchaseLines}` (open lines stay valid and are still received); `ITEM_LIFECYCLE_CHANGED` (before/after) |
+
+Bodies (camelCase; never rename or reorder — they are hashed for idempotency):
+
+- `SupplierLink {supplierId (required), supplierItemCode (<= 60), purchaseUnit (<= 20; default the base unit),
+  packSize (> 0; default 1), minOrderQty (>= 0; default 0), agreedPrice (>= 0, nullable), currency (`^[A-Z]{3}$`;
+  default the workspace currency), leadTimeDays (0–365; default the item's lead time), preferred (boolean, nullable),
+  notes (<= 400)}`.
+- `StockLevel {warehouseId (required), minQty (required, >= 0), reorderPoint (nullable = minQty), maxQty (nullable),
+  reorderQty (nullable)}`.
+- `Substitute {substituteItemId (required), priority (1–99; default 1), notes (<= 400)}`.
+- `Compatibility {compatibleItemId, model (<= 120), notes (<= 400)}`.
+- `Lifecycle {status (ACTIVE | PHASE_OUT | DISCONTINUED | BLOCKED), reason (<= 400), replacementItemId}`.
+
+Idempotency actions: `item-supplier-add:{itemId}`, `item-supplier-edit:{linkId}`, `item-supplier-preferred:{linkId}`,
+`item-supplier-remove:{linkId}`, `item-stock-level:{itemId}`, `item-stock-level-remove:{itemId}:{warehouseId}`,
+`item-substitute-add:{itemId}`, `item-substitute-edit:{entryId}`, `item-substitute-remove:{entryId}`,
+`item-compatibility-add:{itemId}`, `item-compatibility-remove:{entryId}`, `item-lifecycle:{itemId}`.
+
+**Exactly one preferred supplier.** An item with supplier links always has exactly one preferred link (a partial
+unique index plus a deferred constraint trigger checked at commit). The preferred link is written through to the
+V104 item fields `primary_supplier_id` and `supplier_sku` (cleared when the last link is removed). The migration
+creates a preferred link for every item that already has a V104 primary supplier, and the other direction is kept too:
+when the item form (`POST /items/{id}/retail`), item create (`POST /items`) or the product import sets the primary
+supplier, that supplier's link (created in the base unit, workspace currency and item lead time when missing) becomes
+the preferred one and takes the supplier SKU as its code (`ITEM_SUPPLIER_LINKED` or `ITEM_SUPPLIER_PREFERRED`).
+Clearing the primary supplier of an item with links is a 409 ("SKU … has 2 supplier links; choose the preferred
+supplier on its Suppliers & reorder tab, or remove the links there before clearing the primary supplier"). Adding the
+first link to an item that still names only a V104 primary supplier first creates the link for that supplier, so the
+primary supplier is never replaced silently.
+
+**Purchase units in use.** A unit conversion a link buys in keeps its factor and purchase flag: changing either, or
+removing the conversion (`POST /items/{id}/conversions`, `.../conversions/{unit}/remove`), is a 409 ("SKU RM-001 is
+bought in bag from Lanka Polymer Traders; change that supplier link's purchase unit first"). The sales flag may change.
+
+### Lifecycle rules
+
+`items.lifecycle_status` (default `ACTIVE`) appears wherever reads return whole item rows: `/api/state` `items`,
+`/lookups/items`, and `/items/{id}/sourcing`. The reason, replacement and who changed it (`lifecycle_reason`,
+`lifecycle_replacement_id`, `lifecycle_changed_at`, `lifecycle_changed_by`) are only on the sourcing panel. The web
+shows the badge on the product drawer, the sourcing tab, the stock-level list and the reorder screen; purchase, sales
+and till screens show the server's 409 `detail` when a line is refused (no separate warning before it).
+
+| | ACTIVE | PHASE_OUT | DISCONTINUED | BLOCKED |
+|---|---|---|---|---|
+| New purchase-order lines (drafts included; a draft edit keeps a line it already had); submitting or approving an order with the item | yes | yes | **409** | **409** |
+| Material-planning drafts (`POST /purchases/recommendations`) | yes | yes | left out, listed in `skipped` | left out, listed in `skipped` |
+| Receiving, invoicing, returning lines already approved | yes | yes | yes | yes |
+| Reorder suggestions | yes | only with `includePhaseOut=true` | no | no |
+| New sales-order lines (a draft edit keeps a line it already had); confirming an order; dispatching a line | yes | yes | yes, sell-through | **409** |
+| Till: quote, sale, parked cart, pickup booking and collection (a kit also when a component is blocked) | yes | yes | yes | **409** |
+| Customer and POS returns | yes | yes | yes | yes |
+| Chosen as a new substitute or replacement | yes | substitute only | no | no |
+
+The services check draft lines, sales confirmation and dispatch and the till cart; database triggers cover every line
+of an order past DRAFT, submitting and approving, and every till line, share-locking the item so a concurrent
+lifecycle change waits. The `detail` reads the same on either path, for example: "SKU RM-001 is discontinued; it cannot
+be put on new purchase orders", "Purchase order PO-0007 has SKU RM-001, which is blocked; remove the line before the
+order is approved", "Sales order SO-0012 has SKU FG-001, which is blocked; remove the line before the order is
+confirmed", "SKU FG-001 is blocked; it cannot be dispatched", "SKU FG-001 is blocked; it cannot be sold", "SKU TG-CARD
+in kit KT-HAM is blocked; the kit cannot be sold". A pickup booked before its item was blocked is not collected; cancel
+it to return the advance.
+
+**Other endpoints touched.** `POST /purchases/recommendations` answers `{purchases, count, skipped}`; `skipped[]` is
+`{itemId, sku, lifecycleStatus, reason}` for each discontinued or blocked material left out (the rest is still drafted;
+`count` may be 0). Its supplier, and `GET /purchases/sources`' `supplier_id`, is the item's preferred link, else its
+next link with an active supplier, else the active supplier it was last ordered from; `sources` rows add
+`lifecycle_status`.
+
+**Field access.** `agreed_price`, `last_price` and `estimated_value` are purchase prices (EP-1a `PURCHASE_PRICE`:
+ADMIN, FINANCE, PLANNER, WAREHOUSE), and so is `unit_price` on `/purchases/reorder-suggestions` (elsewhere it is a
+customer price).
+
+### `/api/state` key (order 11700)
+
+`replenishment` (ADMIN, PLANNER, WAREHOUSE): `{below_reorder_point, below_min, without_supplier, phase_out_items,
+discontinued_items, blocked_items}` — one SQL aggregate per state call. The rows are the planning rows above (stock-level
+rows of active warehouses, else item-level fields) of active, purchasable ACTIVE items; `below_reorder_point` counts
+those whose **available** stock (on hand less reserved, before open purchase orders) is at or below the reorder point,
+`below_min` those below the minimum, `without_supplier` those with no link or V104 primary supplier that is active. The
+reorder screen nets the open orders, so it may list fewer lines. Lifecycle counts are of active items.
+
+**Changes after the review (on `mb6d-v111`):** `limit`, `totalLineCount`, `truncated`, `link_warning` and
+`supplier_source: "ALTERNATE"` on the suggestions; inactive warehouses not planned; the state key reduced to cheap
+counts (`supplier_groups` and `top` removed); the V104 primary-supplier sync, the purchase-unit guard and the lifecycle
+rows above; `skipped` on planning drafts; the field-access classes. No existing name changed.
+
+**Changes after the first contract commit (06a74a5), names unchanged:** the stock-level list rows are spelled out
+above (they always carried `sku`, `name`, `uom`, `warehouse`); the raw quantity without a maximum is the larger of
+`reorder_qty` and the shortfall; `po_unit_cost` for a foreign-currency agreed price falls back to the last purchase
+price before the standard cost; a group's `estimated_value` sums all its lines; packs and minimum order apply only with
+a supplier link. Every refusal in the tables above is a 409 `application/problem+json` whose `detail` is the sentence
+quoted (business rules) or the database trigger's message (lifecycle); PHASE_OUT never refuses anything.
+## MB-6b serial numbers and warranty (V112 contract)
+
+MB-6b (R2 electronics): serial/IMEI tracking — one unit, one location, unique per item, sold once — with warranty
+terms per item and a warranty registration per sale. Package `lk.dexlanka.erp.serials`; every route is under `/api/serials`,
+every write takes an `Idempotency-Key` and answers 403 (role), 404 (another workspace's record) and 409 (rule).
+JSON names below are stable.
+
+**Unit statuses.** `IN_STOCK` (in a warehouse, sellable), `RESERVED` (assigned to a draft stock transfer), `SOLD`
+(one open sale; keeps the lot it was sold from), `RETURNED` (back from a customer, awaiting inspection), `DEFECTIVE`
+(in a warehouse, not sellable), `SCRAPPED` (final). Allowed moves: `IN_STOCK → RESERVED | SOLD | DEFECTIVE | SCRAPPED`;
+`RESERVED → IN_STOCK` (transfer posted, cancelled or reassigned); `SOLD → RETURNED` (till return) or `→ IN_STOCK`
+(post-void of the receipt); `RETURNED → IN_STOCK | DEFECTIVE` (inspection); `DEFECTIVE → IN_STOCK | SCRAPPED`. The
+database refuses every other change, deleting a unit and changing its item or serial; the event history is append-only.
+
+**Units follow lots.** Every unit belongs to one lot of its item (`lot_id`, never null) and, unless sold, sits in that
+lot's warehouse (database trigger `serial_unit_place`). A unit changes lot only with a stock transfer (`RESERVED →
+IN_STOCK`), a return or a post-void (`SOLD → …`); the stock it stands for moves the same way: a sale issues the units'
+own lots, a transfer line moves units of its source lot, a return puts the units with the lots the stock went back to,
+a post-void back to the lots it was sold from. A lot's **unregistered** stock is its on-hand quantity minus its units
+that are not `SOLD`; a lot that received a transfer or a return already has units for that stock and takes no extra
+serials. A `SCRAPPED` unit keeps counting against its lot until its stock is written off with an inventory adjustment.
+
+**Serial format.** Serials are trimmed and upper-cased; `ANY` = 1–60 of `A–Z 0–9 . _ / -`; `IMEI` = exactly 15 digits
+with a valid Luhn check digit (409 `"… is not a valid IMEI (15 digits, Luhn check)"`). A serial is unique per item in a
+workspace (database unique index); for an item with the `IMEI` format the IMEI is unique across the whole workspace
+(partial unique index `serial_units_imei`: the same handset cannot be registered under two SKUs; 409 `"IMEI … is
+already registered to SKU …"`). A repeated serial in one request is a 409. An IMEI printed in digit groups
+(`35 847211 000014 7`) is read as one serial.
+
+### Item settings
+
+`POST /api/serials/items/{itemId}/settings` (PLANNER; key action `serial-settings:{itemId}`)
+`{serialTracked: boolean, serialFormat: "ANY"|"IMEI", warrantyMonths: 1–120 | null, warrantyType: "MANUFACTURER"|"SELLER" | null}`
+→ `{itemId, serialTracked, serialFormat, warrantyMonths, warrantyType}`. Rules (409): tracking needs a stocked item type
+(not `SERVICE`, `NON_STOCK`, `DIGITAL`, `KIT`, `MADE_TO_ORDER`) with a whole count base unit (a `COUNT` unit with
+0 decimals, such as `pcs`); tracking is
+switched off only while every unit of the item is `SCRAPPED` (a sold unit may still come back: 409 `"SKU … has
+serial-tracked units in stock or sold; tracking stays on"`); `serialFormat` changes only while the
+item has no units; `warrantyMonths` and `warrantyType` are both set or both null. Warranty terms apply to sales from
+then on (a registration keeps the terms it was sold with). The columns `serial_tracked`, `serial_format`,
+`warranty_months`, `warranty_type` appear on `items` rows (state `items`, item reads). Audit `ITEM_SERIAL_SETTINGS_UPDATED`
+with before/after.
+
+### Receiving: register serials on a lot
+
+Receipts, opening stock and production output post their lots exactly as before; the serials are then registered
+against the lot (best during the incoming inspection, before release):
+
+`POST /api/serials/registrations` (WAREHOUSE; key action `serial-register:{lotId}`)
+`{lotId, serials: [string] (1–500)}` → `{id, lotId, lotNumber, itemId, warehouseId, count, unregistered, units: [{id,
+serial}]}`. A lot is registered in one go or in parts (a lot of more than 500 needs several): each call registers up
+to the lot's unregistered stock, and `unregistered` is what is left after it. Rules (409): the lot's item is
+serial-tracked; the lot is not `REJECTED` (a `QUARANTINE` lot takes serials, best during its incoming inspection, but
+its units are not sold until it is released); it has stock on hand; **the count is at most its unregistered stock**
+(`"Lot … has N pcs of SKU … without serial numbers: enter at most N, not K"`, or `"Lot …: all N pcs already have
+serial numbers"`); every serial is valid for the item's format, new for the item and, for an IMEI, new in the
+workspace. Units start `IN_STOCK` in the lot's warehouse with `lot_id` = the lot. Audit `SERIALS_REGISTERED`.
+
+`GET /api/serials/pending-lots` (WAREHOUSE, PLANNER, QUALITY, SALES) → `{items: [{lot_id, lot_number, item_id, sku,
+item_name, serial_format, warehouse_id, warehouse_name, quantity, registered, unregistered, source_type, lot_status,
+created_at}]}`: lots of serial-tracked items (not `REJECTED`) with unregistered stock (up to 200, oldest first);
+`quantity` is on hand, `registered` the units in the lot that are not sold.
+
+### Transfers: choose the units that move
+
+A stock transfer is created as before (`POST /api/inventory/transfers`); while it is a DRAFT the serials of each line
+of a serial-tracked item are assigned, and posting moves them:
+
+`POST /api/serials/transfers/{transferId}` (WAREHOUSE, PLANNER; key action `serial-transfer:{transferId}`)
+`{lines: [{lineId, serials: [string]}]}` → `{transferId, lines: [{line_id, line_no, item_id, sku, serial_tracked,
+serial_format, quantity, serials: [string]}]}`. The response (and the read below) lists **every** line of the transfer,
+tracked or not; a tracked line without serials yet has `serials: []`.
+Replaces the transfer's assignment: units released from it go back to `IN_STOCK`, the new ones become `RESERVED` for
+the transfer. Rules (409): the transfer is a DRAFT; each line is of a serial-tracked item; serial count = the line's
+quantity; each unit is `IN_STOCK` (or already reserved for this transfer) in the source warehouse **and in the line's
+source lot** (`"Line N: serial … of SKU … is in lot L2, not in lot L1 of this line"`), of the line's item, named
+once. Audit `TRANSFER_SERIALS_ASSIGNED`.
+
+`GET /api/serials/transfers/{transferId}` → the same shape. **Posting** (`POST /api/inventory/transfers/{id}/post`)
+refuses with 409 `"Line N: assign the serial numbers of SKU … before posting"` while a serial-tracked line is not fully
+assigned, then moves each unit to the destination warehouse and the line's destination lot (`RESERVED → IN_STOCK`,
+event `TRANSFERRED`). **Cancelling** the draft releases its units (`IN_STOCK`).
+
+### Point of sale: sell and return serials
+
+**Sale.** `PosCommands.Line` gains an optional last field `serials: [string]` (0–200; left out of JSON when null, so
+existing idempotency hashes are unchanged) on `POST /api/pos/sales` (`cart.lines[]`; also kept with parked carts).
+For a line of a serial-tracked item the serial count must equal the line's **base** quantity (entered quantity ×
+the unit's factor: 2 of a `box` of 5 needs 10 serials; the till should convert before asking) and each serial must be
+`IN_STOCK` in the register's warehouse; a line of an untracked item must not carry serials; a kit whose components
+include a serial-tracked item is refused (sell the item on its own line). Each unit's **lot must be sellable**:
+released (a `QUARANTINE` lot answers `"Line N: serial … of SKU … is in lot L, which is on quality hold (quarantine);
+it cannot be sold until quality releases the lot"`; also `REJECTED`, expired and recall-held lots are refused), and the
+line's stock is issued from the units' own lots, not by FEFO. Inside the checkout transaction each unit is locked (`FOR
+UPDATE`), becomes `SOLD` (keeping its lot) and gets one open sale row; the partial unique index
+`serial_sales_one_open` (one open sale per unit) makes a second sale of the same unit impossible even outside the API,
+so two registers can never sell the same IMEI (the second checkout answers 409 `"Serial … of SKU … is already sold"`
+and posts nothing). With item warranty terms the sale registers a warranty: `starts_on` = the receipt's business date,
+`ends_on` = `starts_on` + `warrantyMonths` − 1 day (the last covered day), customer = the receipt's customer (walk-in:
+none until linked).
+
+**Pickup orders** (`POST /api/pos/pickups`) cannot hold a serial-tracked item or a kit containing one (409 `"SKU … is
+serial-tracked: sell it at the till with its serial numbers; a pickup order cannot hold it"`): the serials are scanned
+when the item is handed over, at the till.
+
+**Till check.** `GET /api/serials/check?itemId=&serial=&warehouseId=` (every role that reads serials) → `{serial,
+item_id, sku, found, unit_id, status, warehouse_id, warehouse_name, lot_id, lot_number, lot_status, expiry_date,
+reserved_transfer_id, sellable, reason}`: one serial of one item, with no customer or receipt data, for the till's
+scan and the transfer form. `sellable` = `IN_STOCK`, in `warehouseId` (when given), its lot released, not expired, not
+on a recall hold; `reason` says why not in words (`"Its lot L is on quality hold (quarantine)."`); `found: false` with
+`reason` `"Not registered for SKU …"`.
+
+**What the till reads.** `serial_tracked` and `serial_format` are on the rows of `GET /api/pos/catalog`,
+`GET /api/pos/scan`, the till's `quick_keys` (`GET /api/pos/till`) and on receipt lines. Receipt lines
+(`POST /api/pos/sales` response, `GET /api/pos/sales/{id}`, `GET /api/pos/lookup`) also carry `factor`,
+`base_quantity`, `serials` (every serial sold on the line) and `returnable_serials` (still sold on it: not yet returned
+or voided), so a return can prefill them; lines without serials have empty lists.
+
+**Return.** `PosCommands.ReturnLine` gains an optional last field `serials: [string]` (same rules, counted against the
+returned base quantity) on `POST /api/pos/returns`; send the same `serials` to `POST /api/pos/returns/quote`, because a
+receipted return's approval is bound to its lines. A returned line of a serial-tracked item that restocks (`ORIGINAL_LOT` or `QUARANTINE`) names
+exactly its base quantity of serials; each unit must be `SOLD` — with a receipt, on that receipt line. The open sale is
+closed (`RETURNED`), the warranty becomes `VOID` (reason `RETURNED`), and the unit becomes `RETURNED` **with the lot its
+stock went back to** (its own lot when the stock went back there, otherwise another restocked lot of the line) and in
+that lot's warehouse, until it is inspected: `ORIGINAL_LOT` puts it back in the lot it was sold from (also at another
+register's warehouse), `QUARANTINE` in the return's new quarantine lot (it cannot go back `IN_STOCK` until quality
+releases that lot). Further rules (409):
+* a receipt line sold **before the item was tracked** (no serials recorded) is returned **without** serials (`"Line N:
+  SKU … was sold before its serial numbers were tracked; return it without serial numbers"`); its stock goes back to
+  the lot as unregistered stock;
+* **without a receipt**, a serial still sold on a receipt is refused (`"Line N: serial … of SKU … was sold on receipt
+  R; return it against that receipt"`), so a return cannot close another customer's sale; an unknown serial (a handset
+  sold before tracking) is registered `RETURNED` on the return's lot (an IMEI already registered to another SKU is
+  refused); a serial in stock is refused (`"… is in stock, not sold"`);
+* a line that does not restock (or an untracked item) carries no serials.
+
+**Post-void** (`POST /api/pos/sales/{id}/void`) puts the receipt's units straight back `IN_STOCK` in the lots they were
+sold from (sale closed `VOIDED`, warranty `VOID`).
+
+### Inspection, defects and scrap
+
+`POST /api/serials/units/{unitId}/status` (WAREHOUSE, QUALITY, SALES; `SCRAPPED` and `DEFECTIVE → IN_STOCK` WAREHOUSE
+and QUALITY only; key action `serial-status:{unitId}`) `{status: "IN_STOCK"|"DEFECTIVE"|"SCRAPPED", note: 3–400}` → the
+unit row. Inspection of a `RETURNED` unit = `IN_STOCK` (resellable) or `DEFECTIVE`. A unit goes back `IN_STOCK` only
+while its lot is released (409 `"Serial … is in lot L, which is on quality hold (quarantine): release the lot before
+putting the serial back in stock"`; a `REJECTED` lot: never). Stock quantities are not changed by this command: write a
+scrapped unit's stock off with an inventory adjustment. Audit `SERIAL_STATUS_CHANGED`.
+
+### Warranty
+
+`POST /api/serials/warranties/{warrantyId}/customer` (SALES, CASHIER; key action `warranty-customer:{warrantyId}`)
+`{customerId: string|null, customerName: 1–120|null, customerPhone: 3–30|null}` (a customer partner, or a name for a
+walk-in) → the warranty row. Only an `ACTIVE` registration; a CASHIER only on their own receipts (403). Audit
+`WARRANTY_CUSTOMER_LINKED`.
+
+Warranty row: `{id, unit_id, serial, item_id, sku, item_name, sale_id, sale_number, customer_id, customer_name,
+customer_phone, warranty_type, months, starts_on, ends_on, status: "ACTIVE"|"VOID", void_reason, coverage:
+"IN_WARRANTY"|"EXPIRED"|"VOID", days_left, created_at}`; `coverage` and `days_left` against today's business date.
+
+### Reads (every role but OPERATOR, MAINTENANCE and HR)
+
+* `GET /api/serials/units?itemId=&warehouseId=&status=&q=&limit=1–200&before=` → `{items, next}` (keyset on
+  `created_at, id`, newest first; `q` = serial prefix). Unit row: `{id, serial, item_id, sku, item_name, status,
+  warehouse_id, warehouse_name, lot_id, lot_number, reserved_transfer_id, created_at, updated_at}`.
+* `GET /api/serials/units/{unitId}` → the unit row plus `events` (oldest first: `{seq, event, from_status, to_status,
+  warehouse_id, warehouse_name, reference, source_type, source_id, note, actor_name, created_at}`), `sales`
+  (`{id, sale_id, sale_number, sale_line_id, customer_id, customer_name, sold_on, ended_at, end_reason, return_id}`) and
+  `warranties` (warranty rows).
+* `GET /api/serials/lookup?serial=…` (service desk; exact serial, any item) → `{items: [unit detail as above]}`.
+
+**Customer data.** Customer and receipt fields of `sales` and `warranties` (`customer_id`, `customer_name`,
+`customer_phone`, `sale_id`, `sale_number`, `sale_line_id`, `return_id`) are filled for ADMIN, SALES and the
+receipt's own CASHIER only; for everyone else they are null, and the `reference` and `source_id` of the unit's
+`SOLD`, `RETURNED` and warranty events are null too. The till uses `GET /api/serials/check`, which has none.
+
+Events: `REGISTERED`, `TRANSFER_RESERVED`, `TRANSFER_RELEASED`, `TRANSFERRED`, `SOLD`, `SALE_VOIDED`, `RETURNED`,
+`STATUS_CHANGED`, `WARRANTY_CUSTOMER_LINKED`. Audit actions: `ITEM_SERIAL_SETTINGS_UPDATED`, `SERIALS_REGISTERED`,
+`TRANSFER_SERIALS_ASSIGNED`, `SERIALS_TRANSFERRED`, `SERIALS_SOLD`, `SERIALS_RETURNED`, `SERIALS_SALE_VOIDED`,
+`SERIAL_STATUS_CHANGED`, `WARRANTY_CUSTOMER_LINKED`.
+
+**Not hooked yet** (stock moves, units do not): sales-order dispatch, supplier returns, inventory adjustments and
+counts, production issues. Use the status command and an inventory adjustment for a lost or scrapped unit.
+
+**State** `serials` (order 11800; ADMIN, WAREHOUSE, QUALITY, SALES): `{lots_awaiting_serials, returned_awaiting_inspection,
+defective}` for the attention center.
+
+**Demo** (`ORDER + 1120`, keys `demo-v112-…`): a serial-tracked phone item with IMEI format and a 12-month seller
+warranty, a few registered IMEIs in stock and, when the demo till is set up, one sold with its warranty.
+
+## Production operations (MB-14a)
+
+Provider-neutral endpoints and behaviour for hosting (D9 is open). All in-memory parts are per API process and start
+again at zero on every restart; two API processes each count and limit on their own (risk R13).
+
+| Method | Path | Who | Answer |
+|---|---|---|---|
+| GET | `/health` | anyone | Unchanged V1 answer `{"status":"UP"}` after a query against PostgreSQL; kept for existing monitors (`scripts/health.mjs`). |
+| GET | `/health/live` | anyone | Liveness: 200 `{"status":"UP"}` while the process serves requests. Touches no database, so a slow database never gets a healthy process restarted. `Cache-Control: no-store`. |
+| GET | `/health/ready` | anyone | Readiness: 200 `{"status":"UP","checks":{"database":"UP","migrations":"UP","disk":"UP"}}`, or 503 with `"status":"DOWN"` and the failed check(s) `DOWN`; right after start, before the first probe has finished, 503 with every check `CHECKING`. Answered from the last probe: a probe thread runs the checks (one at a time) and its result serves for `APP_READINESS_CACHE` (3 s); a later request starts one new probe and waits at most 100 ms for it (`app.operations.readiness.answer-wait`), otherwise it gets the last known answer (up to 60 s old). `database`: `SELECT 1` within `app.operations.readiness.timeout` (`APP_READINESS_TIMEOUT`, 2 s, connection wait included; the probe connection gets that as its network timeout); a probe still running after the timeout is `DOWN`, and after three timeouts it is abandoned and replaced, so readiness recovers after a network partition. `migrations`: the newest successful Flyway migration equals the newest this build ships and none failed; a database ahead of the build (an expand step) is `UP` and adds `"migrationsAhead":true`, one behind is `DOWN`. `disk`: every `APP_READINESS_DISK_PATHS` folder (comma-separated; the JVM temporary folder by default) has `APP_READINESS_MIN_FREE_DISK_MB` (512) free. The body names no version, path, size or error. `Cache-Control: no-store`. |
+| GET | `/version` | signed-in users and platform operators | Workspace administrators and platform operators: `{"version":"0.1.0","commit":"1a2b3c4d5e6f","buildTime":"2026-12-22T02:25:38.631Z"}` from `META-INF/build-info.properties` (spring-boot-maven-plugin `build-info`); `commit` is the build's `-Dgit.commit=<sha>` or `APP_BUILD_COMMIT` at run time (7–40 hex digits, shown as 12), else `unknown`; `buildTime` is `null` without build information. Every other role, and everyone in the hosted demo: `{"version":"0.1.0"}`. Signed out: 401. Shown at the foot of the web profile dialog. |
+| GET | `/auth/config` | anyone | `version` is now the build's release number (was a fixed `"0.1.0"`); the commit and build time stay behind sign-in. |
+| GET | `/operator/metrics` | verified platform operators | See below. Workspace users 403 `OPERATOR_ONLY`; signed out 401. |
+
+**Why `/version` needs a session.** The release number is public through `/auth/config` (the sign-in page shows it),
+but the exact commit and build time tell an attacker which fixes a server lacks, so they are for the people who report
+problems and run the service: workspace administrators (the profile dialog, support requests) and platform operators.
+In the hosted demo any visitor can pick the administrator persona, so nobody gets them there. The probes are anonymous because load balancers and container
+healthchecks cannot sign in; they reveal only UP/DOWN.
+
+**Request ids.** `X-Request-Id` (8–128 characters: letters, digits, `.`, `_`, `:`, `-`, starting with a letter or
+digit) is kept when valid and sent by a trusted proxy (`TRUSTED_PROXIES`: the Caddy gateway sets its own UUID and
+nginx passes it on, or sets its own), and generated (UUID) otherwise, so a line break, an overlong value or an id a
+client chose never reaches the logs. It is echoed in the response header and in every problem body as `requestId` (the
+429 below included), and put into the logging context with `tenantId`, `userId` and `route`.
+
+**Logs.** Console text by default; `APP_LOG_FORMAT=json` (or the `staging` profile) switches to one JSON object per line
+in Elastic Common Schema (Spring Boot's built-in structured logging, no extra library), carrying the logging-context
+keys as fields. `ecs`, `logstash` and `gelf` name a layout directly; any other value stops the start with a message.
+Query strings, request bodies, passwords, codes and tokens are never logged.
+
+**Request limit.** Token buckets in memory, per user and per workspace. A signed-in user's request takes a token from
+the user's own bucket first (`APP_RATE_LIMIT_USER_BURST`, 200, at once; `APP_RATE_LIMIT_USER_PER_MINUTE`, 600,
+sustained), then from the workspace's (`APP_RATE_LIMIT_BURST`, 600; `APP_RATE_LIMIT_PER_MINUTE`, 3000), so one user
+reaches their own limit (`USER_RATE_LIMITED`) long before the workspace's (`WORKSPACE_RATE_LIMITED`) and cannot starve
+their colleagues. Over either the request is answered 429 with `Retry-After` in whole seconds before the session is
+revalidated or a controller runs; a refused request takes no token from either bucket, so waiting the `Retry-After` is
+always enough. A session still finishing its sign-in (two-step code pending, forced password change, two-step set-up)
+has a bucket of its own at the user rate and never draws on the workspace's. In the hosted demo, where every visitor
+shares the demo workspace and its personas, every session has its own bucket instead (`per-session`); the workspace
+bucket is not used there. Never limited: health probes, `/api/auth/**` (identity, CSRF, sign-out, password change and
+the two-step code always answer; those routes have their own attempt limits), signed-out requests and platform
+operators. Per-workspace overrides go in the configuration file (`app.operations.rate-limit.workspaces.<workspace id>:
+<per minute>`, the workspace bucket and its users' buckets scaling in proportion; `0` exempts the workspace and its
+users); a user bucket is never larger than its workspace's. `APP_RATE_LIMIT_ENABLED=false` switches it off (the test
+profile does). At most `app.operations.rate-limit.max-workspaces` (10,000) workspace buckets and `max-sessions`
+(50,000) user and session buckets (each table on its own) are kept; idle buckets are dropped first and a key that still
+finds no room is let through (fail open, logged at most once a minute). The first refusal per workspace per 10 minutes
+is recorded as the rate-limited security event `WORKSPACE_RATE_LIMITED`: in the workspace's audit trail
+(Administration → Audit, naming the user whose request hit the limit), in the platform audit (operator console) and as
+a WARN log line; the first per user as `USER_RATE_LIMITED` in the workspace's audit trail and the log; a throttled
+session only in the log (never with its session id).
+
+**Why the limit runs before the session check.** The principal it counts is the one the server stored in the session
+(a client cannot choose it), and counting needs nothing the per-request revalidation could change. A revoked session
+is counted for at most the one request on which the session check ends it, and is signed out (never limited)
+afterwards; in exchange, a principal over its limit costs no `users`/`tenants` query at all. `/api/auth/**` and
+requests within the limit still run that query.
+
+**Operator metrics** (`GET /operator/metrics`): `{generatedAt, processStartedAt, inMemoryCountersResetOnRestart, build,
+requests, rateLimit, connectionPool, readiness, jobs, outbox, jvm}`. `requests` has totals, `signedOut`,
+`platformOperators`, and per workspace (by id, never by name; at most `app.operations.metrics.max-workspaces`, 500,
+then counted together as `otherWorkspaces`) the request count, 4xx, 5xx, 429 (`throttled`), average milliseconds and
+latency buckets (`latencyBucketsMillis`: <=50, <=100, <=250, <=500, <=1000, <=2500, <=5000, <=10000, >10000); health
+probes are not counted. `rateLimit` has the settings, the bucket counts and the refusals by workspace, user and
+session. `connectionPool` is HikariCP's
+active/idle/total/waiting (`pooled:false` for the unpooled demo and test data sources). `readiness` adds the migration
+versions, the database error class, each disk's free and total MB, when the probe ran (`checkedAt`) and the probes
+started, abandoned and still alive after abandonment. `jobs` is the background-job queue depth across
+workspaces (`queued`, `due`, `oldestDueAt`, `running`, `dead`) and `outbox` the delivery backlog (`unrelayed`,
+`oldestUnrelayedAt`, `undelivered`). No payload, workspace name or email address appears.
+
+## MB-0h client modules (V113 contract)
+
+Owner request, 22 December 2026: DexLanka (the platform operator) sells each client only the parts it pays for, for
+example client A *POS + Accounts + Inventory*, client C the same *+ Warehouse*, others full manufacturing. Every
+client's data stays in its own workspace; a module only decides what the workspace's users can open.
+
+**Module catalog** (`entitlements/modules.json`, read by the API and the web build). Codes never change; V113 adds
+`INVENTORY`, `WAREHOUSE` and `MANUFACTURING`, carved out of the old core, and renames the core to *Base*.
+
+| Code | Label | Requires | Pages | Owns (API, `/api/state` sections) |
+|---|---|---|---|---|
+| `CORE` | Base (always on) | — | `/`, `/products`, `/settings` | items, categories, templates, units, partners, organization, users, administration, approval policies, taxes, defect and reason codes, imports, audit, Ask ERP, backdating, licence; sections `company`, `factories`, `warehouses`, `partners`, `items`, `metrics`, `sync`, … |
+| `INVENTORY` | Inventory | — | `/inventory`, `/quality` | `/inventory/**` except warehouses and transfers (lots, ledger, adjustments, cycle counts, valuation, settings), `/items/{id}/movements`, lot release: `/quality/inspections/**`, `/quality/{id}/inspect`; sections `lots`, `inspections` |
+| `WAREHOUSE` | Warehouses | `INVENTORY` | — (tabs: Inventory → Transfers, Warehouses; Administration → Site access) | `/inventory/warehouses/**`, `/inventory/transfers/**`, `/admin/site-access/**`; section `site_access` |
+| `MANUFACTURING` | Manufacturing | `INVENTORY` | `/manufacturing`, `/planning`, `/boms`, `/routings`, `/shopfloor`, `/machines`, `/costing`, `/reports` | `/manufacturing/**`, `/operations/**`, `/planning/**`, `/boms/**`, `/routings/**`, `/calendars/**`, `/skills/**`, `/machines/**`, `/maintenance/machines/**` (work-center status and meter), `/schedule/next`, `/schedule/orders/{id}`, `/costing/**`, `/reports/costs`; sections `machines`, `orders`, `boms`, `bomLines`, `bomCosts`, `mrp`, `trend`, `costing`, `industry_packages` |
+| `SALES_PROCUREMENT` | Sales and procurement | `INVENTORY` | unchanged | unchanged |
+| `QUALITY` | Quality management and traceability | `INVENTORY` | unchanged | unchanged |
+| `MAINTENANCE` | Maintenance | `MANUFACTURING` | unchanged | unchanged |
+| `SCHEDULING_PERFORMANCE` | Scheduling and performance | `MANUFACTURING` | unchanged | unchanged |
+| `FINANCE` | Finance and accounting | — | unchanged | unchanged |
+| `ANALYTICS` | Analytics and forecasting | `INVENTORY` (security review, 22 December 2026: every figure it shows comes from stock, sales or production; counts of a section that is off read as zero) | unchanged | unchanged |
+| `TELEMETRY` | Telemetry | `MANUFACTURING` | unchanged | unchanged |
+| `WORKFORCE` | Workforce and HR basics | `MANUFACTURING` | unchanged | unchanged |
+| `POS` | Point of sale | `INVENTORY` | unchanged | unchanged |
+
+Each module in `modules.json` gains `requires` (codes). Every `/api` route of the tenant app belongs to exactly one
+module, or is declared core in the `CORE` entry's `api` list; a test walks every Spring mapping and fails otherwise.
+A path matching a module's `except` pattern is checked against the next modules (V42 sent it to the core).
+Why the less obvious ones: quality *inspections* release every quarantined lot (purchase receipts, opening stock,
+sales and till returns), so they are Inventory, not production QC; cycle counts are a shop's stocktake, so Inventory;
+`/reports` is the production cost register (the journal stays FINANCE and Accounting has the ledger); calendars and
+skills belong to Routings & shifts, which is why Workforce requires Manufacturing.
+
+**Behaviour for workspace users** (unchanged codes): a route of a module the workspace lacks answers 403
+`{message, code: "MODULE_NOT_ENTITLED", module}` before the body is read. `/state` omits the sections of a missing
+module; sections the web types as required arrays come back as `[]` instead (`orders`, `machines`, `boms`,
+`bomLines`, `mrp`, `trend`, `lots`, `inspections`, and as before `sales`, `purchases`). `GET /auth/me`
+`entitlements.modules` lists `CORE` and the workspace's effective modules in catalog order. Turning a module off
+hides and blocks it at once; no row is deleted, and turning it on again shows everything as it was.
+
+**Effective modules.** A workspace either follows its plan (`source: "PLAN"`: the plan's modules, including later
+plan edits and plan changes) or has a custom set chosen by the operator (`source: "CUSTOM"`: stays as chosen when the
+plan is edited or changed, until the operator returns it to the plan). Plans are reusable templates (for example
+*POS + Accounts + Inventory*); the seat limit and trial always come from the plan. The `STANDARD` plan and workspaces
+without a subscription keep every module. V113 gives every existing plan the three new modules, so no workspace loses
+anything.
+
+**Operator routes** (platform operators only, `OperatorModulesController`; commands need CSRF and an
+`Idempotency-Key`; replaying a key with the same body returns the stored answer).
+
+| Method | Path | Contract |
+|---|---|---|
+| GET | `/operator/modules` | `{modules:[{code,label,description,group,core,requires,requiredBy,pages}]}` in catalog order, `CORE` first. `group` is a display heading: `Base`, `Stock`, `Production`, `Sales & POS`, `Finance` or `Other`. |
+| GET | `/operator/workspaces/{id}/modules` | The workspace's module state (below). Audited `WORKSPACE_MODULES_VIEWED`. 404 for an unknown workspace. |
+| POST | `/operator/workspaces/{id}/modules` | `{modules:[code…], expectedRevision, reason}` sets a custom set (optional codes only; `CORE` is implied and refused, like duplicates and unknown codes). |
+| POST | `/operator/workspaces/{id}/modules/apply-template` | `{planCode, expectedRevision, reason}` copies an active plan's modules as the workspace's custom set (`templateCode` = that plan). The workspace's own plan, seats and trial do not change. |
+| POST | `/operator/workspaces/{id}/modules/use-plan` | `{expectedRevision, reason}` drops the custom set: the workspace follows its plan again. |
+| POST | `/operator/plans` | Unchanged body; now accepts the new codes and refuses a set with a missing requirement (409 below). |
+| POST | `/operator/workspaces` | Provisioning takes an optional `modules:[code…]` (same rules and 409s as setting modules). Omitted, `null` or exactly the plan's modules: the workspace follows its plan (`source: "PLAN"`). Any other set becomes the workspace's own (`source: "CUSTOM"`, revision 1). The answer adds `modules` (effective, catalog order). |
+| GET | `/operator/workspaces`, `/operator/workspaces/{id}` | Each workspace adds `modules` (effective optional codes, catalog order), `modulesSource` (`PLAN` or `CUSTOM`) and `lastActivityAt` (the later of the newest entry in the workspace's audit trail, including service-provider changes, and the newest user sign-in; null if neither). |
+
+`reason` is 5–400 characters; `expectedRevision` is a whole number ≥ 0. The module state (answer of every route
+above except the catalog; commands add `changed`):
+
+```json
+{
+  "workspaceId": "…", "workspaceName": "Lanka Corner Store", "status": "ACTIVE",
+  "revision": 3, "source": "CUSTOM", "templateCode": "RETAIL_POS",
+  "plan": {"code": "RETAIL_POS", "name": "POS + Accounts + Inventory"},
+  "planModules": ["INVENTORY", "FINANCE", "POS"],
+  "modules": ["INVENTORY", "WAREHOUSE", "FINANCE", "POS"],
+  "updatedAt": "2026-12-22T10:15:00Z", "updatedBy": "DexLanka operator",
+  "catalog": [{"code": "CORE", "label": "Base", "description": "…", "group": "Base", "core": true, "requires": [], "requiredBy": [], "enabled": true}, …],
+  "changed": true
+}
+```
+
+`modules` and `planModules` list optional codes in catalog order (`CORE` is always included and never listed).
+`revision` starts at 0 and goes up by one with every change; `templateCode` is null for a hand-picked set or
+`source: "PLAN"`; `updatedAt`/`updatedBy` are null until the first change.
+
+**Errors.** 409 ProblemDetail (`detail` is the message):
+- `code: "MODULE_DEPENDENCY"`, `missing: [{module, requires}]` — for example "Warehouses needs Inventory. Turn on
+  Inventory too, or turn off Warehouses." Checked on every save: workspace sets, templates applied and plans.
+- `code: "STALE_REVISION"`, `currentRevision` — the set changed since the operator loaded it; reload and retry.
+- unknown, duplicate or `CORE` codes, an inactive or unknown template plan: 409 with a message, like plans.
+
+Setting exactly the current custom set is a no-op: 200 with `changed: false`, no new revision, no audit entry, even
+with an older `expectedRevision`. Every change is audited in the platform audit (`WORKSPACE_MODULES_CHANGED`, detail
+with the modules before and after, the template and the reason) and in the workspace's own audit trail
+(`WORKSPACE_MODULES_CHANGED`, by "<operator> (service provider)", with before/after values).
