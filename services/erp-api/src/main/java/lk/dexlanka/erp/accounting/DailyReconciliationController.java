@@ -14,8 +14,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * {@code /api/accounting/reconciliation} (MB-27f, FINANCE and ADMIN, read-only): the daily reconciliation of every
- * subledger against the general ledger, and its CSV export (audited as {@code FINANCIAL_STATEMENT_EXPORTED}, like the
- * other financial statements).
+ * subledger against the general ledger, a summary per day for a run of up to 31 days, and the CSV export (audited as
+ * {@code FINANCIAL_STATEMENT_EXPORTED}, like the other financial statements).
  */
 @RestController
 @RequestMapping("/api/accounting/reconciliation")
@@ -31,6 +31,12 @@ class DailyReconciliationController {
     @GetMapping("/daily")
     Map<String, Object> daily(Authentication a, @RequestParam(required = false) String date) {
         return query.daily(Actor.of(a), date);
+    }
+
+    @GetMapping("/days")
+    Map<String, Object> days(
+            Authentication a, @RequestParam(required = false) String from, @RequestParam(required = false) String to) {
+        return query.days(Actor.of(a), from, to);
     }
 
     @GetMapping("/daily/export")

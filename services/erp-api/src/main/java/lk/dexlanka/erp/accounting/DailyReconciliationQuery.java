@@ -15,8 +15,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import lk.dexlanka.erp.payables.PayablesQuery;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.receivables.StatementQuery;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -56,11 +58,13 @@ import org.springframework.web.server.ResponseStatusException;
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class DailyReconciliationQuery {
     static final int MAX_REFERENCES = 20;
+    static final String JOURNAL_ENTRY = "JOURNAL_ENTRY";
 
     static final String POS = "POS";
     static final String BANK_CASH = "BANK_CASH";
     static final String CONTROL = "CONTROL";
     static final String STOCK = "STOCK";
+    static final String SERIALS = "SERIALS";
     static final String TAX = "TAX";
 
     private static final Map<String, String> SECTIONS = new LinkedHashMap<>();
@@ -70,10 +74,14 @@ public class DailyReconciliationQuery {
         SECTIONS.put(BANK_CASH, "Bank and cash");
         SECTIONS.put(CONTROL, "Receivables and payables");
         SECTIONS.put(STOCK, "Stock");
+        SECTIONS.put(SERIALS, "Serials and warranty");
         SECTIONS.put(TAX, "Tax");
     }
 
-    private static final List<String> INVENTORY = List.of("RAW_INVENTORY", "FG_INVENTORY");
+    private static final List<String> INVENTORY = ControlReconciliation.INVENTORY;
+    /** The longest run of days {@link #days} reports at once. */
+    static final int MAX_DAYS = 31;
+
     private static final String TILL = "POS_CASH";
     // The internal bucket must be distinct from every real GL code (including a custom account named CUSTOMER).
     private static final String CUSTOMER = "@CUSTOMER";
@@ -93,18 +101,23 @@ public class DailyReconciliationQuery {
 
     /** A register's sales and returns of the day (shifts of register {@code :r} with business date {@code :d}). */
     private static final String POS_DOCUMENTS = """
-            SELECT 'POS_SALE' AS type,x.number,x.entry_id,x.net_amount AS net,x.tax_amount AS tax,x.total_amount AS total
+            SELECT 'POS_SALE' AS type,x.number,x.entry_id,x.net_amount AS net,x.tax_amount AS tax,x.total_amount AS total,
+                   x.id AS document_id
             FROM pos_sales x JOIN pos_sessions ss ON ss.tenant_id=x.tenant_id AND ss.id=x.session_id
             WHERE ss.tenant_id=:t AND ss.register_id=:r AND ss.business_date=:d
             UNION ALL
-            SELECT 'POS_RETURN',x.number,x.entry_id,-x.net_amount,-x.tax_amount,-x.total_amount
+            SELECT 'POS_RETURN',x.number,x.entry_id,-x.net_amount,-x.tax_amount,-x.total_amount,x.id
             FROM pos_returns x JOIN pos_sessions ss ON ss.tenant_id=x.tenant_id AND ss.id=x.session_id
             WHERE ss.tenant_id=:t AND ss.register_id=:r AND ss.business_date=:d""";
 
     private final NamedParameterJdbcTemplate named;
+    private final StatementQuery customerAgeing;
+    private final PayablesQuery supplierAgeing;
 
-    DailyReconciliationQuery(Store s) {
+    DailyReconciliationQuery(Store s, StatementQuery customerAgeing, PayablesQuery supplierAgeing) {
         this.named = new NamedParameterJdbcTemplate(s.db());
+        this.customerAgeing = customerAgeing;
+        this.supplierAgeing = supplierAgeing;
     }
 
     /** One reconciliation line; the difference is source − ledger and any non-zero difference flags it. */
@@ -119,6 +132,7 @@ public class DailyReconciliationQuery {
         BigDecimal source = BigDecimal.ZERO;
         BigDecimal ledger = BigDecimal.ZERO;
         String detail = "";
+        final List<Map<String, Object>> components = new ArrayList<>();
         final List<Map<String, Object>> references = new ArrayList<>();
         long referenceCount;
         Map<String, Object> link;
@@ -143,7 +157,8 @@ public class DailyReconciliationQuery {
             return this;
         }
 
-        void reference(String type, Object number, Object entryId, Object date) {
+        /** A drill-down key: the record's type, number, journal entry, date and id ({@code document_id}). */
+        void reference(String type, Object documentId, Object number, Object entryId, Object date) {
             referenceCount++;
             if (references.size() >= MAX_REFERENCES) return;
             var r = new LinkedHashMap<String, Object>();
@@ -151,7 +166,21 @@ public class DailyReconciliationQuery {
             r.put("number", number);
             r.put("entry_id", entryId);
             r.put("date", date == null ? null : date.toString());
+            r.put("document_id", documentId);
             references.add(r);
+        }
+
+        /** A journal entry as a drill-down key (manual journals, reversals, entries no document owns). */
+        void entry(Object entryId, Object reference, Object date) {
+            reference(JOURNAL_ENTRY, entryId, reference, entryId, date);
+        }
+
+        Line component(String label, BigDecimal amount) {
+            var c = new LinkedHashMap<String, Object>();
+            c.put("label", label);
+            c.put("amount", amount);
+            components.add(c);
+            return this;
         }
 
         Map<String, Object> toMap(String currency) {
@@ -168,6 +197,7 @@ public class DailyReconciliationQuery {
             out.put("difference", difference());
             out.put("flagged", flagged());
             out.put("detail", detail);
+            out.put("components", components);
             out.put("references", references);
             out.put("reference_count", referenceCount);
             out.put("link", link);
@@ -181,12 +211,60 @@ public class DailyReconciliationQuery {
     public Map<String, Object> daily(Actor a, String date) {
         a.allow(FINANCE);
         LocalDate today = Store.today();
-        LocalDate d = date == null || date.isBlank() ? today : AccountingRules.date(date.strip(), "date");
+        return report(a, day(date, today, today, "date"), today);
+    }
+
+    /**
+     * The summary of every day from {@code from} to {@code to} (default: the 14 days up to today), oldest first. 400 for
+     * an invalid or future date, {@code from} after {@code to}, or more than {@value #MAX_DAYS} days.
+     */
+    public Map<String, Object> days(Actor a, String from, String to) {
+        a.allow(FINANCE);
+        LocalDate today = Store.today();
+        LocalDate last = day(to, today, today, "to date");
+        LocalDate first = day(from, last.minusDays(13), today, "from date");
+        if (first.isAfter(last))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The from date must be on or before the to date");
+        if (first.plusDays(MAX_DAYS - 1).isBefore(last))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose at most " + MAX_DAYS + " days at a time");
+        var days = new ArrayList<Map<String, Object>>();
+        for (LocalDate d = first; !d.isAfter(last); d = d.plusDays(1)) days.add(summary(a, d, today));
+        var out = new LinkedHashMap<String, Object>();
+        out.put("from", first.toString());
+        out.put("to", last.toString());
+        out.put("today", today.toString());
+        out.put("days", days);
+        return out;
+    }
+
+    /** One day's result without its lines: {@code {date, lines, flagged, balanced, flagged_sections}}. */
+    public Map<String, Object> summary(Actor a, LocalDate d, LocalDate today) {
+        var lines = lines(a, d, today);
+        var flaggedSections = new ArrayList<String>();
+        for (String code : SECTIONS.keySet())
+            if (lines.stream().anyMatch(l -> l.section.equals(code) && l.flagged())) flaggedSections.add(code);
+        long flagged = lines.stream().filter(Line::flagged).count();
+        var out = new LinkedHashMap<String, Object>();
+        out.put("date", d.toString());
+        out.put("lines", (long) lines.size());
+        out.put("flagged", flagged);
+        out.put("balanced", flagged == 0);
+        out.put("flagged_sections", flaggedSections);
+        return out;
+    }
+
+    private static LocalDate day(String value, LocalDate fallback, LocalDate today, String what) {
+        LocalDate d = value == null || value.isBlank() ? fallback : AccountingRules.date(value.strip(), what);
         if (d.getYear() < 1 || d.getYear() > 9999)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use a valid yyyy-MM-dd date");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use a valid yyyy-MM-dd " + what);
         if (d.isAfter(today))
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a date up to today (" + today + ")");
-        var lines = lines(a.tenant(), d, today);
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Choose a " + what + " up to today (" + today + ")");
+        return d;
+    }
+
+    private Map<String, Object> report(Actor a, LocalDate d, LocalDate today) {
+        var lines = lines(a, d, today);
         var workspace = named.queryForMap(
                 "SELECT id,name,currency FROM tenants WHERE id=:t", SubledgerBalances.params(a.tenant(), d));
         var sections = new ArrayList<Map<String, Object>>();
@@ -224,28 +302,35 @@ public class DailyReconciliationQuery {
         summary.put("flagged", flagged);
         summary.put("balanced", flagged == 0);
         out.put("summary", summary);
-        // Only the current stock balances exist. Provider settlement imports belong to MB-27d.
-        out.put(
-                "coverage",
-                Map.of(
-                        "stock_balances", d.equals(today) ? "LIVE" : "NO_HISTORICAL_SNAPSHOT",
-                        "provider_settlements", "UNAVAILABLE"));
+        // Only the current stock and serial balances exist. Provider settlement imports belong to MB-27d.
+        String live = d.equals(today) ? "LIVE" : "NO_HISTORICAL_SNAPSHOT";
+        var coverage = new LinkedHashMap<String, Object>();
+        coverage.put("stock_balances", live);
+        coverage.put("serial_units", live);
+        coverage.put("provider_settlements", "UNAVAILABLE");
+        out.put("coverage", coverage);
         out.put("sections", sections);
         return out;
     }
 
     /** Every line of the day, in section order. */
-    private List<Line> lines(String tenant, LocalDate d, LocalDate today) {
+    private List<Line> lines(Actor a, LocalDate d, LocalDate today) {
+        String tenant = a.tenant();
         var p = SubledgerBalances.params(tenant, d).addValue("d", d);
         var ledger = SubledgerBalances.ledger(named, tenant, d);
+        var day = ControlReconciliation.dayPostings(named, p);
         var lines = new ArrayList<Line>();
         lines.addAll(pos(p));
         lines.addAll(bankAndCash(p));
         lines.add(DailyReconciliationChecks.outgoing(named, p));
-        lines.addAll(controls(p, ledger));
-        lines.addAll(stock(p, ledger));
-        if (d.equals(today)) lines.add(DailyReconciliationChecks.lots(named, p));
+        lines.addAll(ControlReconciliation.controls(named, customerAgeing, supplierAgeing, a, p, ledger, day));
+        lines.addAll(ControlReconciliation.stock(named, p, ledger, day));
+        if (d.equals(today)) {
+            lines.add(DailyReconciliationChecks.lots(named, p));
+            lines.addAll(DailyReconciliationChecks.serials(named, p));
+        }
         lines.addAll(tax(p));
+        lines.addAll(taxBalances(p));
         return lines;
     }
 
@@ -313,11 +398,18 @@ public class DailyReconciliationQuery {
             var revenue = posLine("POS_REVENUE", "Sales less returns: revenue (net of tax)", register);
             var tax = posLine("POS_OUTPUT_TAX", "Sales less returns: output tax", register);
             var cost = posLine("POS_COST", "Goods sold less restocked: stock ledger value", register);
+            var takings = posLine("POS_TAKINGS", "Receipt totals less returns: tenders posted", register);
             for (var d : docs) {
                 revenue.source = revenue.source.add(dec(d.get("net")));
                 tax.source = tax.source.add(dec(d.get("tax")));
-                for (var l : List.of(revenue, tax, cost))
-                    l.reference(str(d, "type"), d.get("number"), d.get("entry_id"), base.getValue("d"));
+                takings.source = takings.source.add(dec(d.get("total")));
+                for (var l : List.of(revenue, tax, takings, cost))
+                    l.reference(
+                            str(d, "type"),
+                            d.get("document_id"),
+                            d.get("number"),
+                            d.get("entry_id"),
+                            base.getValue("d"));
             }
             for (String account : new TreeSet<>(income)) {
                 revenue.accounts.add(account);
@@ -339,18 +431,18 @@ public class DailyReconciliationQuery {
             var tenders = new TreeMap<String, Line>();
             for (var t : named.queryForList("""
                     SELECT CASE WHEN t.type IN ('ON_ACCOUNT','STORE_CREDIT') THEN '@CUSTOMER' ELSE t.account END AS bucket,
-                           'POS_SALE' AS type,x.number,x.entry_id,SUM(t.amount) AS amount
+                           'POS_SALE' AS type,x.number,x.entry_id,SUM(t.amount) AS amount,x.id AS document_id
                     FROM pos_sale_tenders t JOIN pos_sales x ON x.tenant_id=t.tenant_id AND x.id=t.sale_id
                     JOIN pos_sessions ss ON ss.tenant_id=x.tenant_id AND ss.id=x.session_id
                     WHERE ss.tenant_id=:t AND ss.register_id=:r AND ss.business_date=:d
-                    GROUP BY 1,3,4
+                    GROUP BY 1,3,4,6
                     UNION ALL
                     SELECT CASE WHEN f.type IN ('ON_ACCOUNT','STORE_CREDIT') THEN '@CUSTOMER' ELSE f.account END,
-                           'POS_RETURN',x.number,x.entry_id,-SUM(f.amount)
+                           'POS_RETURN',x.number,x.entry_id,-SUM(f.amount),x.id
                     FROM pos_refunds f JOIN pos_returns x ON x.tenant_id=f.tenant_id AND x.id=f.return_id
                     JOIN pos_sessions ss ON ss.tenant_id=x.tenant_id AND ss.id=x.session_id
                     WHERE ss.tenant_id=:t AND ss.register_id=:r AND ss.business_date=:d
-                    GROUP BY 1,3,4
+                    GROUP BY 1,3,4,6
                     ORDER BY 1,3""", p)) {
                 String bucket = str(t, "bucket");
                 var line = tenders.computeIfAbsent(bucket, b -> {
@@ -365,15 +457,28 @@ public class DailyReconciliationQuery {
                     return l;
                 });
                 line.source = line.source.add(dec(t.get("amount")));
-                line.reference(str(t, "type"), t.get("number"), t.get("entry_id"), base.getValue("d"));
+                line.reference(
+                        str(t, "type"), t.get("document_id"), t.get("number"), t.get("entry_id"), base.getValue("d"));
             }
+            var tenderAccounts = new TreeSet<String>(List.of("ACCOUNTS_RECEIVABLE", "CUSTOMER_ADVANCES"));
             for (var line : tenders.values()) {
                 for (String account : line.accounts)
                     line.ledger = line.ledger.add(byAccount.getOrDefault(account, BigDecimal.ZERO));
+                tenderAccounts.addAll(line.accounts);
                 line.detail = "Payments taken less refunds given, against the " + String.join(" and ", line.accounts)
                         + " postings of the receipts' entries";
-                lines.add(line);
             }
+            // Takings: what the receipts say was paid, against everything their entries post to tender accounts.
+            for (String account : tenderAccounts) {
+                BigDecimal posted = byAccount.getOrDefault(account, BigDecimal.ZERO);
+                if (posted.signum() == 0 && !tenders.containsKey(account)) continue;
+                takings.accounts.add(account);
+                takings.ledger = takings.ledger.add(posted);
+            }
+            takings.detail = "Receipt totals less return totals, against the cash, card, bank, receivable and store"
+                    + " credit postings of their entries";
+            lines.add(takings);
+            lines.addAll(tenders.values());
 
             cost.source = dec(named.queryForObject("WITH docs AS (" + POS_DOCUMENTS + """
                     )
@@ -389,10 +494,10 @@ public class DailyReconciliationQuery {
         }
 
         var movements = named.queryForList("""
-                SELECT 'POS_FLOAT' AS type,x.number,x.open_entry_id AS entry_id,x.opening_float AS amount
+                SELECT 'POS_FLOAT' AS type,x.number,x.open_entry_id AS entry_id,x.opening_float AS amount,x.id AS document_id
                 FROM pos_sessions x WHERE x.tenant_id=:t AND x.register_id=:r AND x.business_date=:d AND x.opening_float>0
                 UNION ALL
-                SELECT 'POS_CASH_' || m.kind,m.number,m.entry_id,CASE WHEN m.kind='IN' THEN m.amount ELSE -m.amount END
+                SELECT 'POS_CASH_' || m.kind,m.number,m.entry_id,CASE WHEN m.kind='IN' THEN m.amount ELSE -m.amount END,m.id
                 FROM pos_cash_movements m JOIN pos_sessions x ON x.tenant_id=m.tenant_id AND x.id=m.session_id
                 WHERE x.tenant_id=:t AND x.register_id=:r AND x.business_date=:d AND m.kind<>'NO_SALE'
                 ORDER BY 2""", p);
@@ -401,7 +506,8 @@ public class DailyReconciliationQuery {
             line.accounts.add(TILL);
             for (var m : movements) {
                 line.source = line.source.add(dec(m.get("amount")));
-                line.reference(str(m, "type"), m.get("number"), m.get("entry_id"), base.getValue("d"));
+                line.reference(
+                        str(m, "type"), m.get("document_id"), m.get("number"), m.get("entry_id"), base.getValue("d"));
             }
             line.ledger = dec(named.queryForObject("""
                     SELECT COALESCE(SUM(l.debit-l.credit),0)
@@ -443,7 +549,7 @@ public class DailyReconciliationQuery {
             cleared.detail = "Cash the shift's documents leave in the drawer (business date " + x.get("business_date")
                     + "), against the till cash its close credited. Expected " + amount(expected)
                     + ", counted " + amount(counted) + " to " + x.get("cash_destination");
-            cleared.reference("POS_SESSION", x.get("number"), x.get("close_entry_id"), base.getValue("d"));
+            cleared.reference("POS_SESSION", x.get("id"), x.get("number"), x.get("close_entry_id"), base.getValue("d"));
             lines.add(cleared);
             var variance = posLine(
                     "POS_SHIFT_VARIANCE",
@@ -454,10 +560,46 @@ public class DailyReconciliationQuery {
             variance.ledger = dec(x.get("over_short"));
             variance.detail = "Counted " + amount(counted) + " against expected " + amount(expected)
                     + ". Cash over/short receives a credit for an overage and a debit for a shortage";
-            variance.reference("POS_SESSION", x.get("number"), x.get("close_entry_id"), base.getValue("d"));
+            variance.reference(
+                    "POS_SESSION", x.get("id"), x.get("number"), x.get("close_entry_id"), base.getValue("d"));
             lines.add(variance);
+            lines.addAll(counts(p, x, register));
         }
         return lines;
+    }
+
+    /**
+     * Cash-up of the card and bank methods of a closed shift {@code x}: the shift's tenders less refunds of each counted
+     * method against the count entered at the close (the terminal batch or bank total). Not posted to the ledger.
+     */
+    private List<Line> counts(MapSqlParameterSource base, Map<String, Object> x, Map<String, Object> register) {
+        var p = new MapSqlParameterSource(base.getValues()).addValue("s", x.get("id"));
+        var out = new ArrayList<Line>();
+        for (var c : named.queryForList("""
+                SELECT c.method_id,m.name,c.method_type,c.counted,c.expected,
+                       COALESCE((SELECT SUM(t.amount) FROM pos_sale_tenders t
+                                 JOIN pos_sales ps ON ps.tenant_id=t.tenant_id AND ps.id=t.sale_id
+                                 WHERE ps.tenant_id=:t AND ps.session_id=:s AND t.method_id=c.method_id),0)
+                     - COALESCE((SELECT SUM(f.amount) FROM pos_refunds f
+                                 JOIN pos_returns pr ON pr.tenant_id=f.tenant_id AND pr.id=f.return_id
+                                 WHERE pr.tenant_id=:t AND pr.session_id=:s AND f.method_id=c.method_id),0) AS taken
+                FROM pos_session_counts c
+                JOIN pos_payment_methods m ON m.tenant_id=c.tenant_id AND m.id=c.method_id
+                WHERE c.tenant_id=:t AND c.session_id=:s AND c.method_type<>'CASH'
+                ORDER BY m.name,c.method_id""", p)) {
+            var line = posLine(
+                    "POS_SHIFT_COUNT",
+                    "Shift " + x.get("number") + " cash-up: " + c.get("name") + " tenders against the count",
+                    register);
+            line.source = dec(c.get("taken"));
+            line.ledger = dec(c.get("counted"));
+            line.detail = c.get("name") + " tenders less refunds of the shift, against the "
+                    + ("CARD".equals(c.get("method_type")) ? "terminal batch" : "bank")
+                    + " total counted at the close (not posted; settlement is reconciled with the bank)";
+            line.reference("POS_SESSION", x.get("id"), x.get("number"), x.get("close_entry_id"), base.getValue("d"));
+            out.add(line);
+        }
+        return out;
     }
 
     /**
@@ -466,7 +608,7 @@ public class DailyReconciliationQuery {
      */
     private Line till(MapSqlParameterSource p) {
         var held = named.queryForList(
-                "SELECT x.number,x.status,x.business_date," + DRAWER + " AS drawer FROM pos_sessions x"
+                "SELECT x.id,x.number,x.status,x.business_date," + DRAWER + " AS drawer FROM pos_sessions x"
                         + " WHERE x.tenant_id=:t AND x.business_date<=:d AND NOT (x.status='CLOSED'"
                         + " AND COALESCE(x.close_posting_date,x.business_date)<=:d) ORDER BY x.business_date,x.number",
                 p);
@@ -483,7 +625,7 @@ public class DailyReconciliationQuery {
         line.accounts.add(TILL);
         for (var x : held) {
             line.source = line.source.add(dec(x.get("drawer")));
-            line.reference("POS_SESSION", x.get("number"), null, x.get("business_date"));
+            line.reference("POS_SESSION", x.get("id"), x.get("number"), null, x.get("business_date"));
         }
         line.ledger = balance;
         line.detail = held.isEmpty()
@@ -502,49 +644,49 @@ public class DailyReconciliationQuery {
      * to sales returns and are left out with them), POS floats, banking, drawer movements and card or bank tenders.
      */
     private static final String CASH_DOCUMENTS = """
-            SELECT r.settlement_account AS account,'CUSTOMER_RECEIPT' AS type,r.number,r.entry_id,r.amount
+            SELECT r.settlement_account AS account,'CUSTOMER_RECEIPT' AS type,r.number,r.entry_id,r.amount,r.id AS document_id
             FROM customer_receipts r WHERE r.tenant_id=:t AND r.receipt_date=:d
             UNION ALL
-            SELECT r.settlement_account,'CUSTOMER_RECEIPT_REVERSAL',r.number,r.reversal_entry_id,-r.amount
+            SELECT r.settlement_account,'CUSTOMER_RECEIPT_REVERSAL',r.number,r.reversal_entry_id,-r.amount,r.id
             FROM customer_receipts r WHERE r.tenant_id=:t AND r.status='REVERSED' AND r.reversed_on=:d
             UNION ALL
-            SELECT f.settlement_account,'CUSTOMER_REFUND',f.number,f.entry_id,-f.amount
+            SELECT f.settlement_account,'CUSTOMER_REFUND',f.number,f.entry_id,-f.amount,f.id
             FROM customer_refunds f WHERE f.tenant_id=:t AND f.refund_date=:d
             UNION ALL
-            SELECT f.settlement_account,'CUSTOMER_REFUND_REVERSAL',f.number,f.reversal_entry_id,f.amount
+            SELECT f.settlement_account,'CUSTOMER_REFUND_REVERSAL',f.number,f.reversal_entry_id,f.amount,f.id
             FROM customer_refunds f WHERE f.tenant_id=:t AND f.status='REVERSED' AND f.reversed_on=:d
             UNION ALL
-            SELECT p.settlement_account,'SUPPLIER_PAYMENT',p.number,p.entry_id,-(p.amount-COALESCE(w.tax,0))
+            SELECT p.settlement_account,'SUPPLIER_PAYMENT',p.number,p.entry_id,-(p.amount-COALESCE(w.tax,0)),p.id
             FROM supplier_payments p LEFT JOIN wht_certificates w ON w.tenant_id=p.tenant_id AND w.payment_id=p.id
             WHERE p.tenant_id=:t AND p.status IN ('POSTED','REVERSED') AND p.payment_date=:d
             UNION ALL
-            SELECT p.settlement_account,'SUPPLIER_PAYMENT_REVERSAL',p.number,p.reversal_entry_id,p.amount-COALESCE(w.tax,0)
+            SELECT p.settlement_account,'SUPPLIER_PAYMENT_REVERSAL',p.number,p.reversal_entry_id,p.amount-COALESCE(w.tax,0),p.id
             FROM supplier_payments p LEFT JOIN wht_certificates w ON w.tenant_id=p.tenant_id AND w.payment_id=p.id
             WHERE p.tenant_id=:t AND p.status='REVERSED' AND p.reversal_date=:d
             UNION ALL
-            SELECT f.settlement_account,'SUPPLIER_REFUND',f.number,f.entry_id,f.amount
+            SELECT f.settlement_account,'SUPPLIER_REFUND',f.number,f.entry_id,f.amount,f.id
             FROM supplier_refunds f WHERE f.tenant_id=:t AND f.refund_date=:d
             UNION ALL
-            SELECT f.settlement_account,'SUPPLIER_REFUND_REVERSAL',f.number,f.reversal_entry_id,-f.amount
+            SELECT f.settlement_account,'SUPPLIER_REFUND_REVERSAL',f.number,f.reversal_entry_id,-f.amount,f.id
             FROM supplier_refunds f WHERE f.tenant_id=:t AND f.status='REVERSED' AND f.reversal_date=:d
             UNION ALL
-            SELECT x.float_source,'POS_FLOAT',x.number,x.open_entry_id,-x.opening_float
+            SELECT x.float_source,'POS_FLOAT',x.number,x.open_entry_id,-x.opening_float,x.id
             FROM pos_sessions x WHERE x.tenant_id=:t AND x.business_date=:d AND x.opening_float>0
             UNION ALL
-            SELECT x.cash_destination,'POS_BANKING',x.number,x.close_entry_id,x.counted_cash
+            SELECT x.cash_destination,'POS_BANKING',x.number,x.close_entry_id,x.counted_cash,x.id
             FROM pos_sessions x WHERE x.tenant_id=:t AND x.status='CLOSED'
               AND COALESCE(x.close_posting_date,x.business_date)=:d AND x.counted_cash>0
             UNION ALL
-            SELECT m.account,'POS_CASH_' || m.kind,m.number,m.entry_id,CASE WHEN m.kind='IN' THEN -m.amount ELSE m.amount END
+            SELECT m.account,'POS_CASH_' || m.kind,m.number,m.entry_id,CASE WHEN m.kind='IN' THEN -m.amount ELSE m.amount END,m.id
             FROM pos_cash_movements m JOIN pos_sessions x ON x.tenant_id=m.tenant_id AND x.id=m.session_id
             WHERE x.tenant_id=:t AND x.business_date=:d AND m.kind<>'NO_SALE'
             UNION ALL
-            SELECT t.account,'POS_SALE',p.number,p.entry_id,t.amount
+            SELECT t.account,'POS_SALE',p.number,p.entry_id,t.amount,p.id
             FROM pos_sale_tenders t JOIN pos_sales p ON p.tenant_id=t.tenant_id AND p.id=t.sale_id
             JOIN pos_sessions x ON x.tenant_id=p.tenant_id AND x.id=p.session_id
             WHERE x.tenant_id=:t AND x.business_date=:d AND t.type IN ('CARD','BANK')
             UNION ALL
-            SELECT f.account,'POS_RETURN',r.number,r.entry_id,-f.amount
+            SELECT f.account,'POS_RETURN',r.number,r.entry_id,-f.amount,r.id
             FROM pos_refunds f JOIN pos_returns r ON r.tenant_id=f.tenant_id AND r.id=f.return_id
             JOIN pos_sessions x ON x.tenant_id=r.tenant_id AND x.id=r.session_id
             WHERE x.tenant_id=:t AND x.business_date=:d AND f.type IN ('CARD','BANK')""";
@@ -573,7 +715,7 @@ public class DailyReconciliationQuery {
                 documentEntries.computeIfAbsent(account, a -> new HashSet<>()).add(str(m, "entry_id"));
             var line = accounts.computeIfAbsent(account, a -> cashLine(a, names.get(a)));
             line.source = line.source.add(dec(m.get("amount")));
-            line.reference(str(m, "type"), m.get("number"), m.get("entry_id"), p.getValue("d"));
+            line.reference(str(m, "type"), m.get("document_id"), m.get("number"), m.get("entry_id"), p.getValue("d"));
         }
         // The accounts' postings of the day: system postings are reconciled, manual journals listed beside.
         var cashAccounts = names.values().stream()
@@ -611,7 +753,8 @@ public class DailyReconciliationQuery {
             String account = str(e, "account");
             if (documentEntries.getOrDefault(account, Set.of()).contains(str(e, "id"))) continue;
             var line = accounts.get(account);
-            if (line != null) line.reference("UNMATCHED_ENTRY", e.get("reference"), e.get("id"), p.getValue("d"));
+            if (line != null)
+                line.reference("UNMATCHED_ENTRY", e.get("id"), e.get("reference"), e.get("id"), p.getValue("d"));
         }
         var out = new ArrayList<Line>();
         for (var line : accounts.values()) {
@@ -643,79 +786,8 @@ public class DailyReconciliationQuery {
 
     // ------------------------------------------------------------------ receivables, payables and stock
 
-    private static Map<String, Object> workspace() {
+    static Map<String, Object> workspace() {
         return Map.of("type", "WORKSPACE");
-    }
-
-    private List<Line> controls(MapSqlParameterSource p, Map<String, BigDecimal> ledger) {
-        var receivables = SubledgerBalances.receivables(named, p);
-        var payables = SubledgerBalances.payables(named, p);
-
-        var ar = new Line(CONTROL, "AR_CONTROL", "Customer open items against receivables", "BALANCE");
-        ar.scope = workspace();
-        ar.accounts.addAll(List.of("ACCOUNTS_RECEIVABLE", "CUSTOMER_ADVANCES"));
-        ar.source = receivables.total();
-        ar.ledger = SubledgerBalances.Receivables.control(ledger);
-        ar.detail =
-                "Invoices and refunds less credit notes, receipts and write-offs " + amount(receivables.documents())
-                        + ", plus uninvoiced deliveries less uncredited returns " + amount(receivables.unbilled())
-                        + ", against receivables less customer advances";
-        ar.link("/receivables?tab=balances", "Open customer balances");
-
-        var ap = new Line(CONTROL, "AP_CONTROL", "Supplier open items against payables", "BALANCE");
-        ap.scope = workspace();
-        ap.accounts.add("ACCOUNTS_PAYABLE");
-        ap.source = payables.payables();
-        ap.ledger = SubledgerBalances.Payables.control(ledger);
-        ap.detail = "Supplier invoices less debit notes, payments and write-offs, against accounts payable";
-        ap.link("/payables?tab=balances", "Open supplier balances");
-
-        var advances = new Line(CONTROL, "AP_ADVANCES", "Open supplier advances against supplier advances", "BALANCE");
-        advances.scope = workspace();
-        advances.accounts.add("SUPPLIER_ADVANCES");
-        advances.source = payables.advances();
-        advances.ledger = SubledgerBalances.Payables.advancesControl(ledger);
-        advances.detail = "Unapplied supplier payments less refunds and write-offs, against supplier advances";
-        advances.link("/payables?tab=balances", "Open supplier balances");
-        return List.of(ar, ap, advances);
-    }
-
-    private List<Line> stock(MapSqlParameterSource p, Map<String, BigDecimal> ledger) {
-        var stock = SubledgerBalances.stock(named, p);
-        var value = new Line(STOCK, "STOCK_VALUE", "Stock valuation against the inventory accounts", "BALANCE");
-        value.scope = workspace();
-        value.accounts.addAll(INVENTORY);
-        value.source = stock.total();
-        value.ledger = SubledgerBalances.Stock.control(ledger);
-        value.detail = "Materials " + amount(stock.raw()) + " and finished goods " + amount(stock.finished())
-                + " on hand. Work in progress "
-                + amount(SubledgerBalances.balance(ledger, "WIP").add(SubledgerBalances.balance(ledger, "REWORK_WIP")))
-                + " is held on open orders";
-        value.link("/inventory?tab=ledger", "Open the stock ledger");
-
-        var day = new Line(STOCK, "STOCK_MOVEMENT", "The day's stock movements against inventory postings", "DAY");
-        day.scope = workspace();
-        day.accounts.addAll(INVENTORY);
-        var reasons = new ArrayList<String>();
-        for (var r : named.queryForList(
-                "SELECT l.reason,COUNT(*) AS n,COALESCE(SUM(l.value_delta),0) AS value FROM stock_ledger l "
-                        + SubledgerBalances.STOCK_DATE_JOINS + " WHERE l.tenant_id=:t AND "
-                        + SubledgerBalances.STOCK_DATE
-                        + "=:d GROUP BY l.reason ORDER BY abs(SUM(l.value_delta)) DESC,l.reason",
-                p)) {
-            day.source = day.source.add(dec(r.get("value")));
-            reasons.add(r.get("reason") + " " + amount(dec(r.get("value"))));
-        }
-        day.ledger = dec(named.queryForObject("""
-                SELECT COALESCE(SUM(l.debit-l.credit),0)
-                FROM journal_entries e JOIN journal_lines l ON l.tenant_id=e.tenant_id AND l.entry_id=e.id
-                WHERE e.tenant_id=:t AND e.posting_date=:d AND l.account IN ('RAW_INVENTORY','FG_INVENTORY')""", p, BigDecimal.class));
-        day.detail = reasons.isEmpty()
-                ? "No stock moved"
-                : "Stock-ledger value by reason: " + String.join(", ", reasons.subList(0, Math.min(6, reasons.size())))
-                        + (reasons.size() > 6 ? ", …" : "");
-        day.link("/inventory?tab=ledger", "Open the stock ledger");
-        return List.of(value, day);
     }
 
     // ------------------------------------------------------------------ tax
@@ -739,7 +811,7 @@ public class DailyReconciliationQuery {
             String account = str(r, "account_code");
             var line = lines.computeIfAbsent(account, a -> taxLine(a, types.get(a)));
             line.source = line.source.add(dec(r.get("credit")));
-            line.reference(str(r, "source_type"), r.get("source_number"), null, p.getValue("d"));
+            line.reference(str(r, "source_type"), r.get("source_id"), r.get("source_number"), null, p.getValue("d"));
         }
         var manual = new HashMap<String, BigDecimal>();
         var manualCount = new HashMap<String, Long>();
@@ -775,7 +847,7 @@ public class DailyReconciliationQuery {
                             AND t.account_code=l.account AND COALESCE(i.supplier_reference,t.source_number)=e.reference)
                     ORDER BY 1,3""", new MapSqlParameterSource(p.getValues()).addValue("accounts", lines.keySet()))) {
                 lines.get(str(e, "account"))
-                        .reference("UNMATCHED_ENTRY", e.get("reference"), e.get("id"), p.getValue("d"));
+                        .reference("UNMATCHED_ENTRY", e.get("id"), e.get("reference"), e.get("id"), p.getValue("d"));
             }
         }
         var out = new ArrayList<Line>();
@@ -799,6 +871,87 @@ public class DailyReconciliationQuery {
         return out;
     }
 
+    /**
+     * Each tax account at the end of the day: the tax register to date against the account's system postings to date.
+     * Manual journals (remittances, adjustments) are left out and named in the detail with the account's full balance.
+     */
+    private List<Line> taxBalances(MapSqlParameterSource p) {
+        var types = new HashMap<String, String>();
+        for (var r : named.queryForList(
+                "SELECT code,type FROM gl_accounts WHERE tenant_id=:t AND code IN ("
+                        + "SELECT output_account_code FROM tax_codes WHERE tenant_id=:t"
+                        + " UNION SELECT input_account_code FROM tax_codes WHERE tenant_id=:t"
+                        + " UNION SELECT DISTINCT account_code FROM tax_lines WHERE tenant_id=:t AND posting_date<=:d)",
+                p)) types.put(str(r, "code"), str(r, "type"));
+        if (types.isEmpty()) return List.of();
+        var register = new HashMap<String, BigDecimal>();
+        for (var r : named.queryForList("""
+                SELECT account_code,COALESCE(SUM(CASE WHEN direction='INPUT' THEN -tax ELSE tax END),0) AS credit
+                FROM tax_lines WHERE tenant_id=:t AND posting_date<=:d GROUP BY 1""", p)) register.put(str(r, "account_code"), dec(r.get("credit")));
+        var system = new HashMap<String, BigDecimal>();
+        var manual = new HashMap<String, BigDecimal>();
+        var manualCount = new HashMap<String, Long>();
+        for (var r : named.queryForList(
+                """
+                SELECT l.account,e.source='SYSTEM' AS system,COALESCE(SUM(l.credit-l.debit),0) AS credit,
+                       COUNT(DISTINCT e.id) AS entries
+                FROM journal_entries e JOIN journal_lines l ON l.tenant_id=e.tenant_id AND l.entry_id=e.id
+                WHERE e.tenant_id=:t AND e.posting_date<=:d AND l.account IN (:accounts)
+                GROUP BY 1,2""", new MapSqlParameterSource(p.getValues()).addValue("accounts", types.keySet()))) {
+            String account = str(r, "account");
+            if (Boolean.TRUE.equals(r.get("system"))) system.merge(account, dec(r.get("credit")), BigDecimal::add);
+            else {
+                manual.merge(account, dec(r.get("credit")), BigDecimal::add);
+                manualCount.merge(account, ((Number) r.get("entries")).longValue(), Long::sum);
+            }
+        }
+        var out = new ArrayList<Line>();
+        for (String account : new TreeSet<>(types.keySet())) {
+            BigDecimal source = register.getOrDefault(account, BigDecimal.ZERO);
+            BigDecimal ledger = system.getOrDefault(account, BigDecimal.ZERO);
+            BigDecimal other = manual.getOrDefault(account, BigDecimal.ZERO);
+            if (source.signum() == 0 && ledger.signum() == 0 && other.signum() == 0) continue;
+            boolean debit = "ASSET".equals(types.get(account));
+            var line = new Line(TAX, "TAX_ACCOUNT_BALANCE", "Tax register to date: " + account, "BALANCE");
+            var scope = new LinkedHashMap<String, Object>();
+            scope.put("type", "ACCOUNT");
+            scope.put("code", account);
+            scope.put("account_type", types.get(account));
+            line.scope = scope;
+            line.accounts.add(account);
+            line.source = debit ? source.negate() : source;
+            line.ledger = debit ? ledger.negate() : ledger;
+            long others = manualCount.getOrDefault(account, 0L);
+            BigDecimal balance = debit ? ledger.add(other).negate() : ledger.add(other);
+            line.detail = (debit ? "Input tax recoverable (debit)" : "Tax payable (credit)")
+                    + " in the tax register to date, against the account's system postings to date"
+                    + (others == 0
+                            ? ""
+                            : "; " + others + " manual journal" + (others == 1 ? "" : "s") + " moved it by "
+                                    + amount(debit ? other.negate() : other) + " (excluded)")
+                    + ". Account balance " + amount(balance);
+            line.link("/accounting?tab=taxes", "Open taxes");
+            if (line.flagged()) {
+                for (var e :
+                        named.queryForList("""
+                        SELECT DISTINCT e.id,e.reference,e.posting_date
+                        FROM journal_entries e JOIN journal_lines l ON l.tenant_id=e.tenant_id AND l.entry_id=e.id
+                        WHERE e.tenant_id=:t AND e.posting_date<=:d AND e.source='SYSTEM' AND l.account=:account
+                          AND NOT EXISTS (
+                              SELECT 1 FROM tax_lines t
+                              LEFT JOIN supplier_invoices i ON t.source_type='SUPPLIER_INVOICE'
+                                AND i.tenant_id=t.tenant_id AND i.id=t.source_id
+                              WHERE t.tenant_id=e.tenant_id AND t.posting_date=e.posting_date
+                                AND t.account_code=l.account AND COALESCE(i.supplier_reference,t.source_number)=e.reference)
+                        ORDER BY e.posting_date DESC,e.reference""", new MapSqlParameterSource(p.getValues()).addValue("account", account)))
+                    line.reference(
+                            "UNMATCHED_ENTRY", e.get("id"), e.get("reference"), e.get("id"), e.get("posting_date"));
+            }
+            out.add(line);
+        }
+        return out;
+    }
+
     private static Line taxLine(String account, String type) {
         var line = new Line(TAX, "TAX_ACCOUNT", "Tax register: " + account, "DAY");
         var scope = new LinkedHashMap<String, Object>();
@@ -814,7 +967,7 @@ public class DailyReconciliationQuery {
     // ------------------------------------------------------------------ CSV
 
     /** Preserve every significant decimal in the ledger. A flagged 0.000001 must remain visible in exports. */
-    private static String amount(BigDecimal value) {
+    static String amount(BigDecimal value) {
         BigDecimal exact = value.stripTrailingZeros();
         return exact.setScale(Math.max(2, exact.scale())).toPlainString();
     }
@@ -836,10 +989,14 @@ public class DailyReconciliationQuery {
                 .append(StatementsQuery.cell(workspace.get("name")))
                 .append("\r\n");
         out.append("Date,").append(StatementsQuery.cell(report.get("date"))).append("\r\n");
-        out.append("Currency,").append(StatementsQuery.cell(workspace.get("currency"))).append("\r\n");
+        out.append("Currency,")
+                .append(StatementsQuery.cell(workspace.get("currency")))
+                .append("\r\n");
         @SuppressWarnings("unchecked")
         var coverage = (Map<String, Object>) report.get("coverage");
-        out.append("Stock balances,").append(StatementsQuery.cell(coverage.get("stock_balances"))).append("\r\n");
+        out.append("Stock balances,")
+                .append(StatementsQuery.cell(coverage.get("stock_balances")))
+                .append("\r\n");
         out.append("Provider settlements,")
                 .append(StatementsQuery.cell(coverage.get("provider_settlements")))
                 .append("\r\n");
