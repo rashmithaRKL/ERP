@@ -4,21 +4,26 @@ import {
   balanceDueCents,
   calendarRange,
   canBookCakes,
+  canCollectInParts,
   canChangeProduction,
   canRunProduction,
   canSeePayments,
+  daySummary,
   depositBalance,
   fulfilmentStatus,
   groupByDay,
   hasProductionChange,
   localTime,
+  makerName,
   nextStage,
   orderStatus,
   paymentStatus,
+  pickupLinesParam,
+  pickupSelection,
   productionBody,
   weekStart,
 } from './cakeOrders';
-import type { CakePickup } from './cakeOrders';
+import type { CakePickup, CalendarDay, PickupLine } from './cakeOrders';
 
 const as =
   (role: string) =>
@@ -183,5 +188,99 @@ describe('calendar ranges (V115)', () => {
     expect(localTime('2026-12-24T09:30')).toBe('24 Dec 09:30');
     expect(localTime('2026-12-24')).toBe('24 Dec');
     expect(localTime(null)).toBe('');
+  });
+});
+
+describe('published contract (V115, bakery4-v106-cakes 9d5893ae)', () => {
+  const lines: PickupLine[] = [
+    {
+      line_id: 1,
+      kind: 'ITEM',
+      name: 'Foil number balloon',
+      unit: 'pcs',
+      booked_quantity: 6,
+      collected_quantity: 2,
+      released_quantity: 0,
+      remaining_quantity: 4,
+    },
+    {
+      line_id: 2,
+      kind: 'ITEM',
+      name: 'Icing sugar',
+      unit: 'kg',
+      booked_quantity: 1,
+      collected_quantity: 0,
+      released_quantity: 0,
+      remaining_quantity: 1,
+    },
+    {
+      line_id: 3,
+      kind: 'CHARGE',
+      name: 'Delivery',
+      booked_quantity: 1,
+      collected_quantity: 0,
+      released_quantity: 0,
+      remaining_quantity: 1,
+    },
+  ];
+
+  it('builds a partial collection from the typed quantities and the quote parameter', () => {
+    const { selection, error } = pickupSelection(lines, { 1: '2', 2: '0.25', 3: '' });
+    expect(error).toBe('');
+    expect(selection).toEqual([
+      { lineId: 1, quantity: '2' },
+      { lineId: 2, quantity: '0.25' },
+    ]);
+    expect(pickupLinesParam(selection)).toBe('1:2,2:0.25');
+  });
+
+  it('refuses an empty selection, more than remains, too many decimals and a charge line', () => {
+    expect(pickupSelection(lines, { 1: '0' }).error).toBe('Enter the quantity the customer takes now.');
+    expect(pickupSelection(lines, { 1: '5' }).error).toBe('Only 4 of Foil number balloon remain.');
+    expect(pickupSelection(lines, { 2: '0.1234567' }).error).toMatch(/six decimals/);
+    expect(pickupSelection(lines, { 2: '-1' }).error).toMatch(/six decimals/);
+    expect(pickupSelection(lines, { 3: '1' }).error).toBe('Delivery is collected with the last items.');
+  });
+
+  it('collects reservations in parts and cakes whole', () => {
+    expect(canCollectInParts({ id: 'r', kind: 'RESERVATION', order_status: 'OPEN' })).toBe(true);
+    expect(canCollectInParts({ id: 'r', kind: 'RESERVATION', order_status: 'EXPIRED' })).toBe(false);
+    expect(canCollectInParts(cake())).toBe(false);
+  });
+
+  it('prefers the server balance and payment status', () => {
+    expect(balanceDueCents(cake({ balance_due: 1200.5 }))).toBe(120050n);
+    expect(balanceDueCents(cake({ balance_due: 0 }))).toBe(0n);
+    expect(paymentStatus(cake({ payment_status: 'REFUNDED' }))).toBe('REFUNDED');
+    expect(fulfilmentStatus({ id: 'r', kind: 'RESERVATION', fulfilment_status: 'PARTIALLY_COLLECTED' })).toBe(
+      'PARTIALLY_COLLECTED',
+    );
+  });
+
+  it('names the maker from the server, else from the register users, and blanks an unassigned cake', () => {
+    expect(makerName({ production_at: null, maker_id: 'u1', maker_name: 'Sanduni' })).toBe('Sanduni');
+    expect(makerName({ production_at: null, maker_id: 'u1' }, [{ id: 'u1', name: 'Kamal' }])).toBe('Kamal');
+    expect(makerName({ production_at: null, maker_id: 'u9' }, [])).toBe('Assigned');
+    expect(makerName({ production_at: null, maker_id: null })).toBe('');
+  });
+
+  it('summarises a calendar day', () => {
+    const day: CalendarDay = {
+      date: '2026-12-24',
+      cakes: 3,
+      reservations: 1,
+      production: 2,
+      awaiting_production: 1,
+      in_production: 0,
+      ready: 1,
+      collected: 0,
+      expiring: 1,
+      balance_due: 5400,
+    };
+    expect(daySummary(day)).toBe('2 cakes to make · 1 ready · 3 cake pickups · 1 reservation · 1 expiring');
+    expect(daySummary({ ...day, production: 1, ready: 0, cakes: 0, reservations: 0, expiring: 0 })).toBe(
+      '1 cake to make',
+    );
+    expect(daySummary(undefined)).toBe('');
   });
 });

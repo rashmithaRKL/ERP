@@ -10,6 +10,7 @@ import { POS } from './api';
 import { CakeOrderDetail, OrderBadges, PaymentFacts, ProductionDialog } from './CakeOrderParts';
 import { calendarRange } from './cakeOrders';
 import type { CakePickup } from './cakeOrders';
+import { PartialCollection } from './PartialCollection';
 import { PosCakeCalendar } from './PosCakeCalendar';
 import { BookPickup, PickupOrders } from './PickupOrders';
 import { emptyCart } from './cart';
@@ -235,5 +236,113 @@ describe('pickup screen at the till (V115)', () => {
 
   it('shows the empty state', () => {
     expect(pickups([])).toContain('No matching cake orders.');
+  });
+});
+
+describe('partial collection and calendar summaries (V115 contract)', () => {
+  const reservation = {
+    id: 'r1',
+    number: 'PKU-000004',
+    kind: 'RESERVATION',
+    status: 'OPEN',
+    order_status: 'OPEN',
+    fulfilment_status: 'PARTIALLY_COLLECTED',
+    version: 3,
+    customer: 'Nadeesha Silva',
+    pickup_at: today() + 'T16:00',
+    quoted_total: 2100,
+    advance_amount: 500,
+    advance_remaining: 0,
+    paid_total: 700,
+    collected_total: 700,
+    balance_due: 1400,
+    payment_status: 'DEPOSIT_PAID',
+    cake: null,
+    lines: [
+      {
+        line_id: 1,
+        kind: 'ITEM',
+        name: 'Foil number balloon',
+        unit: 'pcs',
+        booked_quantity: 6,
+        collected_quantity: 2,
+        released_quantity: 0,
+        remaining_quantity: 4,
+      },
+      {
+        line_id: 2,
+        kind: 'CHARGE',
+        name: 'Gift wrap',
+        booked_quantity: 1,
+        collected_quantity: 0,
+        released_quantity: 0,
+        remaining_quantity: 1,
+      },
+    ],
+  };
+
+  it('offers Collect part on an open reservation, with its partly collected status and server balance', () => {
+    const html = render(
+      <PickupOrders
+        registerId={REGISTER}
+        sessionId="s1"
+        canCollect
+        online
+        kind="RESERVATION"
+        embedded
+        onCollect={async () => {}}
+        onClose={() => {}}
+      />,
+      'CASHIER',
+      (client) =>
+        client.setQueryData([POS, 'pickups', REGISTER, true, '', 'RESERVATION'], { items: [reservation] }),
+    );
+    expect(html).toContain('Collect part');
+    expect(html).toContain('Fulfilment: </span>partly collected');
+    expect(html).toMatch(/Balance due.*1,400\.00/);
+    expect(html).toMatch(/Paid.*700\.00/);
+  });
+
+  it('lists booked, collected and remaining quantities with a take-now field for item lines only', () => {
+    const html = render(
+      <PartialCollection
+        pickupId="r1"
+        registerId={REGISTER}
+        payments
+        onCollect={async () => {}}
+        onClose={() => {}}
+      />,
+      'CASHIER',
+      (client) => client.setQueryData([POS, 'pickup-detail', REGISTER, 'r1'], reservation),
+    );
+    expect(html).toContain('Collect part of PKU-000004');
+    expect(html).toContain('aria-label="Take now: Foil number balloon"');
+    expect(html).toContain('max="4"');
+    expect(html).not.toContain('Take now: Gift wrap');
+    expect(html).toContain('with the last items');
+    expect(html).toContain('Review part collection');
+  });
+
+  it('shows the day summary from the calendar read under each day heading', () => {
+    const week = calendarRange('week', today());
+    const html = render(<PosCakeCalendar />, 'SALES', (client) => {
+      seedCalendar([cake()])(client);
+      client.setQueryData([POS, 'pickup-calendar', week.days[0], week.days[6], ''], {
+        days: week.days.map((date) => ({
+          date,
+          cakes: 1,
+          reservations: 0,
+          production: 1,
+          awaiting_production: 1,
+          in_production: 0,
+          ready: 0,
+          collected: 0,
+          expiring: 0,
+          balance_due: date === today() ? 3500 : 0,
+        })),
+      });
+    });
+    expect(html).toContain('1 cake to make · 1 cake pickup');
+    expect(html).toMatch(/Balance due.*3,500\.00/);
   });
 });
