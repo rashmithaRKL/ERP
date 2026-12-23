@@ -481,6 +481,7 @@ const LABELS: Record<string, string> = {
   POS_SALE_PARKED: 'Sale parked',
   POS_PICKUP_BOOKED: 'Pickup booked',
   POS_PICKUP_COLLECTED: 'Pickup collected',
+  POS_PICKUP_PARTIALLY_COLLECTED: 'Pickup partly collected',
   POS_PICKUP_CANCELLED: 'Pickup cancelled',
   POS_PICKUP_EXPIRED: 'Reservation expired',
   POS_CAKE_PRODUCTION_UPDATED: 'Cake production updated',

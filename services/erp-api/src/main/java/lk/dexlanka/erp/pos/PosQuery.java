@@ -507,7 +507,8 @@ public class PosQuery {
                 JOIN users u ON u.id=p.cashier_id JOIN tenants tn ON tn.id=p.tenant_id
                 LEFT JOIN customer_invoices i ON i.tenant_id=p.tenant_id AND i.id=p.invoice_id
                 LEFT JOIN users vb ON vb.id=p.voided_by
-                LEFT JOIN pos_pickup_orders pickup ON pickup.tenant_id=p.tenant_id AND pickup.sale_id=p.id
+                LEFT JOIN pos_pickup_collections pc ON pc.tenant_id=p.tenant_id AND pc.sale_id=p.id
+                LEFT JOIN pos_pickup_orders pickup ON pickup.tenant_id=pc.tenant_id AND pickup.id=pc.pickup_id
                 WHERE p.tenant_id=? AND p.id=?""", t, saleId);
         var lines = s.list("""
                 SELECT l.id,l.line_no,l.kind,l.item_id,l.charge_code,l.description,l.unit,l.quantity,l.list_price,l.unit_price,
@@ -533,11 +534,11 @@ public class PosQuery {
         out.put("lines", lines);
         out.put("tenders", s.list("""
                 SELECT t.line_no,t.method_id,m.code,
-                       CASE WHEN t.line_no=1 AND t.type='STORE_CREDIT' AND pickup.advance_amount>0
+                       CASE WHEN t.line_no=1 AND t.type='STORE_CREDIT' AND pc.advance_applied>0
                          THEN 'Pickup advance' ELSE m.name END AS name,
                        t.type,t.amount,t.tendered,t.reference,t.card_last4,t.approval_code,t.refunded_amount
                 FROM pos_sale_tenders t JOIN pos_payment_methods m ON m.tenant_id=t.tenant_id AND m.id=t.method_id
-                LEFT JOIN pos_pickup_orders pickup ON pickup.tenant_id=t.tenant_id AND pickup.sale_id=t.sale_id
+                LEFT JOIN pos_pickup_collections pc ON pc.tenant_id=t.tenant_id AND pc.sale_id=t.sale_id
                 WHERE t.tenant_id=? AND t.sale_id=? ORDER BY t.line_no""", t, saleId));
         out.put("tax", tax);
         out.put(

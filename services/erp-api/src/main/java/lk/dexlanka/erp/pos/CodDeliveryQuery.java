@@ -280,6 +280,7 @@ class CodDeliveryQuery {
     private static final String REMITTANCES = """
             SELECT m.id,m.number,m.courier_id,k.name AS courier,m.register_id,g.code AS register,m.session_id,
                    x.number AS session_number,m.business_date,m.reference,m.gross,m.fee,m.received,m.variance,
+                   m.variance_reason,
                    m.entry_id,m.override_id,m.created_by,m.created_at
             FROM pos_cod_remittances m
             JOIN pos_cod_couriers k ON k.tenant_id=m.tenant_id AND k.id=m.courier_id

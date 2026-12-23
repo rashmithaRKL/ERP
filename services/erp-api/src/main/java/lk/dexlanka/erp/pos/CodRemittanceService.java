@@ -31,7 +31,7 @@ import org.springframework.web.server.ResponseStatusException;
  * One entry: Dr POS_CASH the cash received, Dr COURIER_FEES the fee, Dr/Cr CASH_OVER_SHORT the variance (received −
  * (gross − fee)), Cr COURIER_CUSTODY the gross; the cash received is a cash-in movement of the shift on
  * COURIER_CUSTODY, so the drawer, the close and the reconciliation count it. A fee or a variance needs a supervisor's
- * COD_REMITTANCE approval for their sum, under the register's second-person rule.
+ * COD_REMITTANCE approval for their sum, under the register's second-person rule, and a reason ({@code varianceReason}).
  */
 @Service
 @Validated
@@ -57,7 +57,8 @@ class CodRemittanceService {
             BigDecimal fee,
 
             @NotNull @Size(min = 1, max = 100) List<@NotNull @Valid Allocation> allocations,
-            @Size(max = 80) String overrideId) {}
+            @Size(max = 80) String overrideId,
+            @Size(max = 200) String varianceReason) {}
 
     private final Store s;
     private final PosAccess access;
@@ -127,6 +128,12 @@ class CodRemittanceService {
             String number = s.number(a, "CODR");
             String override = null;
             BigDecimal approval = fee.add(variance.abs());
+            String given = c.varianceReason() == null ? "" : c.varianceReason().strip();
+            require(
+                    approval.signum() == 0 || given.length() >= 3,
+                    "Give a reason for the courier fee or the cash over or short");
+            // Without a fee or an over/short there is nothing to explain, so a reason sent anyway is not kept.
+            String reason = approval.signum() == 0 ? null : given;
             if (approval.signum() > 0)
                 override = overrides
                         .consume(
@@ -141,7 +148,8 @@ class CodRemittanceService {
                                         c.courierId() + ":" + reference,
                                         approval,
                                         courier.get("name") + " keeps a fee of " + PosSessionService.rs(fee)
-                                                + " and the cash differs by " + PosSessionService.rs(variance))),
+                                                + " and the cash differs by " + PosSessionService.rs(variance) + ": "
+                                                + reason)),
                                 number)
                         .getFirst();
 
@@ -180,9 +188,9 @@ class CodRemittanceService {
             s.db().update(
                             """
                             INSERT INTO pos_cod_remittances(id,tenant_id,number,courier_id,register_id,session_id,
-                                business_date,reference,gross,fee,received,variance,override_id,cash_movement_id,entry_id,
-                                created_by)
-                            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                                business_date,reference,gross,fee,received,variance,variance_reason,override_id,
+                                cash_movement_id,entry_id,created_by)
+                            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                             remittance,
                             a.tenant(),
                             number,
@@ -195,6 +203,7 @@ class CodRemittanceService {
                             fee,
                             received,
                             variance,
+                            reason,
                             override,
                             movement,
                             entry,
@@ -210,6 +219,7 @@ class CodRemittanceService {
                     courier.get("name") + " · " + reference + " · collections " + PosSessionService.rs(gross)
                             + " · fee " + PosSessionService.rs(fee) + " · cash " + PosSessionService.rs(received)
                             + (variance.signum() == 0 ? "" : " · variance " + PosSessionService.rs(variance))
+                            + (reason == null ? "" : " · reason: " + reason)
                             + " · " + session.get("number"),
                     "POS_COD_REMITTANCE",
                     remittance);
@@ -220,6 +230,7 @@ class CodRemittanceService {
             out.put("fee", fee);
             out.put("received", received);
             out.put("variance", variance);
+            out.put("varianceReason", reason);
             out.put("cashMovementId", movement);
             out.put("journalIds", entry == null ? List.of() : List.of(entry));
             return out;

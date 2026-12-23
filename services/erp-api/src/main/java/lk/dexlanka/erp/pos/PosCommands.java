@@ -324,7 +324,14 @@ public final class PosCommands {
             @Size(max = 80) String exchangeReturnId,
 
             @JsonInclude(JsonInclude.Include.NON_NULL) @Size(max = 80)
-            String pickupId) {
+            String pickupId,
+
+            // V115: part of a reservation collected now (omitted: all remaining units); requires expectedVersion.
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Size(min = 1, max = 200)
+            List<@NotNull @Valid PickupLine> pickupLines,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Min(0)
+            Integer expectedVersion) {
         public Complete(
                 String sessionId,
                 Cart cart,
@@ -333,6 +340,17 @@ public final class PosCommands {
                 String parkedId,
                 String exchangeReturnId) {
             this(sessionId, cart, tenders, expectedTotal, parkedId, exchangeReturnId, null);
+        }
+
+        public Complete(
+                String sessionId,
+                Cart cart,
+                List<Tender> tenders,
+                BigDecimal expectedTotal,
+                String parkedId,
+                String exchangeReturnId,
+                String pickupId) {
+            this(sessionId, cart, tenders, expectedTotal, parkedId, exchangeReturnId, pickupId, null, null);
         }
 
         @JsonIgnore
@@ -379,6 +397,13 @@ public final class PosCommands {
         }
     }
 
+    /** V115: a quantity of one saved pickup line ({@code lineId}: its 1-based position in the saved cart). */
+    public record PickupLine(
+            @NotNull @Min(1) Integer lineId,
+
+            @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 12, fraction = 6)
+            BigDecimal quantity) {}
+
     public record CakeDetails(
             @Size(max = 120) String event,
 
@@ -396,9 +421,16 @@ public final class PosCommands {
             @NotBlank @Size(min = 3, max = 200) String reason,
 
             @JsonInclude(JsonInclude.Include.NON_NULL) @Size(max = 80)
-            String overrideId) {
+            String overrideId,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Min(0)
+            Integer expectedVersion) {
         public CancelPickup(String sessionId, String reason) {
-            this(sessionId, reason, null);
+            this(sessionId, reason, null, null);
+        }
+
+        public CancelPickup(String sessionId, String reason, String overrideId) {
+            this(sessionId, reason, overrideId, null);
         }
     }
 

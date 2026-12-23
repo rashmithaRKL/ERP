@@ -115,13 +115,21 @@ class CodDeliveryTest extends PosTestSupport {
                 List.of(
                         new CodRemittanceService.Allocation(str(first, "id"), bd("50")),
                         new CodRemittanceService.Allocation(str(third, "id"), bd("20"))),
+                null,
                 null);
+        // A fee or an over/short needs a reason first, then the supervisor's approval.
         command(cashier, "/api/pos/cod-remittances", remit)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Give a reason for the courier fee or the cash over or short"));
+        String why = "Courier fee per contract; Rs. 1 coin missing";
+        var explained = new CodRemittanceService.Remittance(
+                session, courier, "RUN-1", bd("64"), bd("5"), remit.allocations(), null, why);
+        command(cashier, "/api/pos/cod-remittances", explained)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("OVERRIDE_REQUIRED"));
         String approval = grant("COD_REMITTANCE", courier + ":RUN-1", bd("6"));
         var approved = new CodRemittanceService.Remittance(
-                session, courier, "RUN-1", bd("64"), bd("5"), remit.allocations(), approval);
+                session, courier, "RUN-1", bd("64"), bd("5"), remit.allocations(), approval, why);
         String remitKey = id();
         var remitted = json(
                 command(cashier, "/api/pos/cod-remittances", approved, remitKey).andExpect(status().isOk()));
@@ -129,6 +137,11 @@ class CodDeliveryTest extends PosTestSupport {
                 command(cashier, "/api/pos/cod-remittances", approved, remitKey).andExpect(status().isOk()));
         assertThat(remitReplay.get("id")).isEqualTo(remitted.get("id"));
         assertThat(dec(remitted.get("variance"))).isEqualByComparingTo("-1.00");
+        assertThat(remitted).containsEntry("varianceReason", why);
+        assertThat(str(
+                        row("SELECT detail FROM audit_events WHERE tenant_id=? AND action='POS_COD_REMITTED'", t.id()),
+                        "detail"))
+                .contains("reason: " + why);
         assertThat(balance("COURIER_CUSTODY")).isEqualByComparingTo("0.00");
         assertThat(balance("COURIER_FEES")).isEqualByComparingTo("5.00");
         assertThat(ledger.drawer(cashier, session).subtract(drawer)).isEqualByComparingTo("64.00");
@@ -150,6 +163,10 @@ class CodDeliveryTest extends PosTestSupport {
         assertThat(list(listed, "items")).hasSize(1);
         var one = get(finance, "/api/pos/cod-remittances/" + remitted.get("id"));
         assertThat(list(one, "allocations")).hasSize(2);
+        @SuppressWarnings("unchecked")
+        var header = (Map<String, Object>) one.get("remittance");
+        assertThat(header).containsEntry("variance_reason", why);
+        assertThat(list(listed, "items").getFirst()).containsEntry("variance_reason", why);
         query(cashier, "/api/pos/cod-remittances").andExpect(status().isForbidden());
 
         trialBalanceBalances();
@@ -200,6 +217,57 @@ class CodDeliveryTest extends PosTestSupport {
         assertThat(onHand(quarantine)).isEqualByComparingTo("1");
         assertThat(balance("FG_INVENTORY")).isEqualByComparingTo(inventory);
         assertThat(balance("COD_RECEIVABLE")).isEqualByComparingTo("0");
+        trialBalanceBalances();
+        assertThat(lines(get(finance, DAILY))).allSatisfy(l -> assertThat(l).containsEntry("flagged", false));
+    }
+
+    @Test
+    void deliveryTakesWhatRemainsOfAPartlyCollectedReservation() throws Exception {
+        String caps = lot(cap, "6", "2", null);
+        String bottles = lot(bottle, "5", "12", null);
+        var cart = cart(customer(), line(cap, "6"), line(bottle, "3"));
+        String pickupId = str(ok(cashier, "/api/pos/pickups", booking("30", "120", cart)), "id");
+        // Two caps at the till first: the deposit pays them and 20 of it stays with the booking.
+        ok(
+                cashier,
+                "/api/pos/sales",
+                new PosCommands.Complete(
+                        session,
+                        cart,
+                        List.of(),
+                        bd("10"),
+                        null,
+                        null,
+                        pickupId,
+                        List.of(new PosCommands.PickupLine(1, bd("2"))),
+                        0));
+        command(manager, DELIVERIES, planCommand(pickupId, "120")).andExpect(status().isConflict());
+        String delivery = plan(pickupId, "110");
+        String courier = courier("Bakery Riders");
+        ok(manager, DELIVERIES + "/" + delivery + "/dispatch", new CodDeliveryService.Dispatch(courier, "BR-7", now()));
+        assertThat(rows(
+                                "SELECT pickup_line_id,quantity FROM pos_cod_handover_lines WHERE delivery_id=? ORDER BY 1",
+                                delivery)
+                        .stream()
+                        .map(r -> r.get("pickup_line_id") + "="
+                                + dec(r.get("quantity")).stripTrailingZeros())
+                        .toList())
+                .containsExactly("1=4", "2=3");
+
+        var sold = ok(
+                manager,
+                DELIVERIES + "/" + delivery + "/outcomes",
+                new CodDeliveryService.Outcome("DELIVERED", now(), null, null));
+        assertThat(dec(sold.get("codAmount"))).isEqualByComparingTo("90.00");
+        assertThat(onHand(caps)).isEqualByComparingTo("0");
+        assertThat(onHand(bottles)).isEqualByComparingTo("2");
+        assertThat(str(row("SELECT status FROM pos_pickup_orders WHERE id=?", pickupId), "status"))
+                .isEqualTo("COLLECTED");
+        assertThat(count(
+                        "SELECT COUNT(*) FROM pos_pickup_lines WHERE pickup_id=? AND collected_quantity<>booked_quantity",
+                        pickupId))
+                .isZero();
+        assertThat(balance("COD_RECEIVABLE")).isEqualByComparingTo("90.00");
         trialBalanceBalances();
         assertThat(lines(get(finance, DAILY))).allSatisfy(l -> assertThat(l).containsEntry("flagged", false));
     }

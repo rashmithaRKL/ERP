@@ -365,7 +365,7 @@ CREATE TRIGGER pos_cod_collection_check BEFORE INSERT ON pos_cod_collections
 
 -- Courier cash handed over at a till: gross = the collections it settles, fee kept by the courier, received into the
 -- drawer (a cash-in movement on COURIER_CUSTODY), variance = received - (gross - fee). A fee or variance needs the
--- COD_REMITTANCE supervisor approval. The reference is unique per courier.
+-- COD_REMITTANCE supervisor approval and a reason (variance_reason). The reference is unique per courier.
 CREATE TABLE pos_cod_remittances (
     id text PRIMARY KEY,
     tenant_id text NOT NULL REFERENCES tenants(id),
@@ -379,6 +379,7 @@ CREATE TABLE pos_cod_remittances (
     fee numeric(20,2) NOT NULL CHECK (fee >= 0 AND fee <= gross),
     received numeric(20,2) NOT NULL CHECK (received >= 0),
     variance numeric(20,2) NOT NULL,
+    variance_reason text CHECK (variance_reason IS NULL OR length(btrim(variance_reason)) BETWEEN 3 AND 200),
     override_id text,
     cash_movement_id text,
     entry_id text NOT NULL,
@@ -389,6 +390,7 @@ CREATE TABLE pos_cod_remittances (
     CHECK (variance = received - (gross - fee)),
     CHECK ((received > 0) = (cash_movement_id IS NOT NULL)),
     CHECK ((fee = 0 AND variance = 0) OR override_id IS NOT NULL),
+    CHECK ((fee = 0 AND variance = 0) = (variance_reason IS NULL)),
     FOREIGN KEY (tenant_id, courier_id) REFERENCES pos_cod_couriers(tenant_id, id),
     FOREIGN KEY (tenant_id, register_id) REFERENCES pos_registers(tenant_id, id),
     FOREIGN KEY (tenant_id, session_id) REFERENCES pos_sessions(tenant_id, id),
