@@ -1019,6 +1019,101 @@ include drafts, uninvoiced deliveries, GRNI, unapplied advances and accounts awa
 `/admin/periods` commands remain available. The `period_close` state section exposes previous-month counts to FINANCE
 and ADMIN when the period has entries.
 
+### Daily reconciliation (`/accounting/reconciliation/*`, MB-27f)
+
+Read-only. Every request requires FINANCE or ADMIN (403 otherwise) and the Finance and accounting module (`FINANCE`,
+covered by `/api/accounting/**`; 403 `MODULE_NOT_ENTITLED` without it), and reads only the caller's workspace (a
+`tenantId` parameter is ignored). The report compares each subledger with the general ledger and lists every
+difference with drill-down keys; it never posts, corrects or changes anything. An omitted or blank date is the
+current business date (Asia/Colombo); an invalid date, a date after today, or (for `/days`) a range longer than 31
+days returns 400. No migration (V119 unused).
+
+Compatibility: every field of the 18 December draft (`cfa5094`) keeps its name and meaning. `components`,
+`references[].document_id`, the `SERIALS` section, `coverage.serial_units`, the new line codes, `/days` and the
+`reconciliation` state key are additive.
+
+| Method and path | Inputs and result |
+| --- | --- |
+| `GET /accounting/reconciliation/daily?date=YYYY-MM-DD` | One day: `{date, today, workspace: {id, name, currency}, summary: {lines, flagged, balanced}, coverage: {stock_balances, serial_units, provider_settlements}, sections: [Section]}`. |
+| `GET /accounting/reconciliation/days?from=YYYY-MM-DD&to=YYYY-MM-DD` | A run of days for a calendar or strip, oldest first: `{from, to, today, days: [{date, lines, flagged, balanced, flagged_sections: [code]}]}`. Defaults: `to` today, `from` 13 days before `to`; at most 31 days. Each day is the full `/daily` report, summarised. |
+| `GET /accounting/reconciliation/daily/export?date=YYYY-MM-DD` | The `/daily` report as UTF-8 CSV with a BOM (one row per line). Records the audit action `FINANCIAL_STATEMENT_EXPORTED`. |
+
+**Section** `{code, title, flagged, lines: [Line]}`. Every section is always present, in this order, with an empty
+`lines` list when it has nothing to compare: `POS` Point of sale, `BANK_CASH` Bank and cash, `CONTROL` Receivables
+and payables, `STOCK` Stock, `SERIALS` Serials and warranty, `TAX` Tax. `flagged` counts its flagged lines.
+
+**Line**
+
+| Field | Meaning |
+| --- | --- |
+| `section`, `code`, `title` | Section code, line code (table below; a code can repeat with different `scope`s), readable title. |
+| `basis` | `DAY` (the movements of the date), `BALANCE` (balances at the end of the date) or `LIVE` (the current balance tables; only in today's report). |
+| `unit` | The workspace currency for amounts, `COUNT` for record counts. |
+| `scope` | `{type: "WORKSPACE"}`, `{type: "REGISTER", id, code, name, warehouse, site}` or `{type: "ACCOUNT", code, name, bank, account_type}` (`bank`/`account_type` may be null). |
+| `accounts` | The GL account codes on the ledger side. |
+| `source`, `ledger`, `difference` | Numbers. `source` is the subledger or document side, `ledger` the general-ledger side (for `COUNT` lines: records checked and records that agree), `difference` = `source − ledger`. Amounts keep the ledger's six decimals. |
+| `flagged` | `true` when `difference` is not zero. |
+| `detail` | One sentence on what is compared and, when relevant, what was excluded. |
+| `components` | `[{label, amount}]`: named parts of `source` (for example the ageing buckets); may be empty. |
+| `references` | Drill-down keys, at most 20: `{type, number, entry_id, date, document_id}`. `type` is the record type (`POS_SALE`, `POS_RETURN`, `POS_SESSION`, `POS_FLOAT`, `POS_CASH_IN`, `POS_CASH_OUT`, `POS_BANKING`, `CUSTOMER_RECEIPT`, `CUSTOMER_REFUND`, `SUPPLIER_PAYMENT`, `SUPPLIER_REFUND` and their `_REVERSAL`s, the tax register's source types such as `CUSTOMER_INVOICE` or `SUPPLIER_INVOICE`, `LOT`, `SERIAL_UNIT`, `WARRANTY_REGISTRATION`, `STOCK_REFERENCE`), `JOURNAL_ENTRY` (a manual journal or a reversal on the line's accounts) or `UNMATCHED_ENTRY` (as in the first draft: a system entry of the day on a cash or tax account that no document of the line owns). `number` is its number or reference, `entry_id` its journal entry (may be null), `date` its date, and `document_id` (added after the first draft) the id of that record, so a screen can open it: the sale, return, session, cash movement, receipt, refund, payment, lot, serial unit or warranty registration id, the tax register's `source_id`, and the journal entry id for `JOURNAL_ENTRY` and `UNMATCHED_ENTRY`; null only for `STOCK_REFERENCE` (a document number shared by stock-ledger rows and entries). On a flagged line the references point at the likely cause; on a clean line they list what was compared. |
+| `reference_count` | How many references exist in total (the list is capped). |
+| `link` | `{path, label}` of the web page to review the line, or null. |
+
+**Line codes**
+
+| Section | Code | Basis | Compares |
+| --- | --- | --- | --- |
+| `POS` | `POS_REVENUE` | DAY | Per register: receipts less returns (net of tax) against the income accounts credited by their own entries. |
+| `POS` | `POS_OUTPUT_TAX` | DAY | Per register: output tax of receipts less returns against the tax accounts of their entries. |
+| `POS` | `POS_TAKINGS` | DAY | Per register: receipt totals less return totals against everything their entries post to tender accounts (cash, card, bank, receivables and store credit). |
+| `POS` | `POS_TENDER` | DAY | Per register and settlement account (on account and store credit together): tenders less refunds against that account's postings in their entries. |
+| `POS` | `POS_COST` | DAY | Per register: stock-ledger value issued less restocked (kits through their components) against the inventory credited by their entries. |
+| `POS` | `POS_CASH_MOVEMENTS` | DAY | Per register: floats and drawer cash in and out (including pickup advances) against the till account. |
+| `POS` | `POS_SHIFT_CLOSE` | DAY | Per shift closed that day: the cash its documents leave in the drawer against the till cash its close cleared. |
+| `POS` | `POS_SHIFT_VARIANCE` | DAY | Per shift closed that day: counted − expected cash against cash over/short. |
+| `POS` | `POS_SHIFT_COUNT` | DAY | Per shift closed that day and counted card or bank method: the count entered at cash-up (terminal batch or bank total) against that method's tenders less refunds in the shift. Not posted; card settlement is MB-27d. |
+| `POS` | `POS_TILL_BALANCE` | BALANCE | The till account against the cash still held in shifts not closed by the end of the day. |
+| `BANK_CASH` | `CASH_ACCOUNT` | DAY | Per bank, cash or tender clearing account: receipts, refunds, payments, POS floats, banking, drawer movements and card or bank tenders against the account's system postings. Manual journals and opening balances (entries against OPENING_EQUITY) are excluded and named in `detail`; other system entries no document owns are `UNMATCHED_ENTRY` references. |
+| `BANK_CASH` | `OUTGOING_REFERENCES` | BALANCE | `COUNT`: outgoing cheques and supplier transfers still active, against distinct references per account and method; repeats are referenced. |
+| `CONTROL` | `AR_CONTROL` | BALANCE | Customer open items (ledger basis, incl. deliveries not yet invoiced) against ACCOUNTS_RECEIVABLE less CUSTOMER_ADVANCES. |
+| `CONTROL` | `AR_CONTROL_DAY` | DAY | The day's change of the same two sides. |
+| `CONTROL` | `AR_AGEING` | BALANCE | The receivables ageing total (buckets less unapplied receipts, as `GET /receivables/ageing`) plus deliveries in receivables not yet invoiced or credited, against the same control accounts. `components` lists the buckets. |
+| `CONTROL` | `AP_CONTROL` | BALANCE | Supplier open items against ACCOUNTS_PAYABLE. |
+| `CONTROL` | `AP_CONTROL_DAY` | DAY | The day's change of the same two sides. |
+| `CONTROL` | `AP_ADVANCES` | BALANCE | Open supplier advances against SUPPLIER_ADVANCES. |
+| `CONTROL` | `AP_ADVANCES_DAY` | DAY | The day's change of the same two sides. |
+| `CONTROL` | `AP_AGEING` | BALANCE | The payables ageing total (open invoices less open debit notes and advances, as `GET /payables/ageing`) against ACCOUNTS_PAYABLE less SUPPLIER_ADVANCES. `components` lists the buckets and, when not zero, a timing item: the ageing dates an invoice by its invoice date and a debit note by its note date, the ledger by the posting date (an invoice entered after its date), so for a date between the two the part that falls on the other side is taken out of `source`. |
+| `STOCK` | `STOCK_VALUE` | BALANCE | Stock-ledger value against RAW_INVENTORY plus FG_INVENTORY. |
+| `STOCK` | `STOCK_VALUE_ACCOUNT` | BALANCE | Per inventory account: the stock-ledger value of the items that post to it (finished goods to FG_INVENTORY, every other stocked type to RAW_INVENTORY) against its balance. |
+| `STOCK` | `STOCK_MOVEMENT` | DAY | The day's stock-ledger value against the day's inventory postings; references are the stock references (document numbers) whose two sides differ and any manual journal on inventory. |
+| `STOCK` | `STOCK_LOT_BALANCES` | LIVE | `COUNT`: lots whose live balance matches the stock ledger in quantity and value. Today only. |
+| `SERIALS` | `SERIAL_LOT_UNITS` | LIVE | `COUNT`: lots holding serial units in the shop (in stock, reserved, returned or defective) whose units do not exceed the lot's quantity and sit in its warehouse. Today only. |
+| `SERIALS` | `SERIAL_SALES` | LIVE | `COUNT`: sold units with exactly one open serial sale on a completed receipt, and no open sale on a unit that is not sold. Today only. |
+| `SERIALS` | `WARRANTY_REGISTRATIONS` | LIVE | `COUNT`: warranty registrations that are active exactly while their serial sale is open. Today only. |
+| `TAX` | `TAX_ACCOUNT` | DAY | Per tax account: the tax register of the day against the account's system postings. Manual journals (remittances, adjustments) are excluded and named in `detail`. |
+| `TAX` | `TAX_ACCOUNT_BALANCE` | BALANCE | Per tax account: the tax register to date against the account's system postings to date (manual journals excluded as above; the account balance including them is in `detail`). |
+
+The `CONTROL` lines, `STOCK_VALUE` and `STOCK_VALUE_ACCOUNT` also list the manual journals and reversals on their
+accounts to date (`JOURNAL_ENTRY` references, newest first; the `_DAY` lines those of the day): no subledger includes
+them, so they are the first place to look when the line is flagged.
+
+`coverage.stock_balances` and `coverage.serial_units` are `LIVE` in today's report and `NO_HISTORICAL_SNAPSHOT`
+for an earlier date (the `LIVE` lines are then left out). `coverage.provider_settlements` is `UNAVAILABLE` until
+MB-27d imports provider settlements; card and bank clearing is compared only with the tenders. Point-of-sale bank
+transfer verification (V118) is not reconciled yet.
+
+**`/api/state` key `reconciliation`** (order 12100, FINANCE and ADMIN, Finance and accounting module): the latest
+closed day's result, `{date, lines, flagged, balanced, flagged_sections: [code]}` for yesterday's business date, or
+null when the workspace has posted nothing yet. It is the same report as `/daily?date=<yesterday>`, cached per
+workspace and recomputed when an entry dated on or before that day has been posted since, or after 10 minutes, so
+an ordinary `/api/state` load costs one indexed query.
+
+**Demo data** (`ReconciliationDemoSeed`, slot `DemoSeed.ORDER + 1190`, keys `demo-v119-`): every demo day reconciles
+except today, where the accountant persona's posted manual journal "MB-27f demo: deliberate reconciliation
+difference…" (Dr RAW_INVENTORY / Cr INVENTORY_ADJUSTMENT 1,250.00, approved by the administrator) breaks
+`STOCK_VALUE`, `STOCK_VALUE_ACCOUNT` (RAW_INVENTORY) and `STOCK_MOVEMENT`, each with the journal as a `JOURNAL_ENTRY`
+reference. Reversing the journal clears it; the current month's close checklist shows the same difference until then.
+
 ### Year-end close and annual statements (`/accounting/year-end/*`, V79)
 
 All requests require FINANCE or ADMIN (FINANCE module); `{year}` is the calendar year a fiscal year starts in

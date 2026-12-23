@@ -223,7 +223,10 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             Read.all("/api/accounting/year-end/cash-flow-categories"),
                             // V80: Accounting → Bank reconciliation.
                             Read.all("/api/banking/accounts"),
-                            Read.all("/api/banking/eligible-accounts"))),
+                            Read.all("/api/banking/eligible-accounts"),
+                            // MB-27f: Accounting → Reconciliation (the day's report and the recent days).
+                            Read.all("/api/accounting/reconciliation/daily"),
+                            Read.all("/api/accounting/reconciliation/days"))),
             new Page(
                     "/receivables",
                     Set.of("ADMIN", "FINANCE", "SALES"),
@@ -665,6 +668,8 @@ class RoleAccessMatrixTest extends RoutingTestBase {
         query(hr, "/api/accounting/accounts").andExpect(status().isForbidden());
         query(hr, "/api/banking/accounts").andExpect(status().isForbidden());
         query(hr, "/api/banking/eligible-accounts").andExpect(status().isForbidden());
+        query(hr, "/api/accounting/reconciliation/daily").andExpect(status().isForbidden());
+        query(hr, "/api/accounting/reconciliation/days").andExpect(status().isForbidden());
         // V81 costing: ADMIN, FINANCE, PLANNER and VIEWER read it; HR is none of them.
         query(hr, "/api/costing/standards").andExpect(status().isForbidden());
         query(hr, "/api/costing/work-centers").andExpect(status().isForbidden());
@@ -681,6 +686,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
         var sections = new LinkedHashMap<String, Set<String>>();
         sections.put("year_end", Set.of("ADMIN", "FINANCE"));
         sections.put("banking", Set.of("ADMIN", "FINANCE"));
+        sections.put("reconciliation", Set.of("ADMIN", "FINANCE"));
         sections.put("costing", Set.of("ADMIN", "FINANCE", "PLANNER", "VIEWER"));
         sections.put("workforce", Set.of("ADMIN", "HR", "PLANNER"));
         sections.put("industry_packages", Set.of("ADMIN", "PLANNER"));
