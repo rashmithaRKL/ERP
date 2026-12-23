@@ -255,6 +255,26 @@ END $$;
 CREATE TRIGGER pos_sale_tender_refund_transfer AFTER UPDATE OF refunded_amount ON pos_sale_tenders
   FOR EACH ROW EXECUTE FUNCTION refund_pos_bank_transfer();
 
+-- A refund credits the method's current account, so the clearing account is refunded exactly for a transfer tender: a
+-- receipt paid to the bank before verification was turned on is not refunded to the clearing account, and a transfer
+-- is not refunded to another account.
+CREATE FUNCTION pos_refund_transfer_account() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  v record;
+BEGIN
+  SELECT number INTO v FROM pos_bank_transfers WHERE tenant_id = NEW.tenant_id AND tender_id = NEW.sale_tender_id;
+  IF FOUND AND NEW.account <> 'POS_TRANSFER_CLEARING' THEN
+    RAISE EXCEPTION 'Bank transfer % is refunded through the transfer clearing account; refund the customer in cash',
+      v.number;
+  END IF;
+  IF NOT FOUND AND NEW.account = 'POS_TRANSFER_CLEARING' THEN
+    RAISE EXCEPTION 'This receipt was paid to the bank before transfer verification was turned on; refund the customer in cash';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER pos_refund_transfer_account BEFORE INSERT ON pos_refunds
+  FOR EACH ROW EXECUTE FUNCTION pos_refund_transfer_account();
+
 -- ------------------------------------------------------------------ the bank side
 -- A statement credit that verified a transfer is never posted again: no journal from it, and it matches only the
 -- transfer's own bank posting (unmatching it in Banking is allowed; it can then be matched back to that posting).

@@ -62,6 +62,8 @@ class ChartOfAccountsTest extends AccountingTestSupport {
         expectedAccounts.put("POS_CASH", "ASSET");
         expectedAccounts.put("CARD_CLEARING", "ASSET");
         expectedAccounts.put("CASH_OVER_SHORT", "EXPENSE");
+        // V118: bank transfers taken at the till until they are verified.
+        expectedAccounts.put("POS_TRANSFER_CLEARING", "ASSET");
         for (var e : expectedAccounts.entrySet()) {
             var a = account(e.getKey());
             assertThat(a.get("type")).as(e.getKey()).isEqualTo(e.getValue());
