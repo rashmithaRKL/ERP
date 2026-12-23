@@ -612,7 +612,8 @@ class PosPickupService {
                 "Mark the cake ready before collecting it");
         int version = ((Number) order.get("version")).intValue();
         if (selection != null) {
-            require(expectedVersion != null, "Send the pickup version with a partial collection");
+            // The quote reads without a version; the sale (which locks) must name the version it saw.
+            require(!lock || expectedVersion != null, "Send the pickup version with a partial collection");
             require("RESERVATION".equals(order.get("kind")), "Collect a cake order in full");
         }
         if (expectedVersion != null)
