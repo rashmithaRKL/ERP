@@ -1181,6 +1181,19 @@ Check each module loads without runtime errors; create an order, switch demo rol
 4. Cancel a different open reservation with a reason. Check that stock became available again and that any advance is available as customer credit or for Finance refund.
 5. Retry the same booking and collection requests with their original keys. Confirm that there is one booking, one cash advance and one sale.
 
+
+## Cake orders and reservations acceptance (V115)
+
+1. Sign in as **Ishara Gunawardena** (cashier) on Front counter. The demo seed shows three cakes and two reservations.
+   Open **Reservations**: the party-supplies booking shows two balloons collected, a deposit and a balance due.
+2. Collect two more balloons only: the quote applies no deposit (it was used) and asks for the balance; the booking
+   stays open as partly collected and the stock hold drops by two.
+3. Collect the rest without a selection: the booking completes, the hold is gone and the payment status is paid.
+4. Sign in as **Nimal Perera** (admin) or a SALES manager, open the cake calendar: tomorrow shows the birthday cake in
+   production and the anniversary cake ready. Move the wedding cake to in production; the version and audit advance.
+5. As finance, open the daily reconciliation: no line is flagged after the collections.
+6. Expiry: a reservation past its deadline disappears from the open till list, shows as expired to managers, and its
+   stock is released within a minute; its deposit appears as store credit on the customer's next quote.
 ## Cashier terminal sections and history (V91)
 
 1. Sign in as **Ishara Gunawardena**. Open each terminal sidebar item. Parked bills, Cake orders, Reservations, Receipts, Returns and My shift should replace New sale inside the terminal. Switch back to New sale and confirm any draft cart is still present.

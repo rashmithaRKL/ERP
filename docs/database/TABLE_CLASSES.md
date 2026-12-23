@@ -106,7 +106,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 |---|---|---|---|---|---|---|---|---|---|
 | `outbox_consumers` | global | operational | — | no | — | no | platform | V87 | Consumer registry written by code; no workspace data. |
 
-## Tenant-owned tables (229)
+## Tenant-owned tables (231)
 
 | Table | Class | Kind | Tenant column | RLS | Guards | Personal data | Retention | From | Notes |
 |---|---|---|---|---|---|---|---|---|---|
@@ -239,6 +239,8 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `pos_overrides` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V84 |  |
 | `pos_parked_sales` | tenant-owned | business | `tenant_id` | required | guarded | no | workspace | V84 |  |
 | `pos_payment_methods` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V84 |  |
+| `pos_pickup_collections` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V115 | One row per collection sale of a pickup booking (partial collection). |
+| `pos_pickup_lines` | tenant-owned | business | `tenant_id` | required | — | no | financial | V115 | Booked, collected and released quantities per saved cart line of a pickup booking. |
 | `pos_pickup_lots` | tenant-owned | business | `tenant_id` | required | — | no | financial | V89 |  |
 | `pos_pickup_orders` | tenant-owned | business | `tenant_id` | required | — | no | financial | V89 |  |
 | `pos_pin_attempts` | tenant-owned | security | `tenant_id` | required | — | no | transient | V99 | Purged by code after the lockout window. |

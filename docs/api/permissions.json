@@ -4,7 +4,7 @@
   "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
   "platformPrincipal": "PLATFORM_OPERATOR",
   "counts": {
-    "endpoints": 747,
+    "endpoints": 748,
     "permissions": 555,
     "read": 59,
     "action": 382,
@@ -216,6 +216,19 @@
         "roles": [ "CASHIER", "SALES" ],
         "detail": "allow(PosAccess.TILL)"
       } ]
+    }, {
+      "method": "GET",
+      "path": "/api/pos/pickups/calendar",
+      "handler": "PosPickupController#calendar",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "PosCakeProduction#calendar",
+        "roles": [ "SALES" ],
+        "detail": "allow(PosAccess.MANAGERS)"
+      } ],
+      "roles": [ "ADMIN", "SALES" ]
     }, {
       "method": "GET",
       "path": "/api/pos/pickups/monitor",
@@ -13122,6 +13135,9 @@
     "unresolvedChecks": [ ],
     "readsNarrowedByService": [ {
       "path": "/api/pos/deliveries/{id}",
+      "roles": [ "ADMIN", "SALES" ]
+    }, {
+      "path": "/api/pos/pickups/calendar",
       "roles": [ "ADMIN", "SALES" ]
     }, {
       "path": "/api/pos/pickups/monitor",

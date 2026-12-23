@@ -32,7 +32,7 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 
 | | Count |
 |---|---:|
-| endpoints | 747 |
+| endpoints | 748 |
 | permissions | 555 |
 | read | 59 |
 | action | 382 |
@@ -85,7 +85,7 @@ them again.
 | `POST /api/workforce/leave/requests/{id}/cancel` | WorkforceController#cancelLeave | Every role cancels its own leave request; another employee's needs a supervisor role (WorkforceRules.supervisor) | WorkforceRules#supervisor |
 | `POST /api/workforce/timesheets/submit` | WorkforceController#submit | Every role submits its own timesheet; another employee's needs a supervisor role (WorkforceRules.supervisor) | WorkforceRules#supervisor |
 
-### Reads a service narrows below its `ReadAccess` rule (6)
+### Reads a service narrows below its `ReadAccess` rule (7)
 
 A service check below the read rule. With a condition, only the requests that meet it are narrowed;
 the rest answer the rule's roles.
@@ -93,6 +93,7 @@ the rest answer the rule's roles.
 | Endpoint | Effective roles | When |
 |---|---|---|
 | `GET /api/pos/deliveries/{id}` | ADMIN, SALES | every request |
+| `GET /api/pos/pickups/calendar` | ADMIN, SALES | every request |
 | `GET /api/pos/pickups/monitor` | ADMIN, SALES | every request |
 | `GET /api/pos/pickups/monitor/{id}` | ADMIN, SALES | every request |
 | `GET /api/pos/pickups/production` | ADMIN, SALES | every request |
@@ -215,7 +216,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `health.live.read` | health probes and build version | CORE | every role | `GET /api/health/live` (public)<br>`GET /api/health/ready` (public)<br>`GET /api/version` |
 | `state.read` | workspace shell | CORE | every role | `GET /api/approval-policies`<br>`GET /api/state` |
 | `assistant.read` | Ask ERP | CORE | every role but CASHIER | `GET /api/assistant/reports/{id}/pdf`<br>`GET /api/assistant/settings` |
-| `pos.till.read` | Point of sale → Till | POS | ADMIN, SALES, CASHIER | `GET /api/pos/approvers`<br>`GET /api/pos/catalog`<br>`GET /api/pos/customers`<br>`GET /api/pos/insights/details`<br>`GET /api/pos/insights/items`<br>`GET /api/pos/lookup`<br>`GET /api/pos/pickups`<br>`GET /api/pos/pickups/monitor` (ADMIN, SALES)<br>`GET /api/pos/pickups/production` (ADMIN, SALES)<br>`GET /api/pos/pickups/{id}`<br>`GET /api/pos/scan`<br>`GET /api/pos/till` |
+| `pos.till.read` | Point of sale → Till | POS | ADMIN, SALES, CASHIER | `GET /api/pos/approvers`<br>`GET /api/pos/catalog`<br>`GET /api/pos/customers`<br>`GET /api/pos/insights/details`<br>`GET /api/pos/insights/items`<br>`GET /api/pos/lookup`<br>`GET /api/pos/pickups`<br>`GET /api/pos/pickups/calendar` (ADMIN, SALES)<br>`GET /api/pos/pickups/monitor` (ADMIN, SALES)<br>`GET /api/pos/pickups/production` (ADMIN, SALES)<br>`GET /api/pos/pickups/{id}`<br>`GET /api/pos/scan`<br>`GET /api/pos/till` |
 | `pos.sessions.read` | Point of sale → Sessions, Receipts (cashier: own) | POS | ADMIN, SALES, FINANCE, CASHIER | `GET /api/pos/cod-collections`<br>`GET /api/pos/cod-couriers`<br>`GET /api/pos/export/sales`<br>`GET /api/pos/returns`<br>`GET /api/pos/returns/{id}`<br>`GET /api/pos/sales`<br>`GET /api/pos/sales/{id}`<br>`GET /api/pos/sessions`<br>`GET /api/pos/sessions/{id}`<br>`GET /api/pos/sessions/{id}/activity` |
 | `pos.read` | Point of sale → setup and reports | POS | ADMIN, SALES, FINANCE | `GET /api/pos/cod-remittances`<br>`GET /api/pos/cod-remittances/{id}`<br>`GET /api/pos/deliveries/outstanding`<br>`GET /api/pos/deliveries/{id}` (ADMIN, SALES)<br>`GET /api/pos/export/report`<br>`GET /api/pos/payment-methods`<br>`GET /api/pos/pickups/monitor/{id}` (ADMIN, SALES)<br>`GET /api/pos/prices`<br>`GET /api/pos/quick-keys`<br>`GET /api/pos/registers`<br>`GET /api/pos/reports/summary` |
 | `admin.periods.read` | Accounting → Periods | FINANCE | ADMIN, FINANCE | `GET /api/admin/periods` |

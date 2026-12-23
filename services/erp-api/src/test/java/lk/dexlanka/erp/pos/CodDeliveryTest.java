@@ -222,6 +222,57 @@ class CodDeliveryTest extends PosTestSupport {
     }
 
     @Test
+    void deliveryTakesWhatRemainsOfAPartlyCollectedReservation() throws Exception {
+        String caps = lot(cap, "6", "2", null);
+        String bottles = lot(bottle, "5", "12", null);
+        var cart = cart(customer(), line(cap, "6"), line(bottle, "3"));
+        String pickupId = str(ok(cashier, "/api/pos/pickups", booking("30", "120", cart)), "id");
+        // Two caps at the till first: the deposit pays them and 20 of it stays with the booking.
+        ok(
+                cashier,
+                "/api/pos/sales",
+                new PosCommands.Complete(
+                        session,
+                        cart,
+                        List.of(),
+                        bd("10"),
+                        null,
+                        null,
+                        pickupId,
+                        List.of(new PosCommands.PickupLine(1, bd("2"))),
+                        0));
+        command(manager, DELIVERIES, planCommand(pickupId, "120")).andExpect(status().isConflict());
+        String delivery = plan(pickupId, "110");
+        String courier = courier("Bakery Riders");
+        ok(manager, DELIVERIES + "/" + delivery + "/dispatch", new CodDeliveryService.Dispatch(courier, "BR-7", now()));
+        assertThat(rows(
+                                "SELECT pickup_line_id,quantity FROM pos_cod_handover_lines WHERE delivery_id=? ORDER BY 1",
+                                delivery)
+                        .stream()
+                        .map(r -> r.get("pickup_line_id") + "="
+                                + dec(r.get("quantity")).stripTrailingZeros())
+                        .toList())
+                .containsExactly("1=4", "2=3");
+
+        var sold = ok(
+                manager,
+                DELIVERIES + "/" + delivery + "/outcomes",
+                new CodDeliveryService.Outcome("DELIVERED", now(), null, null));
+        assertThat(dec(sold.get("codAmount"))).isEqualByComparingTo("90.00");
+        assertThat(onHand(caps)).isEqualByComparingTo("0");
+        assertThat(onHand(bottles)).isEqualByComparingTo("2");
+        assertThat(str(row("SELECT status FROM pos_pickup_orders WHERE id=?", pickupId), "status"))
+                .isEqualTo("COLLECTED");
+        assertThat(count(
+                        "SELECT COUNT(*) FROM pos_pickup_lines WHERE pickup_id=? AND collected_quantity<>booked_quantity",
+                        pickupId))
+                .isZero();
+        assertThat(balance("COD_RECEIVABLE")).isEqualByComparingTo("90.00");
+        trialBalanceBalances();
+        assertThat(lines(get(finance, DAILY))).allSatisfy(l -> assertThat(l).containsEntry("flagged", false));
+    }
+
+    @Test
     void rolesAndTenantsAreGuarded() throws Exception {
         lot(bottle, "5", "12", null);
         String pickupId =

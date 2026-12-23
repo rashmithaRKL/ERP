@@ -303,16 +303,6 @@ class CodDeliveryService {
         var session = shifts.getFirst();
         PosAccess.requireToday(session);
         var delivery = s.one("SELECT goods_total FROM pos_cod_deliveries WHERE tenant_id=? AND id=?", a.tenant(), id);
-        var delivered = new HashMap<Integer, List<PosSaleService.DeliveredLot>>();
-        for (var lot : s.list("""
-                SELECT c.pickup_line_id,c.lot_id,l.item_id,c.quantity
-                FROM pos_cod_custody c JOIN lots l ON l.tenant_id=c.tenant_id AND l.id=c.lot_id
-                WHERE c.tenant_id=? AND c.delivery_id=? ORDER BY c.pickup_line_id,c.lot_id
-                """, a.tenant(), id))
-            delivered
-                    .computeIfAbsent(Integer.parseInt(str(lot, "pickup_line_id")), k -> new ArrayList<>())
-                    .add(new PosSaleService.DeliveredLot(
-                            str(lot, "lot_id"), str(lot, "item_id"), dec(lot.get("quantity"))));
         int next = ((Number) previous.get("event_no")).intValue() + 1;
         String proof =
                 c.proof() == null || c.proof().isBlank() ? null : c.proof().strip();
@@ -321,14 +311,15 @@ class CodDeliveryService {
                 INSERT INTO pos_cod_events(tenant_id,delivery_id,event_no,status,occurred_at,proof,recorded_by)
                 VALUES(?,?,?,'DELIVERED',?,?,?)
                 """, a.tenant(), id, next, c.occurredAt(), proof, a.id());
+        var booking = pickups.checkout(a, register, pickup);
         var receipt = sales.sellDelivery(
                 a,
                 session,
                 register,
-                pickups.checkout(pickup),
+                booking,
                 dec(delivery.get("goods_total")),
                 codMethod(a),
-                delivered);
+                pickups.delivered(a, id, booking));
         @SuppressWarnings("unchecked")
         var sale = (Map<String, Object>) receipt.get("sale");
         String saleId = str(sale, "id");
@@ -428,34 +419,19 @@ class CodDeliveryService {
                     INSERT INTO pos_cod_events(tenant_id,delivery_id,event_no,status,occurred_at,reason,recorded_by)
                     VALUES(?,?,?,?,clock_timestamp() AT TIME ZONE 'Asia/Colombo',?,?)
                     """, a.tenant(), id, next, status, reason.strip(), a.id());
-            var quarantined = new ArrayList<String>();
-            if (release != null) quarantined.addAll(releaseStock(a, id, pickup, reason.strip(), release));
-            var out = result(a, pickup, id, status, List.of());
-            if (release == null) return out;
-            var released = new LinkedHashMap<>(out);
+            if (release == null) return result(a, pickup, id, status, List.of());
+            BigDecimal credit = bookings.cancelReturned(a, pickup, "Returned by the courier: " + reason.strip());
+            var quarantined = quarantine(a, id, pickup, release);
+            var released = new LinkedHashMap<>(result(a, pickup, id, status, List.of()));
             released.put("pickupCancelled", true);
+            released.put("advanceAvailableAsCredit", credit);
             released.put("quarantineLotIds", quarantined);
             return released;
         });
     }
 
-    /** Cancels the returned pickup: holds back to free stock, damaged units into new QUARANTINE lots. */
-    private List<String> releaseStock(
-            Actor a, String id, Map<String, Object> pickup, String reason, List<Damaged> damaged) {
-        String pickupId = str(pickup, "id");
-        bookings.release(a, pickupId);
-        s.db().update("""
-                        UPDATE pos_pickup_orders SET status='CANCELLED',closed_by=?,closed_at=now(),cancellation_reason=?,
-                            version=version+1
-                        WHERE tenant_id=? AND id=? AND status='OPEN'
-                        """, a.id(), "Returned by the courier: " + reason, a.tenant(), pickupId);
-        s.audit(
-                a,
-                "POS_PICKUP_CANCELLED",
-                str(pickup, "number"),
-                "Returned by the courier: " + reason,
-                "POS_PICKUP",
-                pickupId);
+    /** Moves damaged units of the courier's lots into new QUARANTINE lots (a RETURN inspection decides them). */
+    private List<String> quarantine(Actor a, String id, Map<String, Object> pickup, List<Damaged> damaged) {
         var custody = new HashMap<String, BigDecimal>();
         for (var lot : s.list("""
                 SELECT lot_id,SUM(quantity) AS quantity FROM pos_cod_custody
