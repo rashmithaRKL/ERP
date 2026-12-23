@@ -1,11 +1,16 @@
 package lk.dexlanka.erp.pos;
 
 import jakarta.validation.Valid;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -17,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * {@code /api/pos/**} (V84): the till (CASHIER, SALES, ADMIN), sessions, receipts and returns (a cashier: their own),
@@ -101,9 +107,29 @@ class PosController {
             Authentication a,
             @PathVariable String id,
             @Valid @RequestBody PosCommands.Cart c,
-            @RequestParam(required = false) String pickupId) {
-        return sales.quote(Actor.of(a), id, c, pickupId);
+            @RequestParam(required = false) String pickupId,
+            @RequestParam(required = false) String pickupLines) {
+        return sales.quote(Actor.of(a), id, c, pickupId, pickupLines(pickupLines));
     }
+
+    /** V115: {@code <lineId>:<quantity>,…} (a partial pickup collection); null when absent. 400 when malformed. */
+    static List<PosCommands.PickupLine> pickupLines(String value) {
+        if (value == null) return null;
+        var out = new ArrayList<PosCommands.PickupLine>();
+        for (String part : value.split(",", -1)) {
+            var m = PICKUP_LINE.matcher(part.strip());
+            if (!m.matches() || out.size() >= 200)
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST, "Send pickupLines as <line>:<quantity>, separated by commas");
+            var quantity = new BigDecimal(m.group(2));
+            if (quantity.signum() <= 0)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Collect a quantity above zero");
+            out.add(new PosCommands.PickupLine(Integer.valueOf(m.group(1)), quantity));
+        }
+        return out;
+    }
+
+    private static final Pattern PICKUP_LINE = Pattern.compile("([1-9][0-9]{0,2}):([0-9]{1,12}(?:\\.[0-9]{1,6})?)");
 
     @PostMapping("/sales")
     Map<String, Object> complete(

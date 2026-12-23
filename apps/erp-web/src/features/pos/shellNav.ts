@@ -55,6 +55,7 @@ export function posNavItems(views: readonly PosView[]): PosNavItem[] {
   if (till) items.push(tillSection('return', 'Returns'), tillSection('shift', 'My shift'));
   if (views.includes('sessions')) items.push(pageSection('sessions', 'Sessions'));
   if (views.includes('pickup-monitor')) items.push(pageSection('pickup-monitor', 'Pickup monitor'));
+  if (views.includes('cake-calendar')) items.push(pageSection('cake-calendar', 'Cake calendar'));
   if (views.includes('prices')) items.push(pageSection('prices', 'Price book'));
   if (views.includes('setup')) items.push(pageSection('setup', 'Registers & payments'));
   if (views.includes('reports')) items.push(pageSection('reports', 'Reports'));

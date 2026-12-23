@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.receivables.SettlementCommands;
 import org.junit.jupiter.api.Test;
@@ -19,6 +20,86 @@ class PosPickupTest extends PosTestSupport {
 
     @Autowired
     Store store;
+
+    @Autowired
+    PosPickupService pickups;
+
+    @Test
+    void structuredCakeUsesManagerScheduleAndMustBeReadyForCollection() throws Exception {
+        String day = Store.today().plusDays(1).toString();
+        lot(bottle, "2", "12", null);
+        var cart = cart(customer(), line(bottle, "1"));
+        var booking = new PosCommands.BookPickup(
+                session,
+                "CAKE",
+                day + "T14:00",
+                "Birthday order",
+                bd("0"),
+                bd("30"),
+                cart,
+                "CAKE-SMOKE",
+                new PosCommands.CakeDetails("Birthday", day + "T09:00", "Pink", "Vanilla", "Small", null, null),
+                null);
+        String pickup = str(ok(cashier, PICKUPS, booking), "id");
+        String schedule = PICKUPS + "/production?from=" + day + "T00:00&to=" + day + "T23:59";
+        query(cashier, schedule).andExpect(status().isForbidden());
+        query(manager, schedule)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value(pickup))
+                .andExpect(jsonPath("$.items[0].fulfilment_status").value("AWAITING_PRODUCTION"));
+
+        var sale = new PosCommands.Complete(session, cart, List.of(cash("30")), bd("30"), null, null, pickup);
+        command(cashier, "/api/pos/sales", sale).andExpect(status().isConflict());
+        String production = PICKUPS + "/" + pickup + "/production";
+        var start = Map.of("expectedVersion", 0, "fulfilmentStatus", "IN_PRODUCTION", "reason", "Started the cake");
+        command(cashier, production, start).andExpect(status().isForbidden());
+        ok(manager, production, start);
+        ok(
+                manager,
+                production,
+                Map.of("expectedVersion", 1, "fulfilmentStatus", "READY", "reason", "Packed and ready"));
+        ok(cashier, "/api/pos/sales", sale);
+        assertThat(pickupStatus(pickup)).isEqualTo("COLLECTED");
+    }
+
+    @Test
+    void reservationExpiryReleasesStockExactlyOnceAndKeepsCredit() throws Exception {
+        String day = Store.today().plusDays(1).toString();
+        String stock = lot(cap, "4", "2", null);
+        var cart = cart(customer(), line(cap, "2"));
+        String pickup = str(
+                ok(
+                        cashier,
+                        PICKUPS,
+                        new PosCommands.BookPickup(
+                                session,
+                                "RESERVATION",
+                                day + "T14:00",
+                                "Trial booking",
+                                bd("5"),
+                                bd("10"),
+                                cart,
+                                null,
+                                null,
+                                day + "T15:00")),
+                "id");
+        assertThat(reserved(stock)).isEqualByComparingTo("2");
+        String past = Store.today().minusDays(1).toString();
+        update(
+                "UPDATE pos_pickup_orders SET pickup_at=?::timestamp,expires_at=?::timestamp WHERE id=?",
+                past + "T14:00",
+                past + "T15:00",
+                pickup);
+        var sale = new PosCommands.Complete(session, cart, List.of(cash("5")), bd("10"), null, null, pickup);
+        command(cashier, "/api/pos/sales", sale).andExpect(status().isConflict());
+        pickups.expire(cashier.tenant(), pickup);
+        pickups.expire(cashier.tenant(), pickup);
+        assertThat(pickupStatus(pickup)).isEqualTo("EXPIRED");
+        assertThat(reserved(stock)).isEqualByComparingTo("0");
+        assertThat(onHand(stock)).isEqualByComparingTo("4");
+        var quote = ok(cashier, "/api/pos/registers/" + register + "/quote", cart);
+        assertThat(dec(quote.get("store_credit"))).isEqualByComparingTo("5");
+    }
 
     @Test
     void reservationHoldsStockAndCollectionIssuesExactlyOnce() throws Exception {
