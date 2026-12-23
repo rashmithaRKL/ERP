@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { LoaderCircle, Lock } from 'lucide-react';
+import { SignOutButton } from '../../app/SignOutButton';
 import { useWorkspace } from '../../app/workspace';
 import { Overlay } from '../../components';
 import { request } from '../../lib/api';
@@ -12,6 +13,7 @@ export function PosRegisterToolbar() {
   const { user } = useWorkspace();
   const status = usePosTerminalStatus();
   const [locking, setLocking] = useState(false);
+  const [signOutError, setSignOutError] = useState('');
   const current = status.registers.some((register) => register.id === status.registerId)
     ? status.registerId
     : '';
@@ -57,6 +59,12 @@ export function PosRegisterToolbar() {
       <button type="button" className="button secondary small" onClick={() => setLocking(true)}>
         <Lock size={14} aria-hidden="true" /> Lock terminal
       </button>
+      <SignOutButton user={user} onError={setSignOutError} />
+      {signOutError && (
+        <span className="form-error" role="alert">
+          {signOutError}
+        </span>
+      )}
       {locking && <LockTerminal user={user} onClose={() => setLocking(false)} />}
     </div>
   );

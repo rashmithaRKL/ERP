@@ -555,13 +555,14 @@ export async function request<T>(
   }
   return res.status === 204 ? (undefined as T) : res.json();
 }
-export async function session(onUnauthorized: () => void): Promise<Session | null> {
+export async function session(onUnauthorized: () => void, demoSignIn = true): Promise<Session | null> {
   const res = await fetch('/api/auth/me');
   if (res.ok) return res.json();
   if (res.status !== 401) throw new Error('Unable to load your session.');
   onUnauthorized();
   const config = await request<{ demo: boolean }>('/auth/config');
-  if (config.demo) {
+  // `demoSignIn` is false on the sign-in page, which a sign-out opens: the demo then waits for a choice there.
+  if (config.demo && demoSignIn) {
     await token();
     await request('/auth/demo', {});
     await token();

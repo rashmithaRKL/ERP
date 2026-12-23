@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence } from 'motion/react';
 import { Building2, KeyRound, LogOut, Moon, Package, ScrollText, ShieldCheck, Sun } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { SIGN_IN_PATH } from '../app/session';
 import { useTabParam, useUrlParams } from '../app/urlState';
 import { FormDialog } from '../components';
 import type { FormSpec } from '../components';
@@ -81,7 +82,8 @@ export default function OperatorPage({
       qc.clear();
       endBrowserSession(user);
       await token().catch(() => undefined);
-      window.location.replace('/');
+      // The sign-in page, also in the demo (any other address signs a demo persona in again).
+      window.location.replace(SIGN_IN_PATH);
     }
   }, [qc, user]);
 

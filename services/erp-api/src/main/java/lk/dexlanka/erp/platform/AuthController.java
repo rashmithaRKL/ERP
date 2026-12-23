@@ -9,6 +9,7 @@ import java.util.Map;
 import lk.dexlanka.erp.demo.DemoPersonas;
 import lk.dexlanka.erp.operations.BuildVersion;
 import lk.dexlanka.erp.sites.SiteAccessDemoSeed;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -47,6 +48,7 @@ class AuthController {
     private final WorkspaceTheme theme;
     private final OperatorSessions operatorSessions;
     private final OperatorStepUp stepUp;
+    private final ObjectProvider<DemoAccounts> demoAccounts;
     private final boolean demo;
     private final boolean hostedDemo;
 
@@ -67,6 +69,7 @@ class AuthController {
             WorkspaceTheme theme,
             OperatorSessions operatorSessions,
             OperatorStepUp stepUp,
+            ObjectProvider<DemoAccounts> demoAccounts,
             @Value("${app.demo:false}") boolean demo,
             @Value("${app.hosted-demo:false}") boolean hostedDemo) {
         this.s = s;
@@ -82,6 +85,7 @@ class AuthController {
         this.theme = theme;
         this.operatorSessions = operatorSessions;
         this.stepUp = stepUp;
+        this.demoAccounts = demoAccounts;
         this.demo = demo;
         this.hostedDemo = hostedDemo;
     }
@@ -105,11 +109,21 @@ class AuthController {
         return Map.of("status", "UP");
     }
 
-    /** MB-14a: {@code version} is the build's release number (only that; {@code /api/version} has the rest). */
+    /**
+     * MB-14a: {@code version} is the build's release number (only that; {@code /api/version} has the rest). The local
+     * demo alone adds {@code demoAccounts}, its sample password sign-ins ({@link DemoAccounts}); no other profile has
+     * the key.
+     */
     @WarehouseScopedRoute
     @GetMapping("/api/auth/config")
     Map<String, Object> config() {
-        return Map.of("demo", demo, "publicDemo", hostedDemo, "version", build.version());
+        var result = new LinkedHashMap<String, Object>();
+        result.put("demo", demo);
+        result.put("publicDemo", hostedDemo);
+        result.put("version", build.version());
+        var accounts = demoAccounts.getIfAvailable();
+        if (accounts != null) result.put("demoAccounts", accounts.describe());
+        return result;
     }
 
     @WarehouseScopedRoute

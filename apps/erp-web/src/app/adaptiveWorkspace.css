@@ -237,6 +237,7 @@
 
   :is(.adaptive-workspace, .scoped-workspace) .topbar .icon-button,
   :is(.adaptive-workspace, .scoped-workspace) .topbar .avatar,
+  :is(.adaptive-workspace, .scoped-workspace) .topbar .sign-out-button,
   .adaptive-workspace .assistant-trigger {
     min-width: var(--erp-touch-target);
     min-height: var(--erp-touch-target);
@@ -367,6 +368,8 @@
   .adaptive-workspace .global-search > span, .adaptive-workspace .global-search > kbd { display: none; }
   .adaptive-workspace .topbar .global-search > svg, .adaptive-workspace .assistant-trigger > svg { width: 19px; height: 19px; }
   .adaptive-workspace .assistant-trigger { padding-inline: 0; }
+  :is(.adaptive-workspace, .scoped-workspace) .topbar .sign-out-button { padding-inline: 0; justify-content: center; }
+  :is(.adaptive-workspace, .scoped-workspace) .topbar .sign-out-button > span { display: none; }
   .adaptive-workspace .topbar .offline-outbox-trigger { gap: 4px; padding-inline: 4px; }
   .adaptive-workspace .topbar .offline-outbox-trigger > span:not(.offline-outbox-count) { display: none; }
 
