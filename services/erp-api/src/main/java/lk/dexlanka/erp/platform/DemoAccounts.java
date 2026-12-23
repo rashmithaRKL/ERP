@@ -51,7 +51,10 @@ class DemoAccounts implements ApplicationRunner {
         apply(OperatorBootstrap.DEMO_ID, DemoPersonas.TENANT, DemoPersonas.ADMIN.id());
     }
 
-    /** Sets the sample sign-ins of the operator {@code operatorId} and the user {@code adminId} when they exist. */
+    /**
+     * Sets the sample sign-ins of the operator {@code operatorId} and the user {@code adminId} when they exist. Runs at
+     * start, before any session, so the session versions stay (the demo's persona sessions and seeds keep working).
+     */
     void apply(String operatorId, String adminTenant, String adminId) {
         s.lockPlatform();
         this.operator = null;
@@ -65,8 +68,7 @@ class DemoAccounts implements ApplicationRunner {
                 hash = passwords.encode(OPERATOR_PASSWORD);
                 s.db().update("""
                         UPDATE platform_operators
-                        SET email=?,password_hash=?,password_changed_at=now(),session_version=session_version+1,
-                            updated_at=now()
+                        SET email=?,password_hash=?,password_changed_at=now(),updated_at=now()
                         WHERE id=?""", OPERATOR_EMAIL, hash, operatorId);
             }
             this.operator = List.of(operatorId, hash);
@@ -82,8 +84,7 @@ class DemoAccounts implements ApplicationRunner {
                 hash = passwords.encode(ADMIN_PASSWORD);
                 s.db().update("""
                         UPDATE users
-                        SET password_hash=?,must_change_password=false,password_changed_at=now(),
-                            session_version=session_version+1,updated_at=now()
+                        SET password_hash=?,must_change_password=false,password_changed_at=now(),updated_at=now()
                         WHERE tenant_id=? AND id=?""", hash, adminTenant, adminId);
             }
             this.admin = List.of(adminTenant, adminId, hash);
