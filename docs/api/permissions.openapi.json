@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "ERP permission and access administration contract",
-    "version": "0.1.0",
-    "description": "MB-7a contract for later implementation. The generated permissions.json next to this document describes current fixed-role access rules. The permissions field and administration operations specified here are planned. The deployed API is documented in the repository's .openapi/openapi.json."
+    "version": "0.2.0",
+    "description": "MB-7a contract for later implementation. The generated permissions.json next to this document describes current fixed-role access rules: workspace permissions (kinds read, action, state, page, field and approval) and the platform permissions of the operator console (kind platform, held only by the platform operator). The permissions field and administration operations specified here are planned. The deployed API is documented in the repository's .openapi/openapi.json."
   },
   "servers": [{ "url": "/api" }],
   "security": [{ "session": [] }],
@@ -13,7 +13,7 @@
         "operationId": "getSessionPermissions",
         "summary": "Read effective permissions on the existing session response",
         "x-implementation-status": "planned-response-extension",
-        "description": "The schemas describe the permission fields added to the existing session payload. Tenant sessions include effective grants resolved by the server for the current workspace. A session awaiting MFA, MFA setup or a required password change receives an empty permission list. The platform operator session has its existing separate authorization and omits workspace permissions.",
+        "description": "The schemas describe the permission fields added to the existing session payload. Tenant sessions include effective grants resolved by the server for the current workspace. A session awaiting MFA, MFA setup or a required password change receives an empty permission list. The platform operator session keeps its existing separate authorization (role PLATFORM_OPERATOR, which holds every platform.* permission of the catalogue) and omits workspace permissions.",
         "responses": {
           "200": {
             "description": "Authenticated session. Examples show only fields covered by this contract.",
@@ -35,6 +35,22 @@
             }
           },
           "401": { "$ref": "#/components/responses/Unauthenticated" }
+        }
+      }
+    },
+    "/admin/permissions": {
+      "get": {
+        "operationId": "listPermissionCatalogue",
+        "summary": "List the workspace permission catalogue",
+        "x-implementation-status": "planned",
+        "description": "The workspace permissions a role editor (MB-7f) and role templates (MB-5) choose from, generated from the same sources as docs/api/permissions.json and limited to the plan modules the workspace includes. Platform permissions (platform.*) are not listed: they belong to the platform operator and are never granted in a workspace. Requires workspace role administration authority.",
+        "responses": {
+          "200": {
+            "description": "The workspace permission catalogue",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PermissionCatalogue" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthenticated" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
         }
       }
     },
@@ -207,7 +223,7 @@
         "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
       },
       "GrantForbidden": {
-        "description": "Authorization or CSRF failure. PERMISSION_ESCALATION applies when a proposed permission or scope exceeds the caller's delegation authority.",
+        "description": "Authorization or CSRF failure. PERMISSION_ESCALATION applies when a proposed permission or scope exceeds the caller's delegation authority, and to any platform.* permission.",
         "content": {
           "application/json": {
             "schema": { "$ref": "#/components/schemas/Error" },
@@ -229,7 +245,45 @@
       "PermissionId": {
         "type": "string",
         "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$",
-        "description": "ID from the permission catalogue. Grantable IDs are subject to server policy."
+        "description": "ID from the permission catalogue. Grantable IDs are subject to server policy. IDs starting with platform. belong to the platform operator: a role definition, assignment or grant that names one is refused with 403 PERMISSION_ESCALATION."
+      },
+      "PermissionKind": {
+        "type": "string",
+        "enum": ["read", "action", "state", "page", "field", "approval", "platform"],
+        "description": "read: a ReadAccess rule; action: a write endpoint; state: an /api/state section; page: a web page; field: a masked field class; approval: an approval-policy document type; platform: an operator console endpoint (platform operator only, never in a workspace)."
+      },
+      "CataloguePermission": {
+        "type": "object",
+        "required": ["id", "kind", "description", "modules", "builtInRoles"],
+        "properties": {
+          "id": { "$ref": "#/components/schemas/PermissionId" },
+          "kind": { "$ref": "#/components/schemas/PermissionKind" },
+          "description": { "type": "string" },
+          "modules": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Plan modules (entitlements/modules.json) the permission belongs to; CORE for the base."
+          },
+          "builtInRoles": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "type": "string" },
+            "description": "Built-in roles that hold the permission today (the roles of the catalogue entry)."
+          },
+          "conditional": {
+            "type": "boolean",
+            "description": "The server also decides by the record or the request (owner, state, parameters)."
+          },
+          "sensitive": { "type": "boolean", "description": "A sensitive permission, granted only explicitly (MB-7d)." }
+        }
+      },
+      "PermissionCatalogue": {
+        "type": "object",
+        "required": ["version", "items"],
+        "properties": {
+          "version": { "type": "integer", "minimum": 1, "description": "The catalogue format (permissions.json version)." },
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/CataloguePermission" } }
+        }
       },
       "Scope": {
         "description": "An explicit grant boundary. Multiple scopes on a grant describe the union of the selected boundaries. The server evaluates matching records within the authenticated workspace.",
