@@ -106,7 +106,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 |---|---|---|---|---|---|---|---|---|---|
 | `outbox_consumers` | global | operational | — | no | — | no | platform | V87 | Consumer registry written by code; no workspace data. |
 
-## Tenant-owned tables (220)
+## Tenant-owned tables (231)
 
 | Table | Class | Kind | Tenant column | RLS | Guards | Personal data | Retention | From | Notes |
 |---|---|---|---|---|---|---|---|---|---|
@@ -224,6 +224,17 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `period_close_tasks` | tenant-owned | reference | `tenant_id` | required | guarded | no | workspace | V28 |  |
 | `period_closings` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V28 |  |
 | `pos_cash_movements` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V84 |  |
+| `pos_cod_collection_reversals` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V116 | Cash on delivery: one reversal per unremitted collection. |
+| `pos_cod_collections` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V116 | Cash on delivery: cash a courier collected (Dr courier custody / Cr COD receivable). |
+| `pos_cod_couriers` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V116 | Delivery companies or riders by business name. |
+| `pos_cod_custody` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V116 | Cash on delivery: the lots handed to the courier. |
+| `pos_cod_deliveries` | tenant-owned | history | `tenant_id` | required | truncate, immutable | yes | financial | V116 | Personal: recipient name, phone and delivery address. |
+| `pos_cod_events` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V116 | Cash on delivery status log (dispatch, outcomes, return); `proof` is a reference, not an image. |
+| `pos_cod_handover_lines` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V116 | |
+| `pos_cod_quarantine` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V116 | Damaged returned goods moved into quarantine lots. |
+| `pos_cod_remittance_lines` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V116 | |
+| `pos_cod_remittances` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V116 | Courier cash handed over at a till (fee, variance, approval). |
+| `pos_cod_sales` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V116 | The POS sale of a delivered order and its COD amount. |
 | `pos_manager_pins` | tenant-owned | security | `tenant_id` | required | — | yes | secret | V84 | Personal: PIN hash of a user. |
 | `pos_overrides` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V84 |  |
 | `pos_parked_sales` | tenant-owned | business | `tenant_id` | required | guarded | no | workspace | V84 |  |

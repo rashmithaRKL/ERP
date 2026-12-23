@@ -36,6 +36,8 @@ export const POS_VIEWS = {
   sessions: 'Sessions',
   'pickup-monitor': 'Pickup monitor',
   'cake-calendar': 'Cake calendar',
+  deliveries: 'Deliveries',
+  'cod-outstanding': 'COD outstanding',
   receipts: 'Receipts',
   prices: 'Price book & quick keys',
   setup: 'Registers & payment methods',
@@ -45,13 +47,16 @@ export type PosView = keyof typeof POS_VIEWS;
 
 /**
  * The tabs a role opens: CASHIER the till and their own receipts; SALES and ADMIN the full POS; FINANCE the reports,
- * receipts, sessions and register configuration reads.
+ * receipts, sessions and register configuration reads. V116: with cash on delivery switched on (`cod`), SALES and
+ * ADMIN also run the Deliveries board, and SALES, FINANCE and ADMIN read the outstanding COD report.
  */
-export function posViews(can: (...roles: string[]) => boolean): PosView[] {
+export function posViews(can: (...roles: string[]) => boolean, cod = false): PosView[] {
   const views: PosView[] = [];
   if (can(...TILL_ROLES)) views.push('till');
   if (can(...BACK_OFFICE)) views.push('sessions');
   if (can(...MANAGERS)) views.push('pickup-monitor', 'cake-calendar');
+  if (cod && can(...MANAGERS)) views.push('deliveries');
+  if (cod && can(...BACK_OFFICE)) views.push('cod-outstanding');
   if (can(...READERS)) views.push('receipts');
   if (can(...BACK_OFFICE)) views.push('prices', 'setup', 'reports');
   return views;
@@ -168,6 +173,7 @@ export const OVERRIDE_LABELS: Record<string, string> = {
   NO_SALE: 'No-sale',
   VOID_LINE: 'Line void',
   REFUND_TENDER_CHANGE: 'Cash refund above cash taken',
+  COD_REMITTANCE: 'Courier remittance with a fee or cash difference',
 };
 
 export const SESSION_STATUS: Record<string, { label: string; tone: string }> = {

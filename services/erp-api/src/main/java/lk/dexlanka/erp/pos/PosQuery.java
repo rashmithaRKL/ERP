@@ -172,7 +172,7 @@ public class PosQuery {
         out.put(
                 "methods",
                 s.list(
-                        "SELECT id,code,name,type,reference_required FROM pos_payment_methods WHERE tenant_id=? AND active ORDER BY sort_order,code",
+                        "SELECT id,code,name,type,reference_required FROM pos_payment_methods WHERE tenant_id=? AND active AND type<>'COD' ORDER BY sort_order,code",
                         a.tenant()));
         LocalDate date = session == null ? Store.today() : LocalDate.parse(str(session, "business_date"));
         var keys = new ArrayList<Map<String, Object>>();

@@ -429,6 +429,15 @@ public class PosReturnService {
     private Map<String, Object> lockSale(Actor a, String saleId) {
         var sale = s.one("SELECT * FROM pos_sales WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), saleId);
         access.register(a, str(sale, "register_id"), false);
+        // V116: how a refund treats a balance the courier has not collected yet awaits the owner's decision.
+        require(
+                s.list(
+                                "SELECT 1 FROM pos_sale_tenders WHERE tenant_id=? AND sale_id=? AND type='COD'",
+                                a.tenant(),
+                                saleId)
+                        .isEmpty(),
+                "Receipt " + sale.get("number") + " was paid by cash on delivery; returns of delivered orders are not"
+                        + " supported yet");
         return sale;
     }
 

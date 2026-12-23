@@ -129,7 +129,10 @@ public final class ReadAccess {
                     "/api/pos/sales/*",
                     "/api/pos/returns",
                     "/api/pos/returns/*",
-                    "/api/pos/export/sales"),
+                    "/api/pos/export/sales",
+                    // V116: the couriers and the cash they hold, for the till's remittance form.
+                    "/api/pos/cod-couriers",
+                    "/api/pos/cod-collections"),
             rule(roles("SALES", "FINANCE"), "Point of sale → setup and reports", "/api/pos/**"),
             // Administration (ADMIN) and the accounting periods FINANCE closes from Accounting.
             rule(union(ADMINISTRATION, ACCOUNTING_PAGE), "Accounting → Periods", "/api/admin/periods"),
