@@ -27,7 +27,8 @@ public final class PlatformBrand {
                         .replaceAll("[\\p{Cntrl}:]", " ")
                         .replaceAll("\\s+", " ")
                         .trim();
-        if (cleaned.length() > MAX_ISSUER) cleaned = cleaned.substring(0, MAX_ISSUER).trim();
+        if (cleaned.length() > MAX_ISSUER)
+            cleaned = cleaned.substring(0, MAX_ISSUER).trim();
         return cleaned.isEmpty() ? "Workspace" : cleaned;
     }
 }

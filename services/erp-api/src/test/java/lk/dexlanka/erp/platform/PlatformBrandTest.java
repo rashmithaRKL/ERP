@@ -13,7 +13,7 @@ class PlatformBrandTest {
         assertThat(PlatformBrand.issuer("x".repeat(80))).hasSize(64);
         assertThat(PlatformBrand.issuer(" : ")).isEqualTo("Workspace");
         assertThat(PlatformBrand.issuer(null)).isEqualTo("Workspace");
-        assertThat(Totp.uri(PlatformBrand.issuer("A:B"), "a@b.test", "ABC")).startsWith("otpauth://totp/A%20B:a%40b.test?");
+        assertThat(Totp.uri(PlatformBrand.issuer("A:B"), "a@b.test", "ABC"))
+                .startsWith("otpauth://totp/A%20B:a%40b.test?");
     }
-
 }

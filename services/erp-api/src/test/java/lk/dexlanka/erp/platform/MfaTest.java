@@ -267,6 +267,8 @@ class MfaTest extends IntegrationTestBase {
         var user = createUser(t, "SALES", PASSWORD);
         var setup = json(command(signIn(user), "/api/auth/mfa/setup", Map.of()).andExpect(status().isOk()));
         assertThat(str(setup, "issuer")).isEqualTo("Two-step sign-in");
-        assertThat(str(setup, "uri")).startsWith("otpauth://totp/Two-step%20sign-in:").doesNotContain("DexLanka");
+        assertThat(str(setup, "uri"))
+                .startsWith("otpauth://totp/Two-step%20sign-in:")
+                .doesNotContain("DexLanka");
     }
 }
