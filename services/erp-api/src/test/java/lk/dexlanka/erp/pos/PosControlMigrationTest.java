@@ -43,7 +43,7 @@ class PosControlMigrationTest extends IntegrationTestBase {
         try {
             Files.writeString(folder.resolve("V98_9__legacy_pos.sql"), LEGACY.formatted(schema));
             Flyway.configure()
-                    .dataSource(s.db().getDataSource())
+                    .dataSource(scratchSchema(schema))
                     .schemas(schema)
                     .defaultSchema(schema)
                     .locations("classpath:db/migration", "filesystem:" + folder)
@@ -116,7 +116,7 @@ class PosControlMigrationTest extends IntegrationTestBase {
                             + "','u2')"))
                     .hasMessageContaining("pos_void_events_line_key_check");
         } finally {
-            update("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+            dropScratchSchema(schema);
             try (var files = Files.list(folder)) {
                 for (var file : files.toList()) Files.delete(file);
             }

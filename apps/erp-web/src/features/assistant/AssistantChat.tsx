@@ -24,7 +24,13 @@ import { AssistantReply } from './AssistantReply';
 import type { Answer, CountInput, Turn } from './AssistantReply';
 import './assistant.css';
 
-type Settings = { enabled: boolean; openRouter: boolean; liveExplanations: boolean };
+type Settings = {
+  enabled: boolean;
+  openRouter: boolean;
+  liveExplanations: boolean;
+  /** Example questions limited to the workspace's plan and the user's role. */
+  suggestions?: string[];
+};
 type Chat = { id: string; turns: Turn[] };
 const prompts = [
   { label: 'Find stock', question: 'Where do I check stock?', icon: Boxes },
@@ -111,6 +117,11 @@ export function AssistantChat({ open, page, onClose }: { open: boolean; page: st
           ?.slice()
           .reverse()
           .find((turn) => turn.answer)?.answer?.contextQuestion;
+    // The last answered exchanges, so the server can resolve "and last month?" and keep the thread.
+    const history = (turns ?? [])
+      .filter((turn) => turn.answer && turn.id !== retry?.id)
+      .slice(-3)
+      .map((turn) => ({ question: turn.question, answer: (turn.answer?.summary ?? '').slice(0, 1500) }));
     const controller = new AbortController();
     active.current = controller;
     setChatId(id);
@@ -137,7 +148,7 @@ export function AssistantChat({ open, page, onClose }: { open: boolean; page: st
     try {
       const answer = await request<Answer>(
         '/assistant/ask',
-        { question, page: turnPage, contextQuestion },
+        { question, page: turnPage, contextQuestion, history },
         undefined,
         {
           signal: controller.signal,
@@ -253,24 +264,29 @@ export function AssistantChat({ open, page, onClose }: { open: boolean; page: st
                       </span>
                       <h3>How can I help with your ERP?</h3>
                       <p>
-                        Find records, build reports with a PDF, understand what changed, or get help with your
-                        next step.
+                        Ask about your own records, build reports with a PDF, or ask how to do something in
+                        the system. I only answer about this workspace and the system.
                       </p>
                       <div className="assistant-prompts">
-                        {prompts
-                          .filter((prompt) => prompt.icon !== ClipboardList || canCount)
-                          .map(({ label, question, icon: Icon }) => (
-                            <button
-                              key={label}
-                              type="button"
-                              disabled={!!pending}
-                              onClick={() => void ask(question)}
-                            >
-                              <Icon size={18} aria-hidden />
-                              <span>{label}</span>
-                              <ArrowRight size={15} aria-hidden />
-                            </button>
-                          ))}
+                        {(settings.data?.suggestions?.length
+                          ? settings.data.suggestions.map((question) => ({
+                              label: question,
+                              question,
+                              icon: Sparkles,
+                            }))
+                          : prompts.filter((prompt) => prompt.icon !== ClipboardList || canCount)
+                        ).map(({ label, question, icon: Icon }) => (
+                          <button
+                            key={label}
+                            type="button"
+                            disabled={!!pending}
+                            onClick={() => void ask(question)}
+                          >
+                            <Icon size={18} aria-hidden />
+                            <span>{label}</span>
+                            <ArrowRight size={15} aria-hidden />
+                          </button>
+                        ))}
                       </div>
                     </div>
                   )}
@@ -309,6 +325,8 @@ export function AssistantChat({ open, page, onClose }: { open: boolean; page: st
                             saving={inventory.busy}
                             onCount={(input) => void startCount(turn, input)}
                             onClose={onClose}
+                            onAsk={(question) => void ask(question)}
+                            busy={!!pending}
                           />
                         )}
                       </article>

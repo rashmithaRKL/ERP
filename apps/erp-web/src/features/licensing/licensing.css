@@ -24,7 +24,7 @@
 .licence-figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 20px; }
 .licence-figures > div > span { display: block; font-size: 11px; color: var(--muted); }
 .licence-figures > div > strong {
-  display: block; margin-top: 4px; font-size: 15px; font-family: 'Manrope Variable', sans-serif; color: var(--heading);
+  display: block; margin-top: 4px; font-size: 15px; font-family: var(--font-heading); color: var(--heading);
   overflow-wrap: anywhere;
 }
 .licence-usage { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--border); border-radius: 7px; padding: 12px 14px; }

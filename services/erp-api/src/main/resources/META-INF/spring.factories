@@ -1,0 +1,2 @@
+# MB-14a: APP_LOG_FORMAT=json|text, applied before logging starts (lk.dexlanka.erp.operations.LogFormatEnvironment).
+org.springframework.boot.env.EnvironmentPostProcessor=lk.dexlanka.erp.operations.LogFormatEnvironment

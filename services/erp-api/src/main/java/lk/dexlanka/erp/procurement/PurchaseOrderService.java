@@ -24,6 +24,7 @@ import lk.dexlanka.erp.admin.ApprovalPolicyService;
 import lk.dexlanka.erp.catalog.UnitService;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.sourcing.ItemLifecycle;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -85,12 +86,11 @@ public class PurchaseOrderService {
             String supplier = supplierOrNull(a, c.supplierId());
             var existing = s
                     .list(
-                            "SELECT id FROM purchase_order_lines WHERE tenant_id=? AND purchase_order_id=?",
+                            "SELECT id,item_id FROM purchase_order_lines WHERE tenant_id=? AND purchase_order_id=?",
                             a.tenant(),
                             id)
                     .stream()
-                    .map(r -> str(r, "id"))
-                    .collect(Collectors.toSet());
+                    .collect(Collectors.toMap(r -> str(r, "id"), r -> str(r, "item_id")));
             s.db().update("DELETE FROM purchase_order_lines WHERE tenant_id=? AND purchase_order_id=?", a.tenant(), id);
             writeLines(a, id, c.lines(), existing);
             s.db().update(
@@ -293,9 +293,10 @@ public class PurchaseOrderService {
 
     /**
      * Draft purchase orders from material-planning shortages: one draft per supplier. A line's supplier is the one in
-     * the request, else the item's preferred supplier (the active supplier it was last ordered from); lines without a
-     * known supplier share one draft without a supplier for the planner to complete. Lines are in the base unit,
-     * priced at the last purchase price from that supplier (else the standard cost), expected after the lead time.
+     * the request, else the item's preferred supplier ({@link #preferredSupplier}); lines without a known supplier
+     * share one draft without a supplier for the planner to complete. Lines are in the base unit, priced at the last
+     * purchase price from that supplier (else the standard cost), expected after the lead time. V111: discontinued and
+     * blocked items are left out and listed in {@code skipped}, so the rest of the batch is still drafted.
      */
     @Transactional
     public Map<String, Object> fromRecommendations(Actor a, ProcurementCommands.Recommendations c, String key) {
@@ -305,9 +306,19 @@ public class PurchaseOrderService {
             LocalDate today = LocalDate.now(BUSINESS_ZONE);
             var groups = new LinkedHashMap<String, List<ProcurementCommands.OrderLine>>();
             var seen = new HashSet<String>();
+            var skipped = new ArrayList<Map<String, Object>>();
             for (var r : c.lines()) {
                 require(seen.add(r.itemId()), "Each material can appear only once in a planning request");
                 var item = rules.purchasable(a, r.itemId());
+                if (ItemLifecycle.refusesPurchase(item.get("lifecycle_status"))) {
+                    var skip = new LinkedHashMap<String, Object>();
+                    skip.put("itemId", r.itemId());
+                    skip.put("sku", item.get("sku"));
+                    skip.put("lifecycleStatus", item.get("lifecycle_status"));
+                    skip.put("reason", ItemLifecycle.purchaseRefusal(item));
+                    skipped.add(skip);
+                    continue;
+                }
                 int decimals = ((Number) s.one(
                                         "SELECT decimals FROM units WHERE tenant_id=? AND code=?",
                                         a.tenant(),
@@ -359,12 +370,22 @@ public class PurchaseOrderService {
                 out.put("total", po.get("total"));
                 created.add(out);
             }
-            return Map.of("purchases", created, "count", created.size());
+            return Map.of("purchases", created, "count", created.size(), "skipped", skipped);
         });
     }
 
-    /** The active supplier an item was most recently ordered from (cancelled orders ignored), or null. */
+    /**
+     * The item's V111 preferred supplier link, else its next active link (oldest first), else the active supplier it
+     * was most recently ordered from (drafts and cancelled orders ignored), or null.
+     */
     String preferredSupplier(Actor a, String itemId) {
+        var linked = s.list("""
+                SELECT s.supplier_id FROM item_suppliers s
+                JOIN partners p ON p.tenant_id=s.tenant_id AND p.id=s.supplier_id
+                WHERE s.tenant_id=? AND s.item_id=? AND p.active
+                ORDER BY s.preferred DESC,s.created_at,s.id
+                LIMIT 1""", a.tenant(), itemId);
+        if (!linked.isEmpty()) return str(linked.getFirst(), "supplier_id");
         var rows = s.list("""
                 SELECT po.supplier_id FROM purchase_order_lines l
                 JOIN purchase_orders po ON po.tenant_id=l.tenant_id AND po.id=l.purchase_order_id
@@ -407,15 +428,18 @@ public class PurchaseOrderService {
     /**
      * Inserts lines 1..n in the given order and returns the item rows. Each quantity is converted to the item's base
      * unit exactly ({@link UnitService#toBaseExact}); a unit other than the base unit must be a conversion the item may
-     * be purchased in (or a standard unit of the same kind). {@code keep}: ids an edited draft may reuse.
+     * be purchased in (or a standard unit of the same kind). {@code keep}: ids an edited draft may reuse, with their
+     * item; a kept line of an item discontinued or blocked since (V111) stays on the draft, a new one is refused.
      */
     List<Map<String, Object>> writeLines(
-            Actor a, String orderId, List<ProcurementCommands.OrderLine> lines, Set<String> keep) {
+            Actor a, String orderId, List<ProcurementCommands.OrderLine> lines, Map<String, String> keep) {
         var items = new ArrayList<Map<String, Object>>();
         var ids = new HashSet<String>();
         int number = 0;
         for (var l : lines) {
             var item = rules.purchasable(a, l.itemId());
+            boolean kept = keep != null && l.id() != null && l.itemId().equals(keep.get(l.id()));
+            if (!kept) ItemLifecycle.requirePurchasable(item);
             String base = str(item, "uom");
             String unit =
                     l.unit() == null || l.unit().isBlank() ? base : l.unit().strip();
@@ -438,7 +462,7 @@ public class PurchaseOrderService {
             if (l.expectedDate() != null) s.validDate(l.expectedDate());
             String lineId = id();
             if (keep != null && l.id() != null && !l.id().isBlank()) {
-                require(keep.contains(l.id()), "A line does not belong to this purchase order");
+                require(keep.containsKey(l.id()), "A line does not belong to this purchase order");
                 lineId = l.id();
             }
             require(ids.add(lineId), "Each line can appear only once");

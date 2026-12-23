@@ -1,28 +1,23 @@
+import { DEVICE_KEYS, readDevice, writeDevice } from '../../lib/browserStorage';
+
 export const locales = ['en-LK', 'si-LK'] as const;
 export type Locale = (typeof locales)[number];
 
 export const defaultLocale: Locale = 'en-LK';
 export const localeNames: Record<Locale, string> = { 'en-LK': 'English', 'si-LK': 'සිංහල' };
-export const localeStorageKey = 'dex-locale';
+export const localeStorageKey = DEVICE_KEYS.locale;
 
 export function resolveLocale(value: unknown): Locale {
   return locales.find((locale) => locale === value) ?? defaultLocale;
 }
 
 export function readLocale(): Locale {
-  try {
-    return resolveLocale(localStorage.getItem(localeStorageKey));
-  } catch {
-    return defaultLocale;
-  }
+  return resolveLocale(readDevice('locale'));
 }
 
+/** Storage can be blocked: the provider still uses the new preference for the current session. */
 export function persistLocale(locale: Locale) {
-  try {
-    localStorage.setItem(localeStorageKey, locale);
-  } catch {
-    // The provider still uses the new preference for the current session.
-  }
+  writeDevice('locale', locale);
 }
 
 /** Formats a display count or quantity. Financial values continue to use the existing money formatter. */

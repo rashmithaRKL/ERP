@@ -1,12 +1,36 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, Factory, LoaderCircle } from 'lucide-react';
-import { token } from '../lib/api';
+import { request, token } from '../lib/api';
+import { platformBrand } from '../features/branding/brand';
+import { SignInBrand, SignInFoot } from '../features/branding/WorkspaceBrand';
+import { DemoAccounts } from './DemoAccounts';
+import type { AuthConfig, DemoAccount } from './DemoAccounts';
 
-/** Sign-in screen, shown by the App gate when there is no session (non-demo deployments). */
+/**
+ * Sign-in screen, shown by the App gate when there is no session: in every deployment, and in the demo after a
+ * sign-out (`/sign-in`), where it also lists the demo's sample accounts.
+ */
 export function Login({ onSuccess }: { onSuccess: () => void }) {
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  const config = useQuery({
+    queryKey: ['auth-config'],
+    queryFn: () => request<AuthConfig>('/auth/config'),
+    staleTime: Infinity,
+  });
+  function use(account: DemoAccount) {
+    const fields = form.current?.elements;
+    const email = fields?.namedItem('email');
+    const password = fields?.namedItem('password');
+    if (email instanceof HTMLInputElement) email.value = account.email;
+    if (password instanceof HTMLInputElement) {
+      password.value = account.password;
+      password.focus();
+    }
+  }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setPending(true);
@@ -31,10 +55,7 @@ export function Login({ onSuccess }: { onSuccess: () => void }) {
   return (
     <div className="login-page">
       <div className="login-story">
-        <div className="brand">
-          <span>Dex</span>Lanka
-        </div>
-        <span className="login-eyebrow">MANUFACTURING PRO</span>
+        <SignInBrand brand={platformBrand} />
         <div>
           <span className="eyebrow">BUILT FOR THE FACTORY FLOOR</span>
           <h1>
@@ -48,13 +69,13 @@ export function Login({ onSuccess }: { onSuccess: () => void }) {
             Bring your entire manufacturing operation together.
           </p>
         </div>
-        <span className="login-foot">Precision in every process.</span>
+        <SignInFoot brand={platformBrand} />
       </div>
       <div className="login-form">
         <Factory size={30} />
         <h2>Welcome to your workspace</h2>
         <p>Sign in to keep your factory moving.</p>
-        <form onSubmit={submit}>
+        <form ref={form} onSubmit={submit}>
           <label className="field">
             <span>Work email</span>
             <input name="email" type="email" autoComplete="username" required />
@@ -74,6 +95,7 @@ export function Login({ onSuccess }: { onSuccess: () => void }) {
           </button>
         </form>
         <small>Contact your company administrator for account assistance.</small>
+        {config.data?.demo && <DemoAccounts accounts={config.data.demoAccounts ?? []} onUse={use} />}
       </div>
     </div>
   );

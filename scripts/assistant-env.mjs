@@ -6,6 +6,11 @@ const apiOptions = [
   'APP_ASSISTANT_MODEL',
   'APP_ASSISTANT_ENABLED',
   'APP_ASSISTANT_LIVE_TENANTS',
+  'APP_ASSISTANT_MODELS',
+  'APP_ASSISTANT_ACCURATE_MODEL',
+  'APP_ASSISTANT_PAID_MODELS_APPROVED',
+  'APP_ASSISTANT_TIMEOUT_SECONDS',
+  'APP_ASSISTANT_ATTEMPT_TIMEOUT_SECONDS',
 ];
 
 /** Load only assistant settings for the API. Explicit process values take precedence. */

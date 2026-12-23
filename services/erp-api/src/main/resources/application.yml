@@ -1,6 +1,10 @@
 server:
   address: ${BIND_ADDRESS:127.0.0.1}
   port: ${PORT:8080}
+  # Security review 22 December 2026 (L1): forward-headers-strategy stays unset. Client addresses come from
+  # TrustedProxies (X-Forwarded-For only from app.security.trusted-proxies); Tomcat's RemoteIpValve (`native`) would
+  # rewrite them first with its own list, and `framework` believes the header from anyone. Nothing reads the scheme;
+  # HSTS is set by the Caddy gateway.
   servlet:
     session:
       timeout: 30m
@@ -13,10 +17,18 @@ spring:
     name: dexlanka-manufacturing-pro
   datasource:
     url: ${DATABASE_URL:jdbc:postgresql://127.0.0.1:5432/dexlanka}
-    username: ${DATABASE_USER:dexlanka}
+    # MB-1b: the least-privilege runtime role. lk.dexlanka.erp.deploy.RuntimeRoleCheck refuses to start on a superuser,
+    # BYPASSRLS or owner connection; migrations run separately as the migration role (SchemaMigrate, the Windows
+    # server tool). The password may also come from a config tree file named DATABASE_PASSWORD (compose secrets).
+    username: ${DATABASE_USER:dexlanka_app}
     password: ${DATABASE_PASSWORD:}
+    hikari:
+      # MB-27e: 10 connections queued barcode scans behind 16 concurrent writes (docs/operations/LOCK_BENCHMARK.md).
+      # Keep it well under PostgreSQL max_connections (50 on the Windows server).
+      maximum-pool-size: ${DATABASE_POOL_SIZE:20}
   flyway:
-    enabled: true
+    # MB-1b: the API never migrates (the demo profile does, on its own embedded database).
+    enabled: false
   jackson:
     serialization:
       write-dates-as-timestamps: false
@@ -28,12 +40,34 @@ spring:
       add-mappings: false
 app:
   demo: false
+  # MB-14a: secrets arrive as environment variables or as files of a config tree (compose: one file per secret in
+  # /run/secrets/, imported with SPRING_CONFIG_IMPORT=configtree:/run/secrets/). A config-tree file is a property named
+  # exactly like the file (MFA_ENCRYPTION_KEY), which never relaxed-binds to app.mfa.encryption-key, so every secret below
+  # is an explicit ${NAME:default} placeholder: the environment variable or the file of that name fills it. The Windows
+  # server's config tree (keys/api/) names its files after the properties themselves and overrides these lines.
   bootstrap-password: ${BOOTSTRAP_PASSWORD:}
   bootstrap-email: ${BOOTSTRAP_EMAIL:}
   # V42: optional; creates the first platform operator on a start with none (password 16+ characters).
   platform-operator:
     email: ${PLATFORM_OPERATOR_EMAIL:}
     password: ${PLATFORM_OPERATOR_PASSWORD:}
+  # V114 (MB-0i): the one platform operator's console (docs/deployment/ENVIRONMENTS.md, "Operator console").
+  operator:
+    # Optional host name for the console and the operator's sign-in (for example ops.example.com). Set: the console
+    # answers only on it, and workspace routes answer 404 there. Empty = any host.
+    host: ${OPERATOR_HOST:}
+    # Optional comma-separated IP addresses or CIDR ranges the console and the operator's sign-in accept (the client
+    # address as TrustedProxies reads it). Empty = any address.
+    allowed-networks: ${OPERATOR_ALLOWED_NETWORKS:}
+    sign-in:
+      # The operator's name is never locked. Wrong operator passwords are counted per client address over 24 hours:
+      # after free-failures the address waits 1, 2, 4 ... max-delay-minutes before the next try. With more than
+      # global-failures-per-hour operator failures from all addresses, the wait starts after the first failure.
+      free-failures: ${OPERATOR_SIGN_IN_FREE_FAILURES:3}
+      max-delay-minutes: ${OPERATOR_SIGN_IN_MAX_DELAY_MINUTES:60}
+      global-failures-per-hour: ${OPERATOR_SIGN_IN_GLOBAL_FAILURES_PER_HOUR:30}
+    # Break-glass recovery (scripts/operator-recovery.sh) passes app.operator.recovery.* on its own command line only.
+    # Never set them in this file or the environment of the running API.
   mfa:
     # V17: base64 of 32 random bytes (openssl rand -base64 32); the API refuses to start without it.
     encryption-key: ${MFA_ENCRYPTION_KEY:}
@@ -54,6 +88,13 @@ app:
     # X-Forwarded-For is believed only from these addresses or CIDR ranges (empty = never; the connection address is
     # then the client). Loopback covers a reverse proxy on the same computer; compose.yaml adds the Docker networks.
     trusted-proxies: ${TRUSTED_PROXIES:127.0.0.0/8,::1}
+    # Security review 22 December 2026 (lk.dexlanka.erp.platform.SessionLimits): sessions live in this process's memory.
+    # Only GET /api/auth/csrf starts a signed-out session, which expires after anonymous-timeout without a request; a
+    # sign-in raises it to server.servlet.session.timeout. Beyond max-active sessions a new visitor gets 503 until
+    # sessions expire; signed-in users keep working.
+    sessions:
+      anonymous-timeout: ${SESSION_ANONYMOUS_TIMEOUT:10m}
+      max-active: ${SESSION_MAX_ACTIVE:10000}
     sign-in:
       # Per sign-in name, from any address, stored in the database: this many wrong passwords within the window lock
       # the name for lock-minutes. The per-address limit (10 attempts a minute) applies on top.
@@ -69,6 +110,44 @@ app:
       # Requests per client address per minute (per process) to the two public activation routes together, valid
       # links included; over it the request is answered with 429 before anything is read or written.
       max-requests-per-minute: ${ACTIVATION_MAX_REQUESTS_PER_MINUTE:30}
+  assistant:
+    # MB-14a: the OpenRouter key of the AI assistant (V63; empty = the built-in explanations only), an environment
+    # variable or the config-tree file OPENROUTER_API_KEY like the other secrets above.
+    openrouter-api-key: ${OPENROUTER_API_KEY:}
+    # Ask ERP models (lk.dexlanka.erp.assistant.OpenRouterAssistant): model (first of the free pool), models (the whole
+    # pool in order, comma-separated; empty = built-in free pool), accurate-model (tried first for answers with figures),
+    # paid-models-approved (false: any model that is not free is ignored), timeout-seconds (24, one answer) and
+    # attempt-timeout-seconds (8, one model). Environment: APP_ASSISTANT_MODEL, APP_ASSISTANT_MODELS, and so on.
+  # MB-14a: console log format, `text` (plain pattern) or `json` (one JSON object per line, Elastic Common Schema, with
+  # requestId, tenantId, userId and route as fields; Spring Boot's built-in structured logging, no extra library). Read
+  # before logging starts by lk.dexlanka.erp.operations.LogFormatEnvironment; the staging profile defaults to json.
+  log-format: ${APP_LOG_FORMAT:text}
+  # MB-14a production operations (lk.dexlanka.erp.operations.OperationsSettings). In memory and per API process: counters
+  # and buckets start again at zero on every restart, and each process of a multi-instance deployment limits on its own.
+  operations:
+    # Overrides the git commit recorded at build time (-Dgit.commit) for GET /api/version; 7-40 hex digits.
+    build-commit: ${APP_BUILD_COMMIT:}
+    rate-limit:
+      # Token buckets: per user (checked first) and per workspace, `burst` requests at once and `requests-per-minute`
+      # sustained; over either 429 with Retry-After. Sessions still finishing their sign-in (and, with per-session,
+      # every session) have their own bucket at the user rate. Health probes, /api/auth/**, signed-out requests and
+      # platform operators are never limited. Per-workspace overrides go in the config file
+      # (app.operations.rate-limit.workspaces.<workspace id>: <per minute>, 0 = exempt; users scale in proportion).
+      enabled: ${APP_RATE_LIMIT_ENABLED:true}
+      requests-per-minute: ${APP_RATE_LIMIT_PER_MINUTE:3000}
+      burst: ${APP_RATE_LIMIT_BURST:600}
+      user-requests-per-minute: ${APP_RATE_LIMIT_USER_PER_MINUTE:600}
+      user-burst: ${APP_RATE_LIMIT_USER_BURST:200}
+      per-session: ${APP_RATE_LIMIT_PER_SESSION:false}
+    readiness:
+      # GET /api/health/ready: database within the timeout, migrations at this build's version, free disk space.
+      # Answered from the last probe for `cache`; a request never waits more than `answer-wait` for a new one.
+      timeout: ${APP_READINESS_TIMEOUT:2s}
+      min-free-disk-mb: ${APP_READINESS_MIN_FREE_DISK_MB:512}
+      # Comma-separated folders to watch (data, backups, uploads); empty = the JVM temporary folder.
+      disk-paths: ${APP_READINESS_DISK_PATHS:}
+      cache: ${APP_READINESS_CACHE:3s}
+      answer-wait: ${APP_READINESS_ANSWER_WAIT:100ms}
 logging:
   pattern:
     # EP-1b: every log line carries the request's correlation id (X-Request-Id), empty outside a request.

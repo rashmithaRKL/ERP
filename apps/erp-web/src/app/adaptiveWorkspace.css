@@ -43,7 +43,7 @@
 .adaptive-nav-label {
   max-width: 100%;
   white-space: normal;
-  font-size: 11px;
+  font-size: calc(11px * var(--font-scale));
   line-height: 1.12;
   overflow-wrap: anywhere;
 }
@@ -92,7 +92,7 @@
   border: 0;
   color: var(--text);
   background: transparent;
-  font-size: 16px;
+  font-size: max(16px, calc(16px * var(--font-scale)));
 }
 
 .adaptive-directory {
@@ -104,7 +104,7 @@
 .adaptive-directory h3 {
   margin: 0 0 7px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--font-scale));
   font-weight: 700;
   letter-spacing: 0.05em;
 }
@@ -128,7 +128,7 @@
   min-height: 47px;
   padding: 8px 11px;
   border-radius: 9px;
-  font-size: 14px;
+  font-size: calc(14px * var(--font-scale));
   font-weight: 600;
 }
 
@@ -229,7 +229,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 14px;
+    font-size: calc(14px * var(--font-scale));
   }
 
   .adaptive-workspace .topbar-right,
@@ -237,6 +237,7 @@
 
   :is(.adaptive-workspace, .scoped-workspace) .topbar .icon-button,
   :is(.adaptive-workspace, .scoped-workspace) .topbar .avatar,
+  :is(.adaptive-workspace, .scoped-workspace) .topbar .sign-out-button,
   .adaptive-workspace .assistant-trigger {
     min-width: var(--erp-touch-target);
     min-height: var(--erp-touch-target);
@@ -319,7 +320,7 @@
 
   .adaptive-workspace .summary-strip > div:nth-child(2n) { border-inline-end: 0; }
   .adaptive-workspace .summary-strip > div:nth-child(n+3) { border-bottom: 0; }
-  .adaptive-workspace .summary-strip strong { font-size: 18px; }
+  .adaptive-workspace .summary-strip strong { font-size: calc(18px * var(--font-scale)); }
 }
 
 @media (max-width: 599px), (horizontal-viewport-segments: 2) {
@@ -367,6 +368,8 @@
   .adaptive-workspace .global-search > span, .adaptive-workspace .global-search > kbd { display: none; }
   .adaptive-workspace .topbar .global-search > svg, .adaptive-workspace .assistant-trigger > svg { width: 19px; height: 19px; }
   .adaptive-workspace .assistant-trigger { padding-inline: 0; }
+  :is(.adaptive-workspace, .scoped-workspace) .topbar .sign-out-button { padding-inline: 0; justify-content: center; }
+  :is(.adaptive-workspace, .scoped-workspace) .topbar .sign-out-button > span { display: none; }
   .adaptive-workspace .topbar .offline-outbox-trigger { gap: 4px; padding-inline: 4px; }
   .adaptive-workspace .topbar .offline-outbox-trigger > span:not(.offline-outbox-count) { display: none; }
 
@@ -378,7 +381,7 @@
 
   :is(.adaptive-workspace, .scoped-workspace, .platform-shell) .page-heading p {
     max-width: none;
-    font-size: 13px;
+    font-size: calc(13px * var(--font-scale));
     line-height: 1.45;
   }
 
@@ -389,7 +392,7 @@
     min-height: var(--erp-touch-target);
     padding: 8px 12px;
     gap: 7px;
-    font-size: 12px;
+    font-size: calc(12px * var(--font-scale));
     white-space: normal;
     text-align: center;
   }
@@ -409,7 +412,7 @@
   .adaptive-workspace .context-right > .connection-state { display: inline-flex; }
   .adaptive-workspace .context-right > .icon-button { display: inline-flex; min-width: 40px; min-height: 40px; }
   .adaptive-workspace .context-right > .period-selector { margin-inline-start: auto; min-height: 40px; }
-  .adaptive-workspace .period-selector select { font-size: 13px; }
+  .adaptive-workspace .period-selector select { font-size: calc(13px * var(--font-scale)); }
   .adaptive-workspace .context-separator { display: none; }
 
   .adaptive-workspace .dashboard-middle, .adaptive-workspace .dashboard-bottom { grid-template-columns: minmax(0, 1fr); }
@@ -442,7 +445,7 @@
   .login-form { padding: 24px 20px calc(26px + var(--erp-safe-bottom)); }
   :is(.login-form, .dialog, .panel) :is(.field input, .field select, .field textarea, .search-input input) {
     min-width: 0;
-    font-size: 16px;
+    font-size: max(16px, calc(16px * var(--font-scale)));
   }
   :is(.login-form, .dialog, .panel) :is(.field input, .field select, .search-input input),
   :is(.adaptive-workspace, .scoped-workspace) .inv-toolbar select {
@@ -467,7 +470,7 @@
     gap: 8px 12px;
     padding: 8px 12px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: calc(12px * var(--font-scale));
     font-weight: 650;
   }
 
@@ -479,7 +482,7 @@
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 8px;
-    font-size: 16px;
+    font-size: max(16px, calc(16px * var(--font-scale)));
   }
 
   .table-scroll.adaptive-table {
@@ -532,7 +535,7 @@
     flex: 0 0 32%;
     min-width: 0;
     color: var(--muted);
-    font-size: 11px;
+    font-size: calc(11px * var(--font-scale));
   }
 
   .adaptive-table td > *, .adaptive-table td :is(.cell-stack, .table-progress) {
@@ -556,7 +559,7 @@
   .adaptive-workspace .topbar-right { gap: 2px; }
   .adaptive-workspace .breadcrumbs { gap: 5px; }
   .adaptive-workspace .adaptive-brand { width: 23px; height: 23px; }
-  .adaptive-workspace .breadcrumbs strong { font-size: 12px; }
+  .adaptive-workspace .breadcrumbs strong { font-size: calc(12px * var(--font-scale)); }
 }
 
 /* Browsers that expose a physical hinge put navigation and the work area in separate segments. */
