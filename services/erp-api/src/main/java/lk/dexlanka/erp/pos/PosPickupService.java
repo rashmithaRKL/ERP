@@ -39,8 +39,8 @@ class PosPickupService {
     private final PosOverrideService overrides;
     private final ObjectMapper json;
     private final WarehouseScope warehouseScope;
-    private final PosCakeProduction cakes;
     private final SerialHooks serials;
+    private final PosCakeProduction cakes;
 
     PosPickupService(
             Store s,
@@ -50,8 +50,8 @@ class PosPickupService {
             PosOverrideService overrides,
             ObjectMapper json,
             WarehouseScope warehouseScope,
-            PosCakeProduction cakes,
-            SerialHooks serials) {
+            SerialHooks serials,
+            PosCakeProduction cakes) {
         this.s = s;
         this.access = access;
         this.pricing = pricing;
@@ -59,8 +59,8 @@ class PosPickupService {
         this.overrides = overrides;
         this.json = json;
         this.warehouseScope = warehouseScope;
-        this.cakes = cakes;
         this.serials = serials;
+        this.cakes = cakes;
     }
 
     record Pickup(String id, String number, PosCommands.Cart cart, String advanceReceiptId, BigDecimal advance) {}
