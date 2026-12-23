@@ -1,18 +1,23 @@
 import { useQuery } from '@tanstack/react-query';
 import { request } from '../../lib/api';
 import type { RequestError, Row, Value } from '../../lib/api';
-import { text } from '../../lib/format';
+import { num, text } from '../../lib/format';
+import { centsToDecimal, toCents } from '../accounting/cents';
+import { serverCents } from '../receivables/money';
 import { POS, qs } from './api';
+import type { Requirement } from './cart';
 
 /**
- * V116 cash on delivery (`docs/api/bakery-cod-operations.md`). Deliveries are operational records on an open pickup:
- * planning, dispatch, failure or refusal, retry, cancellation and handback move no money, stock value or drawer cash.
- * The server switches the endpoints on with `app.pos.cod-operations`; while it is off they answer 404.
+ * V116 cash on delivery (`docs/api/bakery-cod-operations.md`). A delivery takes a whole open pickup. Its status, the
+ * customer's payment (collections) and the courier's cash (remittances at a till) change independently:
+ * DELIVERED records the POS sale, a collection moves the customer's due to the courier, and a remittance brings the
+ * courier's cash into the drawer.
  */
 
 export const DELIVERY_STATUSES = [
   'PLANNED',
   'DISPATCHED',
+  'DELIVERED',
   'FAILED',
   'REFUSED',
   'RETURNED',
@@ -23,6 +28,7 @@ export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
 export const DELIVERY_STATUS: Record<DeliveryStatus, { label: string; tone: string }> = {
   PLANNED: { label: 'To dispatch', tone: 'blue' },
   DISPATCHED: { label: 'Out with courier', tone: 'violet' },
+  DELIVERED: { label: 'Delivered', tone: 'teal' },
   FAILED: { label: 'Failed attempt', tone: 'red' },
   REFUSED: { label: 'Refused', tone: 'red' },
   RETURNED: { label: 'Returned to shop', tone: 'gray' },
@@ -33,6 +39,7 @@ export const DELIVERY_STATUS: Record<DeliveryStatus, { label: string; tone: stri
 export const EVENT_LABEL: Record<string, string> = {
   PLANNED: 'Delivery booked',
   DISPATCHED: 'Handed to courier',
+  DELIVERED: 'Delivered to the customer',
   FAILED: 'Delivery attempt failed',
   REFUSED: 'Customer refused delivery',
   RETURNED: 'Goods returned to the shop',
@@ -43,28 +50,38 @@ export function deliveryStatus(value: Value): { label: string; tone: string } {
   return DELIVERY_STATUS[text(value) as DeliveryStatus] ?? { label: text(value).toLowerCase(), tone: 'gray' };
 }
 
-export type DeliveryAction = 'dispatch' | 'cancel' | 'fail' | 'refuse' | 'retry' | 'return';
+export type DeliveryAction =
+  'dispatch' | 'cancel' | 'deliver' | 'fail' | 'refuse' | 'retry' | 'return' | 'collect';
 
-/** What a manager may record next (the server's transition table: V116 `check_pos_cod_event`). */
-export function deliveryActions(status: Value): DeliveryAction[] {
+/**
+ * What a manager may record next: the server's transition table, plus a collection while a delivered order still has
+ * money due from the customer.
+ */
+export function deliveryActions(status: Value, customerDue: Value = 0): DeliveryAction[] {
   switch (text(status)) {
     case 'PLANNED':
       return ['dispatch', 'cancel'];
     case 'DISPATCHED':
-      return ['fail', 'refuse'];
+      return ['deliver', 'fail', 'refuse'];
     case 'FAILED':
     case 'REFUSED':
       return ['retry', 'return'];
+    case 'DELIVERED':
+      return serverCents(customerDue) > 0n ? ['collect'] : [];
     default:
       return [];
   }
 }
 
-/** The board's tabs. `OPEN` omits the status: planned, out with courier, failed and refused together. */
+/**
+ * The board's stages. `OPEN` omits the status: every delivery still in operation and every delivered one with money
+ * still due from the customer or held by the courier.
+ */
 export const BOARD_TABS = [
   { value: 'OPEN', label: 'All open' },
   { value: 'PLANNED', label: 'To dispatch' },
   { value: 'DISPATCHED', label: 'With courier' },
+  { value: 'DELIVERED', label: 'Delivered' },
   { value: 'FAILED', label: 'Failed' },
   { value: 'REFUSED', label: 'Refused' },
   { value: 'RETURNED', label: 'Returned' },
@@ -107,7 +124,9 @@ export function localTime(value: Value): string {
 export function instantTime(value: Value): string {
   const raw = text(value);
   const ms = Date.parse(raw);
-  return Number.isNaN(ms) ? localTime(raw) : colomboInput(ms).replace('T', ' ');
+  return Number.isNaN(ms) || !/[zZ]|[+-]\d\d:?\d\d$/.test(raw)
+    ? localTime(raw)
+    : colomboInput(ms).replace('T', ' ');
 }
 
 /**
@@ -162,7 +181,7 @@ export function ageLabel(promisedAt: Value, today: string, status?: Value): stri
   const days = daysBetween(raw, today);
   if (days === 0) return 'Due today';
   if (days < 0) return `Due in ${-days} day${days === -1 ? '' : 's'}`;
-  return `${days} day${days === 1 ? '' : 's'} late`;
+  return `${days} day${days === 1 ? '' : 's'} ${status === 'DELIVERED' ? 'since promise' : 'late'}`;
 }
 
 export type OutstandingFilters = {
@@ -194,6 +213,10 @@ export type OutstandingTotals = {
   exceptions: Value;
   quoted_total: Value;
   delivery_charge: Value;
+  cod_amount?: Value;
+  customer_due?: Value;
+  collected?: Value;
+  remitted?: Value;
 };
 export type Outstanding = {
   items: Row[];
@@ -202,11 +225,22 @@ export type Outstanding = {
   balancesAvailable: boolean;
 };
 
+export type DeliveryBalances = {
+  cod_amount: Value;
+  collected: Value;
+  customer_due: Value;
+  with_courier: Value;
+  remitted: Value;
+};
+
 export type DeliveryDetail = {
   delivery: Row;
   events: Row[];
   lines: Row[];
   custody: Row[];
+  sale?: { id: string; number: string } | null;
+  collections?: Row[];
+  balances?: DeliveryBalances | null;
   balancesAvailable: boolean;
 };
 
@@ -235,16 +269,18 @@ export function timeline(detail: DeliveryDetail, courierName: string): TimelineE
       const status = text(event.status);
       const first = Number(event.event_no) === 1 && status === 'DISPATCHED';
       const retry = !first && status === 'DISPATCHED';
+      let reason = text(event.reason);
+      if (first)
+        reason = [courierName, event.tracking ? 'tracking ' + text(event.tracking) : '']
+          .filter(Boolean)
+          .join(' · ');
+      if (status === 'DELIVERED' && event.proof) reason = 'Proof ' + text(event.proof);
       return {
         key: 'event-' + text(event.event_no),
         status,
         label: retry ? 'Retried with the same courier' : (EVENT_LABEL[status] ?? status),
         at: localTime(event.occurred_at),
-        reason: first
-          ? [courierName, event.tracking ? 'tracking ' + text(event.tracking) : '']
-              .filter(Boolean)
-              .join(' · ')
-          : text(event.reason),
+        reason,
         by: text(event.recorded_by),
       };
     }),
@@ -263,7 +299,7 @@ export type PlanInput = {
   expectedTotal: Value;
 };
 
-/** `POST /pos/deliveries`. Delivery charges wait for approved posting rules, so the charge is always zero. */
+/** `POST /pos/deliveries`. A delivery charge is a charge line of the booking cart, so the plan's charge is zero. */
 export function planBody(input: PlanInput) {
   return {
     pickupId: input.pickupId,
@@ -287,27 +323,175 @@ export function planProblem(input: PlanInput, now: number = Date.now()): string 
   return '';
 }
 
-export function outcomeBody(action: 'fail' | 'refuse' | 'retry', occurredAt: string, reason: string) {
+/** `POST /deliveries/{id}/outcomes`: delivered (with optional proof), failed, refused, or a retry. */
+export function outcomeBody(
+  action: 'deliver' | 'fail' | 'refuse' | 'retry',
+  occurredAt: string,
+  reason: string,
+  proof = '',
+) {
   if (action === 'retry') return { status: 'DISPATCHED', occurredAt, reason: null };
+  if (action === 'deliver')
+    return { status: 'DELIVERED', occurredAt, reason: null, proof: proof.trim() || null };
   return { status: action === 'fail' ? 'FAILED' : 'REFUSED', occurredAt, reason: reason.trim() };
+}
+
+/**
+ * `POST /deliveries/{id}/returns`. Keeping the stock leaves the pickup open with its holds; releasing it cancels the
+ * pickup, frees the stock and moves the damaged units (base units, per courier lot) into quarantine.
+ */
+export function returnBody(reason: string, releaseStock: boolean, damaged: Record<string, string>) {
+  const quarantine = releaseStock
+    ? Object.entries(damaged)
+        .filter(([, quantity]) => Number(quantity) > 0)
+        .map(([lotId, quantity]) => ({ lotId, quantity: quantity.trim() }))
+    : [];
+  return {
+    reason: reason.trim(),
+    allCustodyConfirmed: true,
+    releaseStock,
+    ...(quarantine.length ? { quarantine } : {}),
+  };
+}
+
+/** A damaged quantity must be a positive number no larger than the lot's custody. Returns the problem, or ''. */
+export function damagedProblem(custody: readonly Row[], damaged: Record<string, string>): string {
+  for (const lot of custody) {
+    const raw = damaged[text(lot.lot_id)]?.trim();
+    if (!raw) continue;
+    const quantity = Number(raw);
+    if (!Number.isFinite(quantity) || quantity < 0) return 'Enter damaged quantities as positive numbers.';
+    if (quantity > num(lot.quantity)) return 'A damaged quantity is more than the courier carried.';
+  }
+  return '';
+}
+
+/** `POST /deliveries/{id}/collections`, with the amount checked against the customer's due. */
+export function collectionProblem(amount: string, customerDue: Value): string {
+  const cents = toCents(amount);
+  if (cents === null || cents <= 0n) return 'Enter the amount the courier collected.';
+  if (cents > serverCents(customerDue)) return 'The amount is more than the customer owes.';
+  return '';
+}
+
+// ------------------------------------------------------------------ courier remittance at the till
+
+export type Allocation = { collectionId: string; amount: string };
+
+/** The remittance's numbers in cents: what was settled, what the courier should hand in, and the difference. */
+export type RemittanceTotals = {
+  gross: bigint;
+  fee: bigint;
+  received: bigint;
+  expected: bigint;
+  variance: bigint;
+  approval: bigint;
+};
+
+const cents = (value: string) => toCents(value.trim() || '0') ?? 0n;
+
+/** `gross` = sum of allocations; `expected` = gross − fee; `variance` = received − expected; approval = fee + |variance|. */
+export function remittanceTotals(
+  allocations: readonly Allocation[],
+  fee: string,
+  received: string,
+): RemittanceTotals {
+  const gross = allocations.reduce((sum, allocation) => sum + cents(allocation.amount), 0n);
+  const feeCents = cents(fee);
+  const receivedCents = cents(received);
+  const expected = gross - feeCents;
+  const variance = receivedCents - expected;
+  return {
+    gross,
+    fee: feeCents,
+    received: receivedCents,
+    expected,
+    variance,
+    approval: feeCents + (variance < 0n ? -variance : variance),
+  };
+}
+
+/** Problems a cashier can fix before the remittance is sent (the server checks again). */
+export function remittanceProblem(
+  collections: readonly Row[],
+  allocations: readonly Allocation[],
+  input: { courierId: string; reference: string; fee: string; received: string },
+): string {
+  if (!input.courierId) return 'Choose the courier.';
+  if (!input.reference.trim()) return 'Enter the courier’s remittance slip or reference.';
+  if (!allocations.length) return 'Choose at least one collection the courier is handing in.';
+  for (const allocation of allocations) {
+    const amount = toCents(allocation.amount.trim());
+    const row = collections.find((collection) => collection.id === allocation.collectionId);
+    if (amount === null || amount <= 0n) return 'Enter a positive amount for each chosen collection.';
+    if (row && amount > serverCents(row.with_courier))
+      return `Collection ${text(row.number)} has only ${centsToDecimal(serverCents(row.with_courier))} with the courier.`;
+  }
+  const fee = toCents(input.fee.trim() || '0');
+  const received = toCents(input.received.trim());
+  if (fee === null || fee < 0n) return 'Enter the courier fee as an amount (0 if none).';
+  if (received === null || received < 0n) return 'Enter the cash counted from the courier.';
+  const totals = remittanceTotals(allocations, input.fee, input.received);
+  if (totals.fee > totals.gross) return 'The fee cannot be more than the collections settled.';
+  return '';
+}
+
+/** `POST /pos/cod-remittances`. */
+export function remittanceBody(
+  sessionId: string,
+  courierId: string,
+  reference: string,
+  fee: string,
+  received: string,
+  allocations: readonly Allocation[],
+  overrideId?: string,
+) {
+  return {
+    sessionId,
+    courierId,
+    reference: reference.trim(),
+    received: centsToDecimal(cents(received)),
+    fee: centsToDecimal(cents(fee)),
+    allocations: allocations.map((allocation) => ({
+      collectionId: allocation.collectionId,
+      amount: centsToDecimal(cents(allocation.amount)),
+    })),
+    ...(overrideId ? { overrideId } : {}),
+  };
+}
+
+/** The supervisor approval a remittance with a fee or a variance needs (server action `COD_REMITTANCE`). */
+export function remittanceRequirement(
+  courierId: string,
+  reference: string,
+  totals: RemittanceTotals,
+  reason: string,
+): Requirement | null {
+  if (totals.approval === 0n) return null;
+  return {
+    action: 'COD_REMITTANCE',
+    subject: `${courierId}:${reference.trim()}`,
+    amount: centsToDecimal(totals.approval),
+    reason: reason.trim() || 'Courier remittance with a fee or a cash difference',
+  };
 }
 
 // ------------------------------------------------------------------ availability and couriers
 
-/** True when an error means the COD endpoints are switched off on this server. */
+/** True when an error means the COD endpoints are not on this server (an API from before V116). */
 export function codSwitchedOff(error: unknown): boolean {
   return (error as RequestError | null)?.status === 404;
 }
 
 /**
- * Whether this server records cash on delivery. Probed with the smallest outstanding read (SALES, FINANCE and ADMIN);
- * a 404 means `app.pos.cod-operations` is off. Other roles never ask.
+ * Whether this server records cash on delivery, probed with the smallest courier read. Any POS role may ask; a 404
+ * means an API from before V116.
  */
 export function useCodEnabled(canRead: boolean): boolean {
   const probe = useQuery({
     queryKey: [POS, 'cod', 'enabled'],
     queryFn: ({ signal }) =>
-      request<Outstanding>('/pos/deliveries/outstanding?limit=1', undefined, undefined, { signal }),
+      request<{ items: Row[] }>('/pos/cod-couriers?limit=1', undefined, undefined, { signal }),
     enabled: canRead,
     retry: false,
     staleTime: 5 * 60_000,
@@ -317,35 +501,33 @@ export function useCodEnabled(canRead: boolean): boolean {
   return probe.isError && !codSwitchedOff(probe.error) && (probe.error as RequestError).status !== 403;
 }
 
-/** Active couriers (`GET /pos/cod-couriers`, managers only), all pages. */
+/** Active couriers with the cash each still holds (`GET /pos/cod-couriers`), all pages. */
 export function useCouriers(enabled: boolean) {
   return useQuery({
     queryKey: [POS, 'cod', 'couriers'],
-    queryFn: async ({ signal }) => {
-      const all: Row[] = [];
-      let after = '';
-      for (let page = 0; page < 20; page++) {
-        const result = await request<{ items: Row[]; next: string }>(
-          '/pos/cod-couriers' + qs({ after, limit: 100 }),
-          undefined,
-          undefined,
-          { signal },
-        );
-        all.push(...result.items);
-        if (!result.next) break;
-        after = result.next;
-      }
-      return all;
-    },
+    queryFn: ({ signal }) => allPages('/pos/cod-couriers', {}, signal),
     enabled,
   });
 }
 
-/** The courier names known from report rows (FINANCE cannot list couriers). */
-export function couriersFromRows(rows: readonly Row[]): Row[] {
-  const seen = new Map<string, Row>();
-  for (const row of rows)
-    if (row.courier_id && !seen.has(text(row.courier_id)))
-      seen.set(text(row.courier_id), { id: text(row.courier_id), name: row.courier });
-  return [...seen.values()].sort((a, b) => text(a.name).localeCompare(text(b.name)));
+/** Every page of a keyset list (at most 20 pages of 100). */
+export async function allPages(
+  path: string,
+  params: Record<string, string>,
+  signal?: AbortSignal,
+): Promise<Row[]> {
+  const all: Row[] = [];
+  let after = '';
+  for (let page = 0; page < 20; page++) {
+    const result = await request<{ items: Row[]; next: string }>(
+      path + qs({ ...params, after, limit: 100 }),
+      undefined,
+      undefined,
+      { signal },
+    );
+    all.push(...result.items);
+    if (!result.next) break;
+    after = result.next;
+  }
+  return all;
 }

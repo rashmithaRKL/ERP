@@ -90,7 +90,7 @@ export function CodPlanDialog({
         </div>
         <div>
           <dt>Delivery charge</dt>
-          <dd>None (needs approved posting rules)</dd>
+          <dd>Included in the order as a charge line</dd>
         </div>
       </dl>
       <div className="pos-row">

@@ -7,7 +7,7 @@ import type { Row, Value } from '../../lib/api';
 import { codeLabel, text } from '../../lib/format';
 import { centsToDecimal } from '../accounting/cents';
 import { serverCents } from '../receivables/money';
-import { BACK_OFFICE, MANAGERS, POS, qs, usePosRefresh } from './api';
+import { BACK_OFFICE, MANAGERS, POS, qs, TILL_ROLES, usePosRefresh } from './api';
 import type { Quote } from './api';
 import { cartBody } from './cart';
 import { useCodEnabled } from './cod';
@@ -200,7 +200,7 @@ export function PickupOrders({
   onClose: () => void;
 }) {
   const { user, can } = useWorkspace();
-  const codEnabled = useCodEnabled(can(...BACK_OFFICE));
+  const codEnabled = useCodEnabled(can(...BACK_OFFICE, ...TILL_ROLES));
   // V116: SALES and ADMIN book cash-on-delivery; cashiers collect at the counter only.
   const canDeliver = codEnabled && can(...MANAGERS);
   const [delivering, setDelivering] = useState<Row | null>(null);

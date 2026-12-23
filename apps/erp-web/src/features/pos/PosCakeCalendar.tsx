@@ -73,10 +73,18 @@ export function PosCakeCalendar({
           Week starting (Sri Lanka)
           <input type="date" value={start} onChange={(event) => selectStart(event.target.value)} />
         </label>
-        <button type="button" className="button secondary small" onClick={() => selectStart(addDays(start, -7))}>
+        <button
+          type="button"
+          className="button secondary small"
+          onClick={() => selectStart(addDays(start, -7))}
+        >
           Previous week
         </button>
-        <button type="button" className="button secondary small" onClick={() => selectStart(addDays(start, 7))}>
+        <button
+          type="button"
+          className="button secondary small"
+          onClick={() => selectStart(addDays(start, 7))}
+        >
           Next week
         </button>
         <label className="pos-register-filter">
@@ -121,42 +129,45 @@ export function PosCakeCalendar({
         </p>
       )}
       {production.data?.items.length === 0 && <Empty title="No cake orders in this week" />}
-      {production.data && days.map((day) => {
-        const orders = production.data.items.filter((pickup) => scheduleTime(pickup).startsWith(day));
-        if (!orders.length) return null;
-        return (
-          <section key={day} aria-label={date(day)}>
-            <h3>{date(day)}</h3>
-            <ul className="pos-orders">
-              {orders.map((pickup) => {
-                const maker = registers?.users.find((user) => user.id === pickup.cake?.maker_id);
-                return (
-                  <li className="pos-order" key={pickup.id}>
-                    <div className="pos-order-top">
-                      <button
-                        type="button"
-                        className="text-button order-number"
-                        onClick={() => onSelect(pickup.id)}
-                      >
-                        {text(pickup.number)}
-                      </button>
-                      <strong>{text(pickup.customer)}</strong>
-                      <Badge value={pickup.fulfilment_status} />
-                    </div>
-                    <div className="pos-order-meta">
-                      {pickup.cake?.production_at && <span>Production {pickup.cake.production_at.slice(11)}</span>}
-                      <span>Pickup {text(pickup.pickup_at).replace('T', ' ')}</span>
-                      <span>{text(pickup.register_name)}</span>
-                      {maker && <span>Maker {text(maker.name)}</span>}
-                      {pickup.cake?.event && <span>{pickup.cake.event}</span>}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        );
-      })}
+      {production.data &&
+        days.map((day) => {
+          const orders = production.data.items.filter((pickup) => scheduleTime(pickup).startsWith(day));
+          if (!orders.length) return null;
+          return (
+            <section key={day} aria-label={date(day)}>
+              <h3>{date(day)}</h3>
+              <ul className="pos-orders">
+                {orders.map((pickup) => {
+                  const maker = registers?.users.find((user) => user.id === pickup.cake?.maker_id);
+                  return (
+                    <li className="pos-order" key={pickup.id}>
+                      <div className="pos-order-top">
+                        <button
+                          type="button"
+                          className="text-button order-number"
+                          onClick={() => onSelect(pickup.id)}
+                        >
+                          {text(pickup.number)}
+                        </button>
+                        <strong>{text(pickup.customer)}</strong>
+                        <Badge value={pickup.fulfilment_status} />
+                      </div>
+                      <div className="pos-order-meta">
+                        {pickup.cake?.production_at && (
+                          <span>Production {pickup.cake.production_at.slice(11)}</span>
+                        )}
+                        <span>Pickup {text(pickup.pickup_at).replace('T', ' ')}</span>
+                        <span>{text(pickup.register_name)}</span>
+                        {maker && <span>Maker {text(maker.name)}</span>}
+                        {pickup.cake?.event && <span>{pickup.cake.event}</span>}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          );
+        })}
       {(cursors.length > 1 || production.data?.next) && (
         <div className="pos-toolbar">
           <button

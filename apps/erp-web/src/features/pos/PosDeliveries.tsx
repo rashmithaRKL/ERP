@@ -3,26 +3,33 @@ import { useQuery } from '@tanstack/react-query';
 import { useWorkspace } from '../../app/workspace';
 import { Empty, Overlay, Table } from '../../components';
 import { request } from '../../lib/api';
-import type { Value } from '../../lib/api';
+import type { Row, Value } from '../../lib/api';
 import { num, text } from '../../lib/format';
 import { Tabs } from '../../motion/motion';
-import { POS, usePosRefresh, useRegisters } from './api';
+import { centsToDecimal } from '../accounting/cents';
+import { serverCents } from '../receivables/money';
+import { MANAGERS, POS, usePosRefresh, useRegisters } from './api';
 import {
   BOARD_TABS,
+  ageLabel,
   codSwitchedOff,
+  collectionProblem,
   colomboInput,
   colomboToday,
-  ageLabel,
+  damagedProblem,
   deliveryActions,
   deliveryStatus,
+  instantTime,
   localTime,
   outcomeBody,
   outstandingPath,
+  returnBody,
   timeline,
   useCouriers,
 } from './cod';
 import type { DeliveryAction, DeliveryDetail, Outstanding } from './cod';
-import { Money, PosDialog, str } from './shared';
+import { posCents } from './money';
+import { Money, PosDialog, ReasonDialog, str } from './shared';
 import './pos-cod.css';
 
 const pageSize = 30;
@@ -37,19 +44,47 @@ export function DeliveryBadge({ status }: { status: Value }) {
   );
 }
 
-/** Shown in place of a COD view while the server has `app.pos.cod-operations` off. */
+/** Shown in place of a COD view on an API from before V116 (the routes answer 404). */
 export function CodSwitchedOff() {
   return (
     <Empty
-      title="Cash on delivery is switched off"
-      body="This installation does not record courier deliveries yet. An administrator can enable it once the pickup checks are approved."
+      title="Cash on delivery is not available"
+      body="This server does not record courier deliveries yet. Update the API to V116 or later."
     />
+  );
+}
+
+/** Totals over every matching row (`totals` of the outstanding read). */
+export function CodTotals({ totals, label }: { totals: Outstanding['totals']; label: string }) {
+  return (
+    <dl className="pos-shift-facts cod-totals" aria-label={label}>
+      <div>
+        <dt>Deliveries</dt>
+        <dd>{num(totals.deliveries)}</dd>
+      </div>
+      <div>
+        <dt>Failed or refused</dt>
+        <dd>{num(totals.exceptions)}</dd>
+      </div>
+      <div>
+        <dt>Customers still owe</dt>
+        <dd>
+          <Money value={totals.customer_due ?? 0} />
+        </dd>
+      </div>
+      <div>
+        <dt>Cash with couriers</dt>
+        <dd>
+          <Money value={totals.with_courier} />
+        </dd>
+      </div>
+    </dl>
   );
 }
 
 /**
  * V116 Deliveries board (SALES and ADMIN): every cash-on-delivery order by stage — to dispatch, out with courier,
- * failed or refused, returned and cancelled — with its timeline and the next permitted step.
+ * delivered with money outstanding, failed or refused, returned and cancelled — with its timeline and next step.
  */
 export function PosDeliveries() {
   const { user } = useWorkspace();
@@ -97,7 +132,7 @@ export function PosDeliveries() {
         }}
       />
       <section className="pos-pane-body" aria-label="Deliveries">
-        <div className="pos-toolbar">
+        <div className="pos-toolbar cod-filters">
           <label className="pos-register-filter">
             Register
             <select
@@ -147,28 +182,7 @@ export function PosDeliveries() {
             Refresh deliveries
           </button>
         </div>
-        {totals && (
-          <dl className="pos-shift-facts cod-totals" aria-label="Delivery totals">
-            <div>
-              <dt>Deliveries</dt>
-              <dd>{num(totals.deliveries)}</dd>
-            </div>
-            <div>
-              <dt>Goods with couriers</dt>
-              <dd>{num(totals.with_courier)}</dd>
-            </div>
-            <div>
-              <dt>Failed or refused</dt>
-              <dd>{num(totals.exceptions)}</dd>
-            </div>
-            <div>
-              <dt>Order value</dt>
-              <dd>
-                <Money value={totals.quoted_total} />
-              </dd>
-            </div>
-          </dl>
-        )}
+        {totals && <CodTotals totals={totals} label="Delivery totals" />}
         {board.isPending && <p role="status">Loading deliveries…</p>}
         {board.isError && (
           <p role="alert" className="form-error">
@@ -205,6 +219,7 @@ export function PosDeliveries() {
                 { label: 'Courier', render: (row) => text(row.courier) || 'Not assigned' },
                 { label: 'Register', render: (row) => registerName(row.register_id) },
                 { label: 'Order value', render: (row) => <Money value={row.quoted_total} /> },
+                { label: 'Customer owes', render: (row) => <Money value={row.customer_due} /> },
               ]}
             />
           ) : (
@@ -213,12 +228,6 @@ export function PosDeliveries() {
               body="Book a delivery from an open cake order or reservation at the till, or choose another stage."
             />
           ))}
-        {board.data && (
-          <p className="pos-muted">
-            Order values are booked totals, not customer or courier balances. Cash handed in by couriers is
-            not recorded on this board.
-          </p>
-        )}
         {(cursors.length > 1 || board.data?.next) && (
           <div className="pos-toolbar">
             <button
@@ -272,28 +281,56 @@ function AddCourierDialog({ onClose }: { onClose: () => void }) {
 const ACTION_LABEL: Record<DeliveryAction, string> = {
   dispatch: 'Hand to courier',
   cancel: 'Cancel delivery',
+  deliver: 'Mark delivered',
   fail: 'Record failed attempt',
   refuse: 'Record refusal',
   retry: 'Retry with same courier',
   return: 'Goods back at shop',
+  collect: 'Record collection',
 };
 
-/** A delivery's facts, timeline, handed-over goods and the next steps the stage allows. */
+const PRIMARY: DeliveryAction[] = ['dispatch', 'deliver', 'retry', 'collect'];
+
+/**
+ * A delivery's facts, money, timeline, collections and handed-over goods, with the next steps the stage allows. Only
+ * SALES and ADMIN open it (the detail read is theirs); FINANCE reads the report rows.
+ */
 export function DeliveryPanel({ id, onClose }: { id: string; onClose: () => void }) {
+  const { can } = useWorkspace();
   const [action, setAction] = useState<DeliveryAction | null>(null);
+  const [reversing, setReversing] = useState<Row | null>(null);
+  const refresh = usePosRefresh();
   const registers = useRegisters();
   const detail = useQuery({
     queryKey: [POS, 'cod', 'delivery', id],
     queryFn: ({ signal }) =>
-      request<DeliveryDetail>(`/pos/deliveries/${encodeURIComponent(id)}`, undefined, undefined, { signal }),
+      request<DeliveryDetail>(`/pos/deliveries/${encodeURIComponent(id)}`, undefined, undefined, {
+        signal,
+      }),
   });
   const userName = (userId: string) =>
     text(registers.data?.users.find((u) => u.id === userId)?.name) || userId;
+  const manager = can(...MANAGERS);
 
   if (action && detail.data)
     return <DeliveryActionDialog action={action} detail={detail.data} onClose={() => setAction(null)} />;
+  if (reversing)
+    return (
+      <ReasonDialog
+        title={'Reverse collection ' + text(reversing.number)}
+        subtitle="Only for a collection entered by mistake that no remittance has settled. The customer owes it again."
+        submit="Reverse collection"
+        onClose={() => setReversing(null)}
+        run={async (reason, key) => {
+          await request(`/pos/cod-collections/${encodeURIComponent(reversing.id)}/reverse`, { reason }, key);
+          await refresh();
+        }}
+      />
+    );
 
   const delivery = detail.data?.delivery;
+  const balances = detail.data?.balances;
+  const collections = detail.data?.collections ?? [];
   return (
     <Overlay
       title={delivery ? 'Delivery for ' + text(delivery.pickup_number) : 'Delivery'}
@@ -310,7 +347,10 @@ export function DeliveryPanel({ id, onClose }: { id: string; onClose: () => void
         )}
         {detail.data && delivery && (
           <>
-            <DeliveryBadge status={delivery.status} />
+            <div className="pos-order-top">
+              <DeliveryBadge status={delivery.status} />
+              {detail.data.sale && <span className="pos-muted">Sale receipt {detail.data.sale.number}</span>}
+            </div>
             <dl className="pos-shift-facts">
               <div>
                 <dt>Recipient</dt>
@@ -345,6 +385,43 @@ export function DeliveryPanel({ id, onClose }: { id: string; onClose: () => void
             {delivery.instructions && (
               <p className="pos-muted">Instructions: {text(delivery.instructions)}</p>
             )}
+            {balances && (
+              <>
+                <h4 className="cod-heading">Money</h4>
+                <dl className="pos-shift-facts cod-money" aria-label="Delivery money">
+                  <div>
+                    <dt>Cash on delivery</dt>
+                    <dd>
+                      <Money value={balances.cod_amount} />
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Customer owes</dt>
+                    <dd>
+                      <Money value={balances.customer_due} />
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Collected</dt>
+                    <dd>
+                      <Money value={balances.collected} />
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Still with courier</dt>
+                    <dd>
+                      <Money value={balances.with_courier} />
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Handed in at the till</dt>
+                    <dd>
+                      <Money value={balances.remitted} />
+                    </dd>
+                  </div>
+                </dl>
+              </>
+            )}
             <h4 className="cod-heading">Timeline</h4>
             <ol className="cod-timeline" aria-label="Delivery timeline">
               {timeline(detail.data, text(delivery.courier)).map((entry) => (
@@ -357,6 +434,38 @@ export function DeliveryPanel({ id, onClose }: { id: string; onClose: () => void
                       {entry.by && ' · ' + userName(entry.by)}
                     </span>
                     {entry.reason && <p>{entry.reason}</p>}
+                  </div>
+                </li>
+              ))}
+              {collections.map((collection) => (
+                <li key={'collection-' + collection.id} className="cod-event cod-collection">
+                  <span className="cod-dot" aria-hidden="true" />
+                  <div>
+                    <strong>
+                      {collection.status === 'REVERSED' ? 'Collection reversed' : 'Courier collected'}{' '}
+                      {posCents(serverCents(collection.amount))}
+                    </strong>
+                    <span className="pos-muted">
+                      {text(collection.number)} · {instantTime(collection.collected_at)}
+                      {collection.reference && ' · ref ' + text(collection.reference)}
+                    </span>
+                    {collection.status !== 'REVERSED' && (
+                      <p>
+                        Handed in {posCents(serverCents(collection.remitted))}, still with courier{' '}
+                        {posCents(serverCents(collection.with_courier))}
+                      </p>
+                    )}
+                    {manager &&
+                      collection.status !== 'REVERSED' &&
+                      serverCents(collection.remitted) === 0n && (
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() => setReversing(collection)}
+                        >
+                          Reverse {text(collection.number)}
+                        </button>
+                      )}
                   </div>
                 </li>
               ))}
@@ -375,11 +484,12 @@ export function DeliveryPanel({ id, onClose }: { id: string; onClose: () => void
       </div>
       <div className="dialog-footer cod-actions">
         {delivery &&
-          deliveryActions(delivery.status).map((next) => (
+          manager &&
+          deliveryActions(delivery.status, balances?.customer_due).map((next) => (
             <button
               key={next}
               type="button"
-              className={'button ' + (next === 'dispatch' || next === 'retry' ? 'primary' : 'secondary')}
+              className={'button ' + (PRIMARY.includes(next) ? 'primary' : 'secondary')}
               onClick={() => setAction(next)}
             >
               {ACTION_LABEL[next]}
@@ -393,6 +503,18 @@ export function DeliveryPanel({ id, onClose }: { id: string; onClose: () => void
   );
 }
 
+const SUBTITLE: Record<DeliveryAction, string> = {
+  dispatch: 'The courier and tracking reference are fixed at the first handover. A cake must be ready.',
+  cancel: 'Only before handover. The order returns to the till as an open pickup.',
+  deliver:
+    'Records the sale of the whole order in the open shift of its register. The customer’s balance stays due until the courier collects it.',
+  fail: 'The goods stay with the courier until they come back or are retried.',
+  refuse: 'The goods stay with the courier until they come back or are retried.',
+  retry: 'Another attempt by the same courier with the same goods.',
+  return: 'Confirm every handed-over item is back at the shop.',
+  collect: 'The customer paid the courier. Part payments are recorded one by one.',
+};
+
 function DeliveryActionDialog({
   action,
   detail,
@@ -405,25 +527,21 @@ function DeliveryActionDialog({
   const refresh = usePosRefresh();
   const couriers = useCouriers(action === 'dispatch');
   const time = useRef(colomboInput());
+  const [releaseStock, setReleaseStock] = useState(false);
+  const [damaged, setDamaged] = useState<Record<string, string>>({});
   const delivery = detail.delivery;
+  const due = detail.balances?.customer_due ?? 0;
   const path = `/pos/deliveries/${encodeURIComponent(delivery.id)}`;
   const number = text(delivery.pickup_number);
-  const needsReason = action !== 'dispatch' && action !== 'retry';
-  const needsTime = action === 'dispatch' || action === 'fail' || action === 'refuse' || action === 'retry';
-  const subtitle: Record<DeliveryAction, string> = {
-    dispatch: 'The courier and tracking reference are fixed at the first handover.',
-    cancel: 'Only before handover. The order returns to the till as an open pickup.',
-    fail: 'The goods stay with the courier until they come back or are retried.',
-    refuse: 'The goods stay with the courier until they come back or are retried.',
-    retry: 'Another attempt by the same courier.',
-    return: 'Confirm every handed-over item is back. The order returns to the till as an open pickup.',
-  };
+  const needsReason = action === 'cancel' || action === 'fail' || action === 'refuse' || action === 'return';
+  const needsTime = ['dispatch', 'deliver', 'fail', 'refuse', 'retry', 'collect'].includes(action);
 
   return (
     <PosDialog
       title={ACTION_LABEL[action] + ' · ' + number}
-      subtitle={subtitle[action]}
+      subtitle={SUBTITLE[action]}
       submit={ACTION_LABEL[action]}
+      wide={action === 'return'}
       onClose={onClose}
       run={async (form, key) => {
         const occurredAt = str(form, 'occurredAt') || time.current;
@@ -431,17 +549,29 @@ function DeliveryActionDialog({
         if (action === 'dispatch')
           await request(
             path + '/dispatch',
-            { courierId: str(form, 'courierId'), tracking: str(form, 'tracking'), handedOverAt: occurredAt },
+            {
+              courierId: str(form, 'courierId'),
+              tracking: str(form, 'tracking'),
+              handedOverAt: occurredAt,
+            },
             key,
           );
         else if (action === 'cancel') await request(path + '/cancel', { reason }, key);
-        else if (action === 'return')
+        else if (action === 'return') {
+          const problem = damagedProblem(detail.custody, damaged);
+          if (problem) throw new Error(problem);
+          await request(path + '/returns', returnBody(reason, releaseStock, damaged), key);
+        } else if (action === 'collect') {
+          const amount = str(form, 'amount');
+          const problem = collectionProblem(amount, due);
+          if (problem) throw new Error(problem);
           await request(
-            path + '/returns',
-            { reason, allCustodyConfirmed: form.get('allCustodyConfirmed') === 'on' },
+            path + '/collections',
+            { collectedAt: occurredAt, amount, reference: str(form, 'reference') || null },
             key,
           );
-        else await request(path + '/outcomes', outcomeBody(action, occurredAt, reason), key);
+        } else
+          await request(path + '/outcomes', outcomeBody(action, occurredAt, reason, str(form, 'proof')), key);
         await refresh();
       }}
     >
@@ -469,9 +599,49 @@ function DeliveryActionDialog({
       {action === 'dispatch' && couriers.data?.length === 0 && (
         <p className="pos-muted">No couriers yet. An administrator adds them on the Deliveries board.</p>
       )}
+      {action === 'collect' && (
+        <>
+          <p className="pos-muted">
+            Customer owes <Money value={due} />.
+          </p>
+          <div className="pos-row">
+            <label>
+              Amount collected
+              <input
+                name="amount"
+                required
+                inputMode="decimal"
+                autoComplete="off"
+                defaultValue={centsToDecimal(serverCents(due))}
+              />
+            </label>
+            <label>
+              Courier reference (optional)
+              <input name="reference" maxLength={120} autoComplete="off" />
+            </label>
+          </div>
+        </>
+      )}
+      {action === 'deliver' && (
+        <label>
+          Proof of delivery (optional)
+          <input
+            name="proof"
+            maxLength={120}
+            autoComplete="off"
+            placeholder="Signature, OTP or photo reference"
+          />
+        </label>
+      )}
       {needsTime && (
         <label>
-          {action === 'dispatch' ? 'Handed over at' : 'Happened at'}
+          {action === 'dispatch'
+            ? 'Handed over at'
+            : action === 'collect'
+              ? 'Collected at'
+              : action === 'deliver'
+                ? 'Delivered at'
+                : 'Happened at'}
           <input
             name="occurredAt"
             type="datetime-local"
@@ -488,10 +658,51 @@ function DeliveryActionDialog({
         </label>
       )}
       {action === 'return' && (
-        <label className="pos-check">
-          <input type="checkbox" name="allCustodyConfirmed" required />
-          Every handed-over item and lot is back in the shop
-        </label>
+        <>
+          <label className="pos-check">
+            <input type="checkbox" name="allCustodyConfirmed" required />
+            Every handed-over item and lot is back in the shop
+          </label>
+          <fieldset className="cod-choice">
+            <legend>What happens to the order</legend>
+            <label className="pos-check">
+              <input
+                type="radio"
+                name="releaseStock"
+                checked={!releaseStock}
+                onChange={() => setReleaseStock(false)}
+              />
+              Keep it open: collect at the shop or deliver again
+            </label>
+            <label className="pos-check">
+              <input
+                type="radio"
+                name="releaseStock"
+                checked={releaseStock}
+                onChange={() => setReleaseStock(true)}
+              />
+              Cancel it: release the stock; the advance stays as customer credit
+            </label>
+          </fieldset>
+          {releaseStock && detail.custody.length > 0 && (
+            <fieldset className="cod-choice">
+              <legend>Damaged units go to quarantine (base units, optional)</legend>
+              {detail.custody.map((lot) => (
+                <label key={text(lot.lot_id)} className="cod-damaged">
+                  <span>
+                    Lot {text(lot.lot_id).slice(0, 8)} · carried {num(lot.quantity)}
+                  </span>
+                  <input
+                    inputMode="decimal"
+                    aria-label={'Damaged units of lot ' + text(lot.lot_id)}
+                    value={damaged[text(lot.lot_id)] ?? ''}
+                    onChange={(event) => setDamaged({ ...damaged, [text(lot.lot_id)]: event.target.value })}
+                  />
+                </label>
+              ))}
+            </fieldset>
+          )}
+        </>
       )}
     </PosDialog>
   );

@@ -166,6 +166,7 @@ export const OVERRIDE_LABELS: Record<string, string> = {
   NO_SALE: 'No-sale',
   VOID_LINE: 'Line void',
   REFUND_TENDER_CHANGE: 'Cash refund above cash taken',
+  COD_REMITTANCE: 'Courier remittance with a fee or cash difference',
 };
 
 export const SESSION_STATUS: Record<string, { label: string; tone: string }> = {

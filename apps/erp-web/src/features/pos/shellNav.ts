@@ -3,7 +3,7 @@ import type { PosView } from './api';
 /**
  * The sections under the till route, selected through `?panel=`.
  */
-export const POS_PANELS = ['parked', 'pickups', 'reservations', 'return', 'shift'] as const;
+export const POS_PANELS = ['parked', 'pickups', 'reservations', 'return', 'shift', 'courier'] as const;
 export type PosPanel = (typeof POS_PANELS)[number];
 
 export const SESSION_FILTERS = ['open', 'review', 'stale', 'closed', 'all'] as const;
@@ -46,13 +46,15 @@ export function posPanel(raw: string | null | undefined): PosPanel | null {
  * The tabs a role sees, from its views (`posViews(can)`): the till's items only with the till, Receipts with the
  * readers, and the back-office views (sessions, price book, registers, reports) for SALES, FINANCE and ADMIN.
  */
-export function posNavItems(views: readonly PosView[]): PosNavItem[] {
+export function posNavItems(views: readonly PosView[], cod = false): PosNavItem[] {
   const items: PosNavItem[] = [];
   const till = views.includes('till');
   if (till) items.push(tillSection('sale', 'New sale'), tillSection('parked', 'Parked bills'));
   if (till) items.push(tillSection('pickups', 'Cake orders'), tillSection('reservations', 'Reservations'));
   if (views.includes('receipts')) items.push(pageSection('receipts', 'Receipts'));
   if (till) items.push(tillSection('return', 'Returns'), tillSection('shift', 'My shift'));
+  // V116: courier cash-in at the till, once the server records cash on delivery.
+  if (till && cod) items.push(tillSection('courier', 'Courier cash-in'));
   if (views.includes('sessions')) items.push(pageSection('sessions', 'Sessions'));
   if (views.includes('pickup-monitor')) items.push(pageSection('pickup-monitor', 'Pickup monitor'));
   if (views.includes('deliveries')) items.push(pageSection('deliveries', 'Deliveries'));
