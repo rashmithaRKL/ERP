@@ -38,6 +38,7 @@ export const POS_VIEWS = {
   'cake-calendar': 'Cake calendar',
   deliveries: 'Deliveries',
   'cod-outstanding': 'COD outstanding',
+  'bank-transfers': 'Bank transfers',
   receipts: 'Receipts',
   prices: 'Price book & quick keys',
   setup: 'Registers & payment methods',
@@ -48,7 +49,8 @@ export type PosView = keyof typeof POS_VIEWS;
 /**
  * The tabs a role opens: CASHIER the till and their own receipts; SALES and ADMIN the full POS; FINANCE the reports,
  * receipts, sessions and register configuration reads. V116: with cash on delivery switched on (`cod`), SALES and
- * ADMIN also run the Deliveries board, and SALES, FINANCE and ADMIN read the outstanding COD report.
+ * ADMIN also run the Deliveries board, and SALES, FINANCE and ADMIN read the outstanding COD report. V118: bank
+ * transfers for every reader.
  */
 export function posViews(can: (...roles: string[]) => boolean, cod = false): PosView[] {
   const views: PosView[] = [];
@@ -57,6 +59,8 @@ export function posViews(can: (...roles: string[]) => boolean, cod = false): Pos
   if (can(...MANAGERS)) views.push('pickup-monitor', 'cake-calendar');
   if (cod && can(...MANAGERS)) views.push('deliveries');
   if (cod && can(...BACK_OFFICE)) views.push('cod-outstanding');
+  // V118: Finance verifies bank transfers; sales managers follow them; a cashier sees their own.
+  if (can(...READERS)) views.push('bank-transfers');
   if (can(...READERS)) views.push('receipts');
   if (can(...BACK_OFFICE)) views.push('prices', 'setup', 'reports');
   return views;

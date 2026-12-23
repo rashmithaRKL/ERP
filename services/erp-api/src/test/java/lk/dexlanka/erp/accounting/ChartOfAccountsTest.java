@@ -66,6 +66,8 @@ class ChartOfAccountsTest extends AccountingTestSupport {
         expectedAccounts.put("COD_RECEIVABLE", "ASSET");
         expectedAccounts.put("COURIER_CUSTODY", "ASSET");
         expectedAccounts.put("COURIER_FEES", "EXPENSE");
+        // V118: bank transfers taken at the till until they are verified.
+        expectedAccounts.put("POS_TRANSFER_CLEARING", "ASSET");
         for (var e : expectedAccounts.entrySet()) {
             var a = account(e.getKey());
             assertThat(a.get("type")).as(e.getKey()).isEqualTo(e.getValue());

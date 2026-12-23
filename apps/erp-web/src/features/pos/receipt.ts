@@ -3,6 +3,7 @@ import { posAmount } from './money';
 import { escapeHtml } from '../receivables/statement';
 import { withSnapshotLines, withSnapshotRegister } from '../documents/snapshot';
 import type { Rec, Receipt, ReturnReceipt } from './api';
+import { tenderVerificationNote } from './bankTransfer';
 
 /**
  * Printable till receipts (V84) for 80 mm and 58 mm roll printers: the register's header and footer text, the lines,
@@ -114,6 +115,7 @@ export function receiptHtml(receipt: Receipt): string {
         t.card_last4 ? `**** ${text(t.card_last4)}` : '',
         text(t.reference),
         text(t.approval_code),
+        tenderVerificationNote(t),
       ]
         .filter(Boolean)
         .join(' ');

@@ -10,7 +10,7 @@ const as =
 
 describe('point-of-sale tabs per role (V84)', () => {
   it('gives a cashier the till and their own receipts only', () => {
-    expect(posViews(as('CASHIER'))).toEqual(['till', 'receipts']);
+    expect(posViews(as('CASHIER'))).toEqual(['till', 'bank-transfers', 'receipts']);
   });
 
   it('gives sales managers and administrators every tab', () => {
@@ -19,6 +19,7 @@ describe('point-of-sale tabs per role (V84)', () => {
       'sessions',
       'pickup-monitor',
       'cake-calendar',
+      'bank-transfers',
       'receipts',
       'prices',
       'setup',
@@ -29,7 +30,14 @@ describe('point-of-sale tabs per role (V84)', () => {
   });
 
   it('gives finance sessions, receipts, configuration and reports', () => {
-    expect(posViews(as('FINANCE'))).toEqual(['sessions', 'receipts', 'prices', 'setup', 'reports']);
+    expect(posViews(as('FINANCE'))).toEqual([
+      'sessions',
+      'bank-transfers',
+      'receipts',
+      'prices',
+      'setup',
+      'reports',
+    ]);
   });
 
   it('gives other roles nothing', () => {

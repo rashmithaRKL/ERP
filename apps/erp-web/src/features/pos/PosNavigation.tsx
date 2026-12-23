@@ -2,17 +2,20 @@ import { useQuery } from '@tanstack/react-query';
 import { useTabParam, useUrlParams } from '../../app/urlState';
 import { useWorkspace } from '../../app/workspace';
 import { request } from '../../lib/api';
+import { hasModule } from '../subscription/modules';
 import { num } from '../../lib/format';
 import { BACK_OFFICE, POS, posViews, SESSION_POLL_MS, TILL_ROLES } from './api';
 import type { SessionCounts } from './api';
+import { badgeCount, TRANSFER_DECIDERS } from './bankTransfer';
 import { useCodEnabled } from './cod';
 import { activeNavKey, navChange, posNavItems, posPanel } from './shellNav';
 import './pos-navigation.css';
 
 export function PosNavigation({ compact = false }: { compact?: boolean }) {
-  const { can, data } = useWorkspace();
+  const { can, data, user } = useWorkspace();
   const cod = useCodEnabled(can(...BACK_OFFICE, ...TILL_ROLES));
   const views = posViews(can, cod);
+  const decider = can(...TRANSFER_DECIDERS) && hasModule(user, 'FINANCE');
   const fallback = views[0] ?? 'till';
   const [tab] = useTabParam(views, fallback);
   const [params, update] = useUrlParams();
@@ -31,6 +34,10 @@ export function PosNavigation({ compact = false }: { compact?: boolean }) {
   const reviews = alerts.data?.counts.review ?? num(data?.pos?.review_sessions);
   const stale = alerts.data?.counts.stale ?? num(data?.pos?.stale_sessions);
   const exceptions = reviews + stale;
+  // V118: what awaits this Finance reviewer, else every pending transfer (the state's `pos_transfers`).
+  const pendingTransfers = views.includes('bank-transfers') ? badgeCount(data?.pos_transfers, decider) : 0;
+  const count = (key: string) =>
+    key === 'sessions' ? exceptions : key === 'bank-transfers' ? pendingTransfers : 0;
   function select(key: string) {
     if (key === active) return;
     const item = items.find((entry) => entry.key === key);
@@ -51,7 +58,7 @@ export function PosNavigation({ compact = false }: { compact?: boolean }) {
           {items.map(({ key, label }) => (
             <option value={key} key={key}>
               {label}
-              {key === 'sessions' && exceptions > 0 ? ` (${exceptions})` : ''}
+              {count(key) > 0 ? ` (${count(key)})` : ''}
             </option>
           ))}
         </select>
@@ -70,7 +77,14 @@ export function PosNavigation({ compact = false }: { compact?: boolean }) {
             onClick={() => select(key)}
           >
             <span>{label}</span>
-            {key === 'sessions' && exceptions > 0 && <span className="nav-count">{exceptions}</span>}
+            {count(key) > 0 && (
+              <span
+                className="nav-count"
+                aria-label={key === 'bank-transfers' ? `${count(key)} transfers to verify` : undefined}
+              >
+                {count(key)}
+              </span>
+            )}
           </button>
         </li>
       ))}

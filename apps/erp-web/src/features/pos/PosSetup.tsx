@@ -7,6 +7,7 @@ import type { Row } from '../../lib/api';
 import { text } from '../../lib/format';
 import { useTaxCodes } from '../tax/api';
 import { printHtml } from '../receivables/statement';
+import { BankPaymentSettings } from './BankPaymentSettings';
 import { METHOD_TYPES, MANAGERS, POS, qs, usePosRefresh, useRegisters } from './api';
 import type { Register, Registers } from './api';
 import { noSaleNeedsApproval, registerControls, voidLimit } from './controls';
@@ -149,6 +150,7 @@ export function PosRegisters() {
           />
         )}
       </div>
+      <BankPaymentSettings />
       {action && manage && (
         <SetupDialog
           action={action}

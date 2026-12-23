@@ -37,8 +37,10 @@ import org.springframework.web.server.ResponseStatusException;
  *       tax, each tender, cost of goods from the stock ledger) against their own journal entries dated that day;
  *       floats and drawer cash movements against the till account; each shift closed that day (the drawer the
  *       documents leave against the till cash its close cleared; the count variance against cash over/short); the
- *       till account's balance against the cash still held in shifts not closed by the end of the day; and (V116) cash
- *       on delivery still due from customers and held by couriers against COD_RECEIVABLE and COURIER_CUSTODY.
+ *       till account's balance against the cash still held in shifts not closed by the end of the day; (V116) cash
+ *       on delivery still due from customers and held by couriers against COD_RECEIVABLE and COURIER_CUSTODY; and
+ *       (V118) the bank-transfer clearing account against the transfers still awaiting verification ({@link
+ *       PosTransferReconciliation}).
  *   <li><b>Bank and cash</b>, per account: customer receipts and refunds, supplier payments (net of withholding tax)
  *       and refunds, their reversals, POS floats, banking, drawer movements and card or bank tenders, against the
  *       account's system postings of the day. Manual journals are excluded. A separate count checks for repeated
@@ -327,6 +329,8 @@ public class DailyReconciliationQuery {
         var day = ControlReconciliation.dayPostings(named, p);
         var lines = new ArrayList<Line>();
         lines.addAll(pos(p));
+        var transfers = PosTransferReconciliation.pending(named, p);
+        if (transfers != null) lines.add(transfers);
         lines.addAll(bankAndCash(p));
         lines.add(DailyReconciliationChecks.outgoing(named, p));
         lines.addAll(ControlReconciliation.controls(named, customerAgeing, supplierAgeing, a, p, ledger, day));
@@ -696,7 +700,7 @@ public class DailyReconciliationQuery {
             SELECT f.account,'POS_RETURN',r.number,r.entry_id,-f.amount,r.id
             FROM pos_refunds f JOIN pos_returns r ON r.tenant_id=f.tenant_id AND r.id=f.return_id
             JOIN pos_sessions x ON x.tenant_id=r.tenant_id AND x.id=r.session_id
-            WHERE x.tenant_id=:t AND x.business_date=:d AND f.type IN ('CARD','BANK')""";
+            WHERE x.tenant_id=:t AND x.business_date=:d AND f.type IN ('CARD','BANK')""" + PosTransferReconciliation.DOCUMENTS;
 
     private List<Line> bankAndCash(MapSqlParameterSource p) {
         var accounts = new TreeMap<String, Line>();

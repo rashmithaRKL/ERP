@@ -536,9 +536,11 @@ public class PosQuery {
                 SELECT t.line_no,t.method_id,m.code,
                        CASE WHEN t.line_no=1 AND t.type='STORE_CREDIT' AND pc.advance_applied>0
                          THEN 'Pickup advance' ELSE m.name END AS name,
-                       t.type,t.amount,t.tendered,t.reference,t.card_last4,t.approval_code,t.refunded_amount
+                       t.type,t.amount,t.tendered,t.reference,t.card_last4,t.approval_code,t.refunded_amount,
+                       bt.status AS transfer_status
                 FROM pos_sale_tenders t JOIN pos_payment_methods m ON m.tenant_id=t.tenant_id AND m.id=t.method_id
                 LEFT JOIN pos_pickup_collections pc ON pc.tenant_id=t.tenant_id AND pc.sale_id=t.sale_id
+                LEFT JOIN pos_bank_transfers bt ON bt.tenant_id=t.tenant_id AND bt.tender_id=t.id
                 WHERE t.tenant_id=? AND t.sale_id=? ORDER BY t.line_no""", t, saleId));
         out.put("tax", tax);
         out.put(

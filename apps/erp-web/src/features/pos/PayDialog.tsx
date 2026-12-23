@@ -11,8 +11,14 @@ import { checkTenders, lineKey, proposeAmount, quickCash } from './cart';
 import type { MethodType, TenderDraft } from './cart';
 import type { Quote } from './api';
 import type { PayPreset } from './sale';
+import { BankTransferTender } from './BankTransferTender';
+import type { TransferMethod } from './bankTransfer';
 
-type CheckoutTender = TenderDraft & { terminalApproval?: 'manual' | 'demo' };
+type CheckoutTender = TenderDraft & {
+  terminalApproval?: 'manual' | 'demo';
+  /** V118: the bank method verifies transfers (its account, hint and suggested reference). */
+  transfer?: TransferMethod;
+};
 
 /**
  * Split tenders (V84): card, bank/QR, on account and store credit first, one cash line for the rest with change. The
@@ -29,6 +35,7 @@ export function PayDialog({
   online,
   pending,
   error,
+  transferMethods,
   onPay,
   onClose,
 }: {
@@ -43,11 +50,14 @@ export function PayDialog({
   online: boolean;
   pending: boolean;
   error: string;
+  /** V118: the active bank methods that verify transfers (`GET /pos/bank-transfer-methods`). */
+  transferMethods?: TransferMethod[];
   onPay: (tenders: TenderDraft[]) => void;
   onClose: () => void;
 }) {
   const { user } = useWorkspace();
   const demo = user.tenant.demo === true;
+  const draft = (method: Row, amount: string) => tenderDraft(method, amount, transferMethods);
   const [tenders, setTenders] = useState<CheckoutTender[]>(() => {
     if (total <= 0n) return [];
     if (preset === 'split') return [];
@@ -182,6 +192,17 @@ export function PayDialog({
                   onChange={(e) => update(t.key, { reference: e.target.value })}
                   disabled={pending}
                 />
+                {t.transfer && (
+                  <BankTransferTender
+                    amount={toCents(t.amount) ?? 0n}
+                    method={t.transfer}
+                    onUseSuggestion={
+                      t.reference === t.transfer.suggested_reference || pending
+                        ? undefined
+                        : (reference) => update(t.key, { reference })
+                    }
+                  />
+                )}
                 {t.type === 'CARD' && (
                   <>
                     <input
@@ -304,16 +325,19 @@ export function PayDialog({
   );
 }
 
-function draft(method: Row, amount: string): TenderDraft {
+function tenderDraft(method: Row, amount: string, transferMethods?: TransferMethod[]): CheckoutTender {
+  const transfer = transferMethods?.find((item) => item.method_id === method.id);
   return {
     key: lineKey(),
     methodId: method.id,
     type: text(method.type) as MethodType,
     name: text(method.name),
-    referenceRequired: method.reference_required === true,
+    // A verifying method keeps a required reference (V118).
+    referenceRequired: method.reference_required === true || !!transfer,
     amount,
-    reference: '',
+    reference: transfer?.suggested_reference ?? '',
     cardLast4: '',
     approvalCode: '',
+    ...(transfer ? { transfer } : {}),
   };
 }

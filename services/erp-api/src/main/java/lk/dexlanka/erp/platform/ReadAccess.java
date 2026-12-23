@@ -118,7 +118,8 @@ public final class ReadAccess {
                     "/api/pos/pickups",
                     "/api/pos/pickups/*",
                     "/api/pos/customers",
-                    "/api/pos/insights/*"),
+                    "/api/pos/insights/*",
+                    "/api/pos/bank-transfer-methods"),
             rule(
                     POS_PAGE,
                     "Point of sale → Sessions, Receipts (cashier: own)",
@@ -132,7 +133,10 @@ public final class ReadAccess {
                     "/api/pos/export/sales",
                     // V116: the couriers and the cash they hold, for the till's remittance form.
                     "/api/pos/cod-couriers",
-                    "/api/pos/cod-collections"),
+                    "/api/pos/cod-collections",
+                    // V118: bank transfers awaiting verification (cashier: own tenders, enforced in PosTransferQuery)
+                    "/api/pos/bank-transfers",
+                    "/api/pos/bank-transfers/*"),
             rule(roles("SALES", "FINANCE"), "Point of sale → setup and reports", "/api/pos/**"),
             // Administration (ADMIN) and the accounting periods FINANCE closes from Accounting.
             rule(union(ADMINISTRATION, ACCOUNTING_PAGE), "Accounting → Periods", "/api/admin/periods"),
@@ -331,6 +335,7 @@ public final class ReadAccess {
             // Administration → Industry packages applies; planners review the BOM and routing drafts it creates.
             Map.entry("industry_packages", roles("PLANNER")),
             Map.entry("pos", roles("SALES", "FINANCE")),
+            Map.entry("pos_transfers", roles("SALES", "FINANCE")), // V118: transfers awaiting verification
             Map.entry("backdating", roles("FINANCE", "SALES")),
             // V111 (MB-6d): reorder attention for the purchasing and inventory roles.
             Map.entry("replenishment", PURCHASING_PAGE),
