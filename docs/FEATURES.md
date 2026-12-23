@@ -128,6 +128,16 @@ HTTPS on one LAN address with an explicit client subnet. The upgrade workflow ke
 encrypted backup and a database rollback copy together with the previous application JAR.
 See the [build and deployment runbook](deployment/OPERATIONS.md#windows-packaging-and-installation-v44).
 
+## Deploy, rollback and operating responsibilities (MB-14b, MB-14c)
+
+[DEPLOY_ROLLBACK.md](operations/DEPLOY_ROLLBACK.md) is the runbook for a release on the Docker stacks: release classes
+(no migration, expand-only, contract), pre-deploy gates, a backup right before the migrate step, smoke checks with
+commands, app-only rollback (an older build runs on a newer expand-only schema) or restore from the pre-migration
+backup, and the migration-failure procedure. `npm run predeploy:check -- --from <running commit>` checks git, the new
+migrations (edited, out of order, contract steps) and the backup's age and checksum, read-only.
+[RESPONSIBILITY_MATRIX.md](operations/RESPONSIBILITY_MATRIX.md) says who does what hosted and on-prem. The Docker
+steps have not run on a Docker host yet; the Windows upgrade and rollback scripts were drilled (V35/V44).
+
 ## Bank reconciliation (V80)
 
 Accounting → **Bank reconciliation** (FINANCE and ADMIN; read-only while the licence or an ended trial blocks

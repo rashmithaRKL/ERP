@@ -1,6 +1,30 @@
 # Verification record
 
 
+## MB-14b deploy and rollback runbook, MB-14c responsibility matrix — 23 December 2026 (branch `mb14bc-ops`)
+
+No migration, no route, no new dependency. New: `docs/operations/DEPLOY_ROLLBACK.md`,
+`docs/operations/RESPONSIBILITY_MATRIX.md`, `scripts/predeploy-check.mjs` (read-only: git, migrations, backup folder;
+npm `predeploy:check`), `scripts/predeploy-check.test.mjs` (npm `test:predeploy`) and
+`services/erp-api/src/test/java/lk/dexlanka/erp/deploy/SchemaMigrateRollbackTest.java`. Pointers added to
+`ENVIRONMENTS.md` (Promotion), `OPERATIONS.md` (Updates and failure handling, Restricted deployment credentials) and
+`SUPPORT_MODEL.md` §6.
+
+- **Run (23 December 2026, macOS):** `node scripts/maven.mjs -q -f services/erp-api/pom.xml test
+  -Dtest=SchemaMigrateRollbackTest`: 4 tests, 0 failures (an older build validates and migrates nothing on a database
+  ahead of it; an out-of-order and an edited migration are refused before anything runs; a failed migration keeps the
+  earlier ones of the run, leaves no failed history row, and a corrected re-run resumes). `npm run test:predeploy`: 11
+  tests, 0 failures (throwaway git repositories). `spotless:check` passes. Dry runs of `predeploy-check.mjs` against
+  this repository: the first commit to `main` flags exactly the four historical contract migrations (V3, V6, V8, V46);
+  `HEAD~30..HEAD` passes; the reverse direction reports an app-only rollback over V102–V114 with warnings for their
+  constraints, triggers and backfills.
+- **Not run:** any `docker compose` command of the runbook (no Docker on this host). The Docker deploy, both rollbacks
+  and a staged migration failure must be drilled on staging and recorded here before the first production use; that
+  drill is the MB-14 acceptance "a failed release rolls back within the RTO". The full API suite and web gates were not
+  run (no web file changed; one test class added).
+- **Open:** D9, D10, D11, D25 (and D16 for the matrix) are marked TBD in both pages; the expand-then-contract rule for
+  migration authors and the 30-minute rollback decision box are proposals for the owner.
+
 ## Integration V110–V114 — 22 December 2026 (Claude lead, branch `integration-v110-v114` @ `3b964cb`)
 
 `main` 135339e merged with `mb3a-v110`, `mb6d-v111`, `mb6b-v112` and `mb0-super-admin` (V113 + V114) in slot order.

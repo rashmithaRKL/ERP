@@ -110,7 +110,8 @@ workspaces use.
 2. The release candidate (a commit or tag) deploys to **staging**: backup, `docker compose ... up --build -d`, the
    migrate step, then the release's acceptance checks and a restore drill when it carries migrations.
 3. The **same** commit deploys to **production** in the agreed window. The step-by-step deploy and rollback runbook,
-   including a failed migration, is MB-14b.
+   including a failed migration, is [DEPLOY_ROLLBACK.md](../operations/DEPLOY_ROLLBACK.md) (MB-14b); who does what in
+   the hosted service and on-prem is [RESPONSIBILITY_MATRIX.md](../operations/RESPONSIBILITY_MATRIX.md) (MB-14c).
 4. The demo follows production (same commit), after production is healthy.
 
 ## Operator console (V114)
