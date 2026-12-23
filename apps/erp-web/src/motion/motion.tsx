@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useId, useMemo, useRef, useState 
 import type { KeyboardEvent, ReactNode } from 'react';
 import { LayoutGroup, MotionConfig, motion, useIsPresent, useReducedMotion } from 'motion/react';
 import { Accessibility, Monitor, Play, Sparkles } from 'lucide-react';
+import { readDevice, writeDevice } from '../lib/browserStorage';
 
 export const easeOut = [0.22, 1, 0.36, 1] as const;
 export const spring = { type: 'spring', stiffness: 420, damping: 36, mass: 0.85 } as const;
@@ -24,21 +25,13 @@ const PreferencesContext = createContext<MotionPreferences | null>(null);
 
 export function MotionProvider({ children }: { children: ReactNode }) {
   const systemReduced = useReducedMotion();
-  const [preference, setPreference] = useState<Preference>(() => {
-    try {
-      return localStorage.getItem('dex-motion') === 'reduced' ? 'reduced' : 'system';
-    } catch {
-      return 'system';
-    }
-  });
+  const [preference, setPreference] = useState<Preference>(() =>
+    readDevice('motion') === 'reduced' ? 'reduced' : 'system',
+  );
   const reduced = preference === 'reduced' || !!systemReduced;
   useEffect(() => {
     document.documentElement.dataset.motion = reduced ? 'reduced' : 'full';
-    try {
-      localStorage.setItem('dex-motion', preference);
-    } catch {
-      /* Storage can be disabled. */
-    }
+    writeDevice('motion', preference);
   }, [preference, reduced]);
   const value = useMemo(() => ({ preference, setPreference, reduced }), [preference, reduced]);
   return (

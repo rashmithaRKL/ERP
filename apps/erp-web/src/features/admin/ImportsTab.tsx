@@ -30,7 +30,8 @@ function sentMapping(inspection: Inspection, mapping: Record<string, string>) {
  * ADMIN only (the Administration page is gated, and the API refuses other roles).
  */
 export function ImportsTab() {
-  const { notify, refresh } = useWorkspace();
+  const { notify, refresh, user } = useWorkspace();
+  const owner = { tenantId: user.tenant.id, userId: user.id };
   const data = useStateData();
   // Opening stock goes only into active warehouses (the server refuses inactive ones row by row).
   const warehouseCodes = data.warehouses
@@ -79,7 +80,7 @@ export function ImportsTab() {
         sheet: next.sheet,
       });
       const columns = [...found.columns.required, ...found.columns.optional];
-      const start = initialMapping(found.headers, columns, remembered(kind));
+      const start = initialMapping(found.headers, columns, remembered(kind, owner));
       const ready = { ...next, sheet: found.sheet ?? undefined };
       setUpload(ready);
       setInspection(found);
@@ -99,7 +100,7 @@ export function ImportsTab() {
     if (!f || !found) return;
     setBusy('validate');
     setError('');
-    remember(kind, map, found.headers);
+    remember(kind, owner, map, found.headers);
     try {
       const path = meta.background
         ? `/admin/import-jobs/${kind}/validate`

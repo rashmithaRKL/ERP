@@ -545,7 +545,7 @@ Wrong or reused codes answer 409; after 5 wrong codes (authenticator or recovery
 
 | Method | Path | Purpose |
 |---|---|---|
-| POST | `/auth/mfa/setup` | Any signed-in role. Starts a set-up: `{secret, uri, issuer, account}` — a new 160-bit Base32 secret, the `otpauth://totp/…` URI (issuer `DexLanka Manufacturing Pro`, account = email, SHA1, 6 digits, 30 s), kept in this session until `/enable` confirms it; nothing is stored in the database. 409 when two-step sign-in is already on. No `Idempotency-Key` needed |
+| POST | `/auth/mfa/setup` | Any signed-in role. Starts a set-up: `{secret, uri, issuer, account}` — a new 160-bit Base32 secret, the `otpauth://totp/…` URI (issuer = the workspace's name since MB-3b, with `:` and control characters removed and at most 64 characters; account = email, SHA1, 6 digits, 30 s), kept in this session until `/enable` confirms it; nothing is stored in the database. 409 when two-step sign-in is already on. No `Idempotency-Key` needed |
 | POST | `/auth/mfa/enable` | `{currentPassword, code}` with an authenticator code for the secret from `/setup` in this session (409 without a set-up in progress). Stores the encrypted secret, issues 10 recovery codes, signs out the user's other sessions and keeps this one (new session id). Answers `{status:"ENABLED", recoveryCodes:[…10]}`; an idempotent replay answers `recoveryCodes: null`. Audited `MFA_ENABLED`. Requires `Idempotency-Key` |
 | POST | `/auth/mfa/verify` | `{code}` (authenticator code or unused recovery code), only while a sign-in is waiting for its code (409 otherwise). Completes the sign-in under a new session id and records the last sign-in. Answers `{method:"TOTP"\|"RECOVERY_CODE", recoveryCodesLeft, authenticated:true, mustChangePassword}`. A recovery code is spent and audited `MFA_RECOVERY_CODE_USED`. No `Idempotency-Key` needed |
 | POST | `/auth/mfa/recovery-codes` | `{currentPassword, code}` (authenticator or recovery code); two-step sign-in must be on. The unused codes stop working and 10 new ones are returned once: `{status:"REGENERATED", recoveryCodes}` (`null` on an idempotent replay). Audited `MFA_RECOVERY_CODES_REGENERATED`. Requires `Idempotency-Key` |
@@ -1408,8 +1408,10 @@ buttons use the V96 accent with a black or white label chosen for contrast. The 
 
 - Opening any page with `?theme=default` shows the default look for that page load. The page ignores both the theme
   and its cached copy.
-- The web caches the last theme it loaded (`localStorage` `dex-workspace-theme`) for the sign-in page. Signing out and
-  operator sessions clear that cache.
+- The web caches the signed-in workspace's theme (`localStorage` `dex-workspace-theme`, tagged with its workspace and
+  user) only so a reload does not flash the default look. MB-1f removes it at sign-out, on a 401, for an operator and
+  when another account or workspace signs in, so the sign-in page shows the default look until MB-2d brands it by
+  host.
 - The platform operator's reset above removes a workspace's theme.
 
 ### First-administrator activation links (MB-0g, V97)

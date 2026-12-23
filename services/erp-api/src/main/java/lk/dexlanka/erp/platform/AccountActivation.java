@@ -64,7 +64,7 @@ public class AccountActivation {
     public static final Duration OPERATOR_VALID_FOR = Duration.ofMinutes(30);
 
     /** The {@code workspaceName} a check answers for the operator's own link. */
-    static final String PLATFORM = "the DexLanka platform";
+    static final String PLATFORM = PlatformBrand.PLATFORM;
 
     /** The web route of a link; the token follows in the fragment. */
     static final String PATH = "/activate#token=";

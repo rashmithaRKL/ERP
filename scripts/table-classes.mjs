@@ -1,0 +1,120 @@
+// MB-1a: every table and view the Flyway migrations create is classified exactly once in
+// docs/database/TABLE_CLASSES.md, with the creating migration in its "From" column. A static check (no database), run in
+// CI before the API tests; TableClassificationTest checks the same register against the migrated catalogue.
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+export const MIGRATIONS = join(root, 'services/erp-api/src/main/resources/db/migration');
+export const REGISTER = join(root, 'docs/database/TABLE_CLASSES.md');
+const COLUMNS = 10;
+const FROM = 8;
+
+const name = String.raw`(?:"?public"?\.)?"?([a-z_][a-z0-9_]*)"?`;
+const relation = String.raw`(?:table|(?:materialized\s+)?view)`;
+const statements = [
+  ['create', new RegExp(String.raw`\bcreate\s+(?:unlogged\s+)?table\s+(?:if\s+not\s+exists\s+)?${name}`, 'gi')],
+  ['create', new RegExp(String.raw`\bcreate\s+(?:or\s+replace\s+)?(?:materialized\s+)?view\s+(?:if\s+not\s+exists\s+)?${name}`, 'gi')],
+  ['rename', new RegExp(String.raw`\balter\s+${relation}\s+(?:if\s+exists\s+)?(?:only\s+)?${name}\s+rename\s+to\s+${name}`, 'gi')],
+  ['drop', new RegExp(String.raw`\bdrop\s+${relation}\s+(?:if\s+exists\s+)?([a-z0-9_",.\s]+?)\s*(?:cascade|restrict)?\s*;`, 'gi')],
+];
+
+function relationSql(sql) {
+  // Literal strings and function bodies can contain example SQL. Keep quoted relation names, and read the body of a
+  // DO block, which runs once like the rest of the migration (V113 creates workspace_modules inside one).
+  return sql.replace(
+    /"(?:[^"]|"")*"|--[^\n]*|\/\*[\s\S]*?\*\/|\bE'(?:[^'\\]|\\[\s\S]|'')*'|'(?:[^']|'')*'|(\$(?:[a-z_][a-z0-9_]*)?\$)[\s\S]*?\1/gi,
+    (token, tag, at, whole) => {
+      if (token.startsWith('"')) return token;
+      if (tag && /\bdo(?:\s+language\s+[a-z_]+)?\s*$/i.test(whole.slice(Math.max(0, at - 40), at)))
+        return ` ${relationSql(token.slice(tag.length, -tag.length))} `;
+      return ' ';
+    },
+  );
+}
+
+/** Tables and views alive after every migration in `dir`, mapped to the version that created them ("V12"). */
+export function migratedRelations(dir = MIGRATIONS) {
+  const files = readdirSync(dir)
+    .map((file) => ({ file, match: /^V(\d+)__.+\.sql$/.exec(file) }))
+    .filter(({ match }) => match)
+    .sort((a, b) => Number(a.match[1]) - Number(b.match[1]));
+  const alive = new Map();
+  for (const { file, match } of files) {
+    const version = `V${match[1]}`;
+    const sql = relationSql(readFileSync(join(dir, file), 'utf8'));
+    const events = [];
+    for (const [kind, pattern] of statements)
+      for (const m of sql.matchAll(pattern)) events.push({ at: m.index, kind, m });
+    events.sort((a, b) => a.at - b.at);
+    for (const { kind, m } of events) {
+      if (kind === 'create') {
+        const table = m[1].toLowerCase();
+        if (!alive.has(table)) alive.set(table, version);
+      } else if (kind === 'rename') {
+        const from = m[1].toLowerCase();
+        if (alive.has(from)) {
+          alive.set(m[2].toLowerCase(), alive.get(from));
+          alive.delete(from);
+        }
+      } else {
+        for (const part of m[1].split(','))
+          alive.delete(part.trim().replace(/"/g, '').toLowerCase().replace(/^public\./, ''));
+      }
+    }
+  }
+  return alive;
+}
+
+/** The register's classification rows: a 10-cell table row whose first cell is a backticked name. */
+export function registerRows(text) {
+  const rows = [];
+  text.split('\n').forEach((line, index) => {
+    if (!line.startsWith('| `')) return;
+    const cells = line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+    if (cells.length !== COLUMNS) return;
+    rows.push({ line: index + 1, table: cells[0].replace(/`/g, ''), from: cells[FROM] });
+  });
+  return rows;
+}
+
+/** Every disagreement between the migrations and the register, as readable sentences (empty when they agree). */
+export function check(relations, rows) {
+  const problems = [];
+  const seen = new Map();
+  for (const row of rows) {
+    if (seen.has(row.table))
+      problems.push(`${row.table} is listed twice (lines ${seen.get(row.table)} and ${row.line}).`);
+    seen.set(row.table, row.line);
+    if (row.table === 'flyway_schema_history') {
+      if (row.from !== 'Flyway') problems.push(`flyway_schema_history: From must be "Flyway", not "${row.from}".`);
+    } else if (!relations.has(row.table)) {
+      problems.push(
+        `${row.table} (line ${row.line}) is not created by any migration, or a later migration drops it: remove the row.`,
+      );
+    } else if (row.from !== relations.get(row.table)) {
+      problems.push(
+        `${row.table} (line ${row.line}): From is "${row.from}" but ${relations.get(row.table)} creates it.`,
+      );
+    }
+  }
+  if (!seen.has('flyway_schema_history')) problems.push('flyway_schema_history (created by Flyway) is not listed.');
+  for (const [table, version] of relations)
+    if (!seen.has(table))
+      problems.push(`${table} (created by ${version}) is not classified: add a row to docs/database/TABLE_CLASSES.md.`);
+  return problems;
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const relations = migratedRelations();
+  const rows = registerRows(readFileSync(REGISTER, 'utf8'));
+  const problems = check(relations, rows);
+  if (problems.length) {
+    console.error(`docs/database/TABLE_CLASSES.md disagrees with the migrations (${problems.length}):`);
+    for (const problem of problems) console.error(`- ${problem}`);
+    console.error('See "Database table classification" in services/erp-api/README.md.');
+    process.exit(1);
+  }
+  console.log(`Table classification OK: ${rows.length} rows, ${relations.size} migrated tables and views.`);
+}

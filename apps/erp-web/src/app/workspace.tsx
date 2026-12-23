@@ -5,10 +5,21 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { request } from '../lib/api';
 import type { Row, State, User } from '../lib/api';
+import { readScoped, writeScoped } from '../lib/browserStorage';
 import { num } from '../lib/format';
 import { isActive } from '../lib/rows';
 import { TRIAL_READ_ONLY_HINT } from '../features/subscription/subscription';
 import type { Field, FormSpec } from '../components';
+
+/** The stored favorite paths; anything that is not a list of strings (an older or damaged value) is ignored. */
+export function parseFavorites(raw: string | null): string[] {
+  try {
+    const value: unknown = JSON.parse(raw || '[]');
+    return Array.isArray(value) ? value.filter((path): path is string => typeof path === 'string') : [];
+  } catch {
+    return [];
+  }
+}
 
 /** Cross-page figures derived from the `/api/state` payload (shell badges, overview, planning, quality…). */
 export type WorkspaceSummary = {
@@ -104,7 +115,7 @@ export type Workspace = {
   /** Workspace-level text filter for `filterRows()`. Reset whenever the route changes. */
   search: string;
   setSearch: (value: string) => void;
-  /** Favorite page paths (persisted in localStorage `dex-favorites`). */
+  /** Favorite page paths (kept in browser storage for this account and workspace until sign-out). */
   favorites: string[];
   toggleFavorite: (path: string) => void;
 
@@ -135,9 +146,8 @@ export function useWorkspaceState(user: User): Omit<Workspace, 'user'> {
   const [toast, setToast] = useState('');
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState('');
-  const [favorites, setFavorites] = useState<string[]>(() =>
-    JSON.parse(localStorage.getItem('dex-favorites') || '[]'),
-  );
+  const owner = { tenantId: user.tenant.id, userId: user.id };
+  const [favorites, setFavorites] = useState<string[]>(() => parseFavorites(readScoped('favorites', owner)));
   const stateQuery = useQuery({
     queryKey: [
       'state',
@@ -200,7 +210,7 @@ export function useWorkspaceState(user: User): Omit<Workspace, 'user'> {
   function toggleFavorite(page: string) {
     const next = favorites.includes(page) ? favorites.filter((x) => x !== page) : [...favorites, page];
     setFavorites(next);
-    localStorage.setItem('dex-favorites', JSON.stringify(next));
+    writeScoped('favorites', owner, JSON.stringify(next));
   }
   return {
     data,

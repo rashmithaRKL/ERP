@@ -33,6 +33,26 @@
   line-height: 1.2;
 }
 
+.sign-in-brand {
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
+
+.sign-in-brand img {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  object-fit: contain;
+  border-radius: var(--radius-sm, 6px);
+}
+
+.sign-in-brand strong {
+  min-width: 0;
+  font-weight: inherit;
+}
+
 .branding-form fieldset {
   display: grid;
   gap: 1rem;

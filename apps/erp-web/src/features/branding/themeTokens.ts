@@ -1,3 +1,6 @@
+import { readSessionCache, writeSessionCache } from '../../lib/browserStorage';
+import type { StorageOwner } from '../../lib/browserStorage';
+
 /**
  * V110 (MB-3a) theme tokens: the web half of `platform.ThemeTokens`. A theme is sparse (only values that differ from
  * the defaults below, which are the values in styles.css) and is applied as inline custom properties on <html>, so a
@@ -208,25 +211,19 @@ export function resolvedColors(theme: ThemeTokens, mode: ThemeMode) {
 }
 
 /**
- * The last workspace theme this browser loaded, for the sign-in page (shown before any session exists). Until MB-2d's
- * public branding endpoint resolves the workspace from the host, a shared browser shows the theme of the last
- * workspace used on it.
+ * The signed-in workspace's theme, cached so that a reload shows it before `/api/auth/me` answers (MB-1f session
+ * cache, `lib/browserStorage.ts`). It belongs to that account's session: sign-out, a forced sign-out, an operator and
+ * any other account or workspace remove it, so the sign-in page shows the default look until MB-2d brands it by host.
  */
-export const THEME_CACHE = 'dex-workspace-theme';
-
 export function cachedTheme(): ThemeTokens {
   try {
-    return sanitizeTheme(JSON.parse(localStorage.getItem(THEME_CACHE) ?? 'null'));
+    return sanitizeTheme(JSON.parse(readSessionCache('workspaceTheme') ?? 'null'));
   } catch {
     return {};
   }
 }
 
-export function cacheTheme(theme: ThemeTokens) {
-  try {
-    if (Object.keys(theme).length) localStorage.setItem(THEME_CACHE, JSON.stringify(theme));
-    else localStorage.removeItem(THEME_CACHE);
-  } catch {
-    // Storage can be unavailable (private mode, quota); the theme still applies for this page.
-  }
+/** Caches `owner`'s theme; an empty theme or no owner removes the cache. Blocked storage is ignored. */
+export function cacheTheme(theme: ThemeTokens, owner: StorageOwner | null = null) {
+  writeSessionCache('workspaceTheme', owner, Object.keys(theme).length ? JSON.stringify(theme) : null);
 }

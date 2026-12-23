@@ -2,6 +2,8 @@ import type { FormEvent, MouseEvent, Ref } from 'react';
 import { ArrowRight, CircleCheck, KeyRound, LinkIcon, LoaderCircle, TriangleAlert } from 'lucide-react';
 import { PASSWORD_MIN } from '../admin/api';
 import { PasswordFields } from '../admin/PasswordFields';
+import { platformBrand } from '../branding/brand';
+import { SignInBrand, SignInFoot } from '../branding/WorkspaceBrand';
 import type { Locale } from '../i18n/locale';
 import { formatExpiry, RATE_LIMITED_MESSAGE, SESSION_EXPIRED_MESSAGE } from './activation';
 import type { ActivationPhase } from './activation';
@@ -152,10 +154,7 @@ export function ActivationView({
   return (
     <div className="login-page activation-page">
       <div className="login-story">
-        <div className="brand">
-          <span>Dex</span>Lanka
-        </div>
-        <span className="login-eyebrow">MANUFACTURING PRO</span>
+        <SignInBrand brand={platformBrand} />
         <div>
           <span className="eyebrow">ACCOUNT ACTIVATION</span>
           <h1>
@@ -165,7 +164,7 @@ export function ActivationView({
           </h1>
           <p>Choose your own password to finish setting up your administrator account.</p>
         </div>
-        <span className="login-foot">Precision in every process.</span>
+        <SignInFoot brand={platformBrand} />
       </div>
       <main className="login-form">{body}</main>
     </div>

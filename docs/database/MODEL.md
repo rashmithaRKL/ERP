@@ -1439,3 +1439,21 @@ omitting `orders`, `machines`, `boms`, `bomLines`, `mrp`, `trend`, `lots`, `insp
 when their module is off (the web types them as required arrays). No new `/api/state` key (range 11900–11999 unused);
 demo seed `ClientModulesDemoSeed` at `DemoSeed.ORDER + 1130` (templates `RETAIL_POS` and `RETAIL_POS_WAREHOUSE`, the
 `trial` persona's workspace on `RETAIL_POS`).
+
+## Table classification (MB-1a)
+
+Every table and view is classified exactly once in [TABLE_CLASSES.md](TABLE_CLASSES.md) (plan section 5): class
+(`platform-owned` 13, `global` 1, `tenant-owned` 218 tables and 3 views at V114), kind, tenant column (`tenant_id`,
+nullable `tenant_id`, or `via <parent>` for the two child tables without their own column), RLS state, history guards,
+personal data, retention and the creating migration. Its hand-over section lists the tables MB-1c and MB-1e must treat
+specially (pre-sign-in lookups, nullable tenant, cross-workspace workers, operator writes into workspaces, functions
+that read tenant tables). No migration: MB-1a adds checks only.
+
+- `scripts/table-classes.mjs` (`npm run check:tables`, CI step *Check table classification*) compares the register
+  with the migration files without a database.
+- `TableClassificationTest` compares it with the migrated catalogue and fails on an unclassified or stale table, a
+  relation with `tenant_id` (or a foreign key to, or view over, a tenant-owned table) that is not tenant-owned, a
+  tenant-owned table with neither `tenant_id` nor a tenant-owned parent, row-level security half on, an `enforced`
+  row the catalogue does not show (enabled, forced, exactly one permissive policy with section 5's expression), or
+  guards that differ from `pg_trigger`. Once MB-1c creates `app_current_tenant()`, every tenant-owned table without
+  enabled and forced RLS fails (plan section 5).

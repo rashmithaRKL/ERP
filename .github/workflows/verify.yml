@@ -21,6 +21,12 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: npm ci --no-audit --no-fund
+      # MB-1a: every migrated table is classified in docs/database/TABLE_CLASSES.md (static; the catalogue check is
+      # TableClassificationTest inside test:api).
+      - name: Check table classification
+        run: |
+          npm run check:tables
+          npm run test:tables
       - run: npm run typecheck
       - name: Check web formatting
         run: npm run format:check -w apps/erp-web

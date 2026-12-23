@@ -211,6 +211,31 @@ describe('offline queue replay', () => {
     expect(first.send.mock.calls[0][0].owner).toEqual(owner);
   });
 
+  it('keeps a saved write through sign-out and replays it only for the account that saved it (MB-1f)', async () => {
+    const first = setup();
+    first.setOnline(false);
+    expect(await first.queue.submit(command('saved-offline'))).toEqual({ kind: 'queued' });
+    first.queue.stop();
+
+    // Another account signs in on the same browser: it neither sees nor sends the earlier write.
+    const next = setup(first.store, anotherOwner);
+    await next.queue.sync();
+    expect(next.queue.getSnapshot().entries).toEqual([]);
+    expect(next.send).not.toHaveBeenCalled();
+    expect(next.verify).not.toHaveBeenCalled();
+    next.queue.stop();
+    expect(await first.store.list(owner)).toMatchObject([{ key: 'saved-offline', state: 'pending' }]);
+    expect(first.send).not.toHaveBeenCalled();
+
+    // The original account signs in again: the write goes out once, under its own identity.
+    first.setOnline(true);
+    first.start();
+    await first.queue.sync();
+    expect(first.send).toHaveBeenCalledTimes(1);
+    expect(first.send.mock.calls[0][0]).toMatchObject({ key: 'saved-offline', owner });
+    expect(await first.store.list(owner)).toEqual([]);
+  });
+
   it('aborts an outstanding POST on session end and preserves the ambiguous write', async () => {
     const { queue, send, store, delivered } = setup();
     const sending = deferred<AbortSignal>();
