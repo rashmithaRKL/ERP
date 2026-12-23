@@ -56,10 +56,12 @@ export default function InventoryPage() {
   return (
     <>
       <div className="summary-strip">
-        <div>
-          <span>Active warehouses</span>
-          <strong>{data.warehouses.filter((w) => w.active !== false).length}</strong>
-        </div>
+        {hasModule(user, 'WAREHOUSE') && (
+          <div>
+            <span>Active warehouses</span>
+            <strong>{data.warehouses.filter((w) => w.active !== false).length}</strong>
+          </div>
+        )}
         <div>
           <span>Lots in stock</span>
           <strong>
