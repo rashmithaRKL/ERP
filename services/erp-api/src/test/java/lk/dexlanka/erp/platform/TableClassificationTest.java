@@ -98,7 +98,6 @@ class TableClassificationTest extends IntegrationTestBase {
     @Test
     void failsOnUnclassifiedTablesAndTenantTablesThatAreNotReadyForRowLevelSecurity() throws IOException {
         var register = new ArrayList<>(register());
-        int at = register.size() + 1;
         register.addAll(
                 parse(
                         List.of(
@@ -134,16 +133,15 @@ class TableClassificationTest extends IntegrationTestBase {
         assertThat(found.get(0))
                 .containsExactlyInAnyOrder(
                         "probe_new exists in the schema but is not classified in TABLE_CLASSES.md",
-                        "probe_no_tenant (line %d): tenant-owned needs tenant_id or 'via `parent`'".formatted(at),
-                        "probe_platform (line %d): Tenant column must be `tenant_id` (nullable), not —"
-                                .formatted(at + 1),
-                        "probe_platform (line %d): has tenant_id, so Class must be tenant-owned".formatted(at + 1),
+                        "probe_no_tenant (line %d): tenant-owned needs tenant_id or 'via `parent`'".formatted(1),
+                        "probe_platform (line %d): Tenant column must be `tenant_id` (nullable), not —".formatted(2),
+                        "probe_platform (line %d): has tenant_id, so Class must be tenant-owned".formatted(2),
                         ("probe_half_rls (line %d): row-level security is half on (enabled, not forced, no"
                                         + " tenant_isolation policy): finish it and mark RLS enforced")
-                                .formatted(at + 2),
+                                .formatted(3),
                         ("probe_unforced (line %d): RLS enforced needs enabled and forced row-level security and the"
                                         + " tenant_isolation policy; missing: forced")
-                                .formatted(at + 3));
+                                .formatted(4));
         assertThat(found.get(1))
                 .contains(
                         "items (line %d): tenant-owned table without enabled and forced row-level security (plan section 5)"

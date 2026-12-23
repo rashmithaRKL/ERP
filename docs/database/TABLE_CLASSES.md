@@ -177,7 +177,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `item_substitutes` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V111 |  |
 | `item_suppliers` | tenant-owned | reference | `tenant_id` | required | guarded | no | workspace | V111 |  |
 | `item_templates` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V4 |  |
-| `item_unit_conversions` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V4 |  |
+| `item_unit_conversions` | tenant-owned | reference | `tenant_id` | required | guarded | no | workspace | V4 | A conversion used as a supplier purchase unit cannot change or go (V111 `protect_purchase_unit_conversion()`). |
 | `items` | tenant-owned | reference | `tenant_id` | required | guarded | no | workspace | V1 |  |
 | `journal_entries` | tenant-owned | history | `tenant_id` | required | truncate, immutable | yes | financial | V1 | Personal: actor name (posted, immutable). Erasure conflicts with immutability: pseudonymisation is a privacy-tooling decision (MB-12c, MB-30). |
 | `journal_lines` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V1 |  |
