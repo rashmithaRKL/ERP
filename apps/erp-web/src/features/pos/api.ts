@@ -35,6 +35,7 @@ export const POS_VIEWS = {
   till: 'Till',
   sessions: 'Sessions',
   'pickup-monitor': 'Pickup monitor',
+  'cake-calendar': 'Cake calendar',
   deliveries: 'Deliveries',
   'cod-outstanding': 'COD outstanding',
   receipts: 'Receipts',
@@ -53,7 +54,7 @@ export function posViews(can: (...roles: string[]) => boolean, cod = false): Pos
   const views: PosView[] = [];
   if (can(...TILL_ROLES)) views.push('till');
   if (can(...BACK_OFFICE)) views.push('sessions');
-  if (can(...MANAGERS)) views.push('pickup-monitor');
+  if (can(...MANAGERS)) views.push('pickup-monitor', 'cake-calendar');
   if (cod && can(...MANAGERS)) views.push('deliveries');
   if (cod && can(...BACK_OFFICE)) views.push('cod-outstanding');
   if (can(...READERS)) views.push('receipts');
@@ -101,6 +102,12 @@ export type Quote = {
   pickup_number?: string;
   pickup_advance?: Value;
   balance_due?: Value;
+  /** V115 partial collection: the booking version to send back, whether this completes it, and what remains after. */
+  pickup_version?: number;
+  pickup_final?: boolean;
+  pickup_lines?: { line_id: number; quantity: Value }[];
+  pickup_remaining?: { line_id: number; remaining_quantity: Value }[];
+  pickup_advance_remaining?: Value;
   business_date: string;
 };
 

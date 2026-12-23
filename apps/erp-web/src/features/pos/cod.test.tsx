@@ -55,6 +55,7 @@ describe('COD views per role (V116)', () => {
       'till',
       'sessions',
       'pickup-monitor',
+      'cake-calendar',
       'deliveries',
       'cod-outstanding',
       'receipts',

@@ -1,196 +1,326 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Badge, Empty } from '../../components';
+import { useWorkspace } from '../../app/workspace';
+import { Empty } from '../../components';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
 import { date, text, today } from '../../lib/format';
-import { POS, qs } from './api';
-import type { Registers } from './api';
+import { Tabs } from '../../motion/motion';
+import { POS, qs, useRegisters } from './api';
+import { CakeOrderDetail, NextStageButton, OrderBadges } from './CakeOrderParts';
+import {
+  FULFILMENT_STATUS,
+  addDays,
+  calendarRange,
+  canChangeProduction,
+  canRunProduction,
+  canSeePayments,
+  daySummary,
+  groupByDay,
+  localTime,
+  makerName,
+} from './cakeOrders';
+import type { CakePickup, CalendarDay, CalendarView } from './cakeOrders';
+import { Money } from './shared';
+import './pos-cakes.css';
 
-export type CakePickup = Row & {
-  cake: {
-    event?: string | null;
-    production_at: string | null;
-    design?: string | null;
-    flavour?: string | null;
-    size?: string | null;
-    allergens?: string | null;
-    maker_id: string | null;
-  } | null;
-};
+export type { CakePickup } from './cakeOrders';
 
-export const nextProductionStage: Readonly<Record<string, string>> = {
-  AWAITING_PRODUCTION: 'IN_PRODUCTION',
-  IN_PRODUCTION: 'READY',
-};
+const PAGE = 100;
+const STAGE_FILTERS = ['AWAITING_PRODUCTION', 'IN_PRODUCTION', 'READY', 'COLLECTED', 'RELEASED'];
 
-function addDays(day: string, days: number) {
-  const time = new Date(day + 'T00:00:00Z');
-  time.setUTCDate(time.getUTCDate() + days);
-  return time.toISOString().slice(0, 10);
-}
-
-function scheduleTime(pickup: CakePickup) {
-  return pickup.cake?.production_at || text(pickup.pickup_at);
-}
-
-export function PosCakeCalendar({
-  registers,
-  onSelect,
-}: {
-  registers?: Registers;
-  onSelect: (id: string) => void;
-}) {
-  const [start, setStart] = useState(today);
+/** V115: cake production and pickups by day or week (`GET /pos/pickups/production`), with the stage actions. */
+export function PosCakeCalendar() {
+  const { can } = useWorkspace();
+  const production = canRunProduction(can);
+  const payments = canSeePayments(can);
+  const [view, setView] = useState<CalendarView>('week');
+  const [anchor, setAnchor] = useState(today);
   const [registerId, setRegisterId] = useState('');
+  const [makerId, setMakerId] = useState('');
   const [stage, setStage] = useState('');
   const [cursors, setCursors] = useState(['']);
-  const end = addDays(start, 7);
+  const [selectedId, setSelectedId] = useState('');
+  const [error, setError] = useState('');
+  const registers = useRegisters();
+  const makers = registers.data?.users ?? [];
+  const range = calendarRange(view, anchor);
   const after = cursors.at(-1);
-  const production = useQuery({
-    queryKey: [POS, 'cake-production', start, end, registerId, stage, after],
+  const schedule = useQuery({
+    queryKey: [POS, 'cake-production', range.from, range.to, registerId, makerId, stage, after],
     queryFn: ({ signal }) =>
       request<{ items: CakePickup[]; next: string }>(
         '/pos/pickups/production' +
-          qs({ from: start + 'T00:00', to: end + 'T00:00', registerId, fulfilmentStatus: stage, after }),
+          qs({
+            from: range.from,
+            to: range.to,
+            registerId,
+            makerId,
+            fulfilmentStatus: stage,
+            after,
+            limit: PAGE,
+          }),
         undefined,
         undefined,
         { signal },
       ),
+    refetchInterval: 30_000,
   });
-  const days = Array.from({ length: 7 }, (_, index) => addDays(start, index));
+  const summaries = useQuery({
+    queryKey: [POS, 'pickup-calendar', range.days[0], range.days.at(-1), registerId],
+    queryFn: ({ signal }) =>
+      request<{ days: CalendarDay[] }>(
+        '/pos/pickups/calendar' +
+          qs({ from: range.days[0], to: addDays(range.days.at(-1) ?? range.days[0], 1), registerId }),
+        undefined,
+        undefined,
+        { signal },
+      ),
+    refetchInterval: 30_000,
+  });
+  const items = schedule.data?.items ?? [];
+  const selected = items.find((pickup) => pickup.id === selectedId) ?? null;
+  const step = view === 'week' ? 7 : 1;
 
-  function selectStart(value: string) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return;
-    setStart(value);
-    setCursors(['']);
+  function reset<T>(set: (value: T) => void) {
+    return (value: T) => {
+      set(value);
+      setCursors(['']);
+    };
   }
+  const moveTo = reset((value: string) => {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) setAnchor(value);
+  });
 
   return (
-    <section className="pos-pane-body" aria-label="Cake production calendar">
-      <div className="pos-toolbar">
-        <label className="pos-register-filter">
-          Week starting (Sri Lanka)
-          <input type="date" value={start} onChange={(event) => selectStart(event.target.value)} />
-        </label>
-        <button
-          type="button"
-          className="button secondary small"
-          onClick={() => selectStart(addDays(start, -7))}
-        >
-          Previous week
-        </button>
-        <button
-          type="button"
-          className="button secondary small"
-          onClick={() => selectStart(addDays(start, 7))}
-        >
-          Next week
-        </button>
-        <label className="pos-register-filter">
-          Register
-          <select
-            value={registerId}
-            onChange={(event) => {
-              setRegisterId(event.target.value);
-              setCursors(['']);
-            }}
-          >
-            <option value="">All registers</option>
-            {registers?.items.map((register) => (
-              <option key={register.id} value={register.id}>
-                {text(register.name)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="pos-register-filter">
-          Stage
-          <select
-            value={stage}
-            onChange={(event) => {
-              setStage(event.target.value);
-              setCursors(['']);
-            }}
-          >
-            <option value="">All stages</option>
-            <option value="AWAITING_PRODUCTION">Awaiting production</option>
-            <option value="IN_PRODUCTION">In production</option>
-            <option value="READY">Ready</option>
-            <option value="COLLECTED">Collected</option>
-            <option value="RELEASED">Released</option>
-          </select>
-        </label>
-      </div>
-      {production.isPending && <p role="status">Loading cake production…</p>}
-      {production.isError && (
-        <p className="form-error" role="alert">
-          {production.error.message}
-        </p>
-      )}
-      {production.data?.items.length === 0 && <Empty title="No cake orders in this week" />}
-      {production.data &&
-        days.map((day) => {
-          const orders = production.data.items.filter((pickup) => scheduleTime(pickup).startsWith(day));
-          if (!orders.length) return null;
-          return (
-            <section key={day} aria-label={date(day)}>
-              <h3>{date(day)}</h3>
-              <ul className="pos-orders">
-                {orders.map((pickup) => {
-                  const maker = registers?.users.find((user) => user.id === pickup.cake?.maker_id);
-                  return (
-                    <li className="pos-order" key={pickup.id}>
-                      <div className="pos-order-top">
-                        <button
-                          type="button"
-                          className="text-button order-number"
-                          onClick={() => onSelect(pickup.id)}
-                        >
-                          {text(pickup.number)}
-                        </button>
-                        <strong>{text(pickup.customer)}</strong>
-                        <Badge value={pickup.fulfilment_status} />
-                      </div>
-                      <div className="pos-order-meta">
-                        {pickup.cake?.production_at && (
-                          <span>Production {pickup.cake.production_at.slice(11)}</span>
-                        )}
-                        <span>Pickup {text(pickup.pickup_at).replace('T', ' ')}</span>
-                        <span>{text(pickup.register_name)}</span>
-                        {maker && <span>Maker {text(maker.name)}</span>}
-                        {pickup.cake?.event && <span>{pickup.cake.event}</span>}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          );
-        })}
-      {(cursors.length > 1 || production.data?.next) && (
+    <>
+      <Tabs
+        label="Calendar view"
+        items={[
+          { value: 'day', label: 'Day' },
+          { value: 'week', label: 'Week' },
+        ]}
+        value={view}
+        onChange={reset((value: string) => setView(value as CalendarView))}
+      />
+      <section className="pos-pane-body pos-cake-calendar" aria-label="Cake production calendar">
         <div className="pos-toolbar">
           <button
             type="button"
-            className="button secondary"
-            disabled={cursors.length === 1 || production.isFetching}
-            onClick={() => setCursors((pages) => pages.slice(0, -1))}
+            className="button secondary small"
+            onClick={() => moveTo(addDays(anchor, -step))}
           >
-            Previous page
+            {view === 'week' ? 'Previous week' : 'Previous day'}
           </button>
+          <label className="pos-register-filter">
+            <span className="sr-only">{view === 'week' ? 'Week of' : 'Day'} (Sri Lanka)</span>
+            <input type="date" value={anchor} onChange={(event) => moveTo(event.target.value)} />
+          </label>
           <button
             type="button"
-            className="button secondary"
-            disabled={!production.data?.next || production.isFetching}
-            onClick={() => {
-              const next = production.data?.next;
-              if (next) setCursors((pages) => [...pages, next]);
-            }}
+            className="button secondary small"
+            onClick={() => moveTo(addDays(anchor, step))}
           >
-            Next page
+            {view === 'week' ? 'Next week' : 'Next day'}
           </button>
+          <button type="button" className="button secondary small" onClick={() => moveTo(today())}>
+            Today
+          </button>
+          <span className="pos-spacer" />
+          <label className="pos-register-filter">
+            Register
+            <select value={registerId} onChange={(event) => reset(setRegisterId)(event.target.value)}>
+              <option value="">All registers</option>
+              {registers.data?.items.map((register) => (
+                <option key={register.id} value={register.id}>
+                  {text(register.name)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="pos-register-filter">
+            Maker
+            <select value={makerId} onChange={(event) => reset(setMakerId)(event.target.value)}>
+              <option value="">All makers</option>
+              {makers.map((user) => (
+                <option key={text(user.id)} value={text(user.id)}>
+                  {text(user.name)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="pos-register-filter">
+            Stage
+            <select value={stage} onChange={(event) => reset(setStage)(event.target.value)}>
+              <option value="">All stages</option>
+              {STAGE_FILTERS.map((code) => (
+                <option key={code} value={code}>
+                  {FULFILMENT_STATUS[code].label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {registers.isError && (
+          <p role="alert" className="form-error">
+            Register and maker choices could not be loaded.
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="form-error">
+            {error}
+          </p>
+        )}
+        {schedule.isPending && <p role="status">Loading cake production…</p>}
+        {schedule.isError && (
+          <p role="alert" className="form-error">
+            {schedule.error.message}
+          </p>
+        )}
+        {schedule.data && !items.length && (
+          <Empty
+            title={view === 'week' ? 'No cake orders this week' : 'No cake orders on this day'}
+            body="Cakes appear on their production day, or on their pickup day until production is scheduled."
+          />
+        )}
+        {schedule.data && !!items.length && (
+          <div className={`pos-cake-days ${view}`}>
+            {groupByDay(range.days, items).map(({ day, items: orders }) => (
+              <section key={day} className="pos-cake-day" aria-label={date(day)}>
+                <h3>
+                  {new Date(day + 'T12:00:00Z').toLocaleDateString('en-GB', {
+                    weekday: 'short',
+                    timeZone: 'UTC',
+                  })}{' '}
+                  {date(day)}
+                  {day === today() && <span className="badge blue">today</span>}
+                </h3>
+                <DaySummary
+                  day={summaries.data?.days.find((entry) => entry.date === day)}
+                  payments={payments}
+                />
+                {orders.length ? (
+                  <ul className="pos-orders">
+                    {orders.map((pickup) => (
+                      <CakeCard
+                        key={text(pickup.id)}
+                        pickup={pickup}
+                        makers={makers}
+                        payments={payments}
+                        production={production}
+                        onOpen={() => setSelectedId(text(pickup.id))}
+                        onError={setError}
+                      />
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="pos-muted">No cakes</p>
+                )}
+              </section>
+            ))}
+          </div>
+        )}
+        {(cursors.length > 1 || schedule.data?.next) && (
+          <div className="pos-toolbar">
+            <button
+              type="button"
+              className="button secondary"
+              disabled={cursors.length === 1 || schedule.isFetching}
+              onClick={() => setCursors((pages) => pages.slice(0, -1))}
+            >
+              Previous page
+            </button>
+            <button
+              type="button"
+              className="button secondary"
+              disabled={!schedule.data?.next || schedule.isFetching}
+              onClick={() => {
+                const next = schedule.data?.next;
+                if (next) setCursors((pages) => [...pages, next]);
+              }}
+            >
+              Next page
+            </button>
+          </div>
+        )}
+      </section>
+      {selected && (
+        <CakeOrderDetail
+          pickup={selected}
+          makers={makers}
+          payments={payments}
+          production={production}
+          onClose={() => setSelectedId('')}
+        />
+      )}
+    </>
+  );
+}
+
+function CakeCard({
+  pickup,
+  makers,
+  payments,
+  production,
+  onOpen,
+  onError,
+}: {
+  pickup: CakePickup;
+  makers: Row[];
+  payments: boolean;
+  production: boolean;
+  onOpen: () => void;
+  onError: (message: string) => void;
+}) {
+  const cake = pickup.cake;
+  const maker = makerName(cake, makers);
+  return (
+    <li className="pos-order pos-cake-card">
+      <div className="pos-order-top">
+        <button type="button" className="text-button order-number" onClick={onOpen}>
+          {text(pickup.number)}
+        </button>
+        <strong>{text(pickup.customer)}</strong>
+      </div>
+      <OrderBadges row={pickup} payments={payments} />
+      <div className="pos-order-meta">
+        {cake?.production_at && <span>Production {localTime(cake.production_at).split(' ').at(-1)}</span>}
+        <span>Pickup {localTime(pickup.pickup_at)}</span>
+        <span>{maker ? 'Maker ' + maker : 'No maker'}</span>
+        {cake?.event && <span>{cake.event}</span>}
+        {cake?.size && <span>{cake.size}</span>}
+      </div>
+      {cake?.allergens && <p className="pos-cake-allergens">Allergens: {cake.allergens}</p>}
+      {payments && (
+        <div className="pos-order-money">
+          <span>
+            Deposit{' '}
+            <b>
+              <Money value={pickup.advance_amount} />
+            </b>
+          </span>
         </div>
       )}
-    </section>
+      {production && canChangeProduction(pickup) && (
+        <div className="pos-actions">
+          <NextStageButton pickup={pickup} onError={onError} />
+        </div>
+      )}
+    </li>
+  );
+}
+
+function DaySummary({ day, payments }: { day: CalendarDay | undefined; payments: boolean }) {
+  if (!day) return null;
+  return (
+    <p className="pos-cake-summary">
+      {daySummary(day)}
+      {payments && day.balance_due > 0 && (
+        <>
+          {' · Balance due '}
+          <Money value={day.balance_due} />
+        </>
+      )}
+    </p>
   );
 }

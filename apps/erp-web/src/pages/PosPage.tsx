@@ -10,6 +10,7 @@ import { PosRegisterToolbar } from '../features/pos/PosRegisterToolbar';
 import { PosPriceBook, PosRegisters } from '../features/pos/PosSetup';
 import { PosNavigation } from '../features/pos/PosNavigation';
 import { PosPickupMonitor } from '../features/pos/PosPickupMonitor';
+import { PosCakeCalendar } from '../features/pos/PosCakeCalendar';
 import TillView from '../features/pos/TillView';
 import '../features/pos/pos.css';
 
@@ -41,6 +42,7 @@ export default function PosPage() {
       {view === 'receipts' && <PosReceipts />}
       {view === 'sessions' && <PosSessions />}
       {view === 'pickup-monitor' && <PosPickupMonitor />}
+      {view === 'cake-calendar' && <PosCakeCalendar />}
       {view === 'deliveries' && <PosDeliveries />}
       {view === 'cod-outstanding' && <PosCodOutstanding />}
       {view === 'prices' && <PosPriceBook />}
