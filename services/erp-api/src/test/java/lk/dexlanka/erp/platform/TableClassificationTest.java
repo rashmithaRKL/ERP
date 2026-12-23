@@ -14,16 +14,18 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import lk.dexlanka.erp.IntegrationTestBase;
 import org.junit.jupiter.api.Test;
 
 /**
  * MB-1a: every table and view in the migrated schema is classified exactly once in
- * {@code docs/database/TABLE_CLASSES.md}, and the register's catalogue facts (tenant column, RLS expectation, history
- * guards) match {@code pg_catalog}. A new migration that creates a table fails here until its row is added; a dropped
- * table fails until its row is removed. {@code scripts/table-classes.mjs} is the fast static twin of this check (CI
- * runs it before the API tests).
+ * {@code docs/database/TABLE_CLASSES.md}, and the register's catalogue facts (tenant column, RLS state, history guards)
+ * match {@code pg_catalog}. A new migration that creates a table fails here until its row is added; a dropped table
+ * fails until its row is removed; a tenant-owned table without a tenant column, or with row-level security half on,
+ * fails. {@code scripts/table-classes.mjs} is the fast static twin of the first two checks (CI runs it before the API
+ * tests).
  */
 class TableClassificationTest extends IntegrationTestBase {
     static final Path REGISTER = Path.of("../../docs/database/TABLE_CLASSES.md");
@@ -31,11 +33,17 @@ class TableClassificationTest extends IntegrationTestBase {
     static final Set<String> CLASSES = Set.of("tenant-owned", "platform-owned", "global");
     static final Set<String> KINDS =
             Set.of("business", "history", "reference", "security", "operational", "platform", "view");
-    static final Set<String> RLS = Set.of("required", "invoker", "no");
+    static final Set<String> RLS = Set.of("required", "invoker", "enforced", "no");
     static final Set<String> PERSONAL = Set.of("yes", "no");
     static final Set<String> RETENTION =
             Set.of("financial", "audit", "hr", "workspace", "secret", "transient", "platform");
-    static final List<String> GUARDS = List.of("truncate", "immutable", "guarded");
+    static final List<String> GUARDS = List.of("truncate", "immutable", "undeletable", "guarded");
+
+    /**
+     * MB-1c sets this once every tenant-owned table and view is {@code enforced}: from then on a tenant-owned table
+     * without enabled and forced row-level security fails (plan section 5), not only a half-enabled one.
+     */
+    static final boolean RLS_ON_EVERY_TENANT_TABLE = false;
 
     /** tgtype bits: ROW 1, BEFORE 2, DELETE 8, UPDATE 16; 34 = BEFORE statement-level TRUNCATE (V85/V98). */
     static final int ROW = 1, BEFORE = 2, DELETE = 8, UPDATE = 16, BEFORE_TRUNCATE_STATEMENT = 34;
@@ -56,14 +64,101 @@ class TableClassificationTest extends IntegrationTestBase {
             String from,
             String notes) {}
 
-    record Relation(String name, boolean view, boolean hasTenant, boolean tenantNotNull) {}
+    /**
+     * rowSecurity/forceRowSecurity: pg_class.relrowsecurity/relforcerowsecurity; tenantPolicy: a permissive FOR ALL
+     * policy named tenant_isolation whose USING (and WITH CHECK, when given) calls app_current_tenant();
+     * securityInvoker: a view created WITH (security_invoker = true).
+     */
+    record Relation(
+            String name,
+            boolean view,
+            boolean hasTenant,
+            boolean tenantNotNull,
+            boolean rowSecurity,
+            boolean forceRowSecurity,
+            boolean tenantPolicy,
+            boolean securityInvoker) {}
+
+    record Catalogue(
+            Map<String, Relation> relations, Map<String, Set<String>> guards, Map<String, Set<String>> parents) {}
 
     @Test
     void everyTableAndViewIsClassifiedOnceAndMatchesTheCatalogue() throws IOException {
         var register = register();
-        var relations = relations();
-        var guards = guards();
-        var parents = foreignKeyParents();
+        var problems = problems(register, catalogue(s.db()::queryForList), RLS_ON_EVERY_TENANT_TABLE);
+
+        assertThat(register).as("rows parsed from %s", REGISTER).hasSizeGreaterThan(200);
+        assertThat(problems)
+                .as("TABLE_CLASSES.md disagrees with the migrated schema; see 'Database table classification' in"
+                        + " services/erp-api/README.md")
+                .isEmpty();
+    }
+
+    /** The guard itself: probe tables in a rolled-back owner transaction, checked against the committed register. */
+    @Test
+    void failsOnUnclassifiedTablesAndTenantTablesThatAreNotReadyForRowLevelSecurity() throws IOException {
+        var register = new ArrayList<>(register());
+        int at = register.size() + 1;
+        register.addAll(
+                parse(
+                        List.of(
+                                "| `probe_no_tenant` | tenant-owned | business | — | required | — | no | workspace | V1 | |",
+                                "| `probe_platform` | platform-owned | platform | — | no | — | no | platform | V1 | |",
+                                "| `probe_half_rls` | tenant-owned | business | `tenant_id` | required | — | no | workspace | V1 | |",
+                                "| `probe_unforced` | tenant-owned | business | `tenant_id` | enforced | — | no | workspace | V1 | |",
+                                "| `probe_enforced` | tenant-owned | business | `tenant_id` | enforced | — | no | workspace | V1 | |")));
+        List<List<String>> found = new ArrayList<>();
+        asOwnerRolledBack(db -> {
+            db.execute("CREATE TABLE probe_new (id text PRIMARY KEY, tenant_id text NOT NULL REFERENCES tenants(id))");
+            db.execute("CREATE TABLE probe_no_tenant (id text PRIMARY KEY)");
+            db.execute("CREATE TABLE probe_platform (id text PRIMARY KEY, tenant_id text)");
+            db.execute("CREATE TABLE probe_half_rls (id text PRIMARY KEY, tenant_id text NOT NULL)");
+            db.execute("ALTER TABLE probe_half_rls ENABLE ROW LEVEL SECURITY");
+            db.execute("CREATE TABLE probe_unforced (id text PRIMARY KEY, tenant_id text NOT NULL)");
+            db.execute("ALTER TABLE probe_unforced ENABLE ROW LEVEL SECURITY");
+            db.execute("CREATE TABLE probe_enforced (id text PRIMARY KEY, tenant_id text NOT NULL)");
+            // Section 5's function; CREATE OR REPLACE so the probe also runs once MB-1c has added it (rolled back).
+            db.execute("""
+                    CREATE OR REPLACE FUNCTION app_current_tenant() RETURNS text LANGUAGE sql STABLE PARALLEL SAFE
+                    AS $$ SELECT NULLIF(btrim(current_setting('app.tenant_id', true)), '') $$""");
+            for (var table : List.of("probe_unforced", "probe_enforced"))
+                db.execute("CREATE POLICY tenant_isolation ON " + table
+                        + " USING (tenant_id = app_current_tenant()) WITH CHECK (tenant_id = app_current_tenant())");
+            db.execute("ALTER TABLE probe_enforced ENABLE ROW LEVEL SECURITY");
+            db.execute("ALTER TABLE probe_enforced FORCE ROW LEVEL SECURITY");
+            var catalogue = catalogue(db::queryForList);
+            found.add(problems(register, catalogue, false));
+            found.add(problems(register, catalogue, true));
+        });
+
+        assertThat(found.get(0))
+                .containsExactlyInAnyOrder(
+                        "probe_new exists in the schema but is not classified in TABLE_CLASSES.md",
+                        "probe_no_tenant (line %d): tenant-owned needs tenant_id or 'via `parent`'".formatted(at),
+                        "probe_platform (line %d): Tenant column must be `tenant_id` (nullable), not —"
+                                .formatted(at + 1),
+                        "probe_platform (line %d): has tenant_id, so Class must be tenant-owned".formatted(at + 1),
+                        ("probe_half_rls (line %d): row-level security is half on (enabled, not forced, no"
+                                        + " tenant_isolation policy): finish it and mark RLS enforced")
+                                .formatted(at + 2),
+                        ("probe_unforced (line %d): RLS enforced needs enabled and forced row-level security and the"
+                                        + " tenant_isolation policy; missing: forced")
+                                .formatted(at + 3));
+        assertThat(found.get(1))
+                .contains(
+                        "items (line %d): tenant-owned table without enabled and forced row-level security (plan section 5)"
+                                .formatted(register.stream()
+                                        .filter(e -> e.table().equals("items"))
+                                        .findFirst()
+                                        .orElseThrow()
+                                        .line()))
+                .noneMatch(p -> p.startsWith("probe_enforced"));
+    }
+
+    static List<String> problems(List<Entry> register, Catalogue catalogue, boolean rlsOnEveryTenantTable) {
+        var relations = catalogue.relations();
+        var guards = catalogue.guards();
+        var parents = catalogue.parents();
         List<String> problems = new ArrayList<>();
 
         var byName = new LinkedHashMap<String, Entry>();
@@ -120,21 +215,66 @@ class TableClassificationTest extends IntegrationTestBase {
                 }
             }
 
-            String expectedRls = !tenantOwned ? "no" : r.view() ? "invoker" : "required";
-            if (!e.rls().equals(expectedRls))
-                problems.add(at + "RLS must be " + expectedRls + " for a " + e.cls() + (r.view() ? " view" : " table"));
+            rowLevelSecurity(problems, at, e, r, tenantOwned, rlsOnEveryTenantTable);
 
             String expectedGuards = String.join(", ", guards.getOrDefault(e.table(), new TreeSet<>()));
             if (expectedGuards.isEmpty()) expectedGuards = "—";
             if (!e.guards().equals(expectedGuards))
                 problems.add(at + "Guards must be '" + expectedGuards + "' (pg_trigger), not '" + e.guards() + "'");
         }
+        return problems;
+    }
 
-        assertThat(register).as("rows parsed from %s", REGISTER).hasSizeGreaterThan(200);
-        assertThat(problems)
-                .as("TABLE_CLASSES.md disagrees with the migrated schema; see 'Database table classification' in"
-                        + " services/erp-api/README.md")
-                .isEmpty();
+    /**
+     * RLS readiness. Not workspace data: {@code no}, and row-level security off. Tenant-owned: {@code enforced} once
+     * the catalogue shows the section 5 state (table: enabled, forced, tenant_isolation policy; view:
+     * security_invoker), otherwise {@code required} (table) or {@code invoker} (view) with nothing half done.
+     */
+    private static void rowLevelSecurity(
+            List<String> problems, String at, Entry e, Relation r, boolean tenantOwned, boolean rlsOnEveryTenantTable) {
+        if (!tenantOwned) {
+            if (!e.rls().equals("no")) problems.add(at + "RLS must be no for a " + e.cls() + " relation");
+            if (r.rowSecurity() || r.tenantPolicy())
+                problems.add(at + "row-level security is on, but a " + e.cls() + " table holds no workspace data");
+            return;
+        }
+        if (r.view()) {
+            if (!Set.of("invoker", "enforced").contains(e.rls()))
+                problems.add(at + "RLS must be invoker or enforced for a tenant-owned view");
+            else if (r.securityInvoker() != e.rls().equals("enforced"))
+                problems.add(at
+                        + (r.securityInvoker()
+                                ? "the view runs with security_invoker: mark RLS enforced"
+                                : "RLS enforced needs the view to be re-created WITH (security_invoker = true)"));
+            else if (rlsOnEveryTenantTable && !r.securityInvoker())
+                problems.add(at + "tenant-owned view without security_invoker (plan section 5)");
+            return;
+        }
+        boolean done = r.rowSecurity() && r.forceRowSecurity() && r.tenantPolicy();
+        boolean started = r.rowSecurity() || r.forceRowSecurity() || r.tenantPolicy();
+        List<String> missing = new ArrayList<>();
+        if (!r.rowSecurity()) missing.add("enabled");
+        if (!r.forceRowSecurity()) missing.add("forced");
+        if (!r.tenantPolicy()) missing.add("tenant_isolation policy");
+        switch (e.rls()) {
+            case "enforced" -> {
+                if (!done)
+                    problems.add(at + "RLS enforced needs enabled and forced row-level security and the"
+                            + " tenant_isolation policy; missing: " + String.join(", ", missing));
+            }
+            case "required" -> {
+                if (done) problems.add(at + "row-level security is enforced: mark RLS enforced");
+                else if (started)
+                    problems.add(at + "row-level security is half on (" + (r.rowSecurity() ? "enabled" : "not enabled")
+                            + ", " + (r.forceRowSecurity() ? "forced" : "not forced") + ", "
+                            + (r.tenantPolicy() ? "tenant_isolation policy" : "no tenant_isolation policy")
+                            + "): finish it and mark RLS enforced");
+                else if (rlsOnEveryTenantTable)
+                    problems.add(
+                            at + "tenant-owned table without enabled and forced row-level security (plan section 5)");
+            }
+            default -> problems.add(at + "RLS must be required or enforced for a tenant-owned table");
+        }
     }
 
     @Test
@@ -193,26 +333,52 @@ class TableClassificationTest extends IntegrationTestBase {
         return entries;
     }
 
-    private Map<String, Relation> relations() {
+    static Catalogue catalogue(Function<String, List<Map<String, Object>>> rows) {
+        return new Catalogue(relations(rows), guards(rows), foreignKeyParents(rows));
+    }
+
+    private static Map<String, Relation> relations(Function<String, List<Map<String, Object>>> rows) {
         var out = new TreeMap<String, Relation>();
-        for (var r : rows("""
+        for (var r : rows.apply("""
                 SELECT c.relname::text AS name, c.relkind IN ('v','m') AS view,
-                       a.attname IS NOT NULL AS has_tenant, coalesce(a.attnotnull, false) AS tenant_not_null
+                       a.attname IS NOT NULL AS has_tenant, coalesce(a.attnotnull, false) AS tenant_not_null,
+                       c.relrowsecurity AS row_security, c.relforcerowsecurity AS force_row_security,
+                       EXISTS (SELECT 1 FROM pg_policy p
+                               WHERE p.polrelid=c.oid AND p.polname='tenant_isolation' AND p.polpermissive
+                                 AND p.polcmd='*' AND pg_get_expr(p.polqual, p.polrelid) LIKE '%app_current_tenant()%'
+                                 AND (p.polwithcheck IS NULL
+                                      OR pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%app_current_tenant()%'))
+                         AS tenant_policy,
+                       EXISTS (SELECT 1 FROM unnest(c.reloptions) o WHERE o ~* '^security_invoker=(true|on|yes|1)$')
+                         AS security_invoker
                 FROM pg_class c
                 JOIN pg_namespace n ON n.oid=c.relnamespace
                 LEFT JOIN pg_attribute a ON a.attrelid=c.oid AND a.attname='tenant_id' AND NOT a.attisdropped
                 WHERE n.nspname=current_schema() AND c.relkind IN ('r','p','v','m')""")) {
             String name = (String) r.get("name");
-            out.put(name, new Relation(name, (Boolean) r.get("view"), (Boolean) r.get("has_tenant"), (Boolean)
-                    r.get("tenant_not_null")));
+            out.put(
+                    name,
+                    new Relation(
+                            name,
+                            (Boolean) r.get("view"),
+                            (Boolean) r.get("has_tenant"),
+                            (Boolean) r.get("tenant_not_null"),
+                            (Boolean) r.get("row_security"),
+                            (Boolean) r.get("force_row_security"),
+                            (Boolean) r.get("tenant_policy"),
+                            (Boolean) r.get("security_invoker")));
         }
         return out;
     }
 
-    /** Guard tokens per table, in {@link #GUARDS} order. */
-    private Map<String, Set<String>> guards() {
+    /**
+     * Guard tokens per table, in {@link #GUARDS} order. A reject_history_mutation() row trigger on UPDATE is
+     * {@code immutable}; one on DELETE only is {@code undeletable} (V113 workspace_modules: rows change, never vanish).
+     */
+    private static Map<String, Set<String>> guards(Function<String, List<Map<String, Object>>> rows) {
         Map<String, Set<String>> out = new HashMap<>();
-        for (var t : rows("""
+        Map<String, Integer> rejected = new HashMap<>();
+        for (var t : rows.apply("""
                 SELECT c.relname::text AS name, p.proname::text AS function_name, t.tgtype::int AS type
                 FROM pg_trigger t
                 JOIN pg_class c ON c.oid=t.tgrelid
@@ -222,23 +388,27 @@ class TableClassificationTest extends IntegrationTestBase {
             String function = (String) t.get("function_name");
             int type = (Integer) t.get("type");
             boolean rowBeforeChange = (type & ROW) != 0 && (type & BEFORE) != 0 && (type & (UPDATE | DELETE)) != 0;
+            String name = (String) t.get("name");
             String token = null;
             if (function.equals("reject_history_mutation") && type == BEFORE_TRUNCATE_STATEMENT) token = "truncate";
-            else if (function.equals("reject_history_mutation") && rowBeforeChange) token = "immutable";
+            else if (function.equals("reject_history_mutation") && rowBeforeChange)
+                rejected.merge(name, type & (UPDATE | DELETE), (a, b) -> a | b);
             else if ((function.startsWith("protect_") || function.startsWith("guard_")) && rowBeforeChange)
                 token = "guarded";
-            if (token != null)
-                out.computeIfAbsent(
-                                (String) t.get("name"),
-                                k -> new TreeSet<>((a, b) -> GUARDS.indexOf(a) - GUARDS.indexOf(b)))
-                        .add(token);
+            if (token != null) guardSet(out, name).add(token);
         }
+        rejected.forEach(
+                (name, events) -> guardSet(out, name).add((events & UPDATE) != 0 ? "immutable" : "undeletable"));
         return out;
     }
 
-    private Map<String, Set<String>> foreignKeyParents() {
+    private static Set<String> guardSet(Map<String, Set<String>> out, String table) {
+        return out.computeIfAbsent(table, k -> new TreeSet<>((a, b) -> GUARDS.indexOf(a) - GUARDS.indexOf(b)));
+    }
+
+    private static Map<String, Set<String>> foreignKeyParents(Function<String, List<Map<String, Object>>> rows) {
         Map<String, Set<String>> out = new HashMap<>();
-        for (var k : rows("""
+        for (var k : rows.apply("""
                 SELECT c.relname::text AS child, f.relname::text AS parent
                 FROM pg_constraint k
                 JOIN pg_class c ON c.oid=k.conrelid
