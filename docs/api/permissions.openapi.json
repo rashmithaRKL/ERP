@@ -119,7 +119,7 @@
         "operationId": "replaceWorkspaceUserAccess",
         "summary": "Replace a workspace user's role and scope assignments (MB-7c)",
         "x-implementation-status": "planned",
-        "description": "The server validates the complete replacement before saving any assignment. To update direct sensitive permission grants after MB-7d, supply sensitivePermissionGrants explicitly. Omission leaves existing direct grants as they are. An empty array clears them.",
+        "description": "The server validates the complete replacement before saving any assignment. To replace direct grants after MB-7d, provide sensitivePermissionGrants. Provide an empty array to clear the direct grants.",
         "parameters": [
           { "$ref": "#/components/parameters/CsrfToken" },
           { "$ref": "#/components/parameters/IdempotencyKey" }

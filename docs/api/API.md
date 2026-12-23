@@ -385,8 +385,8 @@ entitlements, organization and record scope, approval policy and any request-spe
 rules can still apply.
 
 [permissions.openapi.json](permissions.openapi.json) specifies the planned permission API for dependent phases.
-The catalogue is a repository artifact. The current `/auth/me` response and V37 warehouse access endpoints
-continue to use their existing contracts. The operations and `/auth/me` fields below are pending implementation.
+The catalogue is a repository artifact. See the authentication and V37 warehouse access sections for the current
+HTTP contracts. The operations and `/auth/me` fields below are pending implementation.
 
 | Method | Path | Planned contract |
 |---|---|---|
