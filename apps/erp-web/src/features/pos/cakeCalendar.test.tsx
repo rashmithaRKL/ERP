@@ -21,7 +21,7 @@ const makers = [
   { id: 'u-2', name: 'Kamal Icing' },
 ];
 
-function cake(over: Partial<CakePickup> = {}): CakePickup {
+function cake(over: Record<string, unknown> = {}): CakePickup {
   const day = today();
   return {
     id: 'p1',
@@ -47,7 +47,7 @@ function cake(over: Partial<CakePickup> = {}): CakePickup {
       maker_id: 'u-baker',
     },
     ...over,
-  };
+  } as unknown as CakePickup;
 }
 
 const role =

@@ -25,28 +25,29 @@ const as =
   (...roles: string[]) =>
     role === 'ADMIN' || roles.includes(role);
 
-const cake = (over: Partial<CakePickup> = {}): CakePickup => ({
-  id: 'p1',
-  number: 'PU-000001',
-  kind: 'CAKE',
-  status: 'OPEN',
-  order_status: 'OPEN',
-  fulfilment_status: 'AWAITING_PRODUCTION',
-  version: 2,
-  pickup_at: '2026-12-24T16:00',
-  quoted_total: '5000.00',
-  advance_amount: '1500.00',
-  cake: {
-    event: 'Birthday',
-    production_at: '2026-12-24T09:00',
-    design: 'Pink roses',
-    flavour: 'Chocolate',
-    size: '1 kg',
-    allergens: 'Nuts',
-    maker_id: 'u-baker',
-  },
-  ...over,
-});
+const cake = (over: Record<string, unknown> = {}): CakePickup =>
+  ({
+    id: 'p1',
+    number: 'PU-000001',
+    kind: 'CAKE',
+    status: 'OPEN',
+    order_status: 'OPEN',
+    fulfilment_status: 'AWAITING_PRODUCTION',
+    version: 2,
+    pickup_at: '2026-12-24T16:00',
+    quoted_total: '5000.00',
+    advance_amount: '1500.00',
+    cake: {
+      event: 'Birthday',
+      production_at: '2026-12-24T09:00',
+      design: 'Pink roses',
+      flavour: 'Chocolate',
+      size: '1 kg',
+      allergens: 'Nuts',
+      maker_id: 'u-baker',
+    },
+    ...over,
+  }) as unknown as CakePickup;
 
 describe('cake roles (V115)', () => {
   it('lets the till book, the POS managers run production and the till, managers and finance see payments', () => {
@@ -66,12 +67,12 @@ describe('cake roles (V115)', () => {
 describe('order, fulfilment and payment status (V115)', () => {
   it('reads the server codes and maps older reads onto them', () => {
     expect(orderStatus(cake())).toBe('OPEN');
-    expect(orderStatus({ status: 'COLLECTED' })).toBe('COMPLETED');
-    expect(orderStatus({ status: 'CANCELLED', order_status: 'EXPIRED' })).toBe('EXPIRED');
-    expect(fulfilmentStatus({ kind: 'RESERVATION', status: 'OPEN' })).toBe('HELD');
-    expect(fulfilmentStatus({ kind: 'CAKE', status: 'OPEN' })).toBe('AWAITING_PRODUCTION');
-    expect(fulfilmentStatus({ kind: 'CAKE', status: 'COLLECTED' })).toBe('COLLECTED');
-    expect(fulfilmentStatus({ kind: 'CAKE', status: 'CANCELLED' })).toBe('RELEASED');
+    expect(orderStatus({ id: 'x', status: 'COLLECTED' })).toBe('COMPLETED');
+    expect(orderStatus({ id: 'x', status: 'CANCELLED', order_status: 'EXPIRED' })).toBe('EXPIRED');
+    expect(fulfilmentStatus({ id: 'x', kind: 'RESERVATION', status: 'OPEN' })).toBe('HELD');
+    expect(fulfilmentStatus({ id: 'x', kind: 'CAKE', status: 'OPEN' })).toBe('AWAITING_PRODUCTION');
+    expect(fulfilmentStatus({ id: 'x', kind: 'CAKE', status: 'COLLECTED' })).toBe('COLLECTED');
+    expect(fulfilmentStatus({ id: 'x', kind: 'CAKE', status: 'CANCELLED' })).toBe('RELEASED');
   });
 
   it('derives the payment status from the total, deposit and order status unless the server sends one', () => {
@@ -113,7 +114,7 @@ describe('production stages (V115)', () => {
       false,
     );
     expect(
-      canChangeProduction({ kind: 'RESERVATION', order_status: 'OPEN', fulfilment_status: 'HELD' }),
+      canChangeProduction({ id: 'x', kind: 'RESERVATION', order_status: 'OPEN', fulfilment_status: 'HELD' }),
     ).toBe(false);
   });
 
