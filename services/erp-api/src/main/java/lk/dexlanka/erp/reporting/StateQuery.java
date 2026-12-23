@@ -31,6 +31,13 @@ public class StateQuery {
      */
     public static final String TRUNCATED = "truncated";
 
+    /**
+     * Sections of optional modules that the web app types as required arrays (V42: sales and purchases; V113 adds the
+     * sections of Inventory and Manufacturing): omitted modules answer an empty array instead of no key.
+     */
+    static final Set<String> MODULE_PLACEHOLDERS = Set.of(
+            "sales", "purchases", "orders", "machines", "boms", "bomLines", "mrp", "trend", "lots", "inspections");
+
     private final List<StateSection> sections;
 
     private final ModuleCatalog modules;
@@ -77,8 +84,8 @@ public class StateQuery {
                     if (cut) value = List.copyOf(rows.subList(0, section.cap()));
                 }
                 data.put(section.key(), value);
-            } else if ("sales".equals(section.key()) || "purchases".equals(section.key())) {
-                // Shared pages expect these two arrays even when the workspace has no sales or procurement data.
+            } else if (MODULE_PLACEHOLDERS.contains(section.key())) {
+                // Shared pages type these as required arrays: a workspace without the module gets an empty one.
                 data.put(section.key(), List.of());
             }
         }

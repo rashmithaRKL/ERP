@@ -11,7 +11,9 @@ chmod 700 "$DEX_BACKUP_DIR"
 DEX_DUMP=$(mktemp "$DEX_BACKUP_DIR/.dump.XXXXXX")
 trap 'rm -f "$DEX_DUMP"' EXIT HUP INT TERM
 chmod 600 "$DEX_DUMP"
-docker compose exec -T db pg_dump -U dexlanka -d dexlanka --format=custom > "$DEX_DUMP"
+# MB-1b: the database container's superuser (postgres, or dexlanka on a volume created before MB-1b), over its socket.
+DEX_SUPERUSER=$(docker compose exec -T db printenv POSTGRES_USER | tr -d '\r\n')
+docker compose exec -T db pg_dump -U "$DEX_SUPERUSER" -d dexlanka --format=custom > "$DEX_DUMP"
 DEX_OUTPUT="$DEX_BACKUP_DIR/dexlanka-$(date -u +%Y%m%dT%H%M%SZ).dump.age"
 age --recipient "$BACKUP_RECIPIENT" --output "$DEX_OUTPUT" "$DEX_DUMP"
 chmod 600 "$DEX_OUTPUT"

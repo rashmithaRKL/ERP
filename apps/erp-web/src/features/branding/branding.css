@@ -33,6 +33,26 @@
   line-height: 1.2;
 }
 
+.sign-in-brand {
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
+
+.sign-in-brand img {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  object-fit: contain;
+  border-radius: var(--radius-sm, 6px);
+}
+
+.sign-in-brand strong {
+  min-width: 0;
+  font-weight: inherit;
+}
+
 .branding-form fieldset {
   display: grid;
   gap: 1rem;
@@ -75,4 +95,70 @@
 
 .hosted-demo-notice {
   margin-bottom: 1rem;
+}
+
+/* V110 (MB-3a) workspace theme form. */
+.theme-form .theme-colors {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 0.5rem 1rem;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+
+.theme-form .theme-colors > legend {
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+  color: var(--heading);
+}
+
+.theme-color {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.theme-color input[type='color'] {
+  flex: none;
+  width: 2.25rem;
+  height: 2rem;
+  padding: 0.125rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.theme-color em {
+  font-style: normal;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.theme-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 1rem;
+}
+
+.theme-actions {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.theme-warnings {
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--tone-amber);
+  border-radius: var(--radius);
+  color: var(--text);
+}
+
+.theme-warnings ul {
+  margin: 0.5rem 0 0;
+  padding-left: 1.25rem;
 }

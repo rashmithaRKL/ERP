@@ -98,7 +98,7 @@ class RetailItemTypesMigrationTest extends IntegrationTestBase {
             assertThat(refusal(schema, "UPDATE items SET type='SERVICE' WHERE id='pk'"))
                     .contains("kit component");
         } finally {
-            update("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+            dropScratchSchema(schema);
         }
     }
 
@@ -126,7 +126,7 @@ class RetailItemTypesMigrationTest extends IntegrationTestBase {
 
     private Flyway flyway(String schema, String target) {
         return Flyway.configure()
-                .dataSource(s.db().getDataSource())
+                .dataSource(scratchSchema(schema))
                 .schemas(schema)
                 .defaultSchema(schema)
                 .locations("classpath:db/migration")

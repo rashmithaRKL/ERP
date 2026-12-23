@@ -1,0 +1,59 @@
+.demo-accounts {
+  display: grid;
+  gap: 10px;
+  margin-top: 22px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.demo-accounts h3 {
+  margin: 0;
+  color: var(--heading);
+  font-size: calc(14px * var(--font-scale));
+}
+
+.demo-accounts ul {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.demo-accounts li {
+  display: grid;
+  gap: 6px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.demo-accounts li > .button {
+  justify-self: start;
+}
+
+.demo-account-value {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  font-size: calc(12px * var(--font-scale));
+}
+
+.demo-account-value > span {
+  color: var(--muted);
+}
+
+.demo-account-value code {
+  overflow-wrap: anywhere;
+}
+
+.demo-accounts p {
+  margin: 0;
+  font-size: calc(12px * var(--font-scale));
+}
+
+.demo-accounts > .button {
+  justify-content: center;
+}

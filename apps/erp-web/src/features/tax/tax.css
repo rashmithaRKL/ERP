@@ -36,7 +36,7 @@
 .tax-figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding: 0 20px 18px; }
 .tax-figures > div { border: 1px solid var(--border); border-radius: 7px; padding: 11px 13px; background: var(--soft); min-width: 0; }
 .tax-figures span { display: block; font-size: 11px; color: var(--muted); }
-.tax-figures strong { display: block; margin-top: 3px; font-size: 16px; font-family: 'Manrope Variable', sans-serif; color: var(--heading); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tax-figures strong { display: block; margin-top: 3px; font-size: 16px; font-family: var(--font-heading); color: var(--heading); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .tax-figures small { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
 .tax-empty { margin: 0 20px 20px; }
 

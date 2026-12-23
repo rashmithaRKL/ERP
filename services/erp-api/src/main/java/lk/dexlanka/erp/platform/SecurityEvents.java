@@ -1,6 +1,7 @@
 package lk.dexlanka.erp.platform;
 
 import jakarta.servlet.http.HttpServletRequest;
+import java.text.Normalizer;
 import java.util.Locale;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,10 +56,19 @@ public class SecurityEvents {
         static final Owner UNKNOWN = new Owner("UNKNOWN", null, null, false);
     }
 
-    /** The sign-in name as stored: trimmed, lower case, at most {@value #ACCOUNT_MAX} characters (null when blank). */
+    /**
+     * The sign-in name as stored: NFKC-normalised, trimmed, lower case (Java {@code Locale.ROOT}), at most {@value
+     * #ACCOUNT_MAX} characters (null when blank). Security review 22 December 2026 (M1): this is the <b>only</b> folding
+     * of an entered name. The account lookup ({@code SecurityConfig.users}), the lockout, the operator's address delay
+     * and the operator host/network gate all compare this value with {@code lower(email)} of the stored address, and
+     * never let the database fold the entered text: PostgreSQL's {@code lower()} follows the database's locale (it
+     * may turn {@code İ} into {@code i}), so folding the input there could match the operator's row while every check
+     * keyed on this value missed it.
+     */
     public static String account(String entered) {
         if (entered == null || entered.isBlank()) return null;
-        String a = entered.strip().toLowerCase(Locale.ROOT);
+        String a = Normalizer.normalize(entered, Normalizer.Form.NFKC).strip().toLowerCase(Locale.ROOT);
+        if (a.isEmpty()) return null;
         return a.length() > ACCOUNT_MAX ? a.substring(0, ACCOUNT_MAX) : a;
     }
 

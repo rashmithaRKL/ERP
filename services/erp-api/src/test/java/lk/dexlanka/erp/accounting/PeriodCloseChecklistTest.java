@@ -8,9 +8,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.List;
 import lk.dexlanka.erp.admin.AdminCommands;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * V28 period-close checklist: every computed check in its OK, WARNING and BLOCKING states (from documents created
@@ -20,9 +17,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  * key.
  */
 class PeriodCloseChecklistTest extends PeriodCloseTestSupport {
-    @Autowired
-    PlatformTransactionManager transactions;
-
     static final List<String> ALL_CHECKS = List.of(
             "PERIOD",
             "TRIAL_BALANCE",
@@ -191,15 +185,14 @@ class PeriodCloseChecklistTest extends PeriodCloseTestSupport {
     void anUnbalancedLedgerBlocksTheClose() throws Exception {
         posted(today, dr("BANK", "100"), cr("OPENING_EQUITY", "100"));
         // Damaged data the database would never accept: one line without its other side.
-        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
-            update("SET LOCAL session_replication_role = replica");
+        withTriggersOff(db -> {
             String entry = id();
-            update(
+            db.update(
                     "INSERT INTO journal_entries(id,tenant_id,reference,description,actor,posting_date) VALUES(?,?,'DAMAGED','Damaged','Test',?)",
                     entry,
                     t,
                     today);
-            update(
+            db.update(
                     "INSERT INTO journal_lines(id,tenant_id,entry_id,account,debit,credit) VALUES(?,?,?,'ROUNDING',5,0)",
                     id(),
                     t,
