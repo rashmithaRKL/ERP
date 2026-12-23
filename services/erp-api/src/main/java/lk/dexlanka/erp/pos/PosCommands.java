@@ -508,7 +508,7 @@ public final class PosCommands {
             @NotBlank
             @Pattern(
                     regexp =
-                            "^(DISCOUNT|PRICE_OVERRIDE|VOID_SALE|RETURN_NO_RECEIPT|RETURN_WITH_RECEIPT|CANCEL_PICKUP|CASH_OUT|VOID_LINE|NO_SALE|REFUND_TENDER_CHANGE)$")
+                            "^(DISCOUNT|PRICE_OVERRIDE|VOID_SALE|RETURN_NO_RECEIPT|RETURN_WITH_RECEIPT|CANCEL_PICKUP|CASH_OUT|VOID_LINE|NO_SALE|REFUND_TENDER_CHANGE|COD_REMITTANCE)$")
             String action,
 
             @NotBlank @Size(max = 200) String subject,
