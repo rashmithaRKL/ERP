@@ -21,10 +21,16 @@ const statements = [
 ];
 
 function relationSql(sql) {
-  // Literal strings and function bodies can contain example SQL. Keep quoted relation names.
+  // Literal strings and function bodies can contain example SQL. Keep quoted relation names, and read the body of a
+  // DO block, which runs once like the rest of the migration (V113 creates workspace_modules inside one).
   return sql.replace(
     /"(?:[^"]|"")*"|--[^\n]*|\/\*[\s\S]*?\*\/|\bE'(?:[^'\\]|\\[\s\S]|'')*'|'(?:[^']|'')*'|(\$(?:[a-z_][a-z0-9_]*)?\$)[\s\S]*?\1/gi,
-    (token) => (token.startsWith('"') ? token : ' '),
+    (token, tag, at, whole) => {
+      if (token.startsWith('"')) return token;
+      if (tag && /\bdo(?:\s+language\s+[a-z_]+)?\s*$/i.test(whole.slice(Math.max(0, at - 40), at)))
+        return ` ${relationSql(token.slice(tag.length, -tag.length))} `;
+      return ' ';
+    },
   );
 }
 

@@ -57,6 +57,22 @@ test('tracks materialized views and unlogged tables without reading SQL inside s
   assert.deepEqual(Object.fromEntries(migratedRelations(dir)), { stage: 'V1', summary: 'V1' });
 });
 
+test('reads tables a DO block creates, but not tables inside function bodies or EXECUTE strings', (t) => {
+  const dir = migrations(t, {
+    'V1__first.sql': [
+      'DO $$',
+      'BEGIN',
+      '  CREATE TABLE workspace_modules (tenant_id text PRIMARY KEY); -- CREATE TABLE commented (id text);',
+      "  EXECUTE 'CREATE TABLE dynamic_only (id text)';",
+      'END $$;',
+      'CREATE FUNCTION f() RETURNS void LANGUAGE plpgsql AS $fn$ BEGIN CREATE TABLE in_function (id text); END $fn$;',
+      'do $x$ BEGIN DROP TABLE IF EXISTS workspace_modules; END $x$;',
+      'DO LANGUAGE plpgsql $y$ BEGIN CREATE TABLE after_language (id text); END $y$;',
+    ].join('\n'),
+  });
+  assert.deepEqual(Object.fromEntries(migratedRelations(dir)), { after_language: 'V1' });
+});
+
 test('reports unclassified, stale, duplicated and misdated rows', () => {
   const rows = registerRows(
     [row('items', 'V3'), row('items', 'V2'), row('dropped', 'V1')].join('\n'),
