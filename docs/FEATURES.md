@@ -167,6 +167,19 @@ items and locks the matched ledger and statement lines (no unmatching, no revers
 an administrator reopens it with a reason. Print and audited CSV of the report. Sample statement:
 [`docs/workflows/samples/bank-statement-sample.csv`](workflows/samples/bank-statement-sample.csv).
 
+## Daily reconciliation (MB-27f)
+
+Accounting → **Daily reconciliation** (`/accounting?tab=reconciliation&day=YYYY-MM-DD`; FINANCE and ADMIN on a plan
+with Finance and accounting). Pick a day up to today (no `day` means today). A summary shows the number of checks,
+how many balance and how many have a difference, plus coverage notes: on earlier days the lot-by-lot stock check is
+left out because lot balances are only kept live, and card or wallet provider settlements are not compared until
+MB-27d. The checks are grouped by section (point of sale, bank and cash, receivables and payables, stock, tax). Each row
+shows the subledger total against the general-ledger control total, the signed difference (subledger minus ledger) and
+a balanced/difference badge. Count checks show checked against matching items. Selecting a row opens a drawer with the
+basis, the control accounts, the explanation and the documents behind the difference (the first 20 and the total).
+Each document links to its journal entry and to the page that lists it, and the drawer links to the line's own page.
+Print and audited CSV of the report.
+
 ## Audit trail, sign-in protection and error logging (EP-1b, V68)
 
 Integrated on the EP-1 branch. Browser acceptance and validation behind nginx are pending.
