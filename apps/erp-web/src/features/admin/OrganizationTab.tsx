@@ -7,6 +7,7 @@ import { MotionSettings } from '../../motion/motion';
 import { useLocale } from '../i18n/LocaleProvider';
 import { BrandingForm } from '../branding/BrandingForm';
 import { defaultAppearance } from '../branding/branding';
+import { ThemeForm } from '../branding/ThemeForm';
 import { writeBlock } from '../subscription/subscription';
 import { localeNames, locales, resolveLocale } from '../i18n/locale';
 
@@ -126,6 +127,19 @@ export function OrganizationTab() {
             <BrandingForm
               appearance={user.branding ?? defaultAppearance}
               endpoint="/admin/workspace-branding"
+              blocked={writeBlock(data.licence, user.entitlements)}
+              onSaved={() => qc.invalidateQueries({ queryKey: ['user'] })}
+            />
+          </div>
+        </Panel>
+      )}
+      {can() && (
+        <Panel
+          title="Workspace theme"
+          subtitle="Colors, fonts, sizes and layout for everyone in this workspace"
+        >
+          <div className="settings-body">
+            <ThemeForm
               blocked={writeBlock(data.licence, user.entitlements)}
               onSaved={() => qc.invalidateQueries({ queryKey: ['user'] })}
             />

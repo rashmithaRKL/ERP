@@ -21,6 +21,7 @@ import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.platform.WarehouseScope;
 import lk.dexlanka.erp.receivables.PosReceivables;
+import lk.dexlanka.erp.serials.SerialHooks;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,6 +37,7 @@ class PosPickupService {
     private final PosOverrideService overrides;
     private final ObjectMapper json;
     private final WarehouseScope warehouseScope;
+    private final SerialHooks serials;
 
     PosPickupService(
             Store s,
@@ -44,7 +46,8 @@ class PosPickupService {
             PosLedger ledger,
             PosOverrideService overrides,
             ObjectMapper json,
-            WarehouseScope warehouseScope) {
+            WarehouseScope warehouseScope,
+            SerialHooks serials) {
         this.s = s;
         this.access = access;
         this.pricing = pricing;
@@ -52,6 +55,7 @@ class PosPickupService {
         this.overrides = overrides;
         this.json = json;
         this.warehouseScope = warehouseScope;
+        this.serials = serials;
     }
 
     record Pickup(String id, String number, PosCommands.Cart cart, String advanceReceiptId, BigDecimal advance) {}
@@ -212,6 +216,13 @@ class PosPickupService {
                         c.kind().equals("CAKE") || !ItemTypes.madeToOrder(l.itemType()),
                         "Book SKU " + l.sku() + " as a cake order: a reservation holds stock, and made-to-order items"
                                 + " have none");
+            // V112 (MB-6b): serial-tracked items are sold at the till with their serials, not booked.
+            serials.refuseInPickup(
+                    a,
+                    priced.lines().stream()
+                            .filter(l -> l.kind().equals("ITEM"))
+                            .map(PosPricing.PricedLine::itemId)
+                            .toList());
 
             String pickupId = id();
             String number = s.number(a, "PKU");

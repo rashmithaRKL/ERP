@@ -9,7 +9,7 @@
   border-radius: 5px; padding: 0 9px; font-size: 12px; max-width: 220px;
 }
 .qa-toolbar-action { margin-left: auto; }
-.summary-strip strong small { font-size: 12px; font-weight: 600; font-family: 'DM Sans Variable', sans-serif; }
+.summary-strip strong small { font-size: 12px; font-weight: 600; font-family: var(--font-body); }
 
 /* Rows and inline links */
 .qa-plan-chip { display: inline-flex; align-items: center; gap: 4px; color: var(--tone-blue) !important; font-size: 11px; }

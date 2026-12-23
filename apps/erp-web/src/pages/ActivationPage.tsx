@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, MouseEvent } from 'react';
 import { request } from '../lib/api';
+import { endBrowserSession } from '../lib/browserStorage';
 import { newPasswordProblem } from '../features/admin/PasswordFields';
 import {
   checkActivation,
@@ -73,6 +74,7 @@ export default function ActivationPage() {
     event.preventDefault();
     try {
       await request('/auth/logout', {}, undefined, { refreshSessionOnError: false });
+      endBrowserSession(null);
     } catch {
       // Not signed in, or the session is already gone: continue to sign-in.
     }

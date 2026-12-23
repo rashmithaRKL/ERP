@@ -51,13 +51,13 @@ class PosReceiptRecoveryMigrationTest extends IntegrationTestBase {
             update("UPDATE " + sales + " SET print_count=print_count+1");
             assertThat(count("SELECT print_count FROM " + sales)).isEqualTo(4);
         } finally {
-            update("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+            dropScratchSchema(schema);
         }
     }
 
     private Flyway flyway(String schema, String target) {
         return Flyway.configure()
-                .dataSource(s.db().getDataSource())
+                .dataSource(scratchSchema(schema))
                 .schemas(schema)
                 .defaultSchema(schema)
                 .locations("classpath:db/migration")

@@ -411,7 +411,7 @@ function RequestPanel({ detail }: { detail: LicenceDetail }) {
     const href = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = href;
-    a.download = 'dexlanka-licence-request.json';
+    a.download = 'licence-request.json';
     a.click();
     setTimeout(() => URL.revokeObjectURL(href), 1000);
     notify('Licence request downloaded.');

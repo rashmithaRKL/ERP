@@ -1,0 +1,408 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "ERP permission and access administration contract",
+    "version": "0.2.0",
+    "description": "MB-7a contract for later implementation. The generated permissions.json next to this document describes current fixed-role access rules: workspace permissions (kinds read, action, state, page, field and approval) and the platform permissions of the operator console (kind platform, held only by the platform operator). The permissions field and administration operations specified here are planned. The deployed API is documented in the repository's .openapi/openapi.json."
+  },
+  "servers": [{ "url": "/api" }],
+  "security": [{ "session": [] }],
+  "paths": {
+    "/auth/me": {
+      "get": {
+        "operationId": "getSessionPermissions",
+        "summary": "Read effective permissions on the existing session response",
+        "x-implementation-status": "planned-response-extension",
+        "description": "The schemas describe the permission fields added to the existing session payload. Tenant sessions include effective grants resolved by the server for the current workspace. A session awaiting MFA, MFA setup or a required password change receives an empty permission list. The platform operator session keeps its existing separate authorization (role PLATFORM_OPERATOR, which holds every platform.* permission of the catalogue) and omits workspace permissions.",
+        "responses": {
+          "200": {
+            "description": "Authenticated session. Examples show only fields covered by this contract.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SessionPermissions" },
+                "examples": {
+                  "tenant": {
+                    "value": {
+                      "kind": "TENANT",
+                      "permissions": [
+                        { "id": "page.pos.open", "scopes": [{ "kind": "branch", "resourceId": "branch-1" }] }
+                      ]
+                    }
+                  },
+                  "operator": { "value": { "kind": "OPERATOR" } }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthenticated" }
+        }
+      }
+    },
+    "/admin/permissions": {
+      "get": {
+        "operationId": "listPermissionCatalogue",
+        "summary": "List the workspace permission catalogue",
+        "x-implementation-status": "planned",
+        "description": "The workspace permissions a role editor (MB-7f) and role templates (MB-5) choose from, generated from the same sources as docs/api/permissions.json and limited to the plan modules the workspace includes. Platform permissions (platform.*) are not listed: they belong to the platform operator and are never granted in a workspace. Requires workspace role administration authority.",
+        "responses": {
+          "200": {
+            "description": "The workspace permission catalogue",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PermissionCatalogue" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthenticated" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/admin/roles": {
+      "get": {
+        "operationId": "listWorkspaceRoles",
+        "summary": "List built-in and workspace custom roles",
+        "x-implementation-status": "planned",
+        "description": "Requires workspace role administration authority. Custom roles follow in MB-7b.",
+        "responses": {
+          "200": {
+            "description": "Available roles in the session's workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["items"],
+                  "properties": {
+                    "items": { "type": "array", "items": { "$ref": "#/components/schemas/Role" } }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthenticated" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      },
+      "post": {
+        "operationId": "createWorkspaceRole",
+        "summary": "Create a workspace custom role (MB-7b)",
+        "x-implementation-status": "planned",
+        "parameters": [
+          { "$ref": "#/components/parameters/CsrfToken" },
+          { "$ref": "#/components/parameters/IdempotencyKey" }
+        ],
+        "requestBody": { "$ref": "#/components/requestBodies/RoleDefinition" },
+        "responses": {
+          "200": { "$ref": "#/components/responses/RoleSaved" },
+          "400": { "$ref": "#/components/responses/InvalidInput" },
+          "401": { "$ref": "#/components/responses/Unauthenticated" },
+          "403": { "$ref": "#/components/responses/GrantForbidden" },
+          "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      }
+    },
+    "/admin/roles/{roleId}": {
+      "parameters": [{ "$ref": "#/components/parameters/RoleId" }],
+      "post": {
+        "operationId": "updateWorkspaceRole",
+        "summary": "Replace a custom role's name and permission set (MB-7b)",
+        "x-implementation-status": "planned",
+        "parameters": [
+          { "$ref": "#/components/parameters/CsrfToken" },
+          { "$ref": "#/components/parameters/IdempotencyKey" }
+        ],
+        "requestBody": { "$ref": "#/components/requestBodies/RoleDefinition" },
+        "responses": {
+          "200": { "$ref": "#/components/responses/RoleSaved" },
+          "400": { "$ref": "#/components/responses/InvalidInput" },
+          "401": { "$ref": "#/components/responses/Unauthenticated" },
+          "403": { "$ref": "#/components/responses/GrantForbidden" },
+          "404": { "$ref": "#/components/responses/TargetNotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      }
+    },
+    "/admin/users/{userId}/access": {
+      "parameters": [{ "$ref": "#/components/parameters/UserId" }],
+      "get": {
+        "operationId": "getWorkspaceUserAccess",
+        "summary": "Read a workspace user's role and scope assignments (MB-7c)",
+        "x-implementation-status": "planned",
+        "responses": {
+          "200": { "$ref": "#/components/responses/UserAccess" },
+          "401": { "$ref": "#/components/responses/Unauthenticated" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/TargetNotFound" }
+        }
+      },
+      "post": {
+        "operationId": "replaceWorkspaceUserAccess",
+        "summary": "Replace a workspace user's role and scope assignments (MB-7c)",
+        "x-implementation-status": "planned",
+        "description": "The server validates the complete replacement before saving any assignment. To replace direct grants after MB-7d, provide sensitivePermissionGrants. Provide an empty array to clear the direct grants.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CsrfToken" },
+          { "$ref": "#/components/parameters/IdempotencyKey" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UserAccess" },
+              "example": {
+                "assignments": [{ "roleId": "role-cashier", "scopes": [{ "kind": "branch", "resourceId": "branch-1" }] }]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "$ref": "#/components/responses/UserAccess" },
+          "400": { "$ref": "#/components/responses/InvalidInput" },
+          "401": { "$ref": "#/components/responses/Unauthenticated" },
+          "403": { "$ref": "#/components/responses/GrantForbidden" },
+          "404": { "$ref": "#/components/responses/TargetNotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "session": { "type": "apiKey", "in": "cookie", "name": "JSESSIONID" }
+    },
+    "parameters": {
+      "CsrfToken": {
+        "name": "X-CSRF-TOKEN",
+        "in": "header",
+        "required": true,
+        "schema": { "type": "string" }
+      },
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "description": "Reuse only when retrying the same operation with the same payload.",
+        "schema": { "type": "string", "pattern": "^[a-zA-Z0-9_-]{8,120}$" }
+      },
+      "RoleId": {
+        "name": "roleId",
+        "in": "path",
+        "required": true,
+        "schema": { "$ref": "#/components/schemas/ResourceId" }
+      },
+      "UserId": {
+        "name": "userId",
+        "in": "path",
+        "required": true,
+        "schema": { "$ref": "#/components/schemas/ResourceId" }
+      }
+    },
+    "requestBodies": {
+      "RoleDefinition": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/RoleDefinition" },
+            "example": { "name": "POS team", "permissionIds": ["page.pos.open"] }
+          }
+        }
+      }
+    },
+    "responses": {
+      "RoleSaved": {
+        "description": "Saved custom role",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Role" } } }
+      },
+      "UserAccess": {
+        "description": "Configured grants for the workspace user",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UserAccess" } } }
+      },
+      "InvalidInput": {
+        "description": "Invalid payload, including an unknown permission ID or scope kind",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "Unauthenticated": { "description": "Missing, expired or revoked session" },
+      "Forbidden": {
+        "description": "The caller lacks the required administration permission or an existing session gate blocks the request",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "GrantForbidden": {
+        "description": "Authorization or CSRF failure. PERMISSION_ESCALATION applies when a proposed permission or scope exceeds the caller's delegation authority, and to any platform.* permission.",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/Error" },
+            "example": { "message": "This grant exceeds your authority", "code": "PERMISSION_ESCALATION" }
+          }
+        }
+      },
+      "TargetNotFound": {
+        "description": "The target is missing or inaccessible in the authenticated workspace",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "Conflict": {
+        "description": "A command conflicts with existing state or reuses an idempotency key for a different payload. The server also rejects attempts to edit a built-in role.",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      }
+    },
+    "schemas": {
+      "ResourceId": { "type": "string", "minLength": 1, "description": "Opaque record identifier." },
+      "PermissionId": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$",
+        "description": "ID from the permission catalogue. Grantable IDs are subject to server policy. IDs starting with platform. belong to the platform operator: a role definition, assignment or grant that names one is refused with 403 PERMISSION_ESCALATION."
+      },
+      "PermissionKind": {
+        "type": "string",
+        "enum": ["read", "action", "state", "page", "field", "approval", "platform"],
+        "description": "read: a ReadAccess rule; action: a write endpoint; state: an /api/state section; page: a web page; field: a masked field class; approval: an approval-policy document type; platform: an operator console endpoint (platform operator only, never in a workspace)."
+      },
+      "CataloguePermission": {
+        "type": "object",
+        "required": ["id", "kind", "description", "modules", "builtInRoles"],
+        "properties": {
+          "id": { "$ref": "#/components/schemas/PermissionId" },
+          "kind": { "$ref": "#/components/schemas/PermissionKind" },
+          "description": { "type": "string" },
+          "modules": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Plan modules (entitlements/modules.json) the permission belongs to; CORE for the base."
+          },
+          "builtInRoles": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "type": "string" },
+            "description": "Built-in roles that hold the permission today (the roles of the catalogue entry)."
+          },
+          "conditional": {
+            "type": "boolean",
+            "description": "The server also decides by the record or the request (owner, state, parameters)."
+          },
+          "sensitive": { "type": "boolean", "description": "A sensitive permission, granted only explicitly (MB-7d)." }
+        }
+      },
+      "PermissionCatalogue": {
+        "type": "object",
+        "required": ["version", "items"],
+        "properties": {
+          "version": { "type": "integer", "minimum": 1, "description": "The catalogue format (permissions.json version)." },
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/CataloguePermission" } }
+        }
+      },
+      "Scope": {
+        "description": "An explicit grant boundary. Multiple scopes on a grant describe the union of the selected boundaries. The server evaluates matching records within the authenticated workspace.",
+        "oneOf": [
+          { "$ref": "#/components/schemas/OrganizationalScope" },
+          { "$ref": "#/components/schemas/ContextScope" }
+        ]
+      },
+      "OrganizationalScope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "resourceId"],
+        "properties": {
+          "kind": { "type": "string", "enum": ["company", "branch", "warehouse", "department"] },
+          "resourceId": { "$ref": "#/components/schemas/ResourceId" }
+        }
+      },
+      "ContextScope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind"],
+        "properties": {
+          "kind": { "type": "string", "enum": ["workspace", "assigned", "own"] }
+        }
+      },
+      "Scopes": {
+        "type": "array",
+        "minItems": 1,
+        "uniqueItems": true,
+        "items": { "$ref": "#/components/schemas/Scope" }
+      },
+      "PermissionGrant": {
+        "type": "object",
+        "required": ["id", "scopes"],
+        "properties": {
+          "id": { "$ref": "#/components/schemas/PermissionId" },
+          "scopes": { "$ref": "#/components/schemas/Scopes" }
+        }
+      },
+      "SessionPermissions": {
+        "oneOf": [
+          { "$ref": "#/components/schemas/TenantSessionPermissions" },
+          { "$ref": "#/components/schemas/OperatorSession" }
+        ],
+        "discriminator": {
+          "propertyName": "kind",
+          "mapping": {
+            "TENANT": "#/components/schemas/TenantSessionPermissions",
+            "OPERATOR": "#/components/schemas/OperatorSession"
+          }
+        }
+      },
+      "TenantSessionPermissions": {
+        "type": "object",
+        "required": ["kind", "permissions"],
+        "properties": {
+          "kind": { "type": "string", "enum": ["TENANT"] },
+          "permissions": { "type": "array", "items": { "$ref": "#/components/schemas/PermissionGrant" } }
+        }
+      },
+      "OperatorSession": {
+        "type": "object",
+        "required": ["kind"],
+        "properties": { "kind": { "type": "string", "enum": ["OPERATOR"] } },
+        "not": { "required": ["permissions"] }
+      },
+      "RoleDefinition": {
+        "type": "object",
+        "required": ["name", "permissionIds"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "permissionIds": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "$ref": "#/components/schemas/PermissionId" }
+          }
+        }
+      },
+      "Role": {
+        "allOf": [
+          { "$ref": "#/components/schemas/RoleDefinition" },
+          {
+            "type": "object",
+            "required": ["id", "kind"],
+            "properties": {
+              "id": { "$ref": "#/components/schemas/ResourceId" },
+              "kind": { "type": "string", "enum": ["builtIn", "custom"] }
+            }
+          }
+        ]
+      },
+      "RoleAssignment": {
+        "type": "object",
+        "required": ["roleId", "scopes"],
+        "properties": {
+          "roleId": { "$ref": "#/components/schemas/ResourceId" },
+          "scopes": { "$ref": "#/components/schemas/Scopes" }
+        }
+      },
+      "UserAccess": {
+        "type": "object",
+        "required": ["assignments"],
+        "properties": {
+          "assignments": { "type": "array", "items": { "$ref": "#/components/schemas/RoleAssignment" } },
+          "sensitivePermissionGrants": {
+            "type": "array",
+            "description": "Direct grants for server-designated sensitive permissions. Available with MB-7d.",
+            "items": { "$ref": "#/components/schemas/PermissionGrant" }
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": ["message"],
+        "properties": {
+          "message": { "type": "string" },
+          "code": { "type": "string" }
+        }
+      }
+    }
+  }
+}

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Check, KeyRound, LoaderCircle, LogOut, ShieldCheck, Users } from 'lucide-react';
+import { Check, KeyRound, LoaderCircle, LogOut, RotateCcw, ShieldCheck, Users } from 'lucide-react';
 import { Badge, Overlay } from '../components';
 import '../features/admin/admin.css';
 import {
@@ -9,7 +9,10 @@ import {
 } from '../features/offline/OfflineQueueProvider';
 import { request } from '../lib/api';
 import type { User } from '../lib/api';
+import { endBrowserSession } from '../lib/browserStorage';
+import { BuildVersion } from './BuildVersion';
 import { OPERATOR_PATH } from './session';
+import { signOut } from './signOut';
 
 /** Where a demo persona starts: the scoped inventory (V37), the operator console (V42) or the overview. */
 function personaHome(role: string) {
@@ -18,7 +21,10 @@ function personaHome(role: string) {
   return role === 'platform' ? OPERATOR_PATH : '/';
 }
 
-/** Avatar menu: the signed-in user, the demo persona switcher, password change, two-step sign-in and sign-out. */
+/**
+ * Avatar menu: the signed-in user, the demo persona switcher, password change, two-step sign-in, sign-out (to the
+ * sign-in page, also in the demo, which can restart its session separately) and the server build (MB-14a).
+ */
 export function ProfileDialog({
   user,
   onChangePassword,
@@ -30,7 +36,7 @@ export function ProfileDialog({
   onTwoStep: () => void;
   onClose: () => void;
 }) {
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<'' | 'switch' | 'restart' | 'sign-out'>('');
   const [error, setError] = useState('');
   const scopedPersona = user.email === 'demo.scoped@dexlanka.test';
   // V42: the trial workspace is not a demo tenant, so its persona asks the server whether this is a demo build.
@@ -45,17 +51,30 @@ export function ProfileDialog({
   const demoRole = scopedPersona ? 'scoped' : trialPersona ? 'trial' : user.role.toLowerCase();
   async function openSession(role?: string) {
     if (pending) return;
-    setPending(true);
+    setPending(role ? 'switch' : 'restart');
     setError('');
     window.dispatchEvent(new Event(OFFLINE_QUEUE_SESSION_ENDING));
     try {
       await request(role ? `/auth/demo?role=${encodeURIComponent(role)}` : '/auth/logout', {});
+      // MB-1f: the previous account's browser data does not follow a sign-out or a persona switch.
+      endBrowserSession(user);
       // Bootstrap afresh after a persona change so queries from the previous account cannot be reused.
       window.location.replace(role ? personaHome(role) : window.location.href);
     } catch (e) {
       window.dispatchEvent(new Event(OFFLINE_QUEUE_SESSION_RESUMED));
       setError((e as Error).message);
-      setPending(false);
+      setPending('');
+    }
+  }
+  async function leave() {
+    if (pending) return;
+    setPending('sign-out');
+    setError('');
+    try {
+      await signOut(user);
+    } catch (e) {
+      setError((e as Error).message);
+      setPending('');
     }
   }
   return (
@@ -100,14 +119,14 @@ export function ProfileDialog({
                 { role: 'finance', name: 'Sanduni Rajapaksa', title: 'Accountant' },
                 { role: 'hr', name: 'Anjali Gunawardena', title: 'HR officer' },
                 { role: 'cashier', name: 'Ishara Gunawardena', title: 'Cashier' },
-                { role: 'platform', name: 'Platform operator', title: 'Workspace provisioning' },
+                { role: 'platform', name: 'Super admin', title: 'Platform operator console' },
                 { role: 'trial', name: 'Trial workspace', title: 'Trial workspace administrator' },
               ]
                 .filter(
                   (r) => !user.publicDemo || !['admin', 'platform', 'trial', 'hr', 'scoped'].includes(r.role),
                 )
                 .map((r) => (
-                  <button key={r.role} disabled={pending} onClick={() => void openSession(r.role)}>
+                  <button key={r.role} disabled={!!pending} onClick={() => void openSession(r.role)}>
                     <Users size={17} />
                     <span>
                       <strong>{r.name}</strong>
@@ -127,21 +146,28 @@ export function ProfileDialog({
         <div className="profile-actions">
           {!user.publicDemo && (
             <>
-              <button className="button secondary" disabled={pending} onClick={onChangePassword}>
+              <button className="button secondary" disabled={!!pending} onClick={onChangePassword}>
                 <KeyRound size={15} />
                 Change password
               </button>
-              <button className="button secondary" disabled={pending} onClick={onTwoStep}>
+              <button className="button secondary" disabled={!!pending} onClick={onTwoStep}>
                 <ShieldCheck size={15} />
                 Two-step sign-in{user.mfaEnabled ? ' · on' : ''}
               </button>
             </>
           )}
-          <button className="button secondary" disabled={pending} onClick={() => void openSession()}>
-            {pending ? <LoaderCircle className="spin" size={15} /> : <LogOut size={15} />}
-            {demo ? 'Restart demo session' : 'Sign out'}
+          {demo && (
+            <button className="button secondary" disabled={!!pending} onClick={() => void openSession()}>
+              {pending === 'restart' ? <LoaderCircle className="spin" size={15} /> : <RotateCcw size={15} />}
+              Restart demo session
+            </button>
+          )}
+          <button className="button primary" disabled={!!pending} onClick={() => void leave()}>
+            {pending === 'sign-out' ? <LoaderCircle className="spin" size={15} /> : <LogOut size={15} />}
+            Sign out
           </button>
         </div>
+        <BuildVersion />
       </div>
     </Overlay>
   );

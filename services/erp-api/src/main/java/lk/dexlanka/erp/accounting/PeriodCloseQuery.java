@@ -49,17 +49,6 @@ public class PeriodCloseQuery {
     static final String WARNING = "WARNING";
     static final String BLOCKING = "BLOCKING";
 
-    private static final List<String> CONTROL_ACCOUNTS = List.of(
-            "ACCOUNTS_RECEIVABLE",
-            "CUSTOMER_ADVANCES",
-            "ACCOUNTS_PAYABLE",
-            "SUPPLIER_ADVANCES",
-            "GRNI",
-            "RAW_INVENTORY",
-            "FG_INVENTORY",
-            "WIP",
-            "REWORK_WIP");
-
     private final Store s;
     private final AccountingQuery accounting;
     private final NamedParameterJdbcTemplate named;
@@ -342,14 +331,7 @@ public class PeriodCloseQuery {
                 .addValue("t", a.tenant())
                 .addValue("e", end)
                 .addValue("s", period.start());
-        var ledger = new HashMap<String, BigDecimal>();
-        for (var r : named.queryForList(
-                """
-                SELECT l.account,COALESCE(SUM(l.debit-l.credit),0) AS balance
-                FROM journal_lines l JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
-                WHERE l.tenant_id=:t AND e.posting_date<=:e AND l.account IN (:accounts)
-                GROUP BY l.account""", new MapSqlParameterSource(p.getValues()).addValue("accounts", CONTROL_ACCOUNTS)))
-            ledger.put(str(r, "account"), dec(r.get("balance")));
+        var ledger = SubledgerBalances.ledger(named, a.tenant(), end);
         var checks = new ArrayList<Map<String, Object>>();
         checks.add(sequence(period));
         checks.add(trialBalance(a, end));
@@ -474,34 +456,8 @@ public class PeriodCloseQuery {
 
     /** Receivables: customer balances on the ledger basis (V26 statements) against AR less customer advances. */
     private Map<String, Object> receivables(MapSqlParameterSource p, Map<String, BigDecimal> ledger) {
-        var r = named.queryForMap("""
-                SELECT COALESCE((SELECT SUM(gross_amount) FROM customer_invoices
-                                 WHERE tenant_id=:t AND posted_at IS NOT NULL AND invoice_date<=:e),0)
-                     - COALESCE((SELECT SUM(gross_amount) FROM customer_credit_notes WHERE tenant_id=:t AND credit_date<=:e),0)
-                     - COALESCE((SELECT SUM(amount) FROM customer_receipts WHERE tenant_id=:t AND receipt_date<=:e),0)
-                     + COALESCE((SELECT SUM(amount) FROM customer_receipts
-                                 WHERE tenant_id=:t AND status='REVERSED' AND reversed_on<=:e),0)
-                     + COALESCE((SELECT SUM(amount) FROM customer_refunds WHERE tenant_id=:t AND refund_date<=:e),0)
-                     - COALESCE((SELECT SUM(amount) FROM customer_refunds
-                                 WHERE tenant_id=:t AND status='REVERSED' AND reversed_on<=:e),0)
-                     - COALESCE((SELECT SUM(amount) FROM customer_write_offs
-                                 WHERE tenant_id=:t AND status IN ('POSTED','REVERSED') AND write_off_date<=:e),0)
-                     + COALESCE((SELECT SUM(amount) FROM customer_write_offs
-                                 WHERE tenant_id=:t AND status='REVERSED' AND reversed_on<=:e),0) AS documents,
-                       COALESCE((SELECT SUM(d.revenue_amount) FROM deliveries d
-                                 JOIN sales_orders so ON so.tenant_id=d.tenant_id AND so.id=d.sales_order_id
-                                 WHERE d.tenant_id=:t AND (d.created_at AT TIME ZONE 'Asia/Colombo')::date<=:e),0)
-                     - COALESCE((SELECT SUM(x.credit_amount) FROM customer_returns x
-                                 JOIN sales_orders so ON so.tenant_id=x.tenant_id AND so.id=x.sales_order_id
-                                 WHERE x.tenant_id=:t AND (x.created_at AT TIME ZONE 'Asia/Colombo')::date<=:e),0)
-                     - COALESCE((SELECT SUM(delivered_net) FROM customer_invoices
-                                 WHERE tenant_id=:t AND posted_at IS NOT NULL AND invoice_date<=:e),0)
-                     + COALESCE((SELECT SUM(x.credit_amount) FROM customer_credit_notes cn
-                                 JOIN customer_returns x ON x.tenant_id=cn.tenant_id AND x.id=cn.return_id
-                                 WHERE cn.tenant_id=:t AND cn.credit_date<=:e),0) AS unbilled""", p);
-        BigDecimal subledger = dec(r.get("documents")).add(dec(r.get("unbilled")));
-        // ACCOUNTS_RECEIVABLE (debit) less CUSTOMER_ADVANCES (a credit balance: debits minus credits is negative).
-        BigDecimal control = balance(ledger, "ACCOUNTS_RECEIVABLE").add(balance(ledger, "CUSTOMER_ADVANCES"));
+        BigDecimal subledger = SubledgerBalances.receivables(named, p).total();
+        BigDecimal control = SubledgerBalances.Receivables.control(ledger);
         BigDecimal difference = subledger.subtract(control);
         boolean ok = difference.signum() == 0;
         return check(
@@ -527,35 +483,11 @@ public class PeriodCloseQuery {
      * refunds and write-offs of advances reduce the advances (their payable_allocations rows, dated like their entries).
      */
     private Map<String, Object> payables(MapSqlParameterSource p, Map<String, BigDecimal> ledger) {
-        var r = named.queryForMap("""
-                SELECT COALESCE((SELECT SUM(total_amount) FROM supplier_invoices WHERE tenant_id=:t AND posting_date<=:e),0)
-                     - COALESCE((SELECT SUM(total_amount) FROM supplier_debit_notes
-                                 WHERE tenant_id=:t AND (created_at AT TIME ZONE 'Asia/Colombo')::date<=:e),0)
-                     - COALESCE((SELECT SUM(applied_amount) FROM supplier_payments
-                                 WHERE tenant_id=:t AND status IN ('POSTED','REVERSED') AND payment_date<=:e),0)
-                     - COALESCE((SELECT SUM(amount) FROM payable_allocations
-                                 WHERE tenant_id=:t AND source_type='ADVANCE' AND amount>0 AND allocation_date<=:e),0)
-                     + COALESCE((SELECT SUM(reversal_ap_amount) FROM supplier_payments
-                                 WHERE tenant_id=:t AND status='REVERSED' AND reversal_date<=:e),0)
-                     - COALESCE((SELECT SUM(amount) FROM payable_allocations
-                                 WHERE tenant_id=:t AND source_type='WRITE_OFF' AND invoice_id IS NOT NULL
-                                   AND allocation_date<=:e),0)
-                     + COALESCE((SELECT SUM(amount) FROM payable_allocations
-                                 WHERE tenant_id=:t AND source_type='REFUND' AND debit_note_id IS NOT NULL
-                                   AND allocation_date<=:e),0) AS payables,
-                       COALESCE((SELECT SUM(advance_amount) FROM supplier_payments
-                                 WHERE tenant_id=:t AND status IN ('POSTED','REVERSED') AND payment_date<=:e),0)
-                     - COALESCE((SELECT SUM(amount) FROM payable_allocations
-                                 WHERE tenant_id=:t AND source_type='ADVANCE' AND amount>0 AND allocation_date<=:e),0)
-                     - COALESCE((SELECT SUM(reversal_advance_amount) FROM supplier_payments
-                                 WHERE tenant_id=:t AND status='REVERSED' AND reversal_date<=:e),0)
-                     - COALESCE((SELECT SUM(amount) FROM payable_allocations
-                                 WHERE tenant_id=:t AND source_type IN ('REFUND','WRITE_OFF') AND payment_id IS NOT NULL
-                                   AND allocation_date<=:e),0) AS advances""", p);
-        BigDecimal payables = dec(r.get("payables"));
-        BigDecimal advances = dec(r.get("advances"));
-        BigDecimal ap = balance(ledger, "ACCOUNTS_PAYABLE").negate(); // a credit balance, owed
-        BigDecimal held = balance(ledger, "SUPPLIER_ADVANCES");
+        var sub = SubledgerBalances.payables(named, p);
+        BigDecimal payables = sub.payables();
+        BigDecimal advances = sub.advances();
+        BigDecimal ap = SubledgerBalances.Payables.control(ledger); // a credit balance, owed
+        BigDecimal held = SubledgerBalances.Payables.advancesControl(ledger);
         BigDecimal difference =
                 payables.subtract(ap).abs().add(advances.subtract(held).abs());
         boolean ok = difference.signum() == 0;
@@ -579,15 +511,8 @@ public class PeriodCloseQuery {
 
     /** Stock valuation (the stock ledger up to the period end) against RAW_INVENTORY plus FG_INVENTORY. */
     private Map<String, Object> inventory(MapSqlParameterSource p, Map<String, BigDecimal> ledger) {
-        var split = new HashMap<String, BigDecimal>();
-        for (var r : named.queryForList("""
-                SELECT CASE WHEN i.type='FINISHED_GOOD' THEN 'FG_INVENTORY' ELSE 'RAW_INVENTORY' END AS account,
-                       COALESCE(SUM(l.value_delta),0) AS value
-                FROM stock_ledger l JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
-                WHERE l.tenant_id=:t AND (l.created_at AT TIME ZONE 'Asia/Colombo')::date<=:e
-                GROUP BY 1""", p)) split.put(str(r, "account"), dec(r.get("value")));
-        BigDecimal stock = split.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal accounts = balance(ledger, "RAW_INVENTORY").add(balance(ledger, "FG_INVENTORY"));
+        BigDecimal stock = SubledgerBalances.stock(named, p).total();
+        BigDecimal accounts = SubledgerBalances.Stock.control(ledger);
         BigDecimal difference = stock.subtract(accounts);
         boolean ok = difference.signum() == 0;
         String wip = rupees(balance(ledger, "WIP").add(balance(ledger, "REWORK_WIP")));

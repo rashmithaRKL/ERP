@@ -4,6 +4,7 @@ import { fromMicros, toMicros, validQuantity } from './cart';
 import type { Cart, Entry } from './cart';
 import type { Row } from '../../lib/api';
 import { text } from '../../lib/format';
+import { serialEntryFields } from '../serials/serials';
 
 /**
  * Sale-screen helpers of the POS terminal (V90): which till dialog a `?panel=` link opens, the payment tiles a
@@ -181,6 +182,7 @@ export function toEntry(row: Row): Entry {
     openPrice: row.open_price === true,
     minPrice: row.min_price,
     maxPrice: row.max_price,
+    ...serialEntryFields(row),
   };
 }
 

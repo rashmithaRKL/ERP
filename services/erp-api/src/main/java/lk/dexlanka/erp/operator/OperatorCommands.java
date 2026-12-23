@@ -43,7 +43,12 @@ public final class OperatorCommands {
             @Size(max = 160) String location,
 
             @JsonInclude(JsonInclude.Include.NON_NULL) @Pattern(regexp = "[a-z0-9-]{1,80}")
-            String industryPackage) {}
+            String industryPackage,
+
+            // V113: the client's own optional modules; null follows the plan. Last, and absent from the
+            // idempotency hash when null, so earlier replays keep their payload hash.
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Size(max = 40)
+            List<@NotBlank @Pattern(regexp = MODULE_CODE) String> modules) {}
 
     /**
      * Suspend or reactivate a workspace, or (V97) issue a new first-administrator activation link; the reason is kept in

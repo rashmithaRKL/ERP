@@ -72,7 +72,7 @@ class ReferenceIndexMigrationTest extends IntegrationTestBase {
                 """);
         try {
             var upToV97 = Flyway.configure()
-                    .dataSource(s.db().getDataSource())
+                    .dataSource(scratchSchema(schema))
                     .schemas(schema)
                     .defaultSchema(schema)
                     .locations("classpath:db/migration")
@@ -83,7 +83,7 @@ class ReferenceIndexMigrationTest extends IntegrationTestBase {
 
             // The legacy rows go in after V97 and before V98, then V98 is applied to that data.
             Flyway.configure()
-                    .dataSource(s.db().getDataSource())
+                    .dataSource(scratchSchema(schema))
                     .schemas(schema)
                     .defaultSchema(schema)
                     .locations("classpath:db/migration", "filesystem:" + folder)
@@ -152,18 +152,21 @@ class ReferenceIndexMigrationTest extends IntegrationTestBase {
                             SELECT COUNT(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
                             JOIN pg_namespace n ON n.oid=c.relnamespace
                             WHERE n.nspname=? AND t.tgname LIKE '%\\_truncate\\_guard' AND (t.tgtype & 32) <> 0""", schema)).isEqualTo(87);
-            assertThatThrownBy(() -> update("TRUNCATE TABLE " + q + "customer_receipts CASCADE"))
-                    .hasMessageContaining("Posted history is immutable");
-            assertThatThrownBy(() -> update("TRUNCATE TABLE " + q + "platform_audit_events"))
-                    .hasMessageContaining("Posted history is immutable");
+            // MB-1b: the runtime role holds no TRUNCATE privilege; the guards stop the schema owner.
+            for (String table : List.of("customer_receipts CASCADE", "platform_audit_events")) {
+                assertThatThrownBy(() -> update("TRUNCATE TABLE " + q + table))
+                        .hasStackTraceContaining("permission denied");
+                assertThatThrownBy(() -> owner().execute("TRUNCATE TABLE " + q + table))
+                        .hasMessageContaining("Posted history is immutable");
+            }
 
             // The startup check sees the grandfathered indexes as present, and a dropped one as missing.
             var check = new ReferenceIndexCheck(s);
             assertThat(check.missing(schema)).isEmpty();
-            update("DROP INDEX " + q + "supplier_refunds_cheque_once");
+            owner().execute("DROP INDEX " + q + "supplier_refunds_cheque_once");
             assertThat(check.missing(schema)).containsExactly("supplier_refunds_cheque_once");
         } finally {
-            update("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+            dropScratchSchema(schema);
         }
     }
 
@@ -181,7 +184,7 @@ class ReferenceIndexMigrationTest extends IntegrationTestBase {
         String schema = "refs_check_" + id().replace("-", "");
         try {
             Flyway.configure()
-                    .dataSource(s.db().getDataSource())
+                    .dataSource(scratchSchema(schema))
                     .schemas(schema)
                     .defaultSchema(schema)
                     .locations("classpath:db/migration")
@@ -193,8 +196,8 @@ class ReferenceIndexMigrationTest extends IntegrationTestBase {
             assertThat(check.report("public")).isZero();
             assertThat(output.getAll()).doesNotContain("Unique reference index");
 
-            update("DROP INDEX " + schema + ".supplier_refunds_cheque_once");
-            update("DROP INDEX " + schema + ".pos_sale_tenders_bank_reference_once");
+            owner().execute("DROP INDEX " + schema + ".supplier_refunds_cheque_once");
+            owner().execute("DROP INDEX " + schema + ".pos_sale_tenders_bank_reference_once");
             assertThat(check.report(schema)).isEqualTo(2);
             assertThat(output.getAll())
                     .contains("ERROR")
@@ -209,7 +212,7 @@ class ReferenceIndexMigrationTest extends IntegrationTestBase {
             assertThat(output.getAll().split("Unique reference index", -1).length)
                     .isEqualTo(errors);
         } finally {
-            update("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+            dropScratchSchema(schema);
         }
     }
 

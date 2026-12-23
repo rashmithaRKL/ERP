@@ -14,16 +14,11 @@ import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 class PosShiftRecoveryTest extends PosTestSupport {
     @Autowired
     PosSessionService sessionService;
-
-    @Autowired
-    PlatformTransactionManager transactions;
 
     @Test
     void earlierShiftWaitsForIndependentReviewThenHandsOverToTheNextCashier() throws Exception {
@@ -608,13 +603,8 @@ class PosShiftRecoveryTest extends PosTestSupport {
     }
 
     private void backdate(String sessionId) {
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            update("SET LOCAL session_replication_role = replica");
-            update(
-                    "UPDATE pos_sessions SET business_date=business_date-1 WHERE tenant_id=? AND id=?",
-                    t.id(),
-                    sessionId);
-        });
+        withTriggersOff(db -> db.update(
+                "UPDATE pos_sessions SET business_date=business_date-1 WHERE tenant_id=? AND id=?", t.id(), sessionId));
     }
 
     private PosCommands.CloseSession cashCount(String amount) {

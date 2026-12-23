@@ -27,7 +27,7 @@ class TaxAccountMigrationTest extends IntegrationTestBase {
                 """);
         try {
             Flyway.configure()
-                    .dataSource(s.db().getDataSource())
+                    .dataSource(scratchSchema(schema))
                     .schemas(schema)
                     .defaultSchema(schema)
                     .locations("classpath:db/migration", "filesystem:" + folder)
@@ -50,12 +50,13 @@ class TaxAccountMigrationTest extends IntegrationTestBase {
                                     + " VALUES('vat2','t1','OTHER','Other','BOTH','EXEMPT','VAT_OTHER')"))
                     .hasMessageContaining("tax_codes_output_account_fk");
             update("UPDATE " + q + "tax_codes SET output_account_code='OUTPUT_TAX' WHERE id='vat1'");
-            update("ALTER TABLE " + q + "tax_codes VALIDATE CONSTRAINT tax_codes_output_account_fk");
+            // Only the schema owner may run DDL (MB-1b): the runtime role cannot validate a constraint.
+            owner().execute("ALTER TABLE " + q + "tax_codes VALIDATE CONSTRAINT tax_codes_output_account_fk");
             assertThat(validated(schema, "tax_codes_output_account_fk")).isTrue();
             assertThat(row("SELECT account_code FROM " + q + "tax_lines WHERE id='recorded'"))
                     .containsEntry("account_code", "VAT_OTHER");
         } finally {
-            update("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+            dropScratchSchema(schema);
         }
     }
 

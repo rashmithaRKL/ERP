@@ -116,7 +116,7 @@
 .inv-valuation { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 32px; padding: 16px 18px; border-top: 1px solid var(--border); }
 .inv-valuation > div > span { display: block; font-size: 11px; color: var(--muted); }
 .inv-valuation > div > span::first-letter { text-transform: uppercase; }
-.inv-valuation > div > strong { font-size: 17px; font-family: 'Manrope Variable', sans-serif; color: var(--heading); }
+.inv-valuation > div > strong { font-size: 17px; font-family: var(--font-heading); color: var(--heading); }
 .inv-valuation > p { flex-basis: 100%; }
 
 @media (max-width: 800px) {
@@ -139,4 +139,19 @@
   .count-grid { grid-template-columns: 1fr; }
   .count-input input { height: 60px; font-size: 26px; }
   .inv-load-more { padding: 12px 14px; }
+}
+
+/* Without the Warehouses module the strip has one figure fewer: the remaining ones share the full width. */
+@media (min-width: 901px) {
+  .summary-strip.inv-summary-fill {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 900px) {
+  .summary-strip.inv-summary-fill > div:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+    border-inline-end: 0;
+  }
 }

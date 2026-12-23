@@ -20,7 +20,10 @@ import org.springframework.web.server.ResponseStatusException;
  * {@code /api/auth/mfa/*} (V17): the signed-in user's two-step sign-in. See {@link MfaService}. V42: the same routes
  * serve platform operators through {@link OperatorMfaService}; finishing the set-up or the code step marks the operator
  * session verified ({@link OperatorMfaService#VERIFIED}), and operators cannot turn two-step sign-in off. EP-1b: the
- * code step records {@code MFA_FAILED} or {@code SIGN_IN_SUCCEEDED} security events ({@link SecurityEvents}).
+ * code step records {@code MFA_FAILED} or {@code SIGN_IN_SUCCEEDED} security events ({@link SecurityEvents}). V114: an
+ * operator's finished code step or set-up makes this the operator's only session and counts as a step-up ({@link
+ * OperatorSessions#complete}); an operator's recovery-code regeneration needs a current step-up ({@link
+ * OperatorStepUp}).
  */
 @RestController
 @RequestMapping("/api/auth/mfa")
@@ -30,14 +33,24 @@ class MfaController {
     private final UserDetailsService users;
     private final Store s;
     private final SecurityEvents events;
+    private final OperatorSessions operatorSessions;
+    private final OperatorStepUp stepUp;
 
     MfaController(
-            MfaService mfa, OperatorMfaService operatorMfa, UserDetailsService users, Store s, SecurityEvents events) {
+            MfaService mfa,
+            OperatorMfaService operatorMfa,
+            UserDetailsService users,
+            Store s,
+            SecurityEvents events,
+            OperatorSessions operatorSessions,
+            OperatorStepUp stepUp) {
         this.mfa = mfa;
         this.operatorMfa = operatorMfa;
         this.users = users;
         this.s = s;
         this.events = events;
+        this.operatorSessions = operatorSessions;
+        this.stepUp = stepUp;
     }
 
     private static boolean operator(Authentication auth) {
@@ -80,6 +93,7 @@ class MfaController {
             if (session != null) session.removeAttribute(MfaService.ENROLLING);
             AuthController.signIn(users.loadUserByUsername(op.email()), req, res);
             req.getSession().setAttribute(OperatorMfaService.VERIFIED, true);
+            operatorSessions.complete(op, req);
             return result;
         }
         var result = mfa.enable(Actor.of(auth), c, k, enrolling);
@@ -110,6 +124,7 @@ class MfaController {
             session.removeAttribute(MfaService.PENDING);
             session.setAttribute(OperatorMfaService.VERIFIED, true);
             req.changeSessionId();
+            operatorSessions.complete(op, req);
             result.put("authenticated", true);
             result.put("mustChangePassword", false);
             return result;
@@ -141,8 +156,12 @@ class MfaController {
     Map<String, Object> regenerate(
             Authentication auth,
             @Valid @RequestBody AccountCommands.MfaConfirm c,
-            @RequestHeader("Idempotency-Key") String k) {
-        if (operator(auth)) return operatorMfa.regenerate(Operator.of(auth), c, k);
+            @RequestHeader("Idempotency-Key") String k,
+            HttpServletRequest req) {
+        if (operator(auth)) {
+            stepUp.require(req);
+            return operatorMfa.regenerate(Operator.of(auth), c, k);
+        }
         return mfa.regenerate(Actor.of(auth), c, k);
     }
 
