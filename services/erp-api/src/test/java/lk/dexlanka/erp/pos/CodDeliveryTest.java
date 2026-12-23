@@ -115,13 +115,21 @@ class CodDeliveryTest extends PosTestSupport {
                 List.of(
                         new CodRemittanceService.Allocation(str(first, "id"), bd("50")),
                         new CodRemittanceService.Allocation(str(third, "id"), bd("20"))),
+                null,
                 null);
+        // A fee or an over/short needs a reason first, then the supervisor's approval.
         command(cashier, "/api/pos/cod-remittances", remit)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Give a reason for the courier fee or the cash over or short"));
+        String why = "Courier fee per contract; Rs. 1 coin missing";
+        var explained = new CodRemittanceService.Remittance(
+                session, courier, "RUN-1", bd("64"), bd("5"), remit.allocations(), null, why);
+        command(cashier, "/api/pos/cod-remittances", explained)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("OVERRIDE_REQUIRED"));
         String approval = grant("COD_REMITTANCE", courier + ":RUN-1", bd("6"));
         var approved = new CodRemittanceService.Remittance(
-                session, courier, "RUN-1", bd("64"), bd("5"), remit.allocations(), approval);
+                session, courier, "RUN-1", bd("64"), bd("5"), remit.allocations(), approval, why);
         String remitKey = id();
         var remitted = json(
                 command(cashier, "/api/pos/cod-remittances", approved, remitKey).andExpect(status().isOk()));
@@ -129,6 +137,11 @@ class CodDeliveryTest extends PosTestSupport {
                 command(cashier, "/api/pos/cod-remittances", approved, remitKey).andExpect(status().isOk()));
         assertThat(remitReplay.get("id")).isEqualTo(remitted.get("id"));
         assertThat(dec(remitted.get("variance"))).isEqualByComparingTo("-1.00");
+        assertThat(remitted).containsEntry("varianceReason", why);
+        assertThat(str(
+                        row("SELECT detail FROM audit_events WHERE tenant_id=? AND action='POS_COD_REMITTED'", t.id()),
+                        "detail"))
+                .contains("reason: " + why);
         assertThat(balance("COURIER_CUSTODY")).isEqualByComparingTo("0.00");
         assertThat(balance("COURIER_FEES")).isEqualByComparingTo("5.00");
         assertThat(ledger.drawer(cashier, session).subtract(drawer)).isEqualByComparingTo("64.00");
@@ -150,6 +163,10 @@ class CodDeliveryTest extends PosTestSupport {
         assertThat(list(listed, "items")).hasSize(1);
         var one = get(finance, "/api/pos/cod-remittances/" + remitted.get("id"));
         assertThat(list(one, "allocations")).hasSize(2);
+        @SuppressWarnings("unchecked")
+        var header = (Map<String, Object>) one.get("remittance");
+        assertThat(header).containsEntry("variance_reason", why);
+        assertThat(list(listed, "items").getFirst()).containsEntry("variance_reason", why);
         query(cashier, "/api/pos/cod-remittances").andExpect(status().isForbidden());
 
         trialBalanceBalances();
