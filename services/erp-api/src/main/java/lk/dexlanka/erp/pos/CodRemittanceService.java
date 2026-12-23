@@ -48,7 +48,7 @@ class CodRemittanceService {
     record Remittance(
             @NotBlank @Size(max = 80) String sessionId,
             @NotBlank @Size(max = 80) String courierId,
-            @NotBlank @Size(max = 120) String reference,
+            @NotBlank @Size(max = 100) String reference,
 
             @NotNull @DecimalMin("0") @Digits(integer = 12, fraction = 2)
             BigDecimal received,

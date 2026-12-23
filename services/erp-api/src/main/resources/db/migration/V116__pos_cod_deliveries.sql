@@ -374,7 +374,7 @@ CREATE TABLE pos_cod_remittances (
     register_id text NOT NULL,
     session_id text NOT NULL,
     business_date date NOT NULL,
-    reference text NOT NULL CHECK (length(btrim(reference)) BETWEEN 1 AND 120),
+    reference text NOT NULL CHECK (length(btrim(reference)) BETWEEN 1 AND 100),
     gross numeric(20,2) NOT NULL CHECK (gross > 0),
     fee numeric(20,2) NOT NULL CHECK (fee >= 0 AND fee <= gross),
     received numeric(20,2) NOT NULL CHECK (received >= 0),
