@@ -18,6 +18,7 @@ import {
   colomboToday,
   collectionRemitted,
   damagedProblem,
+  handoverSummary,
   deliveryActions,
   deliveryStatus,
   instantTime,
@@ -25,10 +26,11 @@ import {
   outcomeBody,
   outstandingPath,
   returnBody,
+  returnMessage,
   timeline,
   useCouriers,
 } from './cod';
-import type { DeliveryAction, DeliveryDetail, Outstanding } from './cod';
+import type { DeliveryAction, DeliveryDetail, Outstanding, ReturnResult } from './cod';
 import { posCents } from './money';
 import { Money, PosDialog, ReasonDialog, str } from './shared';
 import './pos-cod.css';
@@ -300,6 +302,7 @@ export function DeliveryPanel({ id, onClose }: { id: string; onClose: () => void
   const { can } = useWorkspace();
   const [action, setAction] = useState<DeliveryAction | null>(null);
   const [reversing, setReversing] = useState<Row | null>(null);
+  const [notice, setNotice] = useState('');
   const refresh = usePosRefresh();
   const registers = useRegisters();
   const detail = useQuery({
@@ -314,7 +317,14 @@ export function DeliveryPanel({ id, onClose }: { id: string; onClose: () => void
   const manager = can(...MANAGERS);
 
   if (action && detail.data)
-    return <DeliveryActionDialog action={action} detail={detail.data} onClose={() => setAction(null)} />;
+    return (
+      <DeliveryActionDialog
+        action={action}
+        detail={detail.data}
+        onClose={() => setAction(null)}
+        onDone={setNotice}
+      />
+    );
   if (reversing)
     return (
       <ReasonDialog
@@ -340,6 +350,11 @@ export function DeliveryPanel({ id, onClose }: { id: string; onClose: () => void
       onClose={onClose}
     >
       <div className="pos-form">
+        {notice && (
+          <p className="pos-done" role="status">
+            {notice}
+          </p>
+        )}
         {detail.isPending && <p role="status">Loading delivery…</p>}
         {detail.isError && (
           <p role="alert" className="form-error">
@@ -467,10 +482,9 @@ export function DeliveryPanel({ id, onClose }: { id: string; onClose: () => void
             </ol>
             {detail.data.lines.length > 0 && (
               <p className="pos-muted">
-                Handed over: {detail.data.lines.length} order line
-                {detail.data.lines.length === 1 ? '' : 's'}
+                Handed over: {handoverSummary(detail.data.lines)}
                 {detail.data.custody.length > 0 &&
-                  `, from ${detail.data.custody.length} stock lot${detail.data.custody.length === 1 ? '' : 's'}`}
+                  ` from ${detail.data.custody.length} stock lot${detail.data.custody.length === 1 ? '' : 's'}`}
                 .
               </p>
             )}
@@ -514,10 +528,12 @@ function DeliveryActionDialog({
   action,
   detail,
   onClose,
+  onDone,
 }: {
   action: DeliveryAction;
   detail: DeliveryDetail;
   onClose: () => void;
+  onDone: (message: string) => void;
 }) {
   const refresh = usePosRefresh();
   const couriers = useCouriers(action === 'dispatch');
@@ -555,15 +571,23 @@ function DeliveryActionDialog({
         else if (action === 'return') {
           const problem = damagedProblem(detail.custody, damaged);
           if (problem) throw new Error(problem);
-          await request(path + '/returns', returnBody(reason, releaseStock, damaged), key);
+          const result = await request<ReturnResult>(
+            path + '/returns',
+            returnBody(reason, releaseStock, damaged),
+            key,
+          );
+          onDone(returnMessage(number, result));
         } else if (action === 'collect') {
           const amount = str(form, 'amount');
           const problem = collectionProblem(amount, due);
           if (problem) throw new Error(problem);
-          await request(
+          const result = await request<{ number?: string; customerDue?: Value }>(
             path + '/collections',
             { collectedAt: occurredAt, amount, reference: str(form, 'reference') || null },
             key,
+          );
+          onDone(
+            `Collection ${text(result.number)} recorded. The customer still owes ${posCents(serverCents(result.customerDue))}.`,
           );
         } else
           await request(path + '/outcomes', outcomeBody(action, occurredAt, reason, str(form, 'proof')), key);

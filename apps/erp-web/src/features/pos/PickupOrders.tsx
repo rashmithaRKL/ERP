@@ -400,6 +400,7 @@ export function PickupOrders({
   const delivery = delivering && (
     <CodPlanDialog
       order={delivering}
+      registerId={registerId}
       onClose={() => setDelivering(null)}
       onBooked={async (message) => {
         setNotice(message);

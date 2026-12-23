@@ -322,12 +322,13 @@ function RemittanceReport() {
               { label: 'Remittance', render: (row) => text(row.number) },
               { label: 'Business date', render: (row) => text(row.business_date) },
               { label: 'Courier', render: (row) => text(row.courier) },
-              { label: 'Register', render: (row) => registerName(row.register_id) },
+              { label: 'Register', render: (row) => text(row.register) || registerName(row.register_id) },
               { label: 'Reference', render: (row) => text(row.reference) },
               { label: 'Settled', render: (row) => <Money value={row.gross} /> },
               { label: 'Fee', render: (row) => <Money value={row.fee} /> },
               { label: 'Received', render: (row) => <Money value={row.received} /> },
               { label: 'Over / short', render: (row) => <Variance value={row.variance} /> },
+              { label: 'Reason', render: (row) => text(row.variance_reason) || '—' },
             ]}
           />
         ) : (
@@ -391,7 +392,14 @@ function RemittanceDetail({ row, onClose }: { row: Row; onClose: () => void }) {
             </dd>
           </div>
         </dl>
-        <p className="pos-muted">Recorded {instantTime(remittance.created_at)}</p>
+        {remittance.variance_reason && (
+          <p className="pos-order-note">Reason for fee or difference: {text(remittance.variance_reason)}</p>
+        )}
+        <p className="pos-muted">
+          Recorded {instantTime(remittance.created_at)}
+          {remittance.register && ' at ' + text(remittance.register)}
+          {remittance.session_number && ', shift ' + text(remittance.session_number)}
+        </p>
         {detail.isPending && <p role="status">Loading collections…</p>}
         {detail.isError && (
           <p role="alert" className="form-error">

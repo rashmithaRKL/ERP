@@ -35,6 +35,7 @@ type Recorded = {
   fee: string;
   received: string;
   variance: string;
+  varianceReason?: string | null;
 };
 
 /**
@@ -118,7 +119,7 @@ export function CourierRemittance({
         (overrideId) =>
           request<Recorded>(
             '/pos/cod-remittances',
-            remittanceBody(sessionId, courierId, reference, fee, received, allocations, overrideId),
+            remittanceBody(sessionId, courierId, reference, fee, received, allocations, overrideId, reason),
             key.current,
           ),
         requirement ?? {
@@ -173,6 +174,7 @@ export function CourierRemittance({
             </dd>
           </div>
         </dl>
+        {recorded.varianceReason && <p className="pos-order-note">Reason: {recorded.varianceReason}</p>}
         <div className="pos-toolbar">
           <button type="button" className="button primary" onClick={reset}>
             Record another courier
@@ -311,7 +313,7 @@ export function CourierRemittance({
           </dl>
           {requirement && (
             <label>
-              Reason for the fee or difference (shown to the approving manager)
+              Reason for the fee or difference (kept with the remittance and shown to the approving manager)
               <textarea
                 value={reason}
                 required

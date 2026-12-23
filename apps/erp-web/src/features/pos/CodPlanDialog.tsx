@@ -2,7 +2,16 @@ import { useRef, useState } from 'react';
 import type { Row } from '../../lib/api';
 import { request } from '../../lib/api';
 import { text } from '../../lib/format';
-import { colomboInput, defaultPromise, planBody, planProblem, useCouriers } from './cod';
+import {
+  colomboInput,
+  defaultPromise,
+  planBody,
+  planProblem,
+  remainingTotal,
+  useCouriers,
+  useRemainingQuote,
+} from './cod';
+import { serverCents } from '../receivables/money';
 import { Money, PosDialog, str } from './shared';
 
 /**
@@ -12,11 +21,14 @@ import { Money, PosDialog, str } from './shared';
  */
 export function CodPlanDialog({
   order,
+  registerId,
   onClose,
   onBooked,
   now = Date.now(),
 }: {
   order: Row;
+  /** The till's register: the remainder of the booking is quoted on it. */
+  registerId?: string;
   onClose: () => void;
   onBooked: (message: string) => Promise<unknown> | void;
   now?: number;
@@ -24,11 +36,15 @@ export function CodPlanDialog({
   const couriers = useCouriers(true);
   const [courierId, setCourierId] = useState('');
   const handover = useRef('');
+  const quote = useRemainingQuote(registerId, order.id);
+  const remaining = remainingTotal(order, quote.data);
+  const partial = serverCents(order.collected_total) > 0n;
   return (
     <PosDialog
       title={'Deliver ' + text(order.number) + ' (cash on delivery)'}
       subtitle="Booking a delivery records no payment, stock movement or drawer cash."
       submit={courierId ? 'Book and hand to courier' : 'Book delivery'}
+      disabled={quote.isFetching || remaining === null}
       wide
       onClose={onClose}
       run={async (form, key) => {
@@ -39,8 +55,9 @@ export function CodPlanDialog({
           address: str(form, 'address'),
           instructions: str(form, 'instructions'),
           promisedAt: str(form, 'promisedAt'),
-          expectedTotal: order.quoted_total,
+          expectedTotal: remaining,
         };
+        if (remaining === null) throw new Error('The remaining goods could not be priced. Try again.');
         const problem = planProblem(input);
         if (problem) throw new Error(problem);
         const tracking = str(form, 'tracking');
@@ -83,16 +100,26 @@ export function CodPlanDialog({
           </dd>
         </div>
         <div>
-          <dt>Advance paid</dt>
-          <dd>
-            <Money value={order.advance_amount} />
-          </dd>
+          <dt>{partial ? 'Remaining to deliver' : 'To deliver (today’s prices)'}</dt>
+          <dd>{quote.isFetching ? 'Pricing…' : remaining === null ? '—' : <Money value={remaining} />}</dd>
         </div>
         <div>
-          <dt>Delivery charge</dt>
-          <dd>Included in the order as a charge line</dd>
+          <dt>Advance still held</dt>
+          <dd>
+            <Money value={order.advance_remaining ?? order.advance_amount} />
+          </dd>
         </div>
       </dl>
+      {partial && (
+        <p className="pos-muted">
+          Part of this booking was already collected at the till. The delivery takes everything that remains.
+        </p>
+      )}
+      {remaining === null && !quote.isFetching && (
+        <p className="form-error" role="alert">
+          {quote.error?.message ?? 'The remaining goods could not be priced.'}
+        </p>
+      )}
       <div className="pos-row">
         <label>
           Recipient

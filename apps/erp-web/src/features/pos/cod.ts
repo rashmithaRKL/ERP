@@ -5,6 +5,7 @@ import { num, text } from '../../lib/format';
 import { centsToDecimal, toCents } from '../accounting/cents';
 import { serverCents } from '../receivables/money';
 import { POS, qs } from './api';
+import { posCents } from './money';
 import type { Requirement } from './cart';
 
 /**
@@ -313,6 +314,39 @@ export function planBody(input: PlanInput) {
   };
 }
 
+/**
+ * The plan's `expectedTotal`: what remains of the booking at today's prices, before advances. The till quote of the
+ * whole remainder is authoritative; without it (a cake not ready yet cannot be quoted for collection) the booked total
+ * stands in only while nothing has been collected. Null when the remainder is unknown.
+ */
+export function remainingTotal(order: Row, quote: { total_amount: Value } | null | undefined): Value {
+  if (quote && quote.total_amount !== null && quote.total_amount !== undefined) return quote.total_amount;
+  return serverCents(order.collected_total) === 0n ? order.quoted_total : null;
+}
+
+/** The register quote of everything that remains of a booking (V115: no `pickupLines` quotes all remaining units). */
+export function useRemainingQuote(registerId: string | undefined, pickupId: string) {
+  return useQuery({
+    queryKey: [POS, 'cod', 'remaining', registerId, pickupId],
+    queryFn: async ({ signal }) => {
+      const saved = await request<{ cart: unknown }>(
+        `/pos/pickups/${encodeURIComponent(pickupId)}` + qs({ registerId }),
+        undefined,
+        undefined,
+        { signal },
+      );
+      return request<{ total_amount: Value }>(
+        `/pos/registers/${encodeURIComponent(registerId ?? '')}/quote` + qs({ pickupId }),
+        saved.cart,
+        undefined,
+        { signal },
+      );
+    },
+    enabled: !!registerId,
+    retry: false,
+  });
+}
+
 /** A plain check before sending: the server repeats it. Returns the first problem, or ''. */
 export function planProblem(input: PlanInput, now: number = Date.now()): string {
   if (!input.recipient.trim()) return 'Enter the recipient.';
@@ -352,6 +386,35 @@ export function returnBody(reason: string, releaseStock: boolean, damaged: Recor
     releaseStock,
     ...(quarantine.length ? { quarantine } : {}),
   };
+}
+
+/** `POST /deliveries/{id}/returns` answers these with `releaseStock` (V116 with V115 cancellation). */
+export type ReturnResult = {
+  pickupCancelled?: boolean;
+  advanceAvailableAsCredit?: Value;
+  quarantineLotIds?: string[];
+};
+
+/** What the manager is told after a handback. */
+export function returnMessage(number: string, result: ReturnResult): string {
+  if (!result.pickupCancelled)
+    return `Goods for ${number} are back. The booking is open again with its stock held.`;
+  const credit = serverCents(result.advanceAvailableAsCredit);
+  const lots = result.quarantineLotIds?.length ?? 0;
+  return [
+    `Goods for ${number} are back and the booking is cancelled; its stock is released.`,
+    credit > 0n
+      ? `${posCents(credit)} of the advance is available to the customer as store credit.`
+      : 'No advance is left to credit.',
+    lots ? `${lots} quarantine lot${lots === 1 ? '' : 's'} created for damaged units.` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+/** `pickup_line_id` is the booking's line number (V115): "line 2 × 4, line 3 × 1". */
+export function handoverSummary(lines: readonly Row[]): string {
+  return lines.map((line) => `line ${text(line.pickup_line_id)} × ${num(line.quantity)}`).join(', ');
 }
 
 /** A damaged quantity must be a positive number no larger than the lot's custody. Returns the problem, or ''. */
@@ -452,7 +515,9 @@ export function remittanceBody(
   received: string,
   allocations: readonly Allocation[],
   overrideId?: string,
+  varianceReason = '',
 ) {
+  const totals = remittanceTotals(allocations, fee, received);
   return {
     sessionId,
     courierId,
@@ -464,6 +529,8 @@ export function remittanceBody(
       amount: centsToDecimal(cents(allocation.amount)),
     })),
     ...(overrideId ? { overrideId } : {}),
+    // Required (3–200 characters) with a fee or an over/short; the server keeps none otherwise.
+    ...(totals.approval > 0n ? { varianceReason: varianceReason.trim() } : {}),
   };
 }
 
