@@ -28,7 +28,7 @@ export function BuildVersion() {
   if (!build.data) return null;
   return (
     <p className="muted profile-version" aria-label="Server build">
-      DexLanka Manufacturing Pro · {buildLabel(build.data)}
+      {buildLabel(build.data)}
     </p>
   );
 }

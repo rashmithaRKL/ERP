@@ -261,4 +261,12 @@ class MfaTest extends IntegrationTestBase {
                 .andExpect(status().isOk());
         command(session, "/api/auth/mfa/setup", Map.of()).andExpect(status().isConflict());
     }
+
+    @Test
+    void theAuthenticatorAppNamesTheWorkspaceNotTheVendor() throws Exception {
+        var user = createUser(t, "SALES", PASSWORD);
+        var setup = json(command(signIn(user), "/api/auth/mfa/setup", Map.of()).andExpect(status().isOk()));
+        assertThat(str(setup, "issuer")).isEqualTo("Two-step sign-in");
+        assertThat(str(setup, "uri")).startsWith("otpauth://totp/Two-step%20sign-in:").doesNotContain("DexLanka");
+    }
 }

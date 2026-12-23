@@ -178,7 +178,7 @@ class AuthController {
         result.put("kind", "OPERATOR");
         var tenant = new LinkedHashMap<String, Object>();
         tenant.put("id", null);
-        tenant.put("name", "the DexLanka platform");
+        tenant.put("name", PlatformBrand.PLATFORM);
         tenant.put("currency", null);
         tenant.put("demo", demo);
         result.put("tenant", tenant);

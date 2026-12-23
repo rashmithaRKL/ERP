@@ -6,6 +6,9 @@ import { Overlay } from '../../components';
 import { request, token } from '../../lib/api';
 import type { Session, User } from '../../lib/api';
 import { dateTime, PASSWORD_MAX } from './api';
+import { brandOf } from '../branding/brand';
+import type { Brand } from '../branding/brand';
+import { SignInBrand, SignInFoot } from '../branding/WorkspaceBrand';
 import './admin.css';
 
 /**
@@ -210,11 +213,13 @@ function SignOutButton({ user }: { user: Session }) {
 }
 
 function FullPage({
+  brand,
   eyebrow,
   title,
   lead,
   children,
 }: {
+  brand: Brand;
   eyebrow: string;
   title: ReactNode;
   lead: ReactNode;
@@ -223,16 +228,13 @@ function FullPage({
   return (
     <div className="login-page">
       <div className="login-story">
-        <div className="brand">
-          <span>Dex</span>Lanka
-        </div>
-        <span className="login-eyebrow">MANUFACTURING PRO</span>
+        <SignInBrand brand={brand} />
         <div>
           <span className="eyebrow">{eyebrow}</span>
           <h1>{title}</h1>
           <p>{lead}</p>
         </div>
-        <span className="login-foot">Precision in every process.</span>
+        <SignInFoot brand={brand} />
       </div>
       <div className="login-form">{children}</div>
     </div>
@@ -245,6 +247,7 @@ export function MfaChallenge({ user, onDone }: { user: Session; onDone: () => vo
   const { pending, error, submit } = useCommand('/auth/mfa/verify', onDone);
   return (
     <FullPage
+      brand={brandOf(user)}
       eyebrow="TWO-STEP SIGN-IN"
       title={
         <>
@@ -282,6 +285,7 @@ export function MfaChallenge({ user, onDone }: { user: Session; onDone: () => vo
 export function MfaSetupRequired({ user, onDone }: { user: Session; onDone: () => void }) {
   return (
     <FullPage
+      brand={brandOf(user)}
       eyebrow="PROTECT YOUR ACCOUNT"
       title={
         <>

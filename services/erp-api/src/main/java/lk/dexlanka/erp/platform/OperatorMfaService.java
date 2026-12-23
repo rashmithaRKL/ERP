@@ -87,8 +87,8 @@ public class OperatorMfaService {
         audit.log(op, "OPERATOR_MFA_SETUP_STARTED", null, op.email(), "Requested a two-step sign-in setup secret");
         var result = new LinkedHashMap<String, Object>();
         result.put("secret", secret);
-        result.put("uri", Totp.uri(MfaService.ISSUER + " operators", op.email(), secret));
-        result.put("issuer", MfaService.ISSUER + " operators");
+        result.put("uri", Totp.uri(PlatformBrand.PRODUCT + " operators", op.email(), secret));
+        result.put("issuer", PlatformBrand.PRODUCT + " operators");
         result.put("account", op.email());
         return result;
     }

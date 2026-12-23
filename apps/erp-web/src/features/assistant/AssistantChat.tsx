@@ -265,7 +265,7 @@ export function AssistantChat({ open, page, onClose }: { open: boolean; page: st
                       <h3>How can I help with your ERP?</h3>
                       <p>
                         Ask about your own records, build reports with a PDF, or ask how to do something in
-                        DexLanka. I only answer about this workspace and the system.
+                        the system. I only answer about this workspace and the system.
                       </p>
                       <div className="assistant-prompts">
                         {(settings.data?.suggestions?.length

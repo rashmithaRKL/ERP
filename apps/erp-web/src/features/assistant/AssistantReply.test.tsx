@@ -75,12 +75,12 @@ describe('Ask ERP report reply', () => {
       facts: [],
       sources: [],
       scope: 'OUT_OF_SCOPE',
-      summary: "That's outside DexLanka.\n\n- Which customers are overdue?\n- Show open sales orders",
+      summary: "That's outside this system.\n\n- Which customers are overdue?\n- Show open sales orders",
       suggestions: ['Which customers are overdue?', 'Show open sales orders'],
       notice: 'I understood your question in Sinhala and answered in English.',
     };
     const html = render(refusal, () => {});
-    expect(html).toContain('outside DexLanka');
+    expect(html).toContain('outside this system');
     expect(html).toContain('class="assistant-suggestion"');
     expect(html.match(/Which customers are overdue\?/g)).toHaveLength(1);
     expect(html).toContain('answered in English');
