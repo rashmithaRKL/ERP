@@ -340,17 +340,26 @@ Tables that need more than the plain section 5 policy (each is also noted in its
   e-mail), `account_activation_tokens` (by token hash). Under forced RLS these see nothing; MB-1c needs a reviewed,
   allow-listed lookup (section 5: `SECURITY DEFINER` functions are allow-listed) that returns only the owning
   workspace, after which the request runs under that workspace's context.
+- **Read before sign-in once MB-2d brands the sign-in page:** `workspace_themes` (and `tenants` branding columns);
+  the public branding endpoint resolves the workspace from the host, then reads under that context.
 - **Nullable tenant:** `security_events` (operator and unknown-name rows). The policy must never match NULL-tenant
   rows for a workspace; operators read them through the platform role.
 - **No own `tenant_id`:** `background_job_runs` (parent `background_jobs`), `outbox_deliveries` (parent
   `outbox_events`). Either add `tenant_id` with a composite FK (expand-and-contract) or use an `EXISTS` policy through
   the parent; the first matches every other tenant-owned table.
-- **Cross-workspace workers (MB-1e):** the job worker (`background_jobs`, `background_job_runs`), the outbox relay
+- **Cross-workspace workers (MB-1e):** the job worker (`background_jobs`, `background_job_runs`, and the product
+  import chunks of `import_jobs`/`import_job_rows`), the outbox relay
   (`outbox_events`, `outbox_deliveries`) and the licence `tickAll` (`licence_status`) run without a request; they use
   the platform role and set the context per workspace.
 - **Operator console writes into workspaces:** provisioning (`TenantSetup`, `ProvisioningService`) inserts the
-  workspace's `factories`, `warehouses`, first `users` row and `workspace_subscriptions`, and the
+  workspace's `factories`, `warehouses`, first `users` row and `workspace_subscriptions`; the module commands write
+  `workspace_modules` and the operator's administrator links write `account_activation_tokens`; and the
   `AFTER INSERT ON tenants` triggers seed units, chart of accounts, defect codes, dunning levels, leave types and the
   other per-workspace `reference` rows; the new workspace's context must be set before those inserts.
+- **Database functions that read tenant tables:** `workspace_plan()` reads `workspace_modules` and
+  `subscription_plans`; the journal trigger `journal_entry_backdating_window()` reads `backdating_settings` and
+  `backdating_approvals`. They run as the caller (not `SECURITY DEFINER`), so under RLS they see the current
+  workspace's rows only, which is what a workspace request needs. The operator console's lists (`OperatorQuery`) call
+  `workspace_plan()` for every workspace in one query: they need the platform role (MB-1e).
 - **`tenants`** is platform-owned, but every workspace reads its own row (name, currency, branding): MB-1c decides
   between an own-row policy (`id = app_current_tenant()`) and reads through the platform role.

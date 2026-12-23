@@ -545,8 +545,10 @@ The frontend depends on these keys and their row shapes: changing an existing se
 the file's Vocabulary section defines every value. Dropping or renaming a table updates its row. `npm run check:tables`
 (seconds, static, also in CI before the API tests) checks names and `From` against the migration files;
 `TableClassificationTest` (in `npm run test:api`) checks every row against the migrated catalogue — tenant column and
-its nullability, the `via` parent's foreign key, RLS expectation and the `truncate`/`immutable`/`guarded` triggers —
-and prints one line per disagreement.
+its nullability, the `via` parent's foreign key, the RLS state (`required`/`invoker` until MB-1c, `enforced` once the
+table is enabled, forced and has the `tenant_isolation` policy; never half on) and the
+`truncate`/`immutable`/`undeletable`/`guarded` triggers — and prints one line per disagreement. A table created inside a
+`DO` block counts too.
 
 ### 8. Database triggers (do not work around them)
 
