@@ -1,6 +1,7 @@
 package lk.dexlanka.erp.platform;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 import com.fasterxml.jackson.core.util.DefaultIndenter;
 import com.fasterxml.jackson.core.util.DefaultPrettyPrinter;
@@ -31,17 +32,22 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 /**
  * MB-7a: the permission catalogue in {@code docs/api/permissions.json} and {@code docs/api/PERMISSIONS.md} is generated
  * from the running application's handler mappings and today's access maps ({@link PermissionCatalogue}). This test
- * fails when an endpoint has no permission, a role check cannot be resolved, a page's web roles differ from the
- * server's page table, or a committed file is stale; {@code -Dpermissions.write=true} rewrites both files.
+ * fails when a route has no permission (a read without a {@link ReadAccess} rule, a route missing from the committed
+ * catalogue, a workspace write without a role check that {@link PermissionCatalogue#UNGUARDED_BY_DESIGN} does not
+ * list), a role check cannot be resolved, a page's web roles differ from the server's page table, or a committed file
+ * is stale; {@code -Dpermissions.write=true} rewrites both files.
  *
  * <p>It also proves the source reading against the running API: every role a scanned check leaves out is refused
- * with 403 on the record-bound actions that take no request body.
+ * with 403 on the record-bound actions that take no request body, and every workspace role, ADMIN included, is refused
+ * every platform (operator console) endpoint. {@code lk.dexlanka.erp.PermissionCatalogueCrossCheckTest} holds the
+ * committed catalogue against {@code RoleAccessMatrixTest} and {@code entitlements/modules.json}.
  */
 class PermissionCatalogueTest extends IntegrationTestBase {
     private static final Path JSON = Path.of("../../docs/api/permissions.json");
     private static final Path MARKDOWN = Path.of("../../docs/api/PERMISSIONS.md");
     private static final Pattern VARIABLE = Pattern.compile("\\{[^}]+}");
     private static final String ROLE_DENIED = "Your role cannot perform this action";
+    private static final String OPERATOR_ONLY = "OPERATOR_ONLY";
 
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
@@ -90,23 +96,129 @@ class PermissionCatalogueTest extends IntegrationTestBase {
         return rows;
     }
 
+    /** {@code METHOD /path} or {@code METHOD /path?params}, as {@link PermissionCatalogue.Endpoint#key()}. */
+    static String key(Map<String, Object> row) {
+        return row.get("method") + " " + row.get("path") + (row.containsKey("params") ? "?" + row.get("params") : "");
+    }
+
     @Test
+    @SuppressWarnings("unchecked")
     void everyEndpointBelongsToExactlyOnePermission() {
         var endpoints = catalogue.endpoints();
-        assertThat(endpoints).as("/api endpoints found").hasSizeGreaterThan(600);
+        assertThat(endpoints).as("/api endpoints found").hasSizeGreaterThan(700);
+        var findings = (Map<String, Object>) built.get("findings");
+        assertThat((List<String>) findings.get("unmappedRoutes"))
+                .as("routes without a permission: give every GET a ReadAccess rule")
+                .isEmpty();
         var seen = new HashSet<String>();
         var twice = new ArrayList<String>();
         for (var row : endpointRows()) {
-            String key = row.get("method") + " " + row.get("path");
+            String key = key(row);
             if (!seen.add(key)) twice.add(key);
         }
         assertThat(twice).as("endpoints in more than one permission").isEmpty();
         var missing = endpoints.stream()
-                .map(e -> e.method() + " " + e.path())
+                .map(PermissionCatalogue.Endpoint::key)
                 .filter(k -> !seen.contains(k))
                 .toList();
         assertThat(missing).as("endpoints without a permission").isEmpty();
         assertThat(seen).hasSameSizeAs(endpoints);
+    }
+
+    /**
+     * Every route Spring serves is in the committed {@code permissions.json} under the permission the catalogue derives
+     * for it, and every committed route still exists: a new route fails here with its name until the catalogue is
+     * regenerated and reviewed.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void everyRouteIsInTheCommittedCatalogue() throws IOException {
+        var committed = new LinkedHashMap<String, String>();
+        var file = (Map<String, Object>) new ObjectMapper().readValue(Files.readString(JSON), Map.class);
+        for (var p : (List<Map<String, Object>>) file.get("permissions")) {
+            var rows = (List<Map<String, Object>>) p.get("endpoints");
+            if (rows != null) for (var row : rows) committed.put(key(row), (String) p.get("id"));
+        }
+        var live = new LinkedHashMap<String, String>();
+        for (var p : permissions()) {
+            var rows = (List<Map<String, Object>>) p.get("endpoints");
+            if (rows != null) for (var row : rows) live.put(key(row), (String) p.get("id"));
+        }
+        var unmapped = new ArrayList<String>();
+        var moved = new ArrayList<String>();
+        for (var e : catalogue.endpoints()) {
+            String id = committed.get(e.key());
+            if (id == null) unmapped.add(e.key() + " -> " + live.get(e.key()));
+            else if (!id.equals(live.get(e.key()))) moved.add(e.key() + " " + id + " -> " + live.get(e.key()));
+        }
+        var gone = committed.keySet().stream()
+                .filter(k ->
+                        catalogue.endpoints().stream().noneMatch(e -> e.key().equals(k)))
+                .toList();
+        String hint = ": review and regenerate with " + PermissionCatalogue.REGENERATE;
+        assertThat(unmapped)
+                .as("routes missing from docs/api/permissions.json" + hint)
+                .isEmpty();
+        assertThat(moved).as("routes whose permission changed" + hint).isEmpty();
+        assertThat(gone)
+                .as("routes in docs/api/permissions.json that no longer exist" + hint)
+                .isEmpty();
+    }
+
+    /**
+     * A workspace write that reaches no {@code Actor.allow} or approval-policy check is open to every signed-in role, so
+     * each one must be listed with its reason; a new one fails until it gets a check or a reviewed reason.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void everyWorkspaceWriteHasARoleCheckOrAReviewedReason() {
+        var findings = (Map<String, Object>) built.get("findings");
+        var unguarded = ((List<Map<String, Object>>) findings.get("actionsWithoutRoleCheck"))
+                .stream().map(PermissionCatalogueTest::key).toList();
+        assertThat(unguarded)
+                .as("workspace writes without a role check: add Actor.allow, or list the route with its reason in"
+                        + " PermissionCatalogue.UNGUARDED_BY_DESIGN")
+                .isSubsetOf(PermissionCatalogue.UNGUARDED_BY_DESIGN.keySet());
+        assertThat(PermissionCatalogue.UNGUARDED_BY_DESIGN.keySet())
+                .as("UNGUARDED_BY_DESIGN entries that now have a role check or no longer exist: remove them")
+                .isSubsetOf(unguarded);
+    }
+
+    /**
+     * The operator console is a separate set of {@code platform} permissions: every {@code /api/operator/**} route is
+     * one, held by the platform operator alone (no workspace role, ADMIN included), and its writes need a step-up.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void operatorRoutesArePlatformPermissionsOutsideTheWorkspaceRoles() {
+        int console = 0;
+        for (var p : permissions()) {
+            boolean platform = "platform".equals(p.get("kind"));
+            assertThat(((String) p.get("id")).startsWith("platform."))
+                    .as(p.get("id") + " id prefix")
+                    .isEqualTo(platform);
+            var rows = (List<Map<String, Object>>) p.get("endpoints");
+            if (platform) {
+                assertThat(p.get("roles")).as(p.get("id") + " workspace roles").isEqualTo(List.of());
+                assertThat(p.get("principal")).isEqualTo(PermissionCatalogue.PLATFORM_PRINCIPAL);
+                assertThat(p.get("modules")).as(p.get("id") + " plan modules").isEqualTo(List.of());
+            }
+            if (rows == null) continue;
+            for (var row : rows) {
+                boolean consoleRoute = ((String) row.get("path")).startsWith("/api/operator/");
+                assertThat(consoleRoute).as(key(row) + " in " + p.get("id")).isEqualTo(platform);
+                if (!consoleRoute) continue;
+                console++;
+                assertThat(row.get("access")).isEqualTo("platform");
+                boolean write = !"GET".equals(row.get("method"));
+                boolean session = List.of(OperatorStepUp.ROUTE, OperatorSessions.KEEP_ALIVE)
+                        .contains(row.get("path"));
+                assertThat(Boolean.TRUE.equals(row.get("stepUp")))
+                        .as(key(row) + " needs a step-up")
+                        .isEqualTo(write && !session);
+            }
+        }
+        assertThat(console).as("operator console routes").isGreaterThan(25);
     }
 
     @Test
@@ -146,6 +258,12 @@ class PermissionCatalogueTest extends IntegrationTestBase {
         // a constant in another class (PosAccess.MANAGERS) and a statically imported one (AccountingRules.FINANCE)
         assertThat(byId.get("pos.registers.create").get("roles")).isEqualTo(List.of("ADMIN", "SALES"));
         assertThat(byId.get("accounting.journals.create").get("roles")).isEqualTo(List.of("ADMIN", "FINANCE"));
+        // a collection constant passed as CONSTANT.toArray(String[]::new) (BackdatingControl.APPROVERS)
+        assertThat(byId.get("backdating.requests.approve").get("roles")).isEqualTo(List.of("ADMIN", "FINANCE"));
+        // the operator console: platform permissions, writes behind a step-up, the step-up itself not
+        assertThat(byId.get("platform.workspaces.suspend").get("stepUp")).isEqualTo(true);
+        assertThat(byId.get("platform.step_up").get("stepUp")).isNull();
+        assertThat(byId.get("platform.workspaces.read").get("roles")).isEqualTo(List.of());
         // a read rule, a state section, a page, a field class
         assertThat(byId.get("purchases.read").get("roles")).isEqualTo(List.of("ADMIN", "PLANNER", "WAREHOUSE"));
         assertThat(byId.get("state.accounting.read").get("roles")).isEqualTo(List.of("ADMIN", "FINANCE"));
@@ -164,7 +282,7 @@ class PermissionCatalogueTest extends IntegrationTestBase {
         var actors = new LinkedHashMap<String, Actor>();
         for (String role : ReadAccess.ROLES) actors.put(role, createUser(tenant.id(), role));
         var handlers = new LinkedHashMap<String, PermissionCatalogue.Endpoint>();
-        for (var e : catalogue.endpoints()) handlers.put(e.method() + " " + e.path(), e);
+        for (var e : catalogue.endpoints()) handlers.put(e.key(), e);
 
         var failures = new ArrayList<String>();
         int probed = 0;
@@ -175,7 +293,7 @@ class PermissionCatalogueTest extends IntegrationTestBase {
                 var checks = (List<Map<String, Object>>) row.get("checks");
                 if (checks == null || checks.isEmpty()) continue;
                 String path = (String) row.get("path");
-                var endpoint = handlers.get(row.get("method") + " " + path);
+                var endpoint = handlers.get(key(row));
                 if (!probeable(endpoint)) continue;
                 var roles = (List<String>) row.get("roles");
                 String concrete = concrete(endpoint);
@@ -195,6 +313,35 @@ class PermissionCatalogueTest extends IntegrationTestBase {
         assertThat(failures)
                 .as("roles the scanned checks leave out but the API lets through")
                 .isEmpty();
+    }
+
+    /**
+     * The operator console refuses every workspace role, ADMIN included, with 403 {@code OPERATOR_ONLY} on every
+     * platform endpoint, before the handler or the request body is reached.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void everyWorkspaceRoleIsRefusedEveryPlatformPermission() throws Exception {
+        var tenant = createTenant("Platform permissions");
+        var actors = new LinkedHashMap<String, Actor>();
+        for (String role : ReadAccess.ROLES) actors.put(role, createUser(tenant.id(), role));
+        var failures = new ArrayList<String>();
+        int probed = 0;
+        for (var e : catalogue.endpoints()) {
+            if (!e.path().startsWith("/api/operator/")) continue;
+            String path = concrete(e);
+            for (var actor : actors.values()) {
+                var request = e.method().equals("GET") ? get(path) : commandRequest(path, null);
+                var result = mvc.perform(request.with(as(actor))).andReturn();
+                probed++;
+                String body = result.getResponse().getContentAsString();
+                if (result.getResponse().getStatus() != 403 || !body.contains(OPERATOR_ONLY))
+                    failures.add(actor.role() + " " + e.key() + " -> "
+                            + result.getResponse().getStatus() + " " + body);
+            }
+        }
+        assertThat(probed).as("platform endpoints probed").isGreaterThan(25 * ReadAccess.ROLES.size());
+        assertThat(failures).as("platform endpoints a workspace role reaches").isEmpty();
     }
 
     /** The endpoint's path with a random value of the right type for each path variable. */

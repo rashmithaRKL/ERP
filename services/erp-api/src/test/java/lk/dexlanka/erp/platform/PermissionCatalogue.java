@@ -31,6 +31,9 @@ import org.springframework.web.util.pattern.PathPatternParser;
  *   <li>{@code read} — one per {@link ReadAccess} rule (the read allow-list the interceptor enforces);
  *   <li>{@code action} — every other endpoint (the API's writes are all {@code POST}), its roles taken from the
  *       {@link Actor#allow} and approval-policy checks the handler reaches ({@link RoleGuardScanner});
+ *   <li>{@code platform} — the platform operator console ({@code /api/operator/**}): held by the platform operator
+ *       ({@value #PLATFORM_PRINCIPAL}) alone, never by a workspace role, ADMIN included ({@code EntitlementInterceptor}
+ *       answers {@code OPERATOR_ONLY}); its writes need a fresh step-up ({@link OperatorStepUp});
  * </ul>
  *
  * and alongside them {@code state} ({@link ReadAccess#STATE} sections), {@code page} (the web navigation in
@@ -44,11 +47,58 @@ import org.springframework.web.util.pattern.PathPatternParser;
 final class PermissionCatalogue {
     static final int VERSION = 1;
 
+    /** The principal that holds the {@code platform} permissions ({@code /api/auth/me} {@code role} of an operator). */
+    static final String PLATFORM_PRINCIPAL = "PLATFORM_OPERATOR";
+
+    private static final String CONSOLE = "/api/operator/";
+
+    /** The permission kinds, in catalogue order. */
+    static final List<String> KINDS = List.of("read", "action", "state", "page", "field", "approval", "platform");
+
+    /**
+     * Workspace writes that reach no {@link Actor#allow} or approval-policy check on purpose, each with the reason. A new
+     * write without a check fails {@code PermissionCatalogueTest}: add the check, or list it here after review.
+     */
+    static final Map<String, String> UNGUARDED_BY_DESIGN = Map.ofEntries(
+            Map.entry(
+                    "POST /api/auth/mfa/disable",
+                    "Own account: turns off the caller's own two-step sign-in; refused when the MFA policy requires it for"
+                            + " the caller's role"),
+            Map.entry("POST /api/auth/mfa/enable", "Own account: the caller's own two-step sign-in"),
+            Map.entry("POST /api/auth/mfa/recovery-codes", "Own account: the caller's own recovery codes"),
+            Map.entry("POST /api/auth/mfa/setup", "Own account: the caller's own two-step sign-in"),
+            Map.entry("POST /api/auth/mfa/verify", "Own account: the caller's own two-step sign-in"),
+            Map.entry("POST /api/auth/password", "Own account: the caller's own password"),
+            Map.entry(
+                    "POST /api/tax/calculate",
+                    "Read-only preview: computes tax and stores nothing (EntitlementInterceptor READ_PREVIEWS)"),
+            Map.entry(
+                    "POST /api/workforce/attendance/clock-in",
+                    "Every role records its own time; acting for another employee needs a supervisor role"
+                            + " (WorkforceRules.supervisor)"),
+            Map.entry(
+                    "POST /api/workforce/attendance/{id}/clock-out",
+                    "Every role records its own time; acting for another employee needs a supervisor role"
+                            + " (WorkforceRules.supervisor)"),
+            Map.entry(
+                    "POST /api/workforce/leave/requests",
+                    "Every role requests its own leave; requesting for another employee needs a supervisor role"
+                            + " (WorkforceRules.supervisor)"),
+            Map.entry(
+                    "POST /api/workforce/leave/requests/{id}/cancel",
+                    "Every role cancels its own leave request; another employee's needs a supervisor role"
+                            + " (WorkforceRules.supervisor)"),
+            Map.entry(
+                    "POST /api/workforce/timesheets/submit",
+                    "Every role submits its own timesheet; another employee's needs a supervisor role"
+                            + " (WorkforceRules.supervisor)"));
+
     /** Last path segments that name an action (anything else after a collection is a sub-collection: create). */
     static final Set<String> VERBS = Set.of(
             "activate",
             "allocate",
             "apply",
+            "apply-template",
             "approve",
             "ask",
             "calculate",
@@ -77,6 +127,7 @@ final class PermissionCatalogue {
             "generate",
             "import",
             "inspect",
+            "keep-alive",
             "lift",
             "make-current",
             "notify",
@@ -87,6 +138,7 @@ final class PermissionCatalogue {
             "post",
             "prepare",
             "preview",
+            "print",
             "publish",
             "quote",
             "reactivate",
@@ -99,19 +151,23 @@ final class PermissionCatalogue {
             "remove",
             "reopen",
             "reprint",
+            "reset",
             "reset-mfa",
             "reset-password",
             "resolve",
             "resume",
+            "retry",
             "return",
             "reverse",
             "review",
             "setup-done",
             "start",
+            "step-up",
             "submit",
             "suspend",
             "unlock",
             "unmatch",
+            "use-plan",
             "validate",
             "verify",
             "void");
@@ -121,20 +177,36 @@ final class PermissionCatalogue {
             "branding",
             "credit-limit",
             "credit-policy",
+            "customer",
+            "kit",
             "licence",
+            "lifecycle",
+            "modules",
             "organization",
             "password",
+            "preferred",
             "profile",
+            "retail",
             "scale-label",
             "settings",
             "status",
-            "workspace-branding");
+            "stock-levels",
+            "type",
+            "workspace-branding",
+            "workspace-theme");
 
     private static final Pattern ID = Pattern.compile("[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+");
     private static final PathPatternParser PARSER = new PathPatternParser();
 
-    /** One {@code /api} endpoint: an HTTP method (or ANY) and a mapping pattern. */
-    record Endpoint(String method, String path, HandlerMethod handler) {}
+    /**
+     * One {@code /api} endpoint: an HTTP method (or ANY), a mapping pattern and the mapping's request-parameter
+     * condition ({@code format=xlsx}; empty for none), which tells apart two handlers on one method and path.
+     */
+    record Endpoint(String method, String path, String params, HandlerMethod handler) {
+        String key() {
+            return method + " " + path + (params.isEmpty() ? "" : "?" + params);
+        }
+    }
 
     private final List<Endpoint> endpoints;
     private final RoleGuardScanner scanner;
@@ -193,6 +265,7 @@ final class PermissionCatalogue {
         var unguarded = new ArrayList<Map<String, Object>>();
         var unresolved = new ArrayList<Map<String, Object>>();
         var narrowed = new ArrayList<Map<String, Object>>();
+        var unmapped = new ArrayList<String>();
 
         // read: one per ReadAccess rule, in match order
         var readsByRule = new LinkedHashMap<ReadAccess.Rule, List<Map<String, Object>>>();
@@ -200,30 +273,54 @@ final class PermissionCatalogue {
         // action: one per derived id
         var actions = new TreeMap<String, List<Map<String, Object>>>();
         var approvals = new TreeMap<String, List<String>>();
+        // platform: the operator console, one per derived id
+        var platform = new TreeMap<String, List<Map<String, Object>>>();
 
         for (var e : endpoints) {
             boolean read = e.method().equals("GET") || e.method().equals("ANY");
+            if (access(e).equals("platform")) {
+                platform.computeIfAbsent(platformId(e.method(), e.path()), k -> new ArrayList<>())
+                        .add(platformRow(e));
+                continue;
+            }
             var guard = scanner.scan(
                     e.handler().getBeanType(), e.handler().getMethod().getName());
             var row = endpointRow(e, guard);
             for (var c : guard.checks()) {
-                if (c.kind().equals(RoleGuardScanner.Check.UNRESOLVED))
-                    unresolved.add(Map.of("method", e.method(), "path", e.path(), "check", c.detail(), "at", c.at()));
+                if (c.kind().equals(RoleGuardScanner.Check.UNRESOLVED)) {
+                    var u = new LinkedHashMap<String, Object>();
+                    u.put("method", e.method());
+                    u.put("path", e.path());
+                    u.put("check", c.detail());
+                    u.put("at", c.at());
+                    unresolved.add(u);
+                }
                 if (c.kind().equals(RoleGuardScanner.Check.APPROVAL_POLICY))
                     approvals
                             .computeIfAbsent(c.detail(), k -> new ArrayList<>())
                             .add(e.method() + " " + e.path());
             }
             if (read) {
-                var rule = ReadAccess.rule(e.path())
-                        .orElseThrow(() -> new IllegalStateException("No ReadAccess rule for GET " + e.path()));
+                var rule = ReadAccess.rule(e.path()).orElse(null);
+                if (rule == null) {
+                    unmapped.add(e.key() + " (no ReadAccess rule)");
+                    continue;
+                }
                 var service = guard.roles();
                 if (guard.found() && service != null) {
                     var effective = ordered(
                             rule.roles().stream().filter(service::contains).toList());
                     if (!effective.equals(ordered(rule.roles()))) {
-                        row.put("roles", effective);
-                        narrowed.add(Map.of("path", e.path(), "roles", effective));
+                        var n = new LinkedHashMap<String, Object>();
+                        n.put("path", e.path());
+                        n.put("roles", effective);
+                        if (guard.branched()) {
+                            // Only some requests reach the check: the rule's roles read the rest.
+                            row.put("conditional", true);
+                            row.put("narrowedRoles", effective);
+                            n.put("when", guard.conditions());
+                        } else row.put("roles", effective);
+                        narrowed.add(n);
                     }
                 }
                 readsByRule.get(rule).add(row);
@@ -234,6 +331,8 @@ final class PermissionCatalogue {
                     u.put("path", e.path());
                     u.put("handler", handler(e));
                     if (!guard.notes().isEmpty()) u.put("roleLogic", guard.notes());
+                    String reason = UNGUARDED_BY_DESIGN.get(e.key());
+                    if (reason != null) u.put("reason", reason);
                     unguarded.add(u);
                 }
                 actions.computeIfAbsent(actionId(e.method(), e.path()), k -> new ArrayList<>())
@@ -243,6 +342,8 @@ final class PermissionCatalogue {
 
         var readIds = new LinkedHashSet<String>();
         readsByRule.forEach((rule, rows) -> {
+            // The operator console's NO_ROLE rule: its endpoints are platform permissions.
+            if (rows.isEmpty() && rule.roles().isEmpty()) return;
             String id = readId(rule);
             if (!readIds.add(id)) throw new IllegalStateException("Duplicate read permission id " + id);
             var p = permission(id, "read", rule.reason());
@@ -343,6 +444,19 @@ final class PermissionCatalogue {
             permissions.add(p);
         }
 
+        platform.forEach((id, rows) -> {
+            var p = permission(id, "platform", describeAction(id, rows));
+            p.put("modules", List.of());
+            p.put("roles", List.of());
+            p.put("principal", PLATFORM_PRINCIPAL);
+            if (rows.stream().anyMatch(r -> Boolean.TRUE.equals(r.get("stepUp")))) p.put("stepUp", true);
+            p.put(
+                    "source",
+                    "EntitlementInterceptor principal boundary (OPERATOR_ONLY), ReadAccess NO_ROLE rule, OperatorStepUp");
+            p.put("endpoints", rows);
+            permissions.add(p);
+        });
+
         for (var p : permissions) {
             String id = (String) p.get("id");
             if (!ID.matcher(id).matches()) throw new IllegalStateException("Invalid permission id " + id);
@@ -351,6 +465,7 @@ final class PermissionCatalogue {
         if (new LinkedHashSet<>(ids).size() != ids.size())
             throw new IllegalStateException("Duplicate permission ids: " + duplicates(ids));
 
+        findings.put("unmappedRoutes", unmapped);
         findings.put("actionsWithoutRoleCheck", unguarded);
         findings.put("unresolvedChecks", unresolved);
         findings.put("readsNarrowedByService", narrowed);
@@ -360,14 +475,15 @@ final class PermissionCatalogue {
         root.put(
                 "$comment",
                 "Generated by PermissionCatalogueTest (MB-7a) from ReadAccess, Actor.allow checks, approval policies,"
-                        + " FieldAccess, entitlements/modules.json and routes.tsx. Do not edit by hand; see"
-                        + " docs/api/PERMISSIONS.md for how to regenerate.");
+                        + " FieldAccess, entitlements/modules.json, routes.tsx and the operator console guards. Do not"
+                        + " edit by hand; see docs/api/PERMISSIONS.md for how to regenerate.");
         root.put("version", VERSION);
         root.put("roles", ReadAccess.ROLES);
+        root.put("platformPrincipal", PLATFORM_PRINCIPAL);
         var counts = new LinkedHashMap<String, Object>();
         counts.put("endpoints", endpoints.size());
         counts.put("permissions", permissions.size());
-        for (String kind : List.of("read", "action", "state", "page", "field", "approval"))
+        for (String kind : KINDS)
             counts.put(
                     kind,
                     permissions.stream().filter(p -> kind.equals(p.get("kind"))).count());
@@ -379,10 +495,27 @@ final class PermissionCatalogue {
 
     // ------------------------------------------------------------------ endpoints
 
+    /** A console endpoint: the platform operator only; its writes need a fresh step-up. */
+    private static Map<String, Object> platformRow(Endpoint e) {
+        var row = new LinkedHashMap<String, Object>();
+        row.put("method", e.method());
+        row.put("path", e.path());
+        if (!e.params().isEmpty()) row.put("params", e.params());
+        row.put("handler", handler(e));
+        row.put("access", "platform");
+        boolean unsafe = !e.method().equals("GET")
+                && !e.method().equals("HEAD")
+                && !e.method().equals("OPTIONS");
+        if (unsafe && !e.path().equals(OperatorStepUp.ROUTE) && !e.path().equals(OperatorSessions.KEEP_ALIVE))
+            row.put("stepUp", true);
+        return row;
+    }
+
     private Map<String, Object> endpointRow(Endpoint e, RoleGuardScanner.Guard guard) {
         var row = new LinkedHashMap<String, Object>();
         row.put("method", e.method());
         row.put("path", e.path());
+        if (!e.params().isEmpty()) row.put("params", e.params());
         row.put("handler", handler(e));
         row.put("module", module(e.path()));
         String access = access(e);
@@ -390,11 +523,9 @@ final class PermissionCatalogue {
         if (warehouseScoped(e)) row.put("warehouseScoped", true);
         boolean read = e.method().equals("GET") || e.method().equals("ANY");
         if (!read) {
-            var roles = access.equals("operator")
-                    ? List.<String>of()
-                    : guard.found() && guard.roles() != null ? ordered(guard.roles()) : ReadAccess.ROLES;
+            var roles = guard.found() && guard.roles() != null ? ordered(guard.roles()) : ReadAccess.ROLES;
             row.put("roles", roles);
-            if (guard.conditional() && !access.equals("operator")) row.put("conditional", true);
+            if (guard.conditional()) row.put("conditional", true);
         }
         if (!guard.checks().isEmpty()) {
             var checks = new ArrayList<Map<String, Object>>();
@@ -404,6 +535,7 @@ final class PermissionCatalogue {
                 m.put("at", c.at());
                 if (!c.roles().isEmpty()) m.put("roles", c.roles());
                 m.put("detail", c.detail());
+                if (c.when() != null) m.put("when", c.when());
                 checks.add(m);
             }
             row.put("checks", checks);
@@ -412,9 +544,10 @@ final class PermissionCatalogue {
         return row;
     }
 
+    /** {@code public} (signed out too), {@code platform} (the operator console) or {@code workspace}. */
     private String access(Endpoint e) {
         if (publicPaths.contains(e.path())) return "public";
-        if (e.path().startsWith("/api/operator/")) return "operator";
+        if (e.path().startsWith(CONSOLE)) return "platform";
         return "workspace";
     }
 
@@ -452,13 +585,19 @@ final class PermissionCatalogue {
         var out = new ArrayList<Endpoint>();
         mappings.forEach((info, handler) -> {
             var methods = info.getMethodsCondition().getMethods();
+            String params = info.getParamsCondition().getExpressions().stream()
+                    .map(Object::toString)
+                    .sorted()
+                    .collect(Collectors.joining("&"));
             for (String pattern : info.getPatternValues()) {
                 if (!pattern.startsWith("/api/")) continue;
-                if (methods.isEmpty()) out.add(new Endpoint("ANY", pattern, handler));
-                for (RequestMethod m : methods) out.add(new Endpoint(m.name(), pattern, handler));
+                if (methods.isEmpty()) out.add(new Endpoint("ANY", pattern, params, handler));
+                for (RequestMethod m : methods) out.add(new Endpoint(m.name(), pattern, params, handler));
             }
         });
-        out.sort(Comparator.comparing(Endpoint::path).thenComparing(Endpoint::method));
+        out.sort(Comparator.comparing(Endpoint::path)
+                .thenComparing(Endpoint::method)
+                .thenComparing(Endpoint::params));
         return List.copyOf(out);
     }
 
@@ -476,6 +615,17 @@ final class PermissionCatalogue {
     }
 
     // ------------------------------------------------------------------ ids
+
+    /**
+     * {@code GET /api/operator/workspaces/{id}} → {@code platform.workspaces.read}, {@code POST
+     * /api/operator/workspaces/{id}/suspend} → {@code platform.workspaces.suspend}: the console path below
+     * {@code /api/operator}, named like a read or an action.
+     */
+    static String platformId(String method, String path) {
+        String rest = "/api/" + path.substring(CONSOLE.length());
+        boolean read = method.equals("GET") || method.equals("ANY");
+        return "platform." + (read ? literals(rest) + ".read" : actionId(method, rest));
+    }
 
     /** {@code /api/purchases/orders/*} → {@code purchases.orders.read}. */
     static String readId(ReadAccess.Rule rule) {
@@ -680,13 +830,24 @@ final class PermissionCatalogue {
                 "contract that later phases build on is [`permissions.openapi.json`](permissions.openapi.json) and section\n");
         out.append("\"MB-7a permission catalogue\" of [`API.md`](API.md).\n\n");
         out.append(
-                "`PermissionCatalogueTest` fails when an endpoint has no permission, a role check cannot be read, a page's\n");
-        out.append("web roles differ from the server's page table, or either file is stale. Regenerate both with\n\n");
+                "`PermissionCatalogueTest` fails when a route has no permission (a read without a `ReadAccess` rule, a route\n");
+        out.append(
+                "missing from the committed catalogue, or a workspace write without a role check that is not listed as\n");
+        out.append(
+                "self-service), a role check cannot be read, a page's web roles differ from the server's page table, or\n");
+        out.append(
+                "either file is stale. `PermissionCatalogueCrossCheckTest` holds the catalogue against `RoleAccessMatrixTest`\n");
+        out.append("and `entitlements/modules.json`. Regenerate both files with\n\n");
         out.append("```\n").append(REGENERATE).append("\n```\n\n");
         out.append(
-                "**Reading it.** Roles are today's fixed roles; ADMIN passes every check, so it holds every permission\n");
+                "**Reading it.** Roles are today's fixed workspace roles; ADMIN passes every check, so it holds every\n");
+        out.append("workspace permission. The operator console (`/api/operator/**`) is a separate set of `platform`\n");
         out.append(
-                "except the operator console. *Conditional* means the handler checks different roles depending on the\n");
+                "permissions held only by the platform operator (`PLATFORM_OPERATOR`), never by a workspace role, ADMIN\n");
+        out.append(
+                "included; its writes also need a fresh step-up. Each endpoint's `access` is `public` (signed out too),\n");
+        out.append(
+                "`workspace` or `platform`. *Conditional* means the handler checks different roles depending on the\n");
         out.append(
                 "action, the record or the request (all of them are listed under the endpoint in the JSON). A permission\n");
         out.append(
@@ -698,7 +859,7 @@ final class PermissionCatalogue {
         counts.forEach(
                 (k, v) -> out.append("| ").append(k).append(" | ").append(v).append(" |\n"));
         out.append("\n### Permissions held per role\n\n| Role |");
-        var kinds = List.of("read", "action", "state", "page", "field", "approval");
+        var kinds = KINDS;
         for (String k : kinds) out.append(' ').append(k).append(" |");
         out.append("\n|---|");
         for (int i = 0; i < kinds.size(); i++) out.append("---:|");
@@ -713,8 +874,19 @@ final class PermissionCatalogue {
             }
             out.append('\n');
         }
+        out.append("| ").append(catalogue.get("platformPrincipal")).append(" (platform) |");
+        for (String k : kinds) {
+            long n = permissions.stream()
+                    .filter(p -> k.equals(p.get("kind"))
+                            && catalogue.get("platformPrincipal").equals(p.get("principal")))
+                    .count();
+            out.append(' ').append(n).append(" |");
+        }
+        out.append('\n');
 
         out.append("\n## Findings\n\n");
+        var unmapped = (List<String>) findings.get("unmappedRoutes");
+        out.append("Routes without a permission: ").append(unmapped.size()).append(" (the test keeps it at zero).\n\n");
         var unguarded = (List<Map<String, Object>>) findings.get("actionsWithoutRoleCheck");
         out.append("### Actions without a role check (")
                 .append(unguarded.size())
@@ -722,11 +894,14 @@ final class PermissionCatalogue {
         out.append(
                 "Workspace endpoints that change something but reach no `Actor.allow` or approval-policy check: every\n");
         out.append(
-                "signed-in role may call them today (account self-service, the assistant, or a check written another\n");
-        out.append("way, listed as role logic). MB-7d reviews each one.\n\n");
+                "signed-in role may call them today. Each is listed on purpose (`PermissionCatalogue.UNGUARDED_BY_DESIGN`)\n");
+        out.append(
+                "with the reason; a new one fails the test until it gets a check or a reviewed reason. MB-7d reviews\n");
+        out.append("them again.\n\n");
         if (unguarded.isEmpty()) out.append("None.\n");
         else {
-            out.append("| Endpoint | Handler | Role logic on the way |\n|---|---|---|\n");
+            out.append(
+                    "| Endpoint | Handler | Why it has no role check | Role logic on the way |\n|---|---|---|---|\n");
             for (var u : unguarded)
                 out.append("| `")
                         .append(u.get("method"))
@@ -735,6 +910,8 @@ final class PermissionCatalogue {
                         .append("` | ")
                         .append(u.get("handler"))
                         .append(" | ")
+                        .append(u.containsKey("reason") ? u.get("reason") : "**not reviewed**")
+                        .append(" | ")
                         .append(u.containsKey("roleLogic") ? String.join(", ", (List<String>) u.get("roleLogic")) : "")
                         .append(" |\n");
         }
@@ -742,14 +919,22 @@ final class PermissionCatalogue {
         out.append("\n### Reads a service narrows below its `ReadAccess` rule (")
                 .append(narrowed.size())
                 .append(")\n\n");
+        out.append(
+                "A service check below the read rule. With a condition, only the requests that meet it are narrowed;\n");
+        out.append("the rest answer the rule's roles.\n\n");
         if (narrowed.isEmpty()) out.append("None.\n");
         else {
-            out.append("| Endpoint | Effective roles |\n|---|---|\n");
+            out.append("| Endpoint | Effective roles | When |\n|---|---|---|\n");
             for (var n : narrowed)
                 out.append("| `GET ")
                         .append(n.get("path"))
                         .append("` | ")
                         .append(String.join(", ", (List<String>) n.get("roles")))
+                        .append(" | ")
+                        .append(
+                                n.containsKey("when")
+                                        ? "`" + String.join("`, `", (List<String>) n.get("when")) + "`"
+                                        : "every request")
                         .append(" |\n");
         }
         var unresolved = (List<Map<String, Object>>) findings.get("unresolvedChecks");
@@ -825,6 +1010,14 @@ final class PermissionCatalogue {
                         + endpointCell(p)
                         + " | "
                         + checkedAt(p) + " |\n");
+        section(
+                out,
+                permissions,
+                "platform",
+                "Platform permissions (operator console, `PLATFORM_OPERATOR` only)",
+                "| Permission | Step-up | Endpoints |\n|---|---|---|\n",
+                p -> "| `" + p.get("id") + "` | " + (Boolean.TRUE.equals(p.get("stepUp")) ? "yes" : "no") + " | "
+                        + endpointCell(p) + " |\n");
         return out.toString();
     }
 
@@ -858,7 +1051,8 @@ final class PermissionCatalogue {
     private static String endpointCell(Map<String, Object> p) {
         var rows = (List<Map<String, Object>>) p.get("endpoints");
         return rows.stream()
-                .map(r -> "`" + r.get("method") + " " + r.get("path") + "`"
+                .map(r -> "`" + r.get("method") + " " + r.get("path")
+                        + (r.containsKey("params") ? "?" + r.get("params") : "") + "`"
                         + ("public".equals(r.get("access")) ? " (public)" : "")
                         + (r.containsKey("roles") && !"action".equals(p.get("kind"))
                                 ? " (" + String.join(", ", (List<String>) r.get("roles")) + ")"
@@ -872,7 +1066,9 @@ final class PermissionCatalogue {
         for (var r : (List<Map<String, Object>>) p.get("endpoints")) {
             var checks = (List<Map<String, Object>>) r.get("checks");
             if (checks == null) continue;
-            for (var c : checks) at.add((c.get("at") + " " + c.get("detail")).replace("|", "\\|"));
+            for (var c : checks)
+                at.add((c.get("at") + " " + c.get("detail") + (c.containsKey("when") ? " when " + c.get("when") : ""))
+                        .replace("|", "\\|"));
         }
         return at.isEmpty() ? "*(none)*" : at.stream().map(a -> "`" + a + "`").collect(Collectors.joining("<br>"));
     }

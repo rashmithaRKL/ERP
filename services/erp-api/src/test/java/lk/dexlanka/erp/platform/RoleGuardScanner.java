@@ -29,18 +29,31 @@ import java.util.regex.Pattern;
  *
  * <p>The result describes today's code for the permission catalogue; it is not an authorization decision. Checks
  * found on alternative branches are all listed: {@link Guard#conditional()} says the handler's roles depend on the
- * request or the record.
+ * request or the record. A check (or the call leading to it) that is the body of an {@code if}, {@code else} or switch
+ * case carries that condition in {@link Check#when()}: the check does not apply to every request.
  */
 final class RoleGuardScanner {
     /** How deep the call graph is followed below the handler (the handler body is depth 0). */
     static final int MAX_DEPTH = 5;
 
-    /** One role check. {@code at} is {@code Class#method}; {@code roles} excludes ADMIN (who passes every check). */
-    record Check(String kind, String at, List<String> roles, String detail) {
+    /**
+     * One role check. {@code at} is {@code Class#method}; {@code roles} excludes ADMIN (who passes every check);
+     * {@code when} is the branch condition it sits under ({@code machineId == null}, {@code else}, {@code case X}), or
+     * null when it applies to every request.
+     */
+    record Check(String kind, String at, List<String> roles, String detail, String when) {
         static final String ROLES = "roles";
         static final String ADMIN_ONLY = "admin-only";
         static final String APPROVAL_POLICY = "approval-policy";
         static final String UNRESOLVED = "unresolved";
+
+        Check(String kind, String at, List<String> roles, String detail) {
+            this(kind, at, roles, detail, null);
+        }
+
+        Check under(String condition) {
+            return when != null || condition == null ? this : new Check(kind, at, roles, detail, condition);
+        }
     }
 
     /** The checks found for one handler: the depth they were found at, and role logic notes met on the way. */
@@ -49,9 +62,27 @@ final class RoleGuardScanner {
             return !checks.isEmpty();
         }
 
-        /** More than one distinct role set: the roles depend on the action, the record or the request. */
+        /**
+         * More than one distinct role set, or a check on a branch: the roles depend on the action, the record or the
+         * request.
+         */
         boolean conditional() {
-            return checks.stream().map(c -> c.kind() + c.roles()).distinct().count() > 1;
+            return branched()
+                    || checks.stream().map(c -> c.kind() + c.roles()).distinct().count() > 1;
+        }
+
+        /** A check sits under a branch condition, so some requests pass no check at all. */
+        boolean branched() {
+            return checks.stream().anyMatch(c -> c.when() != null);
+        }
+
+        /** The branch conditions of the checks, in order. */
+        List<String> conditions() {
+            return checks.stream()
+                    .map(Check::when)
+                    .filter(java.util.Objects::nonNull)
+                    .distinct()
+                    .toList();
         }
 
         /** Every role some check lets through, ADMIN included (null when a check could not be resolved). */
@@ -156,10 +187,10 @@ final class RoleGuardScanner {
         var start = source.methods.getOrDefault(method, List.of());
         if (start.isEmpty()) throw new IllegalStateException("No method " + method + " in " + source.fqn);
 
-        record Visit(Source source, Method method) {}
+        record Visit(Source source, Method method, String when) {}
         var visited = new HashSet<String>();
         List<Visit> level = new ArrayList<>();
-        for (var m : start) level.add(new Visit(source, m));
+        for (var m : start) level.add(new Visit(source, m, null));
         var notes = new LinkedHashSet<String>();
         for (int depth = 0; depth <= MAX_DEPTH && !level.isEmpty(); depth++) {
             var checks = new ArrayList<Check>();
@@ -167,10 +198,10 @@ final class RoleGuardScanner {
             for (var v : level) {
                 if (!visited.add(v.source().fqn + "#" + v.method().start())) continue;
                 String at = v.source().simpleName + "#" + v.method().name();
-                checks.addAll(checks(v.source(), v.method(), at));
+                for (var c : checks(v.source(), v.method(), at)) checks.add(c.under(v.when()));
                 if (ROLE_LOGIC.matcher(body(v.source(), v.method())).find()) notes.add(at);
                 for (var callee : callees(v.source(), v.method()))
-                    next.add(new Visit(callee.getKey(), callee.getValue()));
+                    next.add(new Visit(callee.source(), callee.method(), v.when() != null ? v.when() : callee.when()));
             }
             if (!checks.isEmpty()) {
                 var distinct = new ArrayList<>(new LinkedHashSet<>(checks));
@@ -191,14 +222,15 @@ final class RoleGuardScanner {
         while (allow.find()) {
             int open = offset + allow.end() - 1;
             String args = src.original.substring(open + 1, close(src.code, open));
-            out.add(allowCheck(src, args.strip(), at));
+            out.add(allowCheck(src, args.strip(), at).under(branch(src, m, offset + allow.start())));
         }
         var role = APPROVER_ROLE.matcher(body);
         while (role.find()) {
             int open = offset + role.end() - 1;
             if (isDeclaration(src, open)) continue;
             var args = arguments(src.original.substring(open + 1, close(src.code, open)));
-            out.add(policyCheck(src, args.size() > 1 ? args.get(1) : "", at));
+            out.add(policyCheck(src, args.size() > 1 ? args.get(1) : "", at)
+                    .under(branch(src, m, offset + role.start())));
         }
         var decision = APPROVER_DECISION.matcher(body);
         while (decision.find()) {
@@ -210,9 +242,62 @@ final class RoleGuardScanner {
                     || !src.code.substring(end, statementEnd).matches("(?s)\\s*\\.\\s*requireApprover\\s*\\(.*"))
                 continue;
             var args = arguments(src.original.substring(open + 1, end));
-            out.add(policyCheck(src, args.size() > 1 ? args.get(1) : "", at));
+            out.add(policyCheck(src, args.size() > 1 ? args.get(1) : "", at)
+                    .under(branch(src, m, offset + decision.start())));
         }
         return out;
+    }
+
+    // ------------------------------------------------------------------ branches
+
+    private static final Pattern IF_HEADER =
+            Pattern.compile("(?s)^\\s*(?:else\\s+)?if\\s*\\((.*)\\)\\s*(?:\\w+\\s*\\.\\s*)*$");
+    private static final Pattern ELSE_HEADER = Pattern.compile("(?s)^\\s*else\\s*(?:\\w+\\s*\\.\\s*)*$");
+    private static final Pattern CASE_HEADER =
+            Pattern.compile("(?s)^\\s*(case\\s+.+?|default)\\s*(?:->|:)\\s*(?:\\w+\\s*\\.\\s*)*$");
+
+    /**
+     * The branch condition a call at {@code at} sits under: its statement is the brace-less body of an {@code if},
+     * {@code else} or switch case, or it opens the braced block of one. Null for anything else (a plain statement, a
+     * {@code try}, a lambda, the method body). Deeper nesting and early returns are not followed.
+     */
+    private static String branch(Source src, Method m, int at) {
+        int start = statementStart(src.code, m.bodyStart(), at);
+        String when = condition(src, start, at);
+        if (when != null || !src.code.substring(start, at).isBlank() || start <= m.bodyStart()) return when;
+        int open = start - 1;
+        if (src.code.charAt(open) != '{') return null;
+        return condition(src, statementStart(src.code, m.bodyStart(), open), open);
+    }
+
+    /** The index just after the previous {@code ;}, <code>{</code> or <code>}</code> outside parentheses. */
+    private static int statementStart(String code, int from, int at) {
+        int depth = 0;
+        for (int i = at - 1; i >= from; i--) {
+            char c = code.charAt(i);
+            if (c == ')') depth++;
+            else if (c == '(' && depth > 0) depth--;
+            else if (depth == 0 && (c == ';' || c == '{' || c == '}')) return i + 1;
+        }
+        return from;
+    }
+
+    private static String condition(Source src, int start, int end) {
+        String prefix = src.code.substring(start, end);
+        var header = IF_HEADER.matcher(prefix);
+        if (header.matches())
+            return src.original
+                    .substring(start + header.start(1), start + header.end(1))
+                    .strip()
+                    .replaceAll("\\s+", " ");
+        if (ELSE_HEADER.matcher(prefix).matches()) return "else";
+        var arm = CASE_HEADER.matcher(prefix);
+        if (arm.matches())
+            return src.original
+                    .substring(start + arm.start(1), start + arm.end(1))
+                    .strip()
+                    .replaceAll("\\s+", " ");
+        return null;
     }
 
     private Check allowCheck(Source src, String args, String at) {
@@ -237,9 +322,12 @@ final class RoleGuardScanner {
         return new Check(Check.APPROVAL_POLICY, at, List.copyOf(roles), type);
     }
 
-    /** The string values of a role argument: a literal, or a String, String[] or collection constant. */
+    /**
+     * The string values of a role argument: a literal, or a String, String[] or collection constant (also as {@code
+     * CONSTANT.toArray(String[]::new)}).
+     */
     private List<String> resolve(Source src, String arg) {
-        arg = arg.strip();
+        arg = arg.strip().replaceFirst("\\s*\\.\\s*toArray\\s*\\([^()]*\\)$", "");
         if (arg.matches("\"[^\"]*\"")) return List.of(arg.substring(1, arg.length() - 1));
         Matcher qualified = Pattern.compile("([A-Z]\\w*)\\.([A-Z_][A-Z0-9_]*)").matcher(arg);
         if (qualified.matches()) {
@@ -280,8 +368,11 @@ final class RoleGuardScanner {
 
     // ------------------------------------------------------------------ calls
 
-    private List<Map.Entry<Source, Method>> callees(Source src, Method m) {
-        var out = new ArrayList<Map.Entry<Source, Method>>();
+    /** A call to follow, and the branch condition of its call site (null when unconditional). */
+    private record Callee(Source source, Method method, String when) {}
+
+    private List<Callee> callees(Source src, Method m) {
+        var out = new ArrayList<Callee>();
         String body = body(src, m);
         var qualified = QUALIFIED_CALL.matcher(body);
         var qualifiedStarts = new HashSet<Integer>();
@@ -301,8 +392,9 @@ final class RoleGuardScanner {
                     if (t != null) owners.add(t);
                 }
             }
+            String when = owners.isEmpty() ? null : branch(src, m, m.bodyStart() + qualified.start(1));
             for (var owner : owners)
-                for (var callee : owner.methods.getOrDefault(name, List.of())) out.add(Map.entry(owner, callee));
+                for (var callee : owner.methods.getOrDefault(name, List.of())) out.add(new Callee(owner, callee, when));
         }
         var bare = IDENTIFIER_CALL.matcher(body);
         while (bare.find()) {
@@ -313,7 +405,9 @@ final class RoleGuardScanner {
             while (before >= 0 && Character.isWhitespace(body.charAt(before))) before--;
             if (before >= 0 && (body.charAt(before) == '.' || body.charAt(before) == '@')) continue;
             if (before >= 0 && previousWord(body, before + 1).equals("new")) continue;
-            for (var callee : src.methods.getOrDefault(name, List.of())) out.add(Map.entry(src, callee));
+            var targets = src.methods.getOrDefault(name, List.of());
+            String when = targets.isEmpty() ? null : branch(src, m, m.bodyStart() + bare.start(1));
+            for (var callee : targets) out.add(new Callee(src, callee, when));
         }
         return out;
     }

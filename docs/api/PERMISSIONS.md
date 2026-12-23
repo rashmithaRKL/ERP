@@ -9,15 +9,21 @@ the `Actor.allow` and approval-policy checks each handler reaches, the cost and 
 contract that later phases build on is [`permissions.openapi.json`](permissions.openapi.json) and section
 "MB-7a permission catalogue" of [`API.md`](API.md).
 
-`PermissionCatalogueTest` fails when an endpoint has no permission, a role check cannot be read, a page's
-web roles differ from the server's page table, or either file is stale. Regenerate both with
+`PermissionCatalogueTest` fails when a route has no permission (a read without a `ReadAccess` rule, a route
+missing from the committed catalogue, or a workspace write without a role check that is not listed as
+self-service), a role check cannot be read, a page's web roles differ from the server's page table, or
+either file is stale. `PermissionCatalogueCrossCheckTest` holds the catalogue against `RoleAccessMatrixTest`
+and `entitlements/modules.json`. Regenerate both files with
 
 ```
 node scripts/maven.mjs -f services/erp-api/pom.xml test -Dtest=PermissionCatalogueTest -Dpermissions.write=true
 ```
 
-**Reading it.** Roles are today's fixed roles; ADMIN passes every check, so it holds every permission
-except the operator console. *Conditional* means the handler checks different roles depending on the
+**Reading it.** Roles are today's fixed workspace roles; ADMIN passes every check, so it holds every
+workspace permission. The operator console (`/api/operator/**`) is a separate set of `platform`
+permissions held only by the platform operator (`PLATFORM_OPERATOR`), never by a workspace role, ADMIN
+included; its writes also need a fresh step-up. Each endpoint's `access` is `public` (signed out too),
+`workspace` or `platform`. *Conditional* means the handler checks different roles depending on the
 action, the record or the request (all of them are listed under the endpoint in the JSON). A permission
 id is derived from paths, never typed: reads from the `ReadAccess` rule's first pattern, actions from
 the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.create`, a record → `.update`).
@@ -26,60 +32,69 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 
 | | Count |
 |---|---:|
-| endpoints | 654 |
-| permissions | 484 |
-| read | 57 |
-| action | 347 |
-| state | 43 |
+| endpoints | 726 |
+| permissions | 544 |
+| read | 59 |
+| action | 372 |
+| state | 46 |
 | page | 26 |
 | field | 4 |
 | approval | 7 |
+| platform | 30 |
 
 ### Permissions held per role
 
-| Role | read | action | state | page | field | approval |
-|---|---:|---:|---:|---:|---:|---:|
-| ADMIN | 56 | 340 | 43 | 26 | 4 | 7 |
-| PLANNER | 39 | 136 | 29 | 23 | 4 | 3 |
-| WAREHOUSE | 28 | 47 | 21 | 14 | 3 | 1 |
-| OPERATOR | 15 | 28 | 18 | 11 | 0 | 0 |
-| QUALITY | 15 | 43 | 18 | 10 | 0 | 0 |
-| SALES | 25 | 56 | 21 | 12 | 1 | 0 |
-| VIEWER | 17 | 15 | 19 | 13 | 0 | 0 |
-| MAINTENANCE | 16 | 25 | 18 | 12 | 0 | 0 |
-| FINANCE | 32 | 125 | 31 | 15 | 4 | 4 |
-| HR | 16 | 34 | 19 | 9 | 0 | 0 |
-| CASHIER | 5 | 31 | 3 | 1 | 1 | 0 |
+| Role | read | action | state | page | field | approval | platform |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| ADMIN | 59 | 372 | 46 | 26 | 4 | 7 | 0 |
+| PLANNER | 41 | 153 | 30 | 23 | 4 | 3 | 0 |
+| WAREHOUSE | 30 | 56 | 23 | 14 | 3 | 1 | 0 |
+| OPERATOR | 16 | 28 | 18 | 11 | 0 | 0 | 0 |
+| QUALITY | 17 | 44 | 19 | 10 | 0 | 0 | 0 |
+| SALES | 28 | 61 | 23 | 12 | 1 | 0 | 0 |
+| VIEWER | 19 | 15 | 19 | 13 | 0 | 0 | 0 |
+| MAINTENANCE | 17 | 25 | 18 | 12 | 0 | 0 | 0 |
+| FINANCE | 35 | 129 | 32 | 15 | 4 | 4 | 0 |
+| HR | 17 | 34 | 19 | 9 | 0 | 0 | 0 |
+| CASHIER | 7 | 33 | 3 | 1 | 1 | 0 | 0 |
+| PLATFORM_OPERATOR (platform) | 0 | 0 | 0 | 0 | 0 | 0 | 30 |
 
 ## Findings
+
+Routes without a permission: 0 (the test keeps it at zero).
 
 ### Actions without a role check (12)
 
 Workspace endpoints that change something but reach no `Actor.allow` or approval-policy check: every
-signed-in role may call them today (account self-service, the assistant, or a check written another
-way, listed as role logic). MB-7d reviews each one.
+signed-in role may call them today. Each is listed on purpose (`PermissionCatalogue.UNGUARDED_BY_DESIGN`)
+with the reason; a new one fails the test until it gets a check or a reviewed reason. MB-7d reviews
+them again.
 
-| Endpoint | Handler | Role logic on the way |
+| Endpoint | Handler | Why it has no role check | Role logic on the way |
+|---|---|---|---|
+| `POST /api/auth/mfa/disable` | MfaController#disable | Own account: turns off the caller's own two-step sign-in; refused when the MFA policy requires it for the caller's role | MfaService#disable |
+| `POST /api/auth/mfa/enable` | MfaController#enable | Own account: the caller's own two-step sign-in |  |
+| `POST /api/auth/mfa/recovery-codes` | MfaController#regenerate | Own account: the caller's own recovery codes |  |
+| `POST /api/auth/mfa/setup` | MfaController#setup | Own account: the caller's own two-step sign-in |  |
+| `POST /api/auth/mfa/verify` | MfaController#verify | Own account: the caller's own two-step sign-in |  |
+| `POST /api/auth/password` | AuthController#changePassword | Own account: the caller's own password |  |
+| `POST /api/tax/calculate` | TaxController#calculate | Read-only preview: computes tax and stores nothing (EntitlementInterceptor READ_PREVIEWS) |  |
+| `POST /api/workforce/attendance/clock-in` | WorkforceController#clockIn | Every role records its own time; acting for another employee needs a supervisor role (WorkforceRules.supervisor) | WorkforceRules#supervisor |
+| `POST /api/workforce/attendance/{id}/clock-out` | WorkforceController#clockOut | Every role records its own time; acting for another employee needs a supervisor role (WorkforceRules.supervisor) | WorkforceRules#supervisor |
+| `POST /api/workforce/leave/requests` | WorkforceController#requestLeave | Every role requests its own leave; requesting for another employee needs a supervisor role (WorkforceRules.supervisor) | WorkforceRules#supervisor |
+| `POST /api/workforce/leave/requests/{id}/cancel` | WorkforceController#cancelLeave | Every role cancels its own leave request; another employee's needs a supervisor role (WorkforceRules.supervisor) | WorkforceRules#supervisor |
+| `POST /api/workforce/timesheets/submit` | WorkforceController#submit | Every role submits its own timesheet; another employee's needs a supervisor role (WorkforceRules.supervisor) | WorkforceRules#supervisor |
+
+### Reads a service narrows below its `ReadAccess` rule (3)
+
+A service check below the read rule. With a condition, only the requests that meet it are narrowed;
+the rest answer the rule's roles.
+
+| Endpoint | Effective roles | When |
 |---|---|---|
-| `POST /api/auth/mfa/disable` | MfaController#disable | MfaService#disable |
-| `POST /api/auth/mfa/enable` | MfaController#enable |  |
-| `POST /api/auth/mfa/recovery-codes` | MfaController#regenerate |  |
-| `POST /api/auth/mfa/setup` | MfaController#setup |  |
-| `POST /api/auth/mfa/verify` | MfaController#verify |  |
-| `POST /api/auth/password` | AuthController#changePassword |  |
-| `POST /api/tax/calculate` | TaxController#calculate |  |
-| `POST /api/workforce/attendance/clock-in` | WorkforceController#clockIn | WorkforceRules#supervisor |
-| `POST /api/workforce/attendance/{id}/clock-out` | WorkforceController#clockOut | WorkforceRules#supervisor |
-| `POST /api/workforce/leave/requests` | WorkforceController#requestLeave | WorkforceRules#supervisor |
-| `POST /api/workforce/leave/requests/{id}/cancel` | WorkforceController#cancelLeave | WorkforceRules#supervisor |
-| `POST /api/workforce/timesheets/submit` | WorkforceController#submit | WorkforceRules#supervisor |
-
-### Reads a service narrows below its `ReadAccess` rule (2)
-
-| Endpoint | Effective roles |
-|---|---|
-| `GET /api/pos/pickups/monitor` | ADMIN, SALES |
-| `GET /api/telemetry/observations` | ADMIN |
+| `GET /api/pos/pickups/monitor` | ADMIN, SALES | every request |
+| `GET /api/serials/pending-lots` | ADMIN, PLANNER, WAREHOUSE, QUALITY, SALES | every request |
+| `GET /api/telemetry/observations` | ADMIN | `machineId == null` |
 
 ### Unresolved checks and page mismatches
 
@@ -122,7 +137,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 |---|---|---|
 | `field.cost.view` | ADMIN, PLANNER, FINANCE | attended_cost, conversion_cost, cost_amount, estimated_cost, finished_cost, hourly_rate, idle_cost, input_value, labourRate, labour_cost, labour_rate, machine_cost, margin_amount, material_cost, output_value, parts_cost, postProductionScrapValue, productive_cost, reworkCost, reworkInputValue, scrapValue, scrap_cost, singleLevelCost, total_cost, wip_cost, /api/costing/** *.actual, /api/costing/** *.actual_cost, /api/costing/** *.actual_price, /api/costing/** *.actual_unit_cost, /api/costing/** *.amount, /api/costing/** *.average_cost, /api/costing/** *.by_type, /api/costing/** *.cost_per_unit, /api/costing/** *.item_standard_cost, /api/costing/** *.last_purchase_price, /api/costing/** *.lot_size_variance, /api/costing/** *.overhead_cost, /api/costing/** *.overhead_efficiency, /api/costing/** *.overhead_per_hour, /api/costing/** *.overhead_per_unit, /api/costing/** *.overhead_rate, /api/costing/** *.overhead_spending, /api/costing/** *.price, /api/costing/** *.rate, /api/costing/** *.rate_variance, /api/costing/** *.run_efficiency, /api/costing/** *.setup_efficiency, /api/costing/** *.standard, /api/costing/** *.standard_price, /api/costing/** *.standard_rate, /api/costing/** *.standard_unit_cost, /api/costing/** *.substitution_variance, /api/costing/** *.unexplained, /api/costing/** *.usage_variance, /api/costing/** *.variance, /api/costing/** *.yield_variance, /api/maintenance/work-orders/* labour.cost, /api/maintenance/work-orders/* labour.rate, /api/performance/** postProduction.value, /api/state unfavourable.variance |
 | `field.stock_value.view` | ADMIN, PLANNER, WAREHOUSE, FINANCE | gross_value, lot_unit_cost, net_value, quarantine_value, rejected_value, released_value, reserved_value, standard_cost, stock_value, total_value, unitCost, unit_cost, value_amount, value_decrease, value_delta, value_increase, variance_value |
-| `field.purchase_price.view` | ADMIN, PLANNER, WAREHOUSE, FINANCE | base_unit_cost, po_unit_cost, price_variance |
+| `field.purchase_price.view` | ADMIN, PLANNER, WAREHOUSE, FINANCE | agreed_price, base_unit_cost, estimated_value, last_price, po_unit_cost, price_variance, /api/purchases/reorder-suggestions *.unit_price |
 | `field.sales_price.view` | ADMIN, PLANNER, WAREHOUSE, SALES, FINANCE, CASHIER | base_unit_price, credit_amount, credit_limit, discount_total, entered_unit_price, line_total, revenue_amount, subtotal, unit_price, /api/sales/orders/* credit.exposure, /api/sales/orders/* credit.limit, /api/sales/orders/* credit.open_orders, /api/sales/orders/* credit.receivables, /api/sales/orders/* overrides.exposure |
 
 ## Approvals (approval policies) (7)
@@ -137,31 +152,32 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `approval.customer_write_off.approve` | ADMIN, FINANCE | `POST /api/receivables/write-offs/{id}/approve` |
 | `approval.supplier_write_off.approve` | ADMIN, FINANCE | `POST /api/payables/write-offs/{id}/approve` |
 
-## Workspace snapshot sections (`/api/state`) (43)
+## Workspace snapshot sections (`/api/state`) (46)
 
 | Permission | Module | Roles |
 |---|---|---|
 | `state.accounting.read` | FINANCE | ADMIN, FINANCE |
+| `state.backdating.read` | CORE | ADMIN, SALES, FINANCE |
 | `state.backups.read` | CORE | ADMIN |
 | `state.banking.read` | FINANCE | ADMIN, FINANCE |
-| `state.bom_costs.read` | CORE | ADMIN, PLANNER |
-| `state.bom_lines.read` | CORE | ADMIN, PLANNER (others: empty list) |
-| `state.boms.read` | CORE | ADMIN, PLANNER (others: empty list) |
+| `state.bom_costs.read` | MANUFACTURING | ADMIN, PLANNER |
+| `state.bom_lines.read` | MANUFACTURING | ADMIN, PLANNER (others: empty list) |
+| `state.boms.read` | MANUFACTURING | ADMIN, PLANNER (others: empty list) |
 | `state.company.read` | CORE | every role |
-| `state.costing.read` | CORE | ADMIN, PLANNER, VIEWER, FINANCE |
+| `state.costing.read` | MANUFACTURING | ADMIN, PLANNER, VIEWER, FINANCE |
 | `state.dunning.read` | FINANCE | ADMIN, FINANCE |
 | `state.factories.read` | CORE | every role but CASHIER |
 | `state.financial.read` | FINANCE | ADMIN, PLANNER, FINANCE |
-| `state.industry_packages.read` | CORE | ADMIN, PLANNER |
-| `state.inspections.read` | CORE | every role but CASHIER |
+| `state.industry_packages.read` | MANUFACTURING | ADMIN, PLANNER |
+| `state.inspections.read` | INVENTORY | every role but CASHIER |
 | `state.items.read` | CORE | every role but CASHIER |
 | `state.licence.read` | CORE | every role |
-| `state.lots.read` | CORE | every role but CASHIER |
-| `state.machines.read` | CORE | every role but CASHIER |
+| `state.lots.read` | INVENTORY | every role but CASHIER |
+| `state.machines.read` | MANUFACTURING | every role but CASHIER |
 | `state.maintenance.read` | MAINTENANCE | every role but CASHIER |
 | `state.metrics.read` | CORE | every role but CASHIER |
-| `state.mrp.read` | CORE | ADMIN, PLANNER, WAREHOUSE (others: empty list) |
-| `state.orders.read` | CORE | every role but CASHIER |
+| `state.mrp.read` | MANUFACTURING | ADMIN, PLANNER, WAREHOUSE (others: empty list) |
+| `state.orders.read` | MANUFACTURING | every role but CASHIER |
 | `state.partners.read` | CORE | every role but CASHIER |
 | `state.payables.read` | FINANCE | ADMIN, FINANCE |
 | `state.payables_settlement.read` | FINANCE | ADMIN, FINANCE |
@@ -173,35 +189,38 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `state.recalls.read` | QUALITY | every role but CASHIER |
 | `state.receivables.read` | FINANCE | ADMIN, SALES, FINANCE |
 | `state.receivables_settlement.read` | FINANCE | ADMIN, FINANCE |
+| `state.replenishment.read` | INVENTORY | ADMIN, PLANNER, WAREHOUSE |
 | `state.sales.read` | SALES_PROCUREMENT | ADMIN, PLANNER, WAREHOUSE, SALES (others: empty list) |
 | `state.sales_lines.read` | SALES_PROCUREMENT | ADMIN, PLANNER |
 | `state.schedule.read` | SCHEDULING_PERFORMANCE | every role but CASHIER |
-| `state.site_access.read` | CORE | ADMIN |
+| `state.serials.read` | INVENTORY | ADMIN, WAREHOUSE, QUALITY, SALES |
+| `state.site_access.read` | WAREHOUSE | ADMIN |
 | `state.subscription.read` | CORE | ADMIN |
 | `state.sync.read` | CORE | every role |
 | `state.tax_compliance.read` | FINANCE | ADMIN, FINANCE |
-| `state.trend.read` | CORE | every role but CASHIER |
+| `state.trend.read` | MANUFACTURING | every role but CASHIER |
 | `state.warehouses.read` | CORE | every role but CASHIER |
 | `state.workforce.read` | WORKFORCE | ADMIN, PLANNER, HR |
 | `state.year_end.read` | FINANCE | ADMIN, FINANCE |
 
-## Reads (`ReadAccess` rules) (57)
+## Reads (`ReadAccess` rules) (59)
 
 | Permission | Description | Module | Roles | Endpoints |
 |---|---|---|---|---|
 | `health.read` | sign-in and session | CORE | every role | `GET /api/auth/config` (public)<br>`GET /api/auth/csrf` (public)<br>`GET /api/auth/me`<br>`GET /api/health` (public) |
-| `operator.read` | operator console | CORE | *(no workspace role)* | `GET /api/operator/audit`<br>`GET /api/operator/industry-packages`<br>`GET /api/operator/plans`<br>`GET /api/operator/workspaces`<br>`GET /api/operator/workspaces/{id}`<br>`GET /api/operator/workspaces/{id}/branding` |
+| `health.live.read` | health probes and build version | CORE | every role | `GET /api/health/live` (public)<br>`GET /api/health/ready` (public)<br>`GET /api/version` |
 | `state.read` | workspace shell | CORE | every role | `GET /api/approval-policies`<br>`GET /api/state` |
 | `assistant.read` | Ask ERP | CORE | every role but CASHIER | `GET /api/assistant/reports/{id}/pdf`<br>`GET /api/assistant/settings` |
-| `pos.till.read` | Point of sale → Till | POS | ADMIN, SALES, CASHIER | `GET /api/pos/approvers`<br>`GET /api/pos/catalog`<br>`GET /api/pos/customers`<br>`GET /api/pos/lookup`<br>`GET /api/pos/pickups`<br>`GET /api/pos/pickups/monitor` (ADMIN, SALES)<br>`GET /api/pos/pickups/{id}`<br>`GET /api/pos/scan`<br>`GET /api/pos/till` |
+| `pos.till.read` | Point of sale → Till | POS | ADMIN, SALES, CASHIER | `GET /api/pos/approvers`<br>`GET /api/pos/catalog`<br>`GET /api/pos/customers`<br>`GET /api/pos/insights/details`<br>`GET /api/pos/insights/items`<br>`GET /api/pos/lookup`<br>`GET /api/pos/pickups`<br>`GET /api/pos/pickups/monitor` (ADMIN, SALES)<br>`GET /api/pos/pickups/{id}`<br>`GET /api/pos/scan`<br>`GET /api/pos/till` |
 | `pos.sessions.read` | Point of sale → Sessions, Receipts (cashier: own) | POS | ADMIN, SALES, FINANCE, CASHIER | `GET /api/pos/export/sales`<br>`GET /api/pos/returns`<br>`GET /api/pos/returns/{id}`<br>`GET /api/pos/sales`<br>`GET /api/pos/sales/{id}`<br>`GET /api/pos/sessions`<br>`GET /api/pos/sessions/{id}`<br>`GET /api/pos/sessions/{id}/activity` |
 | `pos.read` | Point of sale → setup and reports | POS | ADMIN, SALES, FINANCE | `GET /api/pos/export/report`<br>`GET /api/pos/payment-methods`<br>`GET /api/pos/prices`<br>`GET /api/pos/quick-keys`<br>`GET /api/pos/registers`<br>`GET /api/pos/reports/summary` |
 | `admin.periods.read` | Accounting → Periods | FINANCE | ADMIN, FINANCE | `GET /api/admin/periods` |
 | `admin.industry_packages.read` | Administration → Industry packages (V83) | CORE | ADMIN | `GET /api/admin/industry-packages`<br>`GET /api/admin/industry-packages/applications`<br>`GET /api/admin/industry-packages/applications/{id}`<br>`GET /api/admin/industry-packages/{code}/versions/{version}`<br>`GET /api/admin/industry-packages/{code}/versions/{version}/preview` |
-| `admin.read` | Administration | CORE | ADMIN | `GET /api/admin/approval-policies`<br>`GET /api/admin/audit`<br>`GET /api/admin/audit/export`<br>`GET /api/admin/audit/facets`<br>`GET /api/admin/backups`<br>`GET /api/admin/imports`<br>`GET /api/admin/imports/{kind}/template`<br>`GET /api/admin/security-events`<br>`GET /api/admin/site-access`<br>`GET /api/admin/site-access/users/{id}`<br>`GET /api/admin/users`<br>`GET /api/licence` |
+| `admin.read` | Administration | CORE, WAREHOUSE | ADMIN | `GET /api/admin/approval-policies`<br>`GET /api/admin/audit`<br>`GET /api/admin/audit/export`<br>`GET /api/admin/audit/facets`<br>`GET /api/admin/backups`<br>`GET /api/admin/import-jobs`<br>`GET /api/admin/import-jobs/{id}`<br>`GET /api/admin/import-jobs/{id}/failed-rows`<br>`GET /api/admin/imports`<br>`GET /api/admin/imports/{kind}/template`<br>`GET /api/admin/imports/{kind}/template?format=xlsx`<br>`GET /api/admin/security-events`<br>`GET /api/admin/site-access`<br>`GET /api/admin/site-access/users/{id}`<br>`GET /api/admin/users`<br>`GET /api/admin/workspace-theme`<br>`GET /api/licence` |
 | `accounting.year_end.read` | Accounting → Year-end (V79) | FINANCE | ADMIN, FINANCE | `GET /api/accounting/year-end/cash-flow-categories`<br>`GET /api/accounting/year-end/years`<br>`GET /api/accounting/year-end/years/{year}`<br>`GET /api/accounting/year-end/years/{year}/preview`<br>`GET /api/accounting/year-end/years/{year}/statements`<br>`GET /api/accounting/year-end/years/{year}/statements/export` |
 | `accounting.read` | Accounting | FINANCE | ADMIN, FINANCE | `GET /api/accounting/accounts`<br>`GET /api/accounting/accounts/{id}/ledger`<br>`GET /api/accounting/close/checklist`<br>`GET /api/accounting/close/periods`<br>`GET /api/accounting/close/tasks`<br>`GET /api/accounting/entries/{id}`<br>`GET /api/accounting/journals`<br>`GET /api/accounting/journals/{id}`<br>`GET /api/accounting/policy`<br>`GET /api/accounting/statements/balance-sheet`<br>`GET /api/accounting/statements/balance-sheet/export`<br>`GET /api/accounting/statements/cash-accounts`<br>`GET /api/accounting/statements/cash-book`<br>`GET /api/accounting/statements/cash-book/export`<br>`GET /api/accounting/statements/profit-and-loss`<br>`GET /api/accounting/statements/profit-and-loss/export`<br>`GET /api/accounting/trial-balance` |
 | `banking.read` | Accounting → Bank reconciliation (V80) | FINANCE | ADMIN, FINANCE | `GET /api/banking/accounts`<br>`GET /api/banking/accounts/{id}`<br>`GET /api/banking/accounts/{id}/candidates`<br>`GET /api/banking/accounts/{id}/imports`<br>`GET /api/banking/accounts/{id}/reconciliations`<br>`GET /api/banking/accounts/{id}/statement-lines`<br>`GET /api/banking/accounts/{id}/suggestions`<br>`GET /api/banking/eligible-accounts`<br>`GET /api/banking/imports/{id}`<br>`GET /api/banking/reconciliations/{id}`<br>`GET /api/banking/reconciliations/{id}/export` |
+| `backdating.read` | Backdating approvals (MB-27h) | CORE | ADMIN, SALES, FINANCE | `GET /api/backdating/requests`<br>`GET /api/backdating/settings` |
 | `tax.withholding.payments.read` | Payables → payment withholding | FINANCE | ADMIN, PLANNER, WAREHOUSE, FINANCE | `GET /api/tax/withholding/payments/{id}` |
 | `tax.codes.read` | tax codes on order, invoice and item pages | CORE | ADMIN, PLANNER, WAREHOUSE, SALES, FINANCE | `GET /api/tax/codes`<br>`GET /api/tax/settings` |
 | `tax.items.read` | tax profiles of items and partners | CORE | ADMIN, PLANNER, WAREHOUSE, SALES | `GET /api/tax/items/{id}`<br>`GET /api/tax/partners/{id}` |
@@ -212,7 +231,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `receivables.read` | Receivables | FINANCE | ADMIN, SALES, FINANCE | `GET /api/dunning/blocks`<br>`GET /api/dunning/customers/{id}`<br>`GET /api/dunning/customers/{id}/hold`<br>`GET /api/dunning/disputes`<br>`GET /api/dunning/holds`<br>`GET /api/dunning/letters/{id}`<br>`GET /api/dunning/levels`<br>`GET /api/dunning/runs`<br>`GET /api/dunning/runs/{id}`<br>`GET /api/dunning/runs/{id}/export`<br>`GET /api/dunning/runs/{id}/letters`<br>`GET /api/receivables/credit-notes`<br>`GET /api/receivables/credit-notes/{id}`<br>`GET /api/receivables/customers`<br>`GET /api/receivables/customers/{id}/open-items`<br>`GET /api/receivables/customers/{id}/statement`<br>`GET /api/receivables/customers/{id}/statement/export`<br>`GET /api/receivables/invoices`<br>`GET /api/receivables/invoices/{id}`<br>`GET /api/receivables/receipts`<br>`GET /api/receivables/receipts/{id}`<br>`GET /api/receivables/uninvoiced` |
 | `payables.read` | Payables | FINANCE | ADMIN, PLANNER, WAREHOUSE, FINANCE | `GET /api/payables/accounts`<br>`GET /api/payables/ageing`<br>`GET /api/payables/debit-notes`<br>`GET /api/payables/debit-notes/{id}`<br>`GET /api/payables/invoiceable-orders`<br>`GET /api/payables/invoices`<br>`GET /api/payables/invoices/{id}`<br>`GET /api/payables/open-invoices`<br>`GET /api/payables/payment-runs`<br>`GET /api/payables/payment-runs/proposal`<br>`GET /api/payables/payment-runs/{id}`<br>`GET /api/payables/payment-runs/{id}/export`<br>`GET /api/payables/payments`<br>`GET /api/payables/payments/{id}`<br>`GET /api/payables/policy`<br>`GET /api/payables/refunds`<br>`GET /api/payables/refunds/export`<br>`GET /api/payables/refunds/{id}`<br>`GET /api/payables/suppliers/{id}/open-items`<br>`GET /api/payables/suppliers/{id}/statement`<br>`GET /api/payables/suppliers/{id}/statement/export`<br>`GET /api/payables/write-offs`<br>`GET /api/payables/write-offs/export`<br>`GET /api/payables/write-offs/policy`<br>`GET /api/payables/write-offs/remainders`<br>`GET /api/payables/write-offs/{id}` |
 | `purchases.orders.read` | Payables → match invoice | SALES_PROCUREMENT | ADMIN, PLANNER, WAREHOUSE, FINANCE | `GET /api/purchases/orders/{id}` |
-| `purchases.read` | Purchasing | SALES_PROCUREMENT | ADMIN, PLANNER, WAREHOUSE | `GET /api/purchases/invoices`<br>`GET /api/purchases/orders`<br>`GET /api/purchases/receipts`<br>`GET /api/purchases/returns`<br>`GET /api/purchases/sources` |
+| `purchases.read` | Purchasing | SALES_PROCUREMENT | ADMIN, PLANNER, WAREHOUSE | `GET /api/purchases/invoices`<br>`GET /api/purchases/orders`<br>`GET /api/purchases/receipts`<br>`GET /api/purchases/reorder-suggestions`<br>`GET /api/purchases/returns`<br>`GET /api/purchases/sources` |
 | `sales.credit.customers.read` | Receivables → statement credit panel | SALES_PROCUREMENT | ADMIN, SALES, FINANCE | `GET /api/sales/credit/customers/{id}` |
 | `sales.credit_policy.read` | Administration → Approval policies (credit) | SALES_PROCUREMENT | ADMIN | `GET /api/sales/credit-policy` |
 | `sales.read` | Sales orders | SALES_PROCUREMENT | ADMIN, PLANNER, WAREHOUSE, SALES | `GET /api/sales/orders`<br>`GET /api/sales/orders/{id}` |
@@ -221,24 +240,25 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `lookups.items.read` | item pickers and filters (Inventory, Quality, order and BOM editors, the till) | CORE | every role | `GET /api/lookups/items` |
 | `items.units.read` | unit conversion in order editors | CORE | ADMIN, PLANNER, WAREHOUSE, SALES | `GET /api/items/{id}/convert`<br>`GET /api/items/{id}/units` |
 | `item_categories.read` | Inventory → Counts, Quality → Plans | CORE | every role but CASHIER | `GET /api/item-categories` |
-| `items.read` | Products & materials, Demand forecasts | CORE | ADMIN, PLANNER, WAREHOUSE | `GET /api/item-templates`<br>`GET /api/item-templates/{id}`<br>`GET /api/items`<br>`GET /api/items/by-barcode`<br>`GET /api/items/{id}`<br>`GET /api/items/{id}/movements`<br>`GET /api/units` |
-| `planning.read` | Material planning | CORE | ADMIN, PLANNER, WAREHOUSE | `GET /api/planning/mrp` |
-| `boms.read` | Bills of materials | CORE | ADMIN, PLANNER | `GET /api/boms/compare`<br>`GET /api/boms/explosion`<br>`GET /api/boms/where-used`<br>`GET /api/boms/{id}/cost`<br>`GET /api/boms/{id}/explosion` |
-| `skills.mine.read` | the signed-in user's own skills | CORE | every role but CASHIER | `GET /api/skills/mine` |
-| `routings.read` | Routings & shifts | CORE | ADMIN, PLANNER | `GET /api/calendars`<br>`GET /api/calendars/available-minutes`<br>`GET /api/calendars/{id}`<br>`GET /api/routings`<br>`GET /api/routings/compare`<br>`GET /api/routings/{id}`<br>`GET /api/skills`<br>`GET /api/skills/users` |
-| `manufacturing.read` | Manufacturing orders, Shop floor | CORE | every role but CASHIER | `GET /api/manufacturing/orders`<br>`GET /api/manufacturing/{id}`<br>`GET /api/manufacturing/{id}/operations`<br>`GET /api/manufacturing/{id}/tree`<br>`GET /api/operations/queue`<br>`GET /api/operations/time-logs`<br>`GET /api/operations/work-centers`<br>`GET /api/operations/{id}` |
+| `items.read` | Products & materials, Demand forecasts | CORE, INVENTORY | ADMIN, PLANNER, WAREHOUSE | `GET /api/item-templates`<br>`GET /api/item-templates/{id}`<br>`GET /api/items`<br>`GET /api/items/by-barcode`<br>`GET /api/items/compatibility/search`<br>`GET /api/items/stock-levels`<br>`GET /api/items/{id}`<br>`GET /api/items/{id}/movements`<br>`GET /api/items/{id}/sourcing`<br>`GET /api/units` |
+| `planning.read` | Material planning | MANUFACTURING | ADMIN, PLANNER, WAREHOUSE | `GET /api/planning/mrp` |
+| `boms.read` | Bills of materials | MANUFACTURING | ADMIN, PLANNER | `GET /api/boms/compare`<br>`GET /api/boms/explosion`<br>`GET /api/boms/where-used`<br>`GET /api/boms/{id}/cost`<br>`GET /api/boms/{id}/explosion` |
+| `skills.mine.read` | the signed-in user's own skills | MANUFACTURING | every role but CASHIER | `GET /api/skills/mine` |
+| `routings.read` | Routings & shifts | MANUFACTURING | ADMIN, PLANNER | `GET /api/calendars`<br>`GET /api/calendars/available-minutes`<br>`GET /api/calendars/{id}`<br>`GET /api/routings`<br>`GET /api/routings/compare`<br>`GET /api/routings/{id}`<br>`GET /api/skills`<br>`GET /api/skills/users` |
+| `manufacturing.read` | Manufacturing orders, Shop floor | MANUFACTURING | every role but CASHIER | `GET /api/manufacturing/orders`<br>`GET /api/manufacturing/{id}`<br>`GET /api/manufacturing/{id}/operations`<br>`GET /api/manufacturing/{id}/tree`<br>`GET /api/operations/queue`<br>`GET /api/operations/time-logs`<br>`GET /api/operations/work-centers`<br>`GET /api/operations/{id}` |
 | `schedule.runs.read` | Production schedule (planner tools) | SCHEDULING_PERFORMANCE | ADMIN, PLANNER | `GET /api/schedule/pins`<br>`GET /api/schedule/runs`<br>`GET /api/schedule/runs/{id}/compare` |
-| `schedule.next.read` | Shop floor next operations, order drawer projection | CORE | every role but CASHIER | `GET /api/schedule/next`<br>`GET /api/schedule/orders/{id}` |
+| `schedule.next.read` | Shop floor next operations, order drawer projection | MANUFACTURING | every role but CASHIER | `GET /api/schedule/next`<br>`GET /api/schedule/orders/{id}` |
 | `schedule.read` | Production schedule | SCHEDULING_PERFORMANCE | ADMIN, PLANNER, OPERATOR, VIEWER, MAINTENANCE | `GET /api/schedule`<br>`GET /api/schedule/runs/{id}`<br>`GET /api/schedule/runs/{id}/capacity`<br>`GET /api/schedule/runs/{id}/gantt`<br>`GET /api/schedule/runs/{id}/late` |
 | `performance.oee.read` | Overview and Work centers OEE | SCHEDULING_PERFORMANCE | every role but CASHIER | `GET /api/performance/oee` |
 | `performance.read` | Performance (OEE) | SCHEDULING_PERFORMANCE | ADMIN, PLANNER, QUALITY, VIEWER, MAINTENANCE | `GET /api/performance/days/{machineId}/{date}`<br>`GET /api/performance/losses` |
-| `inventory.valuation.read` | Inventory → Warehouses valuation | CORE | ADMIN, PLANNER, WAREHOUSE | `GET /api/inventory/valuation` |
-| `inventory.read` | Inventory | CORE | every role but CASHIER | `GET /api/inventory/adjustments`<br>`GET /api/inventory/adjustments/{id}`<br>`GET /api/inventory/counts`<br>`GET /api/inventory/counts/{id}`<br>`GET /api/inventory/ledger`<br>`GET /api/inventory/lots`<br>`GET /api/inventory/lots/{id}`<br>`GET /api/inventory/settings`<br>`GET /api/inventory/transfers`<br>`GET /api/inventory/transfers/{id}`<br>`GET /api/inventory/warehouses` |
-| `quality.read` | Quality control, Traceability & recalls | CORE, QUALITY | every role but CASHIER | `GET /api/quality/capa-actions`<br>`GET /api/quality/capas`<br>`GET /api/quality/capas/{id}`<br>`GET /api/quality/defect-codes`<br>`GET /api/quality/inspections`<br>`GET /api/quality/inspections/{id}/measurements`<br>`GET /api/quality/inspections/{id}/plan`<br>`GET /api/quality/lots/{id}`<br>`GET /api/quality/ncrs`<br>`GET /api/quality/ncrs/{id}`<br>`GET /api/quality/people`<br>`GET /api/quality/plans`<br>`GET /api/quality/plans/{id}`<br>`GET /api/quality/rework`<br>`GET /api/quality/rework/{id}`<br>`GET /api/quality/summary`<br>`GET /api/recalls`<br>`GET /api/recalls/{id}`<br>`GET /api/recalls/{id}/notifications/export`<br>`GET /api/traceability/search`<br>`GET /api/traceability/trace` |
-| `maintenance.machines.read` | Work centers | CORE, MAINTENANCE, TELEMETRY | every role but CASHIER | `GET /api/maintenance/machines`<br>`GET /api/maintenance/machines/{id}`<br>`GET /api/maintenance/machines/{id}/history`<br>`GET /api/maintenance/work-orders/{id}`<br>`GET /api/telemetry/observations` (ADMIN) |
+| `inventory.valuation.read` | Inventory → Warehouses valuation | INVENTORY | ADMIN, PLANNER, WAREHOUSE | `GET /api/inventory/valuation` |
+| `inventory.read` | Inventory | INVENTORY, WAREHOUSE | every role but CASHIER | `GET /api/inventory/adjustments`<br>`GET /api/inventory/adjustments/{id}`<br>`GET /api/inventory/counts`<br>`GET /api/inventory/counts/{id}`<br>`GET /api/inventory/ledger`<br>`GET /api/inventory/lots`<br>`GET /api/inventory/lots/{id}`<br>`GET /api/inventory/settings`<br>`GET /api/inventory/transfers`<br>`GET /api/inventory/transfers/{id}`<br>`GET /api/inventory/warehouses` |
+| `serials.read` | Serial numbers and warranty | INVENTORY | ADMIN, PLANNER, WAREHOUSE, QUALITY, SALES, VIEWER, FINANCE, CASHIER | `GET /api/serials/check`<br>`GET /api/serials/lookup`<br>`GET /api/serials/pending-lots` (ADMIN, PLANNER, WAREHOUSE, QUALITY, SALES)<br>`GET /api/serials/transfers/{transferId}`<br>`GET /api/serials/units`<br>`GET /api/serials/units/{unitId}` |
+| `quality.read` | Quality control, Traceability & recalls | CORE, INVENTORY, QUALITY | every role but CASHIER | `GET /api/quality/capa-actions`<br>`GET /api/quality/capas`<br>`GET /api/quality/capas/{id}`<br>`GET /api/quality/defect-codes`<br>`GET /api/quality/inspections`<br>`GET /api/quality/inspections/{id}/measurements`<br>`GET /api/quality/inspections/{id}/plan`<br>`GET /api/quality/lots/{id}`<br>`GET /api/quality/ncrs`<br>`GET /api/quality/ncrs/{id}`<br>`GET /api/quality/people`<br>`GET /api/quality/plans`<br>`GET /api/quality/plans/{id}`<br>`GET /api/quality/rework`<br>`GET /api/quality/rework/{id}`<br>`GET /api/quality/summary`<br>`GET /api/recalls`<br>`GET /api/recalls/{id}`<br>`GET /api/recalls/{id}/notifications/export`<br>`GET /api/traceability/search`<br>`GET /api/traceability/trace` |
+| `maintenance.machines.read` | Work centers | MAINTENANCE, MANUFACTURING, TELEMETRY | every role but CASHIER | `GET /api/maintenance/machines`<br>`GET /api/maintenance/machines/{id}`<br>`GET /api/maintenance/machines/{id}/history`<br>`GET /api/maintenance/work-orders/{id}`<br>`GET /api/telemetry/observations` |
 | `maintenance.read` | Maintenance | MAINTENANCE | ADMIN, PLANNER, OPERATOR, VIEWER, MAINTENANCE | `GET /api/maintenance/downtime`<br>`GET /api/maintenance/metrics`<br>`GET /api/maintenance/plans`<br>`GET /api/maintenance/plans/{id}`<br>`GET /api/maintenance/settings`<br>`GET /api/maintenance/spare-parts`<br>`GET /api/maintenance/technicians`<br>`GET /api/maintenance/work-orders` |
-| `reports.read` | Costs & reports | CORE, FINANCE | ADMIN, PLANNER, FINANCE | `GET /api/reports/costs`<br>`GET /api/reports/journal` |
-| `costing.read` | Standard costs & variances | CORE | ADMIN, PLANNER, VIEWER, FINANCE | `GET /api/costing/items`<br>`GET /api/costing/proposal`<br>`GET /api/costing/standards`<br>`GET /api/costing/standards/{id}`<br>`GET /api/costing/variances/orders`<br>`GET /api/costing/variances/orders/export`<br>`GET /api/costing/variances/orders/{id}`<br>`GET /api/costing/variances/rollup`<br>`GET /api/costing/work-centers` |
+| `reports.read` | Costs & reports | FINANCE, MANUFACTURING | ADMIN, PLANNER, FINANCE | `GET /api/reports/costs`<br>`GET /api/reports/journal` |
+| `costing.read` | Standard costs & variances | MANUFACTURING | ADMIN, PLANNER, VIEWER, FINANCE | `GET /api/costing/items`<br>`GET /api/costing/proposal`<br>`GET /api/costing/standards`<br>`GET /api/costing/standards/{id}`<br>`GET /api/costing/variances/orders`<br>`GET /api/costing/variances/orders/export`<br>`GET /api/costing/variances/orders/{id}`<br>`GET /api/costing/variances/rollup`<br>`GET /api/costing/work-centers` |
 | `workforce.timesheets.read` | Workforce → Timesheets (supervisors) | WORKFORCE | ADMIN, PLANNER, HR | `GET /api/workforce/timesheets`<br>`GET /api/workforce/timesheets/awaiting` |
 | `workforce.linkable_users.read` | Workforce → Employees (link a user account) | WORKFORCE | ADMIN, HR | `GET /api/workforce/linkable-users` |
 | `workforce.rates.read` | Workforce → Labour rates, Labour cost | WORKFORCE | ADMIN, FINANCE | `GET /api/workforce/labour-cost`<br>`GET /api/workforce/rates` |
@@ -247,7 +267,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `analytics.read` | Operations analytics | ANALYTICS | ADMIN, PLANNER | `GET /api/analytics/operations` |
 | `forecasting.read` | Demand forecasts | ANALYTICS | ADMIN, PLANNER | `GET /api/forecasting/items/{itemId}` |
 
-## Actions (347)
+## Actions (372)
 
 | Permission | Module | Roles | Endpoints | Checked at |
 |---|---|---|---|---|
@@ -265,7 +285,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `accounting.journals.approve` | FINANCE | ADMIN, FINANCE | `POST /api/accounting/journals/{id}/approve` | `ManualJournalService#approve MANUAL_JOURNAL` |
 | `accounting.journals.cancel` | FINANCE | ADMIN, FINANCE | `POST /api/accounting/journals/{id}/cancel` | `ManualJournalService#cancel allow(FINANCE)` |
 | `accounting.journals.create` | FINANCE | ADMIN, FINANCE | `POST /api/accounting/journals` | `ManualJournalService#create allow(FINANCE)` |
-| `accounting.journals.return` | FINANCE | ADMIN, FINANCE *(conditional)* | `POST /api/accounting/journals/{id}/return` | `ManualJournalService#returnToDraft allow(FINANCE)`<br>`ManualJournalService#returnToDraft MANUAL_JOURNAL` |
+| `accounting.journals.return` | FINANCE | ADMIN, FINANCE *(conditional)* | `POST /api/accounting/journals/{id}/return` | `ManualJournalService#returnToDraft allow(FINANCE)`<br>`ManualJournalService#returnToDraft MANUAL_JOURNAL when !own` |
 | `accounting.journals.submit` | FINANCE | ADMIN, FINANCE | `POST /api/accounting/journals/{id}/submit` | `ManualJournalService#submit allow(FINANCE)` |
 | `accounting.journals.update` | FINANCE | ADMIN, FINANCE | `POST /api/accounting/journals/{id}` | `ManualJournalService#update allow(FINANCE)` |
 | `accounting.year_end.accounts.cash_flow.create` | FINANCE | ADMIN, FINANCE | `POST /api/accounting/year-end/accounts/{id}/cash-flow` | `YearEndService#cashFlowCategory allow(FINANCE)` |
@@ -275,19 +295,25 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `accounting.year_end.years.prepare` | FINANCE | ADMIN, FINANCE | `POST /api/accounting/year-end/years/{year}/prepare` | `YearEndService#prepare allow(FINANCE)` |
 | `accounting.year_end.years.reopen` | FINANCE | ADMIN | `POST /api/accounting/year-end/years/{year}/reopen` | `YearEndService#reopen allow()` |
 | `admin.approval_policies.update` | CORE | ADMIN | `POST /api/admin/approval-policies/{documentType}` | `ApprovalPolicyService#update allow()` |
+| `admin.import_jobs.cancel` | CORE | ADMIN | `POST /api/admin/import-jobs/{id}/cancel` | `ImportJobService#cancel allow()` |
+| `admin.import_jobs.retry` | CORE | ADMIN | `POST /api/admin/import-jobs/{id}/retry` | `ImportJobService#retry allow()` |
+| `admin.import_jobs.update` | CORE | ADMIN | `POST /api/admin/import-jobs/{kind}` | `ImportJobService#start allow()` |
+| `admin.import_jobs.validate` | CORE | ADMIN | `POST /api/admin/import-jobs/{kind}/validate` | `ImportJobService#validate allow()` |
 | `admin.imports.commit` | CORE | ADMIN | `POST /api/admin/imports/{kind}/commit` | `ImportService#commit allow()` |
+| `admin.imports.inspect` | CORE | ADMIN | `POST /api/admin/imports/{kind}/inspect` | `ImportJobService#inspect allow()` |
 | `admin.imports.validate` | CORE | ADMIN | `POST /api/admin/imports/{kind}/validate` | `ImportService#preview allow()` |
 | `admin.industry_packages.versions.apply` | CORE | ADMIN | `POST /api/admin/industry-packages/{code}/versions/{version}/apply` | `IndustryPackageService#apply allow()` |
 | `admin.periods.close` | FINANCE | ADMIN, FINANCE | `POST /api/admin/periods/close` | `PeriodService#close allow("FINANCE")` |
 | `admin.periods.reopen` | FINANCE | ADMIN, FINANCE | `POST /api/admin/periods/reopen` | `PeriodService#reopen allow("FINANCE")` |
-| `admin.site_access.sites.update` | CORE | ADMIN | `POST /api/admin/site-access/sites/{id}` | `SiteAccessService#updateSite allow()` |
-| `admin.site_access.users.update` | CORE | ADMIN | `POST /api/admin/site-access/users/{id}` | `SiteAccessService#updateUserAccess allow()` |
+| `admin.site_access.sites.update` | WAREHOUSE | ADMIN | `POST /api/admin/site-access/sites/{id}` | `SiteAccessService#updateSite allow()` |
+| `admin.site_access.users.update` | WAREHOUSE | ADMIN | `POST /api/admin/site-access/users/{id}` | `SiteAccessService#updateUserAccess allow()` |
 | `admin.users.deactivate` | CORE | ADMIN | `POST /api/admin/users/{id}/deactivate` | `UserAdminService#deactivate allow()` |
 | `admin.users.reactivate` | CORE | ADMIN | `POST /api/admin/users/{id}/reactivate` | `UserAdminService#reactivate allow()` |
 | `admin.users.reset_mfa` | CORE | ADMIN | `POST /api/admin/users/{id}/reset-mfa` | `UserAdminService#resetMfa allow()` |
 | `admin.users.reset_password` | CORE | ADMIN | `POST /api/admin/users/{id}/reset-password` | `UserAdminService#resetPassword allow()` |
 | `admin.users.update` | CORE | ADMIN | `POST /api/admin/users/{id}` | `UserAdminService#update allow()` |
 | `admin.workspace_branding.update` | CORE | ADMIN | `POST /api/admin/workspace-branding` | `WorkspaceBranding#save allow("ADMIN")` |
+| `admin.workspace_theme.update` | CORE | ADMIN | `POST /api/admin/workspace-theme` | `WorkspaceTheme#save allow("ADMIN")` |
 | `assistant.ask` | CORE | ADMIN, PLANNER | `POST /api/assistant/ask` | `OperationsAnalyticsQuery#operations allow("PLANNER")` |
 | `auth.activation.check` | CORE | every role | `POST /api/auth/activation/check` (public) | *(none)* |
 | `auth.activation.create` | CORE | every role | `POST /api/auth/activation` (public) | *(none)* |
@@ -298,6 +324,11 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `auth.mfa.setup.create` | CORE | every role | `POST /api/auth/mfa/setup` | *(none)* |
 | `auth.mfa.verify` | CORE | every role | `POST /api/auth/mfa/verify` | *(none)* |
 | `auth.password.update` | CORE | every role | `POST /api/auth/password` | *(none)* |
+| `backdating.requests.approve` | CORE | ADMIN, FINANCE | `POST /api/backdating/requests/{id}/approve` | `BackdatingService#approve allow(BackdatingControl.APPROVERS.toArray(String[]::new))` |
+| `backdating.requests.cancel` | CORE | ADMIN, SALES, FINANCE | `POST /api/backdating/requests/{id}/cancel` | `BackdatingService#cancel allow(BackdatingControl.REQUESTERS)` |
+| `backdating.requests.create` | CORE | ADMIN, SALES, FINANCE | `POST /api/backdating/requests` | `BackdatingService#request allow(BackdatingControl.REQUESTERS)` |
+| `backdating.requests.reject` | CORE | ADMIN, FINANCE | `POST /api/backdating/requests/{id}/reject` | `BackdatingService#reject allow(BackdatingControl.APPROVERS.toArray(String[]::new))` |
+| `backdating.settings.update` | CORE | ADMIN | `POST /api/backdating/settings` | `BackdatingService#settings allow()` |
 | `banking.accounts.create` | FINANCE | ADMIN, FINANCE | `POST /api/banking/accounts` | `BankAccountService#register allow(FINANCE)` |
 | `banking.accounts.imports.create` | FINANCE | ADMIN, FINANCE | `POST /api/banking/accounts/{id}/imports` | `StatementImportService#importStatement allow(FINANCE)` |
 | `banking.accounts.imports.preview` | FINANCE | ADMIN, FINANCE | `POST /api/banking/accounts/{id}/imports/preview` | `StatementImportService#preview allow(FINANCE)` |
@@ -313,22 +344,22 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `banking.reconciliations.return` | FINANCE | ADMIN, FINANCE | `POST /api/banking/reconciliations/{id}/return` | `ReconciliationService#returnToOpen allow(FINANCE)` |
 | `banking.reconciliations.update` | FINANCE | ADMIN, FINANCE | `POST /api/banking/reconciliations/{id}` | `ReconciliationService#update allow(FINANCE)` |
 | `banking.statement_lines.journal.create` | FINANCE | ADMIN, FINANCE | `POST /api/banking/statement-lines/{id}/journal` | `MatchingService#journal allow(FINANCE)` |
-| `boms.approve` | CORE | ADMIN, PLANNER | `POST /api/boms/{id}/approve` | `CatalogService#approveBom allow("PLANNER")` |
-| `boms.copy` | CORE | ADMIN, PLANNER | `POST /api/boms/{id}/copy` | `BomService#copy allow("PLANNER")` |
-| `boms.create` | CORE | ADMIN, PLANNER | `POST /api/boms` | `CatalogService#bom allow("PLANNER")` |
-| `boms.update` | CORE | ADMIN, PLANNER | `POST /api/boms/{id}` | `BomService#updateDraft allow("PLANNER")` |
-| `calendars.assignments.create` | CORE | ADMIN, PLANNER | `POST /api/calendars/assignments` | `ShiftCalendarService#assign allow("PLANNER")` |
-| `calendars.create` | CORE | ADMIN, PLANNER | `POST /api/calendars` | `ShiftCalendarService#createCalendar allow("PLANNER")` |
-| `calendars.exceptions.create` | CORE | ADMIN, PLANNER | `POST /api/calendars/{id}/exceptions` | `ShiftCalendarService#addException allow("PLANNER")` |
-| `calendars.exceptions.remove` | CORE | ADMIN, PLANNER | `POST /api/calendars/{id}/exceptions/{exceptionId}/remove` | `ShiftCalendarService#removeException allow("PLANNER")` |
-| `calendars.patterns.create` | CORE | ADMIN, PLANNER | `POST /api/calendars/patterns` | `ShiftCalendarService#createPattern allow("PLANNER")` |
-| `calendars.patterns.update` | CORE | ADMIN, PLANNER | `POST /api/calendars/patterns/{id}` | `ShiftCalendarService#updatePattern allow("PLANNER")` |
-| `calendars.update` | CORE | ADMIN, PLANNER | `POST /api/calendars/{id}` | `ShiftCalendarService#updateCalendar allow("PLANNER")` |
-| `costing.standards.approve` | CORE | ADMIN, PLANNER, FINANCE | `POST /api/costing/standards/{id}/approve` | `StandardCostService#approve allow(ACT)` |
-| `costing.standards.cancel` | CORE | ADMIN, PLANNER, FINANCE | `POST /api/costing/standards/{id}/cancel` | `StandardCostService#cancel allow(ACT)` |
-| `costing.standards.create` | CORE | ADMIN, PLANNER, FINANCE | `POST /api/costing/standards` | `StandardCostService#create allow(ACT)` |
-| `costing.standards.update` | CORE | ADMIN, PLANNER, FINANCE | `POST /api/costing/standards/{id}` | `StandardCostService#update allow(ACT)` |
-| `costing.work_centers.update` | CORE | ADMIN, PLANNER, FINANCE | `POST /api/costing/work-centers/{machineId}` | `StandardCostService#rates allow(ACT)` |
+| `boms.approve` | MANUFACTURING | ADMIN, PLANNER | `POST /api/boms/{id}/approve` | `CatalogService#approveBom allow("PLANNER")` |
+| `boms.copy` | MANUFACTURING | ADMIN, PLANNER | `POST /api/boms/{id}/copy` | `BomService#copy allow("PLANNER")` |
+| `boms.create` | MANUFACTURING | ADMIN, PLANNER | `POST /api/boms` | `CatalogService#bom allow("PLANNER")` |
+| `boms.update` | MANUFACTURING | ADMIN, PLANNER | `POST /api/boms/{id}` | `BomService#updateDraft allow("PLANNER")` |
+| `calendars.assignments.create` | MANUFACTURING | ADMIN, PLANNER | `POST /api/calendars/assignments` | `ShiftCalendarService#assign allow("PLANNER")` |
+| `calendars.create` | MANUFACTURING | ADMIN, PLANNER | `POST /api/calendars` | `ShiftCalendarService#createCalendar allow("PLANNER")` |
+| `calendars.exceptions.create` | MANUFACTURING | ADMIN, PLANNER | `POST /api/calendars/{id}/exceptions` | `ShiftCalendarService#addException allow("PLANNER")` |
+| `calendars.exceptions.remove` | MANUFACTURING | ADMIN, PLANNER | `POST /api/calendars/{id}/exceptions/{exceptionId}/remove` | `ShiftCalendarService#removeException allow("PLANNER")` |
+| `calendars.patterns.create` | MANUFACTURING | ADMIN, PLANNER | `POST /api/calendars/patterns` | `ShiftCalendarService#createPattern allow("PLANNER")` |
+| `calendars.patterns.update` | MANUFACTURING | ADMIN, PLANNER | `POST /api/calendars/patterns/{id}` | `ShiftCalendarService#updatePattern allow("PLANNER")` |
+| `calendars.update` | MANUFACTURING | ADMIN, PLANNER | `POST /api/calendars/{id}` | `ShiftCalendarService#updateCalendar allow("PLANNER")` |
+| `costing.standards.approve` | MANUFACTURING | ADMIN, PLANNER, FINANCE | `POST /api/costing/standards/{id}/approve` | `StandardCostService#approve allow(ACT)` |
+| `costing.standards.cancel` | MANUFACTURING | ADMIN, PLANNER, FINANCE | `POST /api/costing/standards/{id}/cancel` | `StandardCostService#cancel allow(ACT)` |
+| `costing.standards.create` | MANUFACTURING | ADMIN, PLANNER, FINANCE | `POST /api/costing/standards` | `StandardCostService#create allow(ACT)` |
+| `costing.standards.update` | MANUFACTURING | ADMIN, PLANNER, FINANCE | `POST /api/costing/standards/{id}` | `StandardCostService#update allow(ACT)` |
+| `costing.work_centers.update` | MANUFACTURING | ADMIN, PLANNER, FINANCE | `POST /api/costing/work-centers/{machineId}` | `StandardCostService#rates allow(ACT)` |
 | `dunning.blocks.create` | FINANCE | ADMIN, FINANCE | `POST /api/dunning/blocks` | `DunningService#block allow(FINANCE)` |
 | `dunning.blocks.end` | FINANCE | ADMIN, FINANCE | `POST /api/dunning/blocks/{id}/end` | `DunningService#endBlock allow(FINANCE)` |
 | `dunning.disputes.create` | FINANCE | ADMIN, FINANCE | `POST /api/dunning/disputes` | `DunningService#dispute allow(FINANCE)` |
@@ -336,22 +367,22 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `dunning.holds.lift` | FINANCE | ADMIN, FINANCE | `POST /api/dunning/holds/{id}/lift` | `DunningService#liftHold allow(FINANCE)` |
 | `dunning.levels.create` | FINANCE | ADMIN, FINANCE | `POST /api/dunning/levels` | `DunningService#saveLevels allow(FINANCE)` |
 | `dunning.runs.create` | FINANCE | ADMIN, FINANCE | `POST /api/dunning/runs` | `DunningService#issue allow(FINANCE)` |
-| `inventory.adjustments.approve` | CORE | ADMIN, PLANNER, WAREHOUSE | `POST /api/inventory/adjustments/{id}/approve` | `AdjustmentService#approve STOCK_ADJUSTMENT` |
-| `inventory.adjustments.cancel` | CORE | ADMIN, PLANNER, WAREHOUSE | `POST /api/inventory/adjustments/{id}/cancel` | `AdjustmentService#cancel allow("WAREHOUSE", "PLANNER")` |
-| `inventory.adjustments.create` | CORE | ADMIN, PLANNER, WAREHOUSE | `POST /api/inventory/adjustments` | `AdjustmentService#create allow("WAREHOUSE", "PLANNER")` |
-| `inventory.adjustments.post` | CORE | ADMIN, PLANNER, WAREHOUSE | `POST /api/inventory/adjustments/{id}/post` | `AdjustmentService#post allow("WAREHOUSE", "PLANNER")` |
-| `inventory.counts.cancel` | CORE | ADMIN, PLANNER, WAREHOUSE | `POST /api/inventory/counts/{id}/cancel` | `CountService#cancel allow("WAREHOUSE", "PLANNER")` |
-| `inventory.counts.create` | CORE | ADMIN, PLANNER, WAREHOUSE | `POST /api/inventory/counts` | `CountService#start allow("WAREHOUSE", "PLANNER")` |
-| `inventory.counts.entries.create` | CORE | ADMIN, PLANNER, WAREHOUSE | `POST /api/inventory/counts/{id}/entries` | `CountService#enter allow("WAREHOUSE", "PLANNER")` |
-| `inventory.counts.post` | CORE | ADMIN, PLANNER, WAREHOUSE | `POST /api/inventory/counts/{id}/post` | `CountService#post allow("WAREHOUSE", "PLANNER")` |
-| `inventory.counts.reopen` | CORE | ADMIN, PLANNER, WAREHOUSE | `POST /api/inventory/counts/{id}/reopen` | `CountService#reopen allow("WAREHOUSE", "PLANNER")` |
-| `inventory.counts.submit` | CORE | ADMIN, PLANNER, WAREHOUSE | `POST /api/inventory/counts/{id}/submit` | `CountService#submit allow("WAREHOUSE", "PLANNER")` |
-| `inventory.settings.update` | CORE | ADMIN | `POST /api/inventory/settings` | `AdjustmentService#settings allow()` |
-| `inventory.transfers.cancel` | CORE | ADMIN, PLANNER, WAREHOUSE | `POST /api/inventory/transfers/{id}/cancel` | `TransferService#cancel allow("WAREHOUSE", "PLANNER")` |
-| `inventory.transfers.create` | CORE | ADMIN, PLANNER, WAREHOUSE | `POST /api/inventory/transfers` | `TransferService#create allow("WAREHOUSE", "PLANNER")` |
-| `inventory.transfers.post` | CORE | ADMIN, PLANNER, WAREHOUSE | `POST /api/inventory/transfers/{id}/post` | `TransferService#post allow("WAREHOUSE", "PLANNER")` |
-| `inventory.warehouses.create` | CORE | ADMIN, PLANNER, WAREHOUSE | `POST /api/inventory/warehouses` | `WarehouseService#create allow("PLANNER", "WAREHOUSE")` |
-| `inventory.warehouses.update` | CORE | ADMIN, PLANNER, WAREHOUSE | `POST /api/inventory/warehouses/{id}` | `WarehouseService#update allow("PLANNER", "WAREHOUSE")` |
+| `inventory.adjustments.approve` | INVENTORY | ADMIN, PLANNER, WAREHOUSE | `POST /api/inventory/adjustments/{id}/approve` | `AdjustmentService#approve STOCK_ADJUSTMENT` |
+| `inventory.adjustments.cancel` | INVENTORY | ADMIN, PLANNER, WAREHOUSE | `POST /api/inventory/adjustments/{id}/cancel` | `AdjustmentService#cancel allow("WAREHOUSE", "PLANNER")` |
+| `inventory.adjustments.create` | INVENTORY | ADMIN, PLANNER, WAREHOUSE | `POST /api/inventory/adjustments` | `AdjustmentService#create allow("WAREHOUSE", "PLANNER")` |
+| `inventory.adjustments.post` | INVENTORY | ADMIN, PLANNER, WAREHOUSE | `POST /api/inventory/adjustments/{id}/post` | `AdjustmentService#post allow("WAREHOUSE", "PLANNER")` |
+| `inventory.counts.cancel` | INVENTORY | ADMIN, PLANNER, WAREHOUSE | `POST /api/inventory/counts/{id}/cancel` | `CountService#cancel allow("WAREHOUSE", "PLANNER")` |
+| `inventory.counts.create` | INVENTORY | ADMIN, PLANNER, WAREHOUSE | `POST /api/inventory/counts` | `CountService#start allow("WAREHOUSE", "PLANNER")` |
+| `inventory.counts.entries.create` | INVENTORY | ADMIN, PLANNER, WAREHOUSE | `POST /api/inventory/counts/{id}/entries` | `CountService#enter allow("WAREHOUSE", "PLANNER")` |
+| `inventory.counts.post` | INVENTORY | ADMIN, PLANNER, WAREHOUSE | `POST /api/inventory/counts/{id}/post` | `CountService#post allow("WAREHOUSE", "PLANNER")` |
+| `inventory.counts.reopen` | INVENTORY | ADMIN, PLANNER, WAREHOUSE | `POST /api/inventory/counts/{id}/reopen` | `CountService#reopen allow("WAREHOUSE", "PLANNER")` |
+| `inventory.counts.submit` | INVENTORY | ADMIN, PLANNER, WAREHOUSE | `POST /api/inventory/counts/{id}/submit` | `CountService#submit allow("WAREHOUSE", "PLANNER")` |
+| `inventory.settings.update` | INVENTORY | ADMIN | `POST /api/inventory/settings` | `AdjustmentService#settings allow()` |
+| `inventory.transfers.cancel` | WAREHOUSE | ADMIN, PLANNER, WAREHOUSE | `POST /api/inventory/transfers/{id}/cancel` | `TransferService#cancel allow("WAREHOUSE", "PLANNER")` |
+| `inventory.transfers.create` | WAREHOUSE | ADMIN, PLANNER, WAREHOUSE | `POST /api/inventory/transfers` | `TransferService#create allow("WAREHOUSE", "PLANNER")` |
+| `inventory.transfers.post` | WAREHOUSE | ADMIN, PLANNER, WAREHOUSE | `POST /api/inventory/transfers/{id}/post` | `TransferService#post allow("WAREHOUSE", "PLANNER")` |
+| `inventory.warehouses.create` | WAREHOUSE | ADMIN, PLANNER, WAREHOUSE | `POST /api/inventory/warehouses` | `WarehouseService#create allow("PLANNER", "WAREHOUSE")` |
+| `inventory.warehouses.update` | WAREHOUSE | ADMIN, PLANNER, WAREHOUSE | `POST /api/inventory/warehouses/{id}` | `WarehouseService#update allow("PLANNER", "WAREHOUSE")` |
 | `item_categories.create` | CORE | ADMIN, PLANNER | `POST /api/item-categories` | `CategoryService#create allow("PLANNER")` |
 | `item_categories.update` | CORE | ADMIN, PLANNER | `POST /api/item-categories/{id}` | `CategoryService#update allow("PLANNER")` |
 | `item_templates.create` | CORE | ADMIN, PLANNER | `POST /api/item-templates` | `VariantService#create allow("PLANNER")` |
@@ -360,21 +391,36 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `items.activate` | CORE | ADMIN, PLANNER | `POST /api/items/{id}/activate` | `ItemService#activate allow("PLANNER")` |
 | `items.barcodes.create` | CORE | ADMIN, PLANNER | `POST /api/items/{id}/barcodes` | `ItemService#addBarcode allow("PLANNER")` |
 | `items.barcodes.remove` | CORE | ADMIN, PLANNER | `POST /api/items/{id}/barcodes/{barcodeId}/remove` | `ItemService#removeBarcode allow("PLANNER")` |
+| `items.compatibility.create` | CORE | ADMIN, PLANNER | `POST /api/items/{id}/compatibility` | `SubstitutionService#addCompatibility allow("PLANNER")` |
+| `items.compatibility.remove` | CORE | ADMIN, PLANNER | `POST /api/items/{id}/compatibility/{entryId}/remove` | `SubstitutionService#removeCompatibility allow("PLANNER")` |
 | `items.conversions.create` | CORE | ADMIN, PLANNER | `POST /api/items/{id}/conversions` | `ItemService#setConversion allow("PLANNER")` |
 | `items.conversions.remove` | CORE | ADMIN, PLANNER | `POST /api/items/{id}/conversions/{unit}/remove` | `ItemService#removeConversion allow("PLANNER")` |
 | `items.create` | CORE | ADMIN, PLANNER | `POST /api/items` | `ItemService#create allow("PLANNER")` |
 | `items.deactivate` | CORE | ADMIN, PLANNER | `POST /api/items/{id}/deactivate` | `ItemService#deactivate allow("PLANNER")` |
+| `items.kit.update` | CORE | ADMIN, PLANNER | `POST /api/items/{id}/kit` | `KitService#set allow("PLANNER")` |
+| `items.lifecycle.update` | CORE | ADMIN, PLANNER | `POST /api/items/{id}/lifecycle` | `LifecycleService#change allow("PLANNER")` |
+| `items.retail.update` | CORE | ADMIN, PLANNER | `POST /api/items/{id}/retail` | `ItemService#setRetail allow("PLANNER")` |
 | `items.scale_label.remove` | CORE | ADMIN, PLANNER | `POST /api/items/{id}/scale-label/remove` | `ScaleLabels#remove allow("PLANNER")` |
 | `items.scale_label.update` | CORE | ADMIN, PLANNER | `POST /api/items/{id}/scale-label` | `ScaleLabels#save allow("PLANNER")` |
+| `items.stock_levels.remove` | CORE | ADMIN, PLANNER, WAREHOUSE | `POST /api/items/{id}/stock-levels/{warehouseId}/remove` | `StockLevelService#remove allow("PLANNER", "WAREHOUSE")` |
+| `items.stock_levels.update` | CORE | ADMIN, PLANNER, WAREHOUSE | `POST /api/items/{id}/stock-levels` | `StockLevelService#set allow("PLANNER", "WAREHOUSE")` |
+| `items.substitutes.create` | CORE | ADMIN, PLANNER | `POST /api/items/{id}/substitutes` | `SubstitutionService#addSubstitute allow("PLANNER")` |
+| `items.substitutes.remove` | CORE | ADMIN, PLANNER | `POST /api/items/{id}/substitutes/{entryId}/remove` | `SubstitutionService#removeSubstitute allow("PLANNER")` |
+| `items.substitutes.update` | CORE | ADMIN, PLANNER | `POST /api/items/{id}/substitutes/{entryId}` | `SubstitutionService#updateSubstitute allow("PLANNER")` |
+| `items.suppliers.create` | CORE | ADMIN, PLANNER, WAREHOUSE | `POST /api/items/{id}/suppliers` | `SupplierLinkService#add allow("PLANNER", "WAREHOUSE")` |
+| `items.suppliers.preferred.update` | CORE | ADMIN, PLANNER, WAREHOUSE | `POST /api/items/{id}/suppliers/{linkId}/preferred` | `SupplierLinkService#prefer allow("PLANNER", "WAREHOUSE")` |
+| `items.suppliers.remove` | CORE | ADMIN, PLANNER, WAREHOUSE | `POST /api/items/{id}/suppliers/{linkId}/remove` | `SupplierLinkService#remove allow("PLANNER", "WAREHOUSE")` |
+| `items.suppliers.update` | CORE | ADMIN, PLANNER, WAREHOUSE | `POST /api/items/{id}/suppliers/{linkId}` | `SupplierLinkService#update allow("PLANNER", "WAREHOUSE")` |
+| `items.type.update` | CORE | ADMIN, PLANNER | `POST /api/items/{id}/type` | `ItemService#setType allow("PLANNER")` |
 | `items.update` | CORE | ADMIN, PLANNER | `POST /api/items/{id}` | `ItemService#edit allow("PLANNER")` |
 | `licence.online_check` | CORE | ADMIN | `POST /api/licence/online-check` | `OnlineValidator#requestCheck allow()` |
 | `licence.update` | CORE | ADMIN | `POST /api/licence` | `LicenceService#install allow()` |
-| `machines.create` | CORE | ADMIN, PLANNER | `POST /api/machines` | `CatalogService#machine allow("PLANNER")` |
+| `machines.create` | MANUFACTURING | ADMIN, PLANNER | `POST /api/machines` | `CatalogService#machine allow("PLANNER")` |
 | `maintenance.downtime.close` | MAINTENANCE | ADMIN, PLANNER, OPERATOR, MAINTENANCE | `POST /api/maintenance/downtime/{id}/close` | `DowntimeService#close allow(REPORTERS)` |
 | `maintenance.downtime.correct` | MAINTENANCE | ADMIN, PLANNER | `POST /api/maintenance/downtime/{id}/correct` | `DowntimeService#correct allow("PLANNER")` |
 | `maintenance.downtime.create` | MAINTENANCE | ADMIN, PLANNER, OPERATOR, MAINTENANCE | `POST /api/maintenance/downtime` | `DowntimeService#report allow(REPORTERS)` |
-| `maintenance.machines.meter.create` | CORE | ADMIN, PLANNER, OPERATOR, MAINTENANCE | `POST /api/maintenance/machines/{id}/meter` | `PlanService#meter allow("MAINTENANCE", "PLANNER", "OPERATOR")` |
-| `maintenance.machines.status.update` | CORE | ADMIN, PLANNER | `POST /api/maintenance/machines/{id}/status` | `MachineStatusService#correct allow("PLANNER")` |
+| `maintenance.machines.meter.create` | MANUFACTURING | ADMIN, PLANNER, OPERATOR, MAINTENANCE | `POST /api/maintenance/machines/{id}/meter` | `PlanService#meter allow("MAINTENANCE", "PLANNER", "OPERATOR")` |
+| `maintenance.machines.status.update` | MANUFACTURING | ADMIN, PLANNER | `POST /api/maintenance/machines/{id}/status` | `MachineStatusService#correct allow("PLANNER")` |
 | `maintenance.plans.create` | MAINTENANCE | ADMIN, PLANNER | `POST /api/maintenance/plans` | `PlanService#create allow("PLANNER")` |
 | `maintenance.plans.generate` | MAINTENANCE | ADMIN, PLANNER | `POST /api/maintenance/plans/generate` | `PlanService#generate allow("PLANNER")` |
 | `maintenance.plans.update` | MAINTENANCE | ADMIN, PLANNER | `POST /api/maintenance/plans/{id}` | `PlanService#update allow("PLANNER")` |
@@ -389,23 +435,16 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `maintenance.work_orders.progress.create` | MAINTENANCE | ADMIN, MAINTENANCE | `POST /api/maintenance/work-orders/{id}/progress` | `WorkOrderService#progress allow("MAINTENANCE")` |
 | `maintenance.work_orders.schedule.create` | MAINTENANCE | ADMIN, PLANNER | `POST /api/maintenance/work-orders/{id}/schedule` | `WorkOrderService#schedule allow("PLANNER")` |
 | `maintenance.work_orders.start` | MAINTENANCE | ADMIN, MAINTENANCE | `POST /api/maintenance/work-orders/{id}/start` | `WorkOrderService#start allow("MAINTENANCE")` |
-| `manufacturing.actions.update` | CORE | ADMIN, PLANNER, WAREHOUSE, OPERATOR *(conditional)* | `POST /api/manufacturing/{id}/actions/{action}` | `ManufacturingService#apply allow("PLANNER", "WAREHOUSE")`<br>`ManufacturingService#apply allow("WAREHOUSE")`<br>`ManufacturingService#apply allow("OPERATOR", "PLANNER")`<br>`ManufacturingService#apply allow("PLANNER")` |
-| `manufacturing.children.create` | CORE | ADMIN, PLANNER | `POST /api/manufacturing/{id}/children` | `OrderTreeService#createChildren allow("PLANNER")` |
-| `manufacturing.complete` | CORE | ADMIN, OPERATOR | `POST /api/manufacturing/{id}/complete` | `ManufacturingService#complete allow("OPERATOR")` |
-| `manufacturing.create` | CORE | ADMIN, PLANNER | `POST /api/manufacturing` | `ManufacturingService#create allow("PLANNER")` |
-| `operations.finish` | CORE | ADMIN, PLANNER, OPERATOR | `POST /api/operations/{id}/finish` | `OperationService#finish allow("OPERATOR", "PLANNER")` |
-| `operations.pause` | CORE | ADMIN, PLANNER, OPERATOR | `POST /api/operations/{id}/pause` | `OperationService#pause allow("OPERATOR", "PLANNER")` |
-| `operations.report.create` | CORE | ADMIN, PLANNER, OPERATOR | `POST /api/operations/{id}/report` | `OperationService#report allow("OPERATOR", "PLANNER")` |
-| `operations.resume` | CORE | ADMIN, PLANNER, OPERATOR | `POST /api/operations/{id}/resume` | `OperationService#resume allow("OPERATOR", "PLANNER")` |
-| `operations.setup_done` | CORE | ADMIN, PLANNER, OPERATOR | `POST /api/operations/{id}/setup-done` | `OperationService#setupDone allow("OPERATOR", "PLANNER")` |
-| `operations.start` | CORE | ADMIN, PLANNER, OPERATOR | `POST /api/operations/{id}/start` | `OperationService#start allow("OPERATOR", "PLANNER")` |
-| `operator.plans.create` | CORE | *(no workspace role)* | `POST /api/operator/plans` | *(none)* |
-| `operator.workspaces.activation_link.create` | CORE | *(no workspace role)* | `POST /api/operator/workspaces/{id}/activation-link` | *(none)* |
-| `operator.workspaces.branding.update` | CORE | *(no workspace role)* | `POST /api/operator/workspaces/{id}/branding` | `WorkspaceBranding#save allow("ADMIN")` |
-| `operator.workspaces.change_plan` | CORE | *(no workspace role)* | `POST /api/operator/workspaces/{id}/change-plan` | *(none)* |
-| `operator.workspaces.create` | CORE | *(no workspace role)* | `POST /api/operator/workspaces` | `UnitService#create allow("PLANNER")`<br>`CategoryService#create allow("PLANNER")`<br>`ItemService#create allow("PLANNER")`<br>`CatalogService#machine allow("PLANNER")`<br>`InspectionPlanService#createDefectCode allow("QUALITY")`<br>`CatalogService#bom allow("PLANNER")`<br>`RoutingService#create allow("PLANNER")`<br>`InspectionPlanService#create allow("QUALITY")`<br>`PlanService#create allow("PLANNER")`<br>`ChartService#create allow(FINANCE)`<br>`ApprovalPolicyService#update allow()` |
-| `operator.workspaces.reactivate` | CORE | *(no workspace role)* | `POST /api/operator/workspaces/{id}/reactivate` | *(none)* |
-| `operator.workspaces.suspend` | CORE | *(no workspace role)* | `POST /api/operator/workspaces/{id}/suspend` | *(none)* |
+| `manufacturing.actions.update` | MANUFACTURING | ADMIN, PLANNER, WAREHOUSE, OPERATOR *(conditional)* | `POST /api/manufacturing/{id}/actions/{action}` | `ManufacturingService#apply allow("PLANNER", "WAREHOUSE") when case "reserve"`<br>`ManufacturingService#apply allow("WAREHOUSE") when case "issue"`<br>`ManufacturingService#apply allow("OPERATOR", "PLANNER") when case "start"`<br>`ManufacturingService#apply allow("OPERATOR", "PLANNER") when case "pause"`<br>`ManufacturingService#apply allow("OPERATOR", "PLANNER") when case "resume"`<br>`ManufacturingService#apply allow("PLANNER") when case "close"`<br>`ManufacturingService#apply allow("PLANNER") when case "cancel"` |
+| `manufacturing.children.create` | MANUFACTURING | ADMIN, PLANNER | `POST /api/manufacturing/{id}/children` | `OrderTreeService#createChildren allow("PLANNER")` |
+| `manufacturing.complete` | MANUFACTURING | ADMIN, OPERATOR | `POST /api/manufacturing/{id}/complete` | `ManufacturingService#complete allow("OPERATOR")` |
+| `manufacturing.create` | MANUFACTURING | ADMIN, PLANNER | `POST /api/manufacturing` | `ManufacturingService#create allow("PLANNER")` |
+| `operations.finish` | MANUFACTURING | ADMIN, PLANNER, OPERATOR | `POST /api/operations/{id}/finish` | `OperationService#finish allow("OPERATOR", "PLANNER")` |
+| `operations.pause` | MANUFACTURING | ADMIN, PLANNER, OPERATOR | `POST /api/operations/{id}/pause` | `OperationService#pause allow("OPERATOR", "PLANNER")` |
+| `operations.report.create` | MANUFACTURING | ADMIN, PLANNER, OPERATOR | `POST /api/operations/{id}/report` | `OperationService#report allow("OPERATOR", "PLANNER")` |
+| `operations.resume` | MANUFACTURING | ADMIN, PLANNER, OPERATOR | `POST /api/operations/{id}/resume` | `OperationService#resume allow("OPERATOR", "PLANNER")` |
+| `operations.setup_done` | MANUFACTURING | ADMIN, PLANNER, OPERATOR | `POST /api/operations/{id}/setup-done` | `OperationService#setupDone allow("OPERATOR", "PLANNER")` |
+| `operations.start` | MANUFACTURING | ADMIN, PLANNER, OPERATOR | `POST /api/operations/{id}/start` | `OperationService#start allow("OPERATOR", "PLANNER")` |
 | `organization.update` | CORE | ADMIN | `POST /api/organization` | `CatalogService#organization allow()` |
 | `partners.create` | CORE | ADMIN, PLANNER, WAREHOUSE, SALES | `POST /api/partners` | `CatalogService#partner allow("PLANNER", "SALES", "WAREHOUSE")` |
 | `partners.credit_limit.update` | CORE | ADMIN, FINANCE | `POST /api/partners/{id}/credit-limit` | `PartnerService#creditLimit allow("FINANCE")` |
@@ -454,7 +493,8 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `pos.returns.create` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/returns` | `PosReturnService#create allow(PosAccess.TILL)` |
 | `pos.returns.quote` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/returns/quote` | `PosReturnService#quote allow(PosAccess.TILL)` |
 | `pos.sales.create` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/sales` | `PosSaleService#complete allow(PosAccess.TILL)` |
-| `pos.sales.reprint` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/sales/{id}/reprint` | `PosSaleService#reprint allow(PosAccess.TILL)` |
+| `pos.sales.print` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/sales/{id}/print` | `PosSaleService#printableSale allow(PosAccess.TILL)` |
+| `pos.sales.reprint` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/sales/{id}/reprint` | `PosSaleService#printableSale allow(PosAccess.TILL)` |
 | `pos.sales.void` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/sales/{id}/void` | `PosReturnService#postVoid allow(PosAccess.TILL)` |
 | `pos.sessions.cash.create` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/sessions/{id}/cash` | `PosSessionService#cash allow(PosAccess.TILL)` |
 | `pos.sessions.close` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/sessions/{id}/close` | `PosSessionService#close allow(PosAccess.TILL)` |
@@ -465,7 +505,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `purchases.approve` | SALES_PROCUREMENT | ADMIN, PLANNER | `POST /api/purchases/{id}/approve` | `PurchaseOrderService#approve PURCHASE_ORDER` |
 | `purchases.create` | SALES_PROCUREMENT | ADMIN, PLANNER, WAREHOUSE | `POST /api/purchases` | `PurchaseOrderService#purchase allow("PLANNER", "WAREHOUSE")` |
 | `purchases.orders.approve` | SALES_PROCUREMENT | ADMIN, PLANNER | `POST /api/purchases/orders/{id}/approve` | `PurchaseOrderService#approve PURCHASE_ORDER` |
-| `purchases.orders.cancel` | SALES_PROCUREMENT | ADMIN, PLANNER, WAREHOUSE *(conditional)* | `POST /api/purchases/orders/{id}/cancel` | `PurchaseOrderService#cancel allow("PLANNER", "WAREHOUSE")`<br>`PurchaseOrderService#cancel allow("PLANNER")` |
+| `purchases.orders.cancel` | SALES_PROCUREMENT | ADMIN, PLANNER, WAREHOUSE *(conditional)* | `POST /api/purchases/orders/{id}/cancel` | `PurchaseOrderService#cancel allow("PLANNER", "WAREHOUSE")`<br>`PurchaseOrderService#cancel allow("PLANNER") when !state.equals("DRAFT")` |
 | `purchases.orders.close` | SALES_PROCUREMENT | ADMIN, PLANNER | `POST /api/purchases/orders/{id}/close` | `PurchaseOrderService#close allow("PLANNER")` |
 | `purchases.orders.create` | SALES_PROCUREMENT | ADMIN, PLANNER, WAREHOUSE | `POST /api/purchases/orders` | `PurchaseOrderService#create allow("PLANNER", "WAREHOUSE")` |
 | `purchases.orders.invoices.create` | SALES_PROCUREMENT | ADMIN, FINANCE | `POST /api/purchases/orders/{id}/invoices` | `SupplierInvoiceService#match allow("FINANCE")` |
@@ -476,19 +516,19 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `purchases.receive` | SALES_PROCUREMENT | ADMIN, WAREHOUSE | `POST /api/purchases/{id}/receive` | `ReceivingService#receiveSingle allow("WAREHOUSE")` |
 | `purchases.recommendations.create` | SALES_PROCUREMENT | ADMIN, PLANNER, WAREHOUSE | `POST /api/purchases/recommendations` | `PurchaseOrderService#fromRecommendations allow("PLANNER", "WAREHOUSE")` |
 | `quality.capa_actions.cancel` | QUALITY | ADMIN, QUALITY | `POST /api/quality/capa-actions/{id}/cancel` | `CapaService#cancelAction allow("QUALITY")` |
-| `quality.capa_actions.complete` | QUALITY | ADMIN, QUALITY | `POST /api/quality/capa-actions/{id}/complete` | `CapaService#completeAction allow("QUALITY")` |
+| `quality.capa_actions.complete` | QUALITY | ADMIN, QUALITY *(conditional)* | `POST /api/quality/capa-actions/{id}/complete` | `CapaService#completeAction allow("QUALITY") when !a.id().equals(action.get("owner_id"))` |
 | `quality.capas.actions.create` | QUALITY | ADMIN, QUALITY | `POST /api/quality/capas/{id}/actions` | `CapaService#addAction allow("QUALITY")` |
 | `quality.capas.cancel` | QUALITY | ADMIN, QUALITY | `POST /api/quality/capas/{id}/cancel` | `CapaService#cancel allow("QUALITY")` |
 | `quality.capas.create` | QUALITY | ADMIN, QUALITY | `POST /api/quality/capas` | `CapaService#create allow("QUALITY")` |
 | `quality.capas.start` | QUALITY | ADMIN, QUALITY | `POST /api/quality/capas/{id}/start` | `CapaService#start allow("QUALITY")` |
-| `quality.capas.submit` | QUALITY | ADMIN, QUALITY | `POST /api/quality/capas/{id}/submit` | `CapaService#submit allow("QUALITY")` |
+| `quality.capas.submit` | QUALITY | ADMIN, QUALITY *(conditional)* | `POST /api/quality/capas/{id}/submit` | `CapaService#submit allow("QUALITY") when !a.id().equals(capa.get("owner_id"))` |
 | `quality.capas.update` | QUALITY | ADMIN, QUALITY | `POST /api/quality/capas/{id}` | `CapaService#update allow("QUALITY")` |
 | `quality.capas.verify` | QUALITY | ADMIN, QUALITY | `POST /api/quality/capas/{id}/verify` | `CapaService#verify allow("QUALITY")` |
 | `quality.defect_codes.create` | CORE | ADMIN, QUALITY | `POST /api/quality/defect-codes` | `InspectionPlanService#createDefectCode allow("QUALITY")` |
 | `quality.defect_codes.update` | CORE | ADMIN, QUALITY | `POST /api/quality/defect-codes/{code}` | `InspectionPlanService#updateDefectCode allow("QUALITY")` |
 | `quality.dispositions.decision` | QUALITY | ADMIN, QUALITY | `POST /api/quality/dispositions/{id}/decision` | `NcrService#decide allow("QUALITY")` |
 | `quality.dispositions.return` | QUALITY | ADMIN, WAREHOUSE | `POST /api/quality/dispositions/{id}/return` | `NcrService#shipReturn allow("WAREHOUSE")` |
-| `quality.inspect` | CORE | ADMIN, QUALITY | `POST /api/quality/{id}/inspect` | `QualityService#inspect allow("QUALITY")` |
+| `quality.inspect` | INVENTORY | ADMIN, QUALITY | `POST /api/quality/{id}/inspect` | `QualityService#inspect allow("QUALITY")` |
 | `quality.ncrs.cancel` | QUALITY | ADMIN, QUALITY | `POST /api/quality/ncrs/{id}/cancel` | `NcrService#cancel allow("QUALITY")` |
 | `quality.ncrs.close` | QUALITY | ADMIN, QUALITY | `POST /api/quality/ncrs/{id}/close` | `NcrService#close allow("QUALITY")` |
 | `quality.ncrs.create` | QUALITY | ADMIN, QUALITY | `POST /api/quality/ncrs` | `NcrService#raise allow("QUALITY")` |
@@ -524,11 +564,11 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `receivables.write_offs.small_balances.create` | FINANCE | ADMIN, FINANCE | `POST /api/receivables/write-offs/small-balances` | `WriteOffService#smallBalances allow(FINANCE)` |
 | `receivables.write_offs.submit` | FINANCE | ADMIN, FINANCE | `POST /api/receivables/write-offs/{id}/submit` | `WriteOffService#submit allow(FINANCE)` |
 | `receivables.write_offs.update` | FINANCE | ADMIN, FINANCE | `POST /api/receivables/write-offs/{id}` | `WriteOffService#update allow(FINANCE)` |
-| `routings.approve` | CORE | ADMIN, PLANNER | `POST /api/routings/{id}/approve` | `RoutingService#approve allow("PLANNER")` |
-| `routings.copy` | CORE | ADMIN, PLANNER | `POST /api/routings/{id}/copy` | `RoutingService#copy allow("PLANNER")` |
-| `routings.create` | CORE | ADMIN, PLANNER | `POST /api/routings` | `RoutingService#create allow("PLANNER")` |
-| `routings.make_current` | CORE | ADMIN, PLANNER | `POST /api/routings/{id}/make-current` | `RoutingService#makeCurrent allow("PLANNER")` |
-| `routings.update` | CORE | ADMIN, PLANNER | `POST /api/routings/{id}` | `RoutingService#updateDraft allow("PLANNER")` |
+| `routings.approve` | MANUFACTURING | ADMIN, PLANNER | `POST /api/routings/{id}/approve` | `RoutingService#approve allow("PLANNER")` |
+| `routings.copy` | MANUFACTURING | ADMIN, PLANNER | `POST /api/routings/{id}/copy` | `RoutingService#copy allow("PLANNER")` |
+| `routings.create` | MANUFACTURING | ADMIN, PLANNER | `POST /api/routings` | `RoutingService#create allow("PLANNER")` |
+| `routings.make_current` | MANUFACTURING | ADMIN, PLANNER | `POST /api/routings/{id}/make-current` | `RoutingService#makeCurrent allow("PLANNER")` |
+| `routings.update` | MANUFACTURING | ADMIN, PLANNER | `POST /api/routings/{id}` | `RoutingService#updateDraft allow("PLANNER")` |
 | `sales.create` | SALES_PROCUREMENT | ADMIN, PLANNER, SALES | `POST /api/sales` | `SalesService#sale allow("SALES", "PLANNER")` |
 | `sales.credit_policy.update` | SALES_PROCUREMENT | ADMIN | `POST /api/sales/credit-policy` | `CreditControl#setPolicy allow()` |
 | `sales.deliveries.returns.create` | SALES_PROCUREMENT | ADMIN, PLANNER, WAREHOUSE, SALES | `POST /api/sales/deliveries/{id}/returns` | `ReturnsService#customerReturn allow("SALES", "PLANNER", "WAREHOUSE")` |
@@ -547,10 +587,15 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `schedule.runs.create` | SCHEDULING_PERFORMANCE | ADMIN, PLANNER | `POST /api/schedule/runs` | `ScheduleService#run allow("PLANNER")` |
 | `schedule.runs.discard` | SCHEDULING_PERFORMANCE | ADMIN, PLANNER | `POST /api/schedule/runs/{id}/discard` | `ScheduleService#discard allow("PLANNER")` |
 | `schedule.runs.publish` | SCHEDULING_PERFORMANCE | ADMIN, PLANNER | `POST /api/schedule/runs/{id}/publish` | `ScheduleService#publish allow("PLANNER")` |
-| `skills.assignments.create` | CORE | ADMIN, PLANNER | `POST /api/skills/assignments` | `SkillService#assign allow("PLANNER")` |
-| `skills.assignments.remove` | CORE | ADMIN, PLANNER | `POST /api/skills/assignments/remove` | `SkillService#remove allow("PLANNER")` |
-| `skills.create` | CORE | ADMIN, PLANNER | `POST /api/skills` | `SkillService#create allow("PLANNER")` |
-| `skills.update` | CORE | ADMIN, PLANNER | `POST /api/skills/{id}` | `SkillService#update allow("PLANNER")` |
+| `serials.items.settings.update` | INVENTORY | ADMIN, PLANNER | `POST /api/serials/items/{itemId}/settings` | `SerialService#settings allow("PLANNER")` |
+| `serials.registrations.create` | INVENTORY | ADMIN, WAREHOUSE | `POST /api/serials/registrations` | `SerialService#register allow("WAREHOUSE")` |
+| `serials.transfers.update` | INVENTORY | ADMIN, PLANNER, WAREHOUSE | `POST /api/serials/transfers/{transferId}` | `SerialService#assignTransfer allow("WAREHOUSE", "PLANNER")` |
+| `serials.units.status.update` | INVENTORY | ADMIN, WAREHOUSE, QUALITY, SALES *(conditional)* | `POST /api/serials/units/{unitId}/status` | `SerialService#status allow("WAREHOUSE", "QUALITY", "SALES")`<br>`SerialService#status allow("WAREHOUSE", "QUALITY") when "SCRAPPED".equals(c.status())`<br>`SerialService#status allow("WAREHOUSE", "QUALITY") when from.equals("DEFECTIVE") && to.equals("IN_STOCK")` |
+| `serials.warranties.customer.update` | INVENTORY | ADMIN, SALES, CASHIER | `POST /api/serials/warranties/{warrantyId}/customer` | `SerialService#warrantyCustomer allow("SALES", "CASHIER")` |
+| `skills.assignments.create` | MANUFACTURING | ADMIN, PLANNER | `POST /api/skills/assignments` | `SkillService#assign allow("PLANNER")` |
+| `skills.assignments.remove` | MANUFACTURING | ADMIN, PLANNER | `POST /api/skills/assignments/remove` | `SkillService#remove allow("PLANNER")` |
+| `skills.create` | MANUFACTURING | ADMIN, PLANNER | `POST /api/skills` | `SkillService#create allow("PLANNER")` |
+| `skills.update` | MANUFACTURING | ADMIN, PLANNER | `POST /api/skills/{id}` | `SkillService#update allow("PLANNER")` |
 | `tax.calculate` | CORE | every role | `POST /api/tax/calculate` | *(none)* |
 | `tax.codes.components.create` | CORE | ADMIN, FINANCE | `POST /api/tax/codes/{id}/components` | `TaxAdminService#addComponent allow(MANAGERS)` |
 | `tax.codes.create` | CORE | ADMIN, FINANCE | `POST /api/tax/codes` | `TaxAdminService#createCode allow(MANAGERS)` |
@@ -598,3 +643,38 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `workforce.timesheets.approve` | WORKFORCE | ADMIN, PLANNER, HR | `POST /api/workforce/timesheets/{id}/approve` | `AttendanceService#approve allow(WorkforceRules.SUPERVISORS)` |
 | `workforce.timesheets.return` | WORKFORCE | ADMIN, PLANNER, HR | `POST /api/workforce/timesheets/{id}/return` | `AttendanceService#returnTimesheet allow(WorkforceRules.SUPERVISORS)` |
 | `workforce.timesheets.submit` | WORKFORCE | every role | `POST /api/workforce/timesheets/submit` | *(none)* |
+
+## Platform permissions (operator console, `PLATFORM_OPERATOR` only) (30)
+
+| Permission | Step-up | Endpoints |
+|---|---|---|
+| `platform.audit.read` | no | `GET /api/operator/audit` |
+| `platform.audit.verify.read` | no | `GET /api/operator/audit/verify` |
+| `platform.industry_packages.read` | no | `GET /api/operator/industry-packages` |
+| `platform.metrics.read` | no | `GET /api/operator/metrics` |
+| `platform.modules.read` | no | `GET /api/operator/modules` |
+| `platform.plans.create` | yes | `POST /api/operator/plans` |
+| `platform.plans.read` | no | `GET /api/operator/plans` |
+| `platform.session.keep_alive` | no | `POST /api/operator/session/keep-alive` |
+| `platform.step_up` | no | `POST /api/operator/step-up` |
+| `platform.workspaces.activation_link.create` | yes | `POST /api/operator/workspaces/{id}/activation-link` |
+| `platform.workspaces.admins.activation_link.create` | yes | `POST /api/operator/workspaces/{id}/admins/{userId}/activation-link` |
+| `platform.workspaces.admins.create` | yes | `POST /api/operator/workspaces/{id}/admins` |
+| `platform.workspaces.admins.disable` | yes | `POST /api/operator/workspaces/{id}/admins/{userId}/disable` |
+| `platform.workspaces.admins.enable` | yes | `POST /api/operator/workspaces/{id}/admins/{userId}/enable` |
+| `platform.workspaces.admins.read` | no | `GET /api/operator/workspaces/{id}/admins` |
+| `platform.workspaces.admins.reset_mfa` | yes | `POST /api/operator/workspaces/{id}/admins/{userId}/reset-mfa` |
+| `platform.workspaces.admins.reset_password` | yes | `POST /api/operator/workspaces/{id}/admins/{userId}/reset-password` |
+| `platform.workspaces.admins.unlock` | yes | `POST /api/operator/workspaces/{id}/admins/{userId}/unlock` |
+| `platform.workspaces.branding.read` | no | `GET /api/operator/workspaces/{id}/branding` |
+| `platform.workspaces.branding.update` | yes | `POST /api/operator/workspaces/{id}/branding` |
+| `platform.workspaces.change_plan` | yes | `POST /api/operator/workspaces/{id}/change-plan` |
+| `platform.workspaces.create` | yes | `POST /api/operator/workspaces` |
+| `platform.workspaces.modules.apply_template` | yes | `POST /api/operator/workspaces/{id}/modules/apply-template` |
+| `platform.workspaces.modules.read` | no | `GET /api/operator/workspaces/{id}/modules` |
+| `platform.workspaces.modules.update` | yes | `POST /api/operator/workspaces/{id}/modules` |
+| `platform.workspaces.modules.use_plan` | yes | `POST /api/operator/workspaces/{id}/modules/use-plan` |
+| `platform.workspaces.reactivate` | yes | `POST /api/operator/workspaces/{id}/reactivate` |
+| `platform.workspaces.read` | no | `GET /api/operator/workspaces`<br>`GET /api/operator/workspaces/{id}` |
+| `platform.workspaces.suspend` | yes | `POST /api/operator/workspaces/{id}/suspend` |
+| `platform.workspaces.theme.reset` | yes | `POST /api/operator/workspaces/{id}/theme/reset` |
