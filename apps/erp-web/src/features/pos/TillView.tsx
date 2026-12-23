@@ -47,6 +47,8 @@ import { OverrideDialog } from './OverrideDialog';
 import { PayDialog } from './PayDialog';
 import { BookPickup, PickupOrders } from './PickupOrders';
 import type { PickupKind, SavedPickup } from './PickupOrders';
+import { pickupLinesParam } from './cakeOrders';
+import type { PickupSelection } from './cakeOrders';
 import { PosHistory, SessionReportView } from './PosHistory';
 import { posPanel } from './shellNav';
 import { recoveryLink, shiftBlock } from './shiftRecovery';
@@ -374,13 +376,16 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
     }
   }
 
-  async function reviewPickup(pickupId: string) {
+  async function reviewPickup(pickupId: string, selection?: PickupSelection[]) {
     if (receipt || locked || !online || !maySell) return;
     const pickup = await request<SavedPickup>(
       `/pos/pickups/${encodeURIComponent(pickupId)}` + qs({ registerId }),
     );
-    const priced = await request<Quote>(quotePath + qs({ pickupId }), pickup.cart);
-    setCollecting(pickup);
+    const pickupLines = selection?.length ? pickupLinesParam(selection) : undefined;
+    const priced = await request<Quote>(quotePath + qs({ pickupId, pickupLines }), pickup.cart);
+    setCollecting(
+      selection?.length ? { ...pickup, selection, version: priced.pickup_version ?? pickup.version } : pickup,
+    );
     setQuote(priced);
     closeDialog();
     setPaying(true);
@@ -939,6 +944,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
                   advance: serverCents(quote.pickup_advance),
                   bookedTotal: serverCents(collecting.quoted_total),
                   lines: quote.lines,
+                  final: quote.pickup_final,
                 }
               : undefined
           }
@@ -967,6 +973,12 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
                 parkedId: cart.parkedId,
                 exchangeReturnId: cart.exchangeReturnId,
                 pickupId: collecting?.id,
+                ...(collecting?.selection
+                  ? {
+                      pickupLines: collecting.selection,
+                      expectedVersion: collecting.version,
+                    }
+                  : {}),
               },
             }));
             if (attempt) void complete(attempt);

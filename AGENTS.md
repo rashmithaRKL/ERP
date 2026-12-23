@@ -67,7 +67,7 @@ If you find that the work you intended is already reserved, choose something els
 | V112 | Claude Code lead (MB-6b) | reserved 22 December 2026 | serial/IMEI and warranty on `mb6b-v112-api` / `mb6b-v112-web` |
 | V113 | Claude Code lead (MB-0h) | reserved 22 December 2026 | core split + per-client modules on `mb0h-v113` (touches `entitlements/modules.json`, `Entitlements`, `ModuleCatalog`, operator plans) |
 | V114 | Claude Code lead (MB-0i) | reserved 22 December 2026 | super-admin hardening + client-admin management on `mb0i-v114` (touches `operator/`, `OperatorUser`, `OperatorMfaService`, `PlatformAudit`) |
-| V115 | Claude, continuing Codex (was V106; taken over 23 December 2026 at the owner's request) | moved 22 December 2026 | see the V106 row: same work, new number |
+| V115 | Claude, continuing Codex (was V106; taken over 23 December 2026 at the owner's request) | backend built 23 December 2026 on `bakery4-v106-cakes` (web on `v115-cakes-web`) | see the V106 row: same work, new number. Adds partial collection, payment figures, the calendar read and `CakeDemoSeed` (`ORDER + 1060`); contract in `docs/api/bakery-cake-operations.md` |
 | V116 | Claude, continuing Codex (was V107; taken over 23 December 2026 at the owner's request) | moved 22 December 2026 | see the V107 row: same work, new number |
 | V117 | Claude, continuing Codex (was V108; taken over 23 December 2026 at the owner's request) | built 23 December 2026 on `phase2-v108`, awaiting merge after V115 and V116 | see the V108 row: same work, new number |
 | V118 | Claude, continuing Codex (was V109; taken over 23 December 2026 at the owner's request) | moved 22 December 2026 | see the V109 row: same work, new number |

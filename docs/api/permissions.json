@@ -4,10 +4,10 @@
   "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
   "platformPrincipal": "PLATFORM_OPERATOR",
   "counts": {
-    "endpoints": 729,
-    "permissions": 545,
+    "endpoints": 733,
+    "permissions": 546,
     "read": 59,
-    "action": 372,
+    "action": 373,
     "state": 47,
     "page": 26,
     "field": 4,
@@ -218,6 +218,19 @@
       } ]
     }, {
       "method": "GET",
+      "path": "/api/pos/pickups/calendar",
+      "handler": "PosPickupController#calendar",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "PosCakeProduction#calendar",
+        "roles": [ "SALES" ],
+        "detail": "allow(PosAccess.MANAGERS)"
+      } ],
+      "roles": [ "ADMIN", "SALES" ]
+    }, {
+      "method": "GET",
       "path": "/api/pos/pickups/monitor",
       "handler": "PosPickupController#monitor",
       "module": "POS",
@@ -225,6 +238,19 @@
       "checks": [ {
         "kind": "roles",
         "at": "PosPickupService#monitor",
+        "roles": [ "SALES" ],
+        "detail": "allow(PosAccess.MANAGERS)"
+      } ],
+      "roles": [ "ADMIN", "SALES" ]
+    }, {
+      "method": "GET",
+      "path": "/api/pos/pickups/production",
+      "handler": "PosPickupController#production",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "PosCakeProduction#schedule",
         "roles": [ "SALES" ],
         "detail": "allow(PosAccess.MANAGERS)"
       } ],
@@ -401,6 +427,19 @@
         "roles": [ "FINANCE", "SALES" ],
         "detail": "allow(PosAccess.BACK_OFFICE)"
       } ]
+    }, {
+      "method": "GET",
+      "path": "/api/pos/pickups/monitor/{id}",
+      "handler": "PosPickupController#monitorDetail",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "PosCakeProduction#detail",
+        "roles": [ "SALES" ],
+        "detail": "allow(PosAccess.MANAGERS)"
+      } ],
+      "roles": [ "ADMIN", "SALES" ]
     }, {
       "method": "GET",
       "path": "/api/pos/prices",
@@ -8149,6 +8188,27 @@
       } ]
     } ]
   }, {
+    "id": "pos.pickups.production.create",
+    "kind": "action",
+    "description": "POST /api/pos/pickups/{id}/production",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/pos/pickups/{id}/production",
+      "handler": "PosPickupController#updateProduction",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "PosCakeProduction#update",
+        "roles": [ "SALES" ],
+        "detail": "allow(PosAccess.MANAGERS)"
+      } ]
+    } ]
+  }, {
     "id": "pos.pin",
     "kind": "action",
     "description": "POST /api/pos/pin",
@@ -12813,7 +12873,16 @@
     } ],
     "unresolvedChecks": [ ],
     "readsNarrowedByService": [ {
+      "path": "/api/pos/pickups/calendar",
+      "roles": [ "ADMIN", "SALES" ]
+    }, {
       "path": "/api/pos/pickups/monitor",
+      "roles": [ "ADMIN", "SALES" ]
+    }, {
+      "path": "/api/pos/pickups/monitor/{id}",
+      "roles": [ "ADMIN", "SALES" ]
+    }, {
+      "path": "/api/pos/pickups/production",
       "roles": [ "ADMIN", "SALES" ]
     }, {
       "path": "/api/serials/pending-lots",

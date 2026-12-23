@@ -324,7 +324,14 @@ public final class PosCommands {
             @Size(max = 80) String exchangeReturnId,
 
             @JsonInclude(JsonInclude.Include.NON_NULL) @Size(max = 80)
-            String pickupId) {
+            String pickupId,
+
+            // V115: part of a reservation collected now (omitted: all remaining units); requires expectedVersion.
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Size(min = 1, max = 200)
+            List<@NotNull @Valid PickupLine> pickupLines,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Min(0)
+            Integer expectedVersion) {
         public Complete(
                 String sessionId,
                 Cart cart,
@@ -333,6 +340,17 @@ public final class PosCommands {
                 String parkedId,
                 String exchangeReturnId) {
             this(sessionId, cart, tenders, expectedTotal, parkedId, exchangeReturnId, null);
+        }
+
+        public Complete(
+                String sessionId,
+                Cart cart,
+                List<Tender> tenders,
+                BigDecimal expectedTotal,
+                String parkedId,
+                String exchangeReturnId,
+                String pickupId) {
+            this(sessionId, cart, tenders, expectedTotal, parkedId, exchangeReturnId, pickupId, null, null);
         }
 
         @JsonIgnore
@@ -357,16 +375,62 @@ public final class PosCommands {
             @NotNull @DecimalMin("0") @Digits(integer = 12, fraction = 2)
             BigDecimal expectedTotal,
 
-            @NotNull @Valid Cart cart) {}
+            @NotNull @Valid Cart cart,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Size(max = 120)
+            String customerReference,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Valid
+            CakeDetails cake,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Size(max = 16)
+            String expiresAt) {
+        public BookPickup(
+                String sessionId,
+                String kind,
+                String pickupAt,
+                String instructions,
+                BigDecimal advance,
+                BigDecimal expectedTotal,
+                Cart cart) {
+            this(sessionId, kind, pickupAt, instructions, advance, expectedTotal, cart, null, null, null);
+        }
+    }
+
+    /** V115: a quantity of one saved pickup line ({@code lineId}: its 1-based position in the saved cart). */
+    public record PickupLine(
+            @NotNull @Min(1) Integer lineId,
+
+            @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 12, fraction = 6)
+            BigDecimal quantity) {}
+
+    public record CakeDetails(
+            @Size(max = 120) String event,
+
+            @Pattern(regexp = "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$")
+            String productionAt,
+
+            @Size(max = 1000) String design,
+            @Size(max = 120) String flavour,
+            @Size(max = 120) String size,
+            @Size(max = 1000) String allergens,
+            @Size(max = 80) String makerId) {}
 
     public record CancelPickup(
             @NotBlank @Size(max = 80) String sessionId,
             @NotBlank @Size(min = 3, max = 200) String reason,
 
             @JsonInclude(JsonInclude.Include.NON_NULL) @Size(max = 80)
-            String overrideId) {
+            String overrideId,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Min(0)
+            Integer expectedVersion) {
         public CancelPickup(String sessionId, String reason) {
-            this(sessionId, reason, null);
+            this(sessionId, reason, null, null);
+        }
+
+        public CancelPickup(String sessionId, String reason, String overrideId) {
+            this(sessionId, reason, overrideId, null);
         }
     }
 

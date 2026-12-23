@@ -26138,11 +26138,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "pickupLines",
+            "in": "query",
+            "required": false,
+            "description": "V115: part of a reservation collected now, `<lineId>:<quantity>` separated by commas",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Priced cart. A pickup also returns pickup_advance and balance_due."
+            "description": "Priced cart. A pickup also returns pickup_advance and balance_due; V115 adds pickup_version, pickup_final, pickup_lines, pickup_remaining and pickup_advance_remaining."
           },
           "400": {
             "description": "Invalid input"
@@ -26284,6 +26293,21 @@
                     "type": "string",
                     "nullable": true,
                     "description": "Collect the saved pickup and apply its advance"
+                  },
+                  "pickupLines": {
+                    "type": "array",
+                    "nullable": true,
+                    "description": "V115: part of a reservation collected now; requires expectedVersion",
+                    "items": {
+                      "type": "object",
+                      "required": ["lineId", "quantity"],
+                      "properties": {"lineId": {"type": "integer", "minimum": 1}, "quantity": {"type": "number"}}
+                    }
+                  },
+                  "expectedVersion": {
+                    "type": "integer",
+                    "nullable": true,
+                    "description": "V115: the pickup version the cashier saw"
                   },
                   "tenders": {
                     "type": "array",
@@ -28013,18 +28037,89 @@
           {
             "name": "status",
             "in": "query",
-            "schema": {"type": "string", "enum": ["OPEN", "TODAY", "OVERDUE", "COLLECTED", "CANCELLED", "ALL"], "default": "OPEN"}
+            "schema": {"type": "string", "enum": ["OPEN", "TODAY", "OVERDUE", "COLLECTED", "CANCELLED", "EXPIRED", "ALL"], "default": "OPEN"}
           },
           {"name": "registerId", "in": "query", "schema": {"type": "string"}},
           {"name": "kind", "in": "query", "schema": {"type": "string", "enum": ["CAKE", "RESERVATION"]}},
           {"name": "q", "in": "query", "schema": {"type": "string", "maxLength": 100}},
           {"name": "after", "in": "query", "description": "Cursor from next", "schema": {"type": "string"}},
+          {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 30}},
+          {"name": "from", "in": "query", "description": "V115: pickup time from (YYYY-MM-DDTHH:mm, with to)", "schema": {"type": "string"}},
+          {"name": "to", "in": "query", "description": "V115: pickup time before (half-open, at most 93 days)", "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {"description": "`{items, next, counts: {open, today, overdue}}` in Sri Lanka business time; items carry the V115 status and payment fields"},
+          "403": {"description": "POS manager access required (ADMIN or SALES)"},
+          "409": {"description": "Invalid search, status, type, page size or pickup time range"}
+        }
+      }
+    },
+    "/pos/pickups/monitor/{id}": {
+      "get": {
+        "summary": "Manager detail of an open or closed pickup with lines, collections and payment figures (V115)",
+        "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "responses": {
+          "200": {"description": "Booking, status and payment fields, `lines` and `collections` (docs/api/bakery-cake-operations.md)"},
+          "403": {"description": "POS manager access required (ADMIN or SALES)"},
+          "404": {"description": "Pickup not found or outside the manager's warehouses"}
+        }
+      }
+    },
+    "/pos/pickups/calendar": {
+      "get": {
+        "summary": "Day summaries of cake orders and reservations for the manager calendar (V115)",
+        "parameters": [
+          {"name": "from", "in": "query", "required": true, "description": "First local day (YYYY-MM-DD)", "schema": {"type": "string"}},
+          {"name": "to", "in": "query", "required": true, "description": "Day after the last (half-open, at most 93 days)", "schema": {"type": "string"}},
+          {"name": "registerId", "in": "query", "schema": {"type": "string"}},
+          {"name": "kind", "in": "query", "schema": {"type": "string", "enum": ["CAKE", "RESERVATION"]}}
+        ],
+        "responses": {
+          "200": {"description": "`{days: [{date, cakes, reservations, production, awaiting_production, in_production, ready, collected, expiring, balance_due}]}`"},
+          "400": {"description": "Malformed day"},
+          "403": {"description": "POS manager access required (ADMIN or SALES)"},
+          "409": {"description": "Range longer than 93 days or invalid type"}
+        }
+      }
+    },
+    "/pos/pickups/production": {
+      "get": {
+        "summary": "Cake production schedule by production time, keyset-paged (V115)",
+        "parameters": [
+          {"name": "from", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "to", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "registerId", "in": "query", "schema": {"type": "string"}},
+          {"name": "makerId", "in": "query", "schema": {"type": "string"}},
+          {"name": "fulfilmentStatus", "in": "query", "schema": {"type": "string", "enum": ["AWAITING_PRODUCTION", "IN_PRODUCTION", "READY", "COLLECTED", "RELEASED"]}},
+          {"name": "after", "in": "query", "description": "Cursor from next", "schema": {"type": "string"}},
           {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 30}}
         ],
         "responses": {
-          "200": {"description": "`{items, next, counts: {open, today, overdue}}` in Sri Lanka business time"},
+          "200": {"description": "`{items, next}`"},
           "403": {"description": "POS manager access required (ADMIN or SALES)"},
-          "409": {"description": "Invalid search, status, type or page size"}
+          "409": {"description": "Invalid range, stage or page size"}
+        }
+      }
+    },
+    "/pos/pickups/{id}/production": {
+      "post": {
+        "summary": "Schedule, assign or advance an open cake order (V115)",
+        "parameters": [
+          {"$ref": "#/components/parameters/IdempotencyKey"},
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["expectedVersion"], "properties": {
+          "expectedVersion": {"type": "integer", "minimum": 0},
+          "productionAt": {"type": "string", "nullable": true},
+          "makerId": {"type": "string", "nullable": true, "maxLength": 80},
+          "fulfilmentStatus": {"type": "string", "enum": ["AWAITING_PRODUCTION", "IN_PRODUCTION", "READY"]},
+          "reason": {"type": "string", "maxLength": 200}
+        }}}}},
+        "responses": {
+          "200": {"description": "The manager detail"},
+          "403": {"description": "POS manager access required (ADMIN or SALES)"},
+          "404": {"description": "Pickup not found or outside the manager's warehouses"},
+          "409": {"description": "Stale version, invalid stage step, ineligible maker or schedule after pickup"}
         }
       }
     },
@@ -35442,6 +35537,10 @@
           "overrideId": {
             "type": "string",
             "description": "Required for cashier cancellation"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "description": "V115: optional; 409 when the pickup changed"
           }
         }
       },
