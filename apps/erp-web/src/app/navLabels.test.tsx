@@ -70,5 +70,7 @@ describe('navigation labels without the Manufacturing module', () => {
     expect(page(retail)).not.toContain('Active warehouses');
     expect(page(retail)).toContain('Lots in stock');
     expect(page(factory)).toContain('Active warehouses');
+    expect(page(retail)).toContain('inv-summary-fill');
+    expect(page(factory)).not.toContain('inv-summary-fill');
   });
 });

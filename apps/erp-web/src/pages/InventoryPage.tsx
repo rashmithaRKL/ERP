@@ -55,7 +55,7 @@ export default function InventoryPage() {
   const counting = openCounts.rows.length;
   return (
     <>
-      <div className="summary-strip">
+      <div className={hasModule(user, 'WAREHOUSE') ? 'summary-strip' : 'summary-strip inv-summary-fill'}>
         {hasModule(user, 'WAREHOUSE') && (
           <div>
             <span>Active warehouses</span>
