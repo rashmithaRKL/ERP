@@ -89,6 +89,14 @@ The COD sale is an ordinary POS sale: its revenue, tax, tenders (a `COD_RECEIVAB
 reconcile in the register's lines. A remittance's cash-in reconciles in the register's cash movements and the shift's
 drawer. `COD_RECEIVABLE` and `COURIER_CUSTODY` are left out of the bank and cash section.
 
+## Demo data
+
+`CodDemoSeed` (`DemoSeed.ORDER + 1070`, keys `demo-v116-`) adds, at Front counter: couriers Swift Lanka Couriers and
+Kandy Road Riders; a planned delivery (candles), one out with Swift Lanka Couriers (balloons), one failed with Kandy
+Road Riders (card and candles), and a delivered party order (Rs. 500 deposit, Rs. 1,260 on delivery) collected in
+full and remitted by the cashier with a Rs. 150 courier fee approved with the demo PIN. COD receivable and courier
+custody end at zero. Money amounts in responses are cents (two decimals) for COD amounts and balances.
+
 ## Owner questions
 
 1. **Account mapping.** Approve `COD_RECEIVABLE`, `COURIER_CUSTODY` and `COURIER_FEES` as above, or name existing
