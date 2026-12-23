@@ -10,6 +10,7 @@ import { POS, posViews } from './api';
 import {
   ageLabel,
   ageRange,
+  handoverSummary,
   colomboInput,
   colomboToday,
   collectionProblem,
@@ -25,6 +26,8 @@ import {
   remittanceProblem,
   remittanceRequirement,
   remittanceTotals,
+  remainingTotal,
+  returnMessage,
   returnBody,
   timeline,
 } from './cod';
@@ -141,6 +144,40 @@ describe('delivery transitions', () => {
     expect(collectionProblem('1250.01', '1250')).toMatch(/more than the customer owes/);
     expect(collectionProblem('0', '1250')).toMatch(/Enter the amount/);
     expect(collectionProblem('abc', '1250')).toMatch(/Enter the amount/);
+  });
+});
+
+describe('partial collections and returns (V115 with V116)', () => {
+  it('plans what remains: the till quote, else the booked total while nothing was collected', () => {
+    const order = { id: 'p1', quoted_total: '4500.00', collected_total: '0.00' };
+    expect(remainingTotal(order, { total_amount: '3000.00' })).toBe('3000.00');
+    expect(remainingTotal(order, null)).toBe('4500.00');
+    expect(remainingTotal({ ...order, collected_total: '1500.00' }, undefined)).toBeNull();
+    expect(remainingTotal({ ...order, collected_total: '1500.00' }, { total_amount: '3000' })).toBe('3000');
+  });
+
+  it('names handed-over lines by the booking’s line numbers', () => {
+    expect(
+      handoverSummary([
+        { id: 'a', pickup_line_id: '2', quantity: '4.000000' },
+        { id: 'b', pickup_line_id: '3', quantity: '1' },
+      ]),
+    ).toBe('line 2 × 4, line 3 × 1');
+  });
+
+  it('tells the manager what a handback did with the advance', () => {
+    expect(returnMessage('PU-1', {})).toMatch(/open again with its stock held/);
+    const released = returnMessage('PU-1', {
+      pickupCancelled: true,
+      advanceAvailableAsCredit: '500.00',
+      quarantineLotIds: ['q1'],
+    });
+    expect(released).toMatch(/cancelled; its stock is released/);
+    expect(released).toMatch(/500\.00 of the advance is available to the customer as store credit/);
+    expect(released).toMatch(/1 quarantine lot created/);
+    expect(returnMessage('PU-1', { pickupCancelled: true, advanceAvailableAsCredit: '0' })).toMatch(
+      /No advance is left/,
+    );
   });
 });
 
@@ -269,7 +306,7 @@ describe('courier remittance (count against expected, variance, approval)', () =
   });
 
   it('sends two-decimal amounts and the approval id', () => {
-    expect(remittanceBody('s1', 'c1', ' SLIP-9 ', '', '3800', allocations, 'ov1')).toEqual({
+    expect(remittanceBody('s1', 'c1', ' SLIP-9 ', '', '3800', allocations, 'ov1', ' Rider short ')).toEqual({
       sessionId: 's1',
       courierId: 'c1',
       reference: 'SLIP-9',
@@ -280,8 +317,16 @@ describe('courier remittance (count against expected, variance, approval)', () =
         { collectionId: 'k2', amount: '1000.50' },
       ],
       overrideId: 'ov1',
+      varianceReason: 'Rider short',
     });
     expect(remittanceBody('s1', 'c1', 'R', '', '1', [])).not.toHaveProperty('overrideId');
+  });
+
+  it('sends the variance reason only with a fee or an over/short', () => {
+    const exact = remittanceBody('s1', 'c1', 'R', '', '4000.50', allocations, undefined, 'ignored');
+    expect(exact).not.toHaveProperty('varianceReason');
+    const fee = remittanceBody('s1', 'c1', 'R', '100', '3900.50', allocations, 'ov2', ' Fuel fee ');
+    expect(fee).toMatchObject({ varianceReason: 'Fuel fee', fee: '100.00', overrideId: 'ov2' });
   });
 
   it('asks the manager before sending a remittance with a fee or variance', async () => {
