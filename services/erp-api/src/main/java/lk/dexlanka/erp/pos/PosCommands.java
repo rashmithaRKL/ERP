@@ -251,7 +251,9 @@ public final class PosCommands {
 
     /**
      * One cart line: an item in a unit, or a charge. {@code unitPrice} only for an open-price entry or a price override
-     * (null = the price book). A line discount is a percentage or an amount, not both.
+     * (null = the price book). A line discount is a percentage or an amount, not both. V112 (MB-6b): {@code serials},
+     * the scanned serial numbers of a serial-tracked item (one per base unit; left out of JSON when null, so earlier
+     * idempotency hashes are unchanged).
      */
     public record Line(
             @Size(max = 80) String itemId,
@@ -268,7 +270,21 @@ public final class PosCommands {
             BigDecimal discountPct,
 
             @DecimalMin("0") @Digits(integer = 12, fraction = 2)
-            BigDecimal discountAmount) {}
+            BigDecimal discountAmount,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Size(max = 200)
+            List<@NotBlank @Size(max = 60) String> serials) {
+        public Line(
+                String itemId,
+                String chargeCode,
+                String unit,
+                BigDecimal quantity,
+                BigDecimal unitPrice,
+                BigDecimal discountPct,
+                BigDecimal discountAmount) {
+            this(itemId, chargeCode, unit, quantity, unitPrice, discountPct, discountAmount, null);
+        }
+    }
 
     public record Cart(
             @Size(max = 80) String customerId,
@@ -482,7 +498,8 @@ public final class PosCommands {
     /**
      * A returned line: {@code saleLineId} with a receipt; otherwise the item or charge, unit and the refund price per
      * unit (a return without a receipt needs a RETURN_NO_RECEIPT override). {@code restock}: ORIGINAL_LOT (default
-     * with a receipt) or QUARANTINE (damaged goods; always without a receipt).
+     * with a receipt) or QUARANTINE (damaged goods; always without a receipt). V112 (MB-6b): {@code serials}, the
+     * returned serial numbers of a serial-tracked item (left out of JSON when null).
      */
     public record ReturnLine(
             @Size(max = 80) String saleLineId,
@@ -496,7 +513,21 @@ public final class PosCommands {
             @DecimalMin("0") @Digits(integer = 12, fraction = 2)
             BigDecimal unitPrice,
 
-            @Pattern(regexp = "^(ORIGINAL_LOT|QUARANTINE)$") String restock) {}
+            @Pattern(regexp = "^(ORIGINAL_LOT|QUARANTINE)$") String restock,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Size(max = 200)
+            List<@NotBlank @Size(max = 60) String> serials) {
+        public ReturnLine(
+                String saleLineId,
+                String itemId,
+                String chargeCode,
+                String unit,
+                BigDecimal quantity,
+                BigDecimal unitPrice,
+                String restock) {
+            this(saleLineId, itemId, chargeCode, unit, quantity, unitPrice, restock, null);
+        }
+    }
 
     /** How the refund is paid: a payment method and amount (CARD/BANK need the original tender of the receipt). */
     public record Refund(
@@ -567,4 +598,15 @@ public final class PosCommands {
 
     /** A reprint of a receipt (printed "COPY"). */
     public record Reprint(@Size(max = 200) String reason) {}
+
+    /**
+     * V103 (MB-10e): the print status of a sale's original receipt. {@code PRINT} sends it to the printer once more,
+     * {@code PRINTED} confirms it came out, {@code NO_RECEIPT} closes it without one ({@code reason}: audited when a
+     * print was attempted).
+     */
+    public record ReceiptPrint(
+            @NotBlank @Pattern(regexp = "PRINT|PRINTED|NO_RECEIPT")
+            String action,
+
+            @Size(max = 200) String reason) {}
 }

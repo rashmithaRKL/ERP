@@ -330,7 +330,8 @@ class IndustryPackageTest extends IntegrationTestBase {
     void sectionsOutsideThePlanAreSkippedWithAReason() throws Exception {
         String plan = "plan-" + id();
         update(
-                "INSERT INTO subscription_plans(id,code,name,modules) VALUES(?,?,'Core only',ARRAY[]::text[])",
+                // V113: the former core (Base, Inventory, Warehouses, Manufacturing) without the optional modules.
+                "INSERT INTO subscription_plans(id,code,name,modules) VALUES(?,?,'Core only',ARRAY['INVENTORY','WAREHOUSE','MANUFACTURING'])",
                 plan,
                 "V53_" + id().substring(0, 8).toUpperCase(Locale.ROOT));
         update(

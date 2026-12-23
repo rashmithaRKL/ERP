@@ -15,6 +15,7 @@
     "test:health": "node --test scripts/health.test.mjs",
     "check:tables": "node scripts/table-classes.mjs",
     "test:tables": "node --test scripts/table-classes.test.mjs",
+    "assistant:eval": "node scripts/assistant-eval.mjs",
     "verify": "npm run typecheck && npm run build && npm run test:api",
     "start": "node scripts/dev.mjs",
     "licence:dev": "node scripts/licence-dev.mjs",

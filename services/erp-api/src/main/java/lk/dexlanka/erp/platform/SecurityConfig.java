@@ -1,8 +1,11 @@
 package lk.dexlanka.erp.platform;
 
+import java.time.Duration;
+import lk.dexlanka.erp.operations.WorkspaceRateLimit;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -11,9 +14,10 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.csrf.CsrfException;
-import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
+import org.springframework.security.web.savedrequest.NullRequestCache;
 
 /**
  * Session authentication (form login at {@code /api/auth/login}), CSRF on every unsafe method, JSON error bodies, the
@@ -28,6 +32,18 @@ import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
  * security event ({@link SecurityEvents}): {@code SIGN_IN_SUCCEEDED} when a password-only sign-in completes (with two-step
  * sign-in on, when the code step completes, in {@code MfaController}), {@code SIGN_IN_FAILED} for a wrong password, an
  * unknown or deactivated account and a suspended workspace.
+ *
+ * <p>Security hardening review, 22 December 2026: the chain's authentication manager is {@link LockAwareAuthentication}
+ * alone (the account lock holds inside authentication too, H1); {@link CanonicalApiPath} refuses encoded API paths before
+ * this chain; no request is saved on a 401 and only {@code GET /api/auth/csrf} starts a signed-out session, with a short
+ * idle time that a sign-in raises ({@link SessionLimits}, M1).
+ * <p>MB-14a: the liveness and readiness probes ({@code /api/health/live}, {@code /api/health/ready}) are open like
+ * {@code /api/health}; the request limit ({@link RequestRateLimit}) runs right before {@link SessionGuard}, so a throttled
+ * principal costs no revalidation query, and {@link WorkspaceRequestContext} right after it (the logging context's
+ * identity).
+ * <p>V114 (MB-0i): {@link OperatorAccess}'s gate (operator host and networks) runs after CSRF and before the sign-in
+ * limits; an operator's password sign-in starts its session clocks ({@link OperatorSessions#begin}); a session that
+ * {@link SessionGuard} ended for an operator reason gets {@code code=OPERATOR_SESSION_ENDED} and the reason in its 401.
  */
 @Configuration
 class SecurityConfig {
@@ -42,11 +58,16 @@ class SecurityConfig {
      */
     @Bean
     UserDetailsService users(Store s) {
-        return email -> {
-            var rows = s.list("SELECT * FROM users WHERE lower(email)=lower(?) AND active=true", email);
+        return entered -> {
+            // M1 (security review 22 December 2026): the entered name is folded once, in Java, and the same value is
+            // what the lockout, the operator delay and the operator gate use (SecurityEvents.account).
+            String email = SecurityEvents.account(entered);
+            if (email == null) throw new UsernameNotFoundException("Invalid credentials");
+            var rows = s.list("SELECT * FROM users WHERE lower(email)=? AND active=true", email);
             if (rows.isEmpty()) {
-                var operators =
-                        s.list("SELECT * FROM platform_operators WHERE lower(email)=lower(?) AND active=true", email);
+                var operators = s.list(
+                        "SELECT * FROM platform_operators WHERE lower(email)=? AND active=true AND retired_at IS NULL",
+                        email);
                 if (operators.isEmpty()) throw new UsernameNotFoundException("Invalid credentials");
                 var o = operators.getFirst();
                 return new OperatorUser(
@@ -80,10 +101,14 @@ class SecurityConfig {
             PlatformAudit audit,
             SignInProtection signIns,
             SecurityEvents events,
+            WorkspaceRateLimit workspaceRateLimit,
+            OperatorSessions operatorSessions,
+            OperatorAccess operatorAccess,
             @Value("${app.demo:false}") boolean demo,
             @Value("${app.hosted-demo:false}") boolean hostedDemo,
             @Value("${app.security.activation.max-requests-per-minute:" + ActivationRateLimit.DEFAULT_PER_MINUTE + "}")
-                    int activationPerMinute)
+                    int activationPerMinute,
+            @Value("${app.security.sessions.anonymous-timeout:10m}") Duration anonymousTimeout)
             throws Exception {
         http.authorizeHttpRequests(a -> a.requestMatchers(
                                 "/api/auth/csrf",
@@ -91,16 +116,22 @@ class SecurityConfig {
                                 "/api/auth/demo",
                                 "/api/auth/activation",
                                 "/api/auth/activation/check",
-                                "/api/health")
+                                "/api/health",
+                                "/api/health/live",
+                                "/api/health/ready")
                         .permitAll()
                         .anyRequest()
                         .authenticated())
-                .csrf(c -> c.csrfTokenRepository(new HttpSessionCsrfTokenRepository()))
+                .authenticationManager(new ProviderManager(
+                        new LockAwareAuthentication(users(store), passwordEncoder(), signIns, operatorAccess)))
+                .csrf(c -> c.csrfTokenRepository(new SessionLimits.CsrfTokens(anonymousTimeout)))
+                .requestCache(c -> c.requestCache(new NullRequestCache()))
                 .sessionManagement(s -> s.sessionFixation(f -> f.changeSessionId()))
                 .formLogin(f -> f.loginProcessingUrl("/api/auth/login")
                         .usernameParameter("email")
                         .successHandler((req, res, auth) -> {
                             var session = req.getSession();
+                            SessionLimits.signedIn(session);
                             // A password sign-in starts afresh: no earlier code step or demo persona carries over.
                             session.removeAttribute(OperatorMfaService.VERIFIED);
                             session.removeAttribute(OperatorMfaService.DEMO_PERSONA);
@@ -113,6 +144,7 @@ class SecurityConfig {
                                 boolean second =
                                         operatorMfa.enabled(operator.operator().id());
                                 signIns.succeeded(operator.operator().email());
+                                operatorSessions.begin(session);
                                 if (second) session.setAttribute(MfaService.PENDING, System.currentTimeMillis());
                                 else {
                                     session.setAttribute(MfaService.PASSWORD_SESSION, true);
@@ -157,12 +189,7 @@ class SecurityConfig {
                                     .write("{\"authenticated\":true,\"kind\":\"TENANT\",\"mfaRequired\":" + second
                                             + ",\"mustChangePassword\":" + change + "}");
                         })
-                        .failureHandler((req, res, e) -> {
-                            signIns.failed(req.getParameter("email"), req);
-                            res.setStatus(401);
-                            res.setContentType("application/json");
-                            res.getWriter().write("{\"message\":\"Email or password is incorrect\"}");
-                        })
+                        .failureHandler(signInFailed(signIns))
                         .permitAll())
                 .logout(l -> l.logoutUrl("/api/auth/logout").logoutSuccessHandler((req, res, auth) -> {
                     if (auth != null && auth.getPrincipal() instanceof OperatorUser operator) {
@@ -178,7 +205,13 @@ class SecurityConfig {
                 .exceptionHandling(e -> e.authenticationEntryPoint((req, res, err) -> {
                             res.setStatus(401);
                             res.setContentType("application/json");
-                            res.getWriter().write("{\"message\":\"Please sign in\"}");
+                            Object ended = req.getAttribute(OperatorSessions.ENDED);
+                            res.getWriter()
+                                    .write(
+                                            ended == null
+                                                    ? "{\"message\":\"Please sign in\"}"
+                                                    : "{\"message\":\"Please sign in\",\"code\":\"OPERATOR_SESSION_ENDED\",\"reason\":\""
+                                                            + ended + "\"}");
                         })
                         .accessDeniedHandler((req, res, err) -> {
                             res.setStatus(403);
@@ -197,9 +230,35 @@ class SecurityConfig {
                         h.contentSecurityPolicy(c -> c.policyDirectives("default-src 'none'; frame-ancestors 'none'")));
         if (hostedDemo)
             http.addFilterBefore(new HostedDemo.ReadOnlyFilter(), UsernamePasswordAuthenticationFilter.class);
+        http.addFilterBefore(operatorAccess.gate(), UsernamePasswordAuthenticationFilter.class);
         http.addFilterBefore(new LoginRateLimit(signIns), UsernamePasswordAuthenticationFilter.class);
         http.addFilterBefore(new ActivationRateLimit(activationPerMinute), UsernamePasswordAuthenticationFilter.class);
-        http.addFilterBefore(new SessionGuard(store.db(), policy, demo), AuthorizationFilter.class);
+        // Filters of equal order keep the order they were added in: the request limit, SessionGuard, then the logging
+        // context's identity.
+        http.addFilterBefore(new RequestRateLimit(workspaceRateLimit), AuthorizationFilter.class);
+        http.addFilterBefore(new SessionGuard(store.db(), policy, demo, operatorSessions), AuthorizationFilter.class);
+        http.addFilterBefore(new WorkspaceRequestContext(), AuthorizationFilter.class);
         return http.build();
+    }
+
+    /**
+     * A refused password sign-in: a name locked inside authentication ({@link LockAwareAuthentication}) gets the same
+     * 429 {@code ACCOUNT_LOCKED} as from {@link LoginRateLimit} and is not counted again; anything else is a failure
+     * that counts toward the lockout.
+     */
+    static AuthenticationFailureHandler signInFailed(SignInProtection signIns) {
+        return (req, res, e) -> {
+            if (e instanceof LoginRateLimit.Locked locked) {
+                signIns.blocked(req.getParameter("email"), locked.left(), req);
+                LoginRateLimit.refuseLocked(res, locked.left());
+                return;
+            }
+            // V114 M1: the operator's account outside its host or networks: answered like a wrong password, not
+            // counted.
+            if (!(e instanceof OperatorAccess.Refused)) signIns.failed(req.getParameter("email"), req);
+            res.setStatus(401);
+            res.setContentType("application/json");
+            res.getWriter().write("{\"message\":\"Email or password is incorrect\"}");
+        };
     }
 }

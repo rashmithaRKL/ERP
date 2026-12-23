@@ -2,9 +2,10 @@ import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { Overlay } from '../../components';
-import { request } from '../../lib/api';
-import { optionalModules } from '../subscription/modules';
+import { operatorRequest } from './api';
 import type { Plan } from './api';
+import { missingDependencies, missingText, orderModules } from './moduleCatalog';
+import { ModulePicker } from './ModulePicker';
 
 export function PlanDialog({
   plan,
@@ -20,13 +21,19 @@ export function PlanDialog({
   const key = useRef(crypto.randomUUID());
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const [modules, setModules] = useState(() => orderModules(plan?.modules ?? []));
+  const missing = missingDependencies(modules);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
     const code = plan?.code ?? String(values.get('code')).trim().toUpperCase();
     if (!plan && existingCodes.includes(code)) {
-      setError('A plan with this code already exists. Open that plan to edit it.');
+      setError('A package with this code already exists. Open that package to edit it.');
+      return;
+    }
+    if (missing.length) {
+      setError(`${missingText(missing)}.`);
       return;
     }
     const seatLimit = values.get('seatLimit');
@@ -34,12 +41,12 @@ export function PlanDialog({
     setPending(true);
     setError('');
     try {
-      await request(
+      await operatorRequest(
         '/operator/plans',
         {
           code,
           name: String(values.get('name')).trim(),
-          modules: values.getAll('module'),
+          modules,
           seatLimit: seatLimit ? Number(seatLimit) : null,
           trialDays: trialDays ? Number(trialDays) : null,
           active: values.has('active'),
@@ -56,11 +63,11 @@ export function PlanDialog({
   }
 
   return (
-    <Overlay title={plan ? 'Edit plan' : 'New plan'} onClose={() => !pending && onClose()} wide>
+    <Overlay title={plan ? 'Edit package' : 'New package'} onClose={() => !pending && onClose()} wide>
       <form onSubmit={submit}>
         <div className="form-fields">
           <label className="field">
-            <span>Plan code</span>
+            <span>Package code</span>
             <input
               name="code"
               defaultValue={plan?.code}
@@ -74,7 +81,7 @@ export function PlanDialog({
             <em>Letters, numbers and underscores. Begin with a letter.</em>
           </label>
           <label className="field">
-            <span>Plan name</span>
+            <span>Package name</span>
             <input name="name" defaultValue={plan?.name} maxLength={120} required />
           </label>
           <label className="field">
@@ -99,23 +106,11 @@ export function PlanDialog({
               step={1}
               defaultValue={plan?.trialDays ?? ''}
             />
-            <em>Leave blank for a plan without a trial.</em>
+            <em>Leave blank for a package without a trial.</em>
           </label>
-          <fieldset className="platform-module-fields">
-            <legend>Optional modules</legend>
-            <p className="muted">Manufacturing core is included in every plan.</p>
-            {optionalModules.map((module) => (
-              <label key={module.code}>
-                <input
-                  name="module"
-                  type="checkbox"
-                  value={module.code}
-                  defaultChecked={plan?.modules.includes(module.code)}
-                />
-                <span>{module.label}</span>
-              </label>
-            ))}
-          </fieldset>
+          <div className="op-modules-wrap">
+            <ModulePicker selected={modules} onChange={setModules} legend="Sections in this package" />
+          </div>
           <label className="platform-check">
             <input name="active" type="checkbox" defaultChecked={plan?.active ?? true} />
             <span>Available for new subscriptions</span>
@@ -132,7 +127,7 @@ export function PlanDialog({
           </button>
           <button className="button primary" disabled={pending}>
             {pending && <LoaderCircle size={16} className="spin" />}
-            Save plan
+            Save package
           </button>
         </div>
       </form>

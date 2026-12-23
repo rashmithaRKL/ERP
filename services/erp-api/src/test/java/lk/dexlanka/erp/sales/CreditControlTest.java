@@ -21,8 +21,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.ResultActions;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.ErrorResponseException;
 
 /**
@@ -34,9 +32,6 @@ import org.springframework.web.ErrorResponseException;
 class CreditControlTest extends SalesFixture {
     @Autowired
     CreditControl credit;
-
-    @Autowired
-    PlatformTransactionManager transactions;
 
     Actor finance;
 
@@ -85,9 +80,8 @@ class CreditControlTest extends SalesFixture {
 
     /** A dunning credit hold on the customer (the letter it came from is not part of these tests). */
     void hold(String level) {
-        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
-            update("SET LOCAL session_replication_role = replica");
-            update(
+        withTriggersOff(db -> {
+            db.update(
                     "INSERT INTO dunning_holds(id,tenant_id,customer_id,letter_id,level_no,level_name,placed_by) VALUES(?,?,?,?,3,?,?)",
                     id(),
                     t,
@@ -99,9 +93,8 @@ class CreditControlTest extends SalesFixture {
     }
 
     void liftHold() {
-        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
-            update("SET LOCAL session_replication_role = replica");
-            update(
+        withTriggersOff(db -> {
+            db.update(
                     "UPDATE dunning_holds SET lifted_at=now(),lifted_by=?,lift_reason='Paid in full today' WHERE tenant_id=? AND lifted_at IS NULL",
                     admin.id(),
                     t);

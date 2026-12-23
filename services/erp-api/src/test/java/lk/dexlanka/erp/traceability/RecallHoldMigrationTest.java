@@ -58,7 +58,7 @@ class RecallHoldMigrationTest extends IntegrationTestBase {
         try {
             Files.writeString(folder.resolve("V69_9__legacy_recalls_and_boms.sql"), LEGACY.formatted(schema));
             Flyway.configure()
-                    .dataSource(s.db().getDataSource())
+                    .dataSource(scratchSchema(schema))
                     .schemas(schema)
                     .defaultSchema(schema)
                     .locations("classpath:db/migration", "filesystem:" + folder)
@@ -80,7 +80,7 @@ class RecallHoldMigrationTest extends IntegrationTestBase {
                     .extracting(r -> r.get("id") + ":" + r.get("created_by") + ":" + r.get("approved_by"))
                     .containsExactly("b1:u1:null", "b2:null:null", "b3:null:null", "b4:null:null", "b5:null:null");
         } finally {
-            update("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+            dropScratchSchema(schema);
             try (var files = Files.list(folder)) {
                 for (var file : files.toList()) Files.delete(file);
             }

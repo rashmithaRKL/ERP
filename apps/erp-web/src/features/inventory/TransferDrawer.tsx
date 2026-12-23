@@ -8,6 +8,7 @@ import { shows } from '../../lib/rows';
 import { OPERATORS, useDetail, useInventoryCommand } from './api';
 import type { TransferDetail } from './api';
 import { ActivityFeed, dateTime, Delta, Lifecycle, QueryState, StatusBadge, qty } from './shared';
+import { TransferSerials } from '../serials/TransferSerials';
 
 /** Warehouse transfer details: source and destination lots, the value-neutral ledger pair and audit history. */
 export function TransferDrawer({ id, onClose }: { id: string; onClose: () => void }) {
@@ -137,6 +138,11 @@ export function TransferDrawer({ id, onClose }: { id: string; onClose: () => voi
                       ]
                     : []),
                 ]}
+              />
+              <TransferSerials
+                transferId={id}
+                status={status}
+                fromWarehouseId={text(t.from_warehouse_id) || undefined}
               />
               {detail.data.ledger.length > 0 && (
                 <>

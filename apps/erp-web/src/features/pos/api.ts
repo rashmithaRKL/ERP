@@ -68,6 +68,16 @@ export type Till = {
   methods: Row[];
   quick_keys: Row[];
   parked: Row[];
+  unprinted_receipt?: PendingReceipt | null;
+  unprinted_receipts?: number;
+};
+
+export type PendingReceipt = {
+  id: string;
+  number: string;
+  total_amount: Value;
+  change_amount: Value;
+  print_attempts: number;
 };
 
 /** `POST /pos/registers/{id}/quote`: the server's pricing of a cart. */
@@ -91,6 +101,7 @@ export type Quote = {
 /** A receipt (`GET /pos/sales/{id}`, a completed sale, a reprint). */
 export type Receipt = {
   copy: boolean;
+  print_attempt?: number;
   sale: Rec;
   lines: Rec[];
   tenders: Rec[];

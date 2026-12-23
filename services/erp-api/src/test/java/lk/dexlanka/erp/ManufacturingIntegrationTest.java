@@ -449,7 +449,7 @@ class ManufacturingIntegrationTest extends IntegrationTestBase {
             Files.writeString(folder.resolve("V1__baseline.sql"), "CREATE TABLE prior_success(id integer);");
             Files.writeString(folder.resolve("V2__failing.sql"), "CREATE TABLE must_rollback(id integer); SELECT 1/0;");
             var flyway = Flyway.configure()
-                    .dataSource(s.db().getDataSource())
+                    .dataSource(scratchSchema(schema))
                     .schemas(schema)
                     .defaultSchema(schema)
                     .locations("filesystem:" + folder)

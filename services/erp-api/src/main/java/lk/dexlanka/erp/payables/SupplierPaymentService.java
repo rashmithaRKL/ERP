@@ -15,6 +15,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.admin.ApprovalPolicyService;
+import lk.dexlanka.erp.backdating.BackdatingControl;
+import lk.dexlanka.erp.backdating.BackdatingDocument;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.tax.WithholdingService;
@@ -52,6 +54,7 @@ public class SupplierPaymentService {
     private final PayableInvoiceService invoices;
     private final ApprovalPolicyService policies;
     private final WithholdingService withholding;
+    private final BackdatingControl backdating;
 
     SupplierPaymentService(
             Store s,
@@ -59,13 +62,15 @@ public class SupplierPaymentService {
             PayablesPostings postings,
             PayableInvoiceService invoices,
             ApprovalPolicyService policies,
-            WithholdingService withholding) {
+            WithholdingService withholding,
+            BackdatingControl backdating) {
         this.s = s;
         this.rules = rules;
         this.postings = postings;
         this.invoices = invoices;
         this.policies = policies;
         this.withholding = withholding;
+        this.backdating = backdating;
     }
 
     @Transactional
@@ -478,6 +483,16 @@ public class SupplierPaymentService {
     private void post(Actor a, Map<String, Object> p, String approver) {
         var lines = checkPostable(a, p);
         LocalDate date = PayablesRules.toDate(p.get("payment_date"));
+        if (approver == null)
+            backdating.authorise(a, BackdatingDocument.SUPPLIER_PAYMENT, str(p, "id"), date, str(p, "number"));
+        else
+            backdating.approvedWithDocument(
+                    a,
+                    BackdatingDocument.SUPPLIER_PAYMENT,
+                    str(p, "id"),
+                    date,
+                    str(p, "number"),
+                    p.get("submitted_by") == null ? str(p, "created_by") : str(p, "submitted_by"));
         BigDecimal amount = dec(p.get("amount"));
         BigDecimal applied = lines.stream().map(l -> dec(l.get("amount"))).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal advance = amount.subtract(applied);

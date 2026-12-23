@@ -72,6 +72,10 @@ export function LotDrawer({
                 <span>Reserved</span>
                 <strong>{num(lot.reserved).toLocaleString('en-LK', { maximumFractionDigits: 3 })}</strong>
               </div>
+              <div>
+                <span>Expiry date</span>
+                <strong>{text(lot.expiry_date) || '—'}</strong>
+              </div>
               {scoped ? (
                 <div>
                   <span>Available</span>

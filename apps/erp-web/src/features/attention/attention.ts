@@ -25,8 +25,9 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { Row, State } from '../../lib/api';
-import { fmt, num, text } from '../../lib/format';
+import { date, fmt, num, text } from '../../lib/format';
 import { isActive } from '../../lib/rows';
+import { auditLabel } from '../audit/auditLabel';
 import { backupAttention } from '../backups/backupStatus';
 import { licenceBanner } from '../licensing/licence';
 import { seatsLabel, trialEndedMessage } from '../subscription/subscription';
@@ -183,6 +184,29 @@ export function buildAttention({
         'Workspace seat limit reached',
         seatsLabel(subscription.seatsUsed, subscription.seatLimit),
       );
+    // MB-0i security review (M5): every change the service provider made to an administrator login in the last 7
+    // days, so an activation link the provider issued is never used unnoticed.
+    const provider = subscription.providerActions ?? [];
+    if (provider.length) {
+      const auditPath = '/settings?tab=audit';
+      add({
+        key: 'provider-admin-logins',
+        tone: 'amber',
+        icon: ShieldAlert,
+        count: provider.length,
+        title: 'Your service provider changed administrator logins',
+        body: `${plural(provider.length, 'change', 'changes')} in the last 7 days. Check each one was expected.`,
+        action: 'Open the audit trail',
+        path: auditPath,
+        rows: provider.map((p) => ({
+          key: `provider:${p.id}`,
+          title: `${auditLabel(p.action)}: ${p.account}`,
+          body: `${p.by}, ${date(p.at)}${p.detail ? ` · ${p.detail}` : ''}`,
+          path: auditPath,
+        })),
+        more: ['change', 'changes'],
+      });
+    }
   }
 
   // ---- V35 backups (administrators only: the `backups` state key is sent to ADMIN only). A missing backup endangers
@@ -454,6 +478,29 @@ export function buildAttention({
 
   // V24: manual journals the viewer may approve (the server applies the MANUAL_JOURNAL policy and independence).
   const accounting = data.accounting;
+  const backdating = data.backdating;
+  const periodsPath = '/accounting?tab=periods';
+  add({
+    key: 'backdating-approvals',
+    tone: 'amber',
+    icon: BookOpenCheck,
+    count: num(backdating?.awaiting_my_approval),
+    title: plural(
+      num(backdating?.awaiting_my_approval),
+      'backdating request awaits your approval',
+      'backdating requests await your approval',
+    ),
+    body: 'Review the requested posting date in Periods.',
+    action: 'Review backdating',
+    path: periodsPath,
+    rows: (backdating?.awaiting ?? []).map((row) => ({
+      key: `backdating-approval:${row.id}`,
+      title: row.subject_label || row.document_type.toLowerCase().replaceAll('_', ' '),
+      body: `${row.requested_by_name} · ${day(row.posting_date)}`,
+      path: periodsPath,
+    })),
+    more: ['backdating request', 'backdating requests'],
+  });
   const journals = accounting?.awaiting ?? [];
   add({
     key: 'journal-approvals',

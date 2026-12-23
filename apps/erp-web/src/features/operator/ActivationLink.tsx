@@ -66,7 +66,8 @@ export function ActivationLink({
               <p>
                 Share it through a separate channel with the administrator, for example a phone message, not
                 in the same email as the workspace address. It works once and expires in 24 hours. Anyone who
-                opens it first can set the password.
+                opens it first can set the password. The client’s administrators see this change in their
+                workspace’s attention list for 7 days.
               </p>
             </div>
           </>
