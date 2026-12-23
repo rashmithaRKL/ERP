@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,11 +41,14 @@ class ProductImportJobTest extends AdminTestSupport {
     @BeforeEach
     void smallChunks() {
         jobs.chunkSize(100);
+        // The tests below rely on whole chunks of rows, however slow the machine is.
+        jobs.chunkTime(Duration.ofMinutes(10));
     }
 
     @AfterEach
     void defaults() {
         jobs.chunkSize(ImportJobService.DEFAULT_CHUNK);
+        jobs.chunkTime(ImportJobService.DEFAULT_CHUNK_TIME);
         jobs.beforeRow(null);
     }
 
@@ -450,6 +454,20 @@ class ProductImportJobTest extends AdminTestSupport {
         var second = json(query(admin, "/api/admin/import-jobs?limit=1&before=" + first.get("next")));
         assertThat(list(second, "items")).extracting(j -> j.get("id")).containsExactly(id);
         assertThat(second.get("next")).isEqualTo("");
+    }
+
+    @Test
+    void aChunkStopsTakingRowsWhenItsTimeIsUpAndTheRestFollowInLaterChunks() throws Exception {
+        category("Cakes");
+        jobs.chunkTime(Duration.ZERO);
+        var started = start(file("slow.csv", products(5, 1, "Cakes")));
+        String id = started.get("id").toString();
+        drain(id);
+        // One row a chunk, whoever ran it (this thread or the scheduled worker), and nothing left out or repeated.
+        assertThat(job(id)).containsEntry("status", "COMPLETED").containsEntry("imported_rows", 5);
+        assertThat(row("SELECT chunks FROM import_jobs WHERE id=?", id)).containsEntry("chunks", 5);
+        assertThat(count("SELECT COUNT(*) FROM items WHERE tenant_id=?", t)).isEqualTo(5);
+        consistent(id);
     }
 
     @Test
