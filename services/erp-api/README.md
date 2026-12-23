@@ -290,7 +290,7 @@ Each feature owns one Flyway version and one `/api/state` order range, so parall
 | `V117` | Codex: the work reserved as `V108` (renumbered 22 December 2026) | as `V108` |
 | `V118` | Codex: the work reserved as `V109` (renumbered 22 December 2026) | as `V109` |
 | `V119` | MB-27f daily reconciliation and subledger balances — **built 23 December 2026** (Claude, `mb27f-recon`): no migration (the V119 file is unused), state key `reconciliation` at 12100, demo seed `ReconciliationDemoSeed` at `DemoSeed.ORDER + 1190` | state 12100–12199 (12100 used); demo seed `DemoSeed.ORDER + 1190` |
-| `V120` | MB-27e lock benchmark; granular locks only if the benchmark justifies them — **reserved 23 December 2026** (Claude) | state 12200–12299; demo seed `DemoSeed.ORDER + 1200` |
+| `V120` | MB-27e lock benchmark; granular locks only if the benchmark justifies them — **released unused 23 December 2026** | state 12200–12299; demo seed `DemoSeed.ORDER + 1200` |
 
 The unbuilt Phase 3 slots were renumbered from V18–V23 to V35–V40 on 2 December 2026, after Phase 4 (V24–V29) and Phase 5 (V30–V34) reached `main`: Flyway runs with `outOfOrder=false`, so a database that has already applied V24+ would refuse a lower version. Their `/api/state` ranges (2800–3399) are unchanged; their demo seeds use `DemoSeed.ORDER + 350` to `+ 400`. On 3 December 2026 the three still-unbuilt slots moved again, from V38–V40 to V43–V45, because the wider Phase 4 V41–V42 reached `main` first; their `/api/state` ranges (3100–3399) are unchanged and their demo seeds use `+ 430` to `+ 450`.
 
