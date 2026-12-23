@@ -7,9 +7,11 @@ import type { Row, Value } from '../../lib/api';
 import { text } from '../../lib/format';
 import { centsToDecimal } from '../accounting/cents';
 import { serverCents } from '../receivables/money';
-import { POS, qs, usePosRefresh } from './api';
+import { BACK_OFFICE, MANAGERS, POS, qs, TILL_ROLES, usePosRefresh } from './api';
 import type { Quote } from './api';
 import { cartBody } from './cart';
+import { useCodEnabled } from './cod';
+import { CodPlanDialog } from './CodPlanDialog';
 import type { Approval, Cart } from './cart';
 import { OverrideDialog } from './OverrideDialog';
 import { OrderBadges, PaymentFacts } from './CakeOrderParts';
@@ -219,6 +221,11 @@ export function PickupOrders({
 }) {
   const { user, can } = useWorkspace();
   const payments = canSeePayments(can);
+  const codEnabled = useCodEnabled(can(...BACK_OFFICE, ...TILL_ROLES));
+  // V116: SALES and ADMIN book cash-on-delivery; cashiers collect at the counter only.
+  const canDeliver = codEnabled && can(...MANAGERS);
+  const [delivering, setDelivering] = useState<Row | null>(null);
+  const [notice, setNotice] = useState('');
   const [query, setQuery] = useState('');
   const [openOnly, setOpenOnly] = useState(true);
   const [cancel, setCancel] = useState<Row | null>(null);
@@ -331,6 +338,11 @@ export function PickupOrders({
       {!online && <p role="status">Reconnect to load or collect pickups.</p>}
       {online && pickups.isPending && <p role="status">Loading {title.toLowerCase()}…</p>}
       {orders?.length === 0 && <p className="pos-muted">No matching {title.toLowerCase()}.</p>}
+      {notice && (
+        <p className="pos-muted" role="status">
+          {notice}
+        </p>
+      )}
       {(error || pickups.error) && (
         <p className="form-error" role="alert">
           {error || pickups.error?.message}
@@ -399,6 +411,19 @@ export function PickupOrders({
                     >
                       Cancel pickup
                     </button>
+                    {canDeliver && (
+                      <button
+                        type="button"
+                        className="button secondary"
+                        disabled={!online || !!reviewing}
+                        onClick={() => {
+                          setNotice('');
+                          setDelivering(order);
+                        }}
+                      >
+                        Deliver (COD)
+                      </button>
+                    )}
                   </div>
                 )}
               </li>
@@ -408,17 +433,30 @@ export function PickupOrders({
       )}
     </div>
   );
+  const delivery = delivering && (
+    <CodPlanDialog
+      order={delivering}
+      registerId={registerId}
+      onClose={() => setDelivering(null)}
+      onBooked={async (message) => {
+        setNotice(message);
+        await refresh();
+      }}
+    />
+  );
   if (embedded)
     return (
       <>
         {content}
         {cancellation}
         {partCollection}
+        {delivery}
       </>
     );
   return (
     cancellation ||
-    partCollection || (
+    partCollection ||
+    delivery || (
       <Overlay title={title} wide onClose={() => !reviewing && onClose()}>
         {content}
       </Overlay>

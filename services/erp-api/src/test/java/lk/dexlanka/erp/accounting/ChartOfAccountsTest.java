@@ -62,6 +62,10 @@ class ChartOfAccountsTest extends AccountingTestSupport {
         expectedAccounts.put("POS_CASH", "ASSET");
         expectedAccounts.put("CARD_CLEARING", "ASSET");
         expectedAccounts.put("CASH_OVER_SHORT", "EXPENSE");
+        // V116: cash on delivery owed by customers, held by couriers, and courier fees.
+        expectedAccounts.put("COD_RECEIVABLE", "ASSET");
+        expectedAccounts.put("COURIER_CUSTODY", "ASSET");
+        expectedAccounts.put("COURIER_FEES", "EXPENSE");
         for (var e : expectedAccounts.entrySet()) {
             var a = account(e.getKey());
             assertThat(a.get("type")).as(e.getKey()).isEqualTo(e.getValue());

@@ -15,11 +15,11 @@ import { serialEntryFields } from '../serials/serials';
 // ------------------------------------------------------------------ ?panel= links from the terminal navigation
 
 /** The `panel` values the terminal navigation links to (`/pos?panel=parked`). */
-export const SALE_PANELS = ['parked', 'pickups', 'reservations', 'return', 'shift'] as const;
+export const SALE_PANELS = ['parked', 'pickups', 'reservations', 'return', 'shift', 'courier'] as const;
 export type SalePanel = (typeof SALE_PANELS)[number];
 
 /** The till dialog a panel opens (`pickups` = the cake-order list, `reservations` = the reservation list). */
-export type PanelDialog = 'parked' | 'pickups' | 'reservations' | 'return' | 'shift';
+export type PanelDialog = 'parked' | 'pickups' | 'reservations' | 'return' | 'shift' | 'courier';
 
 const PANEL_DIALOG: Record<SalePanel, PanelDialog> = {
   parked: 'parked',
@@ -27,6 +27,8 @@ const PANEL_DIALOG: Record<SalePanel, PanelDialog> = {
   reservations: 'reservations',
   return: 'return',
   shift: 'shift',
+  /** V116: a courier hands in cash-on-delivery takings (needs the user's own open shift). */
+  courier: 'courier',
 };
 
 /**

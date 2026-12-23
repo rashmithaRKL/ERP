@@ -46,6 +46,7 @@ import type { PendingCompletion } from './offline';
 import { OverrideDialog } from './OverrideDialog';
 import { PayDialog } from './PayDialog';
 import { BookPickup, PickupOrders } from './PickupOrders';
+import { CourierRemittance } from './CourierRemittance';
 import type { PickupKind, SavedPickup } from './PickupOrders';
 import { pickupLinesParam } from './cakeOrders';
 import type { PickupSelection } from './cakeOrders';
@@ -653,6 +654,9 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
                   : undefined
               }
             />
+          )}
+          {panelOpen === 'courier' && (
+            <CourierRemittance registerId={registerId} sessionId={sessionId} online={online && !locked} />
           )}
           {panelOpen === 'shift' && (
             <>

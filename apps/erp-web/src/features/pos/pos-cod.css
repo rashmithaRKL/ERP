@@ -1,0 +1,171 @@
+/* V116 cash on delivery: board, outstanding report and delivery timeline. Theme tokens only (light and dark). */
+.cod-totals {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0 0 10px;
+}
+.cod-heading {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--heading);
+}
+
+.cod-timeline {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0 0 0 6px;
+  list-style: none;
+}
+.cod-timeline::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 11px;
+  width: 2px;
+  background: var(--border);
+}
+.cod-event {
+  position: relative;
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.cod-event strong {
+  display: block;
+  color: var(--heading);
+  font-size: 13px;
+}
+.cod-event p {
+  margin: 4px 0 0;
+  color: var(--text);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cod-dot {
+  width: 12px;
+  height: 12px;
+  margin-top: 3px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--tone-blue);
+  box-shadow: 0 0 0 1px var(--border);
+}
+.cod-dispatched .cod-dot {
+  background: var(--tone-teal);
+}
+.cod-failed .cod-dot,
+.cod-refused .cod-dot {
+  background: var(--tone-red);
+}
+.cod-returned .cod-dot,
+.cod-cancelled .cod-dot {
+  background: var(--muted);
+}
+
+.cod-actions {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@container pos-workspace (max-width: 640px) {
+  .cod-totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 480px) {
+  .cod-totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cod-filters .pos-register-filter {
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+  .cod-filters .pos-register-filter select {
+    flex: 1;
+    min-width: 0;
+  }
+  .cod-actions .button {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+}
+@media (pointer: coarse) {
+  .cod-filters select,
+  .cod-actions .button {
+    min-height: 44px;
+  }
+}
+.cod-money {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+.cod-collection .cod-dot {
+  background: var(--tone-green);
+}
+.cod-event .text-button {
+  margin-top: 4px;
+  font-size: 12px;
+}
+.cod-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.cod-choice legend {
+  padding: 0 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.pos-form .cod-damaged {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--text);
+}
+.pos-form .cod-damaged input {
+  width: 110px;
+  text-align: right;
+}
+.cod-collections {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cod-collections li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 120px;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--soft);
+}
+.pos-form .cod-collections .pos-check {
+  font-size: 12px;
+}
+.pos-form .cod-collections input:not([type='checkbox']) {
+  min-height: 38px;
+  text-align: right;
+}
+@media (max-width: 560px) {
+  .cod-collections li {
+    grid-template-columns: minmax(0, 1fr) 110px;
+  }
+  .cod-collections li > .pos-muted {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}

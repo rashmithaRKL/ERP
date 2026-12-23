@@ -292,6 +292,7 @@ public class PosOverrideService {
             case "VOID_LINE" -> "Void above the limit";
             case "NO_SALE" -> "No-sale";
             case "REFUND_TENDER_CHANGE" -> "Cash refund above the cash taken";
+            case "COD_REMITTANCE" -> "Courier fee or remittance variance";
             default -> action;
         };
     }

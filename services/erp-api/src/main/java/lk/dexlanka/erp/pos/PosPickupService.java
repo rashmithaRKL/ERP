@@ -530,6 +530,23 @@ class PosPickupService {
     }
 
     /** Marks the uncollected quantities released when the remainder of a booking is cancelled or expires. */
+    /**
+     * V116: a delivery came back and the manager released its stock: the booking is cancelled like a till cancellation
+     * (holds and remaining lines released, the unapplied advance left as customer credit, which it answers).
+     */
+    BigDecimal cancelReturned(Actor a, Map<String, Object> order, String reason) {
+        String pickupId = str(order, "id");
+        BigDecimal credit = advanceLeft(a, order);
+        release(a, pickupId);
+        releaseLines(a, pickupId);
+        s.db().update("""
+                UPDATE pos_pickup_orders SET status='CANCELLED',closed_by=?,closed_at=now(),cancellation_reason=?,version=version+1
+                WHERE tenant_id=? AND id=? AND status='OPEN'
+                """, a.id(), reason, a.tenant(), pickupId);
+        s.audit(a, "POS_PICKUP_CANCELLED", str(order, "number"), reason, "POS_PICKUP", pickupId);
+        return credit;
+    }
+
     private void releaseLines(Actor a, String pickupId) {
         s.db().update("""
                 UPDATE pos_pickup_lines SET released_quantity=booked_quantity-collected_quantity
@@ -610,6 +627,21 @@ class PosPickupService {
         require(
                 order.get("cake_details") == null || "READY".equals(order.get("cake_stage")),
                 "Mark the cake ready before collecting it");
+        return checkout(a, register, order, lock, selection, expectedVersion);
+    }
+
+    /**
+     * The collection of a booking the caller has checked (V116: cash on delivery, whose booking is assigned to a
+     * delivery and checked by the delivery itself). See {@link #forCheckout}.
+     */
+    Pickup checkout(
+            Actor a,
+            Map<String, Object> register,
+            Map<String, Object> order,
+            boolean lock,
+            List<PosCommands.PickupLine> selection,
+            Integer expectedVersion) {
+        String pickupId = str(order, "id");
         int version = ((Number) order.get("version")).intValue();
         if (selection != null) {
             // The quote reads without a version; the sale (which locks) must name the version it saw.

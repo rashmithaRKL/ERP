@@ -2,11 +2,13 @@ package lk.dexlanka.erp.accounting;
 
 import static lk.dexlanka.erp.accounting.DailyReconciliationQuery.BANK_CASH;
 import static lk.dexlanka.erp.accounting.DailyReconciliationQuery.MAX_REFERENCES;
+import static lk.dexlanka.erp.accounting.DailyReconciliationQuery.POS;
 import static lk.dexlanka.erp.accounting.DailyReconciliationQuery.SERIALS;
 import static lk.dexlanka.erp.accounting.DailyReconciliationQuery.STOCK;
 import static lk.dexlanka.erp.platform.Store.dec;
 import static lk.dexlanka.erp.platform.Store.str;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.accounting.DailyReconciliationQuery.Line;
@@ -184,5 +186,62 @@ final class DailyReconciliationChecks {
         }
         line.referenceCount = ((Number) rows.getFirst().get("reference_count")).longValue();
         return line;
+    }
+    /**
+     * V116 cash on delivery at the end of the day: the COD tenders of delivered sales less collections (net of their
+     * reversals) against COD_RECEIVABLE, and the collections less what remittances settled against COURIER_CUSTODY. No
+     * lines while the workspace has never planned a delivery and both accounts are empty.
+     */
+    static List<Line> cod(NamedParameterJdbcTemplate named, MapSqlParameterSource p) {
+        var r = named.queryForMap("""
+                SELECT
+                  COALESCE((SELECT SUM(t.amount) FROM pos_sale_tenders t
+                            JOIN pos_sales x ON x.tenant_id=t.tenant_id AND x.id=t.sale_id
+                            WHERE t.tenant_id=:t AND t.type='COD' AND x.business_date<=:d),0) AS sold,
+                  COALESCE((SELECT SUM(amount) FROM pos_cod_collections
+                            WHERE tenant_id=:t AND posting_date<=:d),0) AS collected,
+                  COALESCE((SELECT SUM(c.amount) FROM pos_cod_collection_reversals v
+                            JOIN pos_cod_collections c ON c.tenant_id=v.tenant_id AND c.id=v.collection_id
+                            WHERE v.tenant_id=:t AND v.posting_date<=:d),0) AS reversed,
+                  COALESCE((SELECT SUM(gross) FROM pos_cod_remittances
+                            WHERE tenant_id=:t AND business_date<=:d),0) AS remitted,
+                  COALESCE((SELECT SUM(l.debit-l.credit) FROM journal_lines l
+                            JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
+                            WHERE l.tenant_id=:t AND l.account='COD_RECEIVABLE' AND e.posting_date<=:d),0) AS receivable,
+                  COALESCE((SELECT SUM(l.debit-l.credit) FROM journal_lines l
+                            JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
+                            WHERE l.tenant_id=:t AND l.account='COURIER_CUSTODY' AND e.posting_date<=:d),0) AS custody,
+                  EXISTS (SELECT 1 FROM pos_cod_deliveries WHERE tenant_id=:t) AS used""", p);
+        BigDecimal receivable = dec(r.get("receivable"));
+        BigDecimal custody = dec(r.get("custody"));
+        if (!Boolean.TRUE.equals(r.get("used")) && receivable.signum() == 0 && custody.signum() == 0) return List.of();
+        BigDecimal sold = dec(r.get("sold"));
+        BigDecimal collected = dec(r.get("collected"));
+        BigDecimal reversed = dec(r.get("reversed"));
+        BigDecimal remitted = dec(r.get("remitted"));
+
+        var due = new Line(POS, "COD_RECEIVABLE_BALANCE", "Cash on delivery still due from customers", "BALANCE");
+        due.scope = DailyReconciliationQuery.workspace();
+        due.accounts.add("COD_RECEIVABLE");
+        due.source = sold.subtract(collected).add(reversed);
+        due.ledger = receivable;
+        due.component("COD tenders of delivered sales", sold)
+                .component("Collected by couriers", collected.negate())
+                .component("Collections reversed", reversed);
+        due.detail = "COD tenders of delivered orders less what couriers collected (net of reversals), against the"
+                + " cash on delivery receivable";
+        due.link("/pos?tab=deliveries", "Open deliveries");
+
+        var held = new Line(POS, "COD_CUSTODY_BALANCE", "Cash on delivery held by couriers", "BALANCE");
+        held.scope = DailyReconciliationQuery.workspace();
+        held.accounts.add("COURIER_CUSTODY");
+        held.source = collected.subtract(reversed).subtract(remitted);
+        held.ledger = custody;
+        held.component("Collected by couriers", collected)
+                .component("Collections reversed", reversed.negate())
+                .component("Settled by remittances", remitted.negate());
+        held.detail = "Collections (net of reversals) less what remittances settled, against the cash held by couriers";
+        held.link("/pos?tab=deliveries", "Open deliveries");
+        return List.of(due, held);
     }
 }

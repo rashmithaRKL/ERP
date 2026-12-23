@@ -99,6 +99,7 @@ database with tests; limits are listed in [the feature register](docs/FEATURES.m
 - **Cashier pickup orders** (V89) hold stock for product reservations and record custom cake instructions and cash advances. Cashiers collect the order through the same till and print its sale receipt.
 - **Cashier history controls** (V91) show receipts and shifts for review. Cashier refunds and pickup cancellations require approval through an authorized POS manager or administrator.
 - **Cake orders and reservations** (V115) add structured cake details, a production schedule and calendar, reservation expiry, collection of reservations in several visits, and deposit, balance-due and payment status on every booking.
+- **Cash on delivery** (V116) delivers a booking through a courier: planning, dispatch with courier custody of the held stock, failure, refusal, retry and return to stock, the delivered order sold on a COD tender, courier collections, till remittances with fee, over/short and approval, an outstanding report and COD checks in the daily reconciliation.
 
 ## Try the complete workflow
 
