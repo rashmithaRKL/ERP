@@ -106,7 +106,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 |---|---|---|---|---|---|---|---|---|---|
 | `outbox_consumers` | global | operational | — | no | — | no | platform | V87 | Consumer registry written by code; no workspace data. |
 
-## Tenant-owned tables (233)
+## Tenant-owned tables (234)
 
 | Table | Class | Kind | Tenant column | RLS | Guards | Personal data | Retention | From | Notes |
 |---|---|---|---|---|---|---|---|---|---|
@@ -175,6 +175,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `item_barcodes` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V4 |  |
 | `item_categories` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V4 |  |
 | `item_compatibility` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V111 |  |
+| `item_images` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V119 | MB-6g interim: one product photo and its thumbnail per item, in the database until the MB-4a file store; a removed photo keeps its row (image cleared) so the version only grows |
 | `item_kit_components` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V104 |  |
 | `item_lifecycle_events` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | audit | V111 | Append-only history of `items.lifecycle_status`. |
 | `item_scale_labels` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V88 |  |

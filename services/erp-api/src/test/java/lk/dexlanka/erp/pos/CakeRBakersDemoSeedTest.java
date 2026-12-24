@@ -18,6 +18,7 @@ import lk.dexlanka.erp.banking.BankAccountService;
 import lk.dexlanka.erp.banking.StatementImportService;
 import lk.dexlanka.erp.catalog.CatalogService;
 import lk.dexlanka.erp.catalog.CategoryService;
+import lk.dexlanka.erp.catalog.ItemImages;
 import lk.dexlanka.erp.catalog.ItemService;
 import lk.dexlanka.erp.operator.ProvisioningService;
 import lk.dexlanka.erp.platform.AccountActivation;
@@ -102,6 +103,9 @@ class CakeRBakersDemoSeedTest extends IntegrationTestBase {
 
     @Autowired
     DailyReconciliationQuery reconciliation;
+
+    @Autowired
+    ItemImages itemImages;
 
     private static final String COUNTS = """
             SELECT (SELECT count(*) FROM items WHERE tenant_id=?) AS items,
@@ -270,6 +274,32 @@ class CakeRBakersDemoSeedTest extends IntegrationTestBase {
         mvc.perform(get("/api/accounting/trial-balance").session(accountsSession))
                 .andExpect(status().isOk());
         mvc.perform(get("/api/pos/bank-transfers").session(accountsSession)).andExpect(status().isOk());
+
+        // MB-6g: the sample photos are added once, after the client's data (as on a demo database seeded before photos
+        // existed), and the cashier's till lists their versions and reads the thumbnails.
+        var photos = new CakeRBakersImageSeed(s, itemImages, true);
+        photos.run(null);
+        long photographed = count("SELECT count(*) FROM item_images WHERE tenant_id=? AND image IS NOT NULL", tenant);
+        assertThat(photographed).isEqualTo(CakeRBakersImageSeed.PHOTOS.size()).isGreaterThanOrEqualTo(25);
+        photos.run(null);
+        assertThat(count("SELECT count(*) FROM item_images WHERE tenant_id=? AND version=1", tenant))
+                .isEqualTo(photographed);
+        String sku = CakeRBakersImageSeed.PHOTOS.keySet().iterator().next();
+        String photographedItem = str(row("SELECT id FROM items WHERE tenant_id=? AND sku=?", tenant, sku), "id");
+        mvc.perform(get("/api/pos/catalog")
+                        .param("registerId", front)
+                        .param("limit", "100")
+                        .session(cashierSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[?(@.sku=='" + sku + "')].image_version")
+                        .value(contains(1)))
+                .andExpect(jsonPath("$.items[?(@.sku=='NS-DELIVERY')].image_version")
+                        .value(contains(org.hamcrest.Matchers.nullValue())));
+        mvc.perform(get("/api/items/" + photographedItem + "/image")
+                        .param("size", "thumb")
+                        .param("v", "1")
+                        .session(cashierSession))
+                .andExpect(status().isOk());
 
         // The books reconcile today.
         var finance = new Actor(

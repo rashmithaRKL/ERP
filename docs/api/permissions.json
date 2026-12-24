@@ -4,10 +4,10 @@
   "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
   "platformPrincipal": "PLATFORM_OPERATOR",
   "counts": {
-    "endpoints": 757,
-    "permissions": 560,
-    "read": 59,
-    "action": 386,
+    "endpoints": 760,
+    "permissions": 563,
+    "read": 60,
+    "action": 388,
     "state": 48,
     "page": 26,
     "field": 4,
@@ -2678,6 +2678,20 @@
       "method": "GET",
       "path": "/api/items/{id}/units",
       "handler": "ItemMasterController#itemUnits",
+      "module": "CORE",
+      "access": "workspace"
+    } ]
+  }, {
+    "id": "items.image.read",
+    "kind": "read",
+    "description": "product photos (Products & materials, the till)",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
+    "source": "ReadAccess.RULES [/api/items/*/image]",
+    "endpoints": [ {
+      "method": "GET",
+      "path": "/api/items/{id}/image",
+      "handler": "ItemImageController#image",
       "module": "CORE",
       "access": "workspace"
     } ]
@@ -6593,6 +6607,48 @@
       "checks": [ {
         "kind": "roles",
         "at": "ItemService#deactivate",
+        "roles": [ "PLANNER" ],
+        "detail": "allow(\"PLANNER\")"
+      } ]
+    } ]
+  }, {
+    "id": "items.image.remove",
+    "kind": "action",
+    "description": "POST /api/items/{id}/image/remove",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "PLANNER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/items/{id}/image/remove",
+      "handler": "ItemImageController#remove",
+      "module": "CORE",
+      "access": "workspace",
+      "roles": [ "ADMIN", "PLANNER" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "ItemImages#remove",
+        "roles": [ "PLANNER" ],
+        "detail": "allow(\"PLANNER\")"
+      } ]
+    } ]
+  }, {
+    "id": "items.image.update",
+    "kind": "action",
+    "description": "POST /api/items/{id}/image",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "PLANNER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/items/{id}/image",
+      "handler": "ItemImageController#upload",
+      "module": "CORE",
+      "access": "workspace",
+      "roles": [ "ADMIN", "PLANNER" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "ItemImages#upload",
         "roles": [ "PLANNER" ],
         "detail": "allow(\"PLANNER\")"
       } ]

@@ -178,6 +178,7 @@ final class PermissionCatalogue {
             "credit-limit",
             "credit-policy",
             "customer",
+            "image",
             "kit",
             "licence",
             "lifecycle",

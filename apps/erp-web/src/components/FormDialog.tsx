@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { newRequestKey } from '../lib/idempotency';
 import { LookupPicker } from './LookupPicker';
@@ -18,6 +18,8 @@ export type Field = {
   optional?: boolean;
   /** EP-1e: pick a partner or item through the server-side search instead of `options`. */
   lookup?: { kind: LookupKind; filter?: LookupFilter; noun?: string };
+  /** MB-6g: a custom control that submits its own value under `name` (the product photo picker). */
+  control?: ReactNode;
 };
 export type FormSpec = {
   title: string;
@@ -77,7 +79,9 @@ export function FormDialog({
                 {f.label}
                 {f.optional && <small>Optional</small>}
               </span>
-              {f.lookup ? (
+              {f.control ? (
+                f.control
+              ) : f.lookup ? (
                 <LookupPicker
                   kind={f.lookup.kind}
                   filter={f.lookup.filter}

@@ -1,3 +1,4 @@
+import { createElement } from 'react';
 import type { Workspace } from '../../app/workspace';
 import { lookupField, qtyField, selectField } from '../../components';
 import type { Field } from '../../components';
@@ -19,6 +20,7 @@ import {
   unitKinds,
 } from './itemMaster';
 import type { FamilyDetail, ItemDetail } from './itemMaster';
+import { ImageField } from './ItemImagePicker';
 
 type Lists = { units: Row[]; categories: Row[] };
 
@@ -150,6 +152,12 @@ function createItemOfType({ openForm }: Workspace, data: Lists, type: string) {
     selectField('storageCondition', 'Storage', storageOptions, 'AMBIENT'),
     selectField('soldAtPos', 'Sold at the till', yesNo, 'true'),
     description(),
+    {
+      name: 'image',
+      label: 'Product photo',
+      optional: true,
+      control: createElement(ImageField, { name: 'image', label: 'Product photo' }),
+    },
   ];
   openForm({
     title: `New ${itemTypeLabels[type].toLowerCase()}`,
@@ -162,8 +170,8 @@ function createItemOfType({ openForm }: Workspace, data: Lists, type: string) {
           : 'This item keeps no stock: sales post revenue and tax only.',
     submit: 'Create item',
     fields,
-    run: (values, key) =>
-      request(
+    run: async ({ image, ...values }, key) => {
+      const created = await request<{ id: string }>(
         '/items',
         {
           type,
@@ -174,7 +182,11 @@ function createItemOfType({ openForm }: Workspace, data: Lists, type: string) {
           purchasable: purchasable && values.purchasable !== 'false',
         },
         key,
-      ),
+      );
+      // MB-6g: the photo follows the new item under a key of its own, so a retry repeats neither.
+      if (image) await request(`/items/${created.id}/image`, { image }, `${key}-photo`);
+      return created;
+    },
   });
 }
 
