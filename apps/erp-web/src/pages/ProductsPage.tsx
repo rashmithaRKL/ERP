@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { ChevronLeft, ChevronRight, LoaderCircle, Pencil, Plus, ScanBarcode, Search } from 'lucide-react';
+import { useUrlParams } from '../app/urlState';
 import { useWorkspace } from '../app/workspace';
 import { Badge, Empty, Panel, Table } from '../components';
 import type { RequestError, Row } from '../lib/api';
@@ -48,6 +49,15 @@ export default function ProductsPage() {
   const families = useFamilies();
   const units = useUnits();
   const editable = can('PLANNER');
+  const [params, updateParams] = useUrlParams();
+  const linkedItem = params.get('item');
+
+  // `/products?item=<id>` opens that item's drawer (the "already used by" link of the Add product dialog).
+  useEffect(() => {
+    if (!linkedItem) return;
+    setItemId(linkedItem);
+    updateParams({ item: null });
+  }, [linkedItem, updateParams]);
 
   // Debounced server-side search; any filter change restarts paging.
   useEffect(() => {
