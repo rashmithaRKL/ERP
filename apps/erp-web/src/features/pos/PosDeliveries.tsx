@@ -52,7 +52,7 @@ export function CodSwitchedOff() {
   return (
     <Empty
       title="Cash on delivery is not available"
-      body="This server does not record courier deliveries yet. Update the API to V116 or later."
+      body="Courier deliveries are not switched on for this workspace yet. Ask your system administrator to update the ERP."
     />
   );
 }
