@@ -94,6 +94,9 @@ describe('workspace subscription access', () => {
       '/accounting',
       '/receivables',
       '/pos',
+      // V125: the bake plan and recipe margins belong to Inventory.
+      '/bake-plan',
+      '/margins',
       '/payables',
       '/settings',
     ]);
