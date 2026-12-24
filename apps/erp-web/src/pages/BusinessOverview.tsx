@@ -1,0 +1,217 @@
+import { useNavigate } from 'react-router-dom';
+import { motion } from 'motion/react';
+import { useQuery } from '@tanstack/react-query';
+import {
+  ArrowRight,
+  Cake,
+  CheckCheck,
+  CircleDollarSign,
+  Landmark,
+  PackageSearch,
+  ReceiptText,
+  Store,
+} from 'lucide-react';
+import { useStateData, useWorkspace } from '../app/workspace';
+import { Panel, Stat, Table } from '../components';
+import { useAttention } from '../features/attention/useAttention';
+import { businessLinks, cakesDue, lowStock, salesTotals } from '../features/overview/business';
+import { BACK_OFFICE, MANAGERS, POS, READERS, qs } from '../features/pos/api';
+import { addDays } from '../features/pos/cakeOrders';
+import type { CalendarDay } from '../features/pos/cakeOrders';
+import { hasModule } from '../features/subscription/modules';
+import { request } from '../lib/api';
+import type { Row } from '../lib/api';
+import { fmt, num, text, today } from '../lib/format';
+import { stagger } from '../motion/motion';
+
+const money = (value: number) => `Rs. ${fmt(value, 2)}`;
+
+/**
+ * Route `/` in a workspace without the Manufacturing module (a shop or bakery): today's till takings and shifts, cake
+ * orders due, transfers awaiting verification, low stock and revenue, from the endpoints the workspace already reads.
+ * Each figure is shown only to the roles that may read it.
+ */
+export function BusinessOverview() {
+  const navigate = useNavigate();
+  const { user, can } = useWorkspace();
+  const data = useStateData();
+  const day = today();
+  const tomorrow = addDays(day, 1);
+  const pos = hasModule(user, 'POS');
+  const report = useQuery({
+    queryKey: [POS, 'overview', 'report', day],
+    enabled: pos && can(...BACK_OFFICE),
+    queryFn: ({ signal }) =>
+      request<{ days: Row[] }>('/pos/reports/summary' + qs({ from: day, to: day }), undefined, undefined, {
+        signal,
+      }),
+  });
+  const shifts = useQuery({
+    queryKey: [POS, 'overview', 'shifts'],
+    enabled: pos && can(...READERS),
+    queryFn: ({ signal }) =>
+      request<{ items: Row[]; counts: Row }>(
+        '/pos/sessions' + qs({ status: 'OPEN', limit: 25 }),
+        undefined,
+        undefined,
+        {
+          signal,
+        },
+      ),
+  });
+  const cakes = useQuery({
+    queryKey: [POS, 'overview', 'cakes', day],
+    enabled: pos && can(...MANAGERS),
+    queryFn: ({ signal }) =>
+      request<{ days: CalendarDay[] }>(
+        '/pos/pickups/calendar' + qs({ from: day, to: addDays(day, 2) }),
+        undefined,
+        undefined,
+        { signal },
+      ),
+  });
+  const transfers = useQuery({
+    queryKey: [POS, 'overview', 'transfers'],
+    enabled: pos && can(...BACK_OFFICE),
+    queryFn: ({ signal }) =>
+      request<{ items: Row[]; next?: string | null }>(
+        '/pos/bank-transfers' + qs({ status: 'PENDING', limit: 25 }),
+        undefined,
+        undefined,
+        { signal },
+      ),
+  });
+  const sales = salesTotals(report.data?.days);
+  const due = cakesDue(cakes.data?.days, day, tomorrow);
+  const low = lowStock(data.items);
+  const open = shifts.data?.items ?? [];
+  const pending = transfers.data?.items.length ?? 0;
+  const links = businessLinks(user);
+  const attention = useAttention();
+  return (
+    <>
+      <motion.div className="stats-grid" variants={stagger} initial="hidden" animate="visible">
+        {report.data && (
+          <Stat
+            label="Sales today"
+            value={money(sales.net)}
+            icon={ReceiptText}
+            note={`${fmt(sales.receipts)} ${sales.receipts === 1 ? 'receipt' : 'receipts'} at the till`}
+            foot="LKR"
+            tone={sales.net > 0 ? 'green' : 'neutral'}
+          />
+        )}
+        {shifts.data && (
+          <Stat
+            label="Open shifts"
+            value={fmt(num(shifts.data.counts?.open ?? open.length))}
+            icon={Store}
+            note={
+              open.length
+                ? open.map((s) => `${text(s.register_name)} · ${text(s.cashier)}`).join(', ')
+                : 'No till is open'
+            }
+          />
+        )}
+        {cakes.data && (
+          <Stat
+            label="Cake orders due"
+            value={`${fmt(due.today)} today`}
+            icon={Cake}
+            note={`${fmt(due.tomorrow)} tomorrow · ${fmt(due.ready)} ready`}
+            tone={due.today + due.tomorrow > 0 ? 'amber' : 'neutral'}
+          />
+        )}
+        {transfers.data && (
+          <Stat
+            label="Bank transfers to verify"
+            value={transfers.data.next ? `${fmt(pending)}+` : fmt(pending)}
+            icon={Landmark}
+            note={pending ? 'Waiting for a bank credit' : 'All transfers verified'}
+            tone={pending ? 'amber' : 'green'}
+          />
+        )}
+        <Stat
+          label="Low stock"
+          value={fmt(low.length)}
+          icon={PackageSearch}
+          note={low.length ? 'At or below safety stock' : 'Everything above safety stock'}
+          tone={low.length ? 'amber' : 'green'}
+        />
+        {data.financial && (
+          <Stat
+            label="Sales revenue"
+            value={`Rs. ${fmt(num(data.financial.revenue) / 1000000, 2)}M`}
+            icon={CircleDollarSign}
+            note="Posted to the ledger"
+            foot="LKR"
+            tone="green"
+          />
+        )}
+      </motion.div>
+      <div className="dashboard-bottom">
+        <Panel
+          title="Low stock"
+          subtitle="Products at or below their safety stock"
+          action={
+            links.some((link) => link.path === '/inventory') && (
+              <button className="text-button" onClick={() => navigate('/inventory')}>
+                Open inventory
+                <ArrowRight size={13} />
+              </button>
+            )
+          }
+          className="orders-panel"
+        >
+          <Table
+            rows={low}
+            columns={[
+              { label: 'Product', render: (r) => text(r.name) },
+              { label: 'SKU', render: (r) => text(r.sku) },
+              { label: 'Available', render: (r) => `${fmt(r.available, 3)} ${text(r.uom)}` },
+              { label: 'Safety stock', render: (r) => fmt(r.reorder_level, 3) },
+            ]}
+            compact
+            pageSize={5}
+          />
+        </Panel>
+        <Panel title="Quick links" className="attention-panel">
+          <div className="attention-list">
+            {links.map((link) => (
+              <button key={link.path} className="attention-item" onClick={() => navigate(link.path)}>
+                <div>
+                  <strong>{link.label}</strong>
+                  <span>
+                    Open
+                    <ArrowRight size={11} />
+                  </span>
+                </div>
+              </button>
+            ))}
+            {attention.groups.map((group) => (
+              <button key={group.key} className="attention-item" onClick={() => navigate(group.path)}>
+                <span className={`attention-symbol ${group.tone}`}>
+                  <group.icon size={16} />
+                </span>
+                <div>
+                  <strong>{group.title}</strong>
+                  <p>{group.body}</p>
+                  <span>
+                    {group.action}
+                    <ArrowRight size={11} />
+                  </span>
+                </div>
+              </button>
+            ))}
+            {attention.caughtUp && (
+              <div className="attention-empty">
+                <CheckCheck size={16} />
+                <span>You’re all caught up. Nothing needs attention right now.</span>
+              </div>
+            )}
+          </div>
+        </Panel>
+      </div>
+    </>
+  );
+}

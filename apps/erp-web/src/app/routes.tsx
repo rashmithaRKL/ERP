@@ -95,9 +95,20 @@ export function navRoutes<T extends { group: NavGroup | null; roles?: string[]; 
   );
 }
 
+/** The registry entry as `user` sees it: a workspace without Manufacturing gets the route's business wording. */
+export function routeFor<T extends PageRoute>(route: T | undefined, user: User): T | undefined {
+  if (!route?.business || hasModule(user, 'MANUFACTURING')) return route;
+  return { ...route, ...route.business };
+}
+
 /** Caption under the company name in the sidebar. */
 export function workspaceCaptionKey(user: User) {
   return hasModule(user, 'MANUFACTURING') ? 'shell.manufacturingWorkspace' : 'shell.workspace';
+}
+
+/** The demo ribbon's note: sample manufacturing data, or sample business data in a shop or bakery workspace. */
+export function sampleDataKey(user: User) {
+  return hasModule(user, 'MANUFACTURING') ? 'shell.viewingSampleData' : 'shell.viewingSampleBusinessData';
 }
 
 /** Primary button in the page heading. Shown when `workspace.can(...roles)` (ADMIN always included). */
@@ -134,6 +145,8 @@ export type PageRoute = {
   /** Workspace list that supplies the export, when `/api/state` can limit it. */
   exportSection?: keyof State;
   action?: PageAction;
+  /** The heading wording and export in a workspace without the Manufacturing module (a shop or bakery). */
+  business?: Pick<PageRoute, 'heading' | 'eyebrow' | 'description' | 'exportRows'>;
 };
 
 const newOrder: PageAction = {
@@ -167,6 +180,12 @@ const tenantRoutes: PageRoute[] = [
     eyebrow: 'YOUR FACTORY, IN FOCUS',
     description: 'Everything you need to keep production moving.',
     action: newOrder,
+    business: {
+      heading: 'Business overview',
+      eyebrow: 'YOUR BUSINESS, IN FOCUS',
+      description: 'Today’s sales, orders and stock at a glance.',
+      exportRows: null,
+    },
   },
   {
     path: '/sales',

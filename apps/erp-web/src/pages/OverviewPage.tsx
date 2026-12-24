@@ -17,12 +17,14 @@ import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YA
 import { useStateData, useWorkspace } from '../app/workspace';
 import { Badge, Panel, Stat, Table } from '../components';
 import { useAttention } from '../features/attention/useAttention';
+import { makesProducts } from '../features/branding/brand';
 import { useOrderColumns } from '../features/manufacturing/orderColumns';
 import { hasModule } from '../features/subscription/modules';
 import { OverviewOee } from '../features/performance/Snippets';
 import type { State } from '../lib/api';
 import { fmt, num, text, today } from '../lib/format';
 import { stagger, Tabs } from '../motion/motion';
+import { BusinessOverview } from './BusinessOverview';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const RED = '#d72638';
@@ -68,8 +70,13 @@ function trendPoints(trend: State['trend']): TrendPoint[] {
 
 const plural = (count: number, one: string, many: string) => `${fmt(count)} ${count === 1 ? one : many}`;
 
-/** Route `/`: factory overview dashboard. */
+/** Route `/`: the factory overview, or the business overview in a workspace without the Manufacturing module. */
 export default function OverviewPage() {
+  const { user } = useWorkspace();
+  return makesProducts(user) ? <FactoryOverview /> : <BusinessOverview />;
+}
+
+function FactoryOverview() {
   const navigate = useNavigate();
   const { days, setDays, openOrder, summary, user } = useWorkspace();
   const { active, output, scrap, yieldPct } = summary;

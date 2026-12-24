@@ -60,7 +60,9 @@ import {
   navRoutes,
   navSections,
   preloadRoute,
+  routeFor,
   routes,
+  sampleDataKey,
   workspaceCaptionKey,
 } from './routes';
 import type { PageRoute } from './routes';
@@ -113,7 +115,7 @@ export default function WorkspaceShell({
   const workspace = useWorkspaceState(user);
   const { data, stateQuery, summary, favorites, notify, refresh } = workspace;
   const path = location.pathname;
-  const current = findRoute(path);
+  const current = routeFor(findRoute(path), user);
   const cashier = user.role === 'CASHIER';
   const brand = brandOf(user);
   const WorkspaceIcon = workspaceIcon(user);
@@ -414,7 +416,10 @@ export default function WorkspaceShell({
                           )}
                         </h1>
                         <p lang="en-LK">
-                          {current?.description || 'Manage your factory operations in one place.'}
+                          {current?.description ||
+                            (makesProducts(user)
+                              ? 'Manage your factory operations in one place.'
+                              : 'Manage your business in one place.')}
                         </p>
                       </div>
                       <div className="page-actions">
@@ -445,7 +450,7 @@ export default function WorkspaceShell({
                         <span>
                           <Sparkles size={13} />
                           <strong>{t('shell.demoWorkspace')}</strong>
-                          <span className="ribbon-detail">{t('shell.viewingSampleData')}</span>
+                          <span className="ribbon-detail">{t(sampleDataKey(user))}</span>
                         </span>
                         <button onClick={() => setHelp(true)}>
                           {t('shell.aboutWorkspace')}
