@@ -94,7 +94,9 @@ function PlanEditor({
   const products = view.suggestions.filter((s) => num(quantities[s.item_id]) > 0).length;
   const units = view.suggestions.reduce((t, s) => t + num(quantities[s.item_id]), 0);
   const ownRecipes = (plan?.lines ?? []).filter(
-    (l) => view.suggestions.find((s) => s.item_id === l.item_id)?.recipe_source !== 'BOM',
+    (l) =>
+      num(l.planned_quantity) > 0 &&
+      view.suggestions.find((s) => s.item_id === l.item_id)?.recipe_source !== 'BOM',
   );
   const bomLines = (plan?.lines ?? []).filter(
     (l) => view.suggestions.find((s) => s.item_id === l.item_id)?.recipe_source === 'BOM',
@@ -334,7 +336,7 @@ function PlanEditor({
         ingredients={ingredients}
         short={short.length}
         draft={
-          plan && plan.status !== 'CANCELLED' && view.procurement && can('PLANNER') && short.length && !dirty
+          plan?.status === 'CONFIRMED' && view.procurement && can('PLANNER') && short.length && !dirty
             ? () => void purchaseDraft()
             : undefined
         }

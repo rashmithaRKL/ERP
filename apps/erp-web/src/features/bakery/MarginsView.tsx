@@ -27,7 +27,7 @@ const pct = (value: unknown) => (value == null ? '—' : `${fmt(value, 1)} %`);
  * recording a supplier's new price (which recomputes every product that uses the ingredient); and the what-if.
  */
 export function MarginsView() {
-  const { can } = useWorkspace();
+  const { can, notify } = useWorkspace();
   const [method, setMethod] = useState('');
   const margins = useMargins(method);
   const [sort, setSort] = useState<MarginSort>('margin');
@@ -104,7 +104,9 @@ export function MarginsView() {
                   className="button secondary"
                   disabled={busy}
                   onClick={() =>
-                    void run('/bakery/margins/recompute', {}, 'Margins recomputed.').catch(() => undefined)
+                    void run('/bakery/margins/recompute', {}, 'Margins recomputed.').catch((e: Error) =>
+                      notify(e.message),
+                    )
                   }
                 >
                   <RefreshCw size={15} />
