@@ -1642,3 +1642,20 @@ serial tables, `serial_unit_labels` is workspace-level in MB-28a (no `company_id
 
 No ledger reasons, journal accounts or `/api/state` key (range 12400–12499 unused); no demo seed (`ORDER + 1220`
 unused). Audit `UNIT_CODES_ADDED`, `UNIT_CODES_GENERATED`, `UNIT_LABELS_PRINTED`.
+
+## Offline till (`V123__pos_offline_till.sql`)
+
+The till sells without the server and syncs later (`docs/security/OFFLINE_TILL.md`). An imported sale is an ordinary
+`pos_sales` row posted by the online checkout path; two tables keep what the offline path adds.
+
+| Table | Purpose and rules |
+|---|---|
+| `pos_sales` (new columns) | `offline_no` (unique per workspace), `offline_sold_at` (when it was rung up), `settled_after_close` (its cash settled a counted shift's over); `receipt_no` is null for an offline sale (one series per sale: online number or offline number, `pos_sales_one_series`); the three offline columns never change after insert (`pos_sales_offline_fixed`); a sale settled after the count is an offline sale (`pos_sales_after_close_offline`). |
+| `pos_offline_blocks` | Offline receipt number ranges per register, device and user: at most 1 000 numbers, never overlapping on a register (guard trigger), `ACTIVE` or `RETIRED` (a new block retires the device's previous one for that user), `last_used_no` only moves forward and stays inside the range, `queued` and `reported_at` as the device last reported. Never deleted; truncate refused. |
+| `pos_offline_sales` | Every offline sale received, as rung up (`payload` jsonb with the cart, pack prices and tenders, idempotency key, offline number, `sold_at`, device, pack version), `status` `POSTED` (with `sale_id`) or `HELD`, `conflicts` jsonb array, `review_status` `NONE`/`OPEN`/`RESOLVED` (a held sale is always reviewed; closing a held sale without posting needs a note), received/posted/resolved by and at. Guard trigger: never deleted, the rung-up columns fixed, a posted sale final, a closed review final; truncate refused. |
+
+Both tables have the V120 tenant policy (`tenant_isolation`, enabled and forced) and are workspace-level in MB-28a (no
+`company_id`, like the other `pos_*` tables). No new ledger reasons or accounts: a sale settled after the count posts
+its cash tender to `CASH_OVER_SHORT` instead of `POS_CASH`. No `/api/state` key (range 12500–12599 unused); no demo
+seed (`ORDER + 1230` unused). Audit `POS_OFFLINE_BLOCK_RESERVED`, `POS_OFFLINE_SALE_FLAGGED`, `POS_OFFLINE_SALE_HELD`,
+`POS_OFFLINE_SALE_POSTED`, `POS_OFFLINE_REVIEW_RESOLVED`.
