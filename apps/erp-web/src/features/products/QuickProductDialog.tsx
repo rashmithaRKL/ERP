@@ -2,13 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode, RefObject } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { CircleCheck, LoaderCircle, ScanBarcode, TriangleAlert } from 'lucide-react';
+import { CircleCheck, LoaderCircle, Printer, ScanBarcode, Sparkles, TriangleAlert } from 'lucide-react';
 import { useWorkspace } from '../../app/workspace';
 import { Overlay } from '../../components/Overlay';
 import { newRequestKey } from '../../lib/idempotency';
 import type { Row } from '../../lib/api';
 import { text } from '../../lib/format';
 import { cleanCode } from '../pos/scanner';
+import { useScanField } from '../pos/useScanField';
+import { freeStoreBarcode } from './labelPrinting';
+import { ProductLabelDialog } from './ProductLabelDialog';
 import { ImagePicker } from './ItemImagePicker';
 import { isStockedType, itemTypeHints, itemTypeLabels, storageConditions, storageLabels } from './itemMaster';
 import {
@@ -44,6 +47,8 @@ export function QuickProductDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState<SaveResult>();
+  const [generating, setGenerating] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const key = useRef(newRequestKey());
   const barcodeRef = useRef<HTMLInputElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -61,6 +66,23 @@ export function QuickProductDialog({
     setBarcode({ state: 'checking', code });
     const result = await checkBarcode(code);
     if (checked.current === code) setBarcode(result);
+  }
+
+  /** "No barcode? Generate one": a free store EAN-13, already checked, then on to the name. */
+  async function generate() {
+    setGenerating(true);
+    setError('');
+    try {
+      const code = await freeStoreBarcode();
+      checked.current = code;
+      setDraft((d) => ({ ...d, barcode: code }));
+      setBarcode({ state: 'free', code });
+      nameRef.current?.focus();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setGenerating(false);
+    }
   }
 
   // Typed (not scanned) codes are checked once the typing pauses.
@@ -129,7 +151,32 @@ export function QuickProductDialog({
       }}
     >
       {saved ? (
-        <QuickProductSaved result={saved} can={can} onAddAnother={addAnother} onDone={onClose} />
+        <>
+          <QuickProductSaved
+            result={saved}
+            can={can}
+            onAddAnother={addAnother}
+            onDone={onClose}
+            onPrintLabel={saved.barcode ? () => setPrinting(true) : undefined}
+          />
+          {printing && saved.barcode && (
+            <ProductLabelDialog
+              items={[
+                {
+                  id: saved.id,
+                  barcode: saved.barcode,
+                  name: saved.name,
+                  sku: saved.sku,
+                  unit: draft.uom,
+                  uom: draft.uom,
+                  available: saved.stock?.status === 'POSTED' ? saved.stock.quantity : 0,
+                  price: saved.price,
+                },
+              ]}
+              onClose={() => setPrinting(false)}
+            />
+          )}
+        </>
       ) : (
         <QuickProductForm
           draft={draft}
@@ -141,6 +188,8 @@ export function QuickProductDialog({
           blocked={blocked}
           barcodeRef={barcodeRef}
           nameRef={nameRef}
+          generating={generating}
+          onGenerate={() => void generate()}
           onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))}
           onCheck={(code) => void check(code)}
           onOpenItem={openItem}
@@ -165,6 +214,8 @@ export function QuickProductForm({
   blocked,
   barcodeRef,
   nameRef,
+  generating = false,
+  onGenerate,
   onChange,
   onCheck,
   onOpenItem,
@@ -180,12 +231,20 @@ export function QuickProductForm({
   blocked?: string;
   barcodeRef?: RefObject<HTMLInputElement | null>;
   nameRef?: RefObject<HTMLInputElement | null>;
+  generating?: boolean;
+  /** "No barcode? Generate one" (absent: no button). */
+  onGenerate?: () => void;
   onChange: (patch: Partial<Draft>) => void;
   onCheck: (code: string) => void;
   onOpenItem: (id: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onCancel: () => void;
 }) {
+  // Scanners set to end a code with Tab or with nothing: the scan is checked and the name comes next, as with Enter.
+  const scanKeys = useScanField((value) => {
+    onCheck(value);
+    nameRef?.current?.focus();
+  });
   const stocked = isStockedType(draft.type);
   const taken = barcode.state === 'taken' && barcode.code === cleanCode(draft.barcode);
   const units = lists.units.filter((u) => u.active !== false || u.code === draft.uom);
@@ -227,9 +286,27 @@ export function QuickProductForm({
               aria-describedby="qp-barcode-status"
               value={draft.barcode}
               onChange={(e) => onChange({ barcode: e.target.value })}
-              onKeyDown={(e) => barcodeKeyDown(e, () => nameRef?.current?.focus(), onCheck)}
+              onKeyDown={(e) => {
+                scanKeys(e);
+                barcodeKeyDown(e, () => nameRef?.current?.focus(), onCheck);
+              }}
               onBlur={(e) => onCheck(e.target.value)}
             />
+            {onGenerate && (
+              <button
+                type="button"
+                className="button secondary qp-generate"
+                disabled={generating || saving}
+                onClick={onGenerate}
+              >
+                {generating ? (
+                  <LoaderCircle className="spin" size={16} aria-hidden="true" />
+                ) : (
+                  <Sparkles size={16} aria-hidden="true" />
+                )}
+                No barcode? Generate one
+              </button>
+            )}
           </span>
           <BarcodeStatus barcode={barcode} current={cleanCode(draft.barcode)} onOpenItem={onOpenItem} />
         </label>
@@ -516,11 +593,14 @@ export function QuickProductSaved({
   can,
   onAddAnother,
   onDone,
+  onPrintLabel,
 }: {
   result: SaveResult;
   can: QuickAbilities;
   onAddAnother: () => void;
   onDone: () => void;
+  /** Print the new product's barcode label (absent: it has no barcode). */
+  onPrintLabel?: () => void;
 }) {
   return (
     <div className="qp-saved">
@@ -544,6 +624,11 @@ export function QuickProductSaved({
         <button type="button" className="button secondary" onClick={onDone}>
           Done
         </button>
+        {onPrintLabel && (
+          <button type="button" className="button secondary" onClick={onPrintLabel}>
+            <Printer size={16} aria-hidden="true" /> Print label
+          </button>
+        )}
         <button type="button" className="button primary" autoFocus onClick={onAddAnother}>
           Add another
         </button>

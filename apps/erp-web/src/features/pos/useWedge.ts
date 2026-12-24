@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 import { Wedge, WEDGE_DEFAULTS } from './scanner';
-import type { KeyTarget } from './scanner';
+import type { KeyTarget, WedgeAction } from './scanner';
 
 /** Whether an element takes typed text. */
 function editable(element: Element | null): element is HTMLInputElement | HTMLTextAreaElement {
@@ -21,7 +21,8 @@ function restoreValue(element: HTMLInputElement | HTMLTextAreaElement, value: st
 }
 
 /**
- * Listens for keyboard-wedge scans anywhere on the sale screen (capture phase, before any field or button reacts).
+ * Listens for keyboard-wedge scans anywhere on the sale screen (capture phase, before any field or button reacts),
+ * whether the scanner ends a code with Enter, Tab or nothing (a pause).
  * `onScan` gets a scan made with focus outside the search field; `onBlocked` one made while a dialog is open (it never
  * reaches the dialog); `onType` gets keys a person typed with focus on a tile or button, for the search field. Fields
  * marked `data-pos-scan` (the scale-label field) take scans themselves.
@@ -47,6 +48,20 @@ export function useWedge({
     const wedge = new Wedge();
     let before: { element: HTMLInputElement | HTMLTextAreaElement; value: string } | null = null;
     let timer = 0;
+    let idleTimer = 0;
+    const finish = (action: WedgeAction) => {
+      window.clearTimeout(timer);
+      window.clearTimeout(idleTimer);
+      if (action.kind === 'submit') {
+        searchInput.current?.form?.requestSubmit();
+        return;
+      }
+      if (action.kind !== 'scan' && action.kind !== 'blocked') return;
+      if (action.restore && before?.element.isConnected) restoreValue(before.element, before.value);
+      before = null;
+      if (action.kind === 'scan') handlers.current.onScan(action.code);
+      else handlers.current.onBlocked(action.code);
+    };
     const listener = (event: KeyboardEvent) => {
       if (!handlers.current.enabled || event.isComposing) return;
       const element = event.target instanceof Element ? event.target : null;
@@ -64,7 +79,14 @@ export function useWedge({
         target,
         inDialog,
         modifier: event.ctrlKey || event.altKey || event.metaKey,
+        repeat: event.repeat,
       });
+      // A scanner that sends no suffix: the pause after its burst completes the scan.
+      window.clearTimeout(idleTimer);
+      idleTimer = window.setTimeout(() => {
+        const done = wedge.idle(performance.now());
+        if (done) finish(done);
+      }, WEDGE_DEFAULTS.enterGap + 15);
       if (action.kind === 'pass') {
         if (action.start)
           before =
@@ -83,15 +105,12 @@ export function useWedge({
         }, WEDGE_DEFAULTS.maxGap + 15);
         return;
       }
-      window.clearTimeout(timer);
-      if (action.restore && before?.element.isConnected) restoreValue(before.element, before.value);
-      before = null;
-      if (action.kind === 'scan') handlers.current.onScan(action.code);
-      else handlers.current.onBlocked(action.code);
+      finish(action);
     };
     window.addEventListener('keydown', listener, true);
     return () => {
       window.clearTimeout(timer);
+      window.clearTimeout(idleTimer);
       window.removeEventListener('keydown', listener, true);
     };
   }, [searchInput]);

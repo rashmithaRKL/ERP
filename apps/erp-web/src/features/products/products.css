@@ -404,3 +404,39 @@
     grid-column: 1 / -1;
   }
 }
+
+/* Products list: row selection and the bulk barcode / label bar. */
+.product-select-cell {
+  width: 44px;
+}
+.product-select-cell input,
+.product-select-page input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--brand);
+  cursor: pointer;
+}
+.product-select-page {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: calc(12px * var(--font-scale));
+  cursor: pointer;
+}
+.product-bulk-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 18px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-muted, var(--surface));
+}
+.product-bulk-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}

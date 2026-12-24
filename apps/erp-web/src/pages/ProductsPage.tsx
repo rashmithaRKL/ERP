@@ -10,6 +10,12 @@ import { Tabs } from '../motion/motion';
 import { FamilyDrawer } from '../features/products/FamilyDrawer';
 import { ItemDrawer } from '../features/products/ItemDrawer';
 import { ItemTypeBadge } from '../features/products/ItemTypeBadge';
+import { ProductBulkBar } from '../features/products/ProductBulkActions';
+import { ProductLabelDialog } from '../features/products/ProductLabelDialog';
+import type { LabelItem } from '../features/products/ProductLabelDialog';
+import { selectRows } from '../features/products/labelPrinting';
+import { cleanCode } from '../features/pos/scanner';
+import { useScanField } from '../features/pos/useScanField';
 import { ProductMark } from '../features/products/ProductMark';
 import { createCategory, createFamily, createUnit, editCategory, editUnit } from '../features/products/forms';
 import {
@@ -40,7 +46,10 @@ export default function ProductsPage() {
     category: '',
     active: '',
     brand: '',
+    barcode: '',
   });
+  const [selected, setSelected] = useState<Map<string, Row>>(() => new Map());
+  const [labels, setLabels] = useState<LabelItem[] | null>(null);
   const [cursors, setCursors] = useState<string[]>(['']);
   const [itemId, setItemId] = useState<string>();
   const [familyId, setFamilyId] = useState<string>();
@@ -73,9 +82,9 @@ export default function ProductsPage() {
     setCursors(['']);
   }
 
-  /** Enter in the search box looks the text up as a barcode and opens the item it belongs to. */
-  async function scan() {
-    const code = search.trim();
+  /** Enter in the search box (or a scanner's Tab or pause) looks the text up as a barcode and opens its item. */
+  async function scan(value = search) {
+    const code = cleanCode(value);
     if (!code || /\s/.test(code)) return;
     try {
       const hit = await readItemBarcode(code);
@@ -90,11 +99,22 @@ export default function ProductsPage() {
     }
   }
 
+  const scanKeys = useScanField((value) => void scan(value));
+
   const facets = page.data?.facets || {};
   const rows = page.data?.items || [];
   const total = page.data?.total || 0;
   const start = (cursors.length - 1) * PAGE_SIZE;
-  const filtered = !!(filters.q || filters.type || filters.category || filters.active || filters.brand);
+  const filtered = !!(
+    filters.q ||
+    filters.type ||
+    filters.category ||
+    filters.active ||
+    filters.brand ||
+    filters.barcode
+  );
+  const selectedRows = [...selected.values()];
+  const pageSelected = rows.length > 0 && rows.every((r) => selected.has(text(r.id)));
   const categoryRows = categories.data?.items || [];
   const brands = page.data?.brands || [];
   // V104: the manufacturing types always have a tab; a retail type gets one once the workspace has such items.
@@ -150,7 +170,8 @@ export default function ProductsPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') void scan();
+                scanKeys(e);
+                if (e.key === 'Enter') void scan(e.currentTarget.value);
               }}
             />
             <ScanBarcode size={16} aria-hidden="true" />
@@ -187,6 +208,16 @@ export default function ProductsPage() {
           )}
           <select
             className="filter-select"
+            aria-label="Barcode"
+            value={filters.barcode ?? ''}
+            onChange={(e) => setFilter({ barcode: e.target.value })}
+          >
+            <option value="">All barcodes</option>
+            <option value="none">Products without barcode</option>
+            <option value="any">With a barcode</option>
+          </select>
+          <select
+            className="filter-select"
             aria-label="Status"
             value={filters.active}
             onChange={(e) => setFilter({ active: e.target.value })}
@@ -196,9 +227,37 @@ export default function ProductsPage() {
             <option value="false">Inactive</option>
           </select>
           <span className="grow" />
+          {rows.length > 0 && (
+            <label className="product-select-page">
+              <input
+                type="checkbox"
+                checked={pageSelected}
+                onChange={(e) => setSelected((current) => selectRows(current, rows, e.target.checked))}
+              />
+              Select page
+            </label>
+          )}
           <span className="muted">{page.data ? `${fmt(total)} records` : ''}</span>
           {page.isFetching && !page.isPending && <LoaderCircle className="spin" size={14} />}
         </div>
+        <ProductBulkBar
+          selected={selectedRows}
+          filters={filters}
+          total={total}
+          editable={editable}
+          onClear={() => setSelected(new Map())}
+          onPrint={setLabels}
+          onGenerated={(codes) =>
+            setSelected((current) => {
+              const next = new Map(current);
+              for (const [id, code] of codes) {
+                const row = next.get(id);
+                if (row) next.set(id, { ...row, label_barcode: code, barcodes: 1 });
+              }
+              return next;
+            })
+          }
+        />
         {page.isPending ? (
           <div className="item-list-state">
             <LoaderCircle className="spin" />
@@ -224,6 +283,19 @@ export default function ProductsPage() {
               rows={rows}
               onRow={(r) => setItemId(r.id)}
               columns={[
+                {
+                  label: 'Select',
+                  className: 'product-select-cell',
+                  render: (r) => (
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${text(r.name)}`}
+                      checked={selected.has(text(r.id))}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={(e) => setSelected((current) => selectRows(current, [r], e.target.checked))}
+                    />
+                  ),
+                },
                 {
                   label: 'Item',
                   render: (r) => (
@@ -535,6 +607,7 @@ export default function ProductsPage() {
             }}
           />
         )}
+        {labels && <ProductLabelDialog key="labels" items={labels} onClose={() => setLabels(null)} />}
       </AnimatePresence>
     </>
   );
