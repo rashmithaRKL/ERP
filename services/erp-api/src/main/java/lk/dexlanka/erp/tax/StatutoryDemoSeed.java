@@ -83,14 +83,16 @@ class StatutoryDemoSeed implements ApplicationRunner {
         LocalDate today = Store.today();
         LocalDate previousMonth = today.withDayOfMonth(1).minusDays(1);
         LocalDate date = store.list(
-                                "SELECT 1 FROM financial_periods WHERE tenant_id=? AND closed AND end_date>=?",
+                                "SELECT 1 FROM financial_periods WHERE tenant_id=? AND in_company(financial_periods.company_id) AND closed AND end_date>=?",
                                 TENANT,
                                 previousMonth)
                         .isEmpty()
                 ? previousMonth
                 : today;
         String paidOn = date.toString();
-        if (store.list("SELECT 1 FROM tax_settings WHERE tenant_id=? AND regime IS NOT NULL", TENANT)
+        if (store.list(
+                        "SELECT 1 FROM tax_settings WHERE tenant_id=? AND in_company(tax_settings.company_id) AND regime IS NOT NULL",
+                        TENANT)
                 .isEmpty()) {
             taxAdmin.applyTemplate(admin, SriLankaTaxRegime.CODE, PREFIX + "template");
         }

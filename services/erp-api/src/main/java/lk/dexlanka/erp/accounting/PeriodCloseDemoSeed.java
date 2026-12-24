@@ -81,7 +81,7 @@ public class PeriodCloseDemoSeed implements ApplicationRunner {
                 || s.list("SELECT 1 FROM users WHERE id=?", FINANCE.id()).isEmpty()) return;
         LocalDate end = Store.today().withDayOfMonth(1).minusDays(1);
         if (!s.list(
-                        "SELECT 1 FROM financial_periods WHERE tenant_id=? AND closed AND end_date>=?",
+                        "SELECT 1 FROM financial_periods WHERE tenant_id=? AND in_company(financial_periods.company_id) AND closed AND end_date>=?",
                         tenant,
                         end.withDayOfMonth(1))
                 .isEmpty()) {
@@ -112,7 +112,11 @@ public class PeriodCloseDemoSeed implements ApplicationRunner {
         journals.submit(FINANCE, depreciation, "demo-v28-depreciation-submit");
         journals.approve(ADMIN, depreciation, "demo-v28-depreciation-approve");
         String depreciationNumber = str(
-                s.one("SELECT number FROM manual_journals WHERE tenant_id=? AND id=?", tenant, depreciation), "number");
+                s.one(
+                        "SELECT number FROM manual_journals WHERE tenant_id=? AND in_company(manual_journals.company_id) AND id=?",
+                        tenant,
+                        depreciation),
+                "number");
 
         // Still in draft on the period end: the checklist warns about it.
         // (The utilities and accrual accounts come from the V24 demo seed.)

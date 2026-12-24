@@ -130,7 +130,7 @@ public class ReceivablesDemoSeed implements ApplicationRunner {
                                 "SALES_REVENUE")));
         String capsLine = str(
                 s.one(
-                        "SELECT l.id FROM customer_invoice_lines l JOIN deliveries d ON d.tenant_id=l.tenant_id AND d.id=l.delivery_id WHERE l.tenant_id=? AND l.invoice_id=? AND d.reference='DN-DEMO-S2'",
+                        "SELECT l.id FROM customer_invoice_lines l JOIN deliveries d ON d.tenant_id=l.tenant_id AND in_company(d.company_id) AND d.id=l.delivery_id WHERE l.tenant_id=? AND in_company(l.company_id) AND l.invoice_id=? AND d.reference='DN-DEMO-S2'",
                         T,
                         island),
                 "id");
@@ -202,23 +202,26 @@ public class ReceivablesDemoSeed implements ApplicationRunner {
 
     private ReceivablesCommands.InvoiceLine delivery(String reference) {
         var d = s.one(
-                "SELECT id FROM deliveries WHERE tenant_id=? AND reference=? ORDER BY created_at,id LIMIT 1",
+                "SELECT id FROM deliveries WHERE tenant_id=? AND in_company(deliveries.company_id) AND reference=? ORDER BY created_at,id LIMIT 1",
                 T,
                 reference);
         return new ReceivablesCommands.InvoiceLine(str(d, "id"), null, null, null, null, null, null, null);
     }
 
     private BigDecimal gross(String invoice) {
-        Map<String, Object> row =
-                s.one("SELECT gross_amount FROM customer_invoices WHERE tenant_id=? AND id=?", T, invoice);
+        Map<String, Object> row = s.one(
+                "SELECT gross_amount FROM customer_invoices WHERE tenant_id=? AND in_company(customer_invoices.company_id) AND id=?",
+                T,
+                invoice);
         return dec(row.get("gross_amount")).setScale(2, java.math.RoundingMode.HALF_UP);
     }
 
     /** {@code preferred}, or the first day after the last closed accounting period when that is later. */
     private LocalDate open(LocalDate preferred) {
         var closed = new ArrayList<LocalDate>();
-        for (var r : s.list("SELECT max(end_date) AS d FROM financial_periods WHERE tenant_id=? AND closed", T))
-            if (r.get("d") != null) closed.add(LocalDate.parse(String.valueOf(r.get("d"))));
+        for (var r : s.list(
+                "SELECT max(end_date) AS d FROM financial_periods WHERE tenant_id=? AND in_company(financial_periods.company_id) AND closed",
+                T)) if (r.get("d") != null) closed.add(LocalDate.parse(String.valueOf(r.get("d"))));
         if (closed.isEmpty() || preferred.isAfter(closed.getFirst())) return preferred;
         LocalDate next = closed.getFirst().plusDays(1);
         return next.isAfter(Store.today()) ? Store.today() : next;

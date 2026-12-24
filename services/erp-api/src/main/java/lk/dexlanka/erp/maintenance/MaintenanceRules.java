@@ -146,10 +146,13 @@ class MaintenanceRules {
     /**
      * Numbers of manufacturing orders currently running on the machine: an order without a routing runs on its own work
      * center while it is in progress; a routed order (V10) runs only where one of its operations is in progress.
+     * MB-28a: the work center is shared by the companies of the tenant, so every company's orders count; another
+     * company's order is not named.
      */
     List<String> runningOrders(Actor a, String machineId) {
         return s.list("""
-                        SELECT m.number FROM manufacturing_orders m
+                        SELECT CASE WHEN in_company(m.company_id) THEN m.number ELSE 'an order of another company' END AS number
+                        FROM manufacturing_orders m
                         WHERE m.tenant_id=? AND m.status IN ('IN_PROGRESS','PARTIALLY_COMPLETED')
                           AND ((m.routing_id IS NULL AND m.machine_id=?)
                                OR EXISTS (SELECT 1 FROM mo_operations op

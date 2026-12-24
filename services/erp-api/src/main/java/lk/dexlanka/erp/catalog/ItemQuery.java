@@ -48,8 +48,8 @@ public class ItemQuery {
                        COALESCE(SUM(CASE WHEN l.status='RELEASED' THEN b.quantity-b.reserved ELSE 0 END),0) AS available,
                        COALESCE(SUM(b.value_amount),0) AS stock_value
                 FROM lots l
-                JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
-                WHERE l.tenant_id=i.tenant_id AND l.item_id=i.id) st ON true
+                JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
+                WHERE l.tenant_id=i.tenant_id AND in_company(l.company_id) AND l.item_id=i.id) st ON true
             """;
 
     /**
@@ -284,7 +284,7 @@ public class ItemQuery {
         result.put("movements", movements(a, id, 15, null).get("items"));
         result.put("activity", s.list("""
                 SELECT id,actor,action,reference,detail,created_at FROM audit_events
-                WHERE tenant_id=? AND reference=? AND (action LIKE 'ITEM%')
+                WHERE tenant_id=? AND in_company(audit_events.company_id) AND reference=? AND (action LIKE 'ITEM%')
                 ORDER BY created_at DESC,id DESC
                 LIMIT 25""", t, item.get("sku")));
         if (!stock(a)) {
@@ -312,11 +312,11 @@ public class ItemQuery {
                 SELECT e.id,e.delta,e.uom,e.value_delta,e.unit_cost,e.reference,e.reason,e.actor,e.created_at,
                        l.number AS lot,l.status AS lot_status,w.name AS warehouse
                 FROM stock_ledger e
-                JOIN lots l ON l.tenant_id=e.tenant_id AND l.id=e.lot_id
+                JOIN lots l ON l.tenant_id=e.tenant_id AND in_company(l.company_id) AND l.id=e.lot_id
                 JOIN warehouses w ON w.tenant_id=e.tenant_id AND w.id=e.warehouse_id
-                WHERE e.tenant_id=? AND e.item_id=?
+                WHERE e.tenant_id=? AND in_company(e.company_id) AND e.item_id=?
                   AND (?::text IS NULL OR (e.created_at,e.id) <
-                       (SELECT c.created_at,c.id FROM stock_ledger c WHERE c.tenant_id=e.tenant_id AND c.id=?))
+                       (SELECT c.created_at,c.id FROM stock_ledger c WHERE c.tenant_id=e.tenant_id AND in_company(c.company_id) AND c.id=?))
                 ORDER BY e.created_at DESC,e.id DESC
                 LIMIT ?""", a.tenant(), id, before, before, limit + 1);
         boolean more = rows.size() > limit;
@@ -352,9 +352,9 @@ public class ItemQuery {
                        SUM(CASE WHEN l.status='QUARANTINE' THEN b.quantity ELSE 0 END) AS quarantine,
                        SUM(b.value_amount) AS stock_value
                 FROM lots l
-                JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
+                JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
                 JOIN warehouses w ON w.tenant_id=l.tenant_id AND w.id=l.warehouse_id
-                WHERE l.tenant_id=? AND l.item_id=?
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.item_id=?
                 GROUP BY w.id,w.name,w.kind
                 HAVING SUM(b.quantity)<>0 OR SUM(b.reserved)<>0
                 ORDER BY w.name""", t, id));
@@ -362,9 +362,9 @@ public class ItemQuery {
                 SELECT l.id,l.number,l.status,l.source_type,l.unit_cost,l.created_at,w.name AS warehouse,
                        b.quantity,b.reserved,b.value_amount
                 FROM lots l
-                JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
+                JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
                 JOIN warehouses w ON w.tenant_id=l.tenant_id AND w.id=l.warehouse_id
-                WHERE l.tenant_id=? AND l.item_id=? AND b.quantity>0
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.item_id=? AND b.quantity>0
                 ORDER BY l.created_at,l.id
                 LIMIT 100""", t, id));
         return result;

@@ -49,8 +49,8 @@ public class CountService {
     private static final String COUNTABLE = """
             FROM lots l
             JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
-            JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
-            WHERE l.tenant_id=? AND l.warehouse_id=? AND b.quantity>0
+            JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
+            WHERE l.tenant_id=? AND in_company(l.company_id) AND l.warehouse_id=? AND b.quantity>0
               AND NOT (l.status='QUARANTINE' AND l.source_type='PURCHASE')
               AND (?::text IS NULL OR l.item_id=?)
               AND (?::text IS NULL OR i.type=?)
@@ -94,8 +94,8 @@ public class CountService {
             var busy = s.list("""
                     SELECT lot.number,c.number AS count_number
                     FROM stock_count_lines cl
-                    JOIN stock_counts c ON c.tenant_id=cl.tenant_id AND c.id=cl.count_id
-                    JOIN lots lot ON lot.tenant_id=cl.tenant_id AND lot.id=cl.lot_id
+                    JOIN stock_counts c ON in_company(cl.company_id) AND c.tenant_id=cl.tenant_id AND in_company(c.company_id) AND c.id=cl.count_id
+                    JOIN lots lot ON lot.tenant_id=cl.tenant_id AND in_company(lot.company_id) AND lot.id=cl.lot_id
                     WHERE cl.open AND cl.lot_id IN """ + "(SELECT l.id " + COUNTABLE + ") ORDER BY lot.number LIMIT 10", filter);
             require(
                     busy.isEmpty(),
@@ -165,8 +165,8 @@ public class CountService {
                         SELECT cl.*,i.uom,COALESCE((EXTRACT(EPOCH FROM cl.counted_at)*1000000)::bigint::text,'new') AS entry_version
                         FROM stock_count_lines cl
                         JOIN items i ON i.tenant_id=cl.tenant_id AND i.id=cl.item_id
-                        JOIN lots l ON l.tenant_id=cl.tenant_id AND l.id=cl.lot_id
-                        WHERE cl.tenant_id=? AND cl.count_id=? AND cl.id=? AND (NOT ? OR l.warehouse_id=?)
+                        JOIN lots l ON l.tenant_id=cl.tenant_id AND in_company(l.company_id) AND l.id=cl.lot_id
+                        WHERE cl.tenant_id=? AND in_company(cl.company_id) AND cl.count_id=? AND cl.id=? AND (NOT ? OR l.warehouse_id=?)
                         """, a.tenant(), id, entry.lineId(), restricted, count.get("warehouse_id"));
                 require(
                         entry.expectedVersion() == null
@@ -199,13 +199,13 @@ public class CountService {
             if (restricted) {
                 var outsideWarehouse = s.list("""
                         SELECT 1 FROM stock_count_lines cl
-                        JOIN lots l ON l.tenant_id=cl.tenant_id AND l.id=cl.lot_id
-                        WHERE cl.tenant_id=? AND cl.count_id=? AND l.warehouse_id<>? LIMIT 1
+                        JOIN lots l ON l.tenant_id=cl.tenant_id AND in_company(l.company_id) AND l.id=cl.lot_id
+                        WHERE cl.tenant_id=? AND in_company(cl.company_id) AND cl.count_id=? AND l.warehouse_id<>? LIMIT 1
                         """, a.tenant(), id, count.get("warehouse_id"));
                 require(outsideWarehouse.isEmpty(), "Ask a company-wide reviewer to resolve this count");
             }
             long remaining = s.db().queryForObject(
-                            "SELECT COUNT(*) FROM stock_count_lines WHERE tenant_id=? AND count_id=? AND counted_qty IS NULL",
+                            "SELECT COUNT(*) FROM stock_count_lines WHERE tenant_id=? AND in_company(stock_count_lines.company_id) AND count_id=? AND counted_qty IS NULL",
                             Long.class,
                             a.tenant(),
                             id);
@@ -252,13 +252,13 @@ public class CountService {
             var moved = new ArrayList<String>();
             for (var line : s.list("""
                     SELECT cl.*,EXISTS (SELECT 1 FROM stock_ledger e
-                                        WHERE e.tenant_id=cl.tenant_id AND e.lot_id=cl.lot_id AND e.created_at>=c.created_at) AS activity,
+                                        WHERE e.tenant_id=cl.tenant_id AND in_company(e.company_id) AND e.lot_id=cl.lot_id AND e.created_at>=c.created_at) AS activity,
                            (SELECT COALESCE(SUM(e.delta),0) FROM stock_ledger e
-                            WHERE e.tenant_id=cl.tenant_id AND e.lot_id=cl.lot_id
+                            WHERE e.tenant_id=cl.tenant_id AND in_company(e.company_id) AND e.lot_id=cl.lot_id
                               AND e.created_at<=COALESCE(cl.counted_at,now())) AS at_count
                     FROM stock_count_lines cl
-                    JOIN stock_counts c ON c.tenant_id=cl.tenant_id AND c.id=cl.count_id
-                    WHERE cl.tenant_id=? AND cl.count_id=?
+                    JOIN stock_counts c ON c.tenant_id=cl.tenant_id AND in_company(c.company_id) AND c.id=cl.count_id
+                    WHERE cl.tenant_id=? AND in_company(cl.company_id) AND cl.count_id=?
                     ORDER BY cl.line_no""", a.tenant(), id)) {
                 var lot = rules.lot(a, str(line, "lot_id"));
                 BigDecimal current = dec(lot.get("quantity"));
@@ -376,7 +376,10 @@ public class CountService {
     }
 
     private Map<String, Object> header(Actor a, String id) {
-        return s.one("SELECT * FROM stock_counts WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
+        return s.one(
+                "SELECT * FROM stock_counts WHERE tenant_id=? AND in_company(stock_counts.company_id) AND id=? FOR UPDATE",
+                a.tenant(),
+                id);
     }
 
     private Map<String, Object> result(Actor a, String id) {
@@ -388,10 +391,10 @@ public class CountService {
                 SELECT c.id,c.number,c.status,COUNT(l.id) AS lines,
                        COUNT(l.id) FILTER (WHERE cl.counted_qty IS NOT NULL) AS counted
                 FROM stock_counts c
-                LEFT JOIN stock_count_lines cl ON cl.tenant_id=c.tenant_id AND cl.count_id=c.id
-                LEFT JOIN lots l ON l.tenant_id=cl.tenant_id AND l.id=cl.lot_id
+                LEFT JOIN stock_count_lines cl ON cl.tenant_id=c.tenant_id AND in_company(cl.company_id) AND cl.count_id=c.id
+                LEFT JOIN lots l ON l.tenant_id=cl.tenant_id AND in_company(l.company_id) AND l.id=cl.lot_id
                                  AND (NOT ? OR l.warehouse_id=c.warehouse_id)
-                WHERE c.tenant_id=? AND c.id=?
+                WHERE c.tenant_id=? AND in_company(c.company_id) AND c.id=?
                 GROUP BY c.id,c.number,c.status
                 """, restricted, a.tenant(), id));
     }

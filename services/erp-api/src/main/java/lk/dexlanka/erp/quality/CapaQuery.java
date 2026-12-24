@@ -36,27 +36,27 @@ public class CapaQuery {
         String from = """
                  FROM capas c
                 JOIN users o ON o.id=c.owner_id
-                WHERE c.tenant_id=?
+                WHERE c.tenant_id=? AND in_company(c.company_id)
                   AND (?::text IS NULL OR c.status=?)
                   AND (NOT ?::boolean OR c.status NOT IN ('CLOSED','CANCELLED'))
                   AND (NOT ?::boolean OR (c.status NOT IN ('CLOSED','CANCELLED') AND (c.due_date<CURRENT_DATE
-                       OR EXISTS(SELECT 1 FROM capa_actions x WHERE x.tenant_id=c.tenant_id AND x.capa_id=c.id
+                       OR EXISTS(SELECT 1 FROM capa_actions x WHERE x.tenant_id=c.tenant_id AND in_company(x.company_id) AND x.capa_id=c.id
                                  AND x.status='OPEN' AND x.due_date<CURRENT_DATE))))
                   AND (?::text IS NULL OR c.number ILIKE ? OR c.title ILIKE ? OR o.name ILIKE ?)""";
         var page = QualityPaging.page(
                 s,
                 """
                 SELECT c.*,o.name AS owner,
-                       (SELECT COUNT(*) FROM capa_actions x WHERE x.tenant_id=c.tenant_id AND x.capa_id=c.id
+                       (SELECT COUNT(*) FROM capa_actions x WHERE x.tenant_id=c.tenant_id AND in_company(x.company_id) AND x.capa_id=c.id
                           AND x.status<>'CANCELLED') AS actions,
-                       (SELECT COUNT(*) FROM capa_actions x WHERE x.tenant_id=c.tenant_id AND x.capa_id=c.id
+                       (SELECT COUNT(*) FROM capa_actions x WHERE x.tenant_id=c.tenant_id AND in_company(x.company_id) AND x.capa_id=c.id
                           AND x.status='DONE') AS actions_done,
-                       (SELECT COUNT(*) FROM capa_actions x WHERE x.tenant_id=c.tenant_id AND x.capa_id=c.id
+                       (SELECT COUNT(*) FROM capa_actions x WHERE x.tenant_id=c.tenant_id AND in_company(x.company_id) AND x.capa_id=c.id
                           AND x.status='OPEN' AND x.due_date<CURRENT_DATE) AS overdue_actions,
                        (c.status NOT IN ('CLOSED','CANCELLED') AND c.due_date<CURRENT_DATE) AS overdue,
                        (SELECT string_agg(n.number,', ' ORDER BY n.number) FROM capa_ncrs k
-                        JOIN ncrs n ON n.tenant_id=k.tenant_id AND n.id=k.ncr_id
-                        WHERE k.tenant_id=c.tenant_id AND k.capa_id=c.id) AS ncrs""",
+                        JOIN ncrs n ON n.tenant_id=k.tenant_id AND in_company(n.company_id) AND n.id=k.ncr_id
+                        WHERE k.tenant_id=c.tenant_id AND in_company(k.company_id) AND k.capa_id=c.id) AS ncrs""",
                 from,
                 "c",
                 "capas",
@@ -65,8 +65,9 @@ public class CapaQuery {
                 before);
         var counts = new LinkedHashMap<String, Object>();
         for (String code : STATUSES) counts.put(code, 0L);
-        for (var r : s.list("SELECT status,COUNT(*) AS n FROM capas WHERE tenant_id=? GROUP BY status", a.tenant()))
-            counts.put((String) r.get("status"), r.get("n"));
+        for (var r : s.list(
+                "SELECT status,COUNT(*) AS n FROM capas WHERE tenant_id=? AND in_company(capas.company_id) GROUP BY status",
+                a.tenant())) counts.put((String) r.get("status"), r.get("n"));
         counts.put("OVERDUE_ACTIONS", overdueActions(a));
         page.put("counts", counts);
         return page;
@@ -83,24 +84,24 @@ public class CapaQuery {
                 LEFT JOIN users u ON u.id=c.created_by
                 LEFT JOIN users v ON v.id=c.verified_by
                 LEFT JOIN users x ON x.id=c.cancelled_by
-                WHERE c.tenant_id=? AND c.id=?""", a.tenant(), id);
+                WHERE c.tenant_id=? AND in_company(c.company_id) AND c.id=?""", a.tenant(), id);
         var out = new LinkedHashMap<String, Object>();
         out.put("capa", capa);
         out.put("ncrs", s.list("""
                         SELECT n.id,n.number,n.title,n.status,n.severity,n.defect_code FROM capa_ncrs k
-                        JOIN ncrs n ON n.tenant_id=k.tenant_id AND n.id=k.ncr_id
-                        WHERE k.tenant_id=? AND k.capa_id=? ORDER BY n.number""", a.tenant(), id));
+                        JOIN ncrs n ON n.tenant_id=k.tenant_id AND in_company(n.company_id) AND n.id=k.ncr_id
+                        WHERE k.tenant_id=? AND in_company(k.company_id) AND k.capa_id=? ORDER BY n.number""", a.tenant(), id));
         out.put("actions", s.list("""
                         SELECT x.*,o.name AS owner,v.name AS completed_by_name,
                                (x.status='OPEN' AND x.due_date<CURRENT_DATE) AS overdue
                         FROM capa_actions x
                         JOIN users o ON o.id=x.owner_id
                         LEFT JOIN users v ON v.id=x.completed_by
-                        WHERE x.tenant_id=? AND x.capa_id=? ORDER BY x.seq""", a.tenant(), id));
+                        WHERE x.tenant_id=? AND in_company(x.company_id) AND x.capa_id=? ORDER BY x.seq""", a.tenant(), id));
         out.put(
                 "activity",
                 s.list(
-                        "SELECT id,actor,action,detail,created_at FROM audit_events WHERE tenant_id=? AND reference=? ORDER BY created_at DESC,id DESC LIMIT 50",
+                        "SELECT id,actor,action,detail,created_at FROM audit_events WHERE tenant_id=? AND in_company(audit_events.company_id) AND reference=? ORDER BY created_at DESC,id DESC LIMIT 50",
                         a.tenant(),
                         capa.get("number")));
         return out;
@@ -115,9 +116,9 @@ public class CapaQuery {
         String st = code(status, List.of("OPEN", "DONE", "CANCELLED"), "Unknown action status filter");
         String from = """
                  FROM capa_actions x
-                JOIN capas c ON c.tenant_id=x.tenant_id AND c.id=x.capa_id
+                JOIN capas c ON c.tenant_id=x.tenant_id AND in_company(c.company_id) AND c.id=x.capa_id
                 JOIN users o ON o.id=x.owner_id
-                WHERE x.tenant_id=?
+                WHERE x.tenant_id=? AND in_company(x.company_id)
                   AND (?::text IS NULL OR x.status=?)
                   AND (NOT ?::boolean OR (x.status='OPEN' AND x.due_date<CURRENT_DATE))
                   AND (NOT ?::boolean OR x.owner_id=?)""";
@@ -129,7 +130,7 @@ public class CapaQuery {
 
     long overdueActions(Actor a) {
         return s.db().queryForObject(
-                        "SELECT COUNT(*) FROM capa_actions x JOIN capas c ON c.tenant_id=x.tenant_id AND c.id=x.capa_id WHERE x.tenant_id=? AND x.status='OPEN' AND x.due_date<CURRENT_DATE AND c.status NOT IN ('CLOSED','CANCELLED')",
+                        "SELECT COUNT(*) FROM capa_actions x JOIN capas c ON c.tenant_id=x.tenant_id AND in_company(c.company_id) AND c.id=x.capa_id WHERE x.tenant_id=? AND in_company(x.company_id) AND x.status='OPEN' AND x.due_date<CURRENT_DATE AND c.status NOT IN ('CLOSED','CANCELLED')",
                         Long.class,
                         a.tenant());
     }

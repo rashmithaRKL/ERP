@@ -94,7 +94,10 @@ public class TransferService {
         a.allow("WAREHOUSE", "PLANNER");
         return s.once(a, key, "post-transfer:" + id, Map.of(), () -> {
             s.openPeriod(a);
-            var t = s.one("SELECT * FROM stock_transfers WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
+            var t = s.one(
+                    "SELECT * FROM stock_transfers WHERE tenant_id=? AND in_company(stock_transfers.company_id) AND id=? FOR UPDATE",
+                    a.tenant(),
+                    id);
             require(t.get("status").equals("DRAFT"), "Only draft transfers can be posted");
             var from = s.one(
                     "SELECT * FROM warehouses WHERE tenant_id=? AND id=?", a.tenant(), t.get("from_warehouse_id"));
@@ -105,7 +108,7 @@ public class TransferService {
             String number = str(t, "number");
             BigDecimal total = BigDecimal.ZERO;
             for (var line : s.list(
-                    "SELECT * FROM stock_transfer_lines WHERE tenant_id=? AND transfer_id=? ORDER BY line_no",
+                    "SELECT * FROM stock_transfer_lines WHERE tenant_id=? AND in_company(stock_transfer_lines.company_id) AND transfer_id=? ORDER BY line_no",
                     a.tenant(),
                     id)) {
                 String prefix = "Line " + line.get("line_no") + ": ";
@@ -158,7 +161,10 @@ public class TransferService {
     public Map<String, Object> cancel(Actor a, String id, String key) {
         a.allow("WAREHOUSE", "PLANNER");
         return s.once(a, key, "cancel-transfer:" + id, Map.of(), () -> {
-            var t = s.one("SELECT * FROM stock_transfers WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
+            var t = s.one(
+                    "SELECT * FROM stock_transfers WHERE tenant_id=? AND in_company(stock_transfers.company_id) AND id=? FOR UPDATE",
+                    a.tenant(),
+                    id);
             require(Set.of("DRAFT").contains(t.get("status")), "Only draft transfers can be cancelled");
             s.db().update(
                             "UPDATE stock_transfers SET status='CANCELLED',cancelled_by=?,cancelled_at=now() WHERE tenant_id=? AND id=?",
@@ -189,6 +195,8 @@ public class TransferService {
 
     private Map<String, Object> result(Actor a, String id) {
         return new LinkedHashMap<>(s.one(
-                "SELECT id,number,status,total_value FROM stock_transfers WHERE tenant_id=? AND id=?", a.tenant(), id));
+                "SELECT id,number,status,total_value FROM stock_transfers WHERE tenant_id=? AND in_company(stock_transfers.company_id) AND id=?",
+                a.tenant(),
+                id));
     }
 }

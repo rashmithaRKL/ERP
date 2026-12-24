@@ -141,7 +141,7 @@ public class SalesService {
             activeCustomer(a, c.customerId());
             var existing = s
                     .list(
-                            "SELECT id,product_id FROM sales_order_lines WHERE tenant_id=? AND sales_order_id=?",
+                            "SELECT id,product_id FROM sales_order_lines WHERE tenant_id=? AND in_company(sales_order_lines.company_id) AND sales_order_id=?",
                             a.tenant(),
                             id)
                     .stream()
@@ -170,7 +170,7 @@ public class SalesService {
             require(so.get("status").equals("DRAFT"), "Only draft sales orders can be confirmed");
             var customer = activeCustomer(a, str(so, "customer_id"));
             var lines = s.list(
-                    "SELECT l.line_no,i.sku,i.active,i.lifecycle_status FROM sales_order_lines l JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.product_id WHERE l.tenant_id=? AND l.sales_order_id=? ORDER BY l.line_no FOR SHARE OF i",
+                    "SELECT l.line_no,i.sku,i.active,i.lifecycle_status FROM sales_order_lines l JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.product_id WHERE l.tenant_id=? AND in_company(l.company_id) AND l.sales_order_id=? ORDER BY l.line_no FOR SHARE OF i",
                     a.tenant(),
                     id);
             require(!lines.isEmpty(), "Add at least one line before confirming the order");
@@ -248,7 +248,7 @@ public class SalesService {
             var so = locked(a, id);
             require(so.get("status").equals("PARTIAL"), "Only partially delivered orders can be closed short");
             var open = s.list(
-                    "SELECT l.line_no,l.base_quantity-l.delivered AS open,i.uom FROM sales_order_lines l JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.product_id WHERE l.tenant_id=? AND l.sales_order_id=? AND l.delivered<l.base_quantity ORDER BY l.line_no",
+                    "SELECT l.line_no,l.base_quantity-l.delivered AS open,i.uom FROM sales_order_lines l JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.product_id WHERE l.tenant_id=? AND in_company(l.company_id) AND l.sales_order_id=? AND l.delivered<l.base_quantity ORDER BY l.line_no",
                     a.tenant(),
                     id);
             s.db().update(
@@ -296,7 +296,7 @@ public class SalesService {
         s.openPeriod(a);
         var so = locked(a, id);
         var line = s.one(
-                "SELECT l.*,i.uom,i.sku,i.lifecycle_status FROM sales_order_lines l JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.product_id WHERE l.tenant_id=? AND l.sales_order_id=? AND l.id=? FOR SHARE OF i",
+                "SELECT l.*,i.uom,i.sku,i.lifecycle_status FROM sales_order_lines l JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.product_id WHERE l.tenant_id=? AND in_company(l.company_id) AND l.sales_order_id=? AND l.id=? FOR SHARE OF i",
                 a.tenant(),
                 id,
                 lineId);
@@ -318,7 +318,7 @@ public class SalesService {
         BigDecimal ordered = dec(line.get("base_quantity"));
         BigDecimal delivered = dec(line.get("delivered"));
         BigDecimal recognized = s.db().queryForObject(
-                        "SELECT COALESCE(SUM(revenue_amount),0) FROM deliveries WHERE tenant_id=? AND sales_order_line_id=?",
+                        "SELECT COALESCE(SUM(revenue_amount),0) FROM deliveries WHERE tenant_id=? AND in_company(deliveries.company_id) AND sales_order_line_id=?",
                         BigDecimal.class,
                         a.tenant(),
                         lineId);
@@ -327,7 +327,7 @@ public class SalesService {
         var shipped = new ArrayList<String>();
         for (var allocation : lots) {
             var lot = s.one(
-                    "SELECT l.*,b.quantity-b.reserved AS available FROM lots l JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id WHERE l.tenant_id=? AND l.id=? FOR UPDATE OF b",
+                    "SELECT l.*,b.quantity-b.reserved AS available FROM lots l JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id WHERE l.tenant_id=? AND in_company(l.company_id) AND l.id=? FOR UPDATE OF b",
                     a.tenant(),
                     allocation.lotId());
             require(lot.get("status").equals("RELEASED"), "Quality-held or rejected lots cannot be dispatched");
@@ -380,7 +380,7 @@ public class SalesService {
                         a.tenant(),
                         lineId);
         String next = Boolean.TRUE.equals(s.db().queryForObject(
-                                "SELECT bool_and(delivered=base_quantity) FROM sales_order_lines WHERE tenant_id=? AND sales_order_id=?",
+                                "SELECT bool_and(delivered=base_quantity) FROM sales_order_lines WHERE tenant_id=? AND in_company(sales_order_lines.company_id) AND sales_order_id=?",
                                 Boolean.class,
                                 a.tenant(),
                                 id))
@@ -407,10 +407,16 @@ public class SalesService {
 
     /** The order line a legacy single-lot dispatch belongs to: the only open line of the lot's product. */
     private String lineForLot(Actor a, String id, String lotId) {
-        s.one("SELECT id FROM sales_orders WHERE tenant_id=? AND id=?", a.tenant(), id);
-        var lot = s.one("SELECT item_id FROM lots WHERE tenant_id=? AND id=?", a.tenant(), lotId);
+        s.one(
+                "SELECT id FROM sales_orders WHERE tenant_id=? AND in_company(sales_orders.company_id) AND id=?",
+                a.tenant(),
+                id);
+        var lot = s.one(
+                "SELECT item_id FROM lots WHERE tenant_id=? AND in_company(lots.company_id) AND id=?",
+                a.tenant(),
+                lotId);
         var lines = s.list(
-                "SELECT id,base_quantity-delivered AS open FROM sales_order_lines WHERE tenant_id=? AND sales_order_id=? AND product_id=? ORDER BY line_no",
+                "SELECT id,base_quantity-delivered AS open FROM sales_order_lines WHERE tenant_id=? AND in_company(sales_order_lines.company_id) AND sales_order_id=? AND product_id=? ORDER BY line_no",
                 a.tenant(),
                 id,
                 lot.get("item_id"));
@@ -424,11 +430,17 @@ public class SalesService {
     // ------------------------------------------------------------------ helpers
 
     Map<String, Object> header(Actor a, String id) {
-        return s.one("SELECT * FROM sales_orders WHERE tenant_id=? AND id=?", a.tenant(), id);
+        return s.one(
+                "SELECT * FROM sales_orders WHERE tenant_id=? AND in_company(sales_orders.company_id) AND id=?",
+                a.tenant(),
+                id);
     }
 
     private Map<String, Object> locked(Actor a, String id) {
-        return s.one("SELECT * FROM sales_orders WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
+        return s.one(
+                "SELECT * FROM sales_orders WHERE tenant_id=? AND in_company(sales_orders.company_id) AND id=? FOR UPDATE",
+                a.tenant(),
+                id);
     }
 
     private Map<String, Object> activeCustomer(Actor a, String customerId) {
@@ -505,13 +517,13 @@ public class SalesService {
                         UPDATE sales_orders so SET subtotal=t.subtotal,total=t.total,discount_total=t.subtotal-t.total
                         FROM (SELECT COALESCE(SUM(round(quantity*unit_price,6)),0) AS subtotal,
                                      COALESCE(SUM(line_total),0) AS total
-                              FROM sales_order_lines WHERE tenant_id=? AND sales_order_id=?) t
+                              FROM sales_order_lines WHERE tenant_id=? AND in_company(sales_order_lines.company_id) AND sales_order_id=?) t
                         WHERE so.tenant_id=? AND so.id=?""", a.tenant(), id, a.tenant(), id);
     }
 
     private BigDecimal delivered(Actor a, String id) {
         return s.db().queryForObject(
-                        "SELECT COALESCE(SUM(delivered),0) FROM sales_order_lines WHERE tenant_id=? AND sales_order_id=?",
+                        "SELECT COALESCE(SUM(delivered),0) FROM sales_order_lines WHERE tenant_id=? AND in_company(sales_order_lines.company_id) AND sales_order_id=?",
                         BigDecimal.class,
                         a.tenant(),
                         id);
@@ -520,7 +532,7 @@ public class SalesService {
     private List<String> linkedOrders(Actor a, String id, Set<String> statuses) {
         return s
                 .list(
-                        "SELECT number,status FROM manufacturing_orders WHERE tenant_id=? AND sales_order_id=? ORDER BY number",
+                        "SELECT number,status FROM manufacturing_orders WHERE tenant_id=? AND in_company(manufacturing_orders.company_id) AND sales_order_id=? ORDER BY number",
                         a.tenant(),
                         id)
                 .stream()

@@ -87,9 +87,9 @@ public class DunningQuery {
                 SELECT r.id,r.number,r.as_of::text AS as_of,r.letter_count,r.total_amount,r.holds_placed,r.notes,
                        r.created_at,u.name AS created_by_name
                 FROM dunning_runs r JOIN users u ON u.id=r.created_by
-                WHERE r.tenant_id=?
+                WHERE r.tenant_id=? AND in_company(r.company_id)
                   AND (?::text IS NULL OR (r.created_at,r.id) <
-                       (SELECT c.created_at,c.id FROM dunning_runs c WHERE c.tenant_id=r.tenant_id AND c.id=?))
+                       (SELECT c.created_at,c.id FROM dunning_runs c WHERE c.tenant_id=r.tenant_id AND in_company(c.company_id) AND c.id=?))
                 ORDER BY r.created_at DESC,r.id DESC
                 LIMIT ?""", a.tenant(), cursor, cursor, limit + 1);
         boolean more = rows.size() > limit;
@@ -99,7 +99,10 @@ public class DunningQuery {
         out.put("next", more ? items.getLast().get("id") : "");
         out.put(
                 "total",
-                s.db().queryForObject("SELECT COUNT(*) FROM dunning_runs WHERE tenant_id=?", Long.class, a.tenant()));
+                s.db().queryForObject(
+                                "SELECT COUNT(*) FROM dunning_runs WHERE tenant_id=? AND in_company(dunning_runs.company_id)",
+                                Long.class,
+                                a.tenant()));
         return out;
     }
 
@@ -112,7 +115,7 @@ public class DunningQuery {
                 SELECT l.id,l.customer_id,l.customer_name AS customer,p.email,l.level_no,l.level_name,l.invoice_count,
                        l.total_amount,l.hold_placed,l.subject
                 FROM dunning_letters l JOIN partners p ON p.tenant_id=l.tenant_id AND p.id=l.customer_id
-                WHERE l.tenant_id=? AND l.run_id=?
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.run_id=?
                 ORDER BY l.customer_name,l.id""", a.tenant(), id));
         return out;
     }
@@ -148,7 +151,7 @@ public class DunningQuery {
                    l.billing_address,p.email,l.level_no,l.level_name,l.subject,l.body,l.invoice_count,l.total_amount,
                    l.hold_placed,l.created_at
             FROM dunning_letters l
-            JOIN dunning_runs r ON r.tenant_id=l.tenant_id AND r.id=l.run_id
+            JOIN dunning_runs r ON in_company(l.company_id) AND r.tenant_id=l.tenant_id AND in_company(r.company_id) AND r.id=l.run_id
             JOIN partners p ON p.tenant_id=l.tenant_id AND p.id=l.customer_id""";
 
     private void withLines(Actor a, List<Map<String, Object>> letters) {
@@ -158,7 +161,7 @@ public class DunningQuery {
         var lines = s.list("""
                 SELECT letter_id,invoice_id,invoice_number,invoice_date::text AS invoice_date,due_date::text AS due_date,
                        customer_reference,days_overdue,open_amount,level_no
-                FROM dunning_letter_lines WHERE tenant_id=? AND letter_id = ANY(?::text[])
+                FROM dunning_letter_lines WHERE tenant_id=? AND in_company(dunning_letter_lines.company_id) AND letter_id = ANY(?::text[])
                 ORDER BY due_date,invoice_number""", a.tenant(), ids);
         var byLetter = new LinkedHashMap<String, List<Map<String, Object>>>();
         for (var l : lines)
@@ -172,7 +175,7 @@ public class DunningQuery {
                 SELECT r.id,r.number,r.as_of::text AS as_of,r.letter_count,r.total_amount,r.holds_placed,r.notes,
                        r.created_at,u.name AS created_by_name
                 FROM dunning_runs r JOIN users u ON u.id=r.created_by
-                WHERE r.tenant_id=? AND r.id=?""", a.tenant(), id);
+                WHERE r.tenant_id=? AND in_company(r.company_id) AND r.id=?""", a.tenant(), id);
     }
 
     private Map<String, Object> company(Actor a) {
@@ -189,8 +192,8 @@ public class DunningQuery {
                        x.customer_reference,x.days_overdue,x.open_amount
                 FROM dunning_letters l
                 JOIN partners p ON p.tenant_id=l.tenant_id AND p.id=l.customer_id
-                JOIN dunning_letter_lines x ON x.tenant_id=l.tenant_id AND x.letter_id=l.id
-                WHERE l.tenant_id=? AND l.run_id=?
+                JOIN dunning_letter_lines x ON x.tenant_id=l.tenant_id AND in_company(x.company_id) AND x.letter_id=l.id
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.run_id=?
                 ORDER BY l.customer_name,l.id,x.due_date,x.invoice_number""", a.tenant(), id);
         var out = new StringBuilder("﻿");
         out.append("Dunning run,")
@@ -270,9 +273,9 @@ public class DunningQuery {
                 SELECT l.id,l.run_id,r.number AS run_number,r.as_of::text AS as_of,l.level_no,l.level_name,l.subject,
                        l.invoice_count,l.total_amount,l.hold_placed,l.created_at,u.name AS created_by_name
                 FROM dunning_letters l
-                JOIN dunning_runs r ON r.tenant_id=l.tenant_id AND r.id=l.run_id
+                JOIN dunning_runs r ON r.tenant_id=l.tenant_id AND in_company(r.company_id) AND r.id=l.run_id
                 JOIN users u ON u.id=r.created_by
-                WHERE l.tenant_id=? AND l.customer_id=?
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.customer_id=?
                 ORDER BY l.created_at DESC,l.id DESC
                 LIMIT 100""", a.tenant(), customerId));
         var today = Store.today();
@@ -280,11 +283,11 @@ public class DunningQuery {
                 SELECT i.id,i.number,i.invoice_date::text AS invoice_date,i.due_date::text AS due_date,i.open_amount,
                        GREATEST(?::date-i.due_date,0) AS days_overdue,
                        COALESCE((SELECT MAX(x.level_no) FROM dunning_letter_lines x
-                                 WHERE x.tenant_id=i.tenant_id AND x.invoice_id=i.id),0) AS level_no,
+                                 WHERE x.tenant_id=i.tenant_id AND in_company(x.company_id) AND x.invoice_id=i.id),0) AS level_no,
                        d.id AS dispute_id,d.note AS dispute_note,d.opened_at AS disputed_at
                 FROM customer_invoices i
-                LEFT JOIN dunning_disputes d ON d.tenant_id=i.tenant_id AND d.invoice_id=i.id AND d.resolved_at IS NULL
-                WHERE i.tenant_id=? AND i.customer_id=? AND i.status IN ('POSTED','PARTLY_PAID') AND i.open_amount>0
+                LEFT JOIN dunning_disputes d ON d.tenant_id=i.tenant_id AND in_company(d.company_id) AND d.invoice_id=i.id AND d.resolved_at IS NULL
+                WHERE i.tenant_id=? AND in_company(i.company_id) AND i.customer_id=? AND i.status IN ('POSTED','PARTLY_PAID') AND i.open_amount>0
                 ORDER BY i.due_date,i.number
                 LIMIT 200""", today, a.tenant(), customerId));
         return out;
@@ -312,7 +315,7 @@ public class DunningQuery {
                    cu.name AS created_by_name,b.ended_at,eu.name AS ended_by_name,b.end_reason,
                    (b.ended_at IS NULL AND b.until_date>=?) AS active
             FROM dunning_blocks b
-            JOIN partners p ON p.tenant_id=b.tenant_id AND p.id=b.customer_id
+            JOIN partners p ON in_company(b.company_id) AND p.tenant_id=b.tenant_id AND p.id=b.customer_id
             JOIN users cu ON cu.id=b.created_by
             LEFT JOIN users eu ON eu.id=b.ended_by""";
 
@@ -321,13 +324,13 @@ public class DunningQuery {
                    h.placed_at,pu.name AS placed_by_name,h.lifted_at,lu.name AS lifted_by_name,h.lift_reason,
                    customer_open_balance(h.tenant_id,h.customer_id) AS open_balance,
                    (SELECT COALESCE(SUM(i.open_amount),0) FROM customer_invoices i
-                    WHERE i.tenant_id=h.tenant_id AND i.customer_id=h.customer_id
+                    WHERE i.tenant_id=h.tenant_id AND in_company(i.company_id) AND i.customer_id=h.customer_id
                       AND i.status IN ('POSTED','PARTLY_PAID') AND i.open_amount>0
                       AND i.due_date<(now() AT TIME ZONE 'Asia/Colombo')::date) AS overdue_amount
             FROM dunning_holds h
-            JOIN partners p ON p.tenant_id=h.tenant_id AND p.id=h.customer_id
-            JOIN dunning_letters l ON l.tenant_id=h.tenant_id AND l.id=h.letter_id
-            JOIN dunning_runs r ON r.tenant_id=l.tenant_id AND r.id=l.run_id
+            JOIN partners p ON in_company(h.company_id) AND p.tenant_id=h.tenant_id AND p.id=h.customer_id
+            JOIN dunning_letters l ON l.tenant_id=h.tenant_id AND in_company(l.company_id) AND l.id=h.letter_id
+            JOIN dunning_runs r ON r.tenant_id=l.tenant_id AND in_company(r.company_id) AND r.id=l.run_id
             JOIN users pu ON pu.id=h.placed_by
             LEFT JOIN users lu ON lu.id=h.lifted_by""";
 
@@ -358,11 +361,11 @@ public class DunningQuery {
                                i.open_amount,i.status AS invoice_status,d.note,d.opened_at,ou.name AS opened_by_name,
                                d.resolved_at,ru.name AS resolved_by_name,d.resolution
                         FROM dunning_disputes d
-                        JOIN customer_invoices i ON i.tenant_id=d.tenant_id AND i.id=d.invoice_id
+                        JOIN customer_invoices i ON i.tenant_id=d.tenant_id AND in_company(i.company_id) AND i.id=d.invoice_id
                         JOIN partners p ON p.tenant_id=d.tenant_id AND p.id=d.customer_id
                         JOIN users ou ON ou.id=d.opened_by
                         LEFT JOIN users ru ON ru.id=d.resolved_by
-                        WHERE d.tenant_id=?"""
+                        WHERE d.tenant_id=? AND in_company(d.company_id)"""
                                 + (active ? " AND d.resolved_at IS NULL" : "")
                                 + " ORDER BY d.opened_at DESC,d.id DESC LIMIT " + LIST_LIMIT,
                         a.tenant()));

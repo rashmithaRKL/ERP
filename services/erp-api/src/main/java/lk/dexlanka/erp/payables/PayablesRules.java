@@ -31,11 +31,11 @@ class PayablesRules {
 
     /** Open amount of an invoice: its total less every allocation (payments, advances, debit notes). */
     static final String OPEN_SQL =
-            "si.total_amount-COALESCE((SELECT SUM(x.amount) FROM payable_allocations x WHERE x.tenant_id=si.tenant_id AND x.invoice_id=si.id),0)";
+            "si.total_amount-COALESCE((SELECT SUM(x.amount) FROM payable_allocations x WHERE x.tenant_id=si.tenant_id AND in_company(x.company_id) AND x.invoice_id=si.id),0)";
 
     /** Amount of an invoice planned on other draft or submitted payments (not yet allocated). */
     static final String PENDING_SQL =
-            "COALESCE((SELECT SUM(pl.amount) FROM supplier_payment_lines pl JOIN supplier_payments pp ON pp.tenant_id=pl.tenant_id AND pp.id=pl.payment_id WHERE pl.tenant_id=si.tenant_id AND pl.invoice_id=si.id AND pp.status IN ('DRAFT','SUBMITTED') AND pp.id IS DISTINCT FROM ?),0)";
+            "COALESCE((SELECT SUM(pl.amount) FROM supplier_payment_lines pl JOIN supplier_payments pp ON pp.tenant_id=pl.tenant_id AND in_company(pp.company_id) AND pp.id=pl.payment_id WHERE pl.tenant_id=si.tenant_id AND in_company(pl.company_id) AND pl.invoice_id=si.id AND pp.status IN ('DRAFT','SUBMITTED') AND pp.id IS DISTINCT FROM ?),0)";
 
     private final Store s;
 
@@ -78,10 +78,13 @@ class PayablesRules {
 
     /** The invoice row with its open amount, locked for the command (404 when not ours). */
     Map<String, Object> invoice(Actor a, String invoiceId) {
-        s.one("SELECT id FROM supplier_invoices WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), invoiceId);
+        s.one(
+                "SELECT id FROM supplier_invoices WHERE tenant_id=? AND in_company(supplier_invoices.company_id) AND id=? FOR UPDATE",
+                a.tenant(),
+                invoiceId);
         return s.one(
                 "SELECT si.*," + OPEN_SQL
-                        + " AS open_amount FROM supplier_invoices si WHERE si.tenant_id=? AND si.id=?",
+                        + " AS open_amount FROM supplier_invoices si WHERE si.tenant_id=? AND in_company(si.company_id) AND si.id=?",
                 a.tenant(),
                 invoiceId);
     }
@@ -90,7 +93,7 @@ class PayablesRules {
     BigDecimal available(Actor a, String invoiceId, String exceptPaymentId) {
         return dec(s.one(
                         "SELECT " + OPEN_SQL + "-" + PENDING_SQL
-                                + " AS available FROM supplier_invoices si WHERE si.tenant_id=? AND si.id=?",
+                                + " AS available FROM supplier_invoices si WHERE si.tenant_id=? AND in_company(si.company_id) AND si.id=?",
                         exceptPaymentId,
                         a.tenant(),
                         invoiceId)
@@ -110,7 +113,7 @@ class PayablesRules {
     /** 409 when the supplier already has an invoice with this number (case-insensitive). */
     void uniqueReference(Actor a, String supplierId, String reference) {
         var duplicate = s.list(
-                "SELECT number FROM supplier_invoices WHERE tenant_id=? AND supplier_id=? AND lower(supplier_reference)=lower(?) LIMIT 1",
+                "SELECT number FROM supplier_invoices WHERE tenant_id=? AND in_company(supplier_invoices.company_id) AND supplier_id=? AND lower(supplier_reference)=lower(?) LIMIT 1",
                 a.tenant(),
                 supplierId,
                 reference);

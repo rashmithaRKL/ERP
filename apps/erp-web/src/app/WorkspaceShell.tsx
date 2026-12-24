@@ -53,6 +53,7 @@ import { CommandPalette } from './CommandPalette';
 import { HelpDialog } from './HelpDialog';
 import { preloadWhenIdle } from './lazyPage';
 import { PageErrorBoundary, PageSkeleton } from './PageLoader';
+import { CompanySwitcher } from './CompanySwitcher';
 import { ProfileDialog } from './ProfileDialog';
 import { SignOutButton } from './SignOutButton';
 import {
@@ -366,6 +367,7 @@ export default function WorkspaceShell({
                 <kbd>⌘ K</kbd>
               </button>
               <span className="header-divider" />
+              <CompanySwitcher user={user} notify={notify} />
               <button
                 className="icon-button theme-button"
                 aria-label={t(dark ? 'shell.useLightTheme' : 'shell.useDarkTheme')}

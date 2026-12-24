@@ -34,6 +34,10 @@ import org.springframework.web.filter.OncePerRequestFilter;
  *       missing) limits a scoped account to its reviewed inventory and account routes. It and the V42
  *       {@link EntitlementInterceptor} run after this filter, then the licence read-only interceptor.
  *   <li><b>Suspended workspace (V42)</b> — a user of a suspended workspace loses the session on the next request.
+ *   <li><b>Company (MB-28a)</b> — the session works in one company ({@link Actor#company()}, the user's home company
+ *       when the principal names none). The actor's role is the role of the membership in that company; a removed
+ *       membership or a deactivated company ends the session. Two-step sign-in is required when the home role or the
+ *       membership role requires it. The request then runs with that company as {@link CompanyContext}.
  *   <li><b>Platform operators (V42)</b> — revalidated against {@code platform_operators} the same way. An operator
  *       session is served only once it is <i>verified</i> (the code step or the two-step set-up finished in this
  *       session, or the demo persona switch); before that only the code routes ({@code MFA_REQUIRED}) or, for an
@@ -152,16 +156,24 @@ class SessionGuard extends OncePerRequestFilter {
             return;
         }
         if (auth != null && auth.getPrincipal() instanceof ErpUser user) {
+            // MB-28a: the membership of the session's company (the home company when the session names none).
             var rows = db.queryForList("""
                     SELECT u.tenant_id,u.email,u.name,u.role,u.active,u.session_version,u.must_change_password,
-                           u.mfa_enabled_at,u.warehouse_scoped,t.demo,t.status
-                    FROM users u JOIN tenants t ON t.id=u.tenant_id WHERE u.id=?
-                    """, user.actor().id());
+                           u.mfa_enabled_at,u.warehouse_scoped,t.demo,t.status,
+                           m.company_id AS member_company,m.role AS member_role,c.active AS company_active
+                    FROM users u JOIN tenants t ON t.id=u.tenant_id
+                    LEFT JOIN company_memberships m ON m.tenant_id=u.tenant_id AND m.user_id=u.id
+                         AND m.company_id=COALESCE(?,u.default_company_id)
+                    LEFT JOIN companies c ON c.tenant_id=m.tenant_id AND c.id=m.company_id
+                    WHERE u.id=?
+                    """, user.actor().company(), user.actor().id());
             var row = rows.isEmpty() ? null : rows.getFirst();
             if (row == null
                     || !Boolean.TRUE.equals(row.get("active"))
                     || !"ACTIVE".equals(row.get("status"))
                     || !user.actor().tenant().equals(row.get("tenant_id"))
+                    || row.get("member_company") == null
+                    || !Boolean.TRUE.equals(row.get("company_active"))
                     || ((Number) row.get("session_version")).intValue() != user.sessionVersion()) {
                 var session = req.getSession(false);
                 if (session != null) session.invalidate();
@@ -169,16 +181,20 @@ class SessionGuard extends OncePerRequestFilter {
             } else {
                 req.setAttribute(WarehouseAccessEnforcement.RESTRICTED, row.get("warehouse_scoped"));
                 var actor = user.actor();
+                String company = Objects.toString(row.get("member_company"));
+                String role = Objects.toString(row.get("member_role"));
                 if (!actor.email().equals(row.get("email"))
                         || !actor.name().equals(row.get("name"))
-                        || !actor.role().equals(row.get("role"))) {
+                        || !actor.role().equals(role)
+                        || !company.equals(actor.company())) {
                     var fresh = new ErpUser(
                             new Actor(
                                     actor.id(),
                                     actor.tenant(),
                                     Objects.toString(row.get("email")),
                                     Objects.toString(row.get("name")),
-                                    Objects.toString(row.get("role"))),
+                                    role,
+                                    company),
                             user.hash(),
                             user.sessionVersion());
                     var context = SecurityContextHolder.createEmptyContext();
@@ -209,7 +225,8 @@ class SessionGuard extends OncePerRequestFilter {
                 boolean mfaSetup = session != null
                         && session.getAttribute(MfaService.PASSWORD_SESSION) != null
                         && row.get("mfa_enabled_at") == null
-                        && mfa.required(Objects.toString(row.get("role")), Boolean.TRUE.equals(row.get("demo")));
+                        && (mfa.required(Objects.toString(row.get("role")), Boolean.TRUE.equals(row.get("demo")))
+                                || mfa.required(role, Boolean.TRUE.equals(row.get("demo"))));
                 // MB-14a: while either gate holds, the request limit counts this session on its own.
                 if (session != null) RequestRateLimit.markSessionScoped(session, passwordChange || mfaSetup);
                 if (passwordChange && !OPEN_DURING_PASSWORD_CHANGE.contains(uri)) {
@@ -220,6 +237,13 @@ class SessionGuard extends OncePerRequestFilter {
                     deny(res, "Set up two-step sign-in to continue", "MFA_SETUP_REQUIRED");
                     return;
                 }
+                CompanyContext.set(company);
+                try {
+                    chain.doFilter(req, res);
+                } finally {
+                    CompanyContext.clear();
+                }
+                return;
             }
         }
         chain.doFilter(req, res);

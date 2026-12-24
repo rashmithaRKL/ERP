@@ -42,8 +42,8 @@ class InventoryRules {
                 FROM lots l
                 JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
                 JOIN warehouses w ON w.tenant_id=l.tenant_id AND w.id=l.warehouse_id
-                LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
-                WHERE l.tenant_id=? AND l.id=?""", a.tenant(), lotId);
+                LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.id=?""", a.tenant(), lotId);
     }
 
     static BigDecimal available(Map<String, Object> lot) {
@@ -92,6 +92,7 @@ class InventoryRules {
         return rows.isEmpty() ? null : str(rows.getFirst(), "id");
     }
 
+    /** Lot numbers are unique in the tenant (database constraint), across its companies (MB-28a). */
     boolean lotNumberTaken(Actor a, String number) {
         return !s.list("SELECT 1 FROM lots WHERE tenant_id=? AND number=?", a.tenant(), number)
                 .isEmpty();

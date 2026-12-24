@@ -106,7 +106,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 |---|---|---|---|---|---|---|---|---|---|
 | `outbox_consumers` | global | operational | — | no | — | no | platform | V87 | Consumer registry written by code; no workspace data. |
 
-## Tenant-owned tables (234)
+## Tenant-owned tables (236)
 
 | Table | Class | Kind | Tenant column | RLS | Guards | Personal data | Retention | From | Notes |
 |---|---|---|---|---|---|---|---|---|---|
@@ -130,6 +130,8 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `capa_actions` | tenant-owned | business | `tenant_id` | required | — | no | workspace | V12 |  |
 | `capa_ncrs` | tenant-owned | business | `tenant_id` | required | — | no | workspace | V12 |  |
 | `capas` | tenant-owned | business | `tenant_id` | required | — | no | workspace | V12 |  |
+| `companies` | tenant-owned | reference | `tenant_id` | required | guarded | no | workspace | V121 | MB-28a legal companies inside a workspace; the primary company (`id = tenant_id`) is created by the `a0_tenant_primary_company` trigger on `tenants` and holds every row from before V121. Never deleted, deactivated instead. A permission scope, not an RLS boundary: the policy is the plain section 5 one on `tenant_id`; V121 adds it when `app_current_tenant()` exists. |
+| `company_memberships` | tenant-owned | security | `tenant_id` | required | guarded | no | workspace | V121 | MB-28a user x company with the role held there; the home-company row mirrors `users.role` (triggers on `users`). Read by `SessionGuard` on every request, like `users`. |
 | `costing_work_center_rates` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V81 |  |
 | `customer_credit_note_lines` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V26 |  |
 | `customer_credit_notes` | tenant-owned | history | `tenant_id` | required | truncate, immutable | no | financial | V26 |  |

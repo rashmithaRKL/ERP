@@ -107,7 +107,7 @@ public class WorkOrderService {
                 String order = blankToNull(c.manufacturingOrderId());
                 if (order != null) {
                     var mo = s.one(
-                            "SELECT number,machine_id FROM manufacturing_orders WHERE tenant_id=? AND id=?",
+                            "SELECT number,machine_id FROM manufacturing_orders WHERE tenant_id=? AND in_company(manufacturing_orders.company_id) AND id=?",
                             a.tenant(),
                             order);
                     require(

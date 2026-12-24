@@ -96,7 +96,10 @@ public class InvoiceService {
     public Map<String, Object> preview(Actor a, ReceivablesCommands.Invoice c, String invoiceId) {
         a.allow(FINANCE, SALES);
         if (invoiceId != null)
-            s.one("SELECT id FROM customer_invoices WHERE tenant_id=? AND id=?", a.tenant(), invoiceId);
+            s.one(
+                    "SELECT id FROM customer_invoices WHERE tenant_id=? AND in_company(customer_invoices.company_id) AND id=?",
+                    a.tenant(),
+                    invoiceId);
         return describe(compute(a, c, invoiceId));
     }
 
@@ -178,7 +181,7 @@ public class InvoiceService {
             var inv = locked(a, id);
             require(str(inv, "status").equals("DRAFT"), "Only draft invoices can be posted");
             var stored = s.list(
-                    "SELECT * FROM customer_invoice_lines WHERE tenant_id=? AND invoice_id=? ORDER BY line_no",
+                    "SELECT * FROM customer_invoice_lines WHERE tenant_id=? AND in_company(customer_invoice_lines.company_id) AND invoice_id=? ORDER BY line_no",
                     a.tenant(),
                     id);
             require(!stored.isEmpty(), "Add at least one line before posting the invoice");
@@ -319,10 +322,10 @@ public class InvoiceService {
                                sol.discount_pct AS order_discount,sol.factor,sol.unit,i.id AS item_id,i.sku,i.name AS product,i.uom,
                                (d.created_at AT TIME ZONE 'Asia/Colombo')::date AS delivered_on
                         FROM deliveries d
-                        JOIN sales_orders so ON so.tenant_id=d.tenant_id AND so.id=d.sales_order_id
-                        JOIN sales_order_lines sol ON sol.tenant_id=d.tenant_id AND sol.id=d.sales_order_line_id
+                        JOIN sales_orders so ON so.tenant_id=d.tenant_id AND in_company(so.company_id) AND so.id=d.sales_order_id
+                        JOIN sales_order_lines sol ON sol.tenant_id=d.tenant_id AND in_company(sol.company_id) AND sol.id=d.sales_order_line_id
                         JOIN items i ON i.tenant_id=sol.tenant_id AND i.id=sol.product_id
-                        WHERE d.tenant_id=? AND d.id=?""", t, l.deliveryId());
+                        WHERE d.tenant_id=? AND in_company(d.company_id) AND d.id=?""", t, l.deliveryId());
                 String ref = str(d, "reference");
                 require(
                         str(d, "customer_id").equals(c.customerId()),
@@ -330,14 +333,14 @@ public class InvoiceService {
                 require(seen.add(l.deliveryId()), where + "delivery " + ref + " is already on this invoice");
                 var other = s.list("""
                         SELECT i.number FROM customer_invoice_lines l
-                        JOIN customer_invoices i ON i.tenant_id=l.tenant_id AND i.id=l.invoice_id
-                        WHERE l.tenant_id=? AND l.delivery_id=? AND NOT l.cancelled AND l.invoice_id<>?""", t, l.deliveryId(), invoiceId == null ? "" : invoiceId);
+                        JOIN customer_invoices i ON i.tenant_id=l.tenant_id AND in_company(i.company_id) AND i.id=l.invoice_id
+                        WHERE l.tenant_id=? AND in_company(l.company_id) AND l.delivery_id=? AND NOT l.cancelled AND l.invoice_id<>?""", t, l.deliveryId(), invoiceId == null ? "" : invoiceId);
                 require(
                         other.isEmpty(),
                         where + "delivery " + ref + " is already on invoice "
                                 + (other.isEmpty() ? "" : other.getFirst().get("number")));
                 var returns = s.list(
-                        "SELECT id,credit_amount FROM customer_returns WHERE tenant_id=? AND delivery_id=? ORDER BY created_at,id",
+                        "SELECT id,credit_amount FROM customer_returns WHERE tenant_id=? AND in_company(customer_returns.company_id) AND delivery_id=? ORDER BY created_at,id",
                         t,
                         l.deliveryId());
                 BigDecimal quantity = dec(d.get("quantity")).subtract(dec(d.get("returned")));
@@ -534,7 +537,10 @@ public class InvoiceService {
     // ------------------------------------------------------------------ helpers
 
     private Map<String, Object> locked(Actor a, String id) {
-        return s.one("SELECT * FROM customer_invoices WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
+        return s.one(
+                "SELECT * FROM customer_invoices WHERE tenant_id=? AND in_company(customer_invoices.company_id) AND id=? FOR UPDATE",
+                a.tenant(),
+                id);
     }
 
     /** Inserts the computed lines, or (with {@code ids}) updates the stored lines in place. */
@@ -609,7 +615,7 @@ public class InvoiceService {
 
     private Map<String, Object> result(Actor a, String id, Computed x) {
         var inv = s.one(
-                "SELECT id,number,status,customer_id,invoice_date,due_date FROM customer_invoices WHERE tenant_id=? AND id=?",
+                "SELECT id,number,status,customer_id,invoice_date,due_date FROM customer_invoices WHERE tenant_id=? AND in_company(customer_invoices.company_id) AND id=?",
                 a.tenant(),
                 id);
         var out = new LinkedHashMap<String, Object>(describe(x));

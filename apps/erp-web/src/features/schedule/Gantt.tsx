@@ -260,7 +260,9 @@ export function Gantt({
                       </text>
                     )}
                     <title>
-                      {`${b.kind === 'MAINTENANCE' ? 'Maintenance' : 'Downtime'} ${text(b.reference)}: ${text(b.label)} · ${when(b.start_at)} – ${when(b.end_at)}${b.assumed_end ? ' (assumed end)' : ''}`}
+                      {b.kind === 'COMPANY'
+                        ? `${text(b.label)} · ${when(b.start_at)} – ${when(b.end_at)}`
+                        : `${b.kind === 'MAINTENANCE' ? 'Maintenance' : 'Downtime'} ${text(b.reference)}: ${text(b.label)} · ${when(b.start_at)} – ${when(b.end_at)}${b.assumed_end ? ' (assumed end)' : ''}`}
                     </title>
                   </g>
                 );

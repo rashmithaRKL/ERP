@@ -175,9 +175,9 @@ public class PayablesPostings {
         var invoiced = s.list("""
                 SELECT l.tax_code_id,si.id AS invoice_id,si.number,si.non_recoverable_tax,c.active
                 FROM supplier_invoice_lines l
-                JOIN supplier_invoices si ON si.tenant_id=l.tenant_id AND si.id=l.invoice_id
+                JOIN supplier_invoices si ON si.tenant_id=l.tenant_id AND in_company(si.company_id) AND si.id=l.invoice_id
                 LEFT JOIN tax_codes c ON c.tenant_id=l.tenant_id AND c.id=l.tax_code_id
-                WHERE l.tenant_id=? AND l.receipt_id=?
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.receipt_id=?
                 ORDER BY si.created_at DESC,si.id DESC,l.line_no DESC""", a.tenant(), receiptId);
         TaxPlan plan = null;
         if (!invoiced.isEmpty()) {

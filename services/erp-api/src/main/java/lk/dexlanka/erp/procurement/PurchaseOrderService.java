@@ -86,7 +86,7 @@ public class PurchaseOrderService {
             String supplier = supplierOrNull(a, c.supplierId());
             var existing = s
                     .list(
-                            "SELECT id,item_id FROM purchase_order_lines WHERE tenant_id=? AND purchase_order_id=?",
+                            "SELECT id,item_id FROM purchase_order_lines WHERE tenant_id=? AND in_company(purchase_order_lines.company_id) AND purchase_order_id=?",
                             a.tenant(),
                             id)
                     .stream()
@@ -230,7 +230,7 @@ public class PurchaseOrderService {
                     rules.received(a, id).signum() > 0,
                     "Nothing is received on this order; cancel it instead of closing it short");
             var open = s.list(
-                    "SELECT l.line_no,l.base_quantity-l.received AS open,i.uom FROM purchase_order_lines l JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id WHERE l.tenant_id=? AND l.purchase_order_id=? AND l.received<l.base_quantity ORDER BY l.line_no",
+                    "SELECT l.line_no,l.base_quantity-l.received AS open,i.uom FROM purchase_order_lines l JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id WHERE l.tenant_id=? AND in_company(l.company_id) AND l.purchase_order_id=? AND l.received<l.base_quantity ORDER BY l.line_no",
                     a.tenant(),
                     id);
             s.db().update(
@@ -388,9 +388,9 @@ public class PurchaseOrderService {
         if (!linked.isEmpty()) return str(linked.getFirst(), "supplier_id");
         var rows = s.list("""
                 SELECT po.supplier_id FROM purchase_order_lines l
-                JOIN purchase_orders po ON po.tenant_id=l.tenant_id AND po.id=l.purchase_order_id
+                JOIN purchase_orders po ON po.tenant_id=l.tenant_id AND in_company(po.company_id) AND po.id=l.purchase_order_id
                 JOIN partners p ON p.tenant_id=po.tenant_id AND p.id=po.supplier_id
-                WHERE l.tenant_id=? AND l.item_id=? AND po.status NOT IN ('CANCELLED','DRAFT') AND p.active
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.item_id=? AND po.status NOT IN ('CANCELLED','DRAFT') AND p.active
                 ORDER BY po.created_at DESC,po.id DESC
                 LIMIT 1""", a.tenant(), itemId);
         return rows.isEmpty() ? null : str(rows.getFirst(), "supplier_id");
@@ -400,8 +400,8 @@ public class PurchaseOrderService {
     private BigDecimal lastCost(Actor a, String itemId, String supplierId) {
         var rows = s.list("""
                 SELECT l.base_unit_cost FROM purchase_order_lines l
-                JOIN purchase_orders po ON po.tenant_id=l.tenant_id AND po.id=l.purchase_order_id
-                WHERE l.tenant_id=? AND l.item_id=? AND po.supplier_id=? AND po.status NOT IN ('CANCELLED','DRAFT')
+                JOIN purchase_orders po ON po.tenant_id=l.tenant_id AND in_company(po.company_id) AND po.id=l.purchase_order_id
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.item_id=? AND po.supplier_id=? AND po.status NOT IN ('CANCELLED','DRAFT')
                 ORDER BY po.created_at DESC,po.id DESC,l.line_no
                 LIMIT 1""", a.tenant(), itemId, supplierId);
         return rows.isEmpty() ? null : dec(rows.getFirst().get("base_unit_cost"));

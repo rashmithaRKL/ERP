@@ -42,4 +42,7 @@ public final class AccountCommands {
     public record MfaConfirm(
             @NotBlank @Size(max = Passwords.MAX_LENGTH) String currentPassword,
             @NotBlank @Size(max = 32) String code) {}
+
+    /** MB-28a: switch the session to another company the user is a member of. */
+    public record SwitchCompany(@NotBlank @Size(max = 64) String company) {}
 }

@@ -79,7 +79,7 @@ public class TraceService {
         if (lots.isEmpty()) return List.of();
         return s.list("""
                         SELECT l.id FROM lots l
-                        WHERE l.tenant_id=? AND l.id IN (SELECT jsonb_array_elements_text(?::jsonb))
+                        WHERE l.tenant_id=? AND in_company(l.company_id) AND l.id IN (SELECT jsonb_array_elements_text(?::jsonb))
                           AND NOT EXISTS (SELECT 1 FROM lot_genealogy_links g
                                           WHERE g.tenant_id=l.tenant_id AND g.to_lot_id=l.id)
                         ORDER BY l.created_at,l.id""", tenant, s.encode(lots)).stream()
@@ -91,9 +91,9 @@ public class TraceService {
     public List<String> supplierLots(String tenant, String supplier, String item, LocalDate from, LocalDate to) {
         return s.list("""
                         SELECT r.lot_id,MIN(r.created_at) AS received_at FROM receipts r
-                        JOIN purchase_orders po ON po.tenant_id=r.tenant_id AND po.id=r.purchase_order_id
-                        JOIN lots l ON l.tenant_id=r.tenant_id AND l.id=r.lot_id
-                        WHERE r.tenant_id=? AND po.supplier_id=? AND (?::text IS NULL OR l.item_id=?)
+                        JOIN purchase_orders po ON po.tenant_id=r.tenant_id AND in_company(po.company_id) AND po.id=r.purchase_order_id
+                        JOIN lots l ON l.tenant_id=r.tenant_id AND in_company(l.company_id) AND l.id=r.lot_id
+                        WHERE r.tenant_id=? AND in_company(r.company_id) AND po.supplier_id=? AND (?::text IS NULL OR l.item_id=?)
                           AND r.created_at >= (?::date)::timestamp AT TIME ZONE 'Asia/Colombo'
                           AND r.created_at < (?::date + 1)::timestamp AT TIME ZONE 'Asia/Colombo'
                         GROUP BY r.lot_id ORDER BY MIN(r.created_at),r.lot_id""", tenant, supplier, item, item, from.toString(), to.toString()).stream()
@@ -108,7 +108,7 @@ public class TraceService {
         var rows = s.list("""
                 WITH RECURSIVE walk(lot_id,depth) AS (
                     SELECT l.id,0 FROM lots l
-                    WHERE l.tenant_id=? AND l.id IN (SELECT jsonb_array_elements_text(?::jsonb))
+                    WHERE l.tenant_id=? AND in_company(l.company_id) AND l.id IN (SELECT jsonb_array_elements_text(?::jsonb))
                   UNION
                     SELECT %s,w.depth+1 FROM walk w
                     JOIN lot_genealogy_links g ON g.tenant_id=? AND %s
@@ -134,7 +134,7 @@ public class TraceService {
         for (var r : s.list("""
                 SELECT l.id,l.number,l.status,i.sku,i.name AS item FROM lots l
                 JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
-                WHERE l.tenant_id=? AND l.number ILIKE ? ORDER BY l.number LIMIT 8""", t, like))
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.number ILIKE ? ORDER BY l.number LIMIT 8""", t, like))
             items.add(hit(
                     "LOT",
                     str(r, "id"),
@@ -144,31 +144,31 @@ public class TraceService {
         for (var r : s.list("""
                 SELECT m.id,m.number,m.status,i.sku,i.name AS item FROM manufacturing_orders m
                 JOIN items i ON i.tenant_id=m.tenant_id AND i.id=m.product_id
-                WHERE m.tenant_id=? AND m.number ILIKE ? ORDER BY m.created_at DESC LIMIT 6""", t, like))
+                WHERE m.tenant_id=? AND in_company(m.company_id) AND m.number ILIKE ? ORDER BY m.created_at DESC LIMIT 6""", t, like))
             items.add(hit("MO", str(r, "id"), str(r, "number"), r.get("sku") + " · " + r.get("item")));
         for (var r : s.list("""
                 SELECT r.number,MIN(po.number) AS po,MIN(p.name) AS supplier,COUNT(*) AS lines FROM receipts r
-                JOIN purchase_orders po ON po.tenant_id=r.tenant_id AND po.id=r.purchase_order_id
+                JOIN purchase_orders po ON po.tenant_id=r.tenant_id AND in_company(po.company_id) AND po.id=r.purchase_order_id
                 LEFT JOIN partners p ON p.tenant_id=po.tenant_id AND p.id=po.supplier_id
-                WHERE r.tenant_id=? AND r.number ILIKE ? GROUP BY r.number ORDER BY r.number DESC LIMIT 6""", t, like))
+                WHERE r.tenant_id=? AND in_company(r.company_id) AND r.number ILIKE ? GROUP BY r.number ORDER BY r.number DESC LIMIT 6""", t, like))
             items.add(hit("RECEIPT", str(r, "number"), str(r, "number"), r.get("po") + " · " + r.get("supplier")));
         for (var r : s.list("""
                 SELECT po.id,po.number,p.name AS supplier FROM purchase_orders po
                 LEFT JOIN partners p ON p.tenant_id=po.tenant_id AND p.id=po.supplier_id
-                WHERE po.tenant_id=? AND po.number ILIKE ? AND po.status NOT IN ('DRAFT','SUBMITTED','CANCELLED')
+                WHERE po.tenant_id=? AND in_company(po.company_id) AND po.number ILIKE ? AND po.status NOT IN ('DRAFT','SUBMITTED','CANCELLED')
                 ORDER BY po.created_at DESC LIMIT 6""", t, like)) items.add(hit("PO", str(r, "id"), str(r, "number"), str(r, "supplier")));
         for (var r : s.list("""
                 SELECT so.id,so.number,p.name AS customer FROM sales_orders so
                 JOIN partners p ON p.tenant_id=so.tenant_id AND p.id=so.customer_id
-                WHERE so.tenant_id=? AND (so.number ILIKE ? OR so.customer_reference ILIKE ?)
+                WHERE so.tenant_id=? AND in_company(so.company_id) AND (so.number ILIKE ? OR so.customer_reference ILIKE ?)
                   AND so.status NOT IN ('DRAFT','CANCELLED')
                 ORDER BY so.created_at DESC LIMIT 6""", t, like, like))
             items.add(hit("SO", str(r, "id"), str(r, "number"), str(r, "customer")));
         for (var r : s.list("""
                 SELECT d.reference,MIN(so.number) AS so,MIN(p.name) AS customer FROM deliveries d
-                JOIN sales_orders so ON so.tenant_id=d.tenant_id AND so.id=d.sales_order_id
+                JOIN sales_orders so ON so.tenant_id=d.tenant_id AND in_company(so.company_id) AND so.id=d.sales_order_id
                 JOIN partners p ON p.tenant_id=so.tenant_id AND p.id=so.customer_id
-                WHERE d.tenant_id=? AND d.reference ILIKE ? GROUP BY d.reference ORDER BY MAX(d.created_at) DESC
+                WHERE d.tenant_id=? AND in_company(d.company_id) AND d.reference ILIKE ? GROUP BY d.reference ORDER BY MAX(d.created_at) DESC
                 LIMIT 6""", t, like))
             items.add(
                     hit("DELIVERY", str(r, "reference"), str(r, "reference"), r.get("so") + " · " + r.get("customer")));
@@ -252,14 +252,21 @@ public class TraceService {
     private Root root(Graph g, String t, String kind, String id, String from, String to) {
         switch (kind) {
             case "LOT" -> {
-                var lot = s.one("SELECT id FROM lots WHERE tenant_id=? AND (id=? OR number=?) LIMIT 1", t, id, id);
+                var lot = s.one(
+                        "SELECT id FROM lots WHERE tenant_id=? AND in_company(lots.company_id) AND (id=? OR number=?) LIMIT 1",
+                        t,
+                        id,
+                        id);
                 String lotId = str(lot, "id");
                 g.lot(lotId);
                 return new Root("lot:" + lotId, Set.of(lotId), Set.of(lotId));
             }
             case "MO" -> {
                 var mo = s.one(
-                        "SELECT id FROM manufacturing_orders WHERE tenant_id=? AND (id=? OR number=?)", t, id, id);
+                        "SELECT id FROM manufacturing_orders WHERE tenant_id=? AND in_company(manufacturing_orders.company_id) AND (id=? OR number=?)",
+                        t,
+                        id,
+                        id);
                 String moId = str(mo, "id");
                 g.orders(List.of(moId));
                 var back = new LinkedHashSet<String>();
@@ -289,7 +296,7 @@ public class TraceService {
                     var po = s.one("""
                             SELECT po.id,po.number,po.status,p.id AS supplier_id,p.name AS supplier FROM purchase_orders po
                             LEFT JOIN partners p ON p.tenant_id=po.tenant_id AND p.id=po.supplier_id
-                            WHERE po.tenant_id=? AND (po.id=? OR po.number=?)""", t, id, id);
+                            WHERE po.tenant_id=? AND in_company(po.company_id) AND (po.id=? OR po.number=?)""", t, id, id);
                     nodeId = "po:" + po.get("id");
                     var n = g.node(nodeId, "PURCHASE_ORDER", str(po, "number"), str(po, "supplier"));
                     n.put("ref", po.get("id"));
@@ -302,9 +309,9 @@ public class TraceService {
                             SELECT r.number,MIN(r.created_at) AS created_at,MIN(po.id) AS po_id,MIN(po.number) AS po,
                                    MIN(p.id) AS supplier_id,MIN(p.name) AS supplier,MIN(r.delivery_note) AS delivery_note
                             FROM receipts r
-                            JOIN purchase_orders po ON po.tenant_id=r.tenant_id AND po.id=r.purchase_order_id
+                            JOIN purchase_orders po ON po.tenant_id=r.tenant_id AND in_company(po.company_id) AND po.id=r.purchase_order_id
                             LEFT JOIN partners p ON p.tenant_id=po.tenant_id AND p.id=po.supplier_id
-                            WHERE r.tenant_id=? AND (r.number=? OR r.id=?) GROUP BY r.number""", t, id, id);
+                            WHERE r.tenant_id=? AND in_company(r.company_id) AND (r.number=? OR r.id=?) GROUP BY r.number""", t, id, id);
                     nodeId = "grn:" + grn.get("number");
                     var n = g.node(
                             nodeId, "GOODS_RECEIPT", str(grn, "number"), grn.get("po") + " · " + grn.get("supplier"));
@@ -321,10 +328,10 @@ public class TraceService {
                 for (var r : s.list(
                         """
                         SELECT r.id,r.lot_id,r.number,r.quantity,r.created_at,i.uom FROM receipts r
-                        JOIN purchase_orders po ON po.tenant_id=r.tenant_id AND po.id=r.purchase_order_id
-                        JOIN lots l ON l.tenant_id=r.tenant_id AND l.id=r.lot_id
+                        JOIN purchase_orders po ON po.tenant_id=r.tenant_id AND in_company(po.company_id) AND po.id=r.purchase_order_id
+                        JOIN lots l ON l.tenant_id=r.tenant_id AND in_company(l.company_id) AND l.id=r.lot_id
                         JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
-                        WHERE r.tenant_id=?
+                        WHERE r.tenant_id=? AND in_company(r.company_id)
                           AND (?::text IS NULL OR r.number=?)
                           AND (?::text IS NULL OR r.purchase_order_id=?)
                           AND (?::text IS NULL OR (po.supplier_id=?
@@ -364,7 +371,7 @@ public class TraceService {
                     var so = s.one("""
                             SELECT so.id,so.number,so.status,p.id AS customer_id,p.name AS customer FROM sales_orders so
                             JOIN partners p ON p.tenant_id=so.tenant_id AND p.id=so.customer_id
-                            WHERE so.tenant_id=? AND (so.id=? OR so.number=?)""", t, id, id);
+                            WHERE so.tenant_id=? AND in_company(so.company_id) AND (so.id=? OR so.number=?)""", t, id, id);
                     soId = str(so, "id");
                     nodeId = "so:" + soId;
                     var n = g.node(nodeId, "SALES_ORDER", str(so, "number"), str(so, "customer"));
@@ -377,9 +384,9 @@ public class TraceService {
                             SELECT d.reference,MIN(d.created_at) AS created_at,MIN(so.id) AS so_id,MIN(so.number) AS so,
                                    MIN(p.id) AS customer_id,MIN(p.name) AS customer
                             FROM deliveries d
-                            JOIN sales_orders so ON so.tenant_id=d.tenant_id AND so.id=d.sales_order_id
+                            JOIN sales_orders so ON so.tenant_id=d.tenant_id AND in_company(so.company_id) AND so.id=d.sales_order_id
                             JOIN partners p ON p.tenant_id=so.tenant_id AND p.id=so.customer_id
-                            WHERE d.tenant_id=? AND (d.reference=? OR d.id=?) GROUP BY d.reference""", t, id, id);
+                            WHERE d.tenant_id=? AND in_company(d.company_id) AND (d.reference=? OR d.id=?) GROUP BY d.reference""", t, id, id);
                     reference = str(d, "reference");
                     nodeId = "dref:" + reference;
                     var n = g.node(nodeId, "DELIVERY_NOTE", reference, d.get("so") + " · " + d.get("customer"));
@@ -394,9 +401,9 @@ public class TraceService {
                 var fwd = new LinkedHashSet<String>();
                 for (var r : s.list("""
                         SELECT d.id,d.lot_id,d.quantity,d.reference,d.created_at,i.uom FROM deliveries d
-                        JOIN lots l ON l.tenant_id=d.tenant_id AND l.id=d.lot_id
+                        JOIN lots l ON l.tenant_id=d.tenant_id AND in_company(l.company_id) AND l.id=d.lot_id
                         JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
-                        WHERE d.tenant_id=? AND (?::text IS NULL OR d.sales_order_id=?) AND (?::text IS NULL OR d.reference=?)
+                        WHERE d.tenant_id=? AND in_company(d.company_id) AND (?::text IS NULL OR d.sales_order_id=?) AND (?::text IS NULL OR d.reference=?)
                         ORDER BY d.created_at,d.id LIMIT ?""", t, soId, soId, reference, reference, MAX_LOTS)) {
                     String lot = str(r, "lot_id");
                     back.add(lot);
@@ -412,10 +419,10 @@ public class TraceService {
                 }
                 for (var r : s.list("""
                         SELECT cr.lot_id,cr.number,cr.quantity,cr.created_at,i.uom FROM customer_returns cr
-                        JOIN deliveries d ON d.tenant_id=cr.tenant_id AND d.id=cr.delivery_id
-                        JOIN lots l ON l.tenant_id=cr.tenant_id AND l.id=cr.lot_id
+                        JOIN deliveries d ON d.tenant_id=cr.tenant_id AND in_company(d.company_id) AND d.id=cr.delivery_id
+                        JOIN lots l ON l.tenant_id=cr.tenant_id AND in_company(l.company_id) AND l.id=cr.lot_id
                         JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
-                        WHERE cr.tenant_id=? AND (?::text IS NULL OR cr.sales_order_id=?) AND (?::text IS NULL OR d.reference=?)
+                        WHERE cr.tenant_id=? AND in_company(cr.company_id) AND (?::text IS NULL OR cr.sales_order_id=?) AND (?::text IS NULL OR d.reference=?)
                         ORDER BY cr.created_at,cr.id""", t, soId, soId, reference, reference)) {
                     String lot = str(r, "lot_id");
                     fwd.add(lot);
@@ -460,7 +467,7 @@ public class TraceService {
         String t = g.tenant;
         String lots = s.encode(inner);
         var sources = s.list(
-                "SELECT id,source_type,source_id FROM lots WHERE tenant_id=? AND id IN (SELECT jsonb_array_elements_text(?::jsonb))",
+                "SELECT id,source_type,source_id FROM lots WHERE tenant_id=? AND in_company(lots.company_id) AND id IN (SELECT jsonb_array_elements_text(?::jsonb))",
                 t,
                 lots);
         var orders = new LinkedHashSet<String>();
@@ -479,11 +486,11 @@ public class TraceService {
                 SELECT r.id,r.lot_id,r.number,r.quantity,r.created_at,r.delivery_note,po.id AS po_id,po.number AS po,
                        p.id AS supplier_id,p.name AS supplier,i.uom
                 FROM receipts r
-                JOIN purchase_orders po ON po.tenant_id=r.tenant_id AND po.id=r.purchase_order_id
+                JOIN purchase_orders po ON po.tenant_id=r.tenant_id AND in_company(po.company_id) AND po.id=r.purchase_order_id
                 LEFT JOIN partners p ON p.tenant_id=po.tenant_id AND p.id=po.supplier_id
-                JOIN lots l ON l.tenant_id=r.tenant_id AND l.id=r.lot_id
+                JOIN lots l ON l.tenant_id=r.tenant_id AND in_company(l.company_id) AND l.id=r.lot_id
                 JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
-                WHERE r.tenant_id=? AND r.lot_id IN (SELECT jsonb_array_elements_text(?::jsonb))""", t, lots)) {
+                WHERE r.tenant_id=? AND in_company(r.company_id) AND r.lot_id IN (SELECT jsonb_array_elements_text(?::jsonb))""", t, lots)) {
             String nodeId = "receipt:" + r.get("id");
             var n = g.node(nodeId, "RECEIPT", str(r, "number"), r.get("po") + " · " + r.get("supplier"));
             n.put("ref", r.get("number"));
@@ -512,9 +519,9 @@ public class TraceService {
         for (var r : s.list("""
                 SELECT tl.source_lot_id,tl.destination_lot_id,tl.quantity,t.number,t.posted_at,i.uom
                 FROM stock_transfer_lines tl
-                JOIN stock_transfers t ON t.tenant_id=tl.tenant_id AND t.id=tl.transfer_id
+                JOIN stock_transfers t ON t.tenant_id=tl.tenant_id AND in_company(t.company_id) AND t.id=tl.transfer_id
                 JOIN items i ON i.tenant_id=tl.tenant_id AND i.id=tl.item_id
-                WHERE tl.tenant_id=? AND tl.destination_lot_id IN (SELECT jsonb_array_elements_text(?::jsonb))""", t, lots))
+                WHERE tl.tenant_id=? AND in_company(tl.company_id) AND tl.destination_lot_id IN (SELECT jsonb_array_elements_text(?::jsonb))""", t, lots))
             g.edge(
                     "lot:" + r.get("source_lot_id"),
                     "lot:" + r.get("destination_lot_id"),
@@ -550,7 +557,7 @@ public class TraceService {
         // Material issued to manufacturing orders and the orders' output lots.
         var orders = new LinkedHashSet<String>();
         for (var r : s.list(
-                "SELECT DISTINCT order_id FROM reservations WHERE tenant_id=? AND status='ISSUED' AND lot_id IN (SELECT jsonb_array_elements_text(?::jsonb))",
+                "SELECT DISTINCT order_id FROM reservations WHERE tenant_id=? AND in_company(reservations.company_id) AND status='ISSUED' AND lot_id IN (SELECT jsonb_array_elements_text(?::jsonb))",
                 t,
                 lots)) orders.add(str(r, "order_id"));
         if (!orders.isEmpty()) {
@@ -562,9 +569,9 @@ public class TraceService {
         for (var r : s.list("""
                 SELECT tl.source_lot_id,tl.destination_lot_id,tl.quantity,t.number,t.posted_at,i.uom
                 FROM stock_transfer_lines tl
-                JOIN stock_transfers t ON t.tenant_id=tl.tenant_id AND t.id=tl.transfer_id
+                JOIN stock_transfers t ON t.tenant_id=tl.tenant_id AND in_company(t.company_id) AND t.id=tl.transfer_id
                 JOIN items i ON i.tenant_id=tl.tenant_id AND i.id=tl.item_id
-                WHERE tl.tenant_id=? AND tl.destination_lot_id IS NOT NULL
+                WHERE tl.tenant_id=? AND in_company(tl.company_id) AND tl.destination_lot_id IS NOT NULL
                   AND tl.source_lot_id IN (SELECT jsonb_array_elements_text(?::jsonb))""", t, lots))
             g.edge(
                     "lot:" + r.get("source_lot_id"),
@@ -577,9 +584,9 @@ public class TraceService {
         // Rework orders consuming the lots (open ones have no output yet).
         var reworks = new LinkedHashSet<String>();
         for (var r : s.list("""
-                SELECT id FROM rework_orders WHERE tenant_id=? AND input_lot_id IN (SELECT jsonb_array_elements_text(?::jsonb))
+                SELECT id FROM rework_orders WHERE tenant_id=? AND in_company(rework_orders.company_id) AND input_lot_id IN (SELECT jsonb_array_elements_text(?::jsonb))
                 UNION
-                SELECT rework_order_id FROM rework_materials WHERE tenant_id=? AND lot_id IN (SELECT jsonb_array_elements_text(?::jsonb))""", t, lots, t, lots)) reworks.add(str(r, "id"));
+                SELECT rework_order_id FROM rework_materials WHERE tenant_id=? AND in_company(rework_materials.company_id) AND lot_id IN (SELECT jsonb_array_elements_text(?::jsonb))""", t, lots, t, lots)) reworks.add(str(r, "id"));
         if (!reworks.isEmpty()) {
             g.reworks(reworks);
             g.reworkInputs(reworks);
@@ -729,8 +736,8 @@ public class TraceService {
                     FROM manufacturing_orders m
                     JOIN items i ON i.tenant_id=m.tenant_id AND i.id=m.product_id
                     JOIN machines w ON w.tenant_id=m.tenant_id AND w.id=m.machine_id
-                    LEFT JOIN sales_orders so ON so.tenant_id=m.tenant_id AND so.id=m.sales_order_id
-                    WHERE m.tenant_id=? AND m.id IN (SELECT jsonb_array_elements_text(?::jsonb))""", tenant, s.encode(ids))) {
+                    LEFT JOIN sales_orders so ON so.tenant_id=m.tenant_id AND in_company(so.company_id) AND so.id=m.sales_order_id
+                    WHERE m.tenant_id=? AND in_company(m.company_id) AND m.id IN (SELECT jsonb_array_elements_text(?::jsonb))""", tenant, s.encode(ids))) {
                 var n = node(
                         "mo:" + r.get("id"),
                         "MANUFACTURING_ORDER",
@@ -762,12 +769,12 @@ public class TraceService {
         private List<Map<String, Object>> addIssues(String filter, String json) {
             var rows = s.list("""
                     SELECT r.lot_id,r.order_id,SUM(r.quantity) AS quantity,m.number,i.uom,
-                           (SELECT MIN(e.created_at) FROM stock_ledger e WHERE e.tenant_id=r.tenant_id AND e.lot_id=r.lot_id
+                           (SELECT MIN(e.created_at) FROM stock_ledger e WHERE e.tenant_id=r.tenant_id AND in_company(e.company_id) AND e.lot_id=r.lot_id
                               AND e.reference=m.number AND e.reason='MATERIAL_ISSUE') AS issued_at
                     FROM reservations r
-                    JOIN manufacturing_orders m ON m.tenant_id=r.tenant_id AND m.id=r.order_id
+                    JOIN manufacturing_orders m ON m.tenant_id=r.tenant_id AND in_company(m.company_id) AND m.id=r.order_id
                     JOIN items i ON i.tenant_id=r.tenant_id AND i.id=r.item_id
-                    WHERE r.tenant_id=? AND r.status='ISSUED' AND\s""" + filter + " GROUP BY r.tenant_id,r.lot_id,r.order_id,m.number,i.uom", tenant, json);
+                    WHERE r.tenant_id=? AND in_company(r.company_id) AND r.status='ISSUED' AND\s""" + filter + " GROUP BY r.tenant_id,r.lot_id,r.order_id,m.number,i.uom", tenant, json);
             for (var r : rows) {
                 lotIds.add(str(r, "lot_id"));
                 lot(str(r, "lot_id"));
@@ -788,12 +795,12 @@ public class TraceService {
             var rows = s.list("""
                     SELECT l.id AS lot_id,l.source_id AS order_id,m.number,i.uom,
                            COALESCE((SELECT SUM(pa.good_qty) FROM production_actuals pa
-                                     WHERE pa.tenant_id=l.tenant_id AND pa.lot_id=l.id),0) AS quantity,
+                                     WHERE pa.tenant_id=l.tenant_id AND in_company(pa.company_id) AND pa.lot_id=l.id),0) AS quantity,
                            l.created_at
                     FROM lots l
-                    JOIN manufacturing_orders m ON m.tenant_id=l.tenant_id AND m.id=l.source_id
+                    JOIN manufacturing_orders m ON m.tenant_id=l.tenant_id AND in_company(m.company_id) AND m.id=l.source_id
                     JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
-                    WHERE l.tenant_id=? AND l.source_type='MANUFACTURING'
+                    WHERE l.tenant_id=? AND in_company(l.company_id) AND l.source_type='MANUFACTURING'
                       AND l.source_id IN (SELECT jsonb_array_elements_text(?::jsonb))
                     ORDER BY l.created_at,l.id""", tenant, s.encode(orderIds));
             for (var r : rows) {
@@ -814,8 +821,8 @@ public class TraceService {
             for (var r : s.list("""
                     SELECT w.*,i.sku,i.name AS item,i.uom,n.number AS ncr FROM rework_orders w
                     JOIN items i ON i.tenant_id=w.tenant_id AND i.id=w.item_id
-                    JOIN ncrs n ON n.tenant_id=w.tenant_id AND n.id=w.ncr_id
-                    WHERE w.tenant_id=? AND w.id IN (SELECT jsonb_array_elements_text(?::jsonb))""", tenant, s.encode(ids))) {
+                    JOIN ncrs n ON n.tenant_id=w.tenant_id AND in_company(n.company_id) AND n.id=w.ncr_id
+                    WHERE w.tenant_id=? AND in_company(w.company_id) AND w.id IN (SELECT jsonb_array_elements_text(?::jsonb))""", tenant, s.encode(ids))) {
                 String nodeId = "rw:" + r.get("id");
                 var n = node(nodeId, "REWORK_ORDER", str(r, "number"), r.get("sku") + " · " + r.get("item"));
                 n.put("ref", r.get("id"));
@@ -843,13 +850,13 @@ public class TraceService {
                     SELECT w.id,w.number,w.input_lot_id AS lot_id,w.input_quantity AS quantity,w.created_at,
                            'REWORK_INPUT' AS kind,i.uom
                     FROM rework_orders w JOIN items i ON i.tenant_id=w.tenant_id AND i.id=w.item_id
-                    WHERE w.tenant_id=? AND w.id IN (SELECT jsonb_array_elements_text(?::jsonb))
+                    WHERE w.tenant_id=? AND in_company(w.company_id) AND w.id IN (SELECT jsonb_array_elements_text(?::jsonb))
                     UNION ALL
                     SELECT w.id,w.number,m.lot_id,m.quantity,m.created_at,'REWORK_MATERIAL',i.uom
                     FROM rework_materials m
-                    JOIN rework_orders w ON w.tenant_id=m.tenant_id AND w.id=m.rework_order_id
+                    JOIN rework_orders w ON w.tenant_id=m.tenant_id AND in_company(w.company_id) AND w.id=m.rework_order_id
                     JOIN items i ON i.tenant_id=m.tenant_id AND i.id=m.item_id
-                    WHERE m.tenant_id=? AND m.rework_order_id IN (SELECT jsonb_array_elements_text(?::jsonb))""", tenant, s.encode(ids), tenant, s.encode(ids))) {
+                    WHERE m.tenant_id=? AND in_company(m.company_id) AND m.rework_order_id IN (SELECT jsonb_array_elements_text(?::jsonb))""", tenant, s.encode(ids), tenant, s.encode(ids))) {
                 lot(str(r, "lot_id"));
                 edge(
                         "lot:" + r.get("lot_id"),
@@ -870,13 +877,13 @@ public class TraceService {
                     SELECT d.id,d.lot_id,d.quantity,d.returned,d.reference,d.created_at,so.id AS so_id,so.number AS so,
                            p.id AS customer_id,p.name AS customer,i.uom
                     FROM deliveries d
-                    JOIN sales_orders so ON so.tenant_id=d.tenant_id AND so.id=d.sales_order_id
+                    JOIN sales_orders so ON so.tenant_id=d.tenant_id AND in_company(so.company_id) AND so.id=d.sales_order_id
                     JOIN partners p ON p.tenant_id=so.tenant_id AND p.id=so.customer_id
-                    JOIN lots l ON l.tenant_id=d.tenant_id AND l.id=d.lot_id
+                    JOIN lots l ON l.tenant_id=d.tenant_id AND in_company(l.company_id) AND l.id=d.lot_id
                     JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
-                    WHERE d.tenant_id=? AND\s"""
+                    WHERE d.tenant_id=? AND in_company(d.company_id) AND\s"""
                             + (byReturn
-                                    ? "d.id IN (SELECT cr.delivery_id FROM customer_returns cr WHERE cr.tenant_id=d.tenant_id AND "
+                                    ? "d.id IN (SELECT cr.delivery_id FROM customer_returns cr WHERE cr.tenant_id=d.tenant_id AND in_company(cr.company_id) AND "
                                             + filter + ")"
                                     : filter)
                             + " ORDER BY d.created_at,d.id",
@@ -910,9 +917,9 @@ public class TraceService {
             if (!deliveryIds.isEmpty())
                 for (var r : s.list("""
                         SELECT cr.delivery_id,cr.lot_id,cr.number,cr.quantity,cr.created_at,i.uom FROM customer_returns cr
-                        JOIN lots l ON l.tenant_id=cr.tenant_id AND l.id=cr.lot_id
+                        JOIN lots l ON l.tenant_id=cr.tenant_id AND in_company(l.company_id) AND l.id=cr.lot_id
                         JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
-                        WHERE cr.tenant_id=? AND cr.delivery_id IN (SELECT jsonb_array_elements_text(?::jsonb))""", tenant, s.encode(deliveryIds))) {
+                        WHERE cr.tenant_id=? AND in_company(cr.company_id) AND cr.delivery_id IN (SELECT jsonb_array_elements_text(?::jsonb))""", tenant, s.encode(deliveryIds))) {
                     lot(str(r, "lot_id"));
                     edge(
                             "delivery:" + r.get("delivery_id"),
@@ -941,7 +948,7 @@ public class TraceService {
                            -SUM(e.delta) AS quantity,MAX(e.created_at) AS at,
                            MIN(CASE WHEN e.reason='SUPPLIER_RETURN_QC' THEN 'QC' END) AS qc
                     FROM stock_ledger e JOIN items i ON i.tenant_id=e.tenant_id AND i.id=e.item_id
-                    WHERE e.tenant_id=? AND e.lot_id IN (SELECT jsonb_array_elements_text(?::jsonb))
+                    WHERE e.tenant_id=? AND in_company(e.company_id) AND e.lot_id IN (SELECT jsonb_array_elements_text(?::jsonb))
                       AND (e.reason IN ('SUPPLIER_RETURN','SUPPLIER_RETURN_QC','QUALITY_SCRAP','MAINTENANCE_ISSUE',
                                         'MAINTENANCE_RETURN') OR e.reason LIKE 'ADJUSTMENT\\_%')
                     GROUP BY e.lot_id,e.reference,i.uom,4
@@ -959,7 +966,7 @@ public class TraceService {
                 if (r.get("qc") != null) {
                     // A failed incoming inspection returns the lot under the purchase order id.
                     var po = s.list(
-                            "SELECT po.number,p.name FROM purchase_orders po LEFT JOIN partners p ON p.tenant_id=po.tenant_id AND p.id=po.supplier_id WHERE po.tenant_id=? AND po.id=?",
+                            "SELECT po.number,p.name FROM purchase_orders po LEFT JOIN partners p ON p.tenant_id=po.tenant_id AND p.id=po.supplier_id WHERE po.tenant_id=? AND in_company(po.company_id) AND po.id=?",
                             tenant,
                             reference);
                     if (!po.isEmpty()) {
@@ -969,7 +976,7 @@ public class TraceService {
                     }
                 } else if (kind.equals("SUPPLIER_RETURN")) {
                     var sr = s.list(
-                            "SELECT p.name FROM supplier_returns x JOIN partners p ON p.tenant_id=x.tenant_id AND p.id=x.supplier_id WHERE x.tenant_id=? AND x.number=?",
+                            "SELECT p.name FROM supplier_returns x JOIN partners p ON p.tenant_id=x.tenant_id AND p.id=x.supplier_id WHERE x.tenant_id=? AND in_company(x.company_id) AND x.number=?",
                             tenant,
                             reference);
                     if (!sr.isEmpty()) detail = "Returned to " + sr.getFirst().get("name");
@@ -990,14 +997,14 @@ public class TraceService {
                     """
                     SELECT DISTINCT ON (e.lot_id) e.lot_id,e.delta,e.created_at,i.uom FROM stock_ledger e
                     JOIN items i ON i.tenant_id=e.tenant_id AND i.id=e.item_id
-                    WHERE e.tenant_id=? AND e.lot_id IN (SELECT jsonb_array_elements_text(?::jsonb))
+                    WHERE e.tenant_id=? AND in_company(e.company_id) AND e.lot_id IN (SELECT jsonb_array_elements_text(?::jsonb))
                     ORDER BY e.lot_id,e.created_at,e.id""", tenant, s.encode(lots.stream().map(l -> str(l, "id")).toList())))
                 first.put(str(r, "lot_id"), r);
             var adjustments = new HashMap<String, String>();
             for (var r : s.list(
                     """
                     SELECT a.id,a.number FROM stock_adjustments a
-                    WHERE a.tenant_id=? AND a.id IN (SELECT jsonb_array_elements_text(?::jsonb))""",
+                    WHERE a.tenant_id=? AND in_company(a.company_id) AND a.id IN (SELECT jsonb_array_elements_text(?::jsonb))""",
                     tenant,
                     s.encode(lots.stream().map(l -> str(l, "source_id")).toList())))
                 adjustments.put(str(r, "id"), str(r, "number"));
@@ -1032,15 +1039,15 @@ public class TraceService {
                     SELECT l.id,l.number,l.status,l.source_type,l.created_at,l.unit_cost,i.id AS item_id,i.sku,
                            i.name AS item,i.type AS item_type,i.uom,w.id AS warehouse_id,w.name AS warehouse,
                            w.code AS warehouse_code,COALESCE(b.quantity,0) AS on_hand,COALESCE(b.reserved,0) AS reserved,
-                           (SELECT n.number FROM ncrs n WHERE n.tenant_id=l.tenant_id AND n.lot_id=l.id AND n.status='OPEN'
+                           (SELECT n.number FROM ncrs n WHERE n.tenant_id=l.tenant_id AND in_company(n.company_id) AND n.lot_id=l.id AND n.status='OPEN'
                             LIMIT 1) AS open_ncr,
-                           EXISTS (SELECT 1 FROM stock_ledger e WHERE e.tenant_id=l.tenant_id AND e.lot_id=l.id AND e.delta<0)
+                           EXISTS (SELECT 1 FROM stock_ledger e WHERE e.tenant_id=l.tenant_id AND in_company(e.company_id) AND e.lot_id=l.id AND e.delta<0)
                              AS has_outflow
                     FROM lots l
                     JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
                     JOIN warehouses w ON w.tenant_id=l.tenant_id AND w.id=l.warehouse_id
-                    LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
-                    WHERE l.tenant_id=? AND l.id IN (SELECT jsonb_array_elements_text(?::jsonb))""", tenant, s.encode(lotIds))) {
+                    LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
+                    WHERE l.tenant_id=? AND in_company(l.company_id) AND l.id IN (SELECT jsonb_array_elements_text(?::jsonb))""", tenant, s.encode(lotIds))) {
                 var n = nodes.get("lot:" + r.get("id"));
                 if (n == null) continue;
                 n.put("label", r.get("number"));

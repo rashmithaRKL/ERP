@@ -55,12 +55,12 @@ public class RecallQuery {
         String cursor = before == null || before.isBlank() ? null : before;
         // Leading and trailing spaces are explicit: text blocks strip incidental whitespace.
         String from = " " + """
-                 FROM recalls r WHERE r.tenant_id=?
+                 FROM recalls r WHERE r.tenant_id=? AND in_company(r.company_id)
                   AND (?::text IS NULL OR (?='ACTIVE' AND r.status IN ('OPEN','CONTAINED')) OR r.status=?)
                   AND (?::text IS NULL OR r.severity=?)
                   AND (?::text IS NULL OR r.number ILIKE ? OR r.title ILIKE ? OR r.reason ILIKE ?
-                       OR EXISTS (SELECT 1 FROM recall_suspects x JOIN lots l ON l.tenant_id=x.tenant_id AND l.id=x.lot_id
-                                  WHERE x.tenant_id=r.tenant_id AND x.recall_id=r.id AND l.number ILIKE ?))""";
+                       OR EXISTS (SELECT 1 FROM recall_suspects x JOIN lots l ON l.tenant_id=x.tenant_id AND in_company(l.company_id) AND l.id=x.lot_id
+                                  WHERE x.tenant_id=r.tenant_id AND in_company(x.company_id) AND x.recall_id=r.id AND l.number ILIKE ?))""";
         var filter = new ArrayList<Object>(List.of(a.tenant()));
         filter.addAll(java.util.Arrays.asList(st, st, st, sev, sev, like, like, like, like, like));
         var args = new ArrayList<>(filter);
@@ -72,12 +72,12 @@ public class RecallQuery {
                        r.held_lots,r.shipments,r.customers,r.truncated,r.created_at,r.contained_at,r.closed_at,
                        r.override_reason IS NOT NULL AS overridden,
                        (SELECT name FROM users u WHERE u.tenant_id=r.tenant_id AND u.id=r.created_by) AS created_by_name,
-                       (SELECT COUNT(*) FROM recall_customers c WHERE c.tenant_id=r.tenant_id AND c.recall_id=r.id
+                       (SELECT COUNT(*) FROM recall_customers c WHERE c.tenant_id=r.tenant_id AND in_company(c.company_id) AND c.recall_id=r.id
                           AND c.status='PENDING') AS pending_customers,
-                       (SELECT COUNT(*) FROM recall_suspects x WHERE x.tenant_id=r.tenant_id AND x.recall_id=r.id)
+                       (SELECT COUNT(*) FROM recall_suspects x WHERE x.tenant_id=r.tenant_id AND in_company(x.company_id) AND x.recall_id=r.id)
                           AS suspect_lots""" + from + """
                          AND (?::text IS NULL OR (r.created_at,r.id) <
-                              (SELECT c.created_at,c.id FROM recalls c WHERE c.tenant_id=r.tenant_id AND c.id=?))
+                              (SELECT c.created_at,c.id FROM recalls c WHERE c.tenant_id=r.tenant_id AND in_company(c.company_id) AND c.id=?))
                         ORDER BY r.created_at DESC,r.id DESC LIMIT ?""", args.toArray());
         boolean more = rows.size() > limit;
         var items = more ? rows.subList(0, limit) : rows;
@@ -102,14 +102,14 @@ public class RecallQuery {
                 JOIN defect_codes d ON d.tenant_id=r.tenant_id AND d.code=r.defect_code
                 LEFT JOIN partners p ON p.tenant_id=r.tenant_id AND p.id=r.supplier_id
                 LEFT JOIN items i ON i.tenant_id=r.tenant_id AND i.id=r.item_id
-                WHERE r.tenant_id=? AND r.id=?""", t, id);
+                WHERE r.tenant_id=? AND in_company(r.company_id) AND r.id=?""", t, id);
         var out = new LinkedHashMap<String, Object>(r);
         out.put("suspects", s.list("""
                         SELECT l.id AS lot_id,l.number,l.status,i.sku,i.name AS item,i.uom,l.source_type,l.created_at
                         FROM recall_suspects x
-                        JOIN lots l ON l.tenant_id=x.tenant_id AND l.id=x.lot_id
+                        JOIN lots l ON l.tenant_id=x.tenant_id AND in_company(l.company_id) AND l.id=x.lot_id
                         JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
-                        WHERE x.tenant_id=? AND x.recall_id=? ORDER BY l.number""", t, id));
+                        WHERE x.tenant_id=? AND in_company(x.company_id) AND x.recall_id=? ORDER BY l.number""", t, id));
         out.put("lots", s.list("""
                         SELECT x.lot_id,l.number,x.relation,x.depth,x.quantity,x.reserved,x.value_amount,x.uom,
                                x.lot_status,x.containment,x.ncr_id,n.number AS ncr,n.status AS ncr_status,
@@ -124,15 +124,15 @@ public class RecallQuery {
                                                  AND COALESCE(n.status,'') IN ('DISPOSITIONED','CLOSED')),false)
                                  AS hold_active
                         FROM recall_lots x
-                        JOIN recalls rc ON rc.tenant_id=x.tenant_id AND rc.id=x.recall_id
-                        JOIN lots l ON l.tenant_id=x.tenant_id AND l.id=x.lot_id
+                        JOIN recalls rc ON rc.tenant_id=x.tenant_id AND in_company(rc.company_id) AND rc.id=x.recall_id
+                        JOIN lots l ON l.tenant_id=x.tenant_id AND in_company(l.company_id) AND l.id=x.lot_id
                         JOIN items i ON i.tenant_id=x.tenant_id AND i.id=x.item_id
                         JOIN warehouses w ON w.tenant_id=x.tenant_id AND w.id=x.warehouse_id
-                        LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
-                        LEFT JOIN ncrs n ON n.tenant_id=x.tenant_id AND n.id=x.ncr_id
-                        LEFT JOIN recall_holds h ON h.tenant_id=x.tenant_id AND h.recall_id=x.recall_id
+                        LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
+                        LEFT JOIN ncrs n ON n.tenant_id=x.tenant_id AND in_company(n.company_id) AND n.id=x.ncr_id
+                        LEFT JOIN recall_holds h ON h.tenant_id=x.tenant_id AND in_company(h.company_id) AND h.recall_id=x.recall_id
                                                 AND h.lot_id=x.lot_id
-                        WHERE x.tenant_id=? AND x.recall_id=?
+                        WHERE x.tenant_id=? AND in_company(x.company_id) AND x.recall_id=?
                         ORDER BY (x.quantity > 0) DESC,x.depth,l.number""", t, id));
         out.put("shipments", s.list("""
                         SELECT x.delivery_id,x.reference,x.quantity,x.returned,x.delivered_at,x.customer_id,
@@ -140,31 +140,31 @@ public class RecallQuery {
                                i.sku,i.name AS item,i.uom
                         FROM recall_shipments x
                         JOIN partners p ON p.tenant_id=x.tenant_id AND p.id=x.customer_id
-                        JOIN sales_orders so ON so.tenant_id=x.tenant_id AND so.id=x.sales_order_id
-                        JOIN lots l ON l.tenant_id=x.tenant_id AND l.id=x.lot_id
+                        JOIN sales_orders so ON so.tenant_id=x.tenant_id AND in_company(so.company_id) AND so.id=x.sales_order_id
+                        JOIN lots l ON l.tenant_id=x.tenant_id AND in_company(l.company_id) AND l.id=x.lot_id
                         JOIN items i ON i.tenant_id=x.tenant_id AND i.id=x.item_id
-                        WHERE x.tenant_id=? AND x.recall_id=?
+                        WHERE x.tenant_id=? AND in_company(x.company_id) AND x.recall_id=?
                         ORDER BY p.name,x.delivered_at,x.reference""", t, id));
         out.put("customers", s.list("""
                         SELECT c.customer_id,p.name AS customer,p.email,p.phone,c.status,c.notified_on,c.contact,c.notes,
                                c.recorded_at,(SELECT name FROM users u WHERE u.tenant_id=c.tenant_id AND u.id=c.notified_by)
                                  AS notified_by_name,
-                               (SELECT COUNT(*) FROM recall_shipments x WHERE x.tenant_id=c.tenant_id
+                               (SELECT COUNT(*) FROM recall_shipments x WHERE x.tenant_id=c.tenant_id AND in_company(x.company_id)
                                   AND x.recall_id=c.recall_id AND x.customer_id=c.customer_id) AS deliveries,
                                (SELECT string_agg(DISTINCT so.number, ', ') FROM recall_shipments x
-                                JOIN sales_orders so ON so.tenant_id=x.tenant_id AND so.id=x.sales_order_id
-                                WHERE x.tenant_id=c.tenant_id AND x.recall_id=c.recall_id AND x.customer_id=c.customer_id)
+                                JOIN sales_orders so ON so.tenant_id=x.tenant_id AND in_company(so.company_id) AND so.id=x.sales_order_id
+                                WHERE x.tenant_id=c.tenant_id AND in_company(x.company_id) AND x.recall_id=c.recall_id AND x.customer_id=c.customer_id)
                                  AS sales_orders
                         FROM recall_customers c
                         JOIN partners p ON p.tenant_id=c.tenant_id AND p.id=c.customer_id
-                        WHERE c.tenant_id=? AND c.recall_id=?
+                        WHERE c.tenant_id=? AND in_company(c.company_id) AND c.recall_id=?
                         ORDER BY c.status DESC,p.name""", t, id));
         var check = new LinkedHashMap<String, Object>(recalls.outstanding(t, id));
         check.put("releasedSinceContainment", s.db().queryForObject("""
-                                SELECT COUNT(*) FROM recall_lots x JOIN lots l ON l.tenant_id=x.tenant_id AND l.id=x.lot_id
-                                WHERE x.tenant_id=? AND x.recall_id=? AND x.containment IN ('ALREADY_HELD','AWAITING_INSPECTION')
+                                SELECT COUNT(*) FROM recall_lots x JOIN lots l ON l.tenant_id=x.tenant_id AND in_company(l.company_id) AND l.id=x.lot_id
+                                WHERE x.tenant_id=? AND in_company(x.company_id) AND x.recall_id=? AND x.containment IN ('ALREADY_HELD','AWAITING_INSPECTION')
                                   AND l.status='RELEASED'
-                                  AND NOT EXISTS (SELECT 1 FROM recall_holds h WHERE h.tenant_id=x.tenant_id
+                                  AND NOT EXISTS (SELECT 1 FROM recall_holds h WHERE h.tenant_id=x.tenant_id AND in_company(h.company_id)
                                                   AND h.recall_id=x.recall_id AND h.lot_id=x.lot_id AND h.status<>'HELD')""", Long.class, t, id));
         out.put("closeCheck", check);
         return out;
@@ -175,18 +175,21 @@ public class RecallQuery {
      * status. Cells a spreadsheet would evaluate are prefixed with an apostrophe.
      */
     public void export(Actor a, String id, Writer out) {
-        var r = s.one("SELECT number FROM recalls WHERE tenant_id=? AND id=?", a.tenant(), id);
+        var r = s.one(
+                "SELECT number FROM recalls WHERE tenant_id=? AND in_company(recalls.company_id) AND id=?",
+                a.tenant(),
+                id);
         var rows = s.list("""
                 SELECT p.name AS customer,p.email,p.phone,p.shipping_address,c.status,c.notified_on,c.contact,c.notes,
                        so.number AS sales_order,so.customer_reference,x.reference,x.delivered_at,l.number AS lot,
                        i.sku,i.name AS item,x.quantity,x.returned,i.uom
                 FROM recall_customers c
                 JOIN partners p ON p.tenant_id=c.tenant_id AND p.id=c.customer_id
-                JOIN recall_shipments x ON x.tenant_id=c.tenant_id AND x.recall_id=c.recall_id AND x.customer_id=c.customer_id
-                JOIN sales_orders so ON so.tenant_id=x.tenant_id AND so.id=x.sales_order_id
-                JOIN lots l ON l.tenant_id=x.tenant_id AND l.id=x.lot_id
+                JOIN recall_shipments x ON x.tenant_id=c.tenant_id AND in_company(x.company_id) AND x.recall_id=c.recall_id AND x.customer_id=c.customer_id
+                JOIN sales_orders so ON so.tenant_id=x.tenant_id AND in_company(so.company_id) AND so.id=x.sales_order_id
+                JOIN lots l ON l.tenant_id=x.tenant_id AND in_company(l.company_id) AND l.id=x.lot_id
                 JOIN items i ON i.tenant_id=x.tenant_id AND i.id=x.item_id
-                WHERE c.tenant_id=? AND c.recall_id=?
+                WHERE c.tenant_id=? AND in_company(c.company_id) AND c.recall_id=?
                 ORDER BY p.name,x.delivered_at,x.reference,l.number""", a.tenant(), id);
         var zone = RecallService.ZONE;
         try {

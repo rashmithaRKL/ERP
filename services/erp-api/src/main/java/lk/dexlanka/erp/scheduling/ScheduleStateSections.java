@@ -57,7 +57,7 @@ class ScheduleStateSections implements StateContributor {
         result.put(
                 "late_orders",
                 s.db().queryForObject(
-                                "SELECT COUNT(*) FROM schedule_run_orders ro JOIN manufacturing_orders o ON o.tenant_id=ro.tenant_id AND o.id=ro.order_id WHERE ro.tenant_id=? AND ro.run_id=? AND ro.late AND "
+                                "SELECT COUNT(*) FROM schedule_run_orders ro JOIN manufacturing_orders o ON o.tenant_id=ro.tenant_id AND in_company(o.company_id) AND o.id=ro.order_id WHERE ro.tenant_id=? AND ro.run_id=? AND ro.late AND "
                                         + STILL_OPEN,
                                 Long.class,
                                 r.tenant(),
@@ -65,7 +65,7 @@ class ScheduleStateSections implements StateContributor {
         result.put(
                 "unscheduled_orders",
                 s.db().queryForObject(
-                                "SELECT COUNT(*) FROM schedule_run_orders ro JOIN manufacturing_orders o ON o.tenant_id=ro.tenant_id AND o.id=ro.order_id WHERE ro.tenant_id=? AND ro.run_id=? AND ro.status IN ('NO_ROUTING','BEYOND_HORIZON') AND "
+                                "SELECT COUNT(*) FROM schedule_run_orders ro JOIN manufacturing_orders o ON o.tenant_id=ro.tenant_id AND in_company(o.company_id) AND o.id=ro.order_id WHERE ro.tenant_id=? AND ro.run_id=? AND ro.status IN ('NO_ROUTING','BEYOND_HORIZON') AND "
                                         + STILL_OPEN,
                                 Long.class,
                                 r.tenant(),
@@ -73,7 +73,7 @@ class ScheduleStateSections implements StateContributor {
         result.put("late", s.list("""
                         SELECT ro.order_id,o.number,i.name AS product,ro.priority,ro.due_date,ro.projected_end,ro.lateness_minutes,ro.status
                         FROM schedule_run_orders ro
-                        JOIN manufacturing_orders o ON o.tenant_id=ro.tenant_id AND o.id=ro.order_id
+                        JOIN manufacturing_orders o ON o.tenant_id=ro.tenant_id AND in_company(o.company_id) AND o.id=ro.order_id
                         JOIN items i ON i.tenant_id=o.tenant_id AND i.id=o.product_id
                         WHERE ro.tenant_id=? AND ro.run_id=? AND ro.late AND """ + " " + STILL_OPEN + """
 

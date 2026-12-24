@@ -79,7 +79,7 @@ public class DunningDemoSeed implements ApplicationRunner {
                     "demo-v47-run-1");
 
         var island = s.list(
-                "SELECT id FROM customer_invoices WHERE tenant_id=? AND customer_id='island' AND posted_at IS NOT NULL ORDER BY invoice_date,number LIMIT 1",
+                "SELECT id FROM customer_invoices WHERE tenant_id=? AND in_company(customer_invoices.company_id) AND customer_id='island' AND posted_at IS NOT NULL ORDER BY invoice_date,number LIMIT 1",
                 T);
         if (!island.isEmpty())
             dunning.dispute(

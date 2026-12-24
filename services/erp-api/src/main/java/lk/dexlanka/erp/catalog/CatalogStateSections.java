@@ -36,8 +36,16 @@ class CatalogStateSections implements StateContributor {
                 StateSection.capped("bomLines", 190, BOM_LINES_CAP, this::bomLines));
     }
 
+    /**
+     * The workspace header. MB-28a: {@code name} is the session company's name in a second company (the workspace name in
+     * the primary company, as before), with {@code company_id} and {@code company_code} added.
+     */
     private Map<String, Object> company(StateRequest r) {
-        return s.one("SELECT id,name,currency,demo FROM tenants WHERE id=?", r.tenant());
+        return s.one("""
+                SELECT t.id,CASE WHEN c.id=t.id THEN t.name ELSE c.name END AS name,t.currency,t.demo,
+                       c.id AS company_id,c.code AS company_code
+                FROM tenants t JOIN companies c ON c.tenant_id=t.id AND c.id=?
+                WHERE t.id=?""", Store.company(r.actor()), r.tenant());
     }
 
     private List<Map<String, Object>> factories(StateRequest r) {
@@ -56,7 +64,7 @@ class CatalogStateSections implements StateContributor {
         return s.list("""
                 SELECT m.*,
                        COALESCE((SELECT SUM(o.good_qty) FROM manufacturing_orders o
-                                 WHERE o.tenant_id=m.tenant_id AND o.machine_id=m.id),0) AS output
+                                 WHERE o.tenant_id=m.tenant_id AND in_company(o.company_id) AND o.machine_id=m.id),0) AS output
                 FROM machines m
                 WHERE m.tenant_id=?
                 ORDER BY code""", r.tenant());

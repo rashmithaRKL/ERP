@@ -77,7 +77,10 @@ class QualityRules {
 
     /** A tenant-owned lot with item, warehouse and balance, locked for the rest of the command (404 when not ours). */
     Map<String, Object> lockedLot(Actor a, String lotId) {
-        s.one("SELECT id FROM lots WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), lotId);
+        s.one(
+                "SELECT id FROM lots WHERE tenant_id=? AND in_company(lots.company_id) AND id=? FOR UPDATE",
+                a.tenant(),
+                lotId);
         return lot(a, lotId);
     }
 
@@ -86,12 +89,12 @@ class QualityRules {
                 SELECT l.*,i.name AS item,i.sku,i.type AS item_type,i.uom,
                        COALESCE(b.quantity,0) AS quantity,COALESCE(b.reserved,0) AS reserved,
                        COALESCE(b.value_amount,0) AS value_amount,
-                       EXISTS(SELECT 1 FROM inspections q WHERE q.tenant_id=l.tenant_id AND q.lot_id=l.id
+                       EXISTS(SELECT 1 FROM inspections q WHERE q.tenant_id=l.tenant_id AND in_company(q.company_id) AND q.lot_id=l.id
                               AND q.status='PENDING') AS inspection_pending
                 FROM lots l
                 JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
-                LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
-                WHERE l.tenant_id=? AND l.id=?""", a.tenant(), lotId);
+                LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.id=?""", a.tenant(), lotId);
     }
 
     /** A user of the actor's tenant (404 otherwise); inactive users cannot be given new work. */
@@ -116,7 +119,10 @@ class QualityRules {
         var lot = lot(a, lotId);
         // V70: a lot on recall hold stays held until the recall releases it (then settleAfterRecall).
         if (RecallHolds.holdingRecall(s, a.tenant(), lotId) != null) return;
-        if (!s.list("SELECT 1 FROM ncrs WHERE tenant_id=? AND lot_id=? AND status='OPEN'", a.tenant(), lotId)
+        if (!s.list(
+                        "SELECT 1 FROM ncrs WHERE tenant_id=? AND in_company(ncrs.company_id) AND lot_id=? AND status='OPEN'",
+                        a.tenant(),
+                        lotId)
                 .isEmpty()) return;
         if (Boolean.TRUE.equals(lot.get("inspection_pending"))) return;
         String status = str(lot, "status");
@@ -126,8 +132,8 @@ class QualityRules {
             BigDecimal remaining = dec(lot.get("quantity"));
             BigDecimal conceded = dec(s.one("""
                             SELECT COALESCE(SUM(d.quantity),0) AS q FROM ncr_dispositions d
-                            JOIN ncrs n ON n.tenant_id=d.tenant_id AND n.id=d.ncr_id
-                            WHERE d.tenant_id=? AND n.lot_id=? AND d.type='USE_AS_IS' AND d.status='POSTED'
+                            JOIN ncrs n ON n.tenant_id=d.tenant_id AND in_company(n.company_id) AND n.id=d.ncr_id
+                            WHERE d.tenant_id=? AND in_company(d.company_id) AND n.lot_id=? AND d.type='USE_AS_IS' AND d.status='POSTED'
                               AND n.status IN ('DISPOSITIONED','CLOSED')""", a.tenant(), lotId).get("q"));
             release = remaining.signum() > 0 && remaining.compareTo(conceded) <= 0;
         }
@@ -142,11 +148,11 @@ class QualityRules {
      */
     void settleAfterRecall(Actor a, String lotId, String recallId) {
         boolean deferred = !s.list("""
-                        WITH h AS (SELECT held_at FROM recall_holds WHERE tenant_id=? AND recall_id=? AND lot_id=?)
-                        SELECT 1 FROM inspections q, h WHERE q.tenant_id=? AND q.lot_id=? AND q.status='PASSED'
+                        WITH h AS (SELECT held_at FROM recall_holds WHERE tenant_id=? AND in_company(recall_holds.company_id) AND recall_id=? AND lot_id=?)
+                        SELECT 1 FROM inspections q, h WHERE q.tenant_id=? AND in_company(q.company_id) AND q.lot_id=? AND q.status='PASSED'
                           AND q.inspected_at>=h.held_at
                         UNION ALL
-                        SELECT 1 FROM ncrs n, h WHERE n.tenant_id=? AND n.lot_id=?
+                        SELECT 1 FROM ncrs n, h WHERE n.tenant_id=? AND in_company(n.company_id) AND n.lot_id=?
                           AND n.status IN ('DISPOSITIONED','CLOSED','CANCELLED') AND n.updated_at>=h.held_at
                         LIMIT 1""", a.tenant(), recallId, lotId, a.tenant(), lotId, a.tenant(), lotId)
                 .isEmpty();
@@ -161,16 +167,19 @@ class QualityRules {
      */
     void completeOrderIfResolved(Actor a, String orderId) {
         if (orderId == null) return;
-        var rows = s.list("SELECT * FROM manufacturing_orders WHERE tenant_id=? AND id=?", a.tenant(), orderId);
+        var rows = s.list(
+                "SELECT * FROM manufacturing_orders WHERE tenant_id=? AND in_company(manufacturing_orders.company_id) AND id=?",
+                a.tenant(),
+                orderId);
         if (rows.isEmpty()) return;
         var o = rows.getFirst();
         if (java.util.Set.of("COMPLETED", "CLOSED", "CANCELLED").contains(str(o, "status"))) return;
         var unresolved = s.list("""
-                SELECT 1 FROM inspections i JOIN lots l ON l.tenant_id=i.tenant_id AND l.id=i.lot_id
-                WHERE i.tenant_id=? AND l.source_type='MANUFACTURING' AND l.source_id=?
+                SELECT 1 FROM inspections i JOIN lots l ON l.tenant_id=i.tenant_id AND in_company(l.company_id) AND l.id=i.lot_id
+                WHERE i.tenant_id=? AND in_company(i.company_id) AND l.source_type='MANUFACTURING' AND l.source_id=?
                   AND NOT (i.status='PASSED'
                            OR (i.status='FAILED' AND EXISTS(
-                                 SELECT 1 FROM ncrs n WHERE n.tenant_id=i.tenant_id AND n.inspection_id=i.id
+                                 SELECT 1 FROM ncrs n WHERE n.tenant_id=i.tenant_id AND in_company(n.company_id) AND n.inspection_id=i.id
                                    AND n.source='INSPECTION' AND n.status IN ('DISPOSITIONED','CLOSED'))))""", a.tenant(), orderId);
         if (unresolved.isEmpty()
                 && dec(o.get("good_qty")).add(dec(o.get("scrap_qty"))).compareTo(dec(o.get("quantity"))) == 0)

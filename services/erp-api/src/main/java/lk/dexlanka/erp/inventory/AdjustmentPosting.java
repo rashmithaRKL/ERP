@@ -213,12 +213,15 @@ class AdjustmentPosting {
     // ------------------------------------------------------------------ internals
 
     private Map<String, Object> header(Actor a, String id) {
-        return s.one("SELECT * FROM stock_adjustments WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
+        return s.one(
+                "SELECT * FROM stock_adjustments WHERE tenant_id=? AND in_company(stock_adjustments.company_id) AND id=? FOR UPDATE",
+                a.tenant(),
+                id);
     }
 
     private Map<String, Object> result(Actor a, String id) {
         var row = s.one(
-                "SELECT id,number,status,value_increase,value_decrease,approval_threshold FROM stock_adjustments WHERE tenant_id=? AND id=?",
+                "SELECT id,number,status,value_increase,value_decrease,approval_threshold FROM stock_adjustments WHERE tenant_id=? AND in_company(stock_adjustments.company_id) AND id=?",
                 a.tenant(),
                 id);
         return new LinkedHashMap<>(row);
@@ -268,7 +271,7 @@ class AdjustmentPosting {
 
     private List<Map<String, Object>> lines(Actor a, String id) {
         return s.list(
-                "SELECT * FROM stock_adjustment_lines WHERE tenant_id=? AND adjustment_id=? ORDER BY line_no",
+                "SELECT * FROM stock_adjustment_lines WHERE tenant_id=? AND in_company(stock_adjustment_lines.company_id) AND adjustment_id=? ORDER BY line_no",
                 a.tenant(),
                 id);
     }

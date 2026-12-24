@@ -70,7 +70,10 @@ public class CreditNoteService {
         a.allow(FINANCE);
         return s.once(a, key, "credit-note", c, () -> {
             String t = a.tenant();
-            var inv = s.one("SELECT * FROM customer_invoices WHERE tenant_id=? AND id=? FOR UPDATE", t, c.invoiceId());
+            var inv = s.one(
+                    "SELECT * FROM customer_invoices WHERE tenant_id=? AND in_company(customer_invoices.company_id) AND id=? FOR UPDATE",
+                    t,
+                    c.invoiceId());
             String invoiceNumber = str(inv, "number");
             require(
                     ReceivablesRules.OPEN.contains(str(inv, "status")),
@@ -116,10 +119,13 @@ public class CreditNoteService {
                         c.lines() == null || c.lines().isEmpty(),
                         "A return credit note takes its lines from the return");
                 require(c.returnId() != null && !c.returnId().isBlank(), "Choose the customer return to credit");
-                var r = s.one("SELECT * FROM customer_returns WHERE tenant_id=? AND id=?", t, c.returnId());
+                var r = s.one(
+                        "SELECT * FROM customer_returns WHERE tenant_id=? AND in_company(customer_returns.company_id) AND id=?",
+                        t,
+                        c.returnId());
                 returnNumber = str(r, "number");
                 var lines = s.list(
-                        "SELECT * FROM customer_invoice_lines WHERE tenant_id=? AND invoice_id=? AND delivery_id=? AND NOT cancelled",
+                        "SELECT * FROM customer_invoice_lines WHERE tenant_id=? AND in_company(customer_invoice_lines.company_id) AND invoice_id=? AND delivery_id=? AND NOT cancelled",
                         t,
                         c.invoiceId(),
                         r.get("delivery_id"));
@@ -131,13 +137,15 @@ public class CreditNoteService {
                         !netted(line).contains(c.returnId()),
                         "Return " + returnNumber + " was deducted from the invoice before it was posted");
                 var credited = s.list(
-                        "SELECT number FROM customer_credit_notes WHERE tenant_id=? AND return_id=?", t, c.returnId());
+                        "SELECT number FROM customer_credit_notes WHERE tenant_id=? AND in_company(customer_credit_notes.company_id) AND return_id=?",
+                        t,
+                        c.returnId());
                 require(
                         credited.isEmpty(),
                         "Return " + returnNumber + " is already credited by "
                                 + (credited.isEmpty() ? "" : credited.getFirst().get("number")));
                 BigDecimal creditedQty = s.db().queryForObject(
-                                "SELECT COALESCE(SUM(quantity),0) FROM customer_credit_note_lines WHERE tenant_id=? AND invoice_line_id=?",
+                                "SELECT COALESCE(SUM(quantity),0) FROM customer_credit_note_lines WHERE tenant_id=? AND in_company(customer_credit_note_lines.company_id) AND invoice_line_id=?",
                                 BigDecimal.class,
                                 t,
                                 line.get("id"));
@@ -293,7 +301,7 @@ public class CreditNoteService {
 
     private Map<String, Object> invoiceLine(Actor a, String invoiceId, String lineId) {
         return s.one(
-                "SELECT * FROM customer_invoice_lines WHERE tenant_id=? AND invoice_id=? AND id=?",
+                "SELECT * FROM customer_invoice_lines WHERE tenant_id=? AND in_company(customer_invoice_lines.company_id) AND invoice_id=? AND id=?",
                 a.tenant(),
                 invoiceId,
                 lineId);
@@ -301,7 +309,7 @@ public class CreditNoteService {
 
     private BigDecimal creditedNet(Actor a, String invoiceLineId) {
         return s.db().queryForObject(
-                        "SELECT COALESCE(SUM(net_amount),0) FROM customer_credit_note_lines WHERE tenant_id=? AND invoice_line_id=?",
+                        "SELECT COALESCE(SUM(net_amount),0) FROM customer_credit_note_lines WHERE tenant_id=? AND in_company(customer_credit_note_lines.company_id) AND invoice_line_id=?",
                         BigDecimal.class,
                         a.tenant(),
                         invoiceLineId);

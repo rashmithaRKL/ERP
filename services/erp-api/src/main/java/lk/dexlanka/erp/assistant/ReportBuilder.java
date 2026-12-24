@@ -347,7 +347,7 @@ class ReportBuilder {
                            COALESCE(SUM(l.tax) FILTER (WHERE l.direction='OUTPUT' AND k.levy_code IS NOT NULL),0) AS levy
                     FROM tax_lines l
                     LEFT JOIN tax_components k ON k.tenant_id=l.tenant_id AND k.id=l.component_id
-                    WHERE l.tenant_id=? AND l.direction IN ('OUTPUT','INPUT') AND l.posting_date BETWEEN ? AND ?
+                    WHERE l.tenant_id=? AND in_company(l.company_id) AND l.direction IN ('OUTPUT','INPUT') AND l.posting_date BETWEEN ? AND ?
                     GROUP BY 1 ORDER BY 1""", a.tenant(), p.from(), p.to());
             if (!months.isEmpty()) {
                 parts.tables.add(new Table(
@@ -889,8 +889,8 @@ class ReportBuilder {
                 SELECT i.sku,i.name,i.uom,i.reorder_level,
                        COALESCE(SUM(b.quantity) FILTER (WHERE l.status='RELEASED'),0) AS on_hand
                 FROM items i
-                LEFT JOIN lots l ON l.tenant_id=i.tenant_id AND l.item_id=i.id
-                LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
+                LEFT JOIN lots l ON l.tenant_id=i.tenant_id AND in_company(l.company_id) AND l.item_id=i.id
+                LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
                 WHERE i.tenant_id=? AND i.active AND i.reorder_level>0
                 GROUP BY i.id,i.sku,i.name,i.uom,i.reorder_level
                 HAVING COALESCE(SUM(b.quantity) FILTER (WHERE l.status='RELEASED'),0) < i.reorder_level
@@ -984,13 +984,13 @@ class ReportBuilder {
                     SELECT p.name AS customer,COUNT(*) AS invoices,SUM(i.net_amount) AS net,SUM(i.tax_amount) AS tax,
                            SUM(i.gross_amount) AS gross,SUM(i.open_amount) AS open
                     FROM customer_invoices i JOIN partners p ON p.tenant_id=i.tenant_id AND p.id=i.customer_id
-                    WHERE i.tenant_id=? AND i.status NOT IN ('DRAFT','CANCELLED') AND i.invoice_date BETWEEN ? AND ?
+                    WHERE i.tenant_id=? AND in_company(i.company_id) AND i.status NOT IN ('DRAFT','CANCELLED') AND i.invoice_date BETWEEN ? AND ?
                     GROUP BY p.id,p.name
                     ORDER BY SUM(i.net_amount) DESC""";
             var customers = s.list(invoiced, a.tenant(), p.from(), p.to());
             BigDecimal net = sum(customers, "net"), open = sum(customers, "open");
             BigDecimal before = dec(s.one(
-                            "SELECT COALESCE(SUM(net_amount),0) AS net FROM customer_invoices WHERE tenant_id=? "
+                            "SELECT COALESCE(SUM(net_amount),0) AS net FROM customer_invoices WHERE tenant_id=? AND in_company(customer_invoices.company_id) "
                                     + "AND status NOT IN ('DRAFT','CANCELLED') AND invoice_date BETWEEN ? AND ?",
                             a.tenant(),
                             prior.from(),
@@ -1035,7 +1035,7 @@ class ReportBuilder {
                 var months = s.list("""
                         SELECT to_char(invoice_date,'YYYY-MM') AS month,COUNT(*) AS invoices,SUM(net_amount) AS net
                         FROM customer_invoices
-                        WHERE tenant_id=? AND status NOT IN ('DRAFT','CANCELLED') AND invoice_date BETWEEN ? AND ?
+                        WHERE tenant_id=? AND in_company(customer_invoices.company_id) AND status NOT IN ('DRAFT','CANCELLED') AND invoice_date BETWEEN ? AND ?
                         GROUP BY 1 ORDER BY 1""", a.tenant(), p.from(), p.to());
                 if (months.size() > 1)
                     parts.tables.add(new Table(
@@ -1055,15 +1055,15 @@ class ReportBuilder {
                     SELECT o.status,COUNT(*) AS orders,COALESCE(SUM(l.total),0) AS value
                     FROM sales_orders o
                     LEFT JOIN (SELECT sales_order_id,SUM(line_total) AS total FROM sales_order_lines
-                               WHERE tenant_id=? GROUP BY sales_order_id) l ON l.sales_order_id=o.id
-                    WHERE o.tenant_id=? AND (o.created_at AT TIME ZONE 'Asia/Colombo')::date BETWEEN ? AND ?
+                               WHERE tenant_id=? AND in_company(sales_order_lines.company_id) GROUP BY sales_order_id) l ON l.sales_order_id=o.id
+                    WHERE o.tenant_id=? AND in_company(o.company_id) AND (o.created_at AT TIME ZONE 'Asia/Colombo')::date BETWEEN ? AND ?
                     GROUP BY o.status ORDER BY COUNT(*) DESC""", a.tenant(), a.tenant(), p.from(), p.to());
             var products = s.list("""
                     SELECT it.name AS product,it.sku,it.uom,SUM(l.quantity) AS quantity,SUM(l.line_total) AS value
                     FROM sales_order_lines l
-                    JOIN sales_orders o ON o.tenant_id=l.tenant_id AND o.id=l.sales_order_id
+                    JOIN sales_orders o ON o.tenant_id=l.tenant_id AND in_company(o.company_id) AND o.id=l.sales_order_id
                     JOIN items it ON it.tenant_id=l.tenant_id AND it.id=l.product_id
-                    WHERE l.tenant_id=? AND o.status<>'CANCELLED'
+                    WHERE l.tenant_id=? AND in_company(l.company_id) AND o.status<>'CANCELLED'
                       AND (o.created_at AT TIME ZONE 'Asia/Colombo')::date BETWEEN ? AND ?
                     GROUP BY it.id,it.name,it.sku,it.uom
                     ORDER BY SUM(l.line_total) DESC
@@ -1105,20 +1105,20 @@ class ReportBuilder {
                 SELECT o.status,COUNT(*) AS orders,COALESCE(SUM(l.total),0) AS value
                 FROM purchase_orders o
                 LEFT JOIN (SELECT purchase_order_id,SUM(line_total) AS total FROM purchase_order_lines
-                           WHERE tenant_id=? GROUP BY purchase_order_id) l ON l.purchase_order_id=o.id
-                WHERE o.tenant_id=? AND (o.created_at AT TIME ZONE 'Asia/Colombo')::date BETWEEN ? AND ?
+                           WHERE tenant_id=? AND in_company(purchase_order_lines.company_id) GROUP BY purchase_order_id) l ON l.purchase_order_id=o.id
+                WHERE o.tenant_id=? AND in_company(o.company_id) AND (o.created_at AT TIME ZONE 'Asia/Colombo')::date BETWEEN ? AND ?
                 GROUP BY o.status ORDER BY COUNT(*) DESC""", a.tenant(), a.tenant(), p.from(), p.to());
         var suppliers = s.list("""
                 SELECT p.name AS supplier,COUNT(*) AS invoices,SUM(i.amount) AS amount,SUM(i.price_variance) AS variance
                 FROM supplier_invoices i JOIN partners p ON p.tenant_id=i.tenant_id AND p.id=i.supplier_id
-                WHERE i.tenant_id=? AND i.invoice_date BETWEEN ? AND ?
+                WHERE i.tenant_id=? AND in_company(i.company_id) AND i.invoice_date BETWEEN ? AND ?
                 GROUP BY p.id,p.name ORDER BY SUM(i.amount) DESC""", a.tenant(), p.from(), p.to());
         var items = s.list("""
                 SELECT it.name AS item,it.sku,SUM(l.base_quantity) AS quantity,it.uom,SUM(l.line_total) AS value
                 FROM purchase_order_lines l
-                JOIN purchase_orders o ON o.tenant_id=l.tenant_id AND o.id=l.purchase_order_id
+                JOIN purchase_orders o ON o.tenant_id=l.tenant_id AND in_company(o.company_id) AND o.id=l.purchase_order_id
                 JOIN items it ON it.tenant_id=l.tenant_id AND it.id=l.item_id
-                WHERE l.tenant_id=? AND o.status NOT IN ('DRAFT','CANCELLED')
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND o.status NOT IN ('DRAFT','CANCELLED')
                   AND (o.created_at AT TIME ZONE 'Asia/Colombo')::date BETWEEN ? AND ?
                 GROUP BY it.id,it.name,it.sku,it.uom ORDER BY SUM(l.line_total) DESC LIMIT 15""", a.tenant(), p.from(), p.to());
         BigDecimal spend = sum(suppliers, "amount"), variance = sum(suppliers, "variance");
@@ -1187,20 +1187,20 @@ class ReportBuilder {
                 SELECT it.name AS product,it.sku,it.uom,COUNT(DISTINCT pa.order_id) AS orders,COUNT(*) AS postings,
                        SUM(pa.good_qty) AS good,SUM(pa.scrap_qty) AS scrap,SUM(pa.labour_cost+pa.machine_cost) AS conversion
                 FROM production_actuals pa
-                JOIN manufacturing_orders o ON o.tenant_id=pa.tenant_id AND o.id=pa.order_id
+                JOIN manufacturing_orders o ON o.tenant_id=pa.tenant_id AND in_company(o.company_id) AND o.id=pa.order_id
                 JOIN items it ON it.tenant_id=o.tenant_id AND it.id=o.product_id
-                WHERE pa.tenant_id=? AND (pa.created_at AT TIME ZONE 'Asia/Colombo')::date BETWEEN ? AND ?
+                WHERE pa.tenant_id=? AND in_company(pa.company_id) AND (pa.created_at AT TIME ZONE 'Asia/Colombo')::date BETWEEN ? AND ?
                 GROUP BY it.id,it.name,it.sku,it.uom
                 ORDER BY SUM(pa.good_qty) DESC""", a.tenant(), p.from(), p.to());
         var open = s.list(
-                "SELECT status,COUNT(*) AS orders FROM manufacturing_orders WHERE tenant_id=? AND status NOT IN "
+                "SELECT status,COUNT(*) AS orders FROM manufacturing_orders WHERE tenant_id=? AND in_company(manufacturing_orders.company_id) AND status NOT IN "
                         + OPEN_MO + " GROUP BY status ORDER BY COUNT(*) DESC",
                 a.tenant());
         LocalDate today = Store.today();
         var late = s.list("""
                 SELECT o.number,it.name AS product,o.due_date,o.status,o.quantity,o.good_qty,it.uom
                 FROM manufacturing_orders o JOIN items it ON it.tenant_id=o.tenant_id AND it.id=o.product_id
-                WHERE o.tenant_id=? AND o.due_date<? AND o.status NOT IN %s
+                WHERE o.tenant_id=? AND in_company(o.company_id) AND o.due_date<? AND o.status NOT IN %s
                 ORDER BY o.due_date,o.number LIMIT 26""".formatted(OPEN_MO), a.tenant(), today);
         long postings = output.stream()
                 .mapToLong(r -> dec(r.get("postings")).longValue())
@@ -1293,7 +1293,7 @@ class ReportBuilder {
         var inspections = s.one("""
                 SELECT COUNT(*) FILTER (WHERE status='PASSED') AS passed,COUNT(*) FILTER (WHERE status='FAILED') AS failed
                 FROM inspections
-                WHERE tenant_id=? AND (inspected_at AT TIME ZONE 'Asia/Colombo')::date BETWEEN ? AND ?""", a.tenant(), p.from(), p.to());
+                WHERE tenant_id=? AND in_company(inspections.company_id) AND (inspected_at AT TIME ZONE 'Asia/Colombo')::date BETWEEN ? AND ?""", a.tenant(), p.from(), p.to());
         var open = (Map<String, Object>) q.get("openBySeverity");
         BigDecimal openTotal = open.values().stream().map(Report::dec).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal passed = dec(inspections.get("passed")), failed = dec(inspections.get("failed"));

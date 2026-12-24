@@ -256,7 +256,7 @@ public class ManualJournalService {
     /** The posting rules on the stored draft; returns its lines ready to post. */
     private List<Store.JournalLine> postable(Actor a, Map<String, Object> j) {
         var rows = s.list(
-                "SELECT * FROM manual_journal_lines WHERE tenant_id=? AND journal_id=? ORDER BY line_no",
+                "SELECT * FROM manual_journal_lines WHERE tenant_id=? AND in_company(manual_journal_lines.company_id) AND journal_id=? ORDER BY line_no",
                 a.tenant(),
                 j.get("id"));
         require(rows.size() >= 2, "A manual journal needs at least two lines");
@@ -301,13 +301,19 @@ public class ManualJournalService {
     }
 
     private Map<String, Object> locked(Actor a, String id) {
-        return s.one("SELECT * FROM manual_journals WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
+        return s.one(
+                "SELECT * FROM manual_journals WHERE tenant_id=? AND in_company(manual_journals.company_id) AND id=? FOR UPDATE",
+                a.tenant(),
+                id);
     }
 
     private String number(Actor a) {
         for (int attempt = 0; attempt < 20; attempt++) {
             String number = s.number(a, "JV");
-            if (s.list("SELECT 1 FROM manual_journals WHERE tenant_id=? AND number=?", a.tenant(), number)
+            if (s.list(
+                            "SELECT 1 FROM manual_journals WHERE tenant_id=? AND in_company(manual_journals.company_id) AND number=?",
+                            a.tenant(),
+                            number)
                     .isEmpty()) return number;
         }
         throw new IllegalStateException("Could not allocate a manual journal number");
@@ -326,7 +332,7 @@ public class ManualJournalService {
 
     private Map<String, Object> result(Actor a, String id) {
         var row = s.one(
-                "SELECT id,number,status,posting_date::text AS posting_date,total_debit,total_credit,entry_id FROM manual_journals WHERE tenant_id=? AND id=?",
+                "SELECT id,number,status,posting_date::text AS posting_date,total_debit,total_credit,entry_id FROM manual_journals WHERE tenant_id=? AND in_company(manual_journals.company_id) AND id=?",
                 a.tenant(),
                 id);
         return new LinkedHashMap<>(row);

@@ -61,7 +61,9 @@ class RegimeEngine {
     record Following(String regime, String version) {}
 
     Following following(String tenant) {
-        var rows = s.list("SELECT regime,regime_version FROM tax_settings WHERE tenant_id=?", tenant);
+        var rows = s.list(
+                "SELECT regime,regime_version FROM tax_settings WHERE tenant_id=? AND in_company(tax_settings.company_id)",
+                tenant);
         if (rows.isEmpty() || rows.getFirst().get("regime") == null) return new Following(null, null);
         String regime = str(rows.getFirst(), "regime");
         String version = (String) rows.getFirst().get("regime_version");
@@ -295,7 +297,8 @@ class RegimeEngine {
     private List<Map<String, Object>> settingChanges(
             String tenant, TaxRegime r, TaxRegime.Version v, Plan plan, Following f) {
         var out = new ArrayList<Map<String, Object>>();
-        var rows = s.list("SELECT * FROM tax_settings WHERE tenant_id=?", tenant);
+        var rows =
+                s.list("SELECT * FROM tax_settings WHERE tenant_id=? AND in_company(tax_settings.company_id)", tenant);
         var st = rows.isEmpty() ? Map.<String, Object>of() : rows.getFirst();
         if (!r.code().equals(f.regime())) out.add(change("Regime", f.regime(), r.code() + " · " + r.name()));
         if (!v.id().equals(f.version())) out.add(change("Applied version", f.version(), v.id()));
@@ -417,7 +420,9 @@ class RegimeEngine {
                                         a.id());
             }
         }
-        var settings = s.list("SELECT * FROM tax_settings WHERE tenant_id=? FOR UPDATE", a.tenant());
+        var settings = s.list(
+                "SELECT * FROM tax_settings WHERE tenant_id=? AND in_company(tax_settings.company_id) FOR UPDATE",
+                a.tenant());
         boolean fresh = settings.isEmpty() || settings.getFirst().get("regime") == null;
         var st = settings.isEmpty() ? Map.<String, Object>of() : settings.getFirst();
         String sales = (String) st.get("default_sales_code_id");
@@ -437,7 +442,7 @@ class RegimeEngine {
                         INSERT INTO tax_settings(tenant_id,prices_include_tax,rounding,regime,regime_version,default_sales_code_id,
                                                  default_purchase_code_id,exempt_code_id,updated_by,updated_at)
                         VALUES(?,?,?,?,?,?,?,?,?,now())
-                        ON CONFLICT (tenant_id) DO UPDATE SET prices_include_tax=EXCLUDED.prices_include_tax,
+                        ON CONFLICT (tenant_id,company_id) DO UPDATE SET prices_include_tax=EXCLUDED.prices_include_tax,
                             rounding=EXCLUDED.rounding,regime=EXCLUDED.regime,regime_version=EXCLUDED.regime_version,
                             default_sales_code_id=EXCLUDED.default_sales_code_id,
                             default_purchase_code_id=EXCLUDED.default_purchase_code_id,
@@ -480,7 +485,7 @@ class RegimeEngine {
 
     private LocalDate lastTaxed(String tenant, String componentId) {
         Object d = s.list(
-                        "SELECT max(document_date) AS d FROM tax_lines WHERE tenant_id=? AND component_id=?",
+                        "SELECT max(document_date) AS d FROM tax_lines WHERE tenant_id=? AND in_company(tax_lines.company_id) AND component_id=?",
                         tenant,
                         componentId)
                 .getFirst()

@@ -44,26 +44,29 @@ public class OrderTreeQuery {
 
     public Map<String, Object> tree(Actor a, String id) {
         var order = s.one(
-                "SELECT " + COLUMNS + " FROM manufacturing_orders o " + JOINS + " WHERE o.tenant_id=? AND o.id=?",
+                "SELECT " + COLUMNS + " FROM (SELECT * FROM manufacturing_orders x WHERE in_company(x.company_id)) o "
+                        + JOINS + " WHERE o.tenant_id=? AND o.id=?",
                 a.tenant(),
                 id);
         var ancestors = new ArrayList<Map<String, Object>>();
         var cursor = order;
         while (cursor.get("parent_order_id") != null && ancestors.size() < MAX_DEPTH) {
             cursor = s.one(
-                    "SELECT " + COLUMNS + " FROM manufacturing_orders o " + JOINS + " WHERE o.tenant_id=? AND o.id=?",
+                    "SELECT " + COLUMNS
+                            + " FROM (SELECT * FROM manufacturing_orders x WHERE in_company(x.company_id)) o " + JOINS
+                            + " WHERE o.tenant_id=? AND o.id=?",
                     a.tenant(),
                     cursor.get("parent_order_id"));
             ancestors.addFirst(node(cursor));
         }
         var descendants = s.list("""
                 WITH RECURSIVE tree AS (
-                    SELECT o.id,1 AS depth FROM manufacturing_orders o WHERE o.tenant_id=? AND o.parent_order_id=?
+                    SELECT o.id,1 AS depth FROM manufacturing_orders o WHERE o.tenant_id=? AND in_company(o.company_id) AND o.parent_order_id=?
                     UNION ALL
                     SELECT o.id,t.depth+1 FROM manufacturing_orders o JOIN tree t ON o.parent_order_id=t.id
-                    WHERE o.tenant_id=? AND t.depth<?)
+                    WHERE o.tenant_id=? AND in_company(o.company_id) AND t.depth<?)
                 SELECT t.depth,""" + COLUMNS + """
-                FROM tree t JOIN manufacturing_orders o ON o.tenant_id=? AND o.id=t.id
+                FROM tree t JOIN manufacturing_orders o ON o.tenant_id=? AND in_company(o.company_id) AND o.id=t.id
                 """ + JOINS + """
                 ORDER BY t.depth,o.due_date,o.number""", a.tenant(), id, a.tenant(), MAX_DEPTH, a.tenant());
         var byParent = new HashMap<String, List<Map<String, Object>>>();

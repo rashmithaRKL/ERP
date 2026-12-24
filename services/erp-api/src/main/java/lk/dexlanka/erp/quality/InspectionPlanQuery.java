@@ -69,7 +69,7 @@ public class InspectionPlanQuery {
                 SELECT p.*,i.sku,i.name AS item,i.uom,c.name AS category,u.name AS created_by_name,
                        v.name AS updated_by_name,
                        (SELECT COUNT(DISTINCT m.inspection_id) FROM inspection_measurements m
-                        WHERE m.tenant_id=p.tenant_id AND m.plan_id=p.id) AS inspections
+                        WHERE m.tenant_id=p.tenant_id AND in_company(m.company_id) AND m.plan_id=p.id) AS inspections
                 FROM inspection_plans p
                 LEFT JOIN items i ON i.tenant_id=p.tenant_id AND i.id=p.item_id
                 LEFT JOIN item_categories c ON c.tenant_id=p.tenant_id AND c.id=p.category_id
@@ -91,9 +91,9 @@ public class InspectionPlanQuery {
                 SELECT q.id,q.type,q.status,l.item_id,l.number AS lot,i.sku,i.name AS item,i.uom,
                        applicable_inspection_plan(q.tenant_id,l.item_id,q.type) AS plan_id
                 FROM inspections q
-                JOIN lots l ON l.tenant_id=q.tenant_id AND l.id=q.lot_id
+                JOIN lots l ON l.tenant_id=q.tenant_id AND in_company(l.company_id) AND l.id=q.lot_id
                 JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
-                WHERE q.tenant_id=? AND q.id=?""", a.tenant(), inspectionId);
+                WHERE q.tenant_id=? AND in_company(q.company_id) AND q.id=?""", a.tenant(), inspectionId);
         var out = new LinkedHashMap<String, Object>();
         out.put("inspection", inspection);
         Object plan = inspection.get("plan_id");
@@ -109,17 +109,17 @@ public class InspectionPlanQuery {
     /** Measurements recorded with a decided inspection, each with its readings ({@code readings}: numbers in order). */
     public Map<String, Object> measurements(Actor a, String inspectionId) {
         var inspection = s.one(
-                "SELECT id,status,type,inspected_by,inspected_at FROM inspections WHERE tenant_id=? AND id=?",
+                "SELECT id,status,type,inspected_by,inspected_at FROM inspections WHERE tenant_id=? AND in_company(inspections.company_id) AND id=?",
                 a.tenant(),
                 inspectionId);
         var rows = s.list("""
                 SELECT m.*,p.number AS plan_number,p.name AS plan_name FROM inspection_measurements m
                 JOIN inspection_plans p ON p.tenant_id=m.tenant_id AND p.id=m.plan_id
-                WHERE m.tenant_id=? AND m.inspection_id=? ORDER BY m.seq""", a.tenant(), inspectionId);
+                WHERE m.tenant_id=? AND in_company(m.company_id) AND m.inspection_id=? ORDER BY m.seq""", a.tenant(), inspectionId);
         var readings = s.list("""
                 SELECT r.measurement_id,r.value FROM inspection_readings r
-                JOIN inspection_measurements m ON m.tenant_id=r.tenant_id AND m.id=r.measurement_id
-                WHERE r.tenant_id=? AND m.inspection_id=? ORDER BY r.measurement_id,r.sample_no""", a.tenant(), inspectionId);
+                JOIN inspection_measurements m ON m.tenant_id=r.tenant_id AND in_company(m.company_id) AND m.id=r.measurement_id
+                WHERE r.tenant_id=? AND in_company(r.company_id) AND m.inspection_id=? ORDER BY r.measurement_id,r.sample_no""", a.tenant(), inspectionId);
         var items = new ArrayList<Map<String, Object>>();
         for (var row : rows) {
             var copy = new LinkedHashMap<>(row);
@@ -140,7 +140,7 @@ public class InspectionPlanQuery {
     /** The tenant's defect codes (active first). */
     public Map<String, Object> defectCodes(Actor a) {
         return Map.of("items", s.list("""
-                        SELECT d.*,(SELECT COUNT(*) FROM ncrs n WHERE n.tenant_id=d.tenant_id AND n.defect_code=d.code) AS ncrs
+                        SELECT d.*,(SELECT COUNT(*) FROM ncrs n WHERE n.tenant_id=d.tenant_id AND in_company(n.company_id) AND n.defect_code=d.code) AS ncrs
                         FROM defect_codes d WHERE d.tenant_id=? ORDER BY d.active DESC,d.code""", a.tenant()));
     }
 

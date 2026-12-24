@@ -182,7 +182,7 @@ public class ReceiptService {
                     "Receipt " + number + " has refunds of its advance; reverse the refunds first");
             LocalDate date = ReceivablesRules.date(c.date(), "reversal date");
             var latest = s.one(
-                    "SELECT GREATEST(r.receipt_date,(SELECT MAX(allocated_on) FROM customer_receipt_allocations x WHERE x.tenant_id=r.tenant_id AND x.receipt_id=r.id)) AS d FROM customer_receipts r WHERE r.tenant_id=? AND r.id=?",
+                    "SELECT GREATEST(r.receipt_date,(SELECT MAX(allocated_on) FROM customer_receipt_allocations x WHERE x.tenant_id=r.tenant_id AND in_company(x.company_id) AND x.receipt_id=r.id)) AS d FROM customer_receipts r WHERE r.tenant_id=? AND in_company(r.company_id) AND r.id=?",
                     a.tenant(),
                     id);
             LocalDate earliest = LocalDate.parse(String.valueOf(latest.get("d")));
@@ -192,12 +192,12 @@ public class ReceiptService {
             var open = s.list("""
                     SELECT x.invoice_id,SUM(x.amount) AS amount
                     FROM customer_receipt_allocations x
-                    WHERE x.tenant_id=? AND x.receipt_id=?
+                    WHERE x.tenant_id=? AND in_company(x.company_id) AND x.receipt_id=?
                     GROUP BY x.invoice_id HAVING SUM(x.amount)>0""", a.tenant(), id);
             var reopened = new ArrayList<Applied>();
             for (var row : open) {
                 var inv = s.one(
-                        "SELECT * FROM customer_invoices WHERE tenant_id=? AND id=? FOR UPDATE",
+                        "SELECT * FROM customer_invoices WHERE tenant_id=? AND in_company(customer_invoices.company_id) AND id=? FOR UPDATE",
                         a.tenant(),
                         row.get("invoice_id"));
                 reopened.add(new Applied(inv, dec(row.get("amount"))));
@@ -264,7 +264,10 @@ public class ReceiptService {
     // ------------------------------------------------------------------ helpers
 
     private Map<String, Object> locked(Actor a, String id) {
-        return s.one("SELECT * FROM customer_receipts WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
+        return s.one(
+                "SELECT * FROM customer_receipts WHERE tenant_id=? AND in_company(customer_receipts.company_id) AND id=? FOR UPDATE",
+                a.tenant(),
+                id);
     }
 
     /**
@@ -293,7 +296,7 @@ public class ReceiptService {
         BigDecimal sum = BigDecimal.ZERO;
         for (var al : requested) {
             var inv = s.one(
-                    "SELECT * FROM customer_invoices WHERE tenant_id=? AND id=? FOR UPDATE",
+                    "SELECT * FROM customer_invoices WHERE tenant_id=? AND in_company(customer_invoices.company_id) AND id=? FOR UPDATE",
                     a.tenant(),
                     al.invoiceId());
             String number = str(inv, "number");

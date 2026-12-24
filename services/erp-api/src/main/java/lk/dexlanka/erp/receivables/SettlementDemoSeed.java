@@ -77,12 +77,15 @@ public class SettlementDemoSeed implements ApplicationRunner {
         if (!s.list("SELECT 1 FROM idempotency_keys WHERE tenant_id=? AND request_key LIKE 'demo-v46-%' LIMIT 1", T)
                 .isEmpty()) return;
         LocalDate today = Store.today();
-        if (!s.list("SELECT 1 FROM financial_periods WHERE tenant_id=? AND closed AND end_date>=?", T, today)
+        if (!s.list(
+                        "SELECT 1 FROM financial_periods WHERE tenant_id=? AND in_company(financial_periods.company_id) AND closed AND end_date>=?",
+                        T,
+                        today)
                 .isEmpty()) return;
 
         // Ceylon: part of the V26 advance is paid back.
         var advance = s.list(
-                "SELECT id FROM customer_receipts WHERE tenant_id=? AND customer_id='ceylon' AND status='POSTED' AND unallocated_amount>=40000 ORDER BY receipt_date,number LIMIT 1",
+                "SELECT id FROM customer_receipts WHERE tenant_id=? AND in_company(customer_receipts.company_id) AND customer_id='ceylon' AND status='POSTED' AND unallocated_amount>=40000 ORDER BY receipt_date,number LIMIT 1",
                 T);
         if (!advance.isEmpty())
             refunds.record(
@@ -130,8 +133,8 @@ public class SettlementDemoSeed implements ApplicationRunner {
     private java.util.Map<String, Object> open(String customer) {
         var rows = s.list("""
                 SELECT i.id,i.open_amount FROM customer_invoices i
-                WHERE i.tenant_id=? AND i.customer_id=? AND i.status IN ('POSTED','PARTLY_PAID') AND i.open_amount>0
-                  AND NOT EXISTS (SELECT 1 FROM customer_write_offs w WHERE w.tenant_id=i.tenant_id AND w.invoice_id=i.id)
+                WHERE i.tenant_id=? AND in_company(i.company_id) AND i.customer_id=? AND i.status IN ('POSTED','PARTLY_PAID') AND i.open_amount>0
+                  AND NOT EXISTS (SELECT 1 FROM customer_write_offs w WHERE w.tenant_id=i.tenant_id AND in_company(w.company_id) AND w.invoice_id=i.id)
                 ORDER BY i.invoice_date,i.number LIMIT 1""", T, customer);
         return rows.isEmpty() ? null : rows.getFirst();
     }

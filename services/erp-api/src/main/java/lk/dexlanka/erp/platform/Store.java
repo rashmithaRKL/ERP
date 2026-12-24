@@ -121,21 +121,40 @@ public class Store {
 
     // ------------------------------------------------------------------ command envelope
 
-    /** Serializes all commands of the actor's tenant (row lock on {@code tenants}) until the transaction ends. */
+    /**
+     * Serializes all commands of the actor's tenant (row lock on {@code tenants}) until the transaction ends. MB-28a: also
+     * makes the actor's company ({@link #company(Actor)}) the transaction's database company ({@link CompanyContext}),
+     * so the command's company-scoped reads and new rows belong to it. An actor without a company (demo seeds, system
+     * jobs) acts in the tenant's primary company, whose existing data it was written for.
+     */
     public void lock(Actor a) {
         one("SELECT id FROM tenants WHERE id=? FOR UPDATE", a.tenant());
+        one(
+                "SELECT c.id,set_config('app.company_id',c.id,true) FROM companies c WHERE c.tenant_id=? AND c.id=?",
+                a.tenant(),
+                company(a));
+    }
+
+    /**
+     * MB-28a: the company an actor works in: its session company, else the tenant's primary company (whose id is the
+     * tenant id).
+     */
+    public static String company(Actor a) {
+        return a.company() != null ? a.company() : a.tenant();
     }
 
     /**
      * Runs {@code work} at most once per tenant and {@code Idempotency-Key}. Locks the tenant first. A repeat with the same
      * {@code action} and an identical {@code body} (SHA-256 of its JSON) returns the stored result without running
      * {@code work}; a repeat with a different action or body is a 409. {@code action} must be unique per command and
-     * target, e.g. {@code "approve-po:" + id}.
+     * target, e.g. {@code "approve-po:" + id}. MB-28a: outside the primary company the action is recorded with the
+     * company ({@code action@company}), so a key used in one company is never replayed in another (409 instead).
      */
     public Map<String, Object> once(
-            Actor a, String key, String action, Object body, Supplier<Map<String, Object>> work) {
+            Actor a, String key, String inputAction, Object body, Supplier<Map<String, Object>> work) {
         require(key != null && key.matches("[a-zA-Z0-9_-]{8,120}"), "A valid Idempotency-Key is required");
         lock(a);
+        String action = company(a).equals(a.tenant()) ? inputAction : inputAction + "@" + company(a);
         String hash;
         try {
             hash = HexFormat.of()
@@ -211,7 +230,10 @@ public class Store {
         }
     }
 
-    /** Human-readable document number such as {@code PO-2026-1A2B3C}. */
+    /**
+     * Human-readable document number such as {@code PO-2026-1A2B3C}. MB-11b hook: per-company numbering series replace
+     * this body; the series owner is {@link #company(Actor)} and the method keeps its signature for every caller.
+     */
     public String number(Actor a, String prefix) {
         return prefix + "-" + java.time.Year.now().getValue() + "-"
                 + UUID.randomUUID().toString().substring(0, 6).toUpperCase(Locale.ROOT);
@@ -351,7 +373,7 @@ public class Store {
         openYear(a, today());
         require(
                 list(
-                                "SELECT 1 FROM financial_periods WHERE tenant_id=? AND closed=true AND end_date>=CURRENT_DATE",
+                                "SELECT 1 FROM financial_periods WHERE tenant_id=? AND in_company(financial_periods.company_id) AND closed=true AND end_date>=CURRENT_DATE",
                                 a.tenant())
                         .isEmpty(),
                 "The financial period is closed");
@@ -365,7 +387,7 @@ public class Store {
         openYear(a, postingDate);
         require(
                 list(
-                                "SELECT 1 FROM financial_periods WHERE tenant_id=? AND closed=true AND end_date>=?",
+                                "SELECT 1 FROM financial_periods WHERE tenant_id=? AND in_company(financial_periods.company_id) AND closed=true AND end_date>=?",
                                 a.tenant(),
                                 postingDate)
                         .isEmpty(),
@@ -558,13 +580,16 @@ public class Store {
     public BigDecimal ledger(
             Actor a, String lot, BigDecimal delta, String reference, String reason, BigDecimal explicitValue) {
         var l = one(
-                "SELECT l.*,i.uom FROM lots l JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id WHERE l.tenant_id=? AND l.id=?",
+                "SELECT l.*,i.uom FROM lots l JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id WHERE l.tenant_id=? AND in_company(l.company_id) AND l.id=?",
                 a.tenant(),
                 lot);
         quantity(str(l, "uom"), delta);
         BigDecimal value = explicitValue;
         if (value == null && delta.signum() < 0) {
-            var b = one("SELECT * FROM stock_balances WHERE tenant_id=? AND lot_id=? FOR UPDATE", a.tenant(), lot);
+            var b = one(
+                    "SELECT * FROM stock_balances WHERE tenant_id=? AND in_company(stock_balances.company_id) AND lot_id=? FOR UPDATE",
+                    a.tenant(),
+                    lot);
             require(dec(b.get("quantity")).compareTo(delta.abs()) >= 0, "Insufficient stock");
             value = delta.abs().compareTo(dec(b.get("quantity"))) == 0
                     ? dec(b.get("value_amount")).negate()

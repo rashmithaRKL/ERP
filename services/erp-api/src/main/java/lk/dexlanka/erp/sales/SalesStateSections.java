@@ -44,8 +44,8 @@ class SalesStateSections implements StateContributor {
                            string_agg(i.name, ', ' ORDER BY l.line_no) AS products
                     FROM sales_order_lines l
                     JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.product_id
-                    WHERE l.tenant_id=so.tenant_id AND l.sales_order_id=so.id) agg ON true
-                WHERE so.tenant_id=?
+                    WHERE l.tenant_id=so.tenant_id AND in_company(l.company_id) AND l.sales_order_id=so.id) agg ON true
+                WHERE so.tenant_id=? AND in_company(so.company_id)
                 ORDER BY so.due_date,so.number
                 LIMIT ?""", r.tenant(), limit);
     }
@@ -56,13 +56,13 @@ class SalesStateSections implements StateContributor {
                        l.product_id,i.name AS product,i.sku,i.uom,l.base_quantity AS quantity,l.delivered,
                        l.quantity AS entered_quantity,l.unit,
                        COALESCE((SELECT SUM(o.quantity-o.scrap_qty) FROM manufacturing_orders o
-                                 WHERE o.tenant_id=l.tenant_id AND o.sales_order_line_id=l.id
+                                 WHERE o.tenant_id=l.tenant_id AND in_company(o.company_id) AND o.sales_order_line_id=l.id
                                    AND o.status<>'CANCELLED'),0) AS planned
                 FROM sales_order_lines l
-                JOIN sales_orders so ON so.tenant_id=l.tenant_id AND so.id=l.sales_order_id
+                JOIN sales_orders so ON so.tenant_id=l.tenant_id AND in_company(so.company_id) AND so.id=l.sales_order_id
                 JOIN partners p ON p.tenant_id=so.tenant_id AND p.id=so.customer_id
                 JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.product_id
-                WHERE l.tenant_id=? AND so.status IN ('CONFIRMED','PARTIAL') AND l.delivered<l.base_quantity
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND so.status IN ('CONFIRMED','PARTIAL') AND l.delivered<l.base_quantity
                 ORDER BY so.due_date,so.number,l.line_no
                 LIMIT ?""", r.tenant(), limit);
     }

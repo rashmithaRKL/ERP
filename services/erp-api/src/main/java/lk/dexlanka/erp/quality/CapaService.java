@@ -118,7 +118,7 @@ public class CapaService {
                     "Actions are added while a CAPA is open or in progress");
             var owner = rules.activeUser(a, c.ownerId());
             int seq = ((Number) s.one(
-                                    "SELECT COALESCE(MAX(seq),0)+1 AS n FROM capa_actions WHERE tenant_id=? AND capa_id=?",
+                                    "SELECT COALESCE(MAX(seq),0)+1 AS n FROM capa_actions WHERE tenant_id=? AND in_company(capa_actions.company_id) AND capa_id=?",
                                     a.tenant(),
                                     capaId)
                             .get("n"))
@@ -208,7 +208,7 @@ public class CapaService {
                     "Record the root-cause category and analysis first");
             require(
                     !s.list(
-                                    "SELECT 1 FROM capa_actions WHERE tenant_id=? AND capa_id=? AND status<>'CANCELLED'",
+                                    "SELECT 1 FROM capa_actions WHERE tenant_id=? AND in_company(capa_actions.company_id) AND capa_id=? AND status<>'CANCELLED'",
                                     a.tenant(),
                                     id)
                             .isEmpty(),
@@ -227,7 +227,7 @@ public class CapaService {
             if (!a.id().equals(capa.get("owner_id"))) a.allow("QUALITY");
             require(capa.get("status").equals("IN_PROGRESS"), "Only a CAPA in progress can go to verification");
             var open = s.list(
-                    "SELECT seq FROM capa_actions WHERE tenant_id=? AND capa_id=? AND status='OPEN' ORDER BY seq",
+                    "SELECT seq FROM capa_actions WHERE tenant_id=? AND in_company(capa_actions.company_id) AND capa_id=? AND status='OPEN' ORDER BY seq",
                     a.tenant(),
                     id);
             require(
@@ -237,7 +237,7 @@ public class CapaService {
                             : open.size() + " actions are still open");
             require(
                     !s.list(
-                                    "SELECT 1 FROM capa_actions WHERE tenant_id=? AND capa_id=? AND status='DONE'",
+                                    "SELECT 1 FROM capa_actions WHERE tenant_id=? AND in_company(capa_actions.company_id) AND capa_id=? AND status='DONE'",
                                     a.tenant(),
                                     id)
                             .isEmpty(),
@@ -314,11 +314,17 @@ public class CapaService {
     // ------------------------------------------------------------------ helpers
 
     private Map<String, Object> locked(Actor a, String id) {
-        return s.one("SELECT * FROM capas WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
+        return s.one(
+                "SELECT * FROM capas WHERE tenant_id=? AND in_company(capas.company_id) AND id=? FOR UPDATE",
+                a.tenant(),
+                id);
     }
 
     private Map<String, Object> action(Actor a, String id) {
-        return s.one("SELECT * FROM capa_actions WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
+        return s.one(
+                "SELECT * FROM capa_actions WHERE tenant_id=? AND in_company(capa_actions.company_id) AND id=? FOR UPDATE",
+                a.tenant(),
+                id);
     }
 
     private void status(Actor a, String id, String status) {
@@ -330,7 +336,7 @@ public class CapaService {
         var out = new ArrayList<String>();
         if (ids == null) return out;
         for (String ncr : new LinkedHashSet<>(ids)) {
-            s.one("SELECT id FROM ncrs WHERE tenant_id=? AND id=?", a.tenant(), ncr);
+            s.one("SELECT id FROM ncrs WHERE tenant_id=? AND in_company(ncrs.company_id) AND id=?", a.tenant(), ncr);
             out.add(ncr);
         }
         return out;
@@ -343,7 +349,12 @@ public class CapaService {
 
     private List<String> numbers(Actor a, List<String> ncrs) {
         return ncrs.stream()
-                .map(n -> str(s.one("SELECT number FROM ncrs WHERE tenant_id=? AND id=?", a.tenant(), n), "number"))
+                .map(n -> str(
+                        s.one(
+                                "SELECT number FROM ncrs WHERE tenant_id=? AND in_company(ncrs.company_id) AND id=?",
+                                a.tenant(),
+                                n),
+                        "number"))
                 .toList();
     }
 }

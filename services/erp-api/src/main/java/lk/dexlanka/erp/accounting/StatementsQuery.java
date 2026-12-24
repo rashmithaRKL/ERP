@@ -231,8 +231,8 @@ public class StatementsQuery {
                     SELECT g.id FROM gl_accounts g JOIN tree ON g.tenant_id=? AND g.parent_id=tree.id)
                 SELECT g.id,g.code,g.name,g.active,g.system,g.description,
                        COALESCE((SELECT SUM(l.debit-l.credit) FROM journal_lines l
-                                 JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
-                                 WHERE l.tenant_id=g.tenant_id AND l.account=g.code AND e.posting_date<=?),0) AS balance
+                                 JOIN journal_entries e ON e.tenant_id=l.tenant_id AND in_company(e.company_id) AND e.id=l.entry_id
+                                 WHERE l.tenant_id=g.tenant_id AND in_company(l.company_id) AND l.account=g.code AND e.posting_date<=?),0) AS balance
                 FROM gl_accounts g
                 WHERE g.tenant_id=? AND g.id IN (SELECT id FROM tree) AND g.postable AND g.type='ASSET'
                   AND (g.active OR g.code IN ('BANK','CASH'))
@@ -294,17 +294,17 @@ public class StatementsQuery {
         for (var r : s.list("""
                 SELECT e.id AS entry_id,
                        (SELECT string_agg(DISTINCT l.account,', ') FROM journal_lines l
-                        WHERE l.tenant_id=e.tenant_id AND l.entry_id=e.id AND l.account<>?) AS counter_accounts,
+                        WHERE l.tenant_id=e.tenant_id AND in_company(l.company_id) AND l.entry_id=e.id AND l.account<>?) AS counter_accounts,
                        r.id AS receipt_id,r.number AS receipt_number,r.reference AS receipt_reference,rc.name AS customer,
                        p.id AS payment_id,p.number AS payment_number,p.reference AS payment_reference,ps.name AS supplier,
                        m.id AS journal_id,m.number AS journal_number
                 FROM journal_entries e
-                LEFT JOIN customer_receipts r ON r.tenant_id=e.tenant_id AND (r.entry_id=e.id OR r.reversal_entry_id=e.id)
+                LEFT JOIN customer_receipts r ON r.tenant_id=e.tenant_id AND in_company(r.company_id) AND (r.entry_id=e.id OR r.reversal_entry_id=e.id)
                 LEFT JOIN partners rc ON rc.tenant_id=r.tenant_id AND rc.id=r.customer_id
-                LEFT JOIN supplier_payments p ON p.tenant_id=e.tenant_id AND (p.entry_id=e.id OR p.reversal_entry_id=e.id)
+                LEFT JOIN supplier_payments p ON p.tenant_id=e.tenant_id AND in_company(p.company_id) AND (p.entry_id=e.id OR p.reversal_entry_id=e.id)
                 LEFT JOIN partners ps ON ps.tenant_id=p.tenant_id AND ps.id=p.supplier_id
-                LEFT JOIN manual_journals m ON m.tenant_id=e.tenant_id AND (m.entry_id=e.id OR m.reversal_entry_id=e.id)
-                WHERE e.tenant_id=? AND e.id IN (SELECT jsonb_array_elements_text(?::jsonb))""", code, a.tenant(), s.encode(ids))) byEntry.putIfAbsent(str(r, "entry_id"), r);
+                LEFT JOIN manual_journals m ON m.tenant_id=e.tenant_id AND in_company(m.company_id) AND (m.entry_id=e.id OR m.reversal_entry_id=e.id)
+                WHERE e.tenant_id=? AND in_company(e.company_id) AND e.id IN (SELECT jsonb_array_elements_text(?::jsonb))""", code, a.tenant(), s.encode(ids))) byEntry.putIfAbsent(str(r, "entry_id"), r);
         var out = new ArrayList<Map<String, Object>>();
         for (var item : items) {
             var row = new LinkedHashMap<String, Object>(item);

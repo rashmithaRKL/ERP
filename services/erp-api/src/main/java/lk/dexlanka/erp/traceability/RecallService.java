@@ -86,7 +86,11 @@ public class RecallService {
                         "A recall of chosen lots takes no supplier, item or receipt dates");
                 for (String lot : c.lotIds())
                     suspects.add(str(
-                            s.one("SELECT id FROM lots WHERE tenant_id=? AND id=?", a.tenant(), lot.strip()), "id"));
+                            s.one(
+                                    "SELECT id FROM lots WHERE tenant_id=? AND in_company(lots.company_id) AND id=?",
+                                    a.tenant(),
+                                    lot.strip()),
+                            "id"));
             } else {
                 require(c.lotIds() == null || c.lotIds().isEmpty(), "A supplier recall takes no chosen lots");
                 require(!blank(c.supplierId()), "Choose the supplier");
@@ -180,15 +184,15 @@ public class RecallService {
             var skipped = new ArrayList<String>();
             for (var lot : s.list("""
                     SELECT x.id,x.lot_id,l.number,l.status,i.uom,COALESCE(b.quantity,0) AS quantity,
-                           EXISTS(SELECT 1 FROM inspections q WHERE q.tenant_id=l.tenant_id AND q.lot_id=l.id
+                           EXISTS(SELECT 1 FROM inspections q WHERE q.tenant_id=l.tenant_id AND in_company(q.company_id) AND q.lot_id=l.id
                                   AND q.status='PENDING') AS inspection_pending,
-                           (SELECT n.id FROM ncrs n WHERE n.tenant_id=l.tenant_id AND n.lot_id=l.id AND n.status='OPEN'
+                           (SELECT n.id FROM ncrs n WHERE n.tenant_id=l.tenant_id AND in_company(n.company_id) AND n.lot_id=l.id AND n.status='OPEN'
                             LIMIT 1) AS open_ncr
                     FROM recall_lots x
-                    JOIN lots l ON l.tenant_id=x.tenant_id AND l.id=x.lot_id
+                    JOIN lots l ON l.tenant_id=x.tenant_id AND in_company(l.company_id) AND l.id=x.lot_id
                     JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
-                    LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
-                    WHERE x.tenant_id=? AND x.recall_id=? AND COALESCE(b.quantity,0) > 0
+                    LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
+                    WHERE x.tenant_id=? AND in_company(x.company_id) AND x.recall_id=? AND COALESCE(b.quantity,0) > 0
                     ORDER BY x.depth,l.number""", a.tenant(), id)) {
                 String containment;
                 String ncr = null;
@@ -230,7 +234,7 @@ public class RecallService {
             }
             // V70: every affected lot carries the recall hold, whatever its quality status (inserted while still OPEN).
             int holds = s.db().update(
-                            "INSERT INTO recall_holds(tenant_id,recall_id,lot_id) SELECT tenant_id,recall_id,lot_id FROM recall_lots WHERE tenant_id=? AND recall_id=?",
+                            "INSERT INTO recall_holds(tenant_id,recall_id,lot_id) SELECT tenant_id,recall_id,lot_id FROM recall_lots WHERE tenant_id=? AND in_company(recall_lots.company_id) AND recall_id=?",
                             a.tenant(),
                             id);
             s.db().update(
@@ -290,7 +294,7 @@ public class RecallService {
             var customer = s.one("""
                     SELECT c.status,p.name FROM recall_customers c
                     JOIN partners p ON p.tenant_id=c.tenant_id AND p.id=c.customer_id
-                    WHERE c.tenant_id=? AND c.recall_id=? AND c.customer_id=?""", a.tenant(), id, customerId);
+                    WHERE c.tenant_id=? AND in_company(c.company_id) AND c.recall_id=? AND c.customer_id=?""", a.tenant(), id, customerId);
             require(
                     customer.get("status").equals("PENDING"),
                     customer.get("name") + " was already notified about recall " + number);
@@ -311,7 +315,7 @@ public class RecallService {
                     customer.get("name") + " notified on " + on + " · "
                             + c.contact().strip());
             long pending = s.db().queryForObject(
-                            "SELECT COUNT(*) FROM recall_customers WHERE tenant_id=? AND recall_id=? AND status='PENDING'",
+                            "SELECT COUNT(*) FROM recall_customers WHERE tenant_id=? AND in_company(recall_customers.company_id) AND recall_id=? AND status='PENDING'",
                             Long.class,
                             a.tenant(),
                             id);
@@ -340,8 +344,8 @@ public class RecallService {
                     "Contain recall " + number + " before releasing lots from it; nothing is on hold yet");
             require(r.get("status").equals("CONTAINED"), "Recall " + number + " is " + lower(r));
             var hold = s.one("""
-                    SELECT h.status,l.number FROM recall_holds h JOIN lots l ON l.tenant_id=h.tenant_id AND l.id=h.lot_id
-                    WHERE h.tenant_id=? AND h.recall_id=? AND h.lot_id=? FOR UPDATE OF h""", a.tenant(), id, lotId);
+                    SELECT h.status,l.number FROM recall_holds h JOIN lots l ON l.tenant_id=h.tenant_id AND in_company(l.company_id) AND l.id=h.lot_id
+                    WHERE h.tenant_id=? AND in_company(h.company_id) AND h.recall_id=? AND h.lot_id=? FOR UPDATE OF h""", a.tenant(), id, lotId);
             require(
                     hold.get("status").equals("HELD"),
                     "Lot " + hold.get("number") + " was already released from recall " + number);
@@ -366,7 +370,12 @@ public class RecallService {
             out.put("status", "RELEASED");
             out.put(
                     "lotStatus",
-                    str(s.one("SELECT status FROM lots WHERE tenant_id=? AND id=?", a.tenant(), lotId), "status"));
+                    str(
+                            s.one(
+                                    "SELECT status FROM lots WHERE tenant_id=? AND in_company(lots.company_id) AND id=?",
+                                    a.tenant(),
+                                    lotId),
+                            "status"));
             out.put("stillHeldBy", RecallHolds.holdingRecall(s, a.tenant(), lotId));
             out.put("unsettledLots", outstanding(a.tenant(), id).get("unsettledLots"));
             return out;
@@ -401,7 +410,7 @@ public class RecallService {
             } else override = null;
             // V70: the holds still standing end with the recall; deferred quality decisions on those lots take effect.
             var ending = s.list(
-                    "SELECT lot_id FROM recall_holds WHERE tenant_id=? AND recall_id=? AND status='HELD' ORDER BY lot_id",
+                    "SELECT lot_id FROM recall_holds WHERE tenant_id=? AND in_company(recall_holds.company_id) AND recall_id=? AND status='HELD' ORDER BY lot_id",
                     a.tenant(),
                     id);
             s.db().update(
@@ -457,7 +466,10 @@ public class RecallService {
     /** Downloads of the notification list (customer contact data) are audited, like audit-trail exports. */
     @Transactional
     public void recordExport(Actor a, String id) {
-        var r = s.one("SELECT number,customers FROM recalls WHERE tenant_id=? AND id=?", a.tenant(), id);
+        var r = s.one(
+                "SELECT number,customers FROM recalls WHERE tenant_id=? AND in_company(recalls.company_id) AND id=?",
+                a.tenant(),
+                id);
         s.audit(
                 a,
                 "RECALL_NOTIFICATIONS_EXPORTED",
@@ -472,16 +484,16 @@ public class RecallService {
      */
     Map<String, Object> outstanding(String tenant, String id) {
         return s.one("""
-                SELECT (SELECT COUNT(*) FROM recall_customers c WHERE c.tenant_id=r.tenant_id AND c.recall_id=r.id
+                SELECT (SELECT COUNT(*) FROM recall_customers c WHERE c.tenant_id=r.tenant_id AND in_company(c.company_id) AND c.recall_id=r.id
                           AND c.status='PENDING') AS "pendingCustomers",
                        (SELECT COUNT(*) FROM recall_holds h
-                        JOIN recall_lots x ON x.tenant_id=h.tenant_id AND x.recall_id=h.recall_id AND x.lot_id=h.lot_id
-                        LEFT JOIN ncrs n ON n.tenant_id=x.tenant_id AND n.id=x.ncr_id
-                        JOIN stock_balances b ON b.tenant_id=h.tenant_id AND b.lot_id=h.lot_id
-                        WHERE h.tenant_id=r.tenant_id AND h.recall_id=r.id AND h.status='HELD' AND b.quantity>0
+                        JOIN recall_lots x ON x.tenant_id=h.tenant_id AND in_company(x.company_id) AND x.recall_id=h.recall_id AND x.lot_id=h.lot_id
+                        LEFT JOIN ncrs n ON n.tenant_id=x.tenant_id AND in_company(n.company_id) AND n.id=x.ncr_id
+                        JOIN stock_balances b ON b.tenant_id=h.tenant_id AND in_company(b.company_id) AND b.lot_id=h.lot_id
+                        WHERE h.tenant_id=r.tenant_id AND in_company(h.company_id) AND h.recall_id=r.id AND h.status='HELD' AND b.quantity>0
                           AND NOT (COALESCE(x.containment,'')='HELD'
                                    AND COALESCE(n.status,'') IN ('DISPOSITIONED','CLOSED'))) AS "unsettledLots"
-                FROM recalls r WHERE r.tenant_id=? AND r.id=?""", tenant, id);
+                FROM recalls r WHERE r.tenant_id=? AND in_company(r.company_id) AND r.id=?""", tenant, id);
     }
 
     // ------------------------------------------------------------------ snapshot
@@ -500,7 +512,7 @@ public class RecallService {
             insertSuspects(a, id, suspects);
         } else
             for (var row : s.list(
-                    "SELECT lot_id FROM recall_suspects WHERE tenant_id=? AND recall_id=? ORDER BY lot_id",
+                    "SELECT lot_id FROM recall_suspects WHERE tenant_id=? AND in_company(recall_suspects.company_id) AND recall_id=? ORDER BY lot_id",
                     a.tenant(),
                     id)) suspects.add(str(row, "lot_id"));
         s.db().update("DELETE FROM recall_lots WHERE tenant_id=? AND recall_id=?", a.tenant(), id);
@@ -555,8 +567,8 @@ public class RecallService {
                     SELECT l.id,l.item_id,l.warehouse_id,l.status,i.uom,COALESCE(b.quantity,0) AS quantity,
                            COALESCE(b.reserved,0) AS reserved,COALESCE(b.value_amount,0) AS value_amount
                     FROM lots l JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
-                    LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
-                    WHERE l.tenant_id=? AND l.id IN (SELECT jsonb_array_elements_text(?::jsonb))""", t, s.encode(relation.keySet()));
+                    LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
+                    WHERE l.tenant_id=? AND in_company(l.company_id) AND l.id IN (SELECT jsonb_array_elements_text(?::jsonb))""", t, s.encode(relation.keySet()));
             var batch = new ArrayList<Object[]>();
             for (var l : rows) {
                 String lot = str(l, "id");
@@ -587,9 +599,9 @@ public class RecallService {
                         SELECT d.id,d.sales_order_id,so.customer_id,d.lot_id,l.item_id,d.reference,d.quantity,d.returned,
                                d.created_at
                         FROM deliveries d
-                        JOIN sales_orders so ON so.tenant_id=d.tenant_id AND so.id=d.sales_order_id
-                        JOIN lots l ON l.tenant_id=d.tenant_id AND l.id=d.lot_id
-                        WHERE d.tenant_id=? AND d.lot_id IN (SELECT jsonb_array_elements_text(?::jsonb))
+                        JOIN sales_orders so ON so.tenant_id=d.tenant_id AND in_company(so.company_id) AND so.id=d.sales_order_id
+                        JOIN lots l ON l.tenant_id=d.tenant_id AND in_company(l.company_id) AND l.id=d.lot_id
+                        WHERE d.tenant_id=? AND in_company(d.company_id) AND d.lot_id IN (SELECT jsonb_array_elements_text(?::jsonb))
                         ORDER BY d.created_at,d.id""", t, s.encode(relation.keySet()));
         var customers = new LinkedHashSet<String>();
         var batch = new ArrayList<Object[]>();
@@ -642,13 +654,19 @@ public class RecallService {
     // ------------------------------------------------------------------ helpers
 
     private Map<String, Object> locked(Actor a, String id) {
-        return s.one("SELECT * FROM recalls WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
+        return s.one(
+                "SELECT * FROM recalls WHERE tenant_id=? AND in_company(recalls.company_id) AND id=? FOR UPDATE",
+                a.tenant(),
+                id);
     }
 
     private String number(Actor a) {
         for (int attempt = 0; attempt < 20; attempt++) {
             String candidate = s.number(a, "RCL");
-            if (s.list("SELECT 1 FROM recalls WHERE tenant_id=? AND number=?", a.tenant(), candidate)
+            if (s.list(
+                            "SELECT 1 FROM recalls WHERE tenant_id=? AND in_company(recalls.company_id) AND number=?",
+                            a.tenant(),
+                            candidate)
                     .isEmpty()) return candidate;
         }
         throw new IllegalStateException("Could not allocate a unique recall number");

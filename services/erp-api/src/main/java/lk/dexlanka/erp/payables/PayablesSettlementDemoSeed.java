@@ -77,7 +77,7 @@ public class PayablesSettlementDemoSeed implements ApplicationRunner {
         var advance = s.list("""
                 SELECT p.id FROM supplier_payments p
                 JOIN idempotency_keys k ON k.tenant_id=p.tenant_id AND k.request_key='demo-v27-payment-advance'
-                WHERE p.tenant_id=? AND p.supplier_id='resinco' AND p.status='POSTED' AND p.advance_amount>=20000
+                WHERE p.tenant_id=? AND in_company(p.company_id) AND p.supplier_id='resinco' AND p.status='POSTED' AND p.advance_amount>=20000
                 ORDER BY p.created_at LIMIT 1""", T);
         if (advance.isEmpty()
                 || s.list("SELECT 1 FROM partners WHERE tenant_id=? AND id='packco'", T)
@@ -194,7 +194,10 @@ public class PayablesSettlementDemoSeed implements ApplicationRunner {
                         "demo-v48-" + key + "-payment"),
                 "id");
         payments.submit(finance, id, "demo-v48-" + key + "-payment-submit");
-        if (s.one("SELECT status FROM supplier_payments WHERE tenant_id=? AND id=?", T, id)
+        if (s.one(
+                        "SELECT status FROM supplier_payments WHERE tenant_id=? AND in_company(supplier_payments.company_id) AND id=?",
+                        T,
+                        id)
                 .get("status")
                 .equals("SUBMITTED")) payments.approve(DemoPersonas.ADMIN, id, "demo-v48-" + key + "-payment-approve");
     }
@@ -202,7 +205,7 @@ public class PayablesSettlementDemoSeed implements ApplicationRunner {
     private BigDecimal open(String invoice) {
         return dec(s.one(
                         "SELECT " + PayablesRules.OPEN_SQL
-                                + " AS open FROM supplier_invoices si WHERE si.tenant_id=? AND si.id=?",
+                                + " AS open FROM supplier_invoices si WHERE si.tenant_id=? AND in_company(si.company_id) AND si.id=?",
                         T,
                         invoice)
                 .get("open"));

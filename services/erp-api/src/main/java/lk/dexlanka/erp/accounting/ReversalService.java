@@ -54,8 +54,10 @@ public class ReversalService {
         a.allow(FINANCE);
         LocalDate requested = AccountingRules.optionalDate(c.postingDate(), "posting date");
         return s.once(a, key, "je-reverse:" + entryId, c, () -> {
-            var entry =
-                    s.one("SELECT * FROM journal_entries WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), entryId);
+            var entry = s.one(
+                    "SELECT * FROM journal_entries WHERE tenant_id=? AND in_company(journal_entries.company_id) AND id=? FOR UPDATE",
+                    a.tenant(),
+                    entryId);
             String reference = str(entry, "reference");
             // V79: a year-end closing journal is reversed only by reopening its fiscal year (ADMIN, audited).
             require(

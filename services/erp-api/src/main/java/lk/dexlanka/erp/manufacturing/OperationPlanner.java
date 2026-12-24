@@ -108,7 +108,10 @@ class OperationPlanner {
     }
 
     boolean routed(String tenant, String orderId) {
-        return !s.list("SELECT 1 FROM mo_operations WHERE tenant_id=? AND order_id=? LIMIT 1", tenant, orderId)
+        return !s.list(
+                        "SELECT 1 FROM mo_operations WHERE tenant_id=? AND in_company(mo_operations.company_id) AND order_id=? LIMIT 1",
+                        tenant,
+                        orderId)
                 .isEmpty();
     }
 
@@ -117,13 +120,13 @@ class OperationPlanner {
         s.db().update("""
                         UPDATE mo_operations SET status='READY',ready_at=now(),updated_at=now()
                         WHERE tenant_id=? AND order_id=? AND status='PENDING'
-                          AND seq=(SELECT MIN(seq) FROM mo_operations WHERE tenant_id=? AND order_id=? AND status<>'CANCELLED')""", tenant, orderId, tenant, orderId);
+                          AND seq=(SELECT MIN(seq) FROM mo_operations WHERE tenant_id=? AND in_company(mo_operations.company_id) AND order_id=? AND status<>'CANCELLED')""", tenant, orderId, tenant, orderId);
     }
 
     /** The order was put on hold: every running operation pauses (its time log closes) and frees its work center. */
     void pauseRunning(Actor a, Map<String, Object> order) {
         for (var op : s.list(
-                "SELECT op.*,m.code AS machine_code FROM mo_operations op JOIN machines m ON m.tenant_id=op.tenant_id AND m.id=op.machine_id WHERE op.tenant_id=? AND op.order_id=? AND op.status='IN_PROGRESS' ORDER BY op.seq",
+                "SELECT op.*,m.code AS machine_code FROM mo_operations op JOIN machines m ON m.tenant_id=op.tenant_id AND m.id=op.machine_id WHERE op.tenant_id=? AND in_company(op.company_id) AND op.order_id=? AND op.status='IN_PROGRESS' ORDER BY op.seq",
                 a.tenant(),
                 order.get("id"))) {
             closeLog(a.tenant(), str(op, "id"), "ORDER_PAUSED");
@@ -160,7 +163,7 @@ class OperationPlanner {
      */
     void checkOutput(String tenant, Map<String, Object> order, BigDecimal good, boolean last) {
         var ops = s.list(
-                "SELECT seq,name,status,good_qty FROM mo_operations WHERE tenant_id=? AND order_id=? AND status<>'CANCELLED' ORDER BY seq",
+                "SELECT seq,name,status,good_qty FROM mo_operations WHERE tenant_id=? AND in_company(mo_operations.company_id) AND order_id=? AND status<>'CANCELLED' ORDER BY seq",
                 tenant,
                 order.get("id"));
         if (ops.isEmpty()) return;
@@ -201,11 +204,11 @@ class OperationPlanner {
                         UPDATE machines SET status='IDLE'
                         WHERE tenant_id=? AND id=? AND status='RUNNING'
                           AND NOT EXISTS (SELECT 1 FROM mo_operations op
-                                          WHERE op.tenant_id=machines.tenant_id AND op.machine_id=machines.id AND op.status='IN_PROGRESS')
+                                          WHERE op.tenant_id=machines.tenant_id AND in_company(op.company_id) AND op.machine_id=machines.id AND op.status='IN_PROGRESS')
                           AND NOT EXISTS (SELECT 1 FROM manufacturing_orders o
-                                          WHERE o.tenant_id=machines.tenant_id AND o.machine_id=machines.id
+                                          WHERE o.tenant_id=machines.tenant_id AND in_company(o.company_id) AND o.machine_id=machines.id
                                             AND o.status IN ('IN_PROGRESS','PARTIALLY_COMPLETED')
-                                            AND NOT EXISTS (SELECT 1 FROM mo_operations x WHERE x.tenant_id=o.tenant_id AND x.order_id=o.id))""", a.tenant(), machineId);
+                                            AND NOT EXISTS (SELECT 1 FROM mo_operations x WHERE x.tenant_id=o.tenant_id AND in_company(x.company_id) AND x.order_id=o.id))""", a.tenant(), machineId);
         if (changed > 0) history(a, machineId, "RUNNING", "IDLE", source, reference, reason);
     }
 

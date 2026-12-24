@@ -91,7 +91,10 @@ public class PeriodCloseOverrides implements PeriodCloseGuard {
     public Map<String, Object> approve(Actor a, String id, String key) {
         a.allow(FINANCE);
         return s.once(a, key, "close-override-approve:" + id, Map.of(), () -> {
-            var o = s.one("SELECT * FROM period_close_overrides WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
+            var o = s.one(
+                    "SELECT * FROM period_close_overrides WHERE tenant_id=? AND in_company(period_close_overrides.company_id) AND id=? FOR UPDATE",
+                    a.tenant(),
+                    id);
             require("REQUESTED".equals(o.get("status")), "Only a requested override can be approved");
             if (!approvers(str(o, "requested_by")).roleMayApprove(a))
                 throw new AccessDeniedException("Your role cannot perform this action");
@@ -126,7 +129,7 @@ public class PeriodCloseOverrides implements PeriodCloseGuard {
         var checklist = query.compute(a, end);
         var failing = checklist.failing();
         var open = s.list(
-                "SELECT * FROM period_close_overrides WHERE tenant_id=? AND period_end=? AND status IN ('REQUESTED','APPROVED') FOR UPDATE",
+                "SELECT * FROM period_close_overrides WHERE tenant_id=? AND in_company(period_close_overrides.company_id) AND period_end=? AND status IN ('REQUESTED','APPROVED') FOR UPDATE",
                 a.tenant(),
                 end);
         if (failing.isEmpty()) {
@@ -182,7 +185,7 @@ public class PeriodCloseOverrides implements PeriodCloseGuard {
     /** The check codes an APPROVED override of the period covers (empty when there is none). */
     static Set<String> approvedCodes(Store s, String tenant, LocalDate end) {
         var rows = s.list(
-                "SELECT failing_checks::text AS failing_checks FROM period_close_overrides WHERE tenant_id=? AND period_end=? AND status='APPROVED'",
+                "SELECT failing_checks::text AS failing_checks FROM period_close_overrides WHERE tenant_id=? AND in_company(period_close_overrides.company_id) AND period_end=? AND status='APPROVED'",
                 tenant,
                 end);
         return rows.isEmpty() ? Set.of() : codesOf(s, rows.getFirst().get("failing_checks"));
@@ -199,7 +202,7 @@ public class PeriodCloseOverrides implements PeriodCloseGuard {
                 LEFT JOIN users ru ON ru.id=o.requested_by
                 LEFT JOIN users au ON au.id=o.approved_by
                 LEFT JOIN users uu ON uu.id=o.used_by
-                WHERE o.tenant_id=? AND o.period_end=?
+                WHERE o.tenant_id=? AND in_company(o.company_id) AND o.period_end=?
                 ORDER BY o.requested_at DESC,o.id DESC LIMIT 1""", a.tenant(), end);
         if (rows.isEmpty()) return null;
         var o = new LinkedHashMap<String, Object>(rows.getFirst());

@@ -50,7 +50,7 @@ public class RefundService {
         return s.once(a, key, "customer-refund", c, () -> {
             PosReceivables.requireAvailableAdvance(s, a, c.receiptId());
             var r = s.one(
-                    "SELECT r.*,p.name AS customer FROM customer_receipts r JOIN partners p ON p.tenant_id=r.tenant_id AND p.id=r.customer_id WHERE r.tenant_id=? AND r.id=? FOR UPDATE OF r",
+                    "SELECT r.*,p.name AS customer FROM customer_receipts r JOIN partners p ON p.tenant_id=r.tenant_id AND p.id=r.customer_id WHERE r.tenant_id=? AND in_company(r.company_id) AND r.id=? FOR UPDATE OF r",
                     a.tenant(),
                     c.receiptId());
             String receipt = str(r, "number");
@@ -140,13 +140,13 @@ public class RefundService {
         a.allow(FINANCE);
         return s.once(a, key, "customer-refund-reverse:" + id, c, () -> {
             var f = s.one(
-                    "SELECT f.*,p.name AS customer FROM customer_refunds f JOIN partners p ON p.tenant_id=f.tenant_id AND p.id=f.customer_id WHERE f.tenant_id=? AND f.id=? FOR UPDATE OF f",
+                    "SELECT f.*,p.name AS customer FROM customer_refunds f JOIN partners p ON p.tenant_id=f.tenant_id AND p.id=f.customer_id WHERE f.tenant_id=? AND in_company(f.company_id) AND f.id=? FOR UPDATE OF f",
                     a.tenant(),
                     id);
             String number = str(f, "number");
             require(str(f, "status").equals("POSTED"), "Refund " + number + " is already reversed");
             var r = s.one(
-                    "SELECT * FROM customer_receipts WHERE tenant_id=? AND id=? FOR UPDATE",
+                    "SELECT * FROM customer_receipts WHERE tenant_id=? AND in_company(customer_receipts.company_id) AND id=? FOR UPDATE",
                     a.tenant(),
                     f.get("receipt_id"));
             LocalDate date = ReceivablesRules.date(c.date(), "reversal date");

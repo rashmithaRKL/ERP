@@ -13,6 +13,9 @@ const SiteAccessTab = lazy(() =>
   import('../features/admin/SiteAccessTab').then((m) => ({ default: m.SiteAccessTab })),
 );
 const UsersTab = lazy(() => import('../features/admin/UsersTab').then((m) => ({ default: m.UsersTab })));
+const CompaniesTab = lazy(() =>
+  import('../features/admin/CompaniesTab').then((m) => ({ default: m.CompaniesTab })),
+);
 const PoliciesTab = lazy(() =>
   import('../features/admin/PoliciesTab').then((m) => ({ default: m.PoliciesTab })),
 );
@@ -46,6 +49,7 @@ const IndustryPackagesTab = lazy(() =>
 const TABS: { value: string; label: string; module?: string }[] = [
   { value: 'organization', label: 'Organization' },
   { value: 'users', label: 'Users' },
+  { value: 'companies', label: 'Companies' },
   { value: 'site-access', label: 'Site access', module: 'WAREHOUSE' },
   { value: 'policies', label: 'Approval policies' },
   { value: 'imports', label: 'Imports' },
@@ -62,7 +66,7 @@ const TABS: { value: string; label: string; module?: string }[] = [
 
 /**
  * Route `/settings`. Everyone sees the organization, connectivity and motion settings (and changes their own password
- * from the profile menu); administrators also get users, site access (V37), approval policies, CSV imports,
+ * from the profile menu); administrators also get users, companies (MB-28a), site access (V37), approval policies, CSV imports,
  * industry starter packages (V83), the audit trail, sign-in activity (EP-1b), accounting periods, taxes, telemetry imports, subscription, licence and backups. `?tab=licence` opens a
  * section directly (header banner link); the attention center links to `?tab=backups`.
  */
@@ -94,6 +98,7 @@ export default function AdministrationPage() {
             }
           >
             {tab === 'users' && <UsersTab />}
+            {tab === 'companies' && <CompaniesTab />}
             {tab === 'site-access' && <SiteAccessTab />}
             {tab === 'policies' && <PoliciesTab />}
             {tab === 'imports' && <ImportsTab />}

@@ -60,16 +60,16 @@ public class WriteOffService {
             SELECT i.id,i.number,i.customer_id,p.name AS customer,i.invoice_date,i.due_date,i.status,i.gross_amount,
                    i.open_amount,
                    COALESCE((SELECT SUM(w.amount) FROM customer_write_offs w
-                             WHERE w.tenant_id=i.tenant_id AND w.invoice_id=i.id AND w.status IN ('DRAFT','SUBMITTED')),0) AS pending,
+                             WHERE w.tenant_id=i.tenant_id AND in_company(w.company_id) AND w.invoice_id=i.id AND w.status IN ('DRAFT','SUBMITTED')),0) AS pending,
                    GREATEST(i.invoice_date,
                             (SELECT MAX(x.allocated_on) FROM customer_receipt_allocations x
-                             WHERE x.tenant_id=i.tenant_id AND x.invoice_id=i.id),
+                             WHERE x.tenant_id=i.tenant_id AND in_company(x.company_id) AND x.invoice_id=i.id),
                             (SELECT MAX(c.credit_date) FROM customer_credit_notes c
-                             WHERE c.tenant_id=i.tenant_id AND c.invoice_id=i.id),
+                             WHERE c.tenant_id=i.tenant_id AND in_company(c.company_id) AND c.invoice_id=i.id),
                             (SELECT MAX(COALESCE(w.reversed_on,w.write_off_date)) FROM customer_write_offs w
-                             WHERE w.tenant_id=i.tenant_id AND w.invoice_id=i.id AND w.status IN ('POSTED','REVERSED'))) AS latest
+                             WHERE w.tenant_id=i.tenant_id AND in_company(w.company_id) AND w.invoice_id=i.id AND w.status IN ('POSTED','REVERSED'))) AS latest
             FROM customer_invoices i JOIN partners p ON p.tenant_id=i.tenant_id AND p.id=i.customer_id
-            WHERE i.tenant_id=? AND i.status IN ('POSTED','PARTLY_PAID') AND i.open_amount>0""";
+            WHERE i.tenant_id=? AND in_company(i.company_id) AND i.status IN ('POSTED','PARTLY_PAID') AND i.open_amount>0""";
 
     private final Store s;
     private final ApprovalPolicyService policies;
@@ -224,7 +224,7 @@ public class WriteOffService {
             ReceivablesRules.notFuture(date, "A reversal");
             s.openPeriod(a, date);
             s.one(
-                    "SELECT id FROM customer_invoices WHERE tenant_id=? AND id=? FOR UPDATE",
+                    "SELECT id FROM customer_invoices WHERE tenant_id=? AND in_company(customer_invoices.company_id) AND id=? FOR UPDATE",
                     a.tenant(),
                     w.get("invoice_id"));
             BigDecimal amount = dec(w.get("amount"));
@@ -281,7 +281,7 @@ public class WriteOffService {
                     var r = candidates.get(invoiceId);
                     if (r == null) {
                         var inv = s.one(
-                                "SELECT number FROM customer_invoices WHERE tenant_id=? AND id=?",
+                                "SELECT number FROM customer_invoices WHERE tenant_id=? AND in_company(customer_invoices.company_id) AND id=?",
                                 a.tenant(),
                                 invoiceId);
                         require(
@@ -468,7 +468,7 @@ public class WriteOffService {
                         : "Invoice " + invoice + " was last settled on " + latest
                                 + "; date the write-off on or after it");
         BigDecimal pending = dec(s.one(
-                        "SELECT COALESCE(SUM(amount),0) AS v FROM customer_write_offs WHERE tenant_id=? AND invoice_id=? AND status IN ('DRAFT','SUBMITTED') AND id<>?",
+                        "SELECT COALESCE(SUM(amount),0) AS v FROM customer_write_offs WHERE tenant_id=? AND in_company(customer_write_offs.company_id) AND invoice_id=? AND status IN ('DRAFT','SUBMITTED') AND id<>?",
                         a.tenant(),
                         inv.get("id"),
                         self == null ? "" : self)
@@ -524,11 +524,17 @@ public class WriteOffService {
 
     /** The tenant's invoice, locked (404 for another tenant's). */
     private Map<String, Object> invoice(Actor a, String id) {
-        return s.one("SELECT * FROM customer_invoices WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
+        return s.one(
+                "SELECT * FROM customer_invoices WHERE tenant_id=? AND in_company(customer_invoices.company_id) AND id=? FOR UPDATE",
+                a.tenant(),
+                id);
     }
 
     private Map<String, Object> locked(Actor a, String id) {
-        s.one("SELECT id FROM customer_write_offs WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
+        s.one(
+                "SELECT id FROM customer_write_offs WHERE tenant_id=? AND in_company(customer_write_offs.company_id) AND id=? FOR UPDATE",
+                a.tenant(),
+                id);
         return writeOff(a, id);
     }
 
@@ -537,9 +543,9 @@ public class WriteOffService {
                 SELECT w.*,w.write_off_date::text AS write_off_date,i.number AS invoice_number,p.name AS customer,
                        i.status AS invoice_status,i.open_amount AS invoice_open
                 FROM customer_write_offs w
-                JOIN customer_invoices i ON i.tenant_id=w.tenant_id AND i.id=w.invoice_id
+                JOIN customer_invoices i ON i.tenant_id=w.tenant_id AND in_company(i.company_id) AND i.id=w.invoice_id
                 JOIN partners p ON p.tenant_id=w.tenant_id AND p.id=w.customer_id
-                WHERE w.tenant_id=? AND w.id=?""", a.tenant(), id);
+                WHERE w.tenant_id=? AND in_company(w.company_id) AND w.id=?""", a.tenant(), id);
     }
 
     private Map<String, Object> result(Actor a, String id) {

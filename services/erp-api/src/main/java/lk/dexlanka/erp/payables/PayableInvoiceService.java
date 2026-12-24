@@ -263,8 +263,8 @@ public class PayableInvoiceService {
         return s.once(a, key, "debit-note-apply:" + debitNoteId, c, () -> {
             var note = s.one("""
                     SELECT n.*,n.total_amount-COALESCE((SELECT SUM(x.amount) FROM payable_allocations x
-                        WHERE x.tenant_id=n.tenant_id AND x.debit_note_id=n.id),0) AS open_amount
-                    FROM supplier_debit_notes n WHERE n.tenant_id=? AND n.id=?""", a.tenant(), debitNoteId);
+                        WHERE x.tenant_id=n.tenant_id AND in_company(x.company_id) AND x.debit_note_id=n.id),0) AS open_amount
+                    FROM supplier_debit_notes n WHERE n.tenant_id=? AND in_company(n.company_id) AND n.id=?""", a.tenant(), debitNoteId);
             BigDecimal open = dec(note.get("open_amount"));
             BigDecimal total = applyTo(a, str(note, "supplier_id"), c.allocations(), open, "debit note");
             LocalDate today = Store.today();
@@ -320,7 +320,7 @@ public class PayableInvoiceService {
         for (var l : lines)
             parts.add(str(
                             s.one(
-                                    "SELECT number FROM supplier_invoices WHERE tenant_id=? AND id=?",
+                                    "SELECT number FROM supplier_invoices WHERE tenant_id=? AND in_company(supplier_invoices.company_id) AND id=?",
                                     a.tenant(),
                                     l.invoiceId()),
                             "number")

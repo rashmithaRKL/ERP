@@ -44,15 +44,15 @@ class PayablesSettlementStateSections implements StateContributor {
         String advances = """
                 SELECT p.id,p.number,p.payment_date::text AS payment_date,p.amount,s.name AS supplier,p.supplier_id,
                        p.amount-COALESCE((SELECT SUM(x.amount) FROM payable_allocations x
-                          WHERE x.tenant_id=p.tenant_id AND x.payment_id=p.id),0) AS open_amount
+                          WHERE x.tenant_id=p.tenant_id AND in_company(x.company_id) AND x.payment_id=p.id),0) AS open_amount
                 FROM supplier_payments p JOIN partners s ON s.tenant_id=p.tenant_id AND s.id=p.supplier_id
-                WHERE p.tenant_id=? AND p.status='POSTED' AND p.payment_date<?""";
+                WHERE p.tenant_id=? AND in_company(p.company_id) AND p.status='POSTED' AND p.payment_date<?""";
         var out = new LinkedHashMap<String, Object>(s.one(
                 """
-                SELECT (SELECT COUNT(*) FROM supplier_write_offs WHERE tenant_id=t.id AND status='SUBMITTED') AS awaiting_approval,
-                       (SELECT COUNT(*) FROM supplier_write_offs WHERE tenant_id=t.id AND status='SUBMITTED' AND ?
+                SELECT (SELECT COUNT(*) FROM supplier_write_offs WHERE tenant_id=t.id AND in_company(supplier_write_offs.company_id) AND status='SUBMITTED') AS awaiting_approval,
+                       (SELECT COUNT(*) FROM supplier_write_offs WHERE tenant_id=t.id AND in_company(supplier_write_offs.company_id) AND status='SUBMITTED' AND ?
                           AND created_by<>? AND updated_by<>? AND submitted_by<>?) AS awaiting_my_approval,
-                       (SELECT COUNT(*) FROM supplier_write_offs WHERE tenant_id=t.id AND status='DRAFT') AS drafts,
+                       (SELECT COUNT(*) FROM supplier_write_offs WHERE tenant_id=t.id AND in_company(supplier_write_offs.company_id) AND status='DRAFT') AS drafts,
                        (SELECT COUNT(*) FROM (""" + advances + """
                         ) o WHERE o.open_amount>0) AS old_advances,
                        (SELECT COALESCE(SUM(o.open_amount),0) FROM (""" + advances + """
@@ -72,7 +72,7 @@ class PayablesSettlementStateSections implements StateContributor {
                                 SELECT w.id,w.number,w.kind,w.amount,w.write_off_date::text AS write_off_date,w.submitted_at,
                                        s.name AS supplier,(SELECT name FROM users u WHERE u.id=w.submitted_by) AS submitted_by_name
                                 FROM supplier_write_offs w JOIN partners s ON s.tenant_id=w.tenant_id AND s.id=w.supplier_id
-                                WHERE w.tenant_id=? AND w.status='SUBMITTED' AND w.created_by<>? AND w.updated_by<>? AND w.submitted_by<>?
+                                WHERE w.tenant_id=? AND in_company(w.company_id) AND w.status='SUBMITTED' AND w.created_by<>? AND w.updated_by<>? AND w.submitted_by<>?
                                 ORDER BY w.submitted_at,w.id
                                 LIMIT 5""", a.tenant(), a.id(), a.id(), a.id()) : List.of());
         out.put(

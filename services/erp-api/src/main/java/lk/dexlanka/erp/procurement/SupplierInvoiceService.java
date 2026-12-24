@@ -69,7 +69,7 @@ public class SupplierInvoiceService {
             var po = rules.locked(a, purchaseOrderId);
             String reference = c.supplierReference().strip();
             var duplicate = s.list(
-                    "SELECT number FROM supplier_invoices WHERE tenant_id=? AND supplier_id=? AND lower(supplier_reference)=lower(?) LIMIT 1",
+                    "SELECT number FROM supplier_invoices WHERE tenant_id=? AND in_company(supplier_invoices.company_id) AND supplier_id=? AND lower(supplier_reference)=lower(?) LIMIT 1",
                     a.tenant(),
                     po.get("supplier_id"),
                     reference);
@@ -88,7 +88,7 @@ public class SupplierInvoiceService {
         a.allow("FINANCE");
         return s.once(a, key, "invoice:" + receiptId, c, () -> {
             var r = s.one(
-                    "SELECT r.*,l.status FROM receipts r JOIN lots l ON l.tenant_id=r.tenant_id AND l.id=r.lot_id WHERE r.tenant_id=? AND r.id=?",
+                    "SELECT r.*,l.status FROM receipts r JOIN lots l ON l.tenant_id=r.tenant_id AND in_company(l.company_id) AND l.id=r.lot_id WHERE r.tenant_id=? AND in_company(r.company_id) AND r.id=?",
                     a.tenant(),
                     receiptId);
             require(r.get("status").equals("RELEASED"), "Only quality-released receipts can be matched");
@@ -140,10 +140,10 @@ public class SupplierInvoiceService {
                     SELECT r.*,lt.number AS lot,lt.status AS lot_status,pl.line_no,pl.item_id,i.uom,i.sku,
                            pl.unit AS order_unit,pl.unit_cost AS order_unit_cost
                     FROM receipts r
-                    JOIN lots lt ON lt.tenant_id=r.tenant_id AND lt.id=r.lot_id
-                    JOIN purchase_order_lines pl ON pl.tenant_id=r.tenant_id AND pl.id=r.purchase_order_line_id
+                    JOIN lots lt ON lt.tenant_id=r.tenant_id AND in_company(lt.company_id) AND lt.id=r.lot_id
+                    JOIN purchase_order_lines pl ON pl.tenant_id=r.tenant_id AND in_company(pl.company_id) AND pl.id=r.purchase_order_line_id
                     JOIN items i ON i.tenant_id=pl.tenant_id AND i.id=pl.item_id
-                    WHERE r.tenant_id=? AND r.purchase_order_id=? AND r.id=?
+                    WHERE r.tenant_id=? AND in_company(r.company_id) AND r.purchase_order_id=? AND r.id=?
                     FOR UPDATE OF r""", a.tenant(), poId, l.receiptId());
             require(
                     r.get("lot_status").equals("RELEASED"),
@@ -179,7 +179,7 @@ public class SupplierInvoiceService {
             BigDecimal clearing;
             if (quantity.compareTo(open) == 0) {
                 BigDecimal released = s.db().queryForObject(
-                                "SELECT COALESCE((SELECT SUM(matched_amount) FROM supplier_invoice_lines WHERE tenant_id=? AND receipt_id=?),0)+COALESCE((SELECT SUM(clearing_amount) FROM supplier_returns WHERE tenant_id=? AND receipt_id=?),0)",
+                                "SELECT COALESCE((SELECT SUM(matched_amount) FROM supplier_invoice_lines WHERE tenant_id=? AND in_company(supplier_invoice_lines.company_id) AND receipt_id=?),0)+COALESCE((SELECT SUM(clearing_amount) FROM supplier_returns WHERE tenant_id=? AND in_company(supplier_returns.company_id) AND receipt_id=?),0)",
                                 BigDecimal.class,
                                 a.tenant(),
                                 l.receiptId(),

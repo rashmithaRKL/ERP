@@ -125,7 +125,10 @@ public class AccountingDemoSeed implements ApplicationRunner {
         journals.submit(FINANCE, diesel, "demo-v24-diesel-submit");
         journals.approve(ADMIN, diesel, "demo-v24-diesel-approve");
         String entry = str(
-                s.one("SELECT entry_id FROM manual_journals WHERE tenant_id=? AND id=?", FINANCE.tenant(), diesel),
+                s.one(
+                        "SELECT entry_id FROM manual_journals WHERE tenant_id=? AND in_company(manual_journals.company_id) AND id=?",
+                        FINANCE.tenant(),
+                        diesel),
                 "entry_id");
         reversals.reverse(
                 FINANCE,

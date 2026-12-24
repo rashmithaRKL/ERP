@@ -96,7 +96,9 @@ public class TaxAdminService {
                     "A withholding code applies to purchases (supplier payments) only");
             if (!c.active() || !c.appliesTo().equals(str(code, "applies_to"))) {
                 // a default must stay usable: deactivating or narrowing a code used as a default is refused
-                var settings = s.list("SELECT * FROM tax_settings WHERE tenant_id=?", a.tenant());
+                var settings = s.list(
+                        "SELECT * FROM tax_settings WHERE tenant_id=? AND in_company(tax_settings.company_id)",
+                        a.tenant());
                 if (!settings.isEmpty()) {
                     var st = settings.getFirst();
                     boolean salesOk = c.active() && !c.appliesTo().equals("PURCHASES");
@@ -455,7 +457,7 @@ public class TaxAdminService {
                         INSERT INTO tax_settings(tenant_id,prices_include_tax,rounding,regime,default_sales_code_id,
                                                  default_purchase_code_id,exempt_code_id,updated_by,updated_at)
                         VALUES(?,?,?,?,?,?,?,?,now())
-                        ON CONFLICT (tenant_id) DO UPDATE SET prices_include_tax=EXCLUDED.prices_include_tax,
+                        ON CONFLICT (tenant_id,company_id) DO UPDATE SET prices_include_tax=EXCLUDED.prices_include_tax,
                             rounding=EXCLUDED.rounding,
                             regime=CASE WHEN ? THEN EXCLUDED.regime ELSE tax_settings.regime END,
                             default_sales_code_id=EXCLUDED.default_sales_code_id,
@@ -488,13 +490,17 @@ public class TaxAdminService {
     }
 
     private boolean used(String column, String tenant, String id) {
-        return !s.list("SELECT 1 FROM tax_lines WHERE tenant_id=? AND " + column + "=? LIMIT 1", tenant, id)
+        return !s.list(
+                        "SELECT 1 FROM tax_lines WHERE tenant_id=? AND in_company(tax_lines.company_id) AND " + column
+                                + "=? LIMIT 1",
+                        tenant,
+                        id)
                 .isEmpty();
     }
 
     private LocalDate lastTaxed(String tenant, String componentId) {
         var rows = s.list(
-                "SELECT max(document_date) AS d FROM tax_lines WHERE tenant_id=? AND component_id=?",
+                "SELECT max(document_date) AS d FROM tax_lines WHERE tenant_id=? AND in_company(tax_lines.company_id) AND component_id=?",
                 tenant,
                 componentId);
         Object d = rows.getFirst().get("d");
