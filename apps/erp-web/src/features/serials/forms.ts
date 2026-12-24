@@ -93,6 +93,45 @@ export function editSerialSettings({ openForm }: Workspace, item: Row, qc: Query
   });
 }
 
+/**
+ * V122: "Each unit has its own barcode" switches serial tracking on (any serial format, warranty terms kept). The units
+ * already in stock then need a code each: the Unit barcodes panel offers to generate them.
+ */
+export function turnOnUnitBarcodes({ openForm, notify }: Workspace, item: Row, qc: QueryClient) {
+  const stock = Number(item.on_hand ?? 0);
+  openForm({
+    title: `Each unit of ${text(item.sku)} has its own barcode`,
+    description:
+      'Every unit gets a barcode of its own, like a serial number, and each code sells once at the till. ' +
+      (stock > 0
+        ? `The ${stock} ${text(item.uom)} already in stock need a code each: scan the labels they carry or generate codes next. `
+        : '') +
+      "Scanning the product's own barcode at the till then asks which unit it is. A pickup order cannot hold the product.",
+    submit: 'Turn on unit barcodes',
+    fields: [],
+    run: async (_values, key) => {
+      const result = await request(
+        `/serials/items/${item.id}/settings`,
+        {
+          serialTracked: true,
+          serialFormat: 'ANY',
+          warrantyMonths: item.warranty_months ?? null,
+          warrantyType: item.warranty_type ?? null,
+        },
+        key,
+      );
+      await qc.invalidateQueries({ queryKey: [INVENTORY] });
+      await qc.invalidateQueries({ queryKey: ['items'] });
+      notify(
+        stock > 0
+          ? `Unit barcodes are on for ${text(item.sku)}. Give the ${stock} ${text(item.uom)} in stock their codes in Unit barcodes.`
+          : `Unit barcodes are on for ${text(item.sku)}.`,
+      );
+      return result;
+    },
+  });
+}
+
 /** Inspection, defect and scrap of one unit (`POST /serials/units/{id}/status`). */
 export function changeUnitStatus({ openForm }: Workspace, unit: Row, mayScrap: boolean, qc: QueryClient) {
   const moves = statusMoves(text(unit.status), { scrap: mayScrap });

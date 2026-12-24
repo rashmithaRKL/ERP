@@ -1,27 +1,22 @@
-import { useState } from 'react';
-import { AnimatePresence } from 'motion/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Barcode, Pencil } from 'lucide-react';
 import { useWorkspace } from '../../app/workspace';
-import { Table } from '../../components';
 import type { Row } from '../../lib/api';
 import { text } from '../../lib/format';
-import { usePaged } from '../inventory/api';
-import { dateTime, LoadMore, QueryState } from '../inventory/shared';
 import { SERIAL_ROLES } from './api';
-import { editSerialSettings, trackingBlocker } from './forms';
-import { SerialStatusBadge } from './SerialBadges';
-import { SerialDrawer } from './SerialDrawer';
+import { editSerialSettings, trackingBlocker, turnOnUnitBarcodes } from './forms';
+import { UnitBarcodesPanel } from './UnitBarcodesPanel';
 import './serials.css';
 
-/** V112 item drawer section: the item's serial tracking and warranty terms, and its registered units. */
-export function ItemSerialsSection({ item }: { item: Row }) {
+/**
+ * V112 item drawer section: the item's serial tracking and warranty terms; V122: its units and their own barcodes
+ * (`UnitBarcodesPanel`). `focus` is a unit code scanned in Products search.
+ */
+export function ItemSerialsSection({ item, focus }: { item: Row; focus?: string }) {
   const workspace = useWorkspace();
   const qc = useQueryClient();
-  const [open, setOpen] = useState<string>();
   const tracked = item.serial_tracked === true;
   const blocker = trackingBlocker(item);
-  const { query, rows } = usePaged('serial-units', '/serials/units', { itemId: item.id, limit: 50 }, tracked);
   const editable = workspace.can(...SERIAL_ROLES.settings) && (tracked || !blocker);
   return (
     <>
@@ -41,11 +36,13 @@ export function ItemSerialsSection({ item }: { item: Row }) {
         <div className="serial-warranty">
           <div>
             <span>Serial tracking</span>
-            <strong>{tracked ? 'One serial per unit' : 'Off'}</strong>
+            <strong>{tracked ? 'One serial (own barcode) per unit' : 'Off'}</strong>
           </div>
           <div>
             <span>Serial format</span>
-            <strong>{item.serial_format === 'IMEI' ? 'IMEI (15 digits)' : 'Any serial'}</strong>
+            <strong>
+              {item.serial_format === 'IMEI' ? 'IMEI (15 digits)' : 'Any serial or unit barcode'}
+            </strong>
           </div>
           <div>
             <span>Warranty</span>
@@ -57,46 +54,23 @@ export function ItemSerialsSection({ item }: { item: Row }) {
           </div>
         </div>
         {!tracked && blocker && <p className="muted inv-small">{blocker}</p>}
+        {!tracked && editable && (
+          <div className="unit-turn-on">
+            <p className="muted inv-small">
+              Give every unit its own barcode when each piece must be told apart (for example cakes with their
+              own label): each code sells once at the till.
+            </p>
+            <button
+              type="button"
+              className="button secondary small"
+              onClick={() => turnOnUnitBarcodes(workspace, item, qc)}
+            >
+              <Barcode size={13} /> Each unit has its own barcode
+            </button>
+          </div>
+        )}
       </div>
-      {tracked && (
-        <div className="drawer-section">
-          <h3>
-            <span>
-              <Barcode size={14} aria-hidden="true" /> Registered units
-            </span>
-          </h3>
-          <QueryState pending={query.isPending} error={query.error} retry={() => query.refetch()}>
-            {rows.length ? (
-              <>
-                <Table
-                  compact
-                  label={`Serial numbers of ${text(item.sku)}`}
-                  pageSize={Math.max(rows.length, 1)}
-                  rows={rows}
-                  onRow={(r) => setOpen(r.id)}
-                  columns={[
-                    { label: 'Serial', render: (r) => <code>{text(r.serial)}</code> },
-                    { label: 'Status', render: (r) => <SerialStatusBadge value={r.status} /> },
-                    {
-                      label: 'Location',
-                      render: (r) => text(r.warehouse_name) || (r.status === 'SOLD' ? 'Sold' : '—'),
-                    },
-                    { label: 'Updated', render: (r) => dateTime(r.updated_at) },
-                  ]}
-                />
-                <LoadMore query={query} count={rows.length} />
-              </>
-            ) : (
-              <p className="muted inv-small">
-                No serials registered yet. Register the serials of received lots in Inventory → Serials.
-              </p>
-            )}
-          </QueryState>
-        </div>
-      )}
-      <AnimatePresence>
-        {open && <SerialDrawer key={open} id={open} onClose={() => setOpen(undefined)} />}
-      </AnimatePresence>
+      {tracked && <UnitBarcodesPanel item={item} focus={focus} />}
     </>
   );
 }

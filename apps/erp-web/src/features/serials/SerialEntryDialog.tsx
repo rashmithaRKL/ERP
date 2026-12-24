@@ -50,6 +50,7 @@ export function SerialEntryDialog({
   initial = [],
   format = 'ANY',
   suggestions,
+  suggestionLabel = 'Sold on this receipt line, tap to add:',
   onlySuggestions = false,
   check,
   confirmLabel = 'Use these serials',
@@ -71,6 +72,8 @@ export function SerialEntryDialog({
   format?: SerialFormat;
   /** Serials to pick from with a tap (e.g. the serials still returnable on a receipt line). */
   suggestions?: string[];
+  /** What the suggestions are (default: a return's serials still returnable on the receipt line). */
+  suggestionLabel?: string;
   /** Only `suggestions` are accepted (a receipted return). */
   onlySuggestions?: boolean;
   check?: (serial: string) => Promise<string>;
@@ -215,7 +218,7 @@ export function SerialEntryDialog({
           </div>
           {offered.length > 0 && (
             <div className="serial-suggestions">
-              <span className="muted inv-small">Sold on this receipt line, tap to add:</span>
+              <span className="muted inv-small">{suggestionLabel}</span>
               <span className="serial-lines">
                 {offered.map((serial) => (
                   <button
