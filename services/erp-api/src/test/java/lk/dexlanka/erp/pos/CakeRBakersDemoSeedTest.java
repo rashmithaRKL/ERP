@@ -1,0 +1,245 @@
+package lk.dexlanka.erp.pos;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.List;
+import java.util.Map;
+import lk.dexlanka.erp.IntegrationTestBase;
+import lk.dexlanka.erp.accounting.DailyReconciliationQuery;
+import lk.dexlanka.erp.banking.BankAccountService;
+import lk.dexlanka.erp.banking.StatementImportService;
+import lk.dexlanka.erp.catalog.CatalogService;
+import lk.dexlanka.erp.catalog.CategoryService;
+import lk.dexlanka.erp.catalog.ItemService;
+import lk.dexlanka.erp.operator.ProvisioningService;
+import lk.dexlanka.erp.platform.AccountActivation;
+import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.DemoAccounts;
+import lk.dexlanka.erp.platform.OperatorFixture;
+import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.platform.WorkspaceBranding;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.transaction.PlatformTransactionManager;
+
+/**
+ * The CakeRBakers demo client: its own demo workspace on exactly POS + Accounts + Inventory (V113 client modules), the
+ * three sample sign-ins land in it, manufacturing is refused, the data is there and balanced, and a restart adds
+ * nothing.
+ */
+class CakeRBakersDemoSeedTest extends IntegrationTestBase {
+    @Autowired
+    ProvisioningService provisioning;
+
+    @Autowired
+    AccountActivation activations;
+
+    @Autowired
+    WorkspaceBranding branding;
+
+    @Autowired
+    CategoryService categories;
+
+    @Autowired
+    CatalogService catalog;
+
+    @Autowired
+    ItemService items;
+
+    @Autowired
+    PosSetupService setup;
+
+    @Autowired
+    PosSessionService sessions;
+
+    @Autowired
+    PosSaleService sales;
+
+    @Autowired
+    PosOverrideService overrides;
+
+    @Autowired
+    PosLedger ledger;
+
+    @Autowired
+    PosPickupService pickups;
+
+    @Autowired
+    PosCakeProduction cakes;
+
+    @Autowired
+    CodDeliveryService deliveries;
+
+    @Autowired
+    CodRemittanceService remittances;
+
+    @Autowired
+    PosTransferService transfers;
+
+    @Autowired
+    PosTransferQuery transferQuery;
+
+    @Autowired
+    BankAccountService banks;
+
+    @Autowired
+    StatementImportService imports;
+
+    @Autowired
+    ObjectMapper objectMapper;
+
+    @Autowired
+    PlatformTransactionManager transactions;
+
+    @Autowired
+    DailyReconciliationQuery reconciliation;
+
+    private static final String COUNTS = """
+            SELECT (SELECT count(*) FROM items WHERE tenant_id=?) AS items,
+                   (SELECT count(*) FROM pos_sales WHERE tenant_id=?) AS sales,
+                   (SELECT count(*) FROM pos_pickup_orders WHERE tenant_id=?) AS pickups,
+                   (SELECT count(*) FROM journal_entries WHERE tenant_id=?) AS journals,
+                   (SELECT count(*) FROM idempotency_keys WHERE tenant_id=?) AS keys,
+                   (SELECT count(*) FROM users WHERE tenant_id=?) AS users""";
+
+    /** The flagged lines of a daily reconciliation report (empty when it balances). */
+    @SuppressWarnings("unchecked")
+    private static List<String> flags(Map<String, Object> report) {
+        return ((List<Map<String, Object>>) report.get("sections"))
+                .stream()
+                        .flatMap(section -> ((List<Map<String, Object>>) section.get("lines")).stream())
+                        .filter(l -> Boolean.TRUE.equals(l.get("flagged")))
+                        .map(l -> l.get("code") + " " + l.get("scope") + ": " + l.get("source") + " vs "
+                                + l.get("ledger") + " · " + l.get("detail"))
+                        .toList();
+    }
+
+    @Test
+    void theClientWorkspaceIsSeededOnceWithItsModulesLoginsAndBalancedBooks() throws Exception {
+        // V114: the seed provisions as the database's one platform operator.
+        OperatorFixture.operator(s.db(), "unused");
+        var accounts = new DemoAccounts(s, passwords);
+        var factory = new StaticListableBeanFactory(Map.of("demoAccounts", accounts));
+        var seed = new CakeRBakersDemoSeed(
+                s,
+                passwords,
+                provisioning,
+                activations,
+                branding,
+                factory.getBeanProvider(DemoAccounts.class),
+                categories,
+                catalog,
+                items,
+                setup,
+                sessions,
+                sales,
+                overrides,
+                ledger,
+                pickups,
+                cakes,
+                deliveries,
+                remittances,
+                transfers,
+                transferQuery,
+                banks,
+                imports,
+                objectMapper,
+                transactions,
+                true);
+        seed.run(null);
+
+        var owner = row("SELECT id,tenant_id,role FROM users WHERE lower(email)=?", DemoAccounts.CLIENT_OWNER_EMAIL);
+        String tenant = str(owner, "tenant_id");
+        assertThat(row("SELECT name,currency,demo,brand_color FROM tenants WHERE id=?", tenant))
+                .containsEntry("name", "CakeRBakers")
+                .containsEntry("currency", "LKR")
+                .containsEntry("demo", true)
+                .containsEntry("brand_color", CakeRBakersDemoSeed.ACCENT);
+        assertThat(rows("SELECT email,role FROM users WHERE tenant_id=? ORDER BY role", tenant))
+                .extracting(r -> r.get("email") + " " + r.get("role"))
+                .containsExactly(
+                        DemoAccounts.CLIENT_OWNER_EMAIL + " ADMIN",
+                        DemoAccounts.CLIENT_CASHIER_EMAIL + " CASHIER",
+                        DemoAccounts.CLIENT_ACCOUNTS_EMAIL + " FINANCE");
+
+        // Bakery data, posted through the commands.
+        assertThat(count("SELECT count(*) FROM items WHERE tenant_id=?", tenant))
+                .isBetween(25L, 40L);
+        assertThat(count("SELECT count(*) FROM pos_registers WHERE tenant_id=?", tenant))
+                .isEqualTo(2);
+        assertThat(count("SELECT count(*) FROM pos_cod_couriers WHERE tenant_id=?", tenant))
+                .isEqualTo(2);
+        assertThat(count("SELECT count(*) FROM pos_pickup_orders WHERE tenant_id=? AND kind='CAKE'", tenant))
+                .isEqualTo(4);
+        assertThat(count(
+                        "SELECT count(*) FROM pos_sales p JOIN pos_sessions x ON x.tenant_id=p.tenant_id AND x.id=p.session_id WHERE p.tenant_id=? AND x.business_date=?",
+                        tenant,
+                        Store.today()))
+                .isGreaterThanOrEqualTo(8);
+        assertThat(rows("SELECT status FROM pos_bank_transfers WHERE tenant_id=? ORDER BY status", tenant))
+                .extracting(r -> r.get("status"))
+                .containsExactly("PENDING", "VERIFIED");
+        assertThat(count("SELECT count(*) FROM pos_sessions WHERE tenant_id=? AND status='CLOSED'", tenant))
+                .isEqualTo(1);
+
+        // The three sample sign-ins land in this workspace; the panel lists them under the client label.
+        assertThat(accounts.describe())
+                .filteredOn(a -> DemoAccounts.CLIENT.equals(a.get("client")))
+                .extracting(a -> a.get("email"))
+                .containsExactly(
+                        DemoAccounts.CLIENT_OWNER_EMAIL,
+                        DemoAccounts.CLIENT_CASHIER_EMAIL,
+                        DemoAccounts.CLIENT_ACCOUNTS_EMAIL);
+        for (var sample : List.of(
+                List.of(DemoAccounts.CLIENT_OWNER_EMAIL, "CakeR-Owner-2026"),
+                List.of(DemoAccounts.CLIENT_CASHIER_EMAIL, "CakeR-Cashier-2026"),
+                List.of(DemoAccounts.CLIENT_ACCOUNTS_EMAIL, "CakeR-Accounts-2026"))) {
+            var session = login(sample.get(0), sample.get(1));
+            mvc.perform(get("/api/auth/me").session(session))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.tenant.id").value(tenant))
+                    .andExpect(jsonPath("$.mustChangePassword").value(false))
+                    .andExpect(
+                            jsonPath("$.entitlements.modules").value(contains("CORE", "INVENTORY", "FINANCE", "POS")));
+        }
+
+        // Only those modules: manufacturing, sales orders and the rest are refused, the POS and stock are not.
+        var ownerSession = login(DemoAccounts.CLIENT_OWNER_EMAIL, "CakeR-Owner-2026");
+        mvc.perform(get("/api/manufacturing/orders").session(ownerSession))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MODULE_NOT_ENTITLED"));
+        mvc.perform(get("/api/sales/orders").session(ownerSession)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/inventory/lots").session(ownerSession)).andExpect(status().isOk());
+
+        // The books reconcile today.
+        var finance = new Actor(
+                str(row("SELECT id FROM users WHERE lower(email)=?", DemoAccounts.CLIENT_ACCOUNTS_EMAIL), "id"),
+                tenant,
+                DemoAccounts.CLIENT_ACCOUNTS_EMAIL,
+                "Malsha Fernando",
+                "FINANCE");
+        var report = reconciliation.daily(finance, Store.today().toString());
+        assertThat(flags(report)).as("flagged reconciliation lines").isEmpty();
+
+        // A restart adds nothing.
+        var before = s.db().queryForMap(COUNTS, tenant, tenant, tenant, tenant, tenant, tenant);
+        var hash = str(
+                row("SELECT password_hash FROM users WHERE tenant_id=? AND id=?", tenant, str(owner, "id")),
+                "password_hash");
+        seed.run(null);
+        assertThat(s.db().queryForMap(COUNTS, tenant, tenant, tenant, tenant, tenant, tenant))
+                .isEqualTo(before);
+        assertThat(count("SELECT count(*) FROM tenants WHERE name='CakeRBakers'"))
+                .isEqualTo(1);
+        assertThat(str(
+                        row("SELECT password_hash FROM users WHERE tenant_id=? AND id=?", tenant, str(owner, "id")),
+                        "password_hash"))
+                .isEqualTo(hash);
+    }
+}
