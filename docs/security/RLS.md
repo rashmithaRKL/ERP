@@ -15,8 +15,10 @@ security (RLS) is the second wall behind them. Plan: [MULTI_BUSINESS_PLAN.md](..
     USING (tenant_id = app_current_tenant()) WITH CHECK (tenant_id = app_current_tenant());
   ```
 
-  `app_current_tenant()` is `NULLIF(btrim(current_setting('app.tenant_id', true)), '')`. Missing, empty, blank or
-  unknown settings match no row: nothing is visible and every insert or update fails (`42501`, fail-closed).
+  `app_current_tenant()` is the trimmed `app.tenant_id`. **Fail closed, loudly:** when the setting is missing, empty
+  or blank, any statement on a tenant-owned table fails with SQLSTATE `42501` "No workspace context", so a forgotten
+  context can never read as "no rows" (a lockout counter at zero, no credit exposure, no approval policy, no seats in
+  use). An unknown or malformed id matches no row.
   `FORCE` applies the policy to the owner (the migration role) too. The policy is a plain equality on `tenant_id`, so
   the existing `(tenant_id, …)` indexes serve it.
 - **Platform-owned and global tables** (operators, plans, `tenants`, installation and pre-sign-in state) have no RLS.
@@ -34,7 +36,7 @@ the signed-in workspace user (`ErpUser`). Never request input. `platform.TenantC
 before each statement, runs `SELECT set_config('app.tenant_id', ?, true)` when the transaction's value differs from the
 context. The setting is transaction-local, so it ends at commit or rollback and a pooled connection never carries a
 workspace into the next borrower. A statement outside a Spring transaction runs in a database transaction of its own
-when a context exists; without one it sees nothing. Session-level `SET app.tenant_id` is never used
+when a context exists; without one, a statement on a tenant-owned table fails. Session-level `SET app.tenant_id` is never used
 (`TenantContextUsageTest`).
 
 Explicit scopes, all reviewed (`TenantContextUsageTest.EXPLICIT_SCOPES` is the list):
@@ -48,6 +50,10 @@ Explicit scopes, all reviewed (`TenantContextUsageTest.EXPLICIT_SCOPES` is the l
 | Background jobs, outbox, POS pickup expiry, licensing | Find workspaces with a definer function, then one transaction per workspace in its scope. |
 
 A bean's call to its own method skips the advisors: an entry point without an `Actor` must scope itself.
+
+Guards on the advisors: during a workspace user's request, a method called with an `Actor` of another workspace is
+refused (`AccessDeniedException`); a `@WorkspaceId` method is refused in any request that is not a platform operator's
+(server-side work without a request, such as seeds, may call it). The operator commands write the platform audit.
 
 ## Bypasses (the allow-list)
 
@@ -64,10 +70,10 @@ runtime role only, returning workspace ids or counts and never another workspace
 | `platform_outbox_workspaces(consumer, limit)`, `platform_outbox_backlog()` | outbox relay, health |
 | `platform_pickup_workspaces(limit)` | POS pickup expiry |
 | `platform_licensed_workspaces()` | licence user-limit sync |
-| `platform_workspace_overview(tenant, day, search)` | operator workspace list (plan, seats, last activity, admin match) |
+| `platform_workspace_overview(tenant, day, search)` | operator workspace list (plan, seats, last activity, whether an administrator's whole e-mail address equals the search; a part of an address matches nothing) |
 
-Inside each, the owner sets `app.platform_access = on` for its own statements (and restores it), which opens owner-only
-`platform_access` policies (`SELECT` on the tables they read; `INSERT` of a `NULL`-workspace `security_events` row).
+Inside each, the owner sets `app.platform_access = on` for its own statements (and restores it). There
+`app_current_tenant()` is NULL instead of an error, and owner-only `platform_access` policies open (`SELECT` on the tables they read; `INSERT` of a `NULL`-workspace `security_events` row).
 These policies name the owner role, so the runtime role setting the flag gets nothing (`RowLevelSecurityTest`).
 `TableClassificationTest` fails on any `platform_access` policy not on its list; `RowLevelSecurityTest` fails on any
 definer function not on the list above.
@@ -90,6 +96,10 @@ statements or a tenant-owned row is not `enforced`; `TableClassificationTest` ch
 A child without `tenant_id` needs a policy through its parent (see `background_job_runs`). Never add a second
 permissive policy or a definer function without a security review.
 
+A migration runs as the owner, which `FORCE` subjects to the policies with no context: a migration that reads or
+updates existing workspace rows (a backfill) fails until it lifts `FORCE` for its own statements
+(`ALTER TABLE t NO FORCE ROW LEVEL SECURITY; … ALTER TABLE t FORCE ROW LEVEL SECURITY;` in the same migration).
+
 ## New code paths
 
 - A request by a signed-in user: nothing to do.
@@ -106,4 +116,5 @@ Tests connect as the runtime role. `IntegrationTestBase.db()` (fixtures and asse
 application connection. A test calling a service directly with a workspace id and no `Actor` wraps the call in
 `TenantContext.call(tenant, …)`; a single-workspace test class may use `@InWorkspace(tenant)` instead. `tenancy.RowLevelSecurityTest` covers the catalogue, the roles, isolation, no
 context, malformed settings, a pool of one connection, the definer list, sign-in and the operator list;
-`tenancy.TenantContextUsageTest` pins where scopes are opened.
+`tenancy.FailClosedTest` every tenant-owned table and view without a context, the security checks, and the advisor
+guards; `tenancy.TenantContextUsageTest` pins where scopes are opened.

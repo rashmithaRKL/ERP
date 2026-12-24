@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.List;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.accounting.PostedHistoryTruncationTest;
+import lk.dexlanka.erp.platform.TenantContext;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -151,7 +152,8 @@ class RuntimeRoleTest extends IntegrationTestBase {
                 // machine_downtime is an automatically updatable view over downtime_events.
                 "DELETE FROM machine_downtime WHERE false",
                 "UPDATE flyway_schema_history SET checksum=checksum WHERE false"))
-            assertThatThrownBy(() -> s.db().execute(sql))
+            // In a workspace context, so that the view's row-level security (MB-1c) does not refuse it first.
+            assertThatThrownBy(() -> TenantContext.run("mb1b-probe", () -> s.db().execute(sql)))
                     .as(sql)
                     .isInstanceOf(DataAccessException.class)
                     .satisfies(e -> assertThat(((DataAccessException) e)

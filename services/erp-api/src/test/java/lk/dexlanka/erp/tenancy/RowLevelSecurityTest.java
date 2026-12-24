@@ -46,6 +46,7 @@ class RowLevelSecurityTest extends IntegrationTestBase {
             "platform_workspace_overview");
 
     private static final String POLICY = "(tenant_id = app_current_tenant())";
+    static final String NO_CONTEXT = "No workspace context";
     private static final String WAREHOUSES = "SELECT count(*) FROM warehouses WHERE tenant_id=?";
     private static final String NEW_WAREHOUSE =
             "INSERT INTO warehouses(id,tenant_id,factory_id,name,kind) VALUES(?,?,?,'Foreign','RAW')";
@@ -164,18 +165,29 @@ class RowLevelSecurityTest extends IntegrationTestBase {
     }
 
     @Test
-    void withoutAWorkspaceContextNothingIsVisibleAndNothingCanBeWritten() {
+    void withoutAWorkspaceContextEveryReadAndWriteFailsLoudly() {
         var a = createTenant();
         assertThat(TenantContext.current()).isNull();
-        assertThat(s.db().queryForObject(WAREHOUSES, Long.class, a.id())).isZero();
-        assertThat(s.db().queryForObject("SELECT count(*) FROM users", Long.class))
-                .isZero();
+        assertThatThrownBy(() -> s.db().queryForObject(WAREHOUSES, Long.class, a.id()))
+                .hasStackTraceContaining(NO_CONTEXT);
+        assertThatThrownBy(() -> s.db().queryForObject("SELECT count(*) FROM users", Long.class))
+                .hasStackTraceContaining(NO_CONTEXT);
         assertThatThrownBy(() -> s.db().update(NEW_WAREHOUSE, id(), a.id(), a.plant()))
-                .hasStackTraceContaining("violates row-level security policy");
+                .hasStackTraceContaining(NO_CONTEXT);
+        assertThatThrownBy(() -> s.db().update("DELETE FROM warehouses WHERE tenant_id=?", a.id()))
+                .hasStackTraceContaining(NO_CONTEXT);
 
-        // A setting that names no workspace shows nothing: empty, blank, unknown, or an injection attempt.
+        // A missing, empty or blank setting is no context: an error, never an empty result.
         var tx = new TransactionTemplate(transactions);
-        for (String value : Arrays.asList("", "   ", "no-such-workspace", a.id() + "' OR '1'='1", "%"))
+        for (String value : Arrays.asList("", "   "))
+            assertThatThrownBy(() -> tx.execute(status -> {
+                        s.db().queryForObject("SELECT set_config('app.tenant_id', ?, true)", String.class, value);
+                        return s.db().queryForObject("SELECT count(*) FROM warehouses", Long.class);
+                    }))
+                    .as("app.tenant_id = '%s'", value)
+                    .hasStackTraceContaining(NO_CONTEXT);
+        // A setting that names no workspace shows nothing: an unknown id, an injection attempt, a pattern.
+        for (String value : Arrays.asList("no-such-workspace", a.id() + "' OR '1'='1", "%"))
             assertThat(tx.<Long>execute(status -> {
                         s.db().queryForObject("SELECT set_config('app.tenant_id', ?, true)", String.class, value);
                         return s.db().queryForObject("SELECT count(*) FROM warehouses", Long.class);
@@ -246,7 +258,8 @@ class RowLevelSecurityTest extends IntegrationTestBase {
     }
 
     private static void assertNoContext(JdbcTemplate jdbc, String tenant) {
-        assertThat(jdbc.queryForObject(WAREHOUSES, Long.class, tenant)).isZero();
+        assertThatThrownBy(() -> jdbc.queryForObject(WAREHOUSES, Long.class, tenant))
+                .hasStackTraceContaining(NO_CONTEXT);
         assertThat(jdbc.queryForObject("SELECT coalesce(current_setting('app.tenant_id', true), '')", String.class))
                 .isEmpty();
     }

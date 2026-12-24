@@ -400,6 +400,9 @@ public class AccountActivation {
      */
     private Found find(String token, boolean lock) {
         if (token == null || !TOKEN.matcher(token).matches()) return new Found(null, "Malformed activation link");
+        // No workspace holds the token (inLinkWorkspace found none): not a workspace link, so no workspace table is
+        // read.
+        if (TenantContext.current() == null) return new Found(null, "Unknown activation link");
         String hash = hash(token);
         if (lock) {
             var owner = s.list("SELECT tenant_id FROM account_activation_tokens WHERE token_hash=?", hash);

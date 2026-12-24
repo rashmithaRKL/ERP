@@ -314,6 +314,9 @@ CREATE POLICY tenant_isolation ON <t>
   `SET` of `app.tenant_id` is forbidden (CI grep check).
 - Every database access runs inside a transaction (read-only transactions for queries). Access outside a
   transaction has no context and therefore sees nothing — a deliberate fail-closed behaviour, covered by a test.
+  (V120, lead review 24 Dec: stricter — with the setting missing, empty or blank, `app_current_tenant()` raises
+  "No workspace context" instead of returning NULL, so a forgotten context is an error, never an empty read that a
+  security check could take as "allow". Unknown or malformed ids still match no row.)
 - Transaction-local settings disappear at commit or rollback, so a pooled connection never carries a previous tenant.
 - Operator and cross-workspace jobs use the platform role explicitly, iterate workspaces, and set context per workspace.
   (V120: no second connection role; the cross-workspace reads are ten reviewed `SECURITY DEFINER` functions that

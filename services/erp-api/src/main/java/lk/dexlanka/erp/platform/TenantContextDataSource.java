@@ -24,7 +24,8 @@ import org.springframework.jdbc.datasource.DelegatingDataSource;
  *   <li><b>Outside a transaction</b> (a plain {@code JdbcTemplate} call in auto-commit mode) with a workspace context:
  *       each statement runs in a transaction of its own (set the context, execute, commit; roll back on failure), which
  *       is what auto-commit did, plus the context. Errors surface from the statement as before, deferred constraints
- *       included. Without a context the connection stays in auto-commit and the statement sees no workspace row.
+ *       included. Without a context the connection stays in auto-commit, and a statement on a tenant-owned table
+ *       fails in the database ({@code app_current_tenant()} raises "No workspace context").
  * </ul>
  *
  * Nothing ever sets {@code app.tenant_id} for the session ({@code TenantContextUsageTest} checks the sources).

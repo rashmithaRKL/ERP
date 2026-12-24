@@ -13,8 +13,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
  * <p>The workspace is, in this order: an explicit scope of this thread ({@link #call}/{@link #run}, which every method
  * taking an {@link Actor} opens for the actor's workspace through {@link TenantContextConfig}); otherwise the signed-in
  * workspace user of the current request (the {@link ErpUser} in Spring Security's context). It never comes from
- * request input. Without either there is no context: the database shows no workspace row and refuses to write one
- * (fail-closed).
+ * request input. Without either there is no context, and a statement on a tenant-owned table fails (fail-closed:
+ * {@code app_current_tenant()} raises, so a missing context never reads as "no rows").
  *
  * <p>Explicit scopes outside an actor's method are a reviewed allow-list ({@code TenantContextUsageTest}): pre-sign-in
  * paths after {@link WorkspaceLookup} found the workspace, platform operator commands on one workspace, background
@@ -25,14 +25,24 @@ public final class TenantContext {
 
     private TenantContext() {}
 
+    /** The workspace of the signed-in workspace user of this thread's request, or {@code null}. */
+    static String signedInWorkspace() {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication != null && authentication.getPrincipal() instanceof ErpUser user
+                ? user.actor().tenant()
+                : null;
+    }
+
+    /** A platform operator's request, or server-side work without any request (seeds, startup, workers). */
+    static boolean operatorOrSystem() {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication == null || authentication.getPrincipal() instanceof OperatorUser;
+    }
+
     /** The current workspace id, or {@code null} when this thread has no workspace context. */
     public static String current() {
         String scoped = SCOPE.get();
-        if (scoped != null) return scoped;
-        var authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication != null && authentication.getPrincipal() instanceof ErpUser user)
-            return user.actor().tenant();
-        return null;
+        return scoped != null ? scoped : signedInWorkspace();
     }
 
     /** Runs {@code work} with {@code tenant} as the workspace context and restores the previous scope afterwards. */

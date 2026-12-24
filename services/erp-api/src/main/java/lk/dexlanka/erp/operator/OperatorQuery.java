@@ -56,7 +56,7 @@ class OperatorQuery {
 
     /**
      * One page of workspaces, newest first. Security review 22 December 2026 (integration): {@code q} (a part of the
-     * name, code, package or an administrator's email, case ignored) and {@code status} ({@code ACTIVE} or {@code
+     * name, code, package, or an administrator's whole e-mail address, case ignored) and {@code status} ({@code ACTIVE} or {@code
      * SUSPENDED}) are applied here, before paging, so every page holds only matching workspaces.
      */
     @Transactional
@@ -70,7 +70,7 @@ class OperatorQuery {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use a status of ACTIVE or SUSPENDED");
         var where = new ArrayList<String>();
         var args = new ArrayList<Object>();
-        args.add(needle); // the overview's administrator e-mail search
+        args.add(needle); // the overview's administrator e-mail search: a whole address only
         if (state != null) {
             where.add("t.status=?");
             args.add(state);

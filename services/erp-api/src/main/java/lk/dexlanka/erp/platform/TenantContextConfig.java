@@ -14,6 +14,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Role;
 import org.springframework.core.Ordered;
+import org.springframework.security.access.AccessDeniedException;
 
 /**
  * MB-1c wiring of the tenant context ({@code docs/security/RLS.md}):
@@ -24,9 +25,12 @@ import org.springframework.core.Ordered;
  *   <li>every method of an application bean that takes an {@link Actor} runs in the actor's workspace (the first
  *       {@code Actor} argument). Actors come from the signed-in principal ({@link Actor#of}) or from server-side code
  *       acting for a workspace (jobs, seeds, the platform's commands), never from request input, so this only states
- *       on the connection what the code already filters by. It is ordered first, ahead of {@code @Transactional};
+ *       on the connection what the code already filters by. During a workspace user's request the actor must belong
+ *       to that user's workspace; anything else is refused. It is ordered first, ahead of {@code @Transactional};
  *   <li>every method of a bean annotated {@link SeedsWorkspace} runs in that workspace (the demo seeds);
- *   <li>a platform operator's method runs in the workspace named by its {@link WorkspaceId} parameter.
+ *   <li>a platform operator's method runs in the workspace named by its {@link WorkspaceId} parameter. It is refused
+ *       in any request that is not a platform operator's (a workspace user's, an anonymous one); server-side code
+ *       without a request (seeds, startup) may call it. The operator commands write their own platform audit.
  * </ul>
  */
 @Configuration(proxyBeanMethods = false)
@@ -50,6 +54,9 @@ class TenantContextConfig {
             for (Object argument : invocation.getArguments())
                 if (argument instanceof Actor actor) {
                     if (actor.tenant() == null || actor.tenant().isBlank()) break;
+                    String signedIn = TenantContext.signedInWorkspace();
+                    if (signedIn != null && !signedIn.equals(actor.tenant()))
+                        throw new AccessDeniedException("This action belongs to another workspace");
                     try (var ignored = TenantContext.open(actor.tenant())) {
                         return invocation.proceed();
                     }
@@ -89,6 +96,8 @@ class TenantContextConfig {
             int index = WorkspaceMethods.parameter(method);
             Object workspace = index < 0 ? null : invocation.getArguments()[index];
             if (!(workspace instanceof String id) || id.isBlank()) return invocation.proceed();
+            if (!TenantContext.operatorOrSystem())
+                throw new AccessDeniedException("Only the platform operator works across workspaces");
             try (var ignored = TenantContext.open(id)) {
                 return invocation.proceed();
             }

@@ -487,6 +487,9 @@ class PosControlTest extends PosTestSupport {
 
         // Another instance (a restart, another API process) sees the same lockout; it lifts when the window passes.
         var other = new PinAttempts(s, events, transactions);
+        // MB-1c: without a workspace context the counter is not read as zero: the check fails closed.
+        assertThatThrownBy(() -> other.check(t.id(), manager.id(), cashier.id()))
+                .hasStackTraceContaining("No workspace context");
         assertThatThrownBy(() -> TenantContext.run(t.id(), () -> other.check(t.id(), manager.id(), cashier.id())))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("Too many incorrect supervisor PINs");

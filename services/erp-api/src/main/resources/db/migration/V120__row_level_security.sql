@@ -2,8 +2,9 @@
 --
 -- Every tenant-owned table gets ENABLE and FORCE ROW LEVEL SECURITY and one permissive FOR ALL policy,
 -- tenant_isolation, comparing tenant_id with app_current_tenant(): the transaction-local setting app.tenant_id that
--- the API's TenantContextDataSource sets before each statement. Without it every comparison is NULL: no row is visible
--- and no row can be written (fail-closed). FORCE makes the policy apply to the table owner (the migration role) too.
+-- the API's TenantContextDataSource sets before each statement. Without it the statement fails (fail-closed, loudly).
+-- FORCE makes the policy apply to the table owner (the migration role) too: a later migration that reads or writes
+-- existing workspace rows lifts FORCE for its own statements (ALTER TABLE … NO FORCE, then FORCE again).
 --
 -- Work that must find a workspace before it can set the context (sign-in, activation links, the background workers,
 -- the operator console) goes through the SECURITY DEFINER functions at the end of this file. They are the reviewed
@@ -14,10 +15,28 @@
 -- RowLevelSecurityTest the function list.
 
 -- ------------------------------------------------------------------ tenant context (section 5)
--- NULL when the setting is missing, empty or whitespace: every comparison with NULL is false, so no rows.
+-- The workspace of the transaction: app.tenant_id, trimmed. An unknown or malformed id matches no row.
+-- Fail closed and loudly: reading or writing a tenant-owned table with the setting missing, empty or blank is an error
+-- (SQLSTATE 42501), never an empty result, so a missing context cannot pass for "no rows" (a lockout counter, a credit
+-- exposure, a limit). Inside a reviewed SECURITY DEFINER function below (app.platform_access = on) it is NULL instead:
+-- the workspace policy matches nothing there and the function's platform_access policy decides.
+CREATE FUNCTION app_missing_tenant_context() RETURNS text
+  LANGUAGE plpgsql STABLE PARALLEL SAFE
+  AS $$
+BEGIN
+  RAISE EXCEPTION 'No workspace context: tenant-owned rows are read and written only inside a workspace'
+    USING ERRCODE = '42501', HINT = 'MB-1c: see docs/security/RLS.md';
+END $$;
+
 CREATE FUNCTION app_current_tenant() RETURNS text
   LANGUAGE sql STABLE PARALLEL SAFE
-  AS $$ SELECT NULLIF(btrim(current_setting('app.tenant_id', true)), '') $$;
+  AS $$
+    SELECT CASE
+             WHEN btrim(coalesce(current_setting('app.tenant_id', true), '')) <> ''
+               THEN btrim(current_setting('app.tenant_id', true))
+             WHEN current_setting('app.platform_access', true) = 'on' THEN NULL
+             ELSE app_missing_tenant_context()
+           END $$;
 
 -- ------------------------------------------------------------------ tables with their own tenant_id
 -- Every base table of the schema with a tenant_id column (233 at V120; TABLE_CLASSES.md lists them as tenant-owned).
@@ -258,8 +277,9 @@ END $$;
 
 -- ------------------------------------------------------------------ operator console list (V42/V113)
 -- One workspace's line of the operator's workspace list: the active plan and modules (workspace_plan, run here as the
--- owner), seats in use, the last activity, and whether an administrator's e-mail address contains p_search (lower
--- case; the list's search). It never returns an address.
+-- owner), seats in use, the last activity, and whether an administrator's e-mail address is exactly p_search (lower
+-- case; the list's search). It never returns an address, and a part of one matches nothing, so the function cannot be
+-- used to guess addresses letter by letter.
 CREATE FUNCTION platform_workspace_overview(p_tenant text, p_day date, p_search text)
   RETURNS TABLE (plan_code text, plan_name text, seat_limit integer, trial_ends_on date, modules text[],
                  modules_source text, seats_used bigint, last_activity_at timestamptz, admin_match boolean)
@@ -279,7 +299,7 @@ BEGIN
            GREATEST((SELECT max(a.created_at) FROM public.audit_events a WHERE a.tenant_id = p_tenant),
                     (SELECT max(u.last_login_at) FROM public.users u WHERE u.tenant_id = p_tenant)),
            p_search IS NOT NULL AND EXISTS (SELECT 1 FROM public.users u
-                 WHERE u.tenant_id = p_tenant AND u.role = 'ADMIN' AND strpos(lower(u.email), p_search) > 0)
+                 WHERE u.tenant_id = p_tenant AND u.role = 'ADMIN' AND lower(u.email) = p_search)
     FROM public.workspace_plan(p_tenant, p_day) p;
   PERFORM set_config('app.platform_access', coalesce(v_gate, ''), true);
 END $$;

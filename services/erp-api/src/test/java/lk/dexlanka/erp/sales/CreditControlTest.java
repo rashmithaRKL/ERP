@@ -1,6 +1,7 @@
 package lk.dexlanka.erp.sales;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.startsWith;
@@ -396,5 +397,9 @@ class CreditControlTest extends SalesFixture {
                                         t, row("SELECT * FROM partners WHERE id=?", customer), null, BigDecimal.ZERO))
                         .total())
                 .isEqualByComparingTo("600");
+        // MB-1c: without a workspace context the exposure is not read as zero: it fails closed.
+        var partner = row("SELECT * FROM partners WHERE id=?", customer);
+        assertThatThrownBy(() -> credit.exposure(t, partner, null, BigDecimal.ZERO))
+                .hasStackTraceContaining("No workspace context");
     }
 }

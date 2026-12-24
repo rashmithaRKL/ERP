@@ -566,8 +566,10 @@ runtime role. A new tenant-owned table brings the three statements in its own mi
 
 - **Context.** `TenantContextDataSource` sets `app.tenant_id` transaction-locally before each statement from
   `TenantContext`: the signed-in user's workspace, the `Actor` argument of a command method (advisor in
-  `TenantContextConfig`), or an explicit `TenantContext.call/run`. Without one every query returns no rows and every
-  write fails with SQLSTATE `42501` (shown as a 500, so a missing context is loud).
+  `TenantContextConfig`), or an explicit `TenantContext.call/run`. Without one, any statement on a tenant-owned table
+  fails with SQLSTATE `42501` "No workspace context" (a 500): never an empty result that a check could read as "allow".
+  An `Actor` of another workspace than the signed-in user's is refused, and so is a `@WorkspaceId` method outside a
+  platform operator's request. A migration that backfills existing workspace rows lifts `FORCE` for its statements.
 - **Explicit scopes** are a reviewed list (`tenancy.TenantContextUsageTest`): sign-in, activation, security events and
   global e-mail checks (`WorkspaceLookup`), the operator console (`@WorkspaceId` parameters), demo seeds
   (`@SeedsWorkspace`), and the job, outbox, POS-pickup and licensing workers, which find workspaces through a
