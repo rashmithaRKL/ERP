@@ -106,7 +106,7 @@ export function ImagePicker({
   );
 }
 
-/** A form field (FormDialog `type: 'image'`): posts the chosen photo as a data URL under `name`, or nothing. */
+/** A FormDialog `control`: posts the chosen photo as a data URL under `name`, or nothing. */
 export function ImageField({ name, label }: { name: string; label: string }) {
   const [value, setValue] = useState('');
   return (

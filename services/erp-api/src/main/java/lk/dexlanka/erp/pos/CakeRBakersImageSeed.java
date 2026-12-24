@@ -5,6 +5,7 @@ import static lk.dexlanka.erp.platform.Store.str;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import lk.dexlanka.erp.catalog.ItemImages;
@@ -52,7 +53,39 @@ public class CakeRBakersImageSeed implements ApplicationRunner {
 
     private static Map<String, String> photos() {
         var m = new LinkedHashMap<String, String>();
-        return m;
+        m.put("CK-CHOC-1KG", "ck-choc-1kg.jpg");
+        m.put("CK-RV-1KG", "ck-rv-1kg.jpg");
+        m.put("CK-BF-1KG", "ck-bf-1kg.jpg");
+        m.put("CK-RIBBON-1KG", "ck-ribbon-1kg.jpg");
+        m.put("CK-BUTTER-500", "ck-butter-500.jpg");
+        m.put("CK-CHOC-SLC", "ck-choc-slc.jpg");
+        m.put("CK-CHEESE-SLC", "ck-cheese-slc.jpg");
+        m.put("CC-VAN", "cc-van.jpg");
+        m.put("CC-CHOC", "cc-choc.jpg");
+        m.put("CC-RV", "cc-rv.jpg");
+        m.put("BR-SANDWICH", "br-sandwich.jpg");
+        m.put("BR-BROWN", "br-brown.jpg");
+        m.put("BR-TEABUN", "br-teabun.jpg");
+        m.put("BR-ROLLS", "br-rolls.jpg");
+        m.put("BR-BAGUETTE", "br-baguette.jpg");
+        m.put("PS-FISHBUN", "ps-fishbun.jpg");
+        m.put("PS-CHKROLL", "ps-chkroll.jpg");
+        m.put("PS-SAUSAGE", "ps-sausage.jpg");
+        m.put("PS-CROISSANT", "ps-croissant.jpg");
+        m.put("PS-DANISH", "ps-danish.jpg");
+        m.put("PS-ECLAIR", "ps-eclair.jpg");
+        m.put("TG-CANDLES", "tg-candles.jpg");
+        m.put("TG-NUMCANDLE", "tg-numcandle.jpg");
+        m.put("TG-SPARKLER", "tg-sparkler.jpg");
+        m.put("TG-TOPPER", "tg-topper.jpg");
+        m.put("TG-CARD", "tg-card.jpg");
+        m.put("PK-BOX-1KG", "pk-box.jpg");
+        m.put("PK-BOX-2KG", "pk-box.jpg");
+        m.put("PK-CUPBOX6", "pk-cupbox6.jpg");
+        m.put("MT-CAKE", "mt-cake.jpg");
+        m.put("MT-TIERED", "mt-tiered.jpg");
+        m.put("SV-MESSAGE", "sv-message.jpg");
+        return Collections.unmodifiableMap(m);
     }
 
     @Override

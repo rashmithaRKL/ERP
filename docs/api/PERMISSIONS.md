@@ -32,10 +32,10 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 
 | | Count |
 |---|---:|
-| endpoints | 757 |
-| permissions | 560 |
-| read | 59 |
-| action | 386 |
+| endpoints | 760 |
+| permissions | 563 |
+| read | 60 |
+| action | 388 |
 | state | 48 |
 | page | 26 |
 | field | 4 |
@@ -46,17 +46,17 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 
 | Role | read | action | state | page | field | approval | platform |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| ADMIN | 59 | 386 | 48 | 26 | 4 | 7 | 0 |
-| PLANNER | 41 | 153 | 30 | 23 | 4 | 3 | 0 |
-| WAREHOUSE | 30 | 56 | 23 | 14 | 3 | 1 | 0 |
-| OPERATOR | 16 | 28 | 18 | 11 | 0 | 0 | 0 |
-| QUALITY | 17 | 44 | 19 | 10 | 0 | 0 | 0 |
-| SALES | 28 | 70 | 24 | 12 | 1 | 0 | 0 |
-| VIEWER | 19 | 15 | 19 | 13 | 0 | 0 | 0 |
-| MAINTENANCE | 17 | 25 | 18 | 12 | 0 | 0 | 0 |
-| FINANCE | 35 | 133 | 34 | 15 | 4 | 4 | 0 |
-| HR | 17 | 34 | 19 | 9 | 0 | 0 | 0 |
-| CASHIER | 7 | 34 | 3 | 1 | 1 | 0 | 0 |
+| ADMIN | 60 | 388 | 48 | 26 | 4 | 7 | 0 |
+| PLANNER | 42 | 155 | 30 | 23 | 4 | 3 | 0 |
+| WAREHOUSE | 31 | 56 | 23 | 14 | 3 | 1 | 0 |
+| OPERATOR | 17 | 28 | 18 | 11 | 0 | 0 | 0 |
+| QUALITY | 18 | 44 | 19 | 10 | 0 | 0 | 0 |
+| SALES | 29 | 70 | 24 | 12 | 1 | 0 | 0 |
+| VIEWER | 20 | 15 | 19 | 13 | 0 | 0 | 0 |
+| MAINTENANCE | 18 | 25 | 18 | 12 | 0 | 0 | 0 |
+| FINANCE | 36 | 133 | 34 | 15 | 4 | 4 | 0 |
+| HR | 18 | 34 | 19 | 9 | 0 | 0 | 0 |
+| CASHIER | 8 | 34 | 3 | 1 | 1 | 0 | 0 |
 | PLATFORM_OPERATOR (platform) | 0 | 0 | 0 | 0 | 0 | 0 | 30 |
 
 ## Findings
@@ -209,7 +209,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `state.workforce.read` | WORKFORCE | ADMIN, PLANNER, HR |
 | `state.year_end.read` | FINANCE | ADMIN, FINANCE |
 
-## Reads (`ReadAccess` rules) (59)
+## Reads (`ReadAccess` rules) (60)
 
 | Permission | Description | Module | Roles | Endpoints |
 |---|---|---|---|---|
@@ -245,6 +245,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `lookups.partners.read` | partner pickers on order, invoice, payment and recall forms | CORE | ADMIN, PLANNER, WAREHOUSE, QUALITY, SALES, FINANCE | `GET /api/lookups/partners` |
 | `lookups.items.read` | item pickers and filters (Inventory, Quality, order and BOM editors, the till) | CORE | every role | `GET /api/lookups/items` |
 | `items.units.read` | unit conversion in order editors | CORE | ADMIN, PLANNER, WAREHOUSE, SALES | `GET /api/items/{id}/convert`<br>`GET /api/items/{id}/units` |
+| `items.image.read` | product photos (Products & materials, the till) | CORE | every role | `GET /api/items/{id}/image` |
 | `item_categories.read` | Inventory → Counts, Quality → Plans | CORE | every role but CASHIER | `GET /api/item-categories` |
 | `items.read` | Products & materials, Demand forecasts | CORE, INVENTORY | ADMIN, PLANNER, WAREHOUSE | `GET /api/item-templates`<br>`GET /api/item-templates/{id}`<br>`GET /api/items`<br>`GET /api/items/by-barcode`<br>`GET /api/items/compatibility/search`<br>`GET /api/items/stock-levels`<br>`GET /api/items/{id}`<br>`GET /api/items/{id}/movements`<br>`GET /api/items/{id}/sourcing`<br>`GET /api/units` |
 | `planning.read` | Material planning | MANUFACTURING | ADMIN, PLANNER, WAREHOUSE | `GET /api/planning/mrp` |
@@ -273,7 +274,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `analytics.read` | Operations analytics | ANALYTICS | ADMIN, PLANNER | `GET /api/analytics/operations` |
 | `forecasting.read` | Demand forecasts | ANALYTICS | ADMIN, PLANNER | `GET /api/forecasting/items/{itemId}` |
 
-## Actions (386)
+## Actions (388)
 
 | Permission | Module | Roles | Endpoints | Checked at |
 |---|---|---|---|---|
@@ -407,6 +408,8 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `items.conversions.remove` | CORE | ADMIN, PLANNER | `POST /api/items/{id}/conversions/{unit}/remove` | `ItemService#removeConversion allow("PLANNER")` |
 | `items.create` | CORE | ADMIN, PLANNER | `POST /api/items` | `ItemService#create allow("PLANNER")` |
 | `items.deactivate` | CORE | ADMIN, PLANNER | `POST /api/items/{id}/deactivate` | `ItemService#deactivate allow("PLANNER")` |
+| `items.image.remove` | CORE | ADMIN, PLANNER | `POST /api/items/{id}/image/remove` | `ItemImages#remove allow("PLANNER")` |
+| `items.image.update` | CORE | ADMIN, PLANNER | `POST /api/items/{id}/image` | `ItemImages#upload allow("PLANNER")` |
 | `items.kit.update` | CORE | ADMIN, PLANNER | `POST /api/items/{id}/kit` | `KitService#set allow("PLANNER")` |
 | `items.lifecycle.update` | CORE | ADMIN, PLANNER | `POST /api/items/{id}/lifecycle` | `LifecycleService#change allow("PLANNER")` |
 | `items.retail.update` | CORE | ADMIN, PLANNER | `POST /api/items/{id}/retail` | `ItemService#setRetail allow("PLANNER")` |
