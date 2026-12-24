@@ -64,6 +64,10 @@ final class PermissionCatalogue {
                     "POST /api/auth/mfa/disable",
                     "Own account: turns off the caller's own two-step sign-in; refused when the MFA policy requires it for"
                             + " the caller's role"),
+            Map.entry(
+                    "POST /api/auth/company",
+                    "Own session: switches to another company the caller is an active member of (404 otherwise); the"
+                            + " role of that membership then applies (MB-28a CompanySwitch)"),
             Map.entry("POST /api/auth/mfa/enable", "Own account: the caller's own two-step sign-in"),
             Map.entry("POST /api/auth/mfa/recovery-codes", "Own account: the caller's own recovery codes"),
             Map.entry("POST /api/auth/mfa/setup", "Own account: the caller's own two-step sign-in"),
