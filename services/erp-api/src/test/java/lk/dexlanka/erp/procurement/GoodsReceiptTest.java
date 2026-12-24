@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.platform.TenantContext;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
 
@@ -119,7 +120,7 @@ class GoodsReceiptTest extends ProcurementFixture {
         // The rest of the resin completes the order.
         receive(po, receiptLine(lineId(po, 1), "50", "kg", null), receiptLine(lineId(po, 2), "6", "pcs", null));
         assertThat(header(po).get("status")).isEqualTo("RECEIVED");
-        assertThat(supply.openSupplyByItem(t)).isEmpty();
+        assertThat(TenantContext.call(t, () -> supply.openSupplyByItem(t))).isEmpty();
         assertThat(journalImbalance()).isZero();
         assertThat(ledgerReconciles()).isTrue();
     }
@@ -203,8 +204,9 @@ class GoodsReceiptTest extends ProcurementFixture {
         assertThat(header(po).get("status")).isEqualTo("PARTIAL");
         assertThat(account("GRNI", po)).isEqualByComparingTo("1800");
         assertThat(account("RAW_INVENTORY", po)).isEqualByComparingTo("-1800");
-        assertThat(supply.openSupplyByItem(t)).containsOnlyKeys(carton);
-        assertThat(dec(supply.openSupplyByItem(t).get(carton))).isEqualByComparingTo("60");
+        assertThat(TenantContext.call(t, () -> supply.openSupplyByItem(t))).containsOnlyKeys(carton);
+        assertThat(dec(TenantContext.call(t, () -> supply.openSupplyByItem(t)).get(carton)))
+                .isEqualByComparingTo("60");
 
         // The resin lot passes and becomes usable stock.
         inspect(resinLot, "PASSED");
@@ -265,7 +267,8 @@ class GoodsReceiptTest extends ProcurementFixture {
         draft(line(resin, "999", null, "1")); // drafts are not supply
         submitted(line(resin, "999", null, "1")); // neither is an order awaiting approval
         receive(po, receiptLine(lineId(po, 1), "1", null, null));
-        assertThat(dec(supply.openSupplyByItem(t).get(resin))).isEqualByComparingTo("75");
+        assertThat(dec(TenantContext.call(t, () -> supply.openSupplyByItem(t)).get(resin)))
+                .isEqualByComparingTo("75");
         var state = json(query(planner, "/api/state"));
         @SuppressWarnings("unchecked")
         var mrp = (List<Map<String, Object>>) state.get("mrp");

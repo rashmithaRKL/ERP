@@ -11,6 +11,7 @@ import java.util.Map;
 import lk.dexlanka.erp.inventory.InventoryCommands;
 import lk.dexlanka.erp.manufacturing.ManufacturingCommands;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.TenantContext;
 import lk.dexlanka.erp.quality.NcrCommands;
 import lk.dexlanka.erp.quality.QualityCommands;
 import lk.dexlanka.erp.sales.SalesCommands;
@@ -180,7 +181,8 @@ class RecallHoldTest extends TraceTestSupport {
                 .containsEntry("unsettledLots", 1); // the resin lot under its RECALL NCR
         assertThat(released.get("stillHeldBy")).isNull();
         assertThat(lotStatus(preforms[1])).isEqualTo("RELEASED");
-        assertThat(RecallHolds.holdingRecall(s, t, preforms[1])).isNull();
+        assertThat(TenantContext.call(t, () -> RecallHolds.holdingRecall(s, t, preforms[1])))
+                .isNull();
         assertThat(hold(recall, preforms[1]))
                 .containsEntry("status", "RELEASED")
                 .containsEntry("released_by", qa.id())
@@ -203,7 +205,8 @@ class RecallHoldTest extends TraceTestSupport {
         assertThat(rows("SELECT lot_id FROM reservations WHERE tenant_id=? AND order_id=?", t, bottles))
                 .extracting(r -> r.get("lot_id"))
                 .containsOnly(preforms[1]);
-        assertThat(RecallHolds.holdingRecall(s, t, receipt[1])).isEqualTo(number);
+        assertThat(TenantContext.call(t, () -> RecallHolds.holdingRecall(s, t, receipt[1])))
+                .isEqualTo(number);
     }
 
     @Test
@@ -439,7 +442,8 @@ class RecallHoldTest extends TraceTestSupport {
         // The scrap decided under the hold now releases the bottles; the resin and preforms keep their RECALL NCRs.
         assertThat(lotStatus(bottles[1])).isEqualTo("RELEASED");
         assertThat(lotStatus(receipt[1])).isEqualTo("QUARANTINE");
-        assertThat(RecallHolds.holdingRecall(s, t, receipt[1])).isNull();
+        assertThat(TenantContext.call(t, () -> RecallHolds.holdingRecall(s, t, receipt[1])))
+                .isNull();
     }
 
     @Test

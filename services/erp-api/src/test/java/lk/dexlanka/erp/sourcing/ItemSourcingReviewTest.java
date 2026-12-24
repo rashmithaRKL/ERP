@@ -13,6 +13,7 @@ import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.catalog.ItemCommands;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.FieldAccess;
+import lk.dexlanka.erp.platform.TenantContext;
 import lk.dexlanka.erp.procurement.ProcurementCommands;
 import lk.dexlanka.erp.procurement.PurchaseOrderService;
 import lk.dexlanka.erp.sales.SalesCommands;
@@ -270,7 +271,7 @@ class ItemSourcingReviewTest extends IntegrationTestBase {
                 warehouse,
                 "/api/items/" + resin + "/stock-levels",
                 new SourcingCommands.StockLevel(raw, bd("0"), bd("100"), bd("300"), null));
-        var l = line(planner.plan(t, null, null, false), "RM-1");
+        var l = line(TenantContext.call(t, () -> planner.plan(t, null, null, false)), "RM-1");
         assertThat(l)
                 .containsEntry("supplier_id", supplier)
                 .containsEntry("supplier_source", "PREFERRED")
@@ -365,7 +366,7 @@ class ItemSourcingReviewTest extends IntegrationTestBase {
                 new SourcingCommands.StockLevel(finished, bd("0"), bd("10"), null, bd("40")));
 
         // A foreign agreed price is shown but the order is costed in the workspace currency: standard, then last price.
-        var foreign = line(planner.plan(t, null, null, false), "RM-1");
+        var foreign = line(TenantContext.call(t, () -> planner.plan(t, null, null, false)), "RM-1");
         assertThat(foreign).containsEntry("currency", "USD").containsEntry("price_source", "AGREED");
         assertThat(dec(foreign.get("unit_price"))).isEqualByComparingTo("10");
         assertThat(dec(foreign.get("po_unit_cost"))).isEqualByComparingTo("8");
@@ -373,14 +374,14 @@ class ItemSourcingReviewTest extends IntegrationTestBase {
         String po = str(orders.create(plannerUser, purchase(supplier, buy(null, resin, "10")), id()), "id");
         orders.submit(plannerUser, po, id());
         orders.approve(planner2, po, id());
-        var last = line(planner.plan(t, null, null, false), "RM-1");
+        var last = line(TenantContext.call(t, () -> planner.plan(t, null, null, false)), "RM-1");
         assertThat(dec(last.get("po_unit_cost"))).isEqualByComparingTo("9");
         assertThat(dec(last.get("suggested_quantity"))).isEqualByComparingTo("290");
         assertThat(dec(last.get("estimated_value"))).isEqualByComparingTo("2610");
 
         // The preferred supplier made inactive: the next active link is used, with its own terms.
         update("UPDATE partners SET active=false WHERE id=?", supplier);
-        var alternate = line(planner.plan(t, null, null, false), "RM-1");
+        var alternate = line(TenantContext.call(t, () -> planner.plan(t, null, null, false)), "RM-1");
         assertThat(alternate)
                 .containsEntry("supplier_id", supplier2)
                 .containsEntry("supplier_source", "ALTERNATE")
@@ -400,11 +401,13 @@ class ItemSourcingReviewTest extends IntegrationTestBase {
                 .satisfies(g ->
                         assertThat(g).containsEntry("supplier_id", supplier2).containsEntry("line_count", 1));
         query(plannerUser, "/api/purchases/reorder-suggestions?limit=0").andExpect(status().isConflict());
-        assertThat(planner.plan(t, null, null, false)).containsEntry("truncated", false);
+        assertThat(TenantContext.call(t, () -> planner.plan(t, null, null, false)))
+                .containsEntry("truncated", false);
 
         // Rows of an inactive warehouse are not planned.
         update("UPDATE warehouses SET active=false WHERE id=?", finished);
-        assertThat(planner.plan(t, null, null, false)).containsEntry("lineCount", 1);
+        assertThat(TenantContext.call(t, () -> planner.plan(t, null, null, false)))
+                .containsEntry("lineCount", 1);
     }
 
     // ------------------------------------------------------------------ roles and fields

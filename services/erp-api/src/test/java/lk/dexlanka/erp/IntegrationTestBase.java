@@ -15,6 +15,7 @@ import javax.sql.DataSource;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.ErpUser;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.platform.TenantContextDataSource;
 import lk.dexlanka.erp.platform.TenantContextTesting;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -78,7 +79,7 @@ public abstract class IntegrationTestBase {
     @Autowired
     void testDatabase(TestDatabase.Access database) {
         this.database = database;
-        this.fixtures = new JdbcTemplate(database.fixtures());
+        this.fixtures = new JdbcTemplate(new TenantContextDataSource(database.fixtures()));
     }
 
     @BeforeEach
@@ -257,7 +258,8 @@ public abstract class IntegrationTestBase {
      * MB-1c: the test's own SQL (fixtures and assertions) runs as the test-only fixture role, which has the runtime
      * role's privileges but is not subject to row-level security, so it sees and writes every workspace. The code under
      * test still runs as the runtime role under row-level security ({@link #s}, services, MockMvc). Use {@code db()}
-     * where a test used to write {@code s.db()}.
+     * where a test used to write {@code s.db()}. A view runs as its owner on the embedded PostgreSQL 14, which row-level
+     * security covers: read {@code machine_downtime} and the other views inside a workspace context.
      *
      * <p>Inside a Spring transaction the SQL joins that transaction instead (the application's connection, so a rollback
      * still undoes it) and is then subject to row-level security: open a workspace context first ({@code

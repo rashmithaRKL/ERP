@@ -6,6 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.ArrayDeque;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
+import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.TenantContext;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -21,7 +24,7 @@ class DocumentNumberTest extends ReceivablesFixture {
         var candidates = new ArrayDeque<>(List.of(taken, taken, "INV-2026-FRESH1"));
         var drawn = new AtomicInteger();
 
-        assertThat(ReceivablesRules.number(s, finance, "customer_invoices", () -> {
+        assertThat(number(finance, "customer_invoices", () -> {
                     drawn.incrementAndGet();
                     return candidates.poll();
                 }))
@@ -30,8 +33,16 @@ class DocumentNumberTest extends ReceivablesFixture {
 
         var elsewhere = createTenant("Other workspace");
         var foreign = createUser(elsewhere.id(), "FINANCE");
-        assertThat(ReceivablesRules.number(s, foreign, "customer_invoices", () -> taken))
-                .isEqualTo(taken);
+        assertThat(number(foreign, "customer_invoices", () -> taken)).isEqualTo(taken);
+    }
+
+    /** A static rule runs in the calling command's context; here the actor's workspace (MB-1c). */
+    String number(Actor actor, String table, Supplier<String> candidates) {
+        return TenantContext.call(actor.tenant(), () -> ReceivablesRules.number(s, actor, table, candidates));
+    }
+
+    String number(Actor actor, String prefix, String table) {
+        return TenantContext.call(actor.tenant(), () -> ReceivablesRules.number(s, actor, prefix, table));
     }
 
     @Test
@@ -39,7 +50,7 @@ class DocumentNumberTest extends ReceivablesFixture {
         String invoice = draft(finance, customer, today, charge("Setup", "1", "100", null));
         String taken = str(invoice(invoice), "number");
         var drawn = new AtomicInteger();
-        assertThatThrownBy(() -> ReceivablesRules.number(s, finance, "customer_invoices", () -> {
+        assertThatThrownBy(() -> number(finance, "customer_invoices", () -> {
                     drawn.incrementAndGet();
                     return taken;
                 }))
@@ -53,7 +64,6 @@ class DocumentNumberTest extends ReceivablesFixture {
         String invoice = posted(customer, today, charge("Setup", "1", "100", null));
         assertThat(str(invoice(invoice), "number")).matches("INV-\\d{4}-[0-9A-F]{6}");
         assertThat(str(receive(customer, today, "50", null), "number")).matches("RCT-\\d{4}-[0-9A-F]{6}");
-        assertThat(ReceivablesRules.number(s, finance, "CN", "customer_credit_notes"))
-                .matches("CN-\\d{4}-[0-9A-F]{6}");
+        assertThat(number(finance, "CN", "customer_credit_notes")).matches("CN-\\d{4}-[0-9A-F]{6}");
     }
 }

@@ -800,7 +800,8 @@ What the base provides:
   uses a test-only `BYPASSRLS` fixture role outside a transaction, so fixtures and assertions see every workspace;
   inside an active transaction it uses the application connection. `s.db()` is always the application connection and
   sees only the current workspace. Calling a service directly with a workspace id and no `Actor`? Wrap it in
-  `TenantContext.call(tenant, …)`. `owner()` and `superuser()` exist for catalogue tests.
+  `TenantContext.call(tenant, …)`; a test class that works in one workspace only (the demo seed tests) can put
+  `@InWorkspace(DemoPersonas.TENANT)` on the class instead. `owner()` and `superuser()` exist for catalogue tests.
 - V17: the `test` profile (`src/test/resources/application-test.yml`) ships a fixed `app.mfa.encryption-key` and sets
   `app.mfa.required-for-admins: false`, so administrators created by `createUser` sign in without two-step sign-in;
   `platform.MfaTest` switches the rule on for its own cases with `MfaPolicy.requiredForAdmins(true)` and resets it

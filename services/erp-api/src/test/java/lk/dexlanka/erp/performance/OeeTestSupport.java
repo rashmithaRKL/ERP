@@ -9,6 +9,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.RoutingTestBase;
+import lk.dexlanka.erp.platform.TenantContext;
 import lk.dexlanka.erp.routing.CalendarCommands;
 import lk.dexlanka.erp.routing.CalendarService;
 import lk.dexlanka.erp.routing.ShiftCalendarService;
@@ -126,7 +127,7 @@ abstract class OeeTestSupport extends RoutingTestBase {
     }
 
     Map<String, Object> live(String machine, LocalDate day) {
-        return engine.live(t, List.of(machine), day, day, java.time.Instant.now())
+        return TenantContext.call(t, () -> engine.live(t, List.of(machine), day, day, java.time.Instant.now()))
                 .get(machine)
                 .get(day);
     }

@@ -104,6 +104,6 @@ permissive policy or a definer function without a security review.
 Tests connect as the runtime role. `IntegrationTestBase.db()` (fixtures and assertions) uses a test-only
 `BYPASSRLS` fixture role outside a transaction, and the application connection inside one; `s.db()` is always the
 application connection. A test calling a service directly with a workspace id and no `Actor` wraps the call in
-`TenantContext.call(tenant, …)`. `tenancy.RowLevelSecurityTest` covers the catalogue, the roles, isolation, no
+`TenantContext.call(tenant, …)`; a single-workspace test class may use `@InWorkspace(tenant)` instead. `tenancy.RowLevelSecurityTest` covers the catalogue, the roles, isolation, no
 context, malformed settings, a pool of one connection, the definer list, sign-in and the operator list;
 `tenancy.TenantContextUsageTest` pins where scopes are opened.

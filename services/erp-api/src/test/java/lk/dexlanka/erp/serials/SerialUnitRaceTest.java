@@ -11,6 +11,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.TenantContext;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -55,25 +56,29 @@ class SerialUnitRaceTest extends IntegrationTestBase {
         var firstPid = new AtomicLong();
         var pool = Executors.newFixedThreadPool(2);
         try {
-            var first = pool.submit(() -> tx.execute(st -> {
-                firstPid.set(db().queryForObject("SELECT pg_backend_pid()", Long.class));
-                var unit = row("SELECT * FROM serial_units WHERE tenant_id=? AND id=?", t.id(), unitId);
-                await(bothRead);
-                units.change(warehouse, unit, change("DEFECTIVE", unit, "first"));
-                firstUpdated.countDown();
-                // Commit only once the second writer is queued behind this transaction's row lock.
-                awaitBlockedBy(firstPid.get());
-                return "changed";
-            }));
-            var second = pool.submit(() -> {
-                try {
-                    return tx.execute(st -> {
+            var first = pool.submit(() -> TenantContext.call(
+                    t.id(),
+                    () -> tx.execute(st -> {
+                        firstPid.set(db().queryForObject("SELECT pg_backend_pid()", Long.class));
                         var unit = row("SELECT * FROM serial_units WHERE tenant_id=? AND id=?", t.id(), unitId);
                         await(bothRead);
-                        waitFor(firstUpdated);
-                        units.change(warehouse, unit, change("SCRAPPED", unit, "second"));
+                        units.change(warehouse, unit, change("DEFECTIVE", unit, "first"));
+                        firstUpdated.countDown();
+                        // Commit only once the second writer is queued behind this transaction's row lock.
+                        awaitBlockedBy(firstPid.get());
                         return "changed";
-                    });
+                    })));
+            var second = pool.submit(() -> {
+                try {
+                    return TenantContext.call(
+                            t.id(),
+                            () -> tx.execute(st -> {
+                                var unit = row("SELECT * FROM serial_units WHERE tenant_id=? AND id=?", t.id(), unitId);
+                                await(bothRead);
+                                waitFor(firstUpdated);
+                                units.change(warehouse, unit, change("SCRAPPED", unit, "second"));
+                                return "changed";
+                            }));
                 } catch (ResponseStatusException e) {
                     return e.getReason();
                 }

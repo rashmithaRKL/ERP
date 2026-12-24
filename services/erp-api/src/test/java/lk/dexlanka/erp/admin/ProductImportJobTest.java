@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lk.dexlanka.erp.jobs.BackgroundJobQueue;
 import lk.dexlanka.erp.jobs.BackgroundJobTestWorker;
+import lk.dexlanka.erp.platform.TenantContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,6 +54,11 @@ class ProductImportJobTest extends AdminTestSupport {
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /** The job worker runs a chunk in the job's workspace (MB-1c). */
+    void processChunk(String tenant, String job) {
+        TenantContext.run(tenant, () -> jobs.processChunk(tenant, job));
+    }
 
     static AdminCommands.ImportUpload file(String name, String content) {
         return new AdminCommands.ImportUpload(name, content, null, null, null, null);
@@ -98,7 +104,7 @@ class ProductImportJobTest extends AdminTestSupport {
 
     /** Runs chunks directly (one transaction each) until the job has finished. */
     void drain(String id) {
-        for (int i = 0; i < 1000 && !finished(id); i++) jobs.processChunk(t, id);
+        for (int i = 0; i < 1000 && !finished(id); i++) processChunk(t, id);
         assertThat(finished(id)).as("import finished").isTrue();
     }
 
@@ -482,11 +488,11 @@ class ProductImportJobTest extends AdminTestSupport {
             if (job.equals(id) && line >= 160) throw new IllegalStateException("simulated crash");
         });
         try {
-            jobs.processChunk(t, id);
+            processChunk(t, id);
         } catch (IllegalStateException alreadyAtTheSecondChunk) {
             // the first chunk was run by the scheduled worker
         }
-        assertThatThrownBy(() -> jobs.processChunk(t, id)).hasMessage("simulated crash");
+        assertThatThrownBy(() -> processChunk(t, id)).hasMessage("simulated crash");
         assertThat(job(id)).containsEntry("imported_rows", 100);
         assertThat(row("SELECT status FROM import_job_rows WHERE job_id=? AND line=150", id))
                 .containsEntry("status", "PENDING");
@@ -509,7 +515,7 @@ class ProductImportJobTest extends AdminTestSupport {
         assertThat(ledger(number)).isEqualByComparingTo(openingValue(300, 1));
 
         // Running more chunks after completion changes nothing; imported rows can never be processed again.
-        jobs.processChunk(t, id);
+        processChunk(t, id);
         assertThat(count("SELECT COUNT(*) FROM items WHERE tenant_id=?", t)).isEqualTo(300);
         assertThatThrownBy(() ->
                         update("UPDATE import_job_rows SET status='PENDING',result=NULL WHERE job_id=? AND line=2", id))
@@ -611,7 +617,7 @@ class ProductImportJobTest extends AdminTestSupport {
         category("Cakes");
         var started = start(file("cancel.csv", products(300, 3, "Cakes")));
         String id = started.get("id").toString();
-        jobs.processChunk(t, id);
+        processChunk(t, id);
         var cancelled = json(command(admin, "/api/admin/import-jobs/" + id + "/cancel", Map.of())
                 .andExpect(status().isOk()));
         int imported = ((Number) cancelled.get("imported_rows")).intValue();
@@ -620,7 +626,7 @@ class ProductImportJobTest extends AdminTestSupport {
                 .containsEntry("status", "CANCELLED")
                 .containsEntry("cancelled_rows", 300 - imported)
                 .containsEntry("cancelled_by", "ADMIN");
-        jobs.processChunk(t, id);
+        processChunk(t, id);
         assertThat(count("SELECT COUNT(*) FROM items WHERE tenant_id=?", t)).isEqualTo(imported);
         consistent(id);
         command(admin, "/api/admin/import-jobs/" + id + "/cancel", Map.of()).andExpect(status().isConflict());
@@ -692,7 +698,7 @@ class ProductImportJobTest extends AdminTestSupport {
         assertThat(list(json(query(otherAdmin, "/api/admin/import-jobs")), "items"))
                 .isEmpty();
         // A chunk for the wrong workspace does nothing.
-        jobs.processChunk(other.id(), id);
+        processChunk(other.id(), id);
         assertThat(count("SELECT COUNT(*) FROM items WHERE tenant_id=?", other.id()))
                 .isZero();
         // The other workspace can import the same file for itself.

@@ -10,6 +10,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.RoutingTestBase;
+import lk.dexlanka.erp.platform.TenantContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -67,7 +68,7 @@ class CalendarServiceTest extends RoutingTestBase {
     }
 
     long minutes(String machine, LocalDate date) {
-        return calendars.availableMinutes(t, machine, date);
+        return TenantContext.call(t, () -> calendars.availableMinutes(t, machine, date));
     }
 
     @Test
@@ -81,7 +82,7 @@ class CalendarServiceTest extends RoutingTestBase {
         assertThat(minutes(bm1, SUN)).isZero();
         assertThat(minutes(bm1, NEXT_MON)).isEqualTo(570);
 
-        var intervals = calendars.workingIntervals(t, bm1, MON, MON);
+        var intervals = TenantContext.call(t, () -> calendars.workingIntervals(t, bm1, MON, MON));
         assertThat(intervals)
                 .extracting(i -> i.start().toLocalTime(), i -> i.end().toLocalTime(), CalendarService.Interval::label)
                 .containsExactly(
@@ -91,11 +92,13 @@ class CalendarServiceTest extends RoutingTestBase {
         assertThat(intervals.getFirst().start().getOffset().getTotalSeconds()).isEqualTo(5 * 3600 + 1800);
 
         // Monday night as one range: 22:00 Monday to 06:00 Tuesday, minus the 02:00 break.
-        var nightOnly = calendars.workingIntervals(
+        var nightOnly = TenantContext.call(
                 t,
-                bm1,
-                MON.atTime(20, 0).atZone(CalendarService.ZONE).toInstant(),
-                TUE.atTime(9, 0).atZone(CalendarService.ZONE).toInstant());
+                () -> calendars.workingIntervals(
+                        t,
+                        bm1,
+                        MON.atTime(20, 0).atZone(CalendarService.ZONE).toInstant(),
+                        TUE.atTime(9, 0).atZone(CalendarService.ZONE).toInstant()));
         // 22:00–02:00, then 02:30–06:00 merged with Tuesday's day shift (they touch at 06:00), clipped at 09:00.
         assertThat(nightOnly).hasSize(2);
         assertThat(nightOnly.stream()
@@ -112,7 +115,7 @@ class CalendarServiceTest extends RoutingTestBase {
         String cal = calendar("SAT", List.of(centred), false);
         admin.assign(planner, new CalendarCommands.Assignment(bm2, cal), id());
         assertThat(minutes(bm2, SAT)).isEqualTo(450);
-        assertThat(calendars.workingIntervals(t, bm2, SAT, SAT))
+        assertThat(TenantContext.call(t, () -> calendars.workingIntervals(t, bm2, SAT, SAT)))
                 .extracting(i -> i.start().toLocalTime(), i -> i.end().toLocalTime())
                 .containsExactly(
                         org.assertj.core.groups.Tuple.tuple(LocalTime.of(6, 0), LocalTime.of(9, 45)),
@@ -125,7 +128,10 @@ class CalendarServiceTest extends RoutingTestBase {
         // Tuesday keeps Monday night's tail; Wednesday loses Tuesday night's tail.
         assertThat(minutes(bm1, TUE)).isEqualTo(330);
         assertThat(minutes(bm1, WED)).isEqualTo(450 + 120);
-        assertThat(calendars.availability(t, bm1, TUE, TUE).days().getFirst().closed())
+        assertThat(TenantContext.call(t, () -> calendars.availability(t, bm1, TUE, TUE))
+                        .days()
+                        .getFirst()
+                        .closed())
                 .isTrue();
 
         // Saturday overtime 08:00–12:00 adds 240; overtime overlapping Monday's day shift (13:00–15:00) adds only 60.
@@ -145,14 +151,18 @@ class CalendarServiceTest extends RoutingTestBase {
     @Test
     void assignedCalendarsOverrideThePlantDefaultAndNoCalendarMeansAroundTheClock() throws Exception {
         String saturdays = calendar("SATONLY", List.of(centred), false);
-        assertThat(calendars.availability(t, pk1, MON, MON).source()).isEqualTo(CalendarService.Source.PLANT_DEFAULT);
+        assertThat(TenantContext.call(t, () -> calendars.availability(t, pk1, MON, MON))
+                        .source())
+                .isEqualTo(CalendarService.Source.PLANT_DEFAULT);
         admin.assign(planner, new CalendarCommands.Assignment(pk1, saturdays), id());
-        var assigned = calendars.availability(t, pk1, MON, SUN);
+        var assigned = TenantContext.call(t, () -> calendars.availability(t, pk1, MON, SUN));
         assertThat(assigned.source()).isEqualTo(CalendarService.Source.ASSIGNED);
         assertThat(assigned.calendarCode()).isEqualTo("SATONLY");
         assertThat(assigned.minutes()).isEqualTo(450);
         admin.assign(planner, new CalendarCommands.Assignment(pk1, ""), id());
-        assertThat(calendars.availability(t, pk1, MON, MON).source()).isEqualTo(CalendarService.Source.PLANT_DEFAULT);
+        assertThat(TenantContext.call(t, () -> calendars.availability(t, pk1, MON, MON))
+                        .source())
+                .isEqualTo(CalendarService.Source.PLANT_DEFAULT);
 
         // Moving the plant default to another calendar.
         admin.createCalendar(planner, new CalendarCommands.Calendar("NEW", "New default", List.of(day), true), id());
@@ -168,10 +178,11 @@ class CalendarServiceTest extends RoutingTestBase {
                 machine,
                 other.id(),
                 other.plant());
-        var none = calendars.availability(other.id(), machine, MON, TUE);
+        var none = TenantContext.call(other.id(), () -> calendars.availability(other.id(), machine, MON, TUE));
         assertThat(none.source()).isEqualTo(CalendarService.Source.NONE);
         assertThat(none.minutes()).isEqualTo(2 * 1440);
-        assertThat(calendars.workingIntervals(other.id(), machine, MON, TUE)).hasSize(1);
+        assertThat(TenantContext.call(other.id(), () -> calendars.workingIntervals(other.id(), machine, MON, TUE)))
+                .hasSize(1);
     }
 
     @Test

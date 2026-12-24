@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.math.BigDecimal;
 import java.util.List;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.platform.TenantContext;
 import lk.dexlanka.erp.procurement.ProcurementCommands;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -132,7 +133,8 @@ class YearLockTest extends YearEndTestSupport {
     }
 
     private Throwable inTransaction(Runnable work) {
-        return catchThrowable(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> work.run()));
+        return catchThrowable(() -> TenantContext.run(
+                t, () -> new TransactionTemplate(transactions).executeWithoutResult(status -> work.run())));
     }
 
     /** A direct two-line entry of {@code source} dated {@code date} (Dr CASH / Cr BANK 10). */

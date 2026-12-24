@@ -2,13 +2,16 @@ package lk.dexlanka.erp.inventory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import lk.dexlanka.erp.InWorkspace;
 import lk.dexlanka.erp.IntegrationTestBase;
+import lk.dexlanka.erp.demo.DemoPersonas;
 import lk.dexlanka.erp.demo.DemoSeed;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.util.AopTestUtils;
 
 /** Runs the base demo seed and the inventory demo seed (twice) against the shared test database. */
+@InWorkspace(DemoPersonas.TENANT)
 class InventoryDemoSeedTest extends IntegrationTestBase {
     @Autowired
     DemoSeed base;

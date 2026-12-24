@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.inventory.InventoryCommands;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.TenantContext;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,6 +45,14 @@ class ApprovalPolicyTest extends AdminTestSupport {
         resinLot = openingStock(admin, resin, tenant.rawWarehouse(), "10000", "10"); // Rs. 100,000
     }
 
+    ApprovalPolicyService.Policy policy(String tenant, String type) {
+        return TenantContext.call(tenant, () -> policies.policy(tenant, type));
+    }
+
+    ApprovalPolicyService.Decision evaluate(String tenant, String type, BigDecimal amount, String creator) {
+        return TenantContext.call(tenant, () -> policies.evaluate(tenant, type, amount, creator));
+    }
+
     @Test
     void defaultsReproduceTheRulesBeforePolicies() throws Exception {
         var listed = json(query(admin, "/api/admin/approval-policies").andExpect(status().isOk()));
@@ -67,23 +76,21 @@ class ApprovalPolicyTest extends AdminTestSupport {
         assertThat(dec(items.get(2).get("amountThreshold"))).isEqualByComparingTo("50000");
 
         // evaluate(): the adjustment threshold is strict, orders always need a second person.
-        assertThat(policies.evaluate(t, STOCK_ADJUSTMENT, bd("50000"), planner.id())
-                        .approvalRequired())
+        assertThat(evaluate(t, STOCK_ADJUSTMENT, bd("50000"), planner.id()).approvalRequired())
                 .isFalse();
-        assertThat(policies.evaluate(t, STOCK_ADJUSTMENT, bd("50000.01"), planner.id())
-                        .approvalRequired())
+        assertThat(evaluate(t, STOCK_ADJUSTMENT, bd("50000.01"), planner.id()).approvalRequired())
                 .isTrue();
-        var order = policies.evaluate(t, MANUFACTURING_ORDER, BigDecimal.ZERO, planner.id());
+        var order = evaluate(t, MANUFACTURING_ORDER, BigDecimal.ZERO, planner.id());
         assertThat(order.approvalRequired()).isTrue();
         assertThat(order.threshold()).isNull();
-        assertThat(policies.evaluate(t, PURCHASE_ORDER, bd("1"), planner.id()).approvalRequired())
+        assertThat(evaluate(t, PURCHASE_ORDER, bd("1"), planner.id()).approvalRequired())
                 .isTrue();
 
         // The self-approval ban is absolute (ADMIN included); roles outside the policy are refused.
         assertThatThrownBy(() -> order.requireApprover(planner))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("different authorized person");
-        var byAdmin = policies.evaluate(t, MANUFACTURING_ORDER, BigDecimal.ONE, admin.id());
+        var byAdmin = evaluate(t, MANUFACTURING_ORDER, BigDecimal.ONE, admin.id());
         assertThatThrownBy(() -> byAdmin.requireApprover(admin)).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> order.requireApprover(warehouse)).isInstanceOf(AccessDeniedException.class);
         order.requireApprover(admin);
@@ -141,7 +148,7 @@ class ApprovalPolicyTest extends AdminTestSupport {
         // The Inventory page's threshold editor changes only the threshold of the same policy.
         command(admin, "/api/inventory/settings", new InventoryCommands.Settings(bd("700")))
                 .andExpect(status().isOk());
-        var stored = policies.policy(t, STOCK_ADJUSTMENT);
+        var stored = policy(t, STOCK_ADJUSTMENT);
         assertThat(stored.amountThreshold()).isEqualByComparingTo("700");
         assertThat(stored.approverRoles()).containsExactly("QUALITY");
         assertThat(submit(warehouse, "60").get("status")).isEqualTo("POSTED");
@@ -207,9 +214,8 @@ class ApprovalPolicyTest extends AdminTestSupport {
         command(admin, "/api/admin/approval-policies/PURCHASE_ORDER", new AdminCommands.Policy(false, null, List.of()))
                 .andExpect(status().isOk());
         var other = createTenant("Other");
-        assertThat(policies.policy(other.id(), PURCHASE_ORDER).approvalRequired())
-                .isTrue();
-        assertThat(policies.policy(t, PURCHASE_ORDER).approvalRequired()).isFalse();
+        assertThat(policy(other.id(), PURCHASE_ORDER).approvalRequired()).isTrue();
+        assertThat(policy(t, PURCHASE_ORDER).approvalRequired()).isFalse();
     }
 
     @Test

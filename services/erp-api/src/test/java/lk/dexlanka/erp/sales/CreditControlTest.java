@@ -17,6 +17,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.TenantContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -389,7 +390,10 @@ class CreditControlTest extends SalesFixture {
         }
         assertThat(count("SELECT COUNT(*) FROM sales_orders WHERE tenant_id=? AND status='CONFIRMED'", t))
                 .isEqualTo(1);
-        assertThat(credit.exposure(t, row("SELECT * FROM partners WHERE id=?", customer), null, BigDecimal.ZERO)
+        assertThat(TenantContext.call(
+                                t,
+                                () -> credit.exposure(
+                                        t, row("SELECT * FROM partners WHERE id=?", customer), null, BigDecimal.ZERO))
                         .total())
                 .isEqualByComparingTo("600");
     }

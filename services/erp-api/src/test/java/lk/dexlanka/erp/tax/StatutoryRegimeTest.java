@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.platform.TenantContext;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -109,7 +110,8 @@ class StatutoryRegimeTest extends TaxFixture {
                 line(1, bottle, "1", "100", null));
         var first = row("SELECT * FROM tax_lines WHERE tenant_id=?", t);
         var next = regime.versions().getLast();
-        assertThat(map(engine.preview(adminUser, regime, next), "summary").get("updated"))
+        assertThat(map(TenantContext.call(adminUser.tenant(), () -> engine.preview(adminUser, regime, next)), "summary")
+                        .get("updated"))
                 .isEqualTo(List.of("XX-STD"));
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             store.once(

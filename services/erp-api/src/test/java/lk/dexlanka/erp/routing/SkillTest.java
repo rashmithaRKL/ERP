@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.RoutingTestBase;
+import lk.dexlanka.erp.platform.TenantContext;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -80,16 +81,25 @@ class SkillTest extends RoutingTestBase {
     void theSkillRule() {
         String skill = skill("INJ");
         LocalDate today = LocalDate.of(2026, 6, 1);
-        assertThat(rules.check(t, operator.id(), null, 1, today).status()).isEqualTo("NOT_REQUIRED");
-        assertThat(rules.check(t, operator.id(), skill, 1, today).status()).isEqualTo("MISSING");
+        assertThat(TenantContext.call(t, () -> rules.check(t, operator.id(), null, 1, today))
+                        .status())
+                .isEqualTo("NOT_REQUIRED");
+        assertThat(TenantContext.call(t, () -> rules.check(t, operator.id(), skill, 1, today))
+                        .status())
+                .isEqualTo("MISSING");
         grant(operator, skill, 2, today);
-        assertThat(rules.check(t, operator.id(), skill, 2, today).status()).isEqualTo("QUALIFIED"); // last valid day
-        assertThat(rules.check(t, operator.id(), skill, 3, today).status()).isEqualTo("LEVEL_TOO_LOW");
-        var expired = rules.check(t, operator.id(), skill, 1, today.plusDays(1));
+        assertThat(TenantContext.call(t, () -> rules.check(t, operator.id(), skill, 2, today))
+                        .status())
+                .isEqualTo("QUALIFIED"); // last valid day
+        assertThat(TenantContext.call(t, () -> rules.check(t, operator.id(), skill, 3, today))
+                        .status())
+                .isEqualTo("LEVEL_TOO_LOW");
+        var expired = TenantContext.call(t, () -> rules.check(t, operator.id(), skill, 1, today.plusDays(1)));
         assertThat(expired.status()).isEqualTo("EXPIRED");
         assertThat(expired.message("Kasun")).contains("expired on " + today);
         grant(operator, skill, 2, null);
-        assertThat(rules.check(t, operator.id(), skill, 2, today.plusYears(5)).ok())
+        assertThat(TenantContext.call(t, () -> rules.check(t, operator.id(), skill, 2, today.plusYears(5)))
+                        .ok())
                 .isTrue();
     }
 
