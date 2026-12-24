@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.InWorkspace;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.reporting.PlanningQuery;
 import org.junit.jupiter.api.Test;
@@ -16,6 +17,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Runs the base, item master and planning demo seeds inside one transaction that is rolled back, so the shared test
  * database keeps no demo tenant.
  */
+@InWorkspace(DemoPersonas.TENANT)
 class PlanningDemoSeedTest extends IntegrationTestBase {
     @Autowired
     DemoSeed base;

@@ -11,6 +11,7 @@ import java.util.List;
 import lk.dexlanka.erp.RoutingTestBase;
 import lk.dexlanka.erp.manufacturing.OperationCommands;
 import lk.dexlanka.erp.manufacturing.OperationService;
+import lk.dexlanka.erp.platform.TenantContext;
 import lk.dexlanka.erp.routing.CalendarCommands;
 import lk.dexlanka.erp.routing.CalendarService;
 import lk.dexlanka.erp.routing.ShiftCalendarService;
@@ -102,7 +103,7 @@ class FiniteCapacitySchedulingTest extends RoutingTestBase {
         String night = releasedOrder("1000", bm2, "NORMAL");
         long now = at(mon, "05:00");
 
-        var r = service.compute(t, NO_ALTERNATES, now);
+        var r = TenantContext.call(t, () -> service.compute(t, NO_ALTERNATES, now));
         // Day shift: 06:00–10:00 and 10:30–14:00 on Monday (450), Tuesday is a holiday, 150 minutes on Wednesday.
         var blow = placed(r, operation(day, 10));
         assertThat(blow.segments())
@@ -124,7 +125,7 @@ class FiniteCapacitySchedulingTest extends RoutingTestBase {
 
         // Overtime on the holiday adds working time: the blow moulding finishes on Tuesday morning instead.
         exception(plant, tue, "OVERTIME", "08:00", "12:00");
-        var withOvertime = service.compute(t, NO_ALTERNATES, now);
+        var withOvertime = TenantContext.call(t, () -> service.compute(t, NO_ALTERNATES, now));
         assertThat(placed(withOvertime, operation(day, 10)).segments().getLast())
                 .isEqualTo(new Span(at(tue, "08:00"), at(tue, "10:30")));
         assertThat(placed(withOvertime, operation(day, 20)).start()).isEqualTo(at(tue, "10:30"));
@@ -155,12 +156,12 @@ class FiniteCapacitySchedulingTest extends RoutingTestBase {
                 ScheduleInputs.at(now - 30),
                 operator.id());
 
-        var r = service.compute(t, ScheduleInputs.Params.defaults(), now);
+        var r = TenantContext.call(t, () -> service.compute(t, ScheduleInputs.Params.defaults(), now));
         // No calendar = around the clock; the maintenance window splits the operation.
         assertThat(placed(r, operation(order, 10)).segments())
                 .containsExactly(new Span(now, now + 60), new Span(now + 180, now + 720));
         // The open breakdown blocks PK-1 from now for the assumed 8 hours (2 hours when the run says so).
-        var input = inputs.load(t, ScheduleInputs.Params.defaults(), now);
+        var input = TenantContext.call(t, () -> inputs.load(t, ScheduleInputs.Params.defaults(), now));
         var down = input.blocks().stream()
                 .filter(b -> b.kind().equals("DOWNTIME"))
                 .findFirst()
@@ -169,10 +170,13 @@ class FiniteCapacitySchedulingTest extends RoutingTestBase {
         assertThat(down.start()).isEqualTo(now);
         assertThat(down.end()).isEqualTo(now + 480);
         assertThat(down.assumedEnd()).isTrue();
-        var shortBreakdown = inputs.load(t, new ScheduleInputs.Params(28, true, 2, false), now).blocks().stream()
-                .filter(b -> b.kind().equals("DOWNTIME"))
-                .findFirst()
-                .orElseThrow();
+        var shortBreakdown =
+                TenantContext.call(t, () -> inputs.load(t, new ScheduleInputs.Params(28, true, 2, false), now))
+                        .blocks()
+                        .stream()
+                        .filter(b -> b.kind().equals("DOWNTIME"))
+                        .findFirst()
+                        .orElseThrow();
         assertThat(shortBreakdown.end()).isEqualTo(now + 120);
         // Linked to a work order whose window ends later: blocked until the window ends.
         String repair = id();
@@ -186,10 +190,11 @@ class FiniteCapacitySchedulingTest extends RoutingTestBase {
                 ScheduleInputs.at(now + 600),
                 planner.id());
         update("UPDATE downtime_events SET work_order_id=? WHERE tenant_id=? AND id=?", repair, t, breakdown);
-        var linked = inputs.load(t, ScheduleInputs.Params.defaults(), now).blocks().stream()
-                .filter(b -> b.kind().equals("DOWNTIME"))
-                .findFirst()
-                .orElseThrow();
+        var linked =
+                TenantContext.call(t, () -> inputs.load(t, ScheduleInputs.Params.defaults(), now)).blocks().stream()
+                        .filter(b -> b.kind().equals("DOWNTIME"))
+                        .findFirst()
+                        .orElseThrow();
         assertThat(linked.end()).isEqualTo(now + 600);
         assertThat(linked.assumedEnd()).isFalse();
         // A closed downtime in the past does not block.
@@ -199,7 +204,8 @@ class FiniteCapacitySchedulingTest extends RoutingTestBase {
                 operator.id(),
                 t,
                 breakdown);
-        assertThat(inputs.load(t, ScheduleInputs.Params.defaults(), now).blocks())
+        assertThat(TenantContext.call(t, () -> inputs.load(t, ScheduleInputs.Params.defaults(), now))
+                        .blocks())
                 .noneMatch(b -> b.kind().equals("DOWNTIME"));
     }
 
@@ -215,7 +221,7 @@ class FiniteCapacitySchedulingTest extends RoutingTestBase {
                 t,
                 blow);
         long now = ScheduleService.now();
-        var r = service.compute(t, ScheduleInputs.Params.defaults(), now);
+        var r = TenantContext.call(t, () -> service.compute(t, ScheduleInputs.Params.defaults(), now));
         var p = placed(r, blow);
         // 600 planned − 120 actual: about 480 minutes left from now, ahead of the urgent order.
         assertThat(p.operation().running()).isTrue();
@@ -227,7 +233,10 @@ class FiniteCapacitySchedulingTest extends RoutingTestBase {
                 "UPDATE mo_operation_time_logs SET started_at=now()-interval '900 minutes' WHERE tenant_id=? AND operation_id=? AND ended_at IS NULL",
                 t,
                 blow);
-        var over = placed(service.compute(t, ScheduleInputs.Params.defaults(), ScheduleService.now()), blow);
+        var over = placed(
+                TenantContext.call(
+                        t, () -> service.compute(t, ScheduleInputs.Params.defaults(), ScheduleService.now())),
+                blow);
         assertThat(over.minutes()).isZero();
         assertThat(over.operation().remaining()).isEqualByComparingTo(BigDecimal.ZERO);
     }
@@ -238,23 +247,24 @@ class FiniteCapacitySchedulingTest extends RoutingTestBase {
         String first = releasedOrder("1000", bm1, "URGENT");
         String second = releasedOrder("1000", bm1, "NORMAL");
         long now = ScheduleService.now();
-        var r = service.compute(t, ScheduleInputs.Params.defaults(), now);
+        var r = TenantContext.call(t, () -> service.compute(t, ScheduleInputs.Params.defaults(), now));
         assertThat(placed(r, operation(first, 10)).machineId()).isEqualTo(bm1);
         var alt = placed(r, operation(second, 10));
         assertThat(alt.machineId()).isEqualTo(bm2);
         assertThat(alt.alternate()).isTrue();
         assertThat(alt.start()).isEqualTo(now);
-        var off = service.compute(t, NO_ALTERNATES, now);
+        var off = TenantContext.call(t, () -> service.compute(t, NO_ALTERNATES, now));
         assertThat(placed(off, operation(second, 10)).machineId()).isEqualTo(bm1);
         assertThat(placed(off, operation(second, 10)).start()).isEqualTo(now + 600);
 
         // A bottle order created before the routing existed has no operations: listed until a planner estimates it.
         update("DELETE FROM routing_defaults WHERE tenant_id=? AND product_id=?", t, bottle);
         String legacy = releasedOrder("100", pk1, "NORMAL");
-        var listed = service.compute(t, ScheduleInputs.Params.defaults(), now).order(legacy);
+        var listed = TenantContext.call(t, () -> service.compute(t, ScheduleInputs.Params.defaults(), now))
+                .order(legacy);
         assertThat(listed.status()).isEqualTo(ScheduleEngine.NO_ROUTING);
         service.estimate(planner, new ScheduleCommands.Estimate(legacy, new BigDecimal("90"), "Two pallets"), id());
-        var estimated = service.compute(t, ScheduleInputs.Params.defaults(), now);
+        var estimated = TenantContext.call(t, () -> service.compute(t, ScheduleInputs.Params.defaults(), now));
         assertThat(estimated.order(legacy).status()).isEqualTo(ScheduleEngine.SCHEDULED);
         var run = estimated.placed(legacy).getFirst();
         assertThat(run.operation().id()).isNull();
@@ -272,8 +282,8 @@ class FiniteCapacitySchedulingTest extends RoutingTestBase {
         for (String priority : List.of("NORMAL", "HIGH", "URGENT", "NORMAL", "HIGH"))
             releasedOrder("1000", bm1, priority);
         long now = ScheduleService.now();
-        var a = service.compute(t, ScheduleInputs.Params.defaults(), now);
-        var b = service.compute(t, ScheduleInputs.Params.defaults(), now);
+        var a = TenantContext.call(t, () -> service.compute(t, ScheduleInputs.Params.defaults(), now));
+        var b = TenantContext.call(t, () -> service.compute(t, ScheduleInputs.Params.defaults(), now));
         assertThat(describe(b)).isEqualTo(describe(a)).hasSize(10);
     }
 

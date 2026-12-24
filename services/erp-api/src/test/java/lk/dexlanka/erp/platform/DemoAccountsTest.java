@@ -142,7 +142,7 @@ class DemoAccountsTest extends IntegrationTestBase {
         var admin = createUser(tenant, "ADMIN");
         var other = createUser(tenant, "ADMIN");
         update("UPDATE users SET must_change_password=true WHERE id=?", admin.id());
-        var op = OperatorFixture.operator(s.db(), passwords.encode("demo-accounts-operator-password"));
+        var op = OperatorFixture.operator(db(), passwords.encode("demo-accounts-operator-password"));
         String operatorRow = "SELECT email,password_hash,session_version FROM platform_operators WHERE id=?";
         var operatorBefore = row(operatorRow, op.id());
         var accounts = new DemoAccounts(s, passwords, DemoAccounts.Overrides.NONE, Set.of("admin"));
@@ -297,7 +297,7 @@ class DemoAccountsTest extends IntegrationTestBase {
         login(admin.email(), DemoAccounts.ADMIN_PASSWORD);
 
         // The operator is disabled the same way when it is not listed.
-        var op = OperatorFixture.operator(s.db(), passwords.encode(DemoAccounts.OPERATOR_PASSWORD));
+        var op = OperatorFixture.operator(db(), passwords.encode(DemoAccounts.OPERATOR_PASSWORD));
         String opRow = "SELECT password_hash,session_version FROM platform_operators WHERE id=?";
         long opVersion = ((Number) row(opRow, op.id()).get("session_version")).longValue();
         try {
@@ -308,13 +308,13 @@ class DemoAccountsTest extends IntegrationTestBase {
             assertThat(((Number) after.get("session_version")).longValue()).isGreaterThan(opVersion);
             assertThat(shared.describe()).isEmpty();
         } finally {
-            OperatorFixture.operator(s.db(), passwords.encode("unused"));
+            OperatorFixture.operator(db(), passwords.encode("unused"));
         }
     }
 
     @Test
     void outsideTheDemoTheSampleOperatorPasswordStillNeedsTwoStepSignIn() throws Exception {
-        var op = OperatorFixture.operator(s.db(), passwords.encode("demo-accounts-operator-password"));
+        var op = OperatorFixture.operator(db(), passwords.encode("demo-accounts-operator-password"));
         String email = op.email();
         String secret = "Private-Operator-Pass-42";
         try {
@@ -345,7 +345,7 @@ class DemoAccountsTest extends IntegrationTestBase {
                     .andExpect(jsonPath("$.code").value("MFA_SETUP_REQUIRED"));
         } finally {
             update("UPDATE platform_operators SET email=? WHERE id=?", email, op.id());
-            OperatorFixture.operator(s.db(), passwords.encode("unused"));
+            OperatorFixture.operator(db(), passwords.encode("unused"));
         }
     }
 }

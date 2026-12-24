@@ -125,13 +125,13 @@ class LicenceInstallTest extends LicensingTestSupport {
                 document.replace("\"maxActiveUsers\" : 5", "\"maxActiveUsers\" : 500"),
                 Instant.now(),
                 Instant.now().plus(Duration.ofDays(365)));
-        var status = licences.status(t.id());
+        var status = licenceStatus(t.id());
         assertThat(status.licence()).isNull();
         assertThat(status.problem().code()).isEqualTo(LicenceException.BAD_SIGNATURE);
         assertThat(status.state().name()).isEqualTo("EVALUATION");
         endEvaluation(t);
         assertThat(state(t)).isEqualTo("INVALID");
-        assertThat(licences.readOnly(t.id())).isTrue();
+        assertThat(licenceReadOnly(t.id())).isTrue();
     }
 
     @Test

@@ -24,7 +24,7 @@ class AuditTruncationTest extends IntegrationTestBase {
         // MB-1b: the API's runtime role holds no TRUNCATE privilege at all; the V85 guard triggers stop the schema
         // owner (a migration or an operator with the owner's credentials).
         for (String table : new String[] {"audit_events", "security_events"}) {
-            assertThatThrownBy(() -> s.db().execute("TRUNCATE TABLE " + table))
+            assertThatThrownBy(() -> db().execute("TRUNCATE TABLE " + table))
                     .isInstanceOf(DataAccessException.class)
                     .hasStackTraceContaining("permission denied");
             assertThatThrownBy(() -> owner().execute("TRUNCATE TABLE " + table))

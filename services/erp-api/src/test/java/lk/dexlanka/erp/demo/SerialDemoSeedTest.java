@@ -2,6 +2,7 @@ package lk.dexlanka.erp.demo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import lk.dexlanka.erp.InWorkspace;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.manufacturing.ManufacturingService;
 import lk.dexlanka.erp.pos.PosDemoSeed;
@@ -22,6 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * warranty, five registered units, one sold at the demo till with its warranty; the seed completes without an error
  * (its runner logs a warning only then) and a second run adds nothing. The demo tenant is removed afterwards.
  */
+@InWorkspace(DemoPersonas.TENANT)
 class SerialDemoSeedTest extends IntegrationTestBase {
     private static final String T = DemoPersonas.TENANT;
 

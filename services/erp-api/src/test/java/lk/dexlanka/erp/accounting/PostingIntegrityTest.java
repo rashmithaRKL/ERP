@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import java.math.BigDecimal;
 import java.util.List;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.platform.TenantContext;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -23,7 +24,8 @@ class PostingIntegrityTest extends AccountingTestSupport {
 
     /** Runs {@code work} in its own transaction and returns what it threw (null when it committed). */
     Throwable inTransaction(Runnable work) {
-        return catchThrowable(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> work.run()));
+        return catchThrowable(() -> TenantContext.run(
+                t, () -> new TransactionTemplate(transactions).executeWithoutResult(status -> work.run())));
     }
 
     void entry(String id, String date, String account, String other) {

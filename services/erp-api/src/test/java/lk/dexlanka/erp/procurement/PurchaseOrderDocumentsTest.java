@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.platform.TenantContext;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
@@ -198,7 +199,7 @@ class PurchaseOrderDocumentsTest extends ProcurementFixture {
                 .andExpect(jsonPath("$.detail")
                         .value("Purchase orders with received goods cannot be cancelled; close the remaining quantity"
                                 + " short instead"));
-        assertThat(supply.openSupplyByItem(t)).containsKeys(resin, carton);
+        assertThat(TenantContext.call(t, () -> supply.openSupplyByItem(t))).containsKeys(resin, carton);
         command(warehouse, "/api/purchases/orders/" + po + "/close", Map.of("reason", "Supplier out of stock"))
                 .andExpect(status().isForbidden());
         command(planner, "/api/purchases/orders/" + po + "/close", Map.of("reason", "Supplier out of stock"))
@@ -206,7 +207,7 @@ class PurchaseOrderDocumentsTest extends ProcurementFixture {
         var h = header(po);
         assertThat(h.get("status")).isEqualTo("CLOSED");
         assertThat(h.get("closed_by")).isEqualTo(planner.id());
-        assertThat(supply.openSupplyByItem(t)).doesNotContainKeys(resin, carton);
+        assertThat(TenantContext.call(t, () -> supply.openSupplyByItem(t))).doesNotContainKeys(resin, carton);
         assertThat(row(
                                 "SELECT detail FROM audit_events WHERE tenant_id=? AND action='PO_CLOSED_SHORT' AND reference=?",
                                 t,

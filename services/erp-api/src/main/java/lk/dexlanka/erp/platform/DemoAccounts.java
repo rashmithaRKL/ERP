@@ -146,6 +146,7 @@ public class DemoAccounts implements ApplicationRunner {
     private final List<ClientAccount> clientAccounts;
     private final String pinOverride;
     private final Set<String> enabled;
+    private final WorkspaceLookup workspaces;
     /** The accounts and sample password hashes set or confirmed at start, so the page's list needs no hashing. */
     private volatile List<String> operator;
 
@@ -178,6 +179,7 @@ public class DemoAccounts implements ApplicationRunner {
                     + " app.demo.passwords.operator: the committed super-admin password never works");
         this.s = s;
         this.passwords = passwords;
+        this.workspaces = new WorkspaceLookup(s.db());
         this.enabled = Set.copyOf(enabled);
         this.operatorPassword = overrides.operator();
         this.adminPassword = overrides.admin() != null ? overrides.admin() : ADMIN_PASSWORD;
@@ -215,35 +217,38 @@ public class DemoAccounts implements ApplicationRunner {
     public void applyClient() {
         var result = new ArrayList<List<String>>();
         for (int i = 0; i < clientAccounts.size(); i++) {
-            var account = clientAccounts.get(i);
-            var rows = s.list("""
-                    SELECT u.id,u.tenant_id,u.password_hash,u.must_change_password
-                    FROM users u JOIN tenants t ON t.id=u.tenant_id
-                    WHERE lower(u.email)=? AND t.name=? AND t.demo AND u.active""", account.email(), CLIENT);
-            if (rows.size() != 1) {
-                result.add(null);
-                continue;
-            }
-            var row = rows.getFirst();
-            String tenant = String.valueOf(row.get("tenant_id"));
-            String id = String.valueOf(row.get("id"));
-            if (pinOverride != null && CLIENT_OWNER_EMAIL.equals(account.email())) applyPin(tenant, id);
-            if (!enabled.contains(account.role())) {
-                if (known(hash(row), CLIENT_ACCOUNTS.get(i).password(), account.password())) disableUser(tenant, id);
-                result.add(null);
-                continue;
-            }
-            String hash = hash(row);
-            if (Boolean.TRUE.equals(row.get("must_change_password")) || !passwords.matches(account.password(), hash)) {
-                hash = passwords.encode(account.password());
-                s.db().update("""
-                        UPDATE users
-                        SET password_hash=?,must_change_password=false,password_changed_at=now(),updated_at=now()
-                        WHERE tenant_id=? AND id=?""", hash, tenant, id);
-            }
-            result.add(List.of(tenant, id, hash));
+            int index = i;
+            // MB-1c: each account is found by its sign-in name, then handled under its workspace's context.
+            String workspace = workspaces.ofAccount(clientAccounts.get(i).email());
+            result.add(workspace == null ? null : TenantContext.call(workspace, () -> applyClient(index)));
         }
         this.clients = java.util.Collections.unmodifiableList(result);
+    }
+
+    private List<String> applyClient(int i) {
+        var account = clientAccounts.get(i);
+        var rows = s.list("""
+                SELECT u.id,u.tenant_id,u.password_hash,u.must_change_password
+                FROM users u JOIN tenants t ON t.id=u.tenant_id
+                WHERE lower(u.email)=? AND t.name=? AND t.demo AND u.active""", account.email(), CLIENT);
+        if (rows.size() != 1) return null;
+        var row = rows.getFirst();
+        String tenant = String.valueOf(row.get("tenant_id"));
+        String id = String.valueOf(row.get("id"));
+        if (pinOverride != null && CLIENT_OWNER_EMAIL.equals(account.email())) applyPin(tenant, id);
+        if (!enabled.contains(account.role())) {
+            if (known(hash(row), CLIENT_ACCOUNTS.get(i).password(), account.password())) disableUser(tenant, id);
+            return null;
+        }
+        String hash = hash(row);
+        if (Boolean.TRUE.equals(row.get("must_change_password")) || !passwords.matches(account.password(), hash)) {
+            hash = passwords.encode(account.password());
+            s.db().update("""
+                    UPDATE users
+                    SET password_hash=?,must_change_password=false,password_changed_at=now(),updated_at=now()
+                    WHERE tenant_id=? AND id=?""", hash, tenant, id);
+        }
+        return List.of(tenant, id, hash);
     }
 
     /**
@@ -304,13 +309,19 @@ public class DemoAccounts implements ApplicationRunner {
             }
             this.operator = List.of(operatorId, hash);
         }
+        this.admin = TenantContext.call(adminTenant, () -> applyAdmin(adminTenant, adminId));
+    }
+
+    private List<String> applyAdmin(String adminTenant, String adminId) {
         var admin = s.list(
                 "SELECT password_hash,must_change_password FROM users WHERE tenant_id=? AND id=?",
                 adminTenant,
                 adminId);
-        if (!admin.isEmpty() && !enabled.contains("admin")) {
+        if (admin.isEmpty()) return null;
+        if (!enabled.contains("admin")) {
             if (known(hash(admin.getFirst()), ADMIN_PASSWORD, adminPassword)) disableUser(adminTenant, adminId);
-        } else if (!admin.isEmpty()) {
+            return null;
+        } else {
             String hash = hash(admin.getFirst());
             if (Boolean.TRUE.equals(admin.getFirst().get("must_change_password"))
                     || !passwords.matches(adminPassword, hash)) {
@@ -320,7 +331,7 @@ public class DemoAccounts implements ApplicationRunner {
                         SET password_hash=?,must_change_password=false,password_changed_at=now(),updated_at=now()
                         WHERE tenant_id=? AND id=?""", hash, adminTenant, adminId);
             }
-            this.admin = List.of(adminTenant, adminId, hash);
+            return List.of(adminTenant, adminId, hash);
         }
     }
 
@@ -345,11 +356,14 @@ public class DemoAccounts implements ApplicationRunner {
             accounts.add(account("platform", "Super admin (platform operator)", OPERATOR_EMAIL, operatorPassword));
         var user = admin;
         if (user != null) {
-            var rows = s.list(
-                    "SELECT email FROM users WHERE tenant_id=? AND id=? AND password_hash=? AND active",
+            // MB-1c: before sign-in, under the context of the workspace recorded at start.
+            var rows = TenantContext.call(
                     user.get(0),
-                    user.get(1),
-                    user.get(2));
+                    () -> s.list(
+                            "SELECT email FROM users WHERE tenant_id=? AND id=? AND password_hash=? AND active",
+                            user.get(0),
+                            user.get(1),
+                            user.get(2)));
             if (!rows.isEmpty())
                 accounts.add(account(
                         "admin",
@@ -361,11 +375,13 @@ public class DemoAccounts implements ApplicationRunner {
         for (int i = 0; i < client.size(); i++) {
             var seeded = client.get(i);
             if (seeded == null
-                    || s.list(
-                                    "SELECT 1 FROM users WHERE tenant_id=? AND id=? AND password_hash=? AND active",
+                    || TenantContext.call(
                                     seeded.get(0),
-                                    seeded.get(1),
-                                    seeded.get(2))
+                                    () -> s.list(
+                                            "SELECT 1 FROM users WHERE tenant_id=? AND id=? AND password_hash=? AND active",
+                                            seeded.get(0),
+                                            seeded.get(1),
+                                            seeded.get(2)))
                             .isEmpty()) continue;
             var sample = clientAccounts.get(i);
             var account = account(sample.role(), sample.label(), sample.email(), sample.password());

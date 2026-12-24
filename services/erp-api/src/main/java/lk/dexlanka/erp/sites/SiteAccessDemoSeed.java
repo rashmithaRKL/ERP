@@ -4,6 +4,7 @@ import static lk.dexlanka.erp.platform.Store.id;
 
 import lk.dexlanka.erp.demo.DemoPersonas;
 import lk.dexlanka.erp.demo.DemoSeed;
+import lk.dexlanka.erp.platform.SeedsWorkspace;
 import lk.dexlanka.erp.platform.Store;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
@@ -16,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** Adds the raw-material warehouse persona once and preserves subsequent changes to their access. */
 @Component
 @Order(DemoSeed.ORDER + 370)
+@SeedsWorkspace(DemoPersonas.TENANT)
 public class SiteAccessDemoSeed implements ApplicationRunner {
     private static final String TENANT = DemoPersonas.TENANT;
     public static final String USER_ID = "demo-scoped";

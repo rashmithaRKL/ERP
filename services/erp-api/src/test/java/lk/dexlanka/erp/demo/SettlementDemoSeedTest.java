@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.InWorkspace;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.accounting.AccountingDemoSeed;
 import lk.dexlanka.erp.accounting.PeriodCloseQuery;
@@ -32,6 +33,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * ledger balanced, receivables reconciled with it and output tax untouched; idempotent on a second run. The demo tenant
  * is removed afterwards.
  */
+@InWorkspace(DemoPersonas.TENANT)
 class SettlementDemoSeedTest extends IntegrationTestBase {
     @Autowired
     ManufacturingService mo;

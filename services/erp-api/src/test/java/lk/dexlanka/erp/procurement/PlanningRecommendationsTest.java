@@ -9,6 +9,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.platform.TenantContext;
 import org.junit.jupiter.api.Test;
 
 class PlanningRecommendationsTest extends ProcurementFixture {
@@ -86,7 +87,8 @@ class PlanningRecommendationsTest extends ProcurementFixture {
                 id());
         orders.submit(planner, open, id());
         assertThat(orders.approve(planner2, open, id()).get("status")).isEqualTo("APPROVED");
-        assertThat(dec(supply.openSupplyByItem(t).get(spare))).isEqualByComparingTo("12");
+        assertThat(dec(TenantContext.call(t, () -> supply.openSupplyByItem(t)).get(spare)))
+                .isEqualByComparingTo("12");
     }
 
     @Test

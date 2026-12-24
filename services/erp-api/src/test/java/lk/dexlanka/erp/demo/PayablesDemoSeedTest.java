@@ -15,6 +15,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Runs the base, item-master and V24 seeds, the V25 tax set-up the tax demo seed makes (VAT on PET resin, Lanka Polymer
  * Trading registered) and the V27 payables seed in one rolled-back transaction.
  */
+@lk.dexlanka.erp.InWorkspace(DemoPersonas.TENANT)
 class PayablesDemoSeedTest extends lk.dexlanka.erp.IntegrationTestBase {
     @Autowired
     DemoSeed base;

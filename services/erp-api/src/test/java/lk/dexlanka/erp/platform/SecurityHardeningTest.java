@@ -240,7 +240,7 @@ class SecurityHardeningTest extends IntegrationTestBase {
         var response = new MockHttpServletResponse();
         var chain = new MockFilterChain();
 
-        new SessionGuard(s.db(), mfaPolicy, false, operatorSessions)
+        new SessionGuard(db(), mfaPolicy, false, operatorSessions)
                 .doFilter(request("GET", "/api/%6Fperator/workspaces"), response, chain);
 
         assertThat(chain.getRequest()).isNull();

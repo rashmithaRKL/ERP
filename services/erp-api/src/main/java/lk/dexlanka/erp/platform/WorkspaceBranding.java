@@ -50,7 +50,7 @@ public class WorkspaceBranding {
     }
 
     @Transactional
-    public Map<String, Object> save(Operator operator, String tenant, Appearance appearance, String key) {
+    public Map<String, Object> save(Operator operator, @WorkspaceId String tenant, Appearance appearance, String key) {
         return store.once(operator, key, "workspace-branding:" + tenant, appearance, () -> {
             update(tenant, appearance);
             audit.log(operator, "WORKSPACE_BRANDING_CHANGED", tenant, tenant, "Updated workspace appearance");

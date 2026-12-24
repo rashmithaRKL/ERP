@@ -27,6 +27,7 @@ import lk.dexlanka.erp.platform.DemoAccounts;
 import lk.dexlanka.erp.platform.OperatorFixture;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.platform.WorkspaceBranding;
+import lk.dexlanka.erp.platform.WorkspaceLookup;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -102,6 +103,9 @@ class CakeRBakersDemoSeedTest extends IntegrationTestBase {
     PlatformTransactionManager transactions;
 
     @Autowired
+    WorkspaceLookup workspaces;
+
+    @Autowired
     DailyReconciliationQuery reconciliation;
 
     @Autowired
@@ -130,7 +134,7 @@ class CakeRBakersDemoSeedTest extends IntegrationTestBase {
     @Test
     void theClientWorkspaceIsSeededOnceWithItsModulesLoginsAndBalancedBooks() throws Exception {
         // V114: the seed provisions as the database's one platform operator.
-        OperatorFixture.operator(s.db(), "unused");
+        OperatorFixture.operator(db(), "unused");
         var accounts = new DemoAccounts(s, passwords);
         var factory = new StaticListableBeanFactory(Map.of("demoAccounts", accounts));
         var seed = new CakeRBakersDemoSeed(
@@ -158,7 +162,8 @@ class CakeRBakersDemoSeedTest extends IntegrationTestBase {
                 imports,
                 objectMapper,
                 transactions,
-                true);
+                true,
+                workspaces);
         seed.run(null);
 
         var owner = row("SELECT id,tenant_id,role FROM users WHERE lower(email)=?", DemoAccounts.CLIENT_OWNER_EMAIL);
@@ -277,7 +282,7 @@ class CakeRBakersDemoSeedTest extends IntegrationTestBase {
 
         // MB-6g: the sample photos are added once, after the client's data (as on a demo database seeded before photos
         // existed), and the cashier's till lists their versions and reads the thumbnails.
-        var photos = new CakeRBakersImageSeed(s, itemImages, true);
+        var photos = new CakeRBakersImageSeed(s, itemImages, true, workspaces);
         photos.run(null);
         long photographed = count("SELECT count(*) FROM item_images WHERE tenant_id=? AND image IS NOT NULL", tenant);
         assertThat(photographed).isEqualTo(CakeRBakersImageSeed.PHOTOS.size()).isGreaterThanOrEqualTo(25);
@@ -312,12 +317,12 @@ class CakeRBakersDemoSeedTest extends IntegrationTestBase {
         assertThat(flags(report)).as("flagged reconciliation lines").isEmpty();
 
         // A restart adds nothing.
-        var before = s.db().queryForMap(COUNTS, tenant, tenant, tenant, tenant, tenant, tenant);
+        var before = db().queryForMap(COUNTS, tenant, tenant, tenant, tenant, tenant, tenant);
         var hash = str(
                 row("SELECT password_hash FROM users WHERE tenant_id=? AND id=?", tenant, str(owner, "id")),
                 "password_hash");
         seed.run(null);
-        assertThat(s.db().queryForMap(COUNTS, tenant, tenant, tenant, tenant, tenant, tenant))
+        assertThat(db().queryForMap(COUNTS, tenant, tenant, tenant, tenant, tenant, tenant))
                 .isEqualTo(before);
         assertThat(count("SELECT count(*) FROM tenants WHERE name='CakeRBakers'"))
                 .isEqualTo(1);

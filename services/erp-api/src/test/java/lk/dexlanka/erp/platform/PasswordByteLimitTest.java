@@ -74,9 +74,9 @@ class PasswordByteLimitTest extends IntegrationTestBase {
 
     @Test
     void anOperatorChangingTheirPasswordToMoreThan72BytesGetsAPolicyErrorNotA500() throws Exception {
-        var op = OperatorFixture.operator(s.db(), passwords.encode(PASSWORD));
+        var op = OperatorFixture.operator(db(), passwords.encode(PASSWORD));
         String id = op.id();
-        var session = OperatorFixture.session(s.db(), op);
+        var session = OperatorFixture.session(db(), op);
         for (var next : new String[] {ASCII_73, ACCENTED_74})
             command(session, "/api/auth/password", new AccountCommands.ChangePassword(PASSWORD, next))
                     .andExpect(status().isConflict())

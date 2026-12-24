@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.platform.TenantContext;
 import lk.dexlanka.erp.procurement.ProcurementCommands;
 import lk.dexlanka.erp.procurement.SupplierReturnService;
 import lk.dexlanka.erp.quality.NcrCommands;
@@ -313,9 +314,12 @@ class TraceEngineTest extends TraceTestSupport {
                 t,
                 transferId);
 
-        var closure = traces.forward(t, List.of(lots[0]), 30);
+        var closure = TenantContext.call(t, () -> traces.forward(t, List.of(lots[0]), 30));
         assertThat(closure.lots()).hasSize(6).containsEntry(lots[0], 0).containsEntry(lots[3], 3);
-        assertThat(traces.backward(t, List.of(lots[0]), 30).lots()).hasSize(6).containsEntry(lots[5], 1);
+        assertThat(TenantContext.call(t, () -> traces.backward(t, List.of(lots[0]), 30))
+                        .lots())
+                .hasSize(6)
+                .containsEntry(lots[5], 1);
 
         var full = trace("LOT", lots[0], "BOTH");
         assertThat(list(full.get("nodes"))).hasSize(6);
@@ -340,7 +344,9 @@ class TraceEngineTest extends TraceTestSupport {
         query(stranger, "/api/traceability/trace?id=" + receipt[1]).andExpect(status().isNotFound());
         query(stranger, "/api/traceability/trace?type=PO&id=" + receipt[0]).andExpect(status().isNotFound());
         query(stranger, "/api/traceability/trace?type=SUPPLIER&id=" + supplier).andExpect(status().isNotFound());
-        assertThat(traces.forward(other.id(), List.of(receipt[1]), 5).lots()).isEmpty();
+        assertThat(TenantContext.call(other.id(), () -> traces.forward(other.id(), List.of(receipt[1]), 5))
+                        .lots())
+                .isEmpty();
         assertThat(list(json(query(stranger, "/api/traceability/search?q=" + lotNumber(receipt[1])))
                         .get("items")))
                 .isEmpty();

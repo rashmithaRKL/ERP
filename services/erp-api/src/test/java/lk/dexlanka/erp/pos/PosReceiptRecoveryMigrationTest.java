@@ -22,7 +22,7 @@ class PosReceiptRecoveryMigrationTest extends IntegrationTestBase {
             flyway(schema, "101").migrate();
             new TransactionTemplate(transactions).executeWithoutResult(status -> {
                 update("SET LOCAL search_path TO " + schema);
-                s.db().execute(LEGACY);
+                db().execute(LEGACY);
             });
             String sales = schema + ".pos_sales";
             var before = row("SELECT to_jsonb(p)::text AS original FROM " + sales + " p");
