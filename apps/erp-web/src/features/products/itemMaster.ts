@@ -104,7 +104,15 @@ export type ItemPage = {
   /** V104: the workspace's brands with their item counts. */
   brands?: { brand: string; items: number }[];
 };
-export type ItemFilters = { q: string; type: string; category: string; active: string; brand: string };
+export type ItemFilters = {
+  q: string;
+  type: string;
+  category: string;
+  active: string;
+  brand: string;
+  /** `none` = products without a barcode (labels to generate), `any` = with one. */
+  barcode?: string;
+};
 
 export type UnitChoice = {
   code: string;

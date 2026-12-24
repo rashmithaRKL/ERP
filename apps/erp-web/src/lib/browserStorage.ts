@@ -28,6 +28,8 @@ export const DEVICE_KEYS = {
   locale: 'dex-locale',
   motion: 'dex-motion',
   appStyle: 'dex-app-style',
+  /** The label size picked last (the printer attached to this device). */
+  labelSize: 'dex-label-size',
 } as const;
 export type DeviceKey = keyof typeof DEVICE_KEYS;
 

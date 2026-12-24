@@ -27,7 +27,7 @@ import { auditLabel } from '../audit/auditLabel';
 import { hasModule } from '../subscription/modules';
 import { canOpenForecasts, forecastItemLink } from '../forecasting/url';
 import { addBarcode, changeItemType, editConversion, editItem, editRetail } from './forms';
-import { newInternalBarcode } from './barcodeLabels';
+import { freeStoreBarcode } from './labelPrinting';
 import { ProductLabelDialog } from './ProductLabelDialog';
 import { ItemTypeBadge } from './ItemTypeBadge';
 import {
@@ -561,6 +561,7 @@ function Barcodes({ data, editable }: { data: ItemDetail; editable: boolean }) {
   const { busy, mutate } = workspace;
   const item = data.item;
   const [label, setLabel] = useState<Row | null>(null);
+  const [generating, setGenerating] = useState(false);
   return (
     <div className="drawer-section">
       <h3>
@@ -572,9 +573,16 @@ function Barcodes({ data, editable }: { data: ItemDetail; editable: boolean }) {
             </button>
             <button
               className="button secondary small"
-              onClick={() => addBarcode(workspace, data, newInternalBarcode())}
+              disabled={generating}
+              onClick={() => {
+                setGenerating(true);
+                void freeStoreBarcode()
+                  .then((code) => addBarcode(workspace, data, code))
+                  .catch((e: Error) => workspace.notify(e.message))
+                  .finally(() => setGenerating(false));
+              }}
             >
-              Generate barcode
+              {generating ? 'Generating…' : 'Generate barcode'}
             </button>
           </span>
         )}
@@ -630,12 +638,17 @@ function Barcodes({ data, editable }: { data: ItemDetail; editable: boolean }) {
       </div>
       {label && (
         <ProductLabelDialog
-          label={{
-            barcode: text(label.barcode),
-            name: text(item.name),
-            sku: text(item.sku),
-            unit: text(label.unit_code || item.uom),
-          }}
+          items={[
+            {
+              id: text(item.id),
+              barcode: text(label.barcode),
+              name: text(item.name),
+              sku: text(item.sku),
+              unit: text(label.unit_code || item.uom),
+              uom: text(item.uom),
+              available: item.available,
+            },
+          ]}
           onClose={() => setLabel(null)}
         />
       )}
