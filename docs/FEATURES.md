@@ -112,7 +112,9 @@ panel, the automatic persona sign-in, the profile dialog's *Explore the demo* sw
 default `false`). `/api/auth/config` adds `demoPersonas` (whether the switch is open) and sends `demoAccounts` only with
 the property. The accounts keep their passwords; the owner hands them out. The public `hosted-demo` is unchanged. The
 session cookie has no `max-age`, so it ends with the browser (`DemoAccountsTest`, `signIn.test.tsx`,
-`ProfileDialog.test.tsx`).
+`ProfileDialog.test.tsx`). The public repository publishes the sample passwords, so `app.demo.passwords.operator`, `.admin`,
+`.cakerbakers-owner`, `.cakerbakers-cashier`, `.cakerbakers-accounts` (12+ characters) and `.cakerbakers-pin` (6 digits)
+replace them at every start, also on an existing demo database (README, "Private demo passwords").
 
 Hosted deployments can serve a public read-only demo on a separate database and hostname alongside private client
 workspaces. Operators can apply a starter package at provisioning and set each workspace's logo and accent.

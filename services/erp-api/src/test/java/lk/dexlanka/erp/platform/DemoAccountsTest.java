@@ -171,6 +171,75 @@ class DemoAccountsTest extends IntegrationTestBase {
     }
 
     @Test
+    void aStartUpOverrideReplacesThePublishedPasswordAlsoOnAnExistingDemoDatabase() throws Exception {
+        var tenant = createTenant("Demo password override").id();
+        var admin = createUser(tenant, "ADMIN");
+        String userRow = "SELECT password_hash,must_change_password,session_version FROM users WHERE id=?";
+
+        // Unset: the committed default, as before.
+        new DemoAccounts(s, passwords, DemoAccounts.Overrides.NONE).apply("no-such-operator", tenant, admin.id());
+        assertThat(passwords.matches(DemoAccounts.ADMIN_PASSWORD, str(row(userRow, admin.id()), "password_hash")))
+                .isTrue();
+
+        // Set: the next start (the same database) replaces it, keeps the session version, and the default stops
+        // working.
+        String secret = "Private-Demo-Admin-7f3c";
+        var before = row(userRow, admin.id());
+        var overridden =
+                new DemoAccounts(s, passwords, new DemoAccounts.Overrides(null, secret, null, null, null, null));
+        overridden.apply("no-such-operator", tenant, admin.id());
+        var after = row(userRow, admin.id());
+        assertThat(passwords.matches(secret, str(after, "password_hash"))).isTrue();
+        assertThat(passwords.matches(DemoAccounts.ADMIN_PASSWORD, str(after, "password_hash")))
+                .isFalse();
+        assertThat(after.get("session_version")).isEqualTo(before.get("session_version"));
+        mvc.perform(get("/api/auth/me").session(login(admin.email(), secret)))
+                .andExpect(jsonPath("$.id").value(admin.id()));
+
+        // Idempotent on the next start with the same value.
+        overridden.apply("no-such-operator", tenant, admin.id());
+        assertThat(row(userRow, admin.id())).isEqualTo(after);
+    }
+
+    @Test
+    void aShortOverrideOrAWeakPinStopsTheStartWithoutNamingTheValue() {
+        for (var bad : List.of(
+                new String[] {"operator", "short-pass"},
+                new String[] {"admin", "elevenchars"},
+                new String[] {"cakerbakers-owner", "Owner-2026"},
+                new String[] {"cakerbakers-cashier", "Cashier-26"},
+                new String[] {"cakerbakers-accounts", "Acc-2026"})) {
+            var runner = new ApplicationContextRunner()
+                    .withBean(Store.class, () -> mock(Store.class))
+                    .withBean(PasswordEncoder.class, () -> mock(PasswordEncoder.class))
+                    .withUserConfiguration(DemoAccounts.class)
+                    .withPropertyValues("app.demo=true", "app.demo.passwords." + bad[0] + "=" + bad[1]);
+            runner.run(c -> assertThat(c)
+                    .hasFailed()
+                    .getFailure()
+                    .rootCause()
+                    .hasMessageContaining("app.demo.passwords." + bad[0])
+                    .hasMessageContaining("at least 12 characters")
+                    .message()
+                    .doesNotContain(bad[1]));
+        }
+        for (String pin : List.of("12345", "1234567", "abcdef", "111111", "123456", "654321"))
+            assertThatThrownBy(() -> new DemoAccounts.Overrides(null, null, null, null, null, pin))
+                    .hasMessageContaining("app.demo.passwords.cakerbakers-pin")
+                    .hasMessageNotContaining(pin);
+        var good = new DemoAccounts.Overrides("Operator-Override-1", null, null, null, null, "482916");
+        assertThat(good.toString()).doesNotContain("Operator-Override-1", "482916");
+        assertThat(new DemoAccounts(s, passwords, good).clientPin()).isEqualTo("482916");
+        assertThat(new DemoAccounts(s, passwords).clientPin()).isEqualTo("560731");
+        new ApplicationContextRunner()
+                .withBean(Store.class, () -> mock(Store.class))
+                .withBean(PasswordEncoder.class, () -> mock(PasswordEncoder.class))
+                .withUserConfiguration(DemoAccounts.class)
+                .withPropertyValues("app.demo=true", "app.demo.passwords.cakerbakers-pin=482916")
+                .run(c -> assertThat(c.getBean(DemoAccounts.class).clientPin()).isEqualTo("482916"));
+    }
+
+    @Test
     void outsideTheDemoTheSampleOperatorPasswordStillNeedsTwoStepSignIn() throws Exception {
         var op = OperatorFixture.operator(s.db(), passwords.encode("demo-accounts-operator-password"));
         String email = op.email();

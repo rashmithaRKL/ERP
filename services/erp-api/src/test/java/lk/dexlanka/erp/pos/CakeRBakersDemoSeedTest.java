@@ -264,5 +264,28 @@ class CakeRBakersDemoSeedTest extends IntegrationTestBase {
                         row("SELECT password_hash FROM users WHERE tenant_id=? AND id=?", tenant, str(owner, "id")),
                         "password_hash"))
                 .isEqualTo(hash);
+
+        // Start-up overrides (the repository is public): the next start on this database replaces the owner's password
+        // and supervisor PIN; the cashier keeps the committed default.
+        String ownerSecret = "Private-Owner-Override-91";
+        var ownerId = str(owner, "id");
+        String pinRow = "SELECT pin_hash FROM pos_manager_pins WHERE tenant_id=? AND user_id=?";
+        assertThat(passwords.matches(CakeRBakersDemoSeed.PIN, str(row(pinRow, tenant, ownerId), "pin_hash")))
+                .isTrue();
+        new DemoAccounts(s, passwords, new DemoAccounts.Overrides(null, null, ownerSecret, null, null, "482916"))
+                .applyClient();
+        assertThat(passwords.matches("482916", str(row(pinRow, tenant, ownerId), "pin_hash")))
+                .isTrue();
+        mvc.perform(get("/api/auth/me").session(login(DemoAccounts.CLIENT_OWNER_EMAIL, ownerSecret)))
+                .andExpect(jsonPath("$.tenant.id").value(tenant));
+        login(DemoAccounts.CLIENT_CASHIER_EMAIL, "CakeR-Cashier-2026");
+
+        // Back to the defaults for the classes sharing this database.
+        new DemoAccounts(
+                        s, passwords, new DemoAccounts.Overrides(null, null, null, null, null, CakeRBakersDemoSeed.PIN))
+                .applyClient();
+        assertThat(passwords.matches(CakeRBakersDemoSeed.PIN, str(row(pinRow, tenant, ownerId), "pin_hash")))
+                .isTrue();
+        login(DemoAccounts.CLIENT_OWNER_EMAIL, "CakeR-Owner-2026");
     }
 }

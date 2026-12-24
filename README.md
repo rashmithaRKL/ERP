@@ -23,6 +23,17 @@ Demo sign-in and sign-out: **Sign out** sits in the header (next to the avatar) 
 | CakeRBakers cashier | `cashier@cakerbakers.demo` | `CakeR-Cashier-2026` | the CakeRBakers client workspace (till) |
 | CakeRBakers accountant | `accounts@cakerbakers.demo` | `CakeR-Accounts-2026` | the CakeRBakers client workspace (Accounting) |
 
+**Private demo passwords.** This repository is public, so the passwords in the table above (and the CakeRBakers owner's supervisor PIN) are public too. Before sharing a demo link, replace them at start with these properties (environment variables in brackets); each one set is applied at every start, also on an existing demo database, and an unset one keeps the committed default. Values are never logged; a password shorter than 12 characters, or a PIN that is not 6 digits (or is one repeated digit or a sequence), stops the start with a message naming the property.
+
+| Property | Account |
+|---|---|
+| `app.demo.passwords.operator` (`APP_DEMO_PASSWORDS_OPERATOR`) | Super admin (platform operator) |
+| `app.demo.passwords.admin` (`APP_DEMO_PASSWORDS_ADMIN`) | Workspace administrator |
+| `app.demo.passwords.cakerbakers-owner` (`APP_DEMO_PASSWORDS_CAKERBAKERS_OWNER`) | CakeRBakers owner |
+| `app.demo.passwords.cakerbakers-cashier` (`APP_DEMO_PASSWORDS_CAKERBAKERS_CASHIER`) | CakeRBakers cashier |
+| `app.demo.passwords.cakerbakers-accounts` (`APP_DEMO_PASSWORDS_CAKERBAKERS_ACCOUNTS`) | CakeRBakers accountant |
+| `app.demo.passwords.cakerbakers-pin` (`APP_DEMO_PASSWORDS_CAKERBAKERS_PIN`) | CakeRBakers owner's supervisor PIN |
+
 **CakeRBakers sample client.** A second, separate demo workspace (`pos.CakeRBakersDemoSeed`, `DemoSeed.ORDER + 1200`, keys `demo-cakerbakers-…`, demo profile only): a fictional bakery and cake shop in Nugegoda, LKR, caramel accent, provisioned by the platform operator on client modules *POS + Accounts + Inventory* (V113), so its navigation shows only Overview, Inventory, Quality control (Inventory's release of quarantined lots), Products & materials, Accounting, Receivables, Payables, Point of sale and Settings, and manufacturing, sales/procurement and the other modules answer 403. It holds 33 bakery products with opening stock, registers *Front counter* and *Cake counter* (cash, card, bank transfer / QR with verification on), two couriers, four cake orders and two reservations this week, cash-on-delivery bookings (one delivered and remitted), a closed morning shift and an open afternoon shift with today's sales, and it reconciles. The owner's supervisor PIN at both tills is **560731**; cashiers have no PIN of their own. It is a demo workspace (demo ribbon, demo card terminal and drawer, two-step sign-in optional). The existing demo workspace and personas are unchanged.
 
 The public hosted demo (`hosted-demo` profile) has neither account: it has no platform operator and refuses password sign-ins.

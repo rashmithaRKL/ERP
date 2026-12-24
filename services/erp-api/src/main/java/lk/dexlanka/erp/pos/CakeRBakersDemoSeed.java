@@ -68,6 +68,12 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
     /** The owner's supervisor PIN at both tills (demo only; documented in ACCEPTANCE.md). */
     public static final String PIN = "560731";
 
+    /** The PIN this start uses: {@code app.demo.passwords.cakerbakers-pin} when set ({@link DemoAccounts}). */
+    private String pin() {
+        var sample = accounts.getIfAvailable();
+        return sample != null ? sample.clientPin() : PIN;
+    }
+
     public static final List<String> MODULES = List.of("INVENTORY", "FINANCE", "POS");
     static final String ACCENT = "#b0602a";
 
@@ -776,7 +782,7 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
         setup.cashiers(owner, front, new PosCommands.Cashiers(List.of(cashier.id(), owner.id())), K + "cashiers-front");
         setup.cashiers(
                 owner, counter, new PosCommands.Cashiers(List.of(owner.id(), cashier.id())), K + "cashiers-cake");
-        overrides.setPin(owner, new PosCommands.Pin(PIN), K + "owner-pin");
+        overrides.setPin(owner, new PosCommands.Pin(pin()), K + "owner-pin");
         String cash = method(t, "CASH");
         String card = method(t, "CARD");
         String transfer = method(t, "BANK_QR");
@@ -1147,7 +1153,7 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
         var approval = overrides.grant(
                 cashier,
                 new PosCommands.OverrideRequest(
-                        front, CodRemittanceService.APPROVAL, swift + ":" + run, fee, owner.id(), PIN),
+                        front, CodRemittanceService.APPROVAL, swift + ":" + run, fee, owner.id(), pin()),
                 K + "remittance-approval");
         remittances.remit(
                 cashier,

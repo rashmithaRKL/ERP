@@ -4,8 +4,11 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import lk.dexlanka.erp.demo.DemoPersonas;
 import lk.dexlanka.erp.demo.DemoSeed;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
@@ -29,6 +32,12 @@ import org.springframework.transaction.annotation.Transactional;
  * pos.CakeRBakersDemoSeed}) their published passwords in the same way: only active users of that demo workspace with
  * exactly the listed emails, no forced password change, session versions kept. It is a demo workspace, so two-step
  * sign-in stays optional for its owner, as for the demo administrator.
+ *
+ * <p>The repository is public, so every committed sample password (and the client owner's supervisor PIN) can be
+ * replaced at start with {@code app.demo.passwords.operator}, {@code .admin}, {@code .cakerbakers-owner}, {@code
+ * .cakerbakers-cashier}, {@code .cakerbakers-accounts} (at least 12 characters) and {@code .cakerbakers-pin} (6 digits);
+ * env {@code APP_DEMO_PASSWORDS_OPERATOR} and so on. A set value is applied at every start, also on an existing demo
+ * database, exactly like the defaults; an unset one keeps the committed default. The values are never logged.
  */
 @Component
 @ConditionalOnExpression("${app.demo:false} and !${app.hosted-demo:false}")
@@ -53,8 +62,57 @@ public class DemoAccounts implements ApplicationRunner {
             new ClientAccount("cakerbakers-cashier", "Cashier", CLIENT_CASHIER_EMAIL, "CakeR-Cashier-2026"),
             new ClientAccount("cakerbakers-accounts", "Accountant", CLIENT_ACCOUNTS_EMAIL, "CakeR-Accounts-2026"));
 
+    /** The client owner's committed supervisor PIN (the seed sets it; {@code pos.CakeRBakersDemoSeed#PIN}). */
+    static final String CLIENT_PIN = "560731";
+
+    private static final Pattern PIN = Pattern.compile("^[0-9]{6}$");
+
+    /**
+     * Start-up replacements of the committed sample passwords and PIN; null keeps the default. Validated here, so a bad
+     * value stops the start with the property's name (never its value).
+     */
+    public record Overrides(String operator, String admin, String owner, String cashier, String accounts, String pin) {
+        public static final Overrides NONE = new Overrides(null, null, null, null, null, null);
+
+        public Overrides {
+            operator = password("operator", operator);
+            admin = password("admin", admin);
+            owner = password("cakerbakers-owner", owner);
+            cashier = password("cakerbakers-cashier", cashier);
+            accounts = password("cakerbakers-accounts", accounts);
+            pin = pin == null || pin.isBlank() ? null : pin.strip();
+            if (pin != null && !validPin(pin))
+                throw new IllegalStateException("app.demo.passwords.cakerbakers-pin must be 6 digits, not one repeated"
+                        + " digit or a sequence");
+        }
+
+        private static boolean validPin(String pin) {
+            return PIN.matcher(pin).matches()
+                    && pin.chars().anyMatch(c -> c != pin.charAt(0))
+                    && !"0123456789".contains(pin)
+                    && !"9876543210".contains(pin);
+        }
+
+        private static String password(String name, String value) {
+            if (value == null || value.isEmpty()) return null;
+            if (value.length() < 12 || value.isBlank())
+                throw new IllegalStateException("app.demo.passwords." + name
+                        + " must be at least 12 characters (it replaces a published" + " sample password)");
+            return value;
+        }
+
+        @Override
+        public String toString() {
+            return "Overrides[******]";
+        }
+    }
+
     private final Store s;
     private final PasswordEncoder passwords;
+    private final String operatorPassword;
+    private final String adminPassword;
+    private final List<ClientAccount> clientAccounts;
+    private final String pinOverride;
     /** The accounts and sample password hashes set or confirmed at start, so the page's list needs no hashing. */
     private volatile List<String> operator;
 
@@ -64,8 +122,43 @@ public class DemoAccounts implements ApplicationRunner {
     private volatile List<List<String>> clients = List.of();
 
     public DemoAccounts(Store s, PasswordEncoder passwords) {
+        this(s, passwords, Overrides.NONE);
+    }
+
+    @Autowired
+    DemoAccounts(
+            Store s,
+            PasswordEncoder passwords,
+            @Value("${app.demo.passwords.operator:}") String operator,
+            @Value("${app.demo.passwords.admin:}") String admin,
+            @Value("${app.demo.passwords.cakerbakers-owner:}") String owner,
+            @Value("${app.demo.passwords.cakerbakers-cashier:}") String cashier,
+            @Value("${app.demo.passwords.cakerbakers-accounts:}") String accounts,
+            @Value("${app.demo.passwords.cakerbakers-pin:}") String pin) {
+        this(s, passwords, new Overrides(operator, admin, owner, cashier, accounts, pin));
+    }
+
+    public DemoAccounts(Store s, PasswordEncoder passwords, Overrides overrides) {
         this.s = s;
         this.passwords = passwords;
+        this.operatorPassword = overrides.operator() != null ? overrides.operator() : OPERATOR_PASSWORD;
+        this.adminPassword = overrides.admin() != null ? overrides.admin() : ADMIN_PASSWORD;
+        var replaced = new String[] {overrides.owner(), overrides.cashier(), overrides.accounts()};
+        var list = new ArrayList<ClientAccount>();
+        for (int i = 0; i < CLIENT_ACCOUNTS.size(); i++) {
+            var account = CLIENT_ACCOUNTS.get(i);
+            list.add(
+                    replaced[i] == null
+                            ? account
+                            : new ClientAccount(account.role(), account.label(), account.email(), replaced[i]));
+        }
+        this.clientAccounts = List.copyOf(list);
+        this.pinOverride = overrides.pin();
+    }
+
+    /** The client owner's supervisor PIN: the start-up override, or the committed default. */
+    public String clientPin() {
+        return pinOverride != null ? pinOverride : CLIENT_PIN;
     }
 
     @Override
@@ -83,7 +176,7 @@ public class DemoAccounts implements ApplicationRunner {
     @Transactional
     public void applyClient() {
         var result = new ArrayList<List<String>>();
-        for (var account : CLIENT_ACCOUNTS) {
+        for (var account : clientAccounts) {
             var rows = s.list("""
                     SELECT u.id,u.tenant_id,u.password_hash,u.must_change_password
                     FROM users u JOIN tenants t ON t.id=u.tenant_id
@@ -104,8 +197,21 @@ public class DemoAccounts implements ApplicationRunner {
                         WHERE tenant_id=? AND id=?""", hash, tenant, id);
             }
             result.add(List.of(tenant, id, hash));
+            if (pinOverride != null && CLIENT_OWNER_EMAIL.equals(account.email())) applyPin(tenant, id);
         }
         this.clients = java.util.Collections.unmodifiableList(result);
+    }
+
+    /** An overridden owner PIN replaces the one the seed set (an existing demo database); before the seed, nothing. */
+    private void applyPin(String tenant, String owner) {
+        var pins = s.list("SELECT pin_hash FROM pos_manager_pins WHERE tenant_id=? AND user_id=?", tenant, owner);
+        if (pins.isEmpty()
+                || passwords.matches(pinOverride, String.valueOf(pins.getFirst().get("pin_hash")))) return;
+        s.db().update(
+                        "UPDATE pos_manager_pins SET pin_hash=?,set_at=now() WHERE tenant_id=? AND user_id=?",
+                        passwords.encode(pinOverride),
+                        tenant,
+                        owner);
     }
 
     /**
@@ -121,8 +227,8 @@ public class DemoAccounts implements ApplicationRunner {
         if (!operator.isEmpty()) {
             String hash = hash(operator.getFirst());
             if (!OPERATOR_EMAIL.equals(operator.getFirst().get("email"))
-                    || !passwords.matches(OPERATOR_PASSWORD, hash)) {
-                hash = passwords.encode(OPERATOR_PASSWORD);
+                    || !passwords.matches(operatorPassword, hash)) {
+                hash = passwords.encode(operatorPassword);
                 s.db().update("""
                         UPDATE platform_operators
                         SET email=?,password_hash=?,password_changed_at=now(),updated_at=now()
@@ -137,8 +243,8 @@ public class DemoAccounts implements ApplicationRunner {
         if (!admin.isEmpty()) {
             String hash = hash(admin.getFirst());
             if (Boolean.TRUE.equals(admin.getFirst().get("must_change_password"))
-                    || !passwords.matches(ADMIN_PASSWORD, hash)) {
-                hash = passwords.encode(ADMIN_PASSWORD);
+                    || !passwords.matches(adminPassword, hash)) {
+                hash = passwords.encode(adminPassword);
                 s.db().update("""
                         UPDATE users
                         SET password_hash=?,must_change_password=false,password_changed_at=now(),updated_at=now()
@@ -166,7 +272,7 @@ public class DemoAccounts implements ApplicationRunner {
                                 OPERATOR_EMAIL,
                                 op.get(1))
                         .isEmpty())
-            accounts.add(account("platform", "Super admin (platform operator)", OPERATOR_EMAIL, OPERATOR_PASSWORD));
+            accounts.add(account("platform", "Super admin (platform operator)", OPERATOR_EMAIL, operatorPassword));
         var user = admin;
         if (user != null) {
             var rows = s.list(
@@ -179,7 +285,7 @@ public class DemoAccounts implements ApplicationRunner {
                         "admin",
                         "Workspace administrator",
                         String.valueOf(rows.getFirst().get("email")),
-                        ADMIN_PASSWORD));
+                        adminPassword));
         }
         var client = clients;
         for (int i = 0; i < client.size(); i++) {
@@ -191,7 +297,7 @@ public class DemoAccounts implements ApplicationRunner {
                                     seeded.get(1),
                                     seeded.get(2))
                             .isEmpty()) continue;
-            var sample = CLIENT_ACCOUNTS.get(i);
+            var sample = clientAccounts.get(i);
             var account = account(sample.role(), sample.label(), sample.email(), sample.password());
             account.put("client", CLIENT);
             accounts.add(account);
