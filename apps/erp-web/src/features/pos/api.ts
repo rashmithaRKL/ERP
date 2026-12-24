@@ -120,6 +120,8 @@ export type Quote = {
 /** A receipt (`GET /pos/sales/{id}`, a completed sale, a reprint). */
 export type Receipt = {
   copy: boolean;
+  /** V123: printed by the till offline (marked OFFLINE SALE · WILL SYNC). */
+  offline?: boolean;
   print_attempt?: number;
   sale: Rec;
   lines: Rec[];

@@ -1,0 +1,289 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { request } from '../../../lib/api';
+import { newRequestKey } from '../../../lib/idempotency';
+import { centsToDecimal } from '../../accounting/cents';
+import { cartBody, tenderBody } from '../cart';
+import type { Cart, TenderDraft } from '../cart';
+import { qs } from '../api';
+import type { Receipt } from '../api';
+import {
+  PACK_REFRESH_MS,
+  lastUsedNumber,
+  needsBlock,
+  nextOfflineNumber,
+  offlineLookup,
+  offlineReceipt,
+  packAge,
+  packProblem,
+  remainingNumbers,
+} from './core';
+import type { OfflineBlock, OfflinePack, OfflineQuote, QueuedSale } from './core';
+import { deviceTillStore, tillKeys } from './store';
+import type { OfflineOwner, OfflineTillStore } from './store';
+import {
+  connected,
+  nextConnectivity,
+  queuedSales,
+  syncMessage,
+  syncQueue,
+  unreachable,
+  withTimeout,
+} from './sync';
+import type { Connectivity, ImportResult } from './sync';
+
+const PROBE_MS = 15_000;
+const TIMEOUT_MS = 10_000;
+
+const browserOnline = () => (typeof navigator === 'undefined' ? true : navigator.onLine);
+
+/** This browser's own id for receipt blocks (random, kept on the device). */
+export async function deviceId(store: OfflineTillStore): Promise<string> {
+  const saved = await store.get<string>(tillKeys.device);
+  if (saved) return saved;
+  const id =
+    'till-' +
+    newRequestKey()
+      .replace(/[^A-Za-z0-9]/g, '')
+      .slice(0, 24);
+  await store.put(tillKeys.device, id);
+  return id;
+}
+
+type Options = {
+  owner: OfflineOwner;
+  registerId: string;
+  /** The caller's own open shift on the register ('' when none). */
+  sessionId: string;
+  /** Downloads the pack and syncs only while the caller may sell here. */
+  enabled: boolean;
+  onMessage?: (message: string) => void;
+  store?: OfflineTillStore;
+};
+
+/**
+ * V123: the offline till of one register for the signed-in cashier. Keeps the offline pack fresh while online (on
+ * opening, every five minutes and after each sync), reserves receipt numbers before they run out, switches to offline
+ * selling when the browser goes offline or the server stops answering, and sends the waiting sales in order once it
+ * answers again.
+ */
+export function useOfflineTill({ owner, registerId, sessionId, enabled, onMessage, store: given }: Options) {
+  const store = useMemo(() => given ?? deviceTillStore(), [given]);
+  const [pack, setPack] = useState<OfflinePack | null>(null);
+  const [counter, setCounter] = useState(0);
+  const [queue, setQueue] = useState<QueuedSale[]>([]);
+  const [net, setNet] = useState<Connectivity>({ browserOnline: browserOnline(), serverReachable: true });
+  const [now, setNow] = useState(() => Date.now());
+  const [syncing, setSyncing] = useState(false);
+  const busy = useRef(false);
+  const device = useRef('');
+  const message = useRef(onMessage);
+  message.current = onMessage;
+  const tenantId = owner.tenantId;
+  const userId = owner.userId;
+
+  const load = useCallback(async () => {
+    const who = { tenantId, userId };
+    const [savedPack, savedCounter, waiting] = await Promise.all([
+      store.get<OfflinePack>(tillKeys.pack(who, registerId)),
+      store.get<{ blockId: string; lastUsed: number }>(tillKeys.counter(who, registerId)),
+      queuedSales(store, who, registerId),
+    ]);
+    setPack(savedPack ?? null);
+    setCounter(savedCounter && savedPack?.block?.id === savedCounter.blockId ? savedCounter.lastUsed : 0);
+    setQueue(waiting);
+    return { savedPack, waiting };
+  }, [store, tenantId, userId, registerId]);
+
+  const fail = useCallback((error: unknown) => {
+    if (unreachable(error)) setNet((s) => nextConnectivity(s, 'fail'));
+  }, []);
+
+  /** Downloads the pack (reserving a block first when needed) and reports the queue. */
+  const refresh = useCallback(async () => {
+    if (!enabled || !sessionId || busy.current || !browserOnline()) return;
+    busy.current = true;
+    const who = { tenantId, userId };
+    try {
+      device.current ||= await deviceId(store);
+      const get = () =>
+        withTimeout(
+          request<Omit<OfflinePack, 'saved_at'>>(
+            '/pos/offline/pack' + qs({ registerId, deviceId: device.current }),
+          ),
+          TIMEOUT_MS,
+        );
+      let fresh = await get();
+      setNet((s) => nextConnectivity(s, 'reached'));
+      const savedCounter = await store.get<{ blockId: string; lastUsed: number }>(
+        tillKeys.counter(who, registerId),
+      );
+      const used = (block: OfflineBlock) =>
+        lastUsedNumber(block, savedCounter?.blockId === block.id ? savedCounter.lastUsed : 0);
+      if (needsBlock(fresh.block, fresh.block ? used(fresh.block) : 0)) {
+        const waiting = await queuedSales(store, who, registerId);
+        // A device with sales still waiting keeps its block until they are sent (their numbers stay its own).
+        if (!fresh.block || !waiting.length || remainingNumbers(fresh.block, used(fresh.block)) === 0) {
+          await request('/pos/offline/blocks', { registerId, deviceId: device.current });
+          fresh = await get();
+        }
+      }
+      const next: OfflinePack = { ...fresh, saved_at: new Date().toISOString() };
+      await store.put(tillKeys.pack(who, registerId), next);
+      setPack(next);
+      if (next.block) {
+        const lastUsed = used(next.block);
+        await store.put(tillKeys.counter(who, registerId), { blockId: next.block.id, lastUsed });
+        setCounter(lastUsed);
+        const waiting = await queuedSales(store, who, registerId);
+        await request('/pos/offline/status', {
+          registerId,
+          deviceId: device.current,
+          blockId: next.block.id,
+          lastUsedNo: lastUsed >= next.block.first_no ? lastUsed : null,
+          queued: waiting.length,
+        }).catch(() => undefined);
+      }
+    } catch (error) {
+      fail(error);
+    } finally {
+      busy.current = false;
+    }
+  }, [enabled, sessionId, store, tenantId, userId, registerId, fail]);
+
+  /** Sends the waiting sales (only while the server answers). */
+  const sync = useCallback(async () => {
+    if (busy.current || !browserOnline()) return;
+    const who = { tenantId, userId };
+    const waiting = await queuedSales(store, who, registerId);
+    if (!waiting.some((s) => s.state === 'queued')) return;
+    busy.current = true;
+    setSyncing(true);
+    try {
+      const summary = await syncQueue(store, who, registerId, (sale) =>
+        withTimeout(request<ImportResult>('/pos/offline/sales', sale.body, sale.key), 30_000),
+      );
+      if (summary.stopped) setNet((s) => nextConnectivity(s, 'fail'));
+      const text = syncMessage(summary);
+      if (text) message.current?.(text);
+    } finally {
+      busy.current = false;
+      setSyncing(false);
+      setQueue(await queuedSales(store, who, registerId));
+    }
+    await refresh();
+  }, [store, tenantId, userId, registerId, refresh]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    const on = () => setNet((s) => nextConnectivity(s, 'online'));
+    const off = () => setNet((s) => nextConnectivity(s, 'offline'));
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    const tick = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+      window.clearInterval(tick);
+    };
+  }, []);
+
+  const isConnected = connected(net);
+  // Online: refresh now and every few minutes. Server unreachable while the browser is online: probe it.
+  useEffect(() => {
+    if (!enabled || !net.browserOnline) return;
+    if (isConnected) void sync().then(refresh);
+    else void refresh();
+    const timer = window.setInterval(() => void refresh(), isConnected ? PACK_REFRESH_MS : PROBE_MS);
+    return () => window.clearInterval(timer);
+  }, [enabled, isConnected, net.browserOnline, sessionId, refresh, sync]);
+
+  const problem = enabled
+    ? packProblem(pack, sessionId, pack?.block ? lastUsedNumber(pack.block, counter) : 0, now)
+    : '';
+
+  /** Saves one offline sale on the device and returns its receipt (printed at once by the till). */
+  const sell = useCallback(
+    async (
+      cart: Cart,
+      tenders: TenderDraft[],
+      quote: OfflineQuote,
+    ): Promise<{ receipt: Receipt; number: string }> => {
+      const who = { tenantId, userId };
+      const current = await store.get<OfflinePack>(tillKeys.pack(who, registerId));
+      const saved = await store.get<{ blockId: string; lastUsed: number }>(tillKeys.counter(who, registerId));
+      if (!current?.block) throw new Error('No offline receipt numbers are reserved for this till.');
+      const used = lastUsedNumber(current.block, saved?.blockId === current.block.id ? saved.lastUsed : 0);
+      const next = nextOfflineNumber(current.block, used);
+      if (!next) throw new Error('This till has used all its offline receipt numbers. Reconnect to sync.');
+      const soldAt = new Date().toISOString();
+      device.current ||= await deviceId(store);
+      const sale: QueuedSale = {
+        key: newRequestKey(),
+        offlineNo: next.no,
+        number: next.number,
+        total: centsToDecimal(quote.total),
+        soldAt,
+        state: 'queued',
+        body: {
+          registerId,
+          sessionId,
+          blockId: current.block.id,
+          deviceId: device.current,
+          offlineNo: next.no,
+          number: next.number,
+          soldAt,
+          packVersion: current.version,
+          cart: cartBody(cart),
+          packPrices: quote.lines.map((l) => l.price),
+          tenders: tenderBody(tenders),
+          expectedTotal: centsToDecimal(quote.total),
+        },
+        receipt: offlineReceipt(current, cart, quote, tenders, next.number, soldAt),
+      };
+      // The counter moves first: a crash after it leaves a gap the block explains, never a reused number.
+      await store.put(tillKeys.counter(who, registerId), { blockId: current.block.id, lastUsed: next.no });
+      await store.put(tillKeys.sale(who, registerId, next.no), sale);
+      const units = cart.lines.flatMap((l) => l.serials ?? []);
+      if (units.length) {
+        const sold = (await store.get<string[]>(tillKeys.soldUnits(who, registerId))) ?? [];
+        await store.put(tillKeys.soldUnits(who, registerId), [...sold, ...units]);
+      }
+      setCounter(next.no);
+      setQueue(await queuedSales(store, who, registerId));
+      return { receipt: sale.receipt, number: next.number };
+    },
+    [store, tenantId, userId, registerId, sessionId],
+  );
+
+  const lookup = useCallback(
+    async (code: string) => {
+      if (!pack) return { problem: 'This till has no offline catalogue yet.', status: 404 };
+      const sold = (await store.get<string[]>(tillKeys.soldUnits({ tenantId, userId }, registerId))) ?? [];
+      return offlineLookup(pack, code, sold);
+    },
+    [pack, store, tenantId, userId, registerId],
+  );
+
+  return {
+    /** The server answers: sell online as usual. */
+    connected: isConnected,
+    /** Offline, and this device can sell from its pack. */
+    ready: !isConnected && enabled && !problem,
+    problem,
+    pack,
+    age: packAge(pack?.saved_at, now),
+    remaining: pack?.block ? remainingNumbers(pack.block, lastUsedNumber(pack.block, counter)) : 0,
+    queued: queue.filter((s) => s.state === 'queued').length,
+    rejected: queue.filter((s) => s.state === 'rejected'),
+    syncing,
+    markUnreachable: fail,
+    syncNow: sync,
+    sell,
+    lookup,
+  };
+}
+
+export type OfflineTill = ReturnType<typeof useOfflineTill>;

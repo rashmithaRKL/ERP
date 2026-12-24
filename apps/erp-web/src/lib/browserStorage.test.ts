@@ -430,8 +430,11 @@ describe('key inventory (apps/erp-web/README.md, "Browser storage")', () => {
     expect(touching(/\b(?:localStorage|sessionStorage)\b/)).toEqual(['lib/browserStorage.ts']);
   });
 
-  it('opens IndexedDB only in the offline write queue', () => {
-    expect(touching(/\bindexedDB\b/)).toEqual(['features/offline/store.ts']);
+  it('opens IndexedDB only in the offline write queue and the V123 offline till', () => {
+    expect(touching(/\bindexedDB\b/)).toEqual([
+      'features/offline/store.ts',
+      'features/pos/offlineTill/store.ts',
+    ]);
   });
 
   it('names no storage key outside the storage helper', () => {
