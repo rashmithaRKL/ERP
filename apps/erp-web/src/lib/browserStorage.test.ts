@@ -106,6 +106,7 @@ describe('browser storage keys (MB-1f)', () => {
     writeDevice('appStyle', 'android', storage);
     expect(Object.values(DEVICE_KEYS).sort()).toEqual([
       'dex-app-style',
+      'dex-label-size',
       'dex-locale',
       'dex-motion',
       'dex-theme',

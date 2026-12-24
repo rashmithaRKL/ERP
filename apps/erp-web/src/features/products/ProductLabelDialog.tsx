@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { LoaderCircle, Printer } from 'lucide-react';
 import { Overlay } from '../../components';
+import { readDevice, writeDevice } from '../../lib/browserStorage';
 import { text } from '../../lib/format';
 import { printHtml } from '../receivables/statement';
 import {
@@ -30,16 +31,11 @@ export type LabelItem = {
   price?: string | null;
 };
 
-const SIZE_KEY = 'dex-label-size';
 const DEFAULT_SIZE: ProductLabelSize = 'xp80';
 
 function savedSize(): ProductLabelSize {
-  try {
-    const saved = localStorage.getItem(SIZE_KEY);
-    return isLabelSize(saved) ? saved : DEFAULT_SIZE;
-  } catch {
-    return DEFAULT_SIZE;
-  }
+  const saved = readDevice('labelSize');
+  return isLabelSize(saved) ? saved : DEFAULT_SIZE;
 }
 
 /** What to set in the browser's print dialog for the chosen size. */
@@ -133,11 +129,7 @@ export function ProductLabelDialog({ items: given, onClose }: { items: LabelItem
 
   function chooseSize(next: ProductLabelSize) {
     setSize(next);
-    try {
-      localStorage.setItem(SIZE_KEY, next);
-    } catch {
-      // Private mode: the size is simply not remembered.
-    }
+    writeDevice('labelSize', next);
   }
 
   function applyStock(on: boolean) {

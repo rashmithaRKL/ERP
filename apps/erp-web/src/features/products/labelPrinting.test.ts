@@ -30,7 +30,10 @@ const item = (id: string, patch: Partial<Row> = {}): Row => ({
   ...patch,
 });
 
-beforeEach(() => vi.mocked(request).mockReset());
+beforeEach(() => {
+  // A block body: a function returned from beforeEach would run as teardown and call the mock.
+  vi.mocked(request).mockReset();
+});
 
 describe('barcode availability', () => {
   it('is free only when the lookup finds nothing', async () => {
