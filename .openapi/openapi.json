@@ -30106,6 +30106,835 @@
           }
         }
       }
+    },
+    "/bakery/plan": {
+      "get": {
+        "summary": "A day's bake: suggestions with their reasoning, the confirmed plan and the ingredients needed (V125)",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "query",
+            "required": false,
+            "description": "yyyy-mm-dd, today − 14 to today + 60 (default tomorrow)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "in": "query",
+            "required": false,
+            "description": "Shop to bake into (default the bake warehouse)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{date, today, warehouse_id, warehouses, settings, calendar, manufacturing, procurement, machines, plan, suggestions, ingredients}`"
+          },
+          "403": {
+            "description": "Not ADMIN/PLANNER/SALES, or the module is not in the plan"
+          },
+          "409": {
+            "description": "Invalid date or query"
+          }
+        }
+      }
+    },
+    "/bakery/plan/needs": {
+      "get": {
+        "summary": "Ingredients needed for products and quantities being edited (V125)",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "query",
+            "required": true,
+            "description": "Product id, repeated",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "quantity",
+            "in": "query",
+            "required": true,
+            "description": "Quantity per `item`, repeated",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "in": "query",
+            "required": false,
+            "description": "Stock of this warehouse",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{ingredients: [{item_id, sku, name, uom, needed, available, short, unit_cost, short_value}]}`"
+          },
+          "403": {
+            "description": "Not ADMIN/PLANNER/SALES, or the module is not in the plan"
+          },
+          "409": {
+            "description": "Invalid date or query"
+          }
+        }
+      }
+    },
+    "/bakery/plans": {
+      "post": {
+        "summary": "Confirm a day's bake plan, or revise the confirmed one (V125, PLANNER/SALES)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (PLANNER/SALES/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Date out of range, product not bakeable, fractional pieces, or `version` not the confirmed version, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BakePlanConfirm"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bakery/plans/{id}/cancel": {
+      "post": {
+        "summary": "Cancel a confirmed plan (V125, PLANNER/SALES)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (PLANNER/SALES/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Not confirmed, or already baked or ordered, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/bakery/plans/{id}/bake": {
+      "post": {
+        "summary": "Record a bake: products into stock (BAKE_OUTPUT), ingredients used first-expiring first (BAKE_CONSUMPTION) and journalled at cost (V125, PLANNER/SALES)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (PLANNER/SALES/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Not confirmed, product not on the plan or made from a BOM, or an ingredient short (all shortages listed), or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BakeRecord"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bakery/plans/{id}/production-orders": {
+      "post": {
+        "summary": "Draft one manufacturing order per BOM product of the plan (V125, PLANNER; Manufacturing module)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (PLANNER/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "No Manufacturing module, no BOM line to order, or the work center is inactive, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BakeProductionOrders"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bakery/plans/{id}/purchase-draft": {
+      "post": {
+        "summary": "Draft a purchase order (no supplier yet) for the ingredients the plan is short of (V125, PLANNER; purchasing module)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (PLANNER/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "No purchasing module, or nothing short, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/bakery/results": {
+      "get": {
+        "summary": "Plan against sold, leftover at cost and accuracy per past day (V125)",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "yyyy-mm-dd (default 13 days before `to`; at most 92 days before it)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "yyyy-mm-dd (default yesterday)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "in": "query",
+            "required": false,
+            "description": "One warehouse",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{from, to, plans, days, leftover_cost, accuracy_pct}`"
+          },
+          "403": {
+            "description": "Not ADMIN/PLANNER/SALES, or the module is not in the plan"
+          },
+          "409": {
+            "description": "Invalid date or query"
+          }
+        }
+      }
+    },
+    "/bakery/recipes": {
+      "get": {
+        "summary": "Recipes (own, or from approved BOMs with Manufacturing), with the products and ingredients to choose from (V125)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{recipes: [{item_id, source, batch_quantity, round_to, labour_per_batch, overhead_per_batch, shelf_life_days, section, planned, version, lines}], products, ingredients}`"
+          },
+          "403": {
+            "description": "Not ADMIN/PLANNER/SALES/FINANCE, or the module is not in the plan"
+          },
+          "409": {
+            "description": "Invalid date or query"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create or replace a product's recipe; costs and margins recomputed (V125, PLANNER)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (PLANNER/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Not a finished, semi-finished or made-to-order product, an ingredient listed twice or the product itself, a sub-recipe cycle, or `version` not the current one, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BakeRecipe"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bakery/recipes/{itemId}/remove": {
+      "post": {
+        "summary": "Remove a product's recipe (V125, PLANNER)",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (PLANNER/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Used as a sub-recipe of another product, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/bakery/calendar": {
+      "get": {
+        "summary": "Poya days, holidays, events and closed days (V125)",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "yyyy-mm-dd (default 7 days ago)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "yyyy-mm-dd, up to 400 days after `from`",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{from, to, days: [{day, kind, label, multiplier}]}`"
+          },
+          "403": {
+            "description": "Not ADMIN/PLANNER/SALES, or the module is not in the plan"
+          },
+          "409": {
+            "description": "Invalid date or query"
+          }
+        }
+      },
+      "post": {
+        "summary": "Save a calendar day (V125, PLANNER/SALES)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (PLANNER/SALES/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "A closed day with a multiplier, or a multiplier of 0 on an open day, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BakeCalendarDay"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bakery/calendar/{date}/remove": {
+      "post": {
+        "summary": "Remove a calendar day (V125, PLANNER/SALES)",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (PLANNER/SALES/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Invalid date, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/bakery/settings": {
+      "get": {
+        "summary": "How suggestions and margins are computed (V125)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{history_weeks, buffer_pct, trend_cap_pct, sold_out_uplift_pct, margin_threshold_pct, cost_method, warehouse_id, bake_warehouse_id, warehouses, categories, history_imported}`"
+          },
+          "403": {
+            "description": "Not ADMIN/PLANNER/SALES/FINANCE, or the module is not in the plan"
+          },
+          "409": {
+            "description": "Invalid date or query"
+          }
+        }
+      },
+      "post": {
+        "summary": "Save the bake plan settings (V125, PLANNER)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (PLANNER/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Inactive warehouse, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BakeSettings"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bakery/sales-history": {
+      "post": {
+        "summary": "Import daily sales from an earlier till (replaces the same product and day) (V125, PLANNER)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (PLANNER/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Unknown product or future date, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BakeSalesHistory"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bakery/margins": {
+      "get": {
+        "summary": "Recipe products' cost per unit, till price net of tax, margin and history; open alerts; costed ingredients (V125)",
+        "parameters": [
+          {
+            "name": "method",
+            "in": "query",
+            "required": false,
+            "description": "LATEST, AVERAGE or STANDARD (default the workspace's)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{method, threshold_pct, products: [{item_id, unit_cost, price, margin_amount, margin_pct, threshold_pct, below_threshold, parts, history}], alerts, ingredients}`"
+          },
+          "403": {
+            "description": "Not ADMIN/PLANNER/SALES/FINANCE, or the module is not in the plan"
+          },
+          "409": {
+            "description": "Invalid date or query"
+          }
+        }
+      }
+    },
+    "/bakery/margins/what-if": {
+      "get": {
+        "summary": "Impact of ingredient prices on every product that uses them, with a suggested price for the target margin (V125)",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "query",
+            "required": true,
+            "description": "Ingredient id, repeated (1–10)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cost",
+            "in": "query",
+            "required": true,
+            "description": "New price per base unit for each `item`",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "target",
+            "in": "query",
+            "required": false,
+            "description": "Target margin % (default each product's threshold; at most 95)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "method",
+            "in": "query",
+            "required": false,
+            "description": "LATEST, AVERAGE or STANDARD",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{method, changes, products: [{item_id, unit_cost, new_unit_cost, margin_pct, new_margin_pct, target_pct, below_target, suggested_price}]}` (prices rounded up to Rs. 5, or Rs. 10 from Rs. 1,000)"
+          },
+          "403": {
+            "description": "Not ADMIN/PLANNER/SALES/FINANCE, or the module is not in the plan"
+          },
+          "409": {
+            "description": "Invalid date or query"
+          }
+        }
+      }
+    },
+    "/bakery/margins/recompute": {
+      "post": {
+        "summary": "Recompute every recipe margin now; raises and resolves alerts (V125, PLANNER/FINANCE)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (PLANNER/FINANCE/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "None, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/bakery/ingredient-prices": {
+      "post": {
+        "summary": "Record a supplier's new ingredient price; the products using it (multi-level) are recomputed and alerted (V125, PLANNER/FINANCE)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (PLANNER/FINANCE/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Not a stocked ingredient, or a date more than a year ahead, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BakeIngredientPrice"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bakery/margin-thresholds": {
+      "post": {
+        "summary": "Set or clear a product category's target margin (V125, PLANNER/FINANCE)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (PLANNER/FINANCE/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Unknown category, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BakeCategoryThreshold"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -37383,6 +38212,276 @@
             "type": "string",
             "maxLength": 64,
             "description": "Only for PHASE_OUT/DISCONTINUED"
+          }
+        }
+      },
+      "BakePlanConfirm": {
+        "type": "object",
+        "required": [
+          "date",
+          "lines"
+        ],
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "warehouseId": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "itemId",
+                "quantity"
+              ],
+              "properties": {
+                "itemId": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "version": {
+            "type": "integer"
+          }
+        }
+      },
+      "BakeRecord": {
+        "type": "object",
+        "required": [
+          "lines"
+        ],
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "itemId",
+                "quantity"
+              ],
+              "properties": {
+                "itemId": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        }
+      },
+      "BakeProductionOrders": {
+        "type": "object",
+        "required": [
+          "machineId"
+        ],
+        "properties": {
+          "machineId": {
+            "type": "string"
+          }
+        }
+      },
+      "BakeRecipe": {
+        "type": "object",
+        "required": [
+          "itemId",
+          "batchQuantity",
+          "labourPerBatch",
+          "overheadPerBatch",
+          "planned",
+          "lines"
+        ],
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "batchQuantity": {
+            "type": "number"
+          },
+          "roundTo": {
+            "type": "number"
+          },
+          "labourPerBatch": {
+            "type": "number"
+          },
+          "overheadPerBatch": {
+            "type": "number"
+          },
+          "shelfLifeDays": {
+            "type": "integer"
+          },
+          "section": {
+            "type": "string"
+          },
+          "planned": {
+            "type": "boolean"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "itemId",
+                "quantity"
+              ],
+              "properties": {
+                "itemId": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "version": {
+            "type": "integer"
+          }
+        }
+      },
+      "BakeCalendarDay": {
+        "type": "object",
+        "required": [
+          "date",
+          "kind",
+          "label",
+          "multiplier"
+        ],
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "POYA",
+              "HOLIDAY",
+              "EVENT",
+              "CLOSED"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "multiplier": {
+            "type": "number"
+          }
+        }
+      },
+      "BakeSettings": {
+        "type": "object",
+        "required": [
+          "historyWeeks",
+          "bufferPct",
+          "trendCapPct",
+          "soldOutUpliftPct",
+          "marginThresholdPct",
+          "costMethod"
+        ],
+        "properties": {
+          "historyWeeks": {
+            "type": "integer"
+          },
+          "bufferPct": {
+            "type": "number"
+          },
+          "trendCapPct": {
+            "type": "number"
+          },
+          "soldOutUpliftPct": {
+            "type": "number"
+          },
+          "marginThresholdPct": {
+            "type": "number"
+          },
+          "costMethod": {
+            "type": "string",
+            "enum": [
+              "LATEST",
+              "AVERAGE",
+              "STANDARD"
+            ]
+          },
+          "warehouseId": {
+            "type": "string"
+          }
+        }
+      },
+      "BakeSalesHistory": {
+        "type": "object",
+        "required": [
+          "lines"
+        ],
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "itemId",
+                "date",
+                "quantity"
+              ],
+              "properties": {
+                "itemId": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        }
+      },
+      "BakeIngredientPrice": {
+        "type": "object",
+        "required": [
+          "itemId",
+          "unitCost"
+        ],
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "unitCost": {
+            "type": "number"
+          },
+          "effectiveFrom": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "BakeCategoryThreshold": {
+        "type": "object",
+        "required": [
+          "categoryId"
+        ],
+        "properties": {
+          "categoryId": {
+            "type": "string"
+          },
+          "thresholdPct": {
+            "type": "number"
           }
         }
       }

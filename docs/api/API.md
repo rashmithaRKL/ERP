@@ -2876,6 +2876,53 @@ dialog offers the units in stock). Receipts print the codes under their line. Sw
 open pickup order holds the product (409 `"SKU … is on an open pickup order…"`); pickup orders cannot hold a tracked
 product (V112).
 
+## V125 bake plan and recipe margins
+
+Package `lk.dexlanka.erp.bakery` (INVENTORY plan module). Pages `/bake-plan` (ADMIN, PLANNER, SALES) and `/margins`
+(ADMIN, PLANNER, SALES, FINANCE). Every write is a `POST` with an `Idempotency-Key` and answers 403 (role), 404
+(another workspace's record) and 409 (rule, with the reason in `detail`). Reads of `/api/bakery/margins/**`,
+`/api/bakery/recipes` and `/api/bakery/settings` are open to the margin readers; the rest of `/api/bakery/**` to the
+bake roles.
+
+**Suggestion.** For each product on the plan (an active recipe with `planned`, or with Manufacturing an approved BOM
+without a recipe here): the same weekday before today over `history_weeks` weeks, from completed POS sales at the bake
+warehouse's registers (walk-in only: sales that collected a pickup are left out) and imported history; days before the
+product's first sale are skipped, closed days skipped, other days divided by their calendar multiplier and a reviewed
+sell-out lifted by `sold_out_uplift_pct`. With four or more days, days outside half to twice the median are left out.
+`trend` = recency-weighted mean ÷ mean − 1, capped at ± `trend_cap_pct`; forecast = average × (1 + trend) × the day's
+multiplier; need = forecast × (1 + `buffer_pct`) + cake orders due that day − sellable stock that day (released lots
+whose expiry, or for lots without one the creation date + the recipe's shelf life, is on or after the day); the
+suggestion rounds the need up to `round_to` (default the batch). The `reason` text lists each input.
+
+| Route | Roles | Body / query | Answer |
+|---|---|---|---|
+| `GET /api/bakery/plan` | bake roles | `date?` (today − 14 … today + 60, default tomorrow), `warehouseId?` | `{date, today, warehouse_id, warehouses, settings, calendar, manufacturing, procurement, machines, plan, suggestions, ingredients}`; `plan` has its `lines` and, for a past day, `made_total`, `sold_total`, `leftover_total`, `leftover_cost_total`, `sold_out_count`, `accuracy_pct` |
+| `GET /api/bakery/plan/needs` | bake roles | `item` and `quantity` repeated, `warehouseId?` | `{ingredients}`: needed, available, short and its value, short first |
+| `POST /api/bakery/plans` | PLANNER, SALES | `{date, warehouseId?, notes?, lines: [{itemId, quantity}], version?}` (`version` = the confirmed version being revised; null for a new plan) | the plan; audit `BAKE_PLAN_CONFIRMED` or `BAKE_PLAN_REVISED` |
+| `POST /api/bakery/plans/{id}/cancel` | PLANNER, SALES | — | the plan; `BAKE_PLAN_CANCELLED` |
+| `POST /api/bakery/plans/{id}/bake` | PLANNER, SALES | `{lines: [{itemId, quantity}]}` (own-recipe products; one left out was not baked) | the plan; `BAKE_RECORDED`; 409 `"Not enough stock to record this bake: Wheat flour short 80 kg, …"` |
+| `POST /api/bakery/plans/{id}/production-orders` | PLANNER (Manufacturing) | `{machineId}` | the plan (lines carry `production_order`): one draft MO per BOM product, due on the day; `BAKE_PRODUCTION_ORDERED` |
+| `POST /api/bakery/plans/{id}/purchase-draft` | PLANNER (purchasing) | — | the plan plus `purchase_order: {id, number}`: a draft PO without a supplier for the shortages of lines not yet baked or ordered; `BAKE_PURCHASE_DRAFTED` |
+| `GET /api/bakery/results` | bake roles | `from?`, `to?` (default the 14 days to yesterday; up to 93), `warehouseId?` | `{from, to, plans, days, leftover_cost, accuracy_pct}`; accuracy = 100 − Σ\|made − sold\| ÷ Σ made × 100, leftover at the bake's cost or today's recipe cost |
+| `GET /api/bakery/recipes`, `POST /api/bakery/recipes`, `POST /api/bakery/recipes/{itemId}/remove` | margin readers; PLANNER writes | `{itemId, batchQuantity, roundTo?, labourPerBatch, overheadPerBatch, shelfLifeDays?, section?, planned, notes?, lines: [{itemId, quantity}], version?}` | recipes with their source (`RECIPE` or `BOM`) and lines; `RECIPE_SAVED`, `RECIPE_REMOVED`; margins recomputed |
+| `GET /api/bakery/calendar`, `POST /api/bakery/calendar`, `POST /api/bakery/calendar/{date}/remove` | bake roles | `{date, kind: POYA\|HOLIDAY\|EVENT\|CLOSED, label, multiplier 0–5}` | `{from, to, days}`; `BAKE_DAY_SAVED`, `BAKE_DAY_REMOVED` |
+| `GET /api/bakery/settings`, `POST /api/bakery/settings` | margin readers; PLANNER writes | `{historyWeeks, bufferPct, trendCapPct, soldOutUpliftPct, marginThresholdPct, costMethod: LATEST\|AVERAGE\|STANDARD, warehouseId?}` | settings, `bake_warehouse_id`, warehouses, categories with their thresholds, `history_imported`; `BAKE_SETTINGS_SAVED` |
+| `POST /api/bakery/sales-history` | PLANNER | `{lines: [{itemId, date, quantity}]}` (days before today; replaces the same product and day) | `{lines, products}`; `SALES_HISTORY_IMPORTED` |
+| `GET /api/bakery/margins` | margin readers | `method?` | `{method, threshold_pct, products, alerts, ingredients}`; products sorted by margin, each with `parts` and up to 12 `history` points |
+| `GET /api/bakery/margins/what-if` | margin readers | `item` and `cost` repeated (1–10), `target?` (≤ 95), `method?` | `{method, changes, products}` with `new_unit_cost`, `new_margin_pct`, `below_target`, `suggested_price` (rounded up to Rs. 5, or Rs. 10 from Rs. 1,000) |
+| `POST /api/bakery/margins/recompute` | PLANNER, FINANCE | — | `{snapshots, raised, updated, resolved}`; `MARGINS_RECOMPUTED` |
+| `POST /api/bakery/ingredient-prices` | PLANNER, FINANCE | `{itemId, unitCost, effectiveFrom?, note?}` | `{id, margins: {snapshots, raised, updated, resolved}}`; `INGREDIENT_PRICE_RECORDED` |
+| `POST /api/bakery/margin-thresholds` | PLANNER, FINANCE | `{categoryId, thresholdPct}` (null removes it) | the category; `MARGIN_THRESHOLD_SAVED` |
+
+**Margins.** Cost per unit = the recipe's ingredients per batch at the cost method (`LATEST`: the newer of the recorded
+supplier price and the latest lot's cost; `AVERAGE`: the value-weighted cost of the lots in stock, else `LATEST`;
+`STANDARD`: the approved V81 standard, else the item master's standard cost), sub-recipes rolled up at any depth, plus labour and overhead per batch,
+divided by the batch. Price = the POS price-book price net of tax. A margin below the product's threshold (its
+category's, else the workspace's) raises an alert (`MARGIN_ALERT_RAISED`, also the outbox event other modules can
+deliver) or updates the open one; recovering resolves it (`MARGIN_ALERT_RESOLVED`). Recorded prices recompute at once;
+receipts, matched invoices, adjustments, imports, approved standards and item or price-book changes recompute through
+the outbox consumer `BAKERY_MARGIN_WATCH`.
+
 ## Production operations (MB-14a)
 
 Provider-neutral endpoints and behaviour for hosting (D9 is open). All in-memory parts are per API process and start
