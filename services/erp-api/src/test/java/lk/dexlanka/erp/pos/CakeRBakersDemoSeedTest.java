@@ -224,6 +224,15 @@ class CakeRBakersDemoSeedTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.role").value("ADMIN"));
         mvc.perform(get("/api/pos/registers").session(ownerSession)).andExpect(status().isOk());
         mvc.perform(get("/api/pos/cod-remittances").session(ownerSession)).andExpect(status().isOk());
+        // The cashier's own open shift is on Front counter, while the owner holds the Cake counter (first by code):
+        // the till's default answer names the cashier's register so the web opens there.
+        String front = str(row("SELECT id FROM pos_registers WHERE tenant_id=? AND code='FRONT'", tenant), "id");
+        var cashierSession = login(DemoAccounts.CLIENT_CASHIER_EMAIL, "CakeR-Cashier-2026");
+        mvc.perform(get("/api/pos/till").session(cashierSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.own_session_register_id").value(front));
+        mvc.perform(get("/api/pos/till").param("registerId", front).session(cashierSession))
+                .andExpect(jsonPath("$.session_is_mine").value(true));
         var accountsSession = login(DemoAccounts.CLIENT_ACCOUNTS_EMAIL, "CakeR-Accounts-2026");
         mvc.perform(get("/api/auth/me").session(accountsSession))
                 .andExpect(jsonPath("$.role").value("FINANCE"));
