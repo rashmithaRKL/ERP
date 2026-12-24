@@ -28,7 +28,7 @@ WHERE c.relnamespace = current_schema()::regnamespace AND c.relkind = 'r' AND c.
 DO $$
 DECLARE v_table text;
 BEGIN
-  FOREACH v_table IN ARRAY string_to_array(NULLIF(current_setting('mb28a.forced'), ''), ' ') LOOP
+  FOREACH v_table IN ARRAY COALESCE(string_to_array(NULLIF(current_setting('mb28a.forced'), ''), ' '), '{}') LOOP
     EXECUTE format('ALTER TABLE %s NO FORCE ROW LEVEL SECURITY', v_table);
   END LOOP;
 END $$;
@@ -584,7 +584,7 @@ END $$;
 DO $$
 DECLARE v_table text;
 BEGIN
-  FOREACH v_table IN ARRAY string_to_array(NULLIF(current_setting('mb28a.forced'), ''), ' ') LOOP
+  FOREACH v_table IN ARRAY COALESCE(string_to_array(NULLIF(current_setting('mb28a.forced'), ''), ' '), '{}') LOOP
     EXECUTE format('ALTER TABLE %s FORCE ROW LEVEL SECURITY', v_table);
   END LOOP;
 END $$;
