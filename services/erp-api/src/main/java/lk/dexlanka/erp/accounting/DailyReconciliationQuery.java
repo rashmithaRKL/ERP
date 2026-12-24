@@ -91,12 +91,13 @@ public class DailyReconciliationQuery {
 
     /**
      * The cash a shift's documents leave in its drawer (shift {@code x}): opening float + cash taken after change + cash
-     * in − cash out − cash refunds. The same formula as the till's expected cash ({@code pos.PosLedger#drawer}).
+     * in − cash out − cash refunds. The same formula as the till's expected cash ({@code pos.PosLedger#drawer}); V123
+     * leaves out an offline sale posted after its shift was counted (its cash settled the over the count recorded).
      */
     private static final String DRAWER = """
             x.opening_float
                  + COALESCE((SELECT SUM(t.amount) FROM pos_sale_tenders t JOIN pos_sales p ON p.tenant_id=t.tenant_id AND p.id=t.sale_id
-                             WHERE p.tenant_id=x.tenant_id AND p.session_id=x.id AND t.type='CASH'),0)
+                             WHERE p.tenant_id=x.tenant_id AND p.session_id=x.id AND t.type='CASH' AND NOT p.settled_after_close),0)
                  + COALESCE((SELECT SUM(m.amount) FROM pos_cash_movements m WHERE m.tenant_id=x.tenant_id AND m.session_id=x.id AND m.kind='IN'),0)
                  - COALESCE((SELECT SUM(m.amount) FROM pos_cash_movements m WHERE m.tenant_id=x.tenant_id AND m.session_id=x.id AND m.kind='OUT'),0)
                  - COALESCE((SELECT SUM(f.amount) FROM pos_refunds f JOIN pos_returns r ON r.tenant_id=f.tenant_id AND r.id=f.return_id

@@ -32,10 +32,10 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 
 | | Count |
 |---|---:|
-| endpoints | 772 |
-| permissions | 571 |
+| endpoints | 779 |
+| permissions | 576 |
 | read | 60 |
-| action | 396 |
+| action | 401 |
 | state | 48 |
 | page | 26 |
 | field | 4 |
@@ -46,17 +46,17 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 
 | Role | read | action | state | page | field | approval | platform |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| ADMIN | 60 | 396 | 48 | 26 | 4 | 7 | 0 |
+| ADMIN | 60 | 401 | 48 | 26 | 4 | 7 | 0 |
 | PLANNER | 42 | 157 | 30 | 23 | 4 | 3 | 0 |
 | WAREHOUSE | 31 | 60 | 23 | 14 | 3 | 1 | 0 |
 | OPERATOR | 17 | 29 | 18 | 11 | 0 | 0 | 0 |
 | QUALITY | 18 | 45 | 19 | 10 | 0 | 0 | 0 |
-| SALES | 29 | 71 | 24 | 12 | 1 | 0 | 0 |
+| SALES | 29 | 76 | 24 | 12 | 1 | 0 | 0 |
 | VIEWER | 20 | 16 | 19 | 13 | 0 | 0 | 0 |
 | MAINTENANCE | 18 | 26 | 18 | 12 | 0 | 0 | 0 |
 | FINANCE | 36 | 134 | 34 | 15 | 4 | 4 | 0 |
 | HR | 18 | 35 | 19 | 9 | 0 | 0 | 0 |
-| CASHIER | 8 | 35 | 3 | 1 | 1 | 0 | 0 |
+| CASHIER | 8 | 38 | 3 | 1 | 1 | 0 | 0 |
 | PLATFORM_OPERATOR (platform) | 0 | 0 | 0 | 0 | 0 | 0 | 30 |
 
 ## Findings
@@ -218,9 +218,9 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `health.live.read` | health probes and build version | CORE | every role | `GET /api/health/live` (public)<br>`GET /api/health/ready` (public)<br>`GET /api/version` |
 | `state.read` | workspace shell | CORE | every role | `GET /api/approval-policies`<br>`GET /api/state` |
 | `assistant.read` | Ask ERP | CORE | every role but CASHIER | `GET /api/assistant/reports/{id}/pdf`<br>`GET /api/assistant/settings` |
-| `pos.till.read` | Point of sale → Till | POS | ADMIN, SALES, CASHIER | `GET /api/pos/approvers`<br>`GET /api/pos/bank-transfer-methods`<br>`GET /api/pos/catalog`<br>`GET /api/pos/customers`<br>`GET /api/pos/insights/details`<br>`GET /api/pos/insights/items`<br>`GET /api/pos/lookup`<br>`GET /api/pos/pickups`<br>`GET /api/pos/pickups/calendar` (ADMIN, SALES)<br>`GET /api/pos/pickups/monitor` (ADMIN, SALES)<br>`GET /api/pos/pickups/production` (ADMIN, SALES)<br>`GET /api/pos/pickups/{id}`<br>`GET /api/pos/scan`<br>`GET /api/pos/till` |
+| `pos.till.read` | Point of sale → Till | POS | ADMIN, SALES, CASHIER | `GET /api/pos/approvers`<br>`GET /api/pos/bank-transfer-methods`<br>`GET /api/pos/catalog`<br>`GET /api/pos/customers`<br>`GET /api/pos/insights/details`<br>`GET /api/pos/insights/items`<br>`GET /api/pos/lookup`<br>`GET /api/pos/offline/pack`<br>`GET /api/pos/pickups`<br>`GET /api/pos/pickups/calendar` (ADMIN, SALES)<br>`GET /api/pos/pickups/monitor` (ADMIN, SALES)<br>`GET /api/pos/pickups/production` (ADMIN, SALES)<br>`GET /api/pos/pickups/{id}`<br>`GET /api/pos/scan`<br>`GET /api/pos/till` |
 | `pos.sessions.read` | Point of sale → Sessions, Receipts (cashier: own) | POS | ADMIN, SALES, FINANCE, CASHIER | `GET /api/pos/bank-transfers`<br>`GET /api/pos/bank-transfers/{id}`<br>`GET /api/pos/cod-collections`<br>`GET /api/pos/cod-couriers`<br>`GET /api/pos/export/sales`<br>`GET /api/pos/returns`<br>`GET /api/pos/returns/{id}`<br>`GET /api/pos/sales`<br>`GET /api/pos/sales/{id}`<br>`GET /api/pos/sessions`<br>`GET /api/pos/sessions/{id}`<br>`GET /api/pos/sessions/{id}/activity` |
-| `pos.read` | Point of sale → setup and reports | POS | ADMIN, SALES, FINANCE | `GET /api/pos/cod-remittances`<br>`GET /api/pos/cod-remittances/{id}`<br>`GET /api/pos/deliveries/outstanding`<br>`GET /api/pos/deliveries/{id}` (ADMIN, SALES)<br>`GET /api/pos/export/report`<br>`GET /api/pos/payment-methods`<br>`GET /api/pos/pickups/monitor/{id}` (ADMIN, SALES)<br>`GET /api/pos/prices`<br>`GET /api/pos/quick-keys`<br>`GET /api/pos/registers`<br>`GET /api/pos/reports/summary` |
+| `pos.read` | Point of sale → setup and reports | POS | ADMIN, SALES, FINANCE | `GET /api/pos/cod-remittances`<br>`GET /api/pos/cod-remittances/{id}`<br>`GET /api/pos/deliveries/outstanding`<br>`GET /api/pos/deliveries/{id}` (ADMIN, SALES)<br>`GET /api/pos/export/report`<br>`GET /api/pos/offline/sales`<br>`GET /api/pos/payment-methods`<br>`GET /api/pos/pickups/monitor/{id}` (ADMIN, SALES)<br>`GET /api/pos/prices`<br>`GET /api/pos/quick-keys`<br>`GET /api/pos/registers`<br>`GET /api/pos/reports/summary` |
 | `admin.periods.read` | Accounting → Periods | FINANCE | ADMIN, FINANCE | `GET /api/admin/periods` |
 | `admin.industry_packages.read` | Administration → Industry packages (V83) | CORE | ADMIN | `GET /api/admin/industry-packages`<br>`GET /api/admin/industry-packages/applications`<br>`GET /api/admin/industry-packages/applications/{id}`<br>`GET /api/admin/industry-packages/{code}/versions/{version}`<br>`GET /api/admin/industry-packages/{code}/versions/{version}/preview` |
 | `admin.read` | Administration | CORE, WAREHOUSE | ADMIN | `GET /api/admin/approval-policies`<br>`GET /api/admin/audit`<br>`GET /api/admin/audit/export`<br>`GET /api/admin/audit/facets`<br>`GET /api/admin/backups`<br>`GET /api/admin/companies`<br>`GET /api/admin/companies/{id}`<br>`GET /api/admin/import-jobs`<br>`GET /api/admin/import-jobs/{id}`<br>`GET /api/admin/import-jobs/{id}/failed-rows`<br>`GET /api/admin/imports`<br>`GET /api/admin/imports/{kind}/template`<br>`GET /api/admin/imports/{kind}/template?format=xlsx`<br>`GET /api/admin/security-events`<br>`GET /api/admin/site-access`<br>`GET /api/admin/site-access/users/{id}`<br>`GET /api/admin/users`<br>`GET /api/admin/workspace-theme`<br>`GET /api/licence` |
@@ -275,7 +275,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `analytics.read` | Operations analytics | ANALYTICS | ADMIN, PLANNER | `GET /api/analytics/operations` |
 | `forecasting.read` | Demand forecasts | ANALYTICS | ADMIN, PLANNER | `GET /api/forecasting/items/{itemId}` |
 
-## Actions (396)
+## Actions (401)
 
 | Permission | Module | Roles | Endpoints | Checked at |
 |---|---|---|---|---|
@@ -501,6 +501,11 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `pos.deliveries.dispatch` | POS | ADMIN, SALES | `POST /api/pos/deliveries/{id}/dispatch` | `CodDeliveryService#dispatch allow(PosAccess.MANAGERS)` |
 | `pos.deliveries.outcomes.create` | POS | ADMIN, SALES | `POST /api/pos/deliveries/{id}/outcomes` | `CodDeliveryService#outcome allow(PosAccess.MANAGERS)` |
 | `pos.deliveries.returns.create` | POS | ADMIN, SALES | `POST /api/pos/deliveries/{id}/returns` | `CodDeliveryService#handback allow(PosAccess.MANAGERS)` |
+| `pos.offline.blocks.create` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/offline/blocks` | `PosOfflineService#reserve allow(PosAccess.TILL)` |
+| `pos.offline.sales.create` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/offline/sales` | `PosOfflineService#receive allow(PosAccess.TILL)` |
+| `pos.offline.sales.post` | POS | ADMIN, SALES | `POST /api/pos/offline/sales/{id}/post` | `PosOfflineService#post allow(PosAccess.MANAGERS)` |
+| `pos.offline.sales.resolve` | POS | ADMIN, SALES | `POST /api/pos/offline/sales/{id}/resolve` | `PosOfflineService#resolve allow(PosAccess.MANAGERS)` |
+| `pos.offline.status.update` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/offline/status` | `PosOfflineService#status allow(PosAccess.TILL)` |
 | `pos.overrides.create` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/overrides` | `PosOverrideService#grant allow(PosAccess.TILL)` |
 | `pos.parked.cancel` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/parked/{id}/cancel` | `PosSaleService#cancelParked allow(PosAccess.TILL)` |
 | `pos.parked.create` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/parked` | `PosSaleService#park allow(PosAccess.TILL)` |

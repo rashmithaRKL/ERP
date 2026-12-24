@@ -10,6 +10,7 @@ import { brandOf, platformBrand, useDocumentBrand } from '../features/branding/b
 import { accentForeground } from '../features/branding/branding';
 import { useWorkspaceTheme } from '../features/branding/useWorkspaceTheme';
 import { OfflineQueueProvider } from '../features/offline/OfflineQueueProvider';
+import { hasOfflineTill } from '../features/pos/offlineTill/store';
 import { invalidateRoutingData } from '../features/routings/api';
 import { request, session, SESSION_CHANGED, token } from '../lib/api';
 import type { Session } from '../lib/api';
@@ -22,6 +23,9 @@ const WorkspaceShell = lazy(() => import('./WorkspaceShell'));
 const ScopedWorkspace = lazy(() => import('./ScopedWorkspace'));
 const OperatorPage = lazy(() => import('../pages/OperatorPage'));
 const ActivationPage = lazy(() => import('../pages/ActivationPage'));
+const OfflineTillApp = lazy(() =>
+  import('../pages/PosPage').then((page) => ({ default: page.OfflineTillApp })),
+);
 
 /** Shown before the session is known, so it carries no brand: neither the vendor's nor the last workspace's. */
 function OpeningWorkspace() {
@@ -47,6 +51,9 @@ export default function App() {
   const [switching, setSwitching] = useState(false);
   const [rechecking, setRechecking] = useState(false);
   const [sessionEpoch, setSessionEpoch] = useState(0);
+  // V123: the server cannot be reached at start: a cashier with an offline unlock code on this device can still sell.
+  const [offlineTill, setOfflineTill] = useState(false);
+  const [offlineReady, setOfflineReady] = useState(false);
   const userQuery = useQuery({
     queryKey: ['user'],
     queryFn: async () => {
@@ -89,6 +96,15 @@ export default function App() {
   useWorkspaceTheme(user, dark);
   useDocumentBrand(activating ? platformBrand : userQuery.isPending ? null : brandOf(user));
   const recheck = () => qc.invalidateQueries({ queryKey: ['user'] });
+  const unreachable = userQuery.isError && !user;
+  useEffect(() => {
+    if (!unreachable) return;
+    let current = true;
+    void hasOfflineTill().then((found) => current && setOfflineReady(found));
+    return () => {
+      current = false;
+    };
+  }, [unreachable]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
@@ -134,7 +150,20 @@ export default function App() {
       </PageErrorBoundary>
     );
   if (userQuery.isPending || switching || rechecking) return <OpeningWorkspace />;
-  if (userQuery.isError && !user)
+  if (unreachable && offlineTill)
+    return (
+      <PageErrorBoundary>
+        <Suspense fallback={<OpeningWorkspace />}>
+          <OfflineTillApp
+            onExit={() => {
+              setOfflineTill(false);
+              void userQuery.refetch();
+            }}
+          />
+        </Suspense>
+      </PageErrorBoundary>
+    );
+  if (unreachable)
     return (
       <div className="boot">
         <TriangleAlert size={32} />
@@ -144,6 +173,11 @@ export default function App() {
         <button className="button primary" onClick={() => userQuery.refetch()}>
           Try again
         </button>
+        {offlineReady && (
+          <button className="button secondary" onClick={() => setOfflineTill(true)}>
+            Open the offline till
+          </button>
+        )}
       </div>
     );
   if (!user) return <Login onSuccess={recheck} />;

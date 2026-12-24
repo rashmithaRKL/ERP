@@ -119,7 +119,9 @@ public final class ReadAccess {
                     "/api/pos/pickups/*",
                     "/api/pos/customers",
                     "/api/pos/insights/*",
-                    "/api/pos/bank-transfer-methods"),
+                    "/api/pos/bank-transfer-methods",
+                    // V123: the till's offline pack (its own shift, the device's receipt block).
+                    "/api/pos/offline/pack"),
             rule(
                     POS_PAGE,
                     "Point of sale → Sessions, Receipts (cashier: own)",

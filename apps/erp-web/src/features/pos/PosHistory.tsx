@@ -15,6 +15,7 @@ import { SnapshotNote } from '../documents/SnapshotNote';
 import { withSnapshotLines, withSnapshotRegister } from '../documents/snapshot';
 import { MANAGERS, OVERRIDE_LABELS, POS, qs, SESSION_POLL_MS, usePosRefresh, useRegisters } from './api';
 import type { Rec, Receipt, ReturnReceipt, SessionCounts, SessionReport } from './api';
+import { OfflineSyncReview } from './OfflineSyncReview';
 import { receiptHtml, returnReceiptHtml } from './receipt';
 import { CloseSession } from './TillActions';
 import { SESSION_FILTERS, sessionFilter } from './shellNav';
@@ -42,6 +43,18 @@ const sessionColumns: Column[] = [
   ['Status', 'status', (row) => <StatusBadge value={row.status} kind="session" />],
 ];
 const varianceColumn: Column = ['Over / short', 'variance', (row) => <Variance value={row.variance} />];
+/** V123: sales taken offline in the shift, and those still waiting on a till (as its device last reported). */
+const offlineColumn: Column = [
+  'Offline',
+  'offline_sales',
+  (row) => {
+    const parts = [];
+    if (Number(row.offline_sales ?? 0) > 0) parts.push(`${text(row.offline_sales)} synced`);
+    if (Number(row.waiting_sync ?? 0) > 0) parts.push(`${text(row.waiting_sync)} waiting`);
+    if (Number(row.offline_review ?? 0) > 0) parts.push(`${text(row.offline_review)} to review`);
+    return parts.join(' · ') || '–';
+  },
+];
 
 export function PosTable({
   rows,
@@ -92,7 +105,7 @@ export function PosTable({
 }
 
 const columns: Record<History, Column[]> = {
-  sessions: [...sessionColumns, varianceColumn],
+  sessions: [...sessionColumns, offlineColumn, varianceColumn],
   sales: [
     ['Receipt', 'number'],
     ['Business date', 'business_date'],
@@ -116,12 +129,15 @@ export function PosSessions() {
   const filter = sessionFilter(params.get('shiftFilter'));
   const registerId = params.get('shiftRegister') || undefined;
   return (
-    <PosHistory
-      kind="sessions"
-      sessionStatus={filter}
-      registerId={registerId}
-      openId={params.get('shift') || undefined}
-    />
+    <>
+      <OfflineSyncReview />
+      <PosHistory
+        kind="sessions"
+        sessionStatus={filter}
+        registerId={registerId}
+        openId={params.get('shift') || undefined}
+      />
+    </>
   );
 }
 
@@ -658,6 +674,21 @@ export function SessionReportView({ report }: { report: SessionReport }) {
           ['Cash out', <Money key="out" value={report.cash.cash_out} dash={false} />],
           ['Drawer opened without a sale', text(report.cash.no_sales)],
           ['Parked sales', text(report.parked)],
+          ...(report.offline
+            ? ([
+                [
+                  'Offline sales',
+                  `${text(report.offline.sales)} · ${moneyText(report.offline.amount)}` +
+                    (Number(report.offline.settled_after_count ?? 0) > 0
+                      ? ` (${text(report.offline.settled_after_count)} after the count)`
+                      : ''),
+                ],
+                [
+                  'Offline, not yet posted',
+                  `${text(report.offline.waiting)} waiting on the till · ${text(report.offline.held)} held · ${text(report.offline.to_review)} to review`,
+                ],
+              ] as [string, ReactNode][])
+            : []),
           ...('cost_amount' in report.sales
             ? ([['Cost of sales', <Money key="cost" value={report.sales.cost_amount} />]] as [
                 string,

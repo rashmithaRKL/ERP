@@ -15,6 +15,9 @@ import { PosCakeCalendar } from '../features/pos/PosCakeCalendar';
 import TillView from '../features/pos/TillView';
 import '../features/pos/pos.css';
 
+// V123: the offline start opens the till from this chunk, so it carries the till's styles in their usual order.
+export { default as OfflineTillApp } from '../features/pos/offlineTill/OfflineTillApp';
+
 /** Point of sale inside the ERP workspace. The existing tab and cashier-panel URLs continue to select the same views. */
 export default function PosPage() {
   const { can } = useWorkspace();

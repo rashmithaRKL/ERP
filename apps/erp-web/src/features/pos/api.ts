@@ -120,6 +120,8 @@ export type Quote = {
 /** A receipt (`GET /pos/sales/{id}`, a completed sale, a reprint). */
 export type Receipt = {
   copy: boolean;
+  /** V123: printed by the till offline (marked OFFLINE SALE · WILL SYNC). */
+  offline?: boolean;
   print_attempt?: number;
   sale: Rec;
   lines: Rec[];
@@ -158,6 +160,8 @@ export type SessionReport = {
   expected_cash?: Value;
   tax?: Rec[];
   counts?: Rec[];
+  /** V123: offline sales of the shift (synced, settled after the count, held, to review, waiting on the till). */
+  offline?: Rec;
 };
 
 export const METHOD_TYPES: Record<string, string> = {

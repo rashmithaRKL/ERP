@@ -116,7 +116,13 @@ export function receiptHtml(receipt: Receipt): string {
   const s = withSnapshotRegister(receipt.sale, receipt.snapshot);
   const width = paperWidth(s.receipt_width);
   const attempt = receipt.print_attempt ?? 0;
-  const mark = receipt.copy ? 'COPY' : attempt > 1 ? `REPRINT · Attempt ${escapeHtml(attempt)}` : '';
+  const mark = receipt.offline
+    ? 'OFFLINE SALE · WILL SYNC'
+    : receipt.copy
+      ? 'COPY'
+      : attempt > 1
+        ? `REPRINT · Attempt ${escapeHtml(attempt)}`
+        : '';
   const copy = mark ? `<div class="copy">${mark}</div>` : '';
   const voided = s.status === 'VOIDED' ? '<div class="copy">VOIDED</div>' : '';
   const items = withSnapshotLines(receipt.lines, receipt.snapshot, receipt.sale.id)

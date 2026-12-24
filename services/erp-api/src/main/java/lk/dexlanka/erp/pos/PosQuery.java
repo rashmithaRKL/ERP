@@ -405,7 +405,11 @@ public class PosQuery {
                 SELECT x.id,x.number,x.status,x.business_date::text AS business_date,x.opening_float,x.opened_at,x.closed_at,
                        x.expected_cash,x.counted_cash,x.variance,r.code AS register_code,r.name AS register_name,u.name AS cashier,
                        (SELECT COUNT(*) FROM pos_sales p WHERE p.tenant_id=x.tenant_id AND p.session_id=x.id AND p.status='COMPLETED') AS sales,
-                       (SELECT COALESCE(SUM(p.total_amount),0) FROM pos_sales p WHERE p.tenant_id=x.tenant_id AND p.session_id=x.id AND p.status='COMPLETED') AS total_amount
+                       (SELECT COALESCE(SUM(p.total_amount),0) FROM pos_sales p WHERE p.tenant_id=x.tenant_id AND p.session_id=x.id AND p.status='COMPLETED') AS total_amount,
+                       (SELECT COUNT(*) FROM pos_sales p WHERE p.tenant_id=x.tenant_id AND p.session_id=x.id AND p.offline_no IS NOT NULL) AS offline_sales,
+                       (SELECT COUNT(*) FROM pos_offline_sales o WHERE o.tenant_id=x.tenant_id AND o.session_id=x.id AND o.review_status='OPEN') AS offline_review,
+                       CASE WHEN x.status='OPEN' THEN (SELECT COALESCE(SUM(b.queued),0) FROM pos_offline_blocks b
+                            WHERE b.tenant_id=x.tenant_id AND b.register_id=x.register_id AND b.status='ACTIVE') ELSE 0 END AS waiting_sync
                 FROM pos_sessions x JOIN pos_registers r ON r.tenant_id=x.tenant_id AND r.id=x.register_id
                 JOIN users u ON u.id=x.cashier_id WHERE x.tenant_id=?""" + w.sql + " ORDER BY x.opened_at DESC,x.id DESC LIMIT ?", prepend(a.tenant(), w.args));
         if (PosAccess.cashier(a)) for (var r : rows) if ("OPEN".equals(r.get("status"))) r.remove("expected_cash");
@@ -426,7 +430,7 @@ public class PosQuery {
                 WHERE m.tenant_id=? AND m.session_id=? ORDER BY m.created_at,m.id""", a.tenant(), sessionId));
         out.put("receipts", s.list("""
                 SELECT p.id,p.number,p.status,p.customer_name,p.total_amount,p.completed_at FROM pos_sales p
-                WHERE p.tenant_id=? AND p.session_id=? ORDER BY p.receipt_no""", a.tenant(), sessionId));
+                WHERE p.tenant_id=? AND p.session_id=? ORDER BY p.receipt_no NULLS LAST,p.offline_no""", a.tenant(), sessionId));
         out.put(
                 "returns",
                 s.list(

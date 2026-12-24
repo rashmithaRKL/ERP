@@ -4,10 +4,10 @@
   "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
   "platformPrincipal": "PLATFORM_OPERATOR",
   "counts": {
-    "endpoints": 772,
-    "permissions": 571,
+    "endpoints": 779,
+    "permissions": 576,
     "read": 60,
-    "action": 396,
+    "action": 401,
     "state": 48,
     "page": 26,
     "field": 4,
@@ -131,7 +131,7 @@
     "description": "Point of sale → Till",
     "modules": [ "POS" ],
     "roles": [ "ADMIN", "SALES", "CASHIER" ],
-    "source": "ReadAccess.RULES [/api/pos/till, /api/pos/catalog, /api/pos/scan, /api/pos/approvers, /api/pos/lookup, /api/pos/pickups, /api/pos/pickups/*, /api/pos/customers, /api/pos/insights/*, /api/pos/bank-transfer-methods]",
+    "source": "ReadAccess.RULES [/api/pos/till, /api/pos/catalog, /api/pos/scan, /api/pos/approvers, /api/pos/lookup, /api/pos/pickups, /api/pos/pickups/*, /api/pos/customers, /api/pos/insights/*, /api/pos/bank-transfer-methods, /api/pos/offline/pack]",
     "endpoints": [ {
       "method": "GET",
       "path": "/api/pos/approvers",
@@ -213,6 +213,18 @@
       "checks": [ {
         "kind": "roles",
         "at": "PosQuery#lookup",
+        "roles": [ "CASHIER", "SALES" ],
+        "detail": "allow(PosAccess.TILL)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/pos/offline/pack",
+      "handler": "PosOfflineController#pack",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "PosOfflineService#pack",
         "roles": [ "CASHIER", "SALES" ],
         "detail": "allow(PosAccess.TILL)"
       } ]
@@ -522,6 +534,18 @@
       "checks": [ {
         "kind": "roles",
         "at": "PosQuery#reportCsv",
+        "roles": [ "FINANCE", "SALES" ],
+        "detail": "allow(PosAccess.BACK_OFFICE)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/pos/offline/sales",
+      "handler": "PosOfflineController#review",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "PosOfflineService#review",
         "roles": [ "FINANCE", "SALES" ],
         "detail": "allow(PosAccess.BACK_OFFICE)"
       } ]
@@ -8612,6 +8636,111 @@
         "at": "CodDeliveryService#handback",
         "roles": [ "SALES" ],
         "detail": "allow(PosAccess.MANAGERS)"
+      } ]
+    } ]
+  }, {
+    "id": "pos.offline.blocks.create",
+    "kind": "action",
+    "description": "POST /api/pos/offline/blocks",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES", "CASHIER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/pos/offline/blocks",
+      "handler": "PosOfflineController#reserve",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES", "CASHIER" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "PosOfflineService#reserve",
+        "roles": [ "CASHIER", "SALES" ],
+        "detail": "allow(PosAccess.TILL)"
+      } ]
+    } ]
+  }, {
+    "id": "pos.offline.sales.create",
+    "kind": "action",
+    "description": "POST /api/pos/offline/sales",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES", "CASHIER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/pos/offline/sales",
+      "handler": "PosOfflineController#receive",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES", "CASHIER" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "PosOfflineService#receive",
+        "roles": [ "CASHIER", "SALES" ],
+        "detail": "allow(PosAccess.TILL)"
+      } ]
+    } ]
+  }, {
+    "id": "pos.offline.sales.post",
+    "kind": "action",
+    "description": "POST /api/pos/offline/sales/{id}/post",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/pos/offline/sales/{id}/post",
+      "handler": "PosOfflineController#post",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "PosOfflineService#post",
+        "roles": [ "SALES" ],
+        "detail": "allow(PosAccess.MANAGERS)"
+      } ]
+    } ]
+  }, {
+    "id": "pos.offline.sales.resolve",
+    "kind": "action",
+    "description": "POST /api/pos/offline/sales/{id}/resolve",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/pos/offline/sales/{id}/resolve",
+      "handler": "PosOfflineController#resolve",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "PosOfflineService#resolve",
+        "roles": [ "SALES" ],
+        "detail": "allow(PosAccess.MANAGERS)"
+      } ]
+    } ]
+  }, {
+    "id": "pos.offline.status.update",
+    "kind": "action",
+    "description": "POST /api/pos/offline/status",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES", "CASHIER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/pos/offline/status",
+      "handler": "PosOfflineController#status",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES", "CASHIER" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "PosOfflineService#status",
+        "roles": [ "CASHIER", "SALES" ],
+        "detail": "allow(PosAccess.TILL)"
       } ]
     } ]
   }, {
