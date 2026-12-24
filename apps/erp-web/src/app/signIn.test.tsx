@@ -8,6 +8,7 @@ import { Login } from './Login';
 const sample: AuthConfig = {
   demo: true,
   publicDemo: false,
+  demoPersonas: true,
   demoAccounts: [
     {
       role: 'platform',
@@ -67,6 +68,33 @@ describe('sign-in page', () => {
     expect(html).toContain('Copy password of Super admin (platform operator)');
   });
 
+  it('shows a link shared with clients no sample sign-ins and no password-less way in', async () => {
+    // The server's default (app.demo.show-sample-accounts unset): demo build, no accounts, persona switch closed.
+    const html = await renderLogin({ demo: true, publicDemo: false, demoPersonas: false });
+    expect(html).toContain('Welcome to your workspace');
+    expect(html).not.toContain('Demo accounts');
+    expect(html).not.toContain('Explore the demo');
+    expect(html).not.toContain('Password</span><code');
+    expect(html).not.toMatch(/@[a-z]+\.(demo|test)/);
+    expect(html).not.toMatch(/<input[^>]*value=/);
+  });
+
+  it('never signs a visitor of the shared link in as a demo persona', async () => {
+    const calls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        calls.push(url);
+        if (url === '/api/auth/me') return json({ message: 'Please sign in' }, 401);
+        if (url === '/api/auth/config') return json({ demo: true, publicDemo: false, demoPersonas: false });
+        return json({ headerName: 'X-XSRF-TOKEN', token: 't' });
+      }),
+    );
+    // Anywhere in the app, not only on /sign-in.
+    await expect(session(() => undefined)).resolves.toBeNull();
+    expect(calls).toEqual(['/api/auth/me', '/api/auth/config']);
+  });
+
   it('has no demo panel outside the demo', async () => {
     const html = await renderLogin({ demo: false, publicDemo: false });
     expect(html).toContain('Welcome to your workspace');
@@ -89,7 +117,7 @@ describe('sign-in page', () => {
     expect(calls).toEqual(['/api/auth/me', '/api/auth/config']);
   });
 
-  it('still opens a demo persona automatically anywhere else', async () => {
+  it('still opens a demo persona automatically anywhere else while the persona switch is open', async () => {
     const calls: string[] = [];
     let signedIn = false;
     vi.stubGlobal(
@@ -98,7 +126,7 @@ describe('sign-in page', () => {
         calls.push(url);
         if (url === '/api/auth/me')
           return signedIn ? json({ id: 'demo-admin' }) : json({ message: 'Please sign in' }, 401);
-        if (url === '/api/auth/config') return json({ demo: true, publicDemo: false });
+        if (url === '/api/auth/config') return json({ demo: true, publicDemo: false, demoPersonas: true });
         if (url === '/api/auth/demo') {
           signedIn = true;
           return json({ authenticated: true });

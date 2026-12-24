@@ -106,6 +106,14 @@ platform persona (no two-step sign-in, step-up or one-session rule, ADR-008); ou
 unchanged (`DemoAccountsTest`, `OperatorHardeningTest`). The public hosted demo has no operator and refuses password
 sign-ins, so its sign-in page offers only *Explore the demo without a password*.
 
+**Shared demo links (24 December 2026).** The local demo's sign-in link is shared with clients, so the sample accounts
+panel, the automatic persona sign-in, the profile dialog's *Explore the demo* switch and *Restart demo session*, and
+`POST /api/auth/demo` itself are off unless `app.demo.show-sample-accounts=true` (`APP_DEMO_SHOW_SAMPLE_ACCOUNTS`,
+default `false`). `/api/auth/config` adds `demoPersonas` (whether the switch is open) and sends `demoAccounts` only with
+the property. The accounts keep their passwords; the owner hands them out. The public `hosted-demo` is unchanged. The
+session cookie has no `max-age`, so it ends with the browser (`DemoAccountsTest`, `signIn.test.tsx`,
+`ProfileDialog.test.tsx`).
+
 Hosted deployments can serve a public read-only demo on a separate database and hostname alongside private client
 workspaces. Operators can apply a starter package at provisioning and set each workspace's logo and accent.
 Client administrators can manage their workspace appearance under **Administration → Organization**.

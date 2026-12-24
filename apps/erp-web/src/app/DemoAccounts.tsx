@@ -4,15 +4,17 @@ import { request, token } from '../lib/api';
 import './demoAccounts.css';
 
 /**
- * A sample password sign-in of the local demo (`GET /api/auth/config`, `demoAccounts`; never sent outside the demo).
+ * A sample password sign-in of the local demo (`GET /api/auth/config`, `demoAccounts`): sent only when the server runs
+ * with `app.demo.show-sample-accounts=true`, never outside the demo.
  * `client` names the sample client workspace the account opens (for example CakeRBakers); none means the demo workspace.
  */
 export type DemoAccount = { role: string; label: string; email: string; password: string; client?: string };
 
-/** `GET /api/auth/config`. */
+/** `GET /api/auth/config`. `demoPersonas`: the password-less persona switch (`POST /api/auth/demo`) is open. */
 export type AuthConfig = {
   demo: boolean;
   publicDemo?: boolean;
+  demoPersonas?: boolean;
   version?: string;
   demoAccounts?: DemoAccount[];
 };
@@ -23,9 +25,11 @@ export type AuthConfig = {
  */
 export function DemoAccounts({
   accounts,
+  personas,
   onUse,
 }: {
   accounts: DemoAccount[];
+  personas: boolean;
   onUse: (account: DemoAccount) => void;
 }) {
   const [copied, setCopied] = useState('');
@@ -107,11 +111,13 @@ export function DemoAccounts({
           {error}
         </div>
       )}
-      <button type="button" className="button secondary" disabled={pending} onClick={() => void explore()}>
-        {pending && <LoaderCircle className="spin" size={15} />}
-        Explore the demo without a password
-        <ArrowRight size={15} aria-hidden="true" />
-      </button>
+      {personas && (
+        <button type="button" className="button secondary" disabled={pending} onClick={() => void explore()}>
+          {pending && <LoaderCircle className="spin" size={15} />}
+          Explore the demo without a password
+          <ArrowRight size={15} aria-hidden="true" />
+        </button>
+      )}
     </section>
   );
 }

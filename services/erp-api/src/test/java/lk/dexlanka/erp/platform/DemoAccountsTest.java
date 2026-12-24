@@ -1,28 +1,107 @@
 package lk.dexlanka.erp.platform;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
+import java.util.Map;
 import lk.dexlanka.erp.IntegrationTestBase;
+import lk.dexlanka.erp.operations.BuildVersion;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ApplicationContext;
+import org.springframework.core.env.Environment;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * The local demo's sample sign-ins ({@link DemoAccounts}): only the demo profile (never the hosted demo or any other
  * profile) has them, the sign-in page outside the demo receives no credentials, the seed changes only the demo
  * operator and administrator it names, and outside the demo the sample operator password still leads to two-step
  * sign-in (the V114 hardening is unchanged; the exemption itself needs {@code app.demo=true}).
+ *
+ * <p>The sign-in link is shared with clients, so even the local demo lists the sample accounts and opens the persona
+ * switch only with {@code app.demo.show-sample-accounts=true}; by default every visitor gets the bare sign-in page.
  */
 class DemoAccountsTest extends IntegrationTestBase {
     @Autowired
     ApplicationContext context;
+
+    @Autowired
+    Environment environment;
+
+    private static AuthController controller(boolean demo, boolean hostedDemo, boolean show, DemoAccounts accounts) {
+        var build = mock(BuildVersion.class);
+        when(build.version()).thenReturn("test");
+        var beans = new StaticListableBeanFactory(accounts == null ? Map.of() : Map.of("demoAccounts", accounts));
+        return new AuthController(
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                build,
+                null,
+                null,
+                null,
+                beans.getBeanProvider(DemoAccounts.class),
+                demo,
+                hostedDemo,
+                show);
+    }
+
+    @Test
+    void theLocalDemoHidesTheSampleAccountsAndThePersonaSwitchUnlessAskedTo() {
+        var accounts = mock(DemoAccounts.class);
+        when(accounts.describe())
+                .thenReturn(List.of(Map.of(
+                        "role", "cakerbakers-owner",
+                        "email", DemoAccounts.CLIENT_OWNER_EMAIL,
+                        "password", "CakeR-Owner-2026")));
+
+        // The default (the property unset): no emails, no passwords, no persona switch, not even its endpoint.
+        var shared = controller(true, false, false, accounts);
+        var config = shared.config();
+        assertThat(config)
+                .containsEntry("demo", true)
+                .containsEntry("demoPersonas", false)
+                .doesNotContainKey("demoAccounts");
+        assertThat(config.toString()).doesNotContain(DemoAccounts.CLIENT_OWNER_EMAIL, "CakeR-Owner-2026");
+        assertThatThrownBy(() -> shared.demo(null, null, "admin"))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        assertThatThrownBy(() -> shared.demo(null, null, null)).isInstanceOf(ResponseStatusException.class);
+
+        // Opted in (the owner's own walkthrough): the panel and the switch are back.
+        var walkthrough = controller(true, false, true, accounts).config();
+        assertThat(walkthrough).containsEntry("demoPersonas", true).containsKey("demoAccounts");
+
+        // The public demo keeps its password-less personas; outside the demo there are none, whatever the property.
+        assertThat(controller(true, true, false, null).config()).containsEntry("demoPersonas", true);
+        assertThat(controller(false, false, true, null).config()).containsEntry("demoPersonas", false);
+    }
+
+    @Test
+    void theSessionCookieLastsOnlyUntilTheBrowserCloses() {
+        assertThat(environment.getProperty("server.servlet.session.cookie.max-age"))
+                .isNull();
+        assertThat(environment.getProperty("server.servlet.session.cookie.http-only"))
+                .isEqualTo("true");
+    }
 
     @Test
     void onlyTheLocalDemoProfileHasTheSampleAccounts() {
