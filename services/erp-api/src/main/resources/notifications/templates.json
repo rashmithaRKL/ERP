@@ -1,0 +1,147 @@
+{
+  "$comment": "V124 built-in notification templates. TEXT = SMS and WhatsApp, EMAIL = subject and body. A workspace administrator can replace any of them (Administration -> Notifications -> Templates). Sinhala (si) and Tamil (ta) wording should be reviewed by a native speaker before a client goes live. Variables: see NotificationEvent.",
+  "CAKE_ORDER_CONFIRMED": {
+    "TEXT": {
+      "en": { "body": "{{shop}}: Hi {{customer}}, your cake order {{order}} is confirmed for {{pickup_date}} at {{pickup_time}}. Deposit received Rs. {{deposit}}, balance Rs. {{balance}}. Thank you!" },
+      "si": { "body": "{{shop}}: {{customer}}, ඔබගේ කේක් ඇණවුම {{order}} {{pickup_date}} {{pickup_time}} සඳහා තහවුරු කර ඇත. අත්තිකාරම රු. {{deposit}} ලැබුණි, ඉතිරි මුදල රු. {{balance}}. ස්තූතියි!" },
+      "ta": { "body": "{{shop}}: {{customer}}, உங்கள் கேக் ஆர்டர் {{order}} {{pickup_date}} {{pickup_time}} க்கு உறுதிசெய்யப்பட்டது. முன்பணம் ரூ. {{deposit}} பெறப்பட்டது, மீதி ரூ. {{balance}}. நன்றி!" }
+    }
+  },
+  "CAKE_ORDER_READY": {
+    "TEXT": {
+      "en": { "body": "{{shop}}: Hi {{customer}}, your cake {{order}} is ready for pickup. Balance due Rs. {{balance}}. See you soon!" },
+      "si": { "body": "{{shop}}: {{customer}}, ඔබගේ කේක් {{order}} රැගෙන යාමට සූදානම්. ගෙවිය යුතු ඉතිරි මුදල රු. {{balance}}. ඉක්මනින් හමුවෙමු!" },
+      "ta": { "body": "{{shop}}: {{customer}}, உங்கள் கேக் {{order}} பெற்றுக்கொள்ளத் தயாராக உள்ளது. செலுத்த வேண்டிய மீதி ரூ. {{balance}}. விரைவில் சந்திப்போம்!" }
+    }
+  },
+  "CAKE_PICKUP_REMINDER": {
+    "TEXT": {
+      "en": { "body": "{{shop}}: Reminder - your cake {{order}} is due for pickup tomorrow, {{pickup_date}} at {{pickup_time}}. Balance due Rs. {{balance}}." },
+      "si": { "body": "{{shop}}: සිහිකැඳවීම - ඔබගේ කේක් {{order}} හෙට, {{pickup_date}} {{pickup_time}} ට රැගෙන යාමට නියමිතයි. ඉතිරි මුදල රු. {{balance}}." },
+      "ta": { "body": "{{shop}}: நினைவூட்டல் - உங்கள் கேக் {{order}} நாளை, {{pickup_date}} {{pickup_time}} மணிக்கு பெற்றுக்கொள்ள வேண்டும். மீதி ரூ. {{balance}}." }
+    }
+  },
+  "COD_DISPATCHED": {
+    "TEXT": {
+      "en": { "body": "{{shop}}: Your order {{order}} is on its way with {{courier}} (tracking {{tracking}}). Please keep Rs. {{amount_due}} ready to pay on delivery." },
+      "si": { "body": "{{shop}}: ඔබගේ ඇණවුම {{order}} {{courier}} හරහා එවා ඇත (ලුහුබැඳීමේ අංකය {{tracking}}). භාර ගන්නා විට ගෙවීමට රු. {{amount_due}} සූදානම් කර තබන්න." },
+      "ta": { "body": "{{shop}}: உங்கள் ஆர்டர் {{order}} {{courier}} மூலம் அனுப்பப்பட்டுள்ளது (கண்காணிப்பு எண் {{tracking}}). டெலிவரியின் போது செலுத்த ரூ. {{amount_due}} தயாராக வைத்திருங்கள்." }
+    }
+  },
+  "COD_DELIVERED": {
+    "TEXT": {
+      "en": { "body": "{{shop}}: Your order {{order}} has been delivered. Thank you for shopping with us!" },
+      "si": { "body": "{{shop}}: ඔබගේ ඇණවුම {{order}} භාර දී ඇත. අප සමඟ මිලදී ගත්තාට ස්තූතියි!" },
+      "ta": { "body": "{{shop}}: உங்கள் ஆர்டர் {{order}} டெலிவரி செய்யப்பட்டது. எங்களிடம் வாங்கியதற்கு நன்றி!" }
+    }
+  },
+  "COD_FAILED": {
+    "TEXT": {
+      "en": { "body": "{{shop}}: We could not deliver your order {{order}} today. We will contact you to arrange another delivery." },
+      "si": { "body": "{{shop}}: අද ඔබගේ ඇණවුම {{order}} භාර දීමට නොහැකි විය. නැවත භාර දීමක් සඳහා අපි ඔබව සම්බන්ධ කර ගන්නෙමු." },
+      "ta": { "body": "{{shop}}: இன்று உங்கள் ஆர்டர் {{order}} ஐ டெலிவரி செய்ய முடியவில்லை. மீண்டும் டெலிவரி செய்ய உங்களைத் தொடர்பு கொள்வோம்." }
+    }
+  },
+  "TRANSFER_VERIFIED": {
+    "TEXT": {
+      "en": { "body": "{{shop}}: We received your bank transfer of Rs. {{amount}} (ref {{reference}}) for receipt {{receipt}}. Thank you!" },
+      "si": { "body": "{{shop}}: රිසිට්පත {{receipt}} සඳහා ඔබගේ රු. {{amount}} බැංකු මාරුව (යොමුව {{reference}}) ලැබී ඇත. ස්තූතියි!" },
+      "ta": { "body": "{{shop}}: ரசீது {{receipt}} க்கான உங்கள் ரூ. {{amount}} வங்கிப் பரிமாற்றம் (குறிப்பு {{reference}}) பெறப்பட்டது. நன்றி!" }
+    }
+  },
+  "TRANSFER_REJECTED": {
+    "TEXT": {
+      "en": { "body": "{{shop}}: We could not confirm your bank transfer of Rs. {{amount}} (ref {{reference}}) for receipt {{receipt}}. Please contact us." },
+      "si": { "body": "{{shop}}: රිසිට්පත {{receipt}} සඳහා ඔබගේ රු. {{amount}} බැංකු මාරුව (යොමුව {{reference}}) තහවුරු කළ නොහැකි විය. කරුණාකර අප අමතන්න." },
+      "ta": { "body": "{{shop}}: ரசீது {{receipt}} க்கான உங்கள் ரூ. {{amount}} வங்கிப் பரிமாற்றத்தை (குறிப்பு {{reference}}) உறுதிப்படுத்த முடியவில்லை. தயவுசெய்து எங்களைத் தொடர்பு கொள்ளுங்கள்." }
+    }
+  },
+  "POS_RECEIPT": {
+    "TEXT": {
+      "en": { "body": "{{shop}} receipt {{receipt}} ({{date}}): {{lines}}. Total Rs. {{total}}, paid Rs. {{paid}}, change Rs. {{change}}. Thank you!" },
+      "si": { "body": "{{shop}} රිසිට්පත {{receipt}} ({{date}}): {{lines}}. මුළු මුදල රු. {{total}}, ගෙවූ මුදල රු. {{paid}}, ඉතිරිය රු. {{change}}. ස්තූතියි!" },
+      "ta": { "body": "{{shop}} ரசீது {{receipt}} ({{date}}): {{lines}}. மொத்தம் ரூ. {{total}}, செலுத்தியது ரூ. {{paid}}, மீதி ரூ. {{change}}. நன்றி!" }
+    }
+  },
+  "OWNER_DAILY_SUMMARY": {
+    "TEXT": {
+      "en": { "body": "{{shop}} {{date}}: sales Rs. {{sales}} ({{receipts}} receipts), cash difference Rs. {{cash_difference}}, low stock {{low_stock}}, cakes tomorrow {{cakes_tomorrow}}, pending transfers {{pending_transfers}} (Rs. {{pending_amount}})." },
+      "si": { "body": "{{shop}} {{date}}: විකුණුම් රු. {{sales}} (රිසිට්පත් {{receipts}}), මුදල් වෙනස රු. {{cash_difference}}, අඩු තොග {{low_stock}}, හෙට කේක් {{cakes_tomorrow}}, තහවුරු නොකළ මාරු {{pending_transfers}} (රු. {{pending_amount}})." },
+      "ta": { "body": "{{shop}} {{date}}: விற்பனை ரூ. {{sales}} ({{receipts}} ரசீதுகள்), பண வேறுபாடு ரூ. {{cash_difference}}, குறைந்த இருப்பு {{low_stock}}, நாளைய கேக்குகள் {{cakes_tomorrow}}, நிலுவையிலுள்ள பரிமாற்றங்கள் {{pending_transfers}} (ரூ. {{pending_amount}})." }
+    },
+    "EMAIL": {
+      "en": {
+        "subject": "{{shop}} end-of-day summary for {{date}}",
+        "body": "End-of-day summary for {{date}}\n\nSales: Rs. {{sales}}\nReceipts: {{receipts}}\nCash difference at closing: Rs. {{cash_difference}}\nProducts at or below their reorder level: {{low_stock}}\nCake orders for tomorrow: {{cakes_tomorrow}}\nBank transfers awaiting verification: {{pending_transfers}} (Rs. {{pending_amount}})\n\n{{shop}} - sent by DexLanka ERP"
+      },
+      "si": {
+        "subject": "{{shop}} {{date}} දින අවසාන සාරාංශය",
+        "body": "{{date}} දින අවසාන සාරාංශය\n\nවිකුණුම්: රු. {{sales}}\nරිසිට්පත්: {{receipts}}\nවසා දැමීමේ මුදල් වෙනස: රු. {{cash_difference}}\nනැවත ඇණවුම් මට්ටමට හෝ ඊට අඩු භාණ්ඩ: {{low_stock}}\nහෙට සඳහා කේක් ඇණවුම්: {{cakes_tomorrow}}\nතහවුරු කිරීමට ඇති බැංකු මාරු: {{pending_transfers}} (රු. {{pending_amount}})\n\n{{shop}} - DexLanka ERP මගින් එවන ලදී"
+      },
+      "ta": {
+        "subject": "{{shop}} {{date}} நாள் இறுதிச் சுருக்கம்",
+        "body": "{{date}} நாள் இறுதிச் சுருக்கம்\n\nவிற்பனை: ரூ. {{sales}}\nரசீதுகள்: {{receipts}}\nமூடும்போது பண வேறுபாடு: ரூ. {{cash_difference}}\nமறு ஆர்டர் அளவில் அல்லது அதற்குக் கீழுள்ள பொருட்கள்: {{low_stock}}\nநாளைக்கான கேக் ஆர்டர்கள்: {{cakes_tomorrow}}\nஉறுதிப்படுத்தக் காத்திருக்கும் வங்கிப் பரிமாற்றங்கள்: {{pending_transfers}} (ரூ. {{pending_amount}})\n\n{{shop}} - DexLanka ERP மூலம் அனுப்பப்பட்டது"
+      }
+    }
+  },
+  "ACCOUNT_ACTIVATION": {
+    "EMAIL": {
+      "en": {
+        "subject": "Activate your {{workspace}} account",
+        "body": "Hello {{name}},\n\nAn account has been created for you in {{workspace}} on DexLanka ERP. Open this link to choose your password and activate it:\n\n{{link}}\n\nThe link works once and expires on {{expires}}. If you did not expect this e-mail, you can ignore it."
+      },
+      "si": {
+        "subject": "ඔබගේ {{workspace}} ගිණුම සක්‍රිය කරන්න",
+        "body": "ආයුබෝවන් {{name}},\n\nDexLanka ERP හි {{workspace}} තුළ ඔබ සඳහා ගිණුමක් සාදා ඇත. ඔබගේ මුරපදය තෝරා ගිණුම සක්‍රිය කිරීමට මෙම සබැඳිය විවෘත කරන්න:\n\n{{link}}\n\nසබැඳිය එක් වරක් පමණක් ක්‍රියා කරන අතර {{expires}} දින කල් ඉකුත් වේ. ඔබ මෙම විද්‍යුත් තැපෑල බලාපොරොත්තු නොවූයේ නම්, එය නොසලකා හරින්න."
+      },
+      "ta": {
+        "subject": "உங்கள் {{workspace}} கணக்கைச் செயல்படுத்துங்கள்",
+        "body": "வணக்கம் {{name}},\n\nDexLanka ERP இல் {{workspace}} இல் உங்களுக்காக ஒரு கணக்கு உருவாக்கப்பட்டுள்ளது. உங்கள் கடவுச்சொல்லைத் தேர்ந்தெடுத்து கணக்கைச் செயல்படுத்த இந்த இணைப்பைத் திறக்கவும்:\n\n{{link}}\n\nஇந்த இணைப்பு ஒரு முறை மட்டுமே செயல்படும், {{expires}} அன்று காலாவதியாகும். இந்த மின்னஞ்சலை நீங்கள் எதிர்பார்க்கவில்லை என்றால், இதைப் புறக்கணிக்கலாம்."
+      }
+    }
+  },
+  "USER_INVITATION": {
+    "EMAIL": {
+      "en": {
+        "subject": "{{inviter}} invited you to {{workspace}}",
+        "body": "Hello {{name}},\n\n{{inviter}} invited you to join {{workspace}} on DexLanka ERP. Open this link to accept the invitation and choose your password:\n\n{{link}}\n\nThe invitation expires on {{expires}}. If you do not know {{inviter}}, you can ignore this e-mail."
+      },
+      "si": {
+        "subject": "{{inviter}} ඔබට {{workspace}} වෙත ආරාධනා කළා",
+        "body": "ආයුබෝවන් {{name}},\n\n{{inviter}} ඔබට DexLanka ERP හි {{workspace}} වෙත එක්වීමට ආරාධනා කර ඇත. ආරාධනාව පිළිගෙන ඔබගේ මුරපදය තෝරා ගැනීමට මෙම සබැඳිය විවෘත කරන්න:\n\n{{link}}\n\nආරාධනාව {{expires}} දින කල් ඉකුත් වේ. ඔබ {{inviter}} නොදන්නේ නම්, මෙම විද්‍යුත් තැපෑල නොසලකා හරින්න."
+      },
+      "ta": {
+        "subject": "{{inviter}} உங்களை {{workspace}} இல் சேர அழைத்துள்ளார்",
+        "body": "வணக்கம் {{name}},\n\n{{inviter}} உங்களை DexLanka ERP இல் {{workspace}} இல் சேர அழைத்துள்ளார். அழைப்பை ஏற்று உங்கள் கடவுச்சொல்லைத் தேர்ந்தெடுக்க இந்த இணைப்பைத் திறக்கவும்:\n\n{{link}}\n\nஅழைப்பு {{expires}} அன்று காலாவதியாகும். {{inviter}} ஐ உங்களுக்குத் தெரியாவிட்டால், இந்த மின்னஞ்சலைப் புறக்கணிக்கலாம்."
+      }
+    }
+  },
+  "PASSWORD_RESET": {
+    "EMAIL": {
+      "en": {
+        "subject": "Reset your {{workspace}} password",
+        "body": "Hello {{name}},\n\nSomeone asked to reset the password of your {{workspace}} account on DexLanka ERP. Open this link to choose a new password:\n\n{{link}}\n\nThe link works once and expires on {{expires}}. If you did not ask for this, ignore this e-mail: your password stays the same."
+      },
+      "si": {
+        "subject": "ඔබගේ {{workspace}} මුරපදය යළි සකසන්න",
+        "body": "ආයුබෝවන් {{name}},\n\nDexLanka ERP හි ඔබගේ {{workspace}} ගිණුමේ මුරපදය යළි සැකසීමට ඉල්ලීමක් ලැබී ඇත. නව මුරපදයක් තෝරා ගැනීමට මෙම සබැඳිය විවෘත කරන්න:\n\n{{link}}\n\nසබැඳිය එක් වරක් පමණක් ක්‍රියා කරන අතර {{expires}} දින කල් ඉකුත් වේ. ඔබ මෙය ඉල්ලා නොසිටියේ නම්, මෙම විද්‍යුත් තැපෑල නොසලකා හරින්න: ඔබගේ මුරපදය වෙනස් නොවේ."
+      },
+      "ta": {
+        "subject": "உங்கள் {{workspace}} கடவுச்சொல்லை மீட்டமைக்கவும்",
+        "body": "வணக்கம் {{name}},\n\nDexLanka ERP இல் உங்கள் {{workspace}} கணக்கின் கடவுச்சொல்லை மீட்டமைக்க ஒரு கோரிக்கை வந்துள்ளது. புதிய கடவுச்சொல்லைத் தேர்ந்தெடுக்க இந்த இணைப்பைத் திறக்கவும்:\n\n{{link}}\n\nஇந்த இணைப்பு ஒரு முறை மட்டுமே செயல்படும், {{expires}} அன்று காலாவதியாகும். நீங்கள் இதைக் கோரவில்லை என்றால், இந்த மின்னஞ்சலைப் புறக்கணிக்கவும்: உங்கள் கடவுச்சொல் மாறாது."
+      }
+    }
+  },
+  "TEST_MESSAGE": {
+    "TEXT": {
+      "en": { "body": "{{shop}}: test message from DexLanka ERP ({{channel}}). If you received this, {{channel}} notifications work." },
+      "si": { "body": "{{shop}}: DexLanka ERP වෙතින් පරීක්ෂණ පණිවිඩයකි ({{channel}}). මෙය ලැබුණේ නම්, {{channel}} දැනුම්දීම් ක්‍රියා කරයි." },
+      "ta": { "body": "{{shop}}: DexLanka ERP இலிருந்து சோதனைச் செய்தி ({{channel}}). இது கிடைத்தால், {{channel}} அறிவிப்புகள் செயல்படுகின்றன." }
+    },
+    "EMAIL": {
+      "en": { "subject": "Test e-mail from {{shop}}", "body": "This is a test e-mail from {{shop}} on DexLanka ERP. If you received it, e-mail notifications work." },
+      "si": { "subject": "{{shop}} වෙතින් පරීක්ෂණ විද්‍යුත් තැපෑලක්", "body": "මෙය DexLanka ERP හි {{shop}} වෙතින් පරීක්ෂණ විද්‍යුත් තැපෑලකි. එය ලැබුණේ නම්, විද්‍යුත් තැපැල් දැනුම්දීම් ක්‍රියා කරයි." },
+      "ta": { "subject": "{{shop}} இலிருந்து சோதனை மின்னஞ்சல்", "body": "இது DexLanka ERP இல் {{shop}} இலிருந்து வந்த சோதனை மின்னஞ்சல். இது கிடைத்தால், மின்னஞ்சல் அறிவிப்புகள் செயல்படுகின்றன." }
+    }
+  }
+}
