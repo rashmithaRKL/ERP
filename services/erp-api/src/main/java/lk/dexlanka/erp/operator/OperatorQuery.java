@@ -27,7 +27,7 @@ class OperatorQuery {
                    p.plan_code AS "planCode",p.plan_name AS "planName",p.seat_limit AS "seatLimit",
                    p.trial_ends_on AS "trialEndsOn",p.seats_used AS "seatsUsed",p.modules,
                    p.modules_source AS "modulesSource",p.last_activity_at AS "lastActivityAt"
-            FROM tenants t CROSS JOIN LATERAL platform_workspace_overview(t.id,platform_business_date()) p
+            FROM tenants t CROSS JOIN LATERAL platform_workspace_overview(t.id,platform_business_date(),CAST(? AS text)) p
             """;
 
     record Page(List<Map<String, Object>> rows, String nextCursor) {}
@@ -70,6 +70,7 @@ class OperatorQuery {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use a status of ACTIVE or SUSPENDED");
         var where = new ArrayList<String>();
         var args = new ArrayList<Object>();
+        args.add(needle); // the overview's administrator e-mail search
         if (state != null) {
             where.add("t.status=?");
             args.add(state);
@@ -78,8 +79,8 @@ class OperatorQuery {
             where.add("""
                     (strpos(lower(t.name),?)>0 OR strpos(lower(t.id),?)>0 OR strpos(lower(p.plan_code),?)>0
                      OR strpos(lower(p.plan_name),?)>0
-                     OR EXISTS (SELECT 1 FROM unnest(p.admin_emails) e WHERE strpos(e,?)>0))""");
-            for (int i = 0; i < 5; i++) args.add(needle);
+                     OR p.admin_match)""");
+            for (int i = 0; i < 4; i++) args.add(needle);
         }
         if (cursor != null) {
             where.add("(t.created_at,t.id) < (SELECT created_at,id FROM tenants WHERE id=?)");
@@ -110,7 +111,7 @@ class OperatorQuery {
     }
 
     private Map<String, Object> read(String id) {
-        var result = withModules(s.one(WORKSPACES + "WHERE t.id=?", id));
+        var result = withModules(s.one(WORKSPACES + "WHERE t.id=?", null, id));
         var admins = s.list("""
                 SELECT u.id,u.name,u.email,u.active,u.must_change_password AS "mustChangePassword",
                        (t.status='ACTIVE' AND u.active AND u.role='ADMIN' AND u.must_change_password

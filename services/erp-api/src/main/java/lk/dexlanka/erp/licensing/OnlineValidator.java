@@ -110,7 +110,8 @@ class OnlineValidator {
         require(
                 licence != null && licence.onlineCheckUrl() != null,
                 "The installed licence has no online check; it is validated offline only");
-        background.execute(() -> safely(a.tenant()));
+        String tenant = a.tenant();
+        background.execute(() -> TenantContext.run(tenant, () -> safely(tenant))); // MB-1c: a thread of its own
         return Map.of("queued", true);
     }
 

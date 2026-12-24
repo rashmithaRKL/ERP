@@ -194,7 +194,7 @@ class ClientModulesTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.items.length()").value((int) warehouses));
 
         // The row can never be removed, so a workspace never silently falls back to its plan's modules.
-        assertThatThrownBy(() -> owner().update("DELETE FROM workspace_modules WHERE tenant_id=?", admin.tenant()))
+        assertThatThrownBy(() -> superuser().update("DELETE FROM workspace_modules WHERE tenant_id=?", admin.tenant()))
                 .hasMessageContaining("workspace_modules");
     }
 

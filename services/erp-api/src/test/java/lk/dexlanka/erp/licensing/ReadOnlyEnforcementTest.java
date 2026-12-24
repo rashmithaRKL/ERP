@@ -265,7 +265,7 @@ class ReadOnlyEnforcementTest extends LicensingTestSupport {
         assertThat(demo.status(t.id()).state().name()).isEqualTo("EXPIRED");
         assertThat(demo.readOnly(t.id())).isFalse();
         // The secure (shared) service blocks the same tenant; an interceptor built on the demo setting does not.
-        assertThat(licences.readOnly(t.id())).isTrue();
+        assertThat(licenceReadOnly(t.id())).isTrue();
         assertThat(preHandle(new LicenceEnforcement(demo, settings.withEnforce(false), json), planner))
                 .isTrue();
         assertThat(preHandle(new LicenceEnforcement(licences, settings, json), planner))

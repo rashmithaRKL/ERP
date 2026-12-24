@@ -100,9 +100,16 @@ public class OutboxDeliveryService {
         return pending.size();
     }
 
-    /** A replay sees the receipt. Local effects, receipt and job success commit together. */
+    /**
+     * A replay sees the receipt. Local effects, receipt and job success commit together. MB-1c: under the job's
+     * workspace context (the queue already runs the job in it), so a job naming another workspace finds no delivery.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     void deliver(OutboxConsumer consumer, BackgroundJob job) {
+        TenantContext.run(job.tenantId(), () -> deliverIn(consumer, job));
+    }
+
+    private void deliverIn(OutboxConsumer consumer, BackgroundJob job) {
         if (!consumer.kind().equals(job.kind())) throw new IllegalStateException("Outbox job has a different consumer");
         var rows = db.query(
                 """

@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import lk.dexlanka.erp.IntegrationTestBase;
+import lk.dexlanka.erp.platform.TenantContext;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -167,9 +168,12 @@ class BackgroundJobQueueTest extends IntegrationTestBase {
                 .containsEntry("failure_code", "LEASE_EXPIRED");
     }
 
+    /** In the workspace's context (MB-1c), as a command of that workspace enqueues. */
     private UUID enqueue(String tenant, String kind, String key, String label, Instant dueAt, int attempts) {
-        return queue.enqueue(
-                tenant, kind, key, JsonNodeFactory.instance.objectNode().put("name", label), dueAt, attempts);
+        return TenantContext.call(
+                tenant,
+                () -> queue.enqueue(
+                        tenant, kind, key, JsonNodeFactory.instance.objectNode().put("name", label), dueAt, attempts));
     }
 
     private Map<String, Object> job(UUID id) {

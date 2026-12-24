@@ -22,9 +22,11 @@ classes; this register is the "committed register" it requires.
   without forced, or without the `tenant_isolation` policy); and when an `enforced` table has any other permissive
   policy or a policy expression other than section 5's (`(tenant_id = app_current_tenant())`, or an `EXISTS` through
   the parent without `OR` for a `via` table). Its second test proves each of these on probe tables created in a
-  rolled-back transaction. **The plan's full rule switches itself on:** as soon as MB-1c creates
-  `app_current_tenant()`, every tenant-owned table that is not `enforced` (and every view without `security_invoker`)
-  fails, so MB-1c must enable, force and mark all of them in the same change.
+  rolled-back transaction. **The plan's full rule is on since V120 (MB-1c):** `app_current_tenant()` exists, so every
+  tenant-owned table that is not `enforced` fails (a view needs `security_invoker` on PostgreSQL 15+; on 14 its owner
+  must not bypass RLS and no table it reads may have an unlisted `platform_access` policy), and so does a
+  `platform_access` policy outside the reviewed list. `npm run check:tables` also fails when a tenant-owned table
+  created after V120 lacks its own `ENABLE`, `FORCE` and `CREATE POLICY tenant_isolation` statements.
 
 How to add a table: see "Database table classification" in `services/erp-api/README.md`.
 
@@ -34,7 +36,7 @@ How to add a table: see "Database table classification" in `services/erp-api/REA
 
 | Class | Meaning | Rule the test enforces |
 |---|---|---|
-| `tenant-owned` | Workspace data: everything with `tenant_id`, and child rows that reach a workspace only through their parent. | Has a `tenant_id` column, or **Tenant column** is `via <parent>` and the table has a foreign key to that tenant-owned parent. **RLS** is `required` (`invoker` for a view). |
+| `tenant-owned` | Workspace data: everything with `tenant_id`, and child rows that reach a workspace only through their parent. | Has a `tenant_id` column, or **Tenant column** is `via <parent>` and the table has a foreign key to that tenant-owned parent. **RLS** is `enforced` (since V120). |
 | `platform-owned` | Operators, plans, workspaces, installation and pre-sign-in security state; spans or precedes workspaces. | No `tenant_id` column; **RLS** `no`. |
 | `global` | Reference data shared by every workspace and written by code, not by a workspace. | No `tenant_id` column; **RLS** `no`. |
 
@@ -50,9 +52,10 @@ workspace is the parent row's), or `—`.
 **RLS** — `required`: MB-1c must `ENABLE` and `FORCE` row-level security with the section 5 `tenant_isolation`
 policy (permissive, `FOR ALL`, `USING`/`WITH CHECK` on `app_current_tenant()`); `invoker`: a view MB-1c must
 re-create `WITH (security_invoker = true)`; `enforced`: done, and the catalogue must show it (table: enabled, forced
-and the policy; view: `security_invoker`); `no`: not workspace data, and row-level security must stay off. No table
-has RLS yet. A `required` table must not be half done: enabling RLS in one migration and forcing it or adding the
-policy in a later one fails in between.
+and the policy; view: `security_invoker` on PostgreSQL 15+); `no`: not workspace data, and row-level security must
+stay off. Since V120 every tenant-owned row is `enforced`; `required` and `invoker` only described the state before
+MB-1c. A new table must not be half done: enabling RLS in one migration and forcing it or adding the policy in a later
+one fails in between.
 
 **Guards** — database protection against rewriting history, read from `pg_trigger`: `truncate` (V85/V98/V100
 `BEFORE TRUNCATE … FOR EACH STATEMENT` → `reject_history_mutation()`), `immutable` (row trigger
@@ -110,14 +113,14 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 
 | Table | Class | Kind | Tenant column | RLS | Guards | Personal data | Retention | From | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| `account_activation_tokens` | tenant-owned | security | `tenant_id` | enforced | guarded | yes | secret | V97 | Personal: activation-token hash of a user. Looked up by token hash before sign-in: same pre-authentication path as `users`. |
+| `account_activation_tokens` | tenant-owned | security | `tenant_id` | enforced | guarded | yes | secret | V97 | Personal: activation-token hash of a user. Looked up by token hash before sign-in: `workspace_of_activation_token` (V120), then read in that workspace. |
 | `approval_policies` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V8 |  |
 | `attendance_entries` | tenant-owned | business | `tenant_id` | enforced | guarded | yes | hr | V82 | Personal: clock-in/out of a named employee. |
 | `audit_events` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | yes | audit | V1 | Personal: actor name and e-mail, IP address, user agent, before/after values. |
 | `backdating_approvals` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V102 | Authorises journal entries dated before the window (`journal_entries_window_approval`): kept with the financial records; never deleted, final states frozen. |
 | `backdating_settings` | tenant-owned | reference | `tenant_id` | enforced | truncate | no | workspace | V102 | One row per workspace (no row = off); a truncate would silently switch the window off. |
-| `background_job_runs` | tenant-owned | operational | via `background_jobs` | enforced | — | no | transient | V86 | No own `tenant_id`: MB-1c adds one or a policy through `background_jobs`; the job worker spans workspaces (MB-1e). |
-| `background_jobs` | tenant-owned | operational | `tenant_id` | enforced | — | no | transient | V86 | The worker claims jobs of every workspace: platform role, context per job (MB-1e). |
+| `background_job_runs` | tenant-owned | operational | via `background_jobs` | enforced | — | no | transient | V86 | No own `tenant_id`: V120 policy through `background_jobs`; the worker runs each job in its workspace. |
+| `background_jobs` | tenant-owned | operational | `tenant_id` | enforced | — | no | transient | V86 | The worker finds workspaces with due jobs through `platform_job_workspaces`, then claims and runs each in its workspace (V120). |
 | `bank_accounts` | tenant-owned | reference | `tenant_id` | enforced | guarded | no | financial | V80 |  |
 | `bank_match_ledger_lines` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V80 |  |
 | `bank_matches` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V80 |  |
@@ -164,7 +167,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `idempotency_keys` | tenant-owned | operational | `tenant_id` | enforced | — | yes | transient | V1 | Personal: cached command responses can echo names and e-mails. No purge yet. |
 | `import_batches` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | audit | V8 |  |
 | `import_job_rows` | tenant-owned | operational | `tenant_id` | enforced | — | no | audit | V105 | Every data row of an import file (product cells). IMPORTED rows cannot be changed or deleted (`import_job_rows_imported_guard()`, not a `protect_`/`guard_` name, so **Guards** shows —); only rows that never imported could be purged. |
-| `import_jobs` | tenant-owned | operational | `tenant_id` | enforced | — | no | audit | V105 | Chunked product imports on the V86 job queue; the record of where opening stock and its journals came from. The worker runs each chunk without a request: context per job (MB-1e). |
+| `import_jobs` | tenant-owned | operational | `tenant_id` | enforced | — | no | audit | V105 | Chunked product imports on the V86 job queue; the record of where opening stock and its journals came from. The worker runs each chunk in the job's workspace (V120). |
 | `industry_package_applications` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | yes | audit | V83 | Personal: name of the applying user. |
 | `industry_package_objects` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | audit | V83 |  |
 | `inspection_characteristics` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V12 |  |
@@ -192,7 +195,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `leave_requests` | tenant-owned | business | `tenant_id` | enforced | guarded | yes | hr | V82 | Personal: leave dates and reason (can reveal health). |
 | `leave_types` | tenant-owned | reference | `tenant_id` | enforced | — | no | hr | V82 |  |
 | `licence_revocations` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | audit | V36 |  |
-| `licence_status` | tenant-owned | operational | `tenant_id` | enforced | guarded | no | audit | V36 | Scheduled `tickAll` iterates every workspace (MB-1e). |
+| `licence_status` | tenant-owned | operational | `tenant_id` | enforced | guarded | no | audit | V36 | Scheduled `tickAll` runs each workspace in its own context; `platform_licensed_workspaces` lists those with a limit (V120). |
 | `licences` | tenant-owned | reference | `tenant_id` | enforced | guarded | yes | audit | V36 | Personal: licensee and installing user name. |
 | `lots` | tenant-owned | business | `tenant_id` | enforced | — | no | financial | V1 |  |
 | `machine_meter_readings` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | workspace | V11 |  |
@@ -214,8 +217,8 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `ncrs` | tenant-owned | business | `tenant_id` | enforced | — | no | workspace | V12 |  |
 | `oee_day_snapshots` | tenant-owned | business | `tenant_id` | enforced | guarded | no | workspace | V15 |  |
 | `order_materials` | tenant-owned | business | `tenant_id` | enforced | — | no | financial | V1 |  |
-| `outbox_deliveries` | tenant-owned | operational | via `outbox_events` | enforced | — | no | transient | V87 | No own `tenant_id`: MB-1c adds one or a policy through `outbox_events` (MB-1e). |
-| `outbox_events` | tenant-owned | operational | `tenant_id` | enforced | — | yes | transient | V1 | Personal: actor name and audit `detail` in the payload (can carry customer names, e.g. warranty links). The relay reads events of every workspace: platform role (MB-1e). No purge yet. |
+| `outbox_deliveries` | tenant-owned | operational | via `outbox_events` | enforced | — | no | transient | V87 | No own `tenant_id`: V120 policy through `outbox_events`. |
+| `outbox_events` | tenant-owned | operational | `tenant_id` | enforced | — | yes | transient | V1 | Personal: actor name and audit `detail` in the payload (can carry customer names, e.g. warranty links). The relay finds workspaces with pending events through `platform_outbox_workspaces`, then relays each in its workspace (V120). No purge yet. |
 | `partner_withholding` | tenant-owned | reference | `tenant_id` | enforced | — | no | financial | V41 |  |
 | `partners` | tenant-owned | reference | `tenant_id` | enforced | — | yes | workspace | V1 | Personal: contact e-mail, phone, addresses, tax id (sole traders and walk-in customers are people). |
 | `payable_allocations` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V27 |  |
@@ -292,7 +295,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `schedule_run_operations` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | workspace | V13 |  |
 | `schedule_run_orders` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | workspace | V13 |  |
 | `schedule_runs` | tenant-owned | business | `tenant_id` | enforced | guarded | no | workspace | V13 |  |
-| `security_events` | tenant-owned | security | `tenant_id` (nullable) | enforced | truncate, immutable | yes | audit | V68 | Personal: sign-in name, IP address, user agent. Operator and unknown-name rows have no tenant; the policy must keep NULL-tenant rows away from every workspace. |
+| `security_events` | tenant-owned | security | `tenant_id` (nullable) | enforced | truncate, immutable | yes | audit | V68 | Personal: sign-in name, IP address, user agent. Operator and unknown-name rows have no tenant: written through `record_platform_security_event` (V120), invisible to every workspace. |
 | `serial_registrations` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V112 |  |
 | `serial_sales` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V112 | `customer_id` only; the person is in `partners`. |
 | `serial_transfer_units` | tenant-owned | business | `tenant_id` | enforced | truncate, guarded | no | financial | V112 | Serials on a stock transfer: deletable while the transfer is a draft, frozen once it moves. |
@@ -335,7 +338,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `user_site_grants` | tenant-owned | security | `tenant_id` | enforced | — | no | audit | V37 |  |
 | `user_skills` | tenant-owned | reference | `tenant_id` | enforced | — | yes | hr | V10 | Personal: skill levels and certification dates of a user. |
 | `user_warehouse_grants` | tenant-owned | security | `tenant_id` | enforced | — | no | audit | V37 |  |
-| `users` | tenant-owned | security | `tenant_id` | enforced | — | yes | audit | V1 | Personal: e-mail, name, password hash, MFA secret. Sign-in looks users up by e-mail before any workspace context exists: MB-1c needs a reviewed pre-authentication lookup. Never deleted (213 FKs); deactivated instead. |
+| `users` | tenant-owned | security | `tenant_id` | enforced | — | yes | audit | V1 | Personal: e-mail, name, password hash, MFA secret. Sign-in finds the account's workspace with `workspace_of_account` (V120), then reads in that workspace. Never deleted (213 FKs); deactivated instead. |
 | `warehouses` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V1 |  |
 | `warranty_registrations` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | yes | financial | V112 | Personal: customer name and phone (walk-in buyers without a `partners` row). |
 | `wht_certificates` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | yes | financial | V41 | Personal: supplier name and tax id. |
@@ -353,36 +356,25 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `machine_downtime` | tenant-owned | view | `tenant_id` | enforced | — | no | workspace | V11 | Over `downtime_events`. |
 | `tax_rate_periods` | tenant-owned | view | `tenant_id` | enforced | — | no | financial | V25 | Over `tax_rate_versions`. |
 
-## Hand-over to MB-1c and MB-1e
+## How MB-1c (V120) handled the special cases
 
-Tables that need more than the plain section 5 policy (each is also noted in its row):
+Every tenant-owned row is `enforced`. Details in [docs/security/RLS.md](../security/RLS.md):
 
-- **Pre-authentication reads without a workspace context:** `users` (sign-in, MFA and security-event attribution by
-  e-mail), `account_activation_tokens` (by token hash). Under forced RLS these see nothing; MB-1c needs a reviewed,
-  allow-listed lookup (section 5: `SECURITY DEFINER` functions are allow-listed) that returns only the owning
-  workspace, after which the request runs under that workspace's context.
-- **Read before sign-in once MB-2d brands the sign-in page:** `workspace_themes` (and `tenants` branding columns);
-  the public branding endpoint resolves the workspace from the host, then reads under that context.
-- **Nullable tenant:** `security_events` (operator and unknown-name rows). The policy must never match NULL-tenant
-  rows for a workspace; operators read them through the platform role. Writes too: a sign-in event for an unknown
-  name or an operator, and any insert made before a context is set, is refused by section 5's `WITH CHECK`, so those
-  writes need the platform role or a reviewed function.
-- **No own `tenant_id`:** `background_job_runs` (parent `background_jobs`), `outbox_deliveries` (parent
-  `outbox_events`). Either add `tenant_id` with a composite FK (expand-and-contract) or use an `EXISTS` policy through
-  the parent; the first matches every other tenant-owned table.
-- **Cross-workspace workers (MB-1e):** the job worker (`background_jobs`, `background_job_runs`, and the product
-  import chunks of `import_jobs`/`import_job_rows`), the outbox relay
-  (`outbox_events`, `outbox_deliveries`) and the licence `tickAll` (`licence_status`) run without a request; they use
-  the platform role and set the context per workspace.
-- **Operator console writes into workspaces:** provisioning (`TenantSetup`, `ProvisioningService`) inserts the
-  workspace's `factories`, `warehouses`, first `users` row and `workspace_subscriptions`; the module commands write
-  `workspace_modules` and the operator's administrator links write `account_activation_tokens`; and the
-  `AFTER INSERT ON tenants` triggers seed units, chart of accounts, defect codes, dunning levels, leave types and the
-  other per-workspace `reference` rows; the new workspace's context must be set before those inserts.
-- **Database functions that read tenant tables:** `workspace_plan()` reads `workspace_modules` and
-  `subscription_plans`; the journal trigger `journal_entry_backdating_window()` reads `backdating_settings` and
-  `backdating_approvals`. They run as the caller (not `SECURITY DEFINER`), so under RLS they see the current
-  workspace's rows only, which is what a workspace request needs. The operator console's lists (`OperatorQuery`) call
-  `workspace_plan()` for every workspace in one query: they need the platform role (MB-1e).
-- **`tenants`** is platform-owned, but every workspace reads its own row (name, currency, branding): MB-1c decides
-  between an own-row policy (`id = app_current_tenant()`) and reads through the platform role.
+- **Pre-authentication reads** (`users`, `account_activation_tokens`): `workspace_of_account(email)` and
+  `workspace_of_activation_token(hash)` return only the owning workspace; the request then runs in that workspace.
+- **Read before sign-in once MB-2d brands the sign-in page** (`workspace_themes`, `tenants` branding columns): still
+  open. MB-2d resolves the workspace from the host, then reads in that workspace's context.
+- **Nullable tenant** (`security_events`): the `tenant_isolation` policy never matches a `NULL` workspace. Events for an
+  unknown name or an operator go through `record_platform_security_event`; no workspace can read them.
+- **No own `tenant_id`** (`background_job_runs`, `outbox_deliveries`): an `EXISTS` policy through the parent.
+- **Cross-workspace workers** (jobs, outbox, POS pickup expiry, licensing): a definer function lists the workspaces
+  with work, then one transaction per workspace in its context. No platform role.
+- **Operator console writes into workspaces**: provisioning, modules, subscriptions, administrators, branding and theme
+  run in the target workspace's context (`@WorkspaceId`); the `AFTER INSERT ON tenants` reference seeding runs inside
+  `TenantSetup`'s scope. The operator list reads plan, seats and last activity through
+  `platform_workspace_overview`.
+- **Functions that read tenant tables** (`workspace_plan()`, `journal_entry_backdating_window()`): run as the caller,
+  so they see the current workspace only, as intended.
+- **`tenants`** stays platform-owned without RLS: the runtime role can read every workspace's row (name, currency,
+  branding, status). Every query filters by the caller's id; an own-row policy is left to MB-1g/MB-2d, which must keep
+  the operator list and the sign-in branding working.

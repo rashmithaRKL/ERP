@@ -11,7 +11,7 @@
 -- migration role with app.platform_access = on, the only setting under which that role's platform_access policies
 -- (SELECT only; one INSERT for security_events rows without a workspace) open. The runtime role is not the owner and
 -- not a member of it (afterMigrate), so these policies never apply to it. TableClassificationTest checks the policies,
--- PlatformAccessFunctionsTest the function list.
+-- RowLevelSecurityTest the function list.
 
 -- ------------------------------------------------------------------ tenant context (section 5)
 -- NULL when the setting is missing, empty or whitespace: every comparison with NULL is false, so no rows.
@@ -80,7 +80,7 @@ END $$;
 -- ------------------------------------------------------------------ platform access (migration role only)
 -- Opened only inside the functions below, for the role that owns them: each sets app.platform_access to on for its own
 -- body and restores the previous value before it returns (an error aborts the (sub)transaction, which reverts it).
--- PostgreSQL 14 does not let a non-superuser attach SET app.platform_access to a function, hence the explicit calls.
+-- PostgreSQL 14 does not let a non-superuser attach a placeholder setting to a function, hence the explicit calls.
 DO $$
 DECLARE
   t text;
@@ -258,10 +258,11 @@ END $$;
 
 -- ------------------------------------------------------------------ operator console list (V42/V113)
 -- One workspace's line of the operator's workspace list: the active plan and modules (workspace_plan, run here as the
--- owner), seats in use, the last activity and the administrators' e-mail addresses the list's search matches.
-CREATE FUNCTION platform_workspace_overview(p_tenant text, p_day date)
+-- owner), seats in use, the last activity, and whether an administrator's e-mail address contains p_search (lower
+-- case; the list's search). It never returns an address.
+CREATE FUNCTION platform_workspace_overview(p_tenant text, p_day date, p_search text)
   RETURNS TABLE (plan_code text, plan_name text, seat_limit integer, trial_ends_on date, modules text[],
-                 modules_source text, seats_used bigint, last_activity_at timestamptz, admin_emails text[])
+                 modules_source text, seats_used bigint, last_activity_at timestamptz, admin_match boolean)
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public
   AS $$
 #variable_conflict use_column
@@ -277,8 +278,8 @@ BEGIN
            (SELECT count(*) FROM public.users u WHERE u.tenant_id = p_tenant AND u.active),
            GREATEST((SELECT max(a.created_at) FROM public.audit_events a WHERE a.tenant_id = p_tenant),
                     (SELECT max(u.last_login_at) FROM public.users u WHERE u.tenant_id = p_tenant)),
-           ARRAY(SELECT lower(u.email) FROM public.users u
-                 WHERE u.tenant_id = p_tenant AND u.role = 'ADMIN' ORDER BY 1)
+           p_search IS NOT NULL AND EXISTS (SELECT 1 FROM public.users u
+                 WHERE u.tenant_id = p_tenant AND u.role = 'ADMIN' AND strpos(lower(u.email), p_search) > 0)
     FROM public.workspace_plan(p_tenant, p_day) p;
   PERFORM set_config('app.platform_access', coalesce(v_gate, ''), true);
 END $$;
@@ -293,7 +294,7 @@ BEGIN
                            'platform_job_workspaces(text[],integer)', 'platform_outbox_workspaces(text,integer)',
                            'platform_pickup_workspaces(integer)', 'platform_job_depth()',
                            'platform_outbox_backlog()', 'platform_licensed_workspaces()',
-                           'platform_workspace_overview(text,date)'] LOOP
+                           'platform_workspace_overview(text,date,text)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
   END LOOP;
 END $$;

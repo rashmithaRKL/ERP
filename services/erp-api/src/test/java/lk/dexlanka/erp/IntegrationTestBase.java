@@ -28,6 +28,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
@@ -240,9 +241,13 @@ public abstract class IntegrationTestBase {
      * role's privileges but is not subject to row-level security, so it sees and writes every workspace. The code under
      * test still runs as the runtime role under row-level security ({@link #s}, services, MockMvc). Use {@code db()}
      * where a test used to write {@code s.db()}.
+     *
+     * <p>Inside a Spring transaction the SQL joins that transaction instead (the application's connection, so a rollback
+     * still undoes it) and is then subject to row-level security: open a workspace context first ({@code
+     * TenantContext.run}).
      */
     protected JdbcTemplate db() {
-        return fixtures;
+        return TransactionSynchronizationManager.isActualTransactionActive() ? s.db() : fixtures;
     }
 
     protected int update(String sql, Object... args) {
