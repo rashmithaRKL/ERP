@@ -105,6 +105,31 @@ class PosLedger {
     }
 
     /**
+     * V123: issues as much of {@code quantity} as is free here, in the order of {@link #issue}, and returns what it
+     * issued. An offline sale's goods have already left the shop, so the import records the rest as stock still due
+     * (flagged for the manager) instead of refusing the sale; {@code reason} is the stock-ledger reason.
+     */
+    List<Issue> issueAvailable(
+            Actor a,
+            String itemId,
+            String warehouseId,
+            BigDecimal quantity,
+            LocalDate date,
+            String reference,
+            String reason) {
+        var out = new ArrayList<Issue>();
+        BigDecimal left = quantity;
+        for (var l : sellableLots(a, itemId, warehouseId, date)) {
+            if (left.signum() <= 0) break;
+            BigDecimal take = left.min(dec(l.get("available")));
+            BigDecimal value = s.ledger(a, str(l, "id"), take.negate(), reference, reason);
+            out.add(new Issue(str(l, "id"), str(l, "number"), take, value.negate()));
+            left = left.subtract(take);
+        }
+        return out;
+    }
+
+    /**
      * V112 (MB-6b): issues exactly {@code wanted} (lot id → base units) for a serial-tracked line, whose scanned units
      * name their lots. Each lot must be sellable here as in {@link #issue} (released, not expired, not on a recall hold)
      * with enough free stock; the balances are locked in the same order.
@@ -223,7 +248,7 @@ class PosLedger {
 
     /**
      * The cash in the session's drawer now: opening float + cash taken (after change) + cash in − cash out − cash
-     * refunds.
+     * refunds. V123: an offline sale posted after its shift was counted is left out (its cash settled the over).
      */
     BigDecimal drawer(Actor a, String sessionId) {
         return dec(s.db().queryForObject(
@@ -240,7 +265,7 @@ class PosLedger {
     static final String DRAWER_SQL = """
             SELECT x.opening_float
                  + COALESCE((SELECT SUM(t.amount) FROM pos_sale_tenders t JOIN pos_sales p ON p.tenant_id=t.tenant_id AND p.id=t.sale_id
-                             WHERE p.tenant_id=x.tenant_id AND p.session_id=? AND t.type='CASH'),0)
+                             WHERE p.tenant_id=x.tenant_id AND p.session_id=? AND t.type='CASH' AND NOT p.settled_after_close),0)
                  + COALESCE((SELECT SUM(m.amount) FROM pos_cash_movements m WHERE m.tenant_id=x.tenant_id AND m.session_id=? AND m.kind='IN'),0)
                  - COALESCE((SELECT SUM(m.amount) FROM pos_cash_movements m WHERE m.tenant_id=x.tenant_id AND m.session_id=? AND m.kind='OUT'),0)
                  - COALESCE((SELECT SUM(f.amount) FROM pos_refunds f JOIN pos_returns r ON r.tenant_id=f.tenant_id AND r.id=f.return_id
