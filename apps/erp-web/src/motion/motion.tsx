@@ -1,6 +1,13 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
-import { LayoutGroup, MotionConfig, motion, useIsPresent, useReducedMotion } from 'motion/react';
+import {
+  AnimatePresence,
+  LayoutGroup,
+  MotionConfig,
+  motion,
+  useIsPresent,
+  useReducedMotion,
+} from 'motion/react';
 import { Accessibility, Monitor, Play, Sparkles } from 'lucide-react';
 import { readDevice, writeDevice } from '../lib/browserStorage';
 
@@ -64,6 +71,35 @@ export function PageTransition({ children }: { children: ReactNode }) {
     >
       {children}
     </motion.div>
+  );
+}
+
+/**
+ * The routed page. Desktop and Classic: the motion transition above (the old page leaves, then the new one enters).
+ * Native styles (`native`): the old page goes at once and the new one plays the platform's CSS entrance, or a view
+ * transition animates both (app/platform.ts, app/native/native-common.css). The till (`terminal`) only fades in.
+ */
+export function RouteTransition({
+  routeKey,
+  native,
+  terminal,
+  children,
+}: {
+  routeKey: string;
+  native: boolean;
+  terminal: boolean;
+  children: ReactNode;
+}) {
+  if (native)
+    return (
+      <div key={routeKey} className="workspace-page native-page" data-terminal={terminal || undefined}>
+        {children}
+      </div>
+    );
+  return (
+    <AnimatePresence mode="wait" initial={false}>
+      <PageTransition key={routeKey}>{children}</PageTransition>
+    </AnimatePresence>
   );
 }
 

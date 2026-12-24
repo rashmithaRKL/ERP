@@ -1,0 +1,464 @@
+/* Android style in the spirit of ColorOS and HarmonyOS (`data-platform='android'`, only with `data-native`: see
+   native-common.css). Solid, accent-tinted surfaces with gentle elevation instead of glass, bold rounded cards, large
+   headings, a bottom bar whose pill stretches in under the selected icon, pill buttons and fields, a ripple that
+   grows from the finger, and springy motion: pages rise in with a small overshoot, list items follow one by one and
+   sheets bounce into place (Overlay.tsx). */
+
+:root[data-native][data-platform='android'] {
+  --font-body: system-ui, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif;
+  --font-heading: system-ui, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif;
+  --bg: color-mix(in srgb, var(--red) 4%, #f3f4f8);
+  --erp-touch-target: 48px;
+  --native-card-radius: 22px;
+  --native-control-radius: 16px;
+  --android-container: color-mix(in srgb, var(--red) 12%, var(--surface));
+  --android-container-strong: color-mix(in srgb, var(--red) 18%, var(--surface));
+  --android-bar: color-mix(in srgb, var(--red) 5%, var(--surface));
+  --android-field: color-mix(in srgb, var(--text) 6%, var(--surface));
+  --android-elevation-1: 0 1px 2px rgb(16 24 40 / 0.05), 0 3px 10px rgb(16 24 40 / 0.06);
+  --android-elevation-2: 0 6px 24px rgb(16 24 40 / 0.12), 0 2px 6px rgb(16 24 40 / 0.06);
+  --native-page-x: 0px;
+  --native-page-y: 22px;
+  --native-page-scale: 0.965;
+  --native-page-out-scale: 0.985;
+  --native-page-ease: var(--native-spring-bouncy);
+  --native-page-time: var(--native-spring-bouncy-time);
+  --native-item-y: 16px;
+  --native-item-scale: 0.97;
+  --native-item-time: 560ms;
+  --native-above-tabbar: calc(72px + var(--erp-safe-bottom) + 10px);
+  --native-sheet-inset: 0px;
+  --native-sheet-bottom: 0px;
+  --native-sheet-radius: 28px 28px 0 0;
+  --native-sheet-header: var(--surface);
+  --native-sheet-tail: var(--surface);
+  --native-sheet-shadow: 0 -8px 32px rgb(16 24 40 / 0.18);
+  --app-bar-color: color-mix(in srgb, var(--red) 4%, #f3f4f8);
+}
+
+:root[data-native][data-platform='android'][data-theme='dark'] {
+  --bg: color-mix(in srgb, var(--red) 5%, #0e141f);
+  --android-container: color-mix(in srgb, var(--red) 22%, var(--surface));
+  --android-container-strong: color-mix(in srgb, var(--red) 30%, var(--surface));
+  --android-bar: color-mix(in srgb, var(--red) 6%, #141c2a);
+  --android-field: color-mix(in srgb, #fff 6%, var(--surface));
+  --android-elevation-1: 0 1px 2px rgb(0 0 0 / 0.3);
+  --android-elevation-2: 0 8px 28px rgb(0 0 0 / 0.45);
+  --native-sheet-shadow: 0 -8px 32px rgb(0 0 0 / 0.5);
+  --app-bar-color: color-mix(in srgb, var(--red) 5%, #0e141f);
+}
+
+:root[data-native][data-platform='android'] body {
+  font-family: var(--font-body);
+}
+
+/* ------------------------------------------------------------------ top bar and headings */
+
+@media (max-width: 1199px), (max-width: 1500px) and (any-pointer: coarse) {
+  :root[data-native][data-platform='android'] :is(.adaptive-workspace, .scoped-workspace) .topbar {
+    border-bottom: 0;
+    background: var(--bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    transition: background-color 260ms ease, box-shadow 260ms ease;
+  }
+
+  /* Material "scrolled" state: the bar takes the container colour and lifts. */
+  :root[data-native][data-platform='android'][data-scrolled] :is(.adaptive-workspace, .scoped-workspace) .topbar {
+    background: var(--android-bar);
+    box-shadow: 0 2px 12px rgb(16 24 40 / 0.08);
+  }
+
+  :root[data-native][data-platform='android'] .adaptive-workspace .topbar :is(.icon-button, .global-search, .avatar,
+      .sign-out-button, .assistant-trigger, .offline-outbox-trigger) {
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--heading);
+  }
+
+  :root[data-native][data-platform='android'] .adaptive-workspace .topbar .avatar {
+    outline: 0;
+    background: var(--android-container-strong);
+    color: var(--heading);
+    font-weight: 700;
+    transform: scale(0.84);
+  }
+
+  :root[data-native][data-platform='android'] .adaptive-workspace .breadcrumbs strong {
+    font-size: calc(18px * var(--font-scale));
+    font-weight: 700;
+  }
+}
+
+:root[data-native][data-platform='android'] .page-heading h1 {
+  font-size: calc(32px * var(--font-scale));
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+:root[data-native][data-platform='android'] .eyebrow-line {
+  width: 18px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--red);
+}
+
+/* ------------------------------------------------------------------ cards and lists */
+
+:root[data-native][data-platform='android'] :is(.panel, .stat-card) {
+  border: 0;
+  background: var(--surface);
+  box-shadow: var(--android-elevation-1);
+}
+
+:root[data-native][data-platform='android'] .panel-heading h2 {
+  font-size: calc(18px * var(--font-scale));
+  font-weight: 750;
+}
+
+:root[data-native][data-platform='android'] .context-bar {
+  border: 0;
+  background: var(--surface);
+  box-shadow: var(--android-elevation-1);
+}
+
+:root[data-native][data-platform='android'] .demo-ribbon {
+  border: 0;
+  background: var(--android-container);
+  color: var(--heading);
+}
+
+:root[data-native][data-platform='android'] .demo-ribbon :is(strong, button) {
+  color: var(--heading);
+}
+
+@media (max-width: 650px), (horizontal-viewport-segments: 2) {
+  :root[data-native][data-platform='android'] .adaptive-table tbody tr {
+    border: 0;
+    border-radius: 20px;
+    padding: 4px 16px;
+    margin-bottom: 10px;
+    background: var(--surface);
+    box-shadow: var(--android-elevation-1);
+  }
+}
+
+:root[data-native][data-platform='android'] .adaptive-directory ul {
+  overflow: hidden;
+  border: 0;
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: var(--android-elevation-1);
+}
+
+:root[data-native][data-platform='android'] .adaptive-directory li + li {
+  border-top-color: color-mix(in srgb, var(--border) 70%, transparent);
+}
+
+:root[data-native][data-platform='android'] .adaptive-directory a {
+  min-height: 56px;
+  border-radius: 0;
+  font-size: calc(15px * var(--font-scale));
+}
+
+:root[data-native][data-platform='android'] .adaptive-directory h3 {
+  padding-inline-start: 16px;
+  color: var(--red);
+  font-size: calc(13px * var(--font-scale));
+  letter-spacing: 0.01em;
+}
+
+/* ------------------------------------------------------------------ controls */
+
+:root[data-native][data-platform='android'] .button {
+  border-radius: 999px;
+  padding-inline: 20px;
+  font-weight: 650;
+}
+
+:root[data-native][data-platform='android'] .button.secondary {
+  border-color: transparent;
+  background-color: var(--android-container);
+  color: var(--heading);
+  box-shadow: none;
+}
+
+:root[data-native][data-platform='android'] .button.primary {
+  box-shadow: var(--android-elevation-1);
+}
+
+:root[data-native][data-platform='android'] .icon-button {
+  border-radius: 999px;
+}
+
+:root[data-native][data-platform='android'] :is(.field input, .field select, .field textarea, .qp-field input,
+    .qp-field select, .qp-field textarea, .search-input) {
+  border: 2px solid transparent;
+  border-radius: var(--native-control-radius);
+  background-color: var(--android-field);
+}
+
+:root[data-native][data-platform='android'] :is(.field input, .field select, .field textarea, .qp-field input,
+    .qp-field select, .qp-field textarea):focus {
+  border-color: var(--red);
+  background-color: var(--surface);
+  box-shadow: none;
+  outline: 0;
+}
+
+/* Press: the control sinks a little and springs back; a ripple spreads from the finger and fades. */
+:root[data-native][data-platform='android'] :is(.button, .icon-button, .adaptive-nav-item, .adaptive-directory a,
+    .motion-tabs .tab-list > button) {
+  background-image: radial-gradient(circle at var(--ripple-x, 50%) var(--ripple-y, 50%),
+      color-mix(in srgb, currentColor var(--ripple-alpha), transparent) var(--ripple), transparent calc(var(--ripple) + 1%));
+  transition: background-color 140ms, color 140ms, border-color 140ms, box-shadow 220ms,
+    transform 520ms var(--native-spring-bouncy), --ripple 0s linear 360ms, --ripple-alpha 360ms ease;
+}
+
+:root[data-native][data-platform='android'] :is(.button, .icon-button, .adaptive-nav-item, .adaptive-directory a,
+    .motion-tabs .tab-list > button):active:not(:disabled) {
+  --ripple: 160%;
+  --ripple-alpha: 16%;
+  transition: background-color 140ms, color 140ms, border-color 140ms, box-shadow 220ms, transform 120ms ease-out,
+    --ripple 520ms cubic-bezier(0.2, 0.7, 0.3, 1), --ripple-alpha 60ms linear;
+}
+
+:root[data-native][data-platform='android'] :is(.button, .icon-button):active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+:root[data-native][data-platform='android'] .stat-card {
+  transition: transform 520ms var(--native-spring-bouncy), box-shadow 220ms;
+}
+
+:root[data-native][data-platform='android'] .stat-card:active {
+  transform: scale(0.97);
+  box-shadow: var(--android-elevation-2);
+  transition-duration: 120ms;
+}
+
+:root[data-native][data-platform='android'] .clickable-row:active {
+  background: var(--android-container);
+}
+
+/* Tabs as rounded chips: the selected chip's tint slides between them on a spring (motion layoutId). */
+:root[data-native][data-platform='android'] :is(.list-tabs, .mini-tabs).motion-tabs {
+  height: auto;
+  padding: 10px 14px;
+  border-bottom: 0;
+}
+
+:root[data-native][data-platform='android'] .motion-tabs .tab-list {
+  gap: 8px;
+}
+
+:root[data-native][data-platform='android'] .motion-tabs .tab-list > button {
+  min-height: 40px;
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 999px;
+  background-color: var(--android-field);
+  color: var(--heading);
+  font-size: calc(14px * var(--font-scale));
+  font-weight: 600;
+}
+
+:root[data-native][data-platform='android'] .motion-tabs .tab-list > button.active {
+  background-color: transparent;
+  font-weight: 750;
+}
+
+:root[data-native][data-platform='android'] .motion-tabs .tab-indicator {
+  top: 0;
+  bottom: 0;
+  z-index: -1;
+  height: auto;
+  border-radius: 999px;
+  background: var(--android-container-strong);
+}
+
+:root[data-native][data-platform='android'] .motion-tabs .tab-count {
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+/* ------------------------------------------------------------------ navigation: bottom bar or rail with a pill */
+
+:root[data-native][data-platform='android'] .adaptive-nav {
+  border: 0;
+  background: var(--android-bar);
+}
+
+:root[data-native][data-platform='android'] .adaptive-nav-item {
+  color: var(--secondary);
+  font-weight: 600;
+}
+
+:root[data-native][data-platform='android'] .adaptive-nav-item[data-active] {
+  color: var(--heading);
+  font-weight: 800;
+}
+
+:root[data-native][data-platform='android'] .adaptive-nav-icon {
+  position: relative;
+  isolation: isolate;
+  width: 60px;
+  height: 32px;
+  transition: transform 520ms var(--native-spring-bouncy);
+}
+
+:root[data-native][data-platform='android'] .adaptive-nav-item[data-active] .adaptive-nav-icon {
+  background: transparent;
+  color: var(--heading);
+}
+
+/* The pill stretches out from the icon's centre with an overshoot whenever a tab becomes the selected one. */
+:root[data-native][data-platform='android'] .adaptive-nav-item[data-active] .adaptive-nav-icon::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 999px;
+  background: var(--android-container-strong);
+  animation: android-pill-in var(--native-spring-bouncy-time) var(--native-spring-bouncy) both;
+}
+
+:root[data-native][data-platform='android'] .adaptive-nav-item:active .adaptive-nav-icon {
+  transform: scale(0.9);
+  transition-duration: 120ms;
+}
+
+@keyframes android-pill-in {
+  from {
+    opacity: 0.4;
+    transform: scaleX(0.35);
+  }
+}
+
+@media (max-width: 1199px), (max-width: 1500px) and (any-pointer: coarse) {
+  :root[data-native][data-platform='android'] .adaptive-nav {
+    border-inline-end: 0;
+    box-shadow: 1px 0 0 color-mix(in srgb, var(--border) 60%, transparent);
+  }
+}
+
+@media (max-width: 599px), (horizontal-viewport-segments: 2) {
+  :root[data-native][data-platform='android'] .adaptive-nav {
+    min-height: calc(72px + var(--erp-safe-bottom));
+    padding-block: 6px max(8px, var(--erp-safe-bottom));
+    border-top: 0;
+    border-radius: 24px 24px 0 0;
+    box-shadow: 0 -4px 20px rgb(16 24 40 / 0.08);
+  }
+
+  :root[data-native][data-platform='android'] .adaptive-nav-item {
+    min-height: 58px;
+    gap: 4px;
+    border-radius: 18px;
+  }
+
+  :root[data-native][data-platform='android'] .adaptive-nav-label {
+    font-size: calc(12px * var(--font-scale));
+  }
+
+  :root[data-native][data-platform='android'] .adaptive-workspace main,
+  :root[data-native][data-platform='android'] .scoped-workspace.adaptive-scoped-workspace main {
+    padding-bottom: calc(var(--native-above-tabbar) + 16px);
+  }
+
+  :root[data-native][data-platform='android'] :is(.adaptive-workspace, .adaptive-scoped-workspace) .toast {
+    bottom: var(--native-above-tabbar);
+    border: 0;
+    border-radius: 18px;
+    background: var(--heading);
+    color: var(--surface);
+    box-shadow: var(--android-elevation-2);
+  }
+
+  :root[data-native][data-platform='android'] :is(.adaptive-workspace, .adaptive-scoped-workspace) .toast .icon-button {
+    color: inherit;
+  }
+
+  :root[data-native][data-platform='android'] .adaptive-workspace .pos-sale-mobilebar {
+    bottom: var(--native-above-tabbar);
+    border: 0;
+    border-radius: 24px;
+    padding: 8px 8px 8px 18px;
+    background: var(--surface);
+    box-shadow: var(--android-elevation-2);
+  }
+}
+
+:root[data-native][data-platform='android'] .pos-sale-cart {
+  border: 0;
+  border-radius: 22px 22px 0 0;
+  box-shadow: var(--android-elevation-1);
+}
+
+/* ------------------------------------------------------------------ dialogs: solid sheets */
+
+:root[data-native][data-platform='android'] .dialog {
+  border: 0;
+  border-radius: 28px;
+  box-shadow: var(--android-elevation-2), 0 24px 80px rgb(16 24 40 / 0.22);
+}
+
+:root[data-native][data-platform='android'] .dialog.drawer {
+  border-radius: 28px 0 0 28px;
+}
+
+:root[data-native][data-platform='android'] .dialog :is(.dialog-heading, .dialog-footer) {
+  border-color: transparent;
+}
+
+:root[data-native][data-platform='android'] .dialog-heading h2 {
+  font-size: calc(22px * var(--font-scale));
+  font-weight: 750;
+}
+
+@media (max-width: 700px) {
+  :root[data-native][data-platform='android'] .dialog,
+  :root[data-native][data-platform='android'] .dialog.drawer {
+    border-radius: var(--native-sheet-radius);
+    box-shadow: var(--native-sheet-shadow), 0 60px 0 0 var(--native-sheet-tail);
+  }
+
+  /* Material drag handle. */
+  :root[data-native][data-platform='android'] .dialog > .dialog-heading::before {
+    width: 32px;
+    height: 4px;
+    margin-left: -16px;
+    top: 10px;
+    background: color-mix(in srgb, var(--text) 38%, transparent);
+  }
+}
+
+/* ------------------------------------------------------------------ sign-in */
+
+@media (max-width: 650px) {
+  :root[data-native][data-platform='android'] .login-story {
+    padding-top: calc(32px + var(--erp-safe-top));
+    border-radius: 0 0 32px 32px;
+  }
+
+  :root[data-native][data-platform='android'] .login-page {
+    background: var(--bg);
+  }
+
+  :root[data-native][data-platform='android'] .login-form {
+    width: auto;
+    margin: -24px 12px calc(20px + var(--erp-safe-bottom));
+    padding: 26px 20px;
+    border-radius: 28px;
+    background: var(--surface);
+    box-shadow: var(--android-elevation-2);
+  }
+
+  :root[data-native][data-platform='android'] .login-form .button {
+    height: 52px;
+  }
+}

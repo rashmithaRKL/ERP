@@ -27,6 +27,7 @@ export const DEVICE_KEYS = {
   theme: 'dex-theme',
   locale: 'dex-locale',
   motion: 'dex-motion',
+  appStyle: 'dex-app-style',
 } as const;
 export type DeviceKey = keyof typeof DEVICE_KEYS;
 

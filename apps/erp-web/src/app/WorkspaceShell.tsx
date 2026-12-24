@@ -43,9 +43,10 @@ import { BACKDATING_REQUIRED, LICENCE_CHANGED } from '../lib/api';
 import { OfflineOutbox } from '../features/offline/OfflineOutbox';
 import type { User } from '../lib/api';
 import { csv, text } from '../lib/format';
-import { PageTransition, spring, useMotionPreferences } from '../motion/motion';
+import { RouteTransition, spring, useMotionPreferences } from '../motion/motion';
 import NotFoundPage from '../pages/NotFoundPage';
 import { AdaptiveNavigation, MoreIcon, WorkspaceNavigationMenu } from './AdaptiveNavigation';
+import { usePlatform } from './platform';
 import { quickDestinations } from './adaptiveLayout';
 import { AttentionCenter, NotificationButton } from './AttentionCenter';
 import { CommandPalette } from './CommandPalette';
@@ -102,6 +103,7 @@ export default function WorkspaceShell({
   const navigate = useNavigate();
   const location = useLocation();
   const { reduced } = useMotionPreferences();
+  const { native } = usePlatform();
   const [commandOpen, setCommandOpen] = useState(false);
   const [commandSearch, setCommandSearch] = useState('');
   const [notifications, setNotifications] = useState(false);
@@ -391,168 +393,161 @@ export default function WorkspaceShell({
             )}
             <LicenceBanner licence={data?.licence} role={user.role} />
             <TrialBanner entitlements={user.entitlements} role={user.role} />
-            <AnimatePresence mode="wait" initial={false}>
-              <PageTransition key={path}>
-                {compactPos ? (
-                  <h1 className="sr-only">{title}</h1>
-                ) : (
-                  <>
-                    <div className="page-heading">
-                      <div>
-                        <div className="eyebrow">
-                          <span className="eyebrow-line" />
-                          {current?.eyebrow ?? text(data?.company.name || user.tenant.name).toUpperCase()}
-                        </div>
-                        <h1>
-                          <span lang="en-LK">{current?.heading ?? title}</span>
-                          {included && (
-                            <button
-                              className={`favorite-button ${favorites.includes(path) ? 'is-favorite' : ''}`}
-                              aria-label={t('shell.toggleFavorite')}
-                              onClick={() => ws.toggleFavorite(path)}
-                            >
-                              <Star size={17} />
-                            </button>
-                          )}
-                        </h1>
-                        <p lang="en-LK">
-                          {current?.description ||
-                            (makesProducts(user)
-                              ? 'Manage your factory operations in one place.'
-                              : 'Manage your business in one place.')}
-                        </p>
-                      </div>
-                      <div className="page-actions">
-                        {included && exportRows && (
-                          <button
-                            className="button secondary export-button"
-                            onClick={() => void exportPage()}
-                          >
-                            <ArrowDownToLine size={15} />
-                            {partialExport ? t('shell.exportSnapshot') : t('shell.export')}
-                          </button>
-                        )}
-                        {action && ws.can(...action.roles) && (
-                          <button
-                            className="button primary"
-                            disabled={!!blocked}
-                            title={blocked}
-                            onClick={() => action.run(ws)}
-                          >
-                            <Plus size={16} />
-                            {action.label}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                    {user.tenant.demo && !user.publicDemo && (
-                      <div className="demo-ribbon">
-                        <span>
-                          <Sparkles size={13} />
-                          <strong>{t('shell.demoWorkspace')}</strong>
-                          <span className="ribbon-detail">{t(sampleDataKey(user))}</span>
-                        </span>
-                        <button onClick={() => setHelp(true)}>
-                          {t('shell.aboutWorkspace')}
-                          <ArrowUpRight size={12} />
-                        </button>
-                      </div>
-                    )}
-                    <div className="context-bar">
-                      <div className="context-left">
-                        <div className="plant-selector">
-                          <WorkspaceIcon size={15} />
-                          <span>{text(data?.factories?.[0]?.name) || text(user.tenant.name)}</span>
-                          <span className="plant-tag">LK</span>
-                        </div>
-                        <span className="context-separator" />
-                        <span className="context-location">
-                          <MapPin size={13} />
-                          {text(data?.factories?.[0]?.location)}
-                        </span>
-                      </div>
-                      <div className="context-right">
-                        <span className="connection-state">
-                          <i className={stateQuery.isError ? 'red-dot' : ''} />
-                          {t(
-                            stateQuery.isError ? 'shell.connectionInterrupted' : 'shell.localServerConnected',
-                          )}
-                        </span>
-                        <button
-                          className="icon-button"
-                          title={t('shell.refreshData')}
-                          aria-label={t('shell.refreshData')}
-                          onClick={() => {
-                            // V42: the plan and trial live on the session, so refresh it with the workspace data.
-                            void qc.invalidateQueries({ queryKey: ['user'] });
-                            void stateQuery.refetch();
-                          }}
-                        >
-                          <RefreshCw size={14} className={stateQuery.isFetching ? 'spin' : ''} />
-                        </button>
-                        <div className="period-selector">
-                          <CalendarDays size={14} />
-                          <select
-                            aria-label={t('shell.reportingPeriod')}
-                            value={ws.days}
-                            onChange={(e) => ws.setDays(Number(e.target.value))}
-                          >
-                            {[7, 14, 30, 90].map((days) => (
-                              <option key={days} value={days}>
-                                {t('shell.lastDays').replace('{days}', formatLocaleNumber(locale, days))}
-                              </option>
-                            ))}
-                          </select>
-                          <ChevronDown size={12} />
-                        </div>
-                      </div>
-                    </div>
-                  </>
-                )}
-                {included && stateQuery.isPending && <PageSkeleton />}
-                {included && stateQuery.isError && (
-                  <div className="error-panel">
-                    <TriangleAlert />
+            <RouteTransition routeKey={path} native={native} terminal={compactPos}>
+              {compactPos ? (
+                <h1 className="sr-only">{title}</h1>
+              ) : (
+                <>
+                  <div className="page-heading">
                     <div>
-                      <strong>{t('shell.couldNotLoadWorkspace')}</strong>
-                      <p>{(stateQuery.error as Error).message}</p>
+                      <div className="eyebrow">
+                        <span className="eyebrow-line" />
+                        {current?.eyebrow ?? text(data?.company.name || user.tenant.name).toUpperCase()}
+                      </div>
+                      <h1>
+                        <span lang="en-LK">{current?.heading ?? title}</span>
+                        {included && (
+                          <button
+                            className={`favorite-button ${favorites.includes(path) ? 'is-favorite' : ''}`}
+                            aria-label={t('shell.toggleFavorite')}
+                            onClick={() => ws.toggleFavorite(path)}
+                          >
+                            <Star size={17} />
+                          </button>
+                        )}
+                      </h1>
+                      <p lang="en-LK">
+                        {current?.description ||
+                          (makesProducts(user)
+                            ? 'Manage your factory operations in one place.'
+                            : 'Manage your business in one place.')}
+                      </p>
                     </div>
-                    <button className="button secondary" onClick={() => stateQuery.refetch()}>
-                      {t('shell.retry')}
-                    </button>
+                    <div className="page-actions">
+                      {included && exportRows && (
+                        <button className="button secondary export-button" onClick={() => void exportPage()}>
+                          <ArrowDownToLine size={15} />
+                          {partialExport ? t('shell.exportSnapshot') : t('shell.export')}
+                        </button>
+                      )}
+                      {action && ws.can(...action.roles) && (
+                        <button
+                          className="button primary"
+                          disabled={!!blocked}
+                          title={blocked}
+                          onClick={() => action.run(ws)}
+                        >
+                          <Plus size={16} />
+                          {action.label}
+                        </button>
+                      )}
+                    </div>
                   </div>
-                )}
-                {!included && <NotIncluded module={current?.module} />}
-                {included && data && (
-                  // Pages are code-split: the boundary shows the skeleton while a page chunk downloads and a
-                  // recoverable error if it cannot. `location` is passed explicitly so the outgoing page keeps
-                  // rendering its own route while AnimatePresence plays the exit transition.
-                  <PageErrorBoundary>
-                    <Suspense fallback={<PageSkeleton />}>
-                      <Routes location={location}>
-                        {routes.map((route) => (
-                          <Route
-                            key={route.path}
-                            path={route.path}
-                            caseSensitive
-                            element={
-                              cashier && route.path !== '/pos' ? (
-                                <Navigate to="/pos" replace />
-                              ) : hasModule(user, route.module) ? (
-                                <route.page />
-                              ) : (
-                                <NotIncluded module={route.module} />
-                              )
-                            }
-                          />
-                        ))}
-                        <Route path="*" element={<NotFoundPage />} />
-                      </Routes>
-                    </Suspense>
-                  </PageErrorBoundary>
-                )}
-              </PageTransition>
-            </AnimatePresence>
+                  {user.tenant.demo && !user.publicDemo && (
+                    <div className="demo-ribbon">
+                      <span>
+                        <Sparkles size={13} />
+                        <strong>{t('shell.demoWorkspace')}</strong>
+                        <span className="ribbon-detail">{t(sampleDataKey(user))}</span>
+                      </span>
+                      <button onClick={() => setHelp(true)}>
+                        {t('shell.aboutWorkspace')}
+                        <ArrowUpRight size={12} />
+                      </button>
+                    </div>
+                  )}
+                  <div className="context-bar">
+                    <div className="context-left">
+                      <div className="plant-selector">
+                        <WorkspaceIcon size={15} />
+                        <span>{text(data?.factories?.[0]?.name) || text(user.tenant.name)}</span>
+                        <span className="plant-tag">LK</span>
+                      </div>
+                      <span className="context-separator" />
+                      <span className="context-location">
+                        <MapPin size={13} />
+                        {text(data?.factories?.[0]?.location)}
+                      </span>
+                    </div>
+                    <div className="context-right">
+                      <span className="connection-state">
+                        <i className={stateQuery.isError ? 'red-dot' : ''} />
+                        {t(stateQuery.isError ? 'shell.connectionInterrupted' : 'shell.localServerConnected')}
+                      </span>
+                      <button
+                        className="icon-button"
+                        title={t('shell.refreshData')}
+                        aria-label={t('shell.refreshData')}
+                        onClick={() => {
+                          // V42: the plan and trial live on the session, so refresh it with the workspace data.
+                          void qc.invalidateQueries({ queryKey: ['user'] });
+                          void stateQuery.refetch();
+                        }}
+                      >
+                        <RefreshCw size={14} className={stateQuery.isFetching ? 'spin' : ''} />
+                      </button>
+                      <div className="period-selector">
+                        <CalendarDays size={14} />
+                        <select
+                          aria-label={t('shell.reportingPeriod')}
+                          value={ws.days}
+                          onChange={(e) => ws.setDays(Number(e.target.value))}
+                        >
+                          {[7, 14, 30, 90].map((days) => (
+                            <option key={days} value={days}>
+                              {t('shell.lastDays').replace('{days}', formatLocaleNumber(locale, days))}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown size={12} />
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+              {included && stateQuery.isPending && <PageSkeleton />}
+              {included && stateQuery.isError && (
+                <div className="error-panel">
+                  <TriangleAlert />
+                  <div>
+                    <strong>{t('shell.couldNotLoadWorkspace')}</strong>
+                    <p>{(stateQuery.error as Error).message}</p>
+                  </div>
+                  <button className="button secondary" onClick={() => stateQuery.refetch()}>
+                    {t('shell.retry')}
+                  </button>
+                </div>
+              )}
+              {!included && <NotIncluded module={current?.module} />}
+              {included && data && (
+                // Pages are code-split: the boundary shows the skeleton while a page chunk downloads and a
+                // recoverable error if it cannot. `location` is passed explicitly so the outgoing page keeps
+                // rendering its own route while AnimatePresence plays the exit transition.
+                <PageErrorBoundary>
+                  <Suspense fallback={<PageSkeleton />}>
+                    <Routes location={location}>
+                      {routes.map((route) => (
+                        <Route
+                          key={route.path}
+                          path={route.path}
+                          caseSensitive
+                          element={
+                            cashier && route.path !== '/pos' ? (
+                              <Navigate to="/pos" replace />
+                            ) : hasModule(user, route.module) ? (
+                              <route.page />
+                            ) : (
+                              <NotIncluded module={route.module} />
+                            )
+                          }
+                        />
+                      ))}
+                      <Route path="*" element={<NotFoundPage />} />
+                    </Routes>
+                  </Suspense>
+                </PageErrorBoundary>
+              )}
+            </RouteTransition>
             <footer className="workspace-footer">
               <span>
                 <img src={brand.mark} alt="" />

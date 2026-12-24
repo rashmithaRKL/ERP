@@ -103,10 +103,17 @@ describe('browser storage keys (MB-1f)', () => {
     writeDevice('theme', 'dark', storage);
     writeDevice('locale', 'si-LK', storage);
     writeDevice('motion', 'reduced', storage);
-    expect(Object.values(DEVICE_KEYS).sort()).toEqual(['dex-locale', 'dex-motion', 'dex-theme']);
+    writeDevice('appStyle', 'android', storage);
+    expect(Object.values(DEVICE_KEYS).sort()).toEqual([
+      'dex-app-style',
+      'dex-locale',
+      'dex-motion',
+      'dex-theme',
+    ]);
     expect(readDevice('theme', storage)).toBe('dark');
     expect(readDevice('locale', storage)).toBe('si-LK');
     expect(readDevice('motion', storage)).toBe('reduced');
+    expect(readDevice('appStyle', storage)).toBe('android');
   });
 });
 
