@@ -33,11 +33,17 @@ class PosOfflineTest extends PosTestSupport {
     }
 
     static String now() {
-        return OffsetDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.SECONDS).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);
+        return OffsetDateTime.now(ZoneOffset.UTC)
+                .truncatedTo(ChronoUnit.SECONDS)
+                .format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);
     }
 
     PosOfflineCommands.Sale sale(
-            String block, long no, PosCommands.Cart cart, List<BigDecimal> packPrices, BigDecimal total,
+            String block,
+            long no,
+            PosCommands.Cart cart,
+            List<BigDecimal> packPrices,
+            BigDecimal total,
             List<PosCommands.Tender> tenders) {
         return new PosOfflineCommands.Sale(
                 register,
@@ -83,15 +89,24 @@ class PosOfflineTest extends PosTestSupport {
     @Test
     void blocksNeverOverlapAndThePackCarriesTheShiftPricesAndTheDevicesBlock() throws Exception {
         var first = reserve(cashier, DEVICE);
-        assertThat(first).containsEntry("first_no", 1).containsEntry("last_no", 200).containsEntry("prefix", "FC-O-");
+        assertThat(first)
+                .containsEntry("first_no", 1)
+                .containsEntry("last_no", 200)
+                .containsEntry("prefix", "FC-O-");
         var other = reserve(manager, OTHER_DEVICE);
         assertThat(other).containsEntry("first_no", 201).containsEntry("last_no", 400);
         var next = reserve(cashier, DEVICE);
         assertThat(next).containsEntry("first_no", 401);
-        assertThat(str(row("SELECT status FROM pos_offline_blocks WHERE tenant_id=? AND id=?", t.id(), first.get("id")), "status"))
+        assertThat(str(
+                        row(
+                                "SELECT status FROM pos_offline_blocks WHERE tenant_id=? AND id=?",
+                                t.id(),
+                                first.get("id")),
+                        "status"))
                 .isEqualTo("RETIRED");
         // A block's range is fixed and blocks of a register never overlap, even written directly.
-        assertThat(count("SELECT COUNT(*) FROM pos_offline_blocks WHERE tenant_id=?", t.id())).isEqualTo(3);
+        assertThat(count("SELECT COUNT(*) FROM pos_offline_blocks WHERE tenant_id=?", t.id()))
+                .isEqualTo(3);
 
         var pack = get(cashier, "/api/pos/offline/pack?registerId=" + register + "&deviceId=" + DEVICE);
         assertThat(pack).containsKeys("version", "generated_at", "expires_at", "items", "units", "methods");
@@ -104,7 +119,8 @@ class PosOfflineTest extends PosTestSupport {
             assertThat(dec(i.get("tax_rate"))).isEqualByComparingTo("18");
         });
         // The same content gives the same version.
-        assertThat(get(cashier, "/api/pos/offline/pack?registerId=" + register + "&deviceId=" + DEVICE).get("version"))
+        assertThat(get(cashier, "/api/pos/offline/pack?registerId=" + register + "&deviceId=" + DEVICE)
+                        .get("version"))
                 .isEqualTo(pack.get("version"));
         // Another workspace does not see the register.
         var stranger = createUser(createTenant("Other shop").id(), "SALES");
@@ -115,7 +131,8 @@ class PosOfflineTest extends PosTestSupport {
     @Test
     void anImportedSalePostsLikeAnOnlineSaleOnceWithItsOfflineNumber() throws Exception {
         String lot = lot(bottle, "100", "12", null);
-        var online = sale(sell(cart(null, line(bottle, "2")), total -> List.of(cash("100"))));
+        var receipt = sale(sell(cart(null, line(bottle, "2")), total -> List.of(cash("100"))));
+        var online = row("SELECT * FROM pos_sales WHERE tenant_id=? AND id=?", t.id(), receipt.get("id"));
         String block = str(reserve(cashier, DEVICE), "id");
 
         var result = receive(bottles(block, 1), "offline-sale-0001");
@@ -126,7 +143,8 @@ class PosOfflineTest extends PosTestSupport {
         assertThat(conflicts(result)).isEmpty();
         // The same key replays the stored answer: one sale, one stock issue.
         assertThat(receive(bottles(block, 1), "offline-sale-0001")).isEqualTo(result);
-        assertThat(count("SELECT COUNT(*) FROM pos_offline_sales WHERE tenant_id=?", t.id())).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM pos_offline_sales WHERE tenant_id=?", t.id()))
+                .isEqualTo(1);
 
         var offline = row("SELECT * FROM pos_sales WHERE tenant_id=? AND id=?", t.id(), result.get("sale_id"));
         assertThat(offline.get("receipt_no")).isNull();
@@ -138,7 +156,7 @@ class PosOfflineTest extends PosTestSupport {
         trialBalanceBalances();
         reconciled();
 
-        var report = get(cashier, "/api/pos/sessions/" + session);
+        var report = get(manager, "/api/pos/sessions/" + session);
         assertThat(dec(report.get("expected_cash"))).isEqualByComparingTo("5120");
         assertThat((Map<String, Object>) report.get("offline")).containsEntry("sales", 1);
         var sessions = list(get(manager, "/api/pos/sessions?registerId=" + register), "items");
@@ -156,9 +174,20 @@ class PosOfflineTest extends PosTestSupport {
         command(cashier, "/api/pos/offline/sales", bottles(block, 201), "offline-sale-0003")
                 .andExpect(status().isConflict());
         var misnumbered = new PosOfflineCommands.Sale(
-                register, session, block, DEVICE, 2, "FC-O-000009", now(), "pack-v1", cart(null, line(bottle, "1")),
-                List.of(bd("30")), List.of(cash("30")), bd("30"));
-        command(cashier, "/api/pos/offline/sales", misnumbered, "offline-sale-0004").andExpect(status().isConflict());
+                register,
+                session,
+                block,
+                DEVICE,
+                2L,
+                "FC-O-000009",
+                now(),
+                "pack-v1",
+                cart(null, line(bottle, "1")),
+                List.of(bd("30")),
+                List.of(cash("30")),
+                bd("30"));
+        command(cashier, "/api/pos/offline/sales", misnumbered, "offline-sale-0004")
+                .andExpect(status().isConflict());
         // Another cashier, or another workspace, cannot use the block.
         command(manager, "/api/pos/offline/sales", bottles(block, 2), "offline-sale-0005")
                 .andExpect(status().isNotFound());
@@ -166,7 +195,8 @@ class PosOfflineTest extends PosTestSupport {
         var stranger = createUser(otherTenant.id(), "CASHIER");
         command(stranger, "/api/pos/offline/sales", bottles(block, 2), "offline-sale-0006")
                 .andExpect(status().isNotFound());
-        assertThat(count("SELECT COUNT(*) FROM pos_offline_sales WHERE tenant_id=?", t.id())).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM pos_offline_sales WHERE tenant_id=?", t.id()))
+                .isEqualTo(1);
         assertThat(count("SELECT COUNT(*) FROM pos_sales WHERE tenant_id=? AND offline_no IS NOT NULL", t.id()))
                 .isEqualTo(1);
     }
@@ -175,7 +205,7 @@ class PosOfflineTest extends PosTestSupport {
     void aChangedPriceAnInactiveItemAndMissingStockAreFlaggedNotDropped() throws Exception {
         String lot = lot(bottle, "1", "12", null);
         String block = str(reserve(cashier, DEVICE), "id");
-        price(bottle, "pcs", "35.00");
+        update("UPDATE pos_price_entries SET price=35 WHERE tenant_id=? AND item_id=? AND unit='pcs'", t.id(), bottle);
         update("UPDATE items SET sold_at_pos=false WHERE tenant_id=? AND id=?", t.id(), cap);
         var sale = sale(
                 block,
@@ -187,7 +217,10 @@ class PosOfflineTest extends PosTestSupport {
         var result = receive(sale, "offline-sale-0001");
         assertThat(result).containsEntry("status", "POSTED").containsEntry("review_status", "OPEN");
         assertThat(codes(result)).contains("PRICE_CHANGED", "ITEM_INACTIVE", "STOCK_SHORT");
-        assertThat(dec(row("SELECT total_amount FROM pos_sales WHERE tenant_id=? AND id=?", t.id(), result.get("sale_id"))
+        assertThat(dec(row(
+                                "SELECT total_amount FROM pos_sales WHERE tenant_id=? AND id=?",
+                                t.id(),
+                                result.get("sale_id"))
                         .get("total_amount")))
                 .isEqualByComparingTo("65");
         // The free bottle was issued; balances never go below zero, the rest waits on the manager.
@@ -200,7 +233,10 @@ class PosOfflineTest extends PosTestSupport {
         var review = get(manager, "/api/pos/offline/sales");
         assertThat(list(review, "items")).extracting(i -> i.get("number")).containsExactly("FC-O-000001");
         query(cashier, "/api/pos/offline/sales").andExpect(status().isForbidden());
-        command(cashier, "/api/pos/offline/sales/" + result.get("id") + "/resolve", new PosOfflineCommands.Resolve("ok"))
+        command(
+                        cashier,
+                        "/api/pos/offline/sales/" + result.get("id") + "/resolve",
+                        new PosOfflineCommands.Resolve("ok"))
                 .andExpect(status().isForbidden());
         var resolved = ok(
                 manager,
@@ -230,7 +266,11 @@ class PosOfflineTest extends PosTestSupport {
         sell(new PosCommands.Cart(null, List.of(unit), null, null, null), total -> List.of(cash("3000")));
 
         var offline = sale(
-                block, 1, new PosCommands.Cart(null, List.of(unit), null, null, null), List.of(bd("3000")), bd("3000"),
+                block,
+                1,
+                new PosCommands.Cart(null, List.of(unit), null, null, null),
+                List.of(bd("3000")),
+                bd("3000"),
                 List.of(cash("3000")));
         var result = receive(offline, "offline-sale-0001");
         assertThat(result).containsEntry("status", "POSTED").containsEntry("review_status", "OPEN");
@@ -238,13 +278,20 @@ class PosOfflineTest extends PosTestSupport {
             assertThat(c).containsEntry("code", "UNIT_ALREADY_SOLD").containsEntry("serial", sold);
             assertThat(c).containsEntry("substitute", left);
         });
-        assertThat(str(row("SELECT status FROM serial_units WHERE tenant_id=? AND serial_no=?", t.id(), left), "status"))
+        assertThat(str(
+                        row("SELECT status FROM serial_units WHERE tenant_id=? AND serial_no=?", t.id(), left),
+                        "status"))
                 .isEqualTo("SOLD");
 
         // No unit left: the sale is held for the manager, never dropped.
         var again = receive(
-                sale(block, 2, new PosCommands.Cart(null, List.of(unit), null, null, null), List.of(bd("3000")),
-                        bd("3000"), List.of(cash("3000"))),
+                sale(
+                        block,
+                        2,
+                        new PosCommands.Cart(null, List.of(unit), null, null, null),
+                        List.of(bd("3000")),
+                        bd("3000"),
+                        List.of(cash("3000"))),
                 "offline-sale-0002");
         assertThat(again).containsEntry("status", "HELD").containsEntry("review_status", "OPEN");
         assertThat(codes(again)).contains("UNIT_ALREADY_SOLD", "NOT_POSTED");
@@ -280,7 +327,12 @@ class PosOfflineTest extends PosTestSupport {
         assertThat(posted).containsEntry("status", "POSTED").containsEntry("review_status", "OPEN");
         var sale = row("SELECT * FROM pos_sales WHERE tenant_id=? AND id=?", t.id(), posted.get("sale_id"));
         assertThat(sale).containsEntry("settled_after_close", true).containsEntry("session_id", session);
-        assertThat(str(row("SELECT account FROM pos_sale_tenders WHERE tenant_id=? AND sale_id=?", t.id(), sale.get("id")), "account"))
+        assertThat(str(
+                        row(
+                                "SELECT account FROM pos_sale_tenders WHERE tenant_id=? AND sale_id=?",
+                                t.id(),
+                                sale.get("id")),
+                        "account"))
                 .isEqualTo("CASH_OVER_SHORT");
         // The count's over (credit 60) is settled by the sale (debit 60).
         assertThat(balance("CASH_OVER_SHORT")).isZero();
@@ -288,7 +340,8 @@ class PosOfflineTest extends PosTestSupport {
         trialBalanceBalances();
         reconciled();
         var report = get(manager, "/api/pos/sessions/" + session);
-        assertThat(dec(((Map<?, ?>) report.get("offline")).get("settled_after_count"))).isEqualByComparingTo("60");
+        assertThat(dec(((Map<?, ?>) report.get("offline")).get("settled_after_count")))
+                .isEqualByComparingTo("60");
 
         assertThat(ok(
                         manager,
@@ -303,7 +356,8 @@ class PosOfflineTest extends PosTestSupport {
         ok(cashier, "/api/pos/offline/status", new PosOfflineCommands.Status(register, DEVICE, block, 3L, 3));
         var report = get(manager, "/api/pos/sessions/" + session);
         assertThat(((Map<?, ?>) report.get("offline")).get("waiting")).isEqualTo(3);
-        assertThat(list(get(manager, "/api/pos/sessions?registerId=" + register), "items").getFirst())
+        assertThat(list(get(manager, "/api/pos/sessions?registerId=" + register), "items")
+                        .getFirst())
                 .containsEntry("waiting_sync", 3);
         command(cashier, "/api/pos/offline/status", new PosOfflineCommands.Status(register, DEVICE, block, 500L, 0))
                 .andExpect(status().isConflict());
