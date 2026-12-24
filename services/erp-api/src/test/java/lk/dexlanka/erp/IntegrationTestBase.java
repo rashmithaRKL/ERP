@@ -15,6 +15,9 @@ import javax.sql.DataSource;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.ErpUser;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.platform.TenantContextTesting;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -70,10 +73,24 @@ public abstract class IntegrationTestBase {
 
     private JdbcTemplate fixtures;
 
+    private AutoCloseable workspaceScope;
+
     @Autowired
     void testDatabase(TestDatabase.Access database) {
         this.database = database;
         this.fixtures = new JdbcTemplate(database.fixtures());
+    }
+
+    @BeforeEach
+    void openTestWorkspace() {
+        var workspace = getClass().getAnnotation(InWorkspace.class);
+        if (workspace != null) workspaceScope = TenantContextTesting.open(workspace.value());
+    }
+
+    @AfterEach
+    void closeTestWorkspace() throws Exception {
+        if (workspaceScope != null) workspaceScope.close();
+        workspaceScope = null;
     }
 
     /** A tenant with the plant/warehouse shape that every command expects (one plant, one RAW, one FINISHED). */
@@ -244,7 +261,7 @@ public abstract class IntegrationTestBase {
      *
      * <p>Inside a Spring transaction the SQL joins that transaction instead (the application's connection, so a rollback
      * still undoes it) and is then subject to row-level security: open a workspace context first ({@code
-     * TenantContext.run}).
+     * TenantContext.run}, or {@link InWorkspace} on the class).
      */
     protected JdbcTemplate db() {
         return TransactionSynchronizationManager.isActualTransactionActive() ? s.db() : fixtures;

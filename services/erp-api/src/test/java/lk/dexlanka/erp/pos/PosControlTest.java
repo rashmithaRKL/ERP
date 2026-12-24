@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import lk.dexlanka.erp.platform.SecurityEvents;
+import lk.dexlanka.erp.platform.TenantContext;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -486,11 +487,11 @@ class PosControlTest extends PosTestSupport {
 
         // Another instance (a restart, another API process) sees the same lockout; it lifts when the window passes.
         var other = new PinAttempts(s, events, transactions);
-        assertThatThrownBy(() -> other.check(t.id(), manager.id(), cashier.id()))
+        assertThatThrownBy(() -> TenantContext.run(t.id(), () -> other.check(t.id(), manager.id(), cashier.id())))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("Too many incorrect supervisor PINs");
         other.clock(() -> Instant.now().plusSeconds(PinAttempts.WINDOW_MINUTES * 60 + 1));
-        other.check(t.id(), manager.id(), cashier.id());
+        TenantContext.run(t.id(), () -> other.check(t.id(), manager.id(), cashier.id()));
         // Scoped per approver: another manager still approves.
         var second = createUser(t.id(), "SALES");
         ok(second, "/api/pos/pin", new PosCommands.Pin("731946"));

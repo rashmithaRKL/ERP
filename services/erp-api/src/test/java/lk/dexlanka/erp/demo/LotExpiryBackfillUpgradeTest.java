@@ -10,6 +10,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.InWorkspace;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.accounting.DailyReconciliationQuery;
 import lk.dexlanka.erp.catalog.RetailDemoSeed;
@@ -43,6 +44,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * transfers through the real services; it is then copied into a schema migrated to the version before V117, with the
  * destination dates dropped as transfers did before they copied them, and V117 runs.
  */
+@InWorkspace(DemoPersonas.TENANT)
 class LotExpiryBackfillUpgradeTest extends IntegrationTestBase {
     private static final String T = DemoPersonas.TENANT;
     private static final String SHOP = "demo-finished";

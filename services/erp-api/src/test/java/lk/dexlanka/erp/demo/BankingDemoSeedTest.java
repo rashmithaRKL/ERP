@@ -20,6 +20,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * statement (with a service charge and interest) is imported with its template saved and left partly unmatched, and the
  * seed is idempotent.
  */
+@lk.dexlanka.erp.InWorkspace(DemoPersonas.TENANT)
 class BankingDemoSeedTest extends lk.dexlanka.erp.IntegrationTestBase {
     @Autowired
     DemoSeed base;

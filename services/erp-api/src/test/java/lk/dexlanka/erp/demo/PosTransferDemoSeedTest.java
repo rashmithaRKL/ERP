@@ -25,6 +25,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * pending (one with a credit that lacks the reference) and one rejected, the clearing account holds the pending two, and
  * a second run adds nothing.
  */
+@lk.dexlanka.erp.InWorkspace(DemoPersonas.TENANT)
 class PosTransferDemoSeedTest extends lk.dexlanka.erp.IntegrationTestBase {
     private static final String T = DemoPersonas.TENANT;
 

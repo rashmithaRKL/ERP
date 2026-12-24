@@ -2,6 +2,7 @@ package lk.dexlanka.erp.demo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import lk.dexlanka.erp.InWorkspace;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.accounting.AccountingDemoSeed;
 import lk.dexlanka.erp.catalog.CatalogService;
@@ -25,6 +26,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * (V24): invoices from the demo deliveries (paid, partly paid, two overdue and a draft), a credit note and two receipts,
  * one leaving an advance; idempotent on a second run. The demo tenant is removed afterwards.
  */
+@InWorkspace(DemoPersonas.TENANT)
 class ReceivablesDemoSeedTest extends IntegrationTestBase {
     @Autowired
     ManufacturingService mo;

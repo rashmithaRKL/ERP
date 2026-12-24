@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.InWorkspace;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.accounting.AccountingDemoSeed;
 import lk.dexlanka.erp.accounting.AnnualStatementsQuery;
@@ -37,6 +38,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * the annual statements of both years reconcile, and the seed is idempotent. Skipped in the first 60 days after the
  * previous year's end, when other seeds may date drafts in it. The demo tenant is removed afterwards.
  */
+@InWorkspace(DemoPersonas.TENANT)
 class YearEndDemoSeedTest extends IntegrationTestBase {
     @Autowired
     ManufacturingService mo;

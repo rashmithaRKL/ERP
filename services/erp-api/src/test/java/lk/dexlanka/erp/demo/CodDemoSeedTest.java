@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.InWorkspace;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.accounting.DailyReconciliationQuery;
 import lk.dexlanka.erp.catalog.RetailDemoSeed;
@@ -30,6 +31,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * fee; COD receivable and courier custody end at zero, today's COD reconciliation lines are clean, and a second run
  * adds nothing. The demo tenant is removed afterwards.
  */
+@InWorkspace(DemoPersonas.TENANT)
 class CodDemoSeedTest extends IntegrationTestBase {
     private static final String T = DemoPersonas.TENANT;
 
