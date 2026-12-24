@@ -3,7 +3,10 @@ import { AnimatePresence } from 'motion/react';
 import { ScanBarcode } from 'lucide-react';
 import type { Details } from '../pos/catalogBrowse';
 import { checkReturnWithoutReceipt, checkUnit } from './api';
+import { request } from '../../lib/api';
+import type { Row } from '../../lib/api';
 import { SerialEntryDialog } from './SerialEntryDialog';
+import { unitCodeQuery, unitCodesPath } from './unitCodes';
 import { baseQuantity, expectedCount, normalizeSerial, serialListProblem, splitSerials } from './serials';
 import type { SerialFormat } from './serials';
 import './serials.css';
@@ -91,6 +94,22 @@ export function CartLineSerials({
   onChange: (serials: string[]) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [inStock, setInStock] = useState<string[]>([]);
+  // V122: the product's units in stock (by their own codes) to pick with a tap when its plain barcode was scanned.
+  useEffect(() => {
+    if (!open || !line.itemId) return;
+    let live = true;
+    void request<{ items: Row[] }>(
+      `${unitCodesPath(line.itemId)}${unitCodeQuery({ status: 'IN_STOCK', limit: 24 })}`,
+    )
+      .then((page) => {
+        if (live) setInStock(page.items.map((r) => String(r.code)));
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [open, line.itemId]);
   if (!line.serialTracked) return null;
   const serials = line.serials ?? [];
   const factor = line.serialFactor ?? 1;
@@ -120,6 +139,8 @@ export function CartLineSerials({
             unit={line.unit ?? undefined}
             initial={serials}
             format={line.serialFormat}
+            suggestions={inStock}
+            suggestionLabel="In stock, tap to add:"
             check={(serial) =>
               checkUnit(serial, { itemId: line.itemId ?? undefined, statuses: ['IN_STOCK'], sellable: true })
             }

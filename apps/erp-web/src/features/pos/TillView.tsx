@@ -58,6 +58,7 @@ import { ReceiptRecovery } from './ReceiptRecovery';
 import { ReturnSale } from './ReturnSale';
 import { estimateSale, panelDialog, payPreset, tenderTiles, toEntry } from './sale';
 import type { PanelDialog, TileKey } from './sale';
+import { addUnitToCart } from '../serials/tillUnits';
 import { SaleCatalog } from './SaleCatalog';
 import { WeightSale } from './SaleDialogs';
 import { Money, PosDialog, str } from './shared';
@@ -279,6 +280,13 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
           const { found } = await lookupFirst(code, (candidate) =>
             request<Row>('/pos/scan' + qs({ registerId, code: candidate })),
           );
+          // V122: a unit's own code adds that exact unit (each code sells once).
+          if (found.unit_serial) {
+            const unit = addUnitToCart(cartRef.current, toEntry(found), text(found.unit_serial));
+            if (unit.problem) setError(unit.problem);
+            else change(unit.cart);
+            continue;
+          }
           // A weight label carries its own quantity; a "6*" prefix multiplies packed items only.
           add(toEntry(found), found.quantity != null ? text(found.quantity) : (quantity ?? '1'));
         } catch (err) {

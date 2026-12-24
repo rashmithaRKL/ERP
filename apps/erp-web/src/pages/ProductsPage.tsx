@@ -5,7 +5,7 @@ import { useUrlParams } from '../app/urlState';
 import { useWorkspace } from '../app/workspace';
 import { Badge, Empty, Panel, Table } from '../components';
 import type { RequestError, Row } from '../lib/api';
-import { fmt, money, num, text } from '../lib/format';
+import { fmt, labelState, money, num, text } from '../lib/format';
 import { Tabs } from '../motion/motion';
 import { FamilyDrawer } from '../features/products/FamilyDrawer';
 import { ItemDrawer } from '../features/products/ItemDrawer';
@@ -16,6 +16,9 @@ import type { LabelItem } from '../features/products/ProductLabelDialog';
 import { selectRows } from '../features/products/labelPrinting';
 import { cleanCode } from '../features/pos/scanner';
 import { useScanField } from '../features/pos/useScanField';
+import { lookupSerial, mayReadSerials } from '../features/serials/api';
+import { hasModule } from '../features/subscription/modules';
+import { UnitLabelDialog, unitLabelProduct } from '../features/serials/UnitLabelDialog';
 import { ProductMark } from '../features/products/ProductMark';
 import { createCategory, createFamily, createUnit, editCategory, editUnit } from '../features/products/forms';
 import {
@@ -50,8 +53,10 @@ export default function ProductsPage() {
   });
   const [selected, setSelected] = useState<Map<string, Row>>(() => new Map());
   const [labels, setLabels] = useState<LabelItem[] | null>(null);
+  const [unitLabels, setUnitLabels] = useState<Row[] | null>(null);
   const [cursors, setCursors] = useState<string[]>(['']);
   const [itemId, setItemId] = useState<string>();
+  const [focusUnit, setFocusUnit] = useState<string>();
   const [familyId, setFamilyId] = useState<string>();
   const page = useItemPage(filters, cursors[cursors.length - 1], PAGE_SIZE);
   const categories = useCategories();
@@ -88,6 +93,7 @@ export default function ProductsPage() {
     if (!code || /\s/.test(code)) return;
     try {
       const hit = await readItemBarcode(code);
+      setFocusUnit(undefined);
       setItemId(hit.item.id);
       const conversion = hit.unit !== hit.baseUnit && hit.baseQuantity != null;
       notify(
@@ -96,6 +102,31 @@ export default function ProductsPage() {
     } catch (error) {
       const problem = error as RequestError;
       if (problem.status === 409) notify(problem.message);
+      // V122: no product has this barcode: it may be a unit's own code.
+      else if (
+        problem.status === 404 &&
+        hasModule(workspace.user, 'INVENTORY') &&
+        mayReadSerials(workspace.user.role)
+      )
+        await openUnit(code);
+    }
+  }
+
+  /** Opens the product of a scanned unit code on its Unit barcodes, with the code highlighted. */
+  async function openUnit(code: string) {
+    try {
+      const found = await lookupSerial(code);
+      if (found.items.length !== 1) {
+        if (found.items.length > 1)
+          notify(`Code ${code} is on ${found.items.length} products: search by product name instead.`);
+        return;
+      }
+      const unit = found.items[0];
+      setFocusUnit(text(unit.serial));
+      setItemId(text(unit.item_id));
+      notify(`Unit code ${text(unit.serial)}: ${text(unit.item_name)} (${labelState(unit.status)})`);
+    } catch {
+      // No serial access or module: a plain "not found" as before.
     }
   }
 
@@ -241,6 +272,7 @@ export default function ProductsPage() {
           {page.isFetching && !page.isPending && <LoaderCircle className="spin" size={14} />}
         </div>
         <ProductBulkBar
+          onPrintUnits={can('WAREHOUSE', 'PLANNER') ? setUnitLabels : undefined}
           selected={selectedRows}
           filters={filters}
           total={total}
@@ -586,10 +618,17 @@ export default function ProductsPage() {
       <AnimatePresence>
         {itemId && (
           <ItemDrawer
-            key={`item-${itemId}`}
+            key={`item-${itemId}-${focusUnit ?? ''}`}
             itemId={itemId}
-            onClose={() => setItemId(undefined)}
-            onOpenItem={(id) => setItemId(id)}
+            focusUnit={focusUnit}
+            onClose={() => {
+              setItemId(undefined);
+              setFocusUnit(undefined);
+            }}
+            onOpenItem={(id) => {
+              setFocusUnit(undefined);
+              setItemId(id);
+            }}
             onOpenFamily={(id) => {
               setItemId(undefined);
               setFamilyId(id);
@@ -608,6 +647,13 @@ export default function ProductsPage() {
           />
         )}
         {labels && <ProductLabelDialog key="labels" items={labels} onClose={() => setLabels(null)} />}
+        {unitLabels && (
+          <UnitLabelDialog
+            key="unit-labels"
+            products={unitLabels.map(unitLabelProduct)}
+            onClose={() => setUnitLabels(null)}
+          />
+        )}
       </AnimatePresence>
     </>
   );

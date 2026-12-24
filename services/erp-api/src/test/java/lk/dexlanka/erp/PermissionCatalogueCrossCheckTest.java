@@ -43,7 +43,8 @@ class PermissionCatalogueCrossCheckTest {
      * Pages whose load reads an endpoint of an optional plan module that the page's own module does not require: with
      * that module off the page still opens and the read answers 403 {@code MODULE_NOT_ENTITLED}. Reviewed: each page
      * shows the tab or panel only when the module is on ({@code hasModule} in {@code QualityPage}, {@code
-     * InventoryPage}, {@code ReportsPage}, {@code AdministrationPage} and {@code MachineDrawer}). Keyed {@code page ->
+     * InventoryPage}, {@code ReportsPage}, {@code AdministrationPage} and {@code MachineDrawer}; {@code ProductsPage} looks a
+     * scanned unit code up only with Inventory on). Keyed {@code page ->
      * read path}, valued with the read's module.
      */
     static final Map<String, String> CROSS_MODULE_READS = Map.ofEntries(
@@ -51,6 +52,7 @@ class PermissionCatalogueCrossCheckTest {
             Map.entry("/inventory -> /api/inventory/warehouses", "WAREHOUSE"),
             Map.entry("/machines -> /api/performance/oee", "SCHEDULING_PERFORMANCE"),
             Map.entry("/machines -> /api/telemetry/observations", "TELEMETRY"),
+            Map.entry("/products -> /api/serials/lookup", "INVENTORY"),
             Map.entry("/quality -> /api/quality/capas", "QUALITY"),
             Map.entry("/quality -> /api/quality/ncrs", "QUALITY"),
             Map.entry("/quality -> /api/quality/people", "QUALITY"),

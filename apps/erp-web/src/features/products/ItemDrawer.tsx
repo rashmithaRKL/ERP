@@ -53,11 +53,14 @@ import { ItemSerialsSection } from '../serials/ItemSerialsSection';
 /** Item master side drawer: overview, units & conversions, barcodes, variants, stock, where-used, movements. */
 export function ItemDrawer({
   itemId,
+  focusUnit,
   onClose,
   onOpenItem,
   onOpenFamily,
 }: {
   itemId: string;
+  /** V122: a unit code scanned in Products search: the drawer opens on Unit barcodes with that code. */
+  focusUnit?: string;
   onClose: () => void;
   onOpenItem: (id: string) => void;
   onOpenFamily: (id: string) => void;
@@ -82,7 +85,12 @@ export function ItemDrawer({
           </div>
         </div>
       ) : (
-        <ItemBody data={detail.data} onOpenItem={onOpenItem} onOpenFamily={onOpenFamily} />
+        <ItemBody
+          data={detail.data}
+          focusUnit={focusUnit}
+          onOpenItem={onOpenItem}
+          onOpenFamily={onOpenFamily}
+        />
       )}
     </Overlay>
   );
@@ -90,17 +98,19 @@ export function ItemDrawer({
 
 function ItemBody({
   data,
+  focusUnit,
   onOpenItem,
   onOpenFamily,
 }: {
   data: ItemDetail;
+  focusUnit?: string;
   onOpenItem: (id: string) => void;
   onOpenFamily: (id: string) => void;
 }) {
   const workspace = useWorkspace();
   const { allowed, can, busy, mutate, user } = workspace;
-  const [tab, setTab] = useState('overview');
   const item = data.item;
+  const [tab, setTab] = useState(focusUnit && item.serial_tracked ? 'serials' : 'overview');
   const uom = text(item.uom);
   const editable = can('PLANNER');
   const kit = item.type === 'KIT';
@@ -114,7 +124,14 @@ function ItemBody({
     { value: 'barcodes', label: 'Barcodes', count: data.barcodes.length + Number(!!data.scaleLabel) },
     ...(data.variants ? [{ value: 'variants', label: 'Variants', count: data.variants.items.length }] : []),
     ...(inventory ? [{ value: 'stock', label: 'Stock', count: data.stock.lots.length }] : []),
-    ...(inventory && stocked ? [{ value: 'serials', label: 'Serials' }] : []),
+    ...(inventory && stocked
+      ? [
+          {
+            value: 'serials',
+            label: item.serial_tracked && item.serial_format !== 'IMEI' ? 'Unit barcodes' : 'Serials',
+          },
+        ]
+      : []),
     {
       value: 'used',
       label: 'Where used',
@@ -285,7 +302,7 @@ function ItemBody({
           </div>
         )}
         {tab === 'stock' && <Stock data={data} />}
-        {tab === 'serials' && stocked && <ItemSerialsSection item={item} />}
+        {tab === 'serials' && stocked && <ItemSerialsSection item={item} focus={focusUnit} />}
         {tab === 'used' && <WhereUsed data={data} />}
         {tab === 'movements' && inventory && <Movements itemId={item.id} />}
         {tab === 'sourcing' && inventory && <SourcingSection data={data} onOpenItem={onOpenItem} />}

@@ -103,6 +103,14 @@ function totalsRow(label: string, value: unknown, cls = '') {
   return `<tr class="${cls}"><td>${escapeHtml(label)}</td><td class="n">${amount(value)}</td></tr>`;
 }
 
+/** V112/V122: the units sold on a line, by their own codes (IMEI for phones). */
+export function serialRow(line: Rec): string {
+  const serials = (line as { serials?: unknown }).serials;
+  if (!Array.isArray(serials) || !serials.length) return '';
+  const label = line.serial_format === 'IMEI' ? 'IMEI' : 'Code';
+  return `<tr class="sub"><td colspan="2">&nbsp; ${label}: ${serials.map((s) => escapeHtml(String(s))).join(', ')}</td></tr>`;
+}
+
 /** A sale receipt with COPY for receipt history or REPRINT for a repeat attempt at the original. */
 export function receiptHtml(receipt: Receipt): string {
   const s = withSnapshotRegister(receipt.sale, receipt.snapshot);
@@ -117,7 +125,7 @@ export function receiptHtml(receipt: Receipt): string {
       return `<tr><td colspan="2">${escapeHtml(l.description)}${l.sku ? ` <small>${escapeHtml(l.sku)}</small>` : ''}</td></tr>
 <tr class="sub"><td>${quantity(l.quantity)} ${escapeHtml(l.unit)} × ${amount(l.unit_price)}${l.tax_code ? ` ${escapeHtml(l.tax_code)}` : ''}</td><td class="n">${amount(l.amount)}</td></tr>${
         discount ? `<tr class="sub"><td>&nbsp; discount</td><td class="n">-${amount(discount)}</td></tr>` : ''
-      }`;
+      }${serialRow(l)}`;
     })
     .join('');
   const tax = receipt.tax

@@ -41,3 +41,34 @@
 .serial-suggestions { display: flex; flex-direction: column; gap: 6px; }
 .serial-suggestions button.chip { cursor: pointer; }
 .serial-suggestions button.chip:disabled { opacity: .5; cursor: default; }
+/* V122 unit barcodes: the item drawer panel and the continuous scan dialog. */
+.unit-summary { margin: 0 0 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.unit-warning { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; margin-bottom: 10px; border: 1px solid var(--tone-amber); border-radius: 8px; font-size: 13px; }
+.unit-warning span { flex: 1 1 220px; }
+.unit-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.unit-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-bottom: 8px; }
+.unit-filters .field { flex: 0 1 170px; }
+.unit-filters .unit-search { flex: 1 1 200px; }
+.unit-search-box { display: flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 6px; padding: 0 8px; }
+.unit-search-box input { border: 0; outline: 0; flex: 1; min-width: 0; padding: 6px 0; background: transparent; color: inherit; }
+.unit-focus { outline: 2px solid var(--tone-amber); outline-offset: 2px; border-radius: 3px; }
+.unit-row-actions { display: inline-flex; gap: 6px; white-space: nowrap; }
+.unit-turn-on { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 12px; }
+.unit-scan { display: flex; flex-direction: column; gap: 10px; }
+.unit-scan-entry { display: flex; gap: 8px; align-items: flex-end; border-radius: 8px; padding: 6px; transition: background-color .3s ease; }
+.unit-scan-entry .field { flex: 1; min-width: 0; }
+.unit-scan-entry.ok { background: color-mix(in srgb, var(--tone-green) 18%, transparent); }
+.unit-scan-entry.bad { background: color-mix(in srgb, var(--tone-red) 18%, transparent); }
+.unit-scan-count { margin: 0; font-variant-numeric: tabular-nums; }
+.unit-scan-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 300px; overflow: auto; }
+.unit-scan-list li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; }
+.unit-scan-list li code { font-size: 13px; }
+.unit-scan-list li small { flex: 1; min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
+.unit-scan-list li.ready svg { color: var(--tone-green); }
+.unit-scan-list li.refused { border-color: var(--tone-red); }
+.unit-scan-list li.refused svg { color: var(--tone-red); }
+.unit-scan-list li .icon-button { margin-left: auto; }
+@media (max-width: 650px) {
+  .unit-scan-entry { flex-direction: column; align-items: stretch; }
+  .unit-filters .field { flex: 1 1 100%; }
+}

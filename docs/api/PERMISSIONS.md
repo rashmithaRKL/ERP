@@ -32,10 +32,10 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 
 | | Count |
 |---|---:|
-| endpoints | 767 |
-| permissions | 568 |
+| endpoints | 772 |
+| permissions | 571 |
 | read | 60 |
-| action | 393 |
+| action | 396 |
 | state | 48 |
 | page | 26 |
 | field | 4 |
@@ -46,9 +46,9 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 
 | Role | read | action | state | page | field | approval | platform |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| ADMIN | 60 | 393 | 48 | 26 | 4 | 7 | 0 |
-| PLANNER | 42 | 156 | 30 | 23 | 4 | 3 | 0 |
-| WAREHOUSE | 31 | 57 | 23 | 14 | 3 | 1 | 0 |
+| ADMIN | 60 | 396 | 48 | 26 | 4 | 7 | 0 |
+| PLANNER | 42 | 157 | 30 | 23 | 4 | 3 | 0 |
+| WAREHOUSE | 31 | 60 | 23 | 14 | 3 | 1 | 0 |
 | OPERATOR | 17 | 29 | 18 | 11 | 0 | 0 | 0 |
 | QUALITY | 18 | 45 | 19 | 10 | 0 | 0 | 0 |
 | SALES | 29 | 71 | 24 | 12 | 1 | 0 | 0 |
@@ -261,7 +261,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `performance.read` | Performance (OEE) | SCHEDULING_PERFORMANCE | ADMIN, PLANNER, QUALITY, VIEWER, MAINTENANCE | `GET /api/performance/days/{machineId}/{date}`<br>`GET /api/performance/losses` |
 | `inventory.valuation.read` | Inventory → Warehouses valuation | INVENTORY | ADMIN, PLANNER, WAREHOUSE | `GET /api/inventory/valuation` |
 | `inventory.read` | Inventory | INVENTORY, WAREHOUSE | every role but CASHIER | `GET /api/inventory/adjustments`<br>`GET /api/inventory/adjustments/{id}`<br>`GET /api/inventory/counts`<br>`GET /api/inventory/counts/{id}`<br>`GET /api/inventory/ledger`<br>`GET /api/inventory/lots`<br>`GET /api/inventory/lots/{id}`<br>`GET /api/inventory/settings`<br>`GET /api/inventory/transfers`<br>`GET /api/inventory/transfers/{id}`<br>`GET /api/inventory/warehouses` |
-| `serials.read` | Serial numbers and warranty | INVENTORY | ADMIN, PLANNER, WAREHOUSE, QUALITY, SALES, VIEWER, FINANCE, CASHIER | `GET /api/serials/check`<br>`GET /api/serials/lookup`<br>`GET /api/serials/pending-lots` (ADMIN, PLANNER, WAREHOUSE, QUALITY, SALES)<br>`GET /api/serials/transfers/{transferId}`<br>`GET /api/serials/units`<br>`GET /api/serials/units/{unitId}` |
+| `serials.read` | Serial numbers and warranty | INVENTORY | ADMIN, PLANNER, WAREHOUSE, QUALITY, SALES, VIEWER, FINANCE, CASHIER | `GET /api/serials/check`<br>`GET /api/serials/items/{itemId}/unit-codes`<br>`GET /api/serials/items/{itemId}/unit-codes/check`<br>`GET /api/serials/lookup`<br>`GET /api/serials/pending-lots` (ADMIN, PLANNER, WAREHOUSE, QUALITY, SALES)<br>`GET /api/serials/transfers/{transferId}`<br>`GET /api/serials/units`<br>`GET /api/serials/units/{unitId}` |
 | `quality.read` | Quality control, Traceability & recalls | CORE, INVENTORY, QUALITY | every role but CASHIER | `GET /api/quality/capa-actions`<br>`GET /api/quality/capas`<br>`GET /api/quality/capas/{id}`<br>`GET /api/quality/defect-codes`<br>`GET /api/quality/inspections`<br>`GET /api/quality/inspections/{id}/measurements`<br>`GET /api/quality/inspections/{id}/plan`<br>`GET /api/quality/lots/{id}`<br>`GET /api/quality/ncrs`<br>`GET /api/quality/ncrs/{id}`<br>`GET /api/quality/people`<br>`GET /api/quality/plans`<br>`GET /api/quality/plans/{id}`<br>`GET /api/quality/rework`<br>`GET /api/quality/rework/{id}`<br>`GET /api/quality/summary`<br>`GET /api/recalls`<br>`GET /api/recalls/{id}`<br>`GET /api/recalls/{id}/notifications/export`<br>`GET /api/traceability/search`<br>`GET /api/traceability/trace` |
 | `maintenance.machines.read` | Work centers | MAINTENANCE, MANUFACTURING, TELEMETRY | every role but CASHIER | `GET /api/maintenance/machines`<br>`GET /api/maintenance/machines/{id}`<br>`GET /api/maintenance/machines/{id}/history`<br>`GET /api/maintenance/work-orders/{id}`<br>`GET /api/telemetry/observations` |
 | `maintenance.read` | Maintenance | MAINTENANCE | ADMIN, PLANNER, OPERATOR, VIEWER, MAINTENANCE | `GET /api/maintenance/downtime`<br>`GET /api/maintenance/metrics`<br>`GET /api/maintenance/plans`<br>`GET /api/maintenance/plans/{id}`<br>`GET /api/maintenance/settings`<br>`GET /api/maintenance/spare-parts`<br>`GET /api/maintenance/technicians`<br>`GET /api/maintenance/work-orders` |
@@ -275,7 +275,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `analytics.read` | Operations analytics | ANALYTICS | ADMIN, PLANNER | `GET /api/analytics/operations` |
 | `forecasting.read` | Demand forecasts | ANALYTICS | ADMIN, PLANNER | `GET /api/forecasting/items/{itemId}` |
 
-## Actions (393)
+## Actions (396)
 
 | Permission | Module | Roles | Endpoints | Checked at |
 |---|---|---|---|---|
@@ -617,8 +617,11 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `schedule.runs.discard` | SCHEDULING_PERFORMANCE | ADMIN, PLANNER | `POST /api/schedule/runs/{id}/discard` | `ScheduleService#discard allow("PLANNER")` |
 | `schedule.runs.publish` | SCHEDULING_PERFORMANCE | ADMIN, PLANNER | `POST /api/schedule/runs/{id}/publish` | `ScheduleService#publish allow("PLANNER")` |
 | `serials.items.settings.update` | INVENTORY | ADMIN, PLANNER | `POST /api/serials/items/{itemId}/settings` | `SerialService#settings allow("PLANNER")` |
+| `serials.items.unit_codes.create` | INVENTORY | ADMIN, WAREHOUSE | `POST /api/serials/items/{itemId}/unit-codes` | `UnitCodeService#add allow("WAREHOUSE")` |
+| `serials.items.unit_codes.generate` | INVENTORY | ADMIN, WAREHOUSE | `POST /api/serials/items/{itemId}/unit-codes/generate` | `UnitCodeService#generate allow("WAREHOUSE")` |
 | `serials.registrations.create` | INVENTORY | ADMIN, WAREHOUSE | `POST /api/serials/registrations` | `SerialService#register allow("WAREHOUSE")` |
 | `serials.transfers.update` | INVENTORY | ADMIN, PLANNER, WAREHOUSE | `POST /api/serials/transfers/{transferId}` | `SerialService#assignTransfer allow("WAREHOUSE", "PLANNER")` |
+| `serials.unit_codes.printed.create` | INVENTORY | ADMIN, PLANNER, WAREHOUSE | `POST /api/serials/unit-codes/printed` | `UnitCodeService#printed allow("WAREHOUSE", "PLANNER")` |
 | `serials.units.status.update` | INVENTORY | ADMIN, WAREHOUSE, QUALITY, SALES *(conditional)* | `POST /api/serials/units/{unitId}/status` | `SerialService#status allow("WAREHOUSE", "QUALITY", "SALES")`<br>`SerialService#status allow("WAREHOUSE", "QUALITY") when "SCRAPPED".equals(c.status())`<br>`SerialService#status allow("WAREHOUSE", "QUALITY") when from.equals("DEFECTIVE") && to.equals("IN_STOCK")` |
 | `serials.warranties.customer.update` | INVENTORY | ADMIN, SALES, CASHIER | `POST /api/serials/warranties/{warrantyId}/customer` | `SerialService#warrantyCustomer allow("SALES", "CASHIER")` |
 | `skills.assignments.create` | MANUFACTURING | ADMIN, PLANNER | `POST /api/skills/assignments` | `SkillService#assign allow("PLANNER")` |

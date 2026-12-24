@@ -45,6 +45,7 @@ export function ProductBulkBar({
   editable,
   onClear,
   onPrint,
+  onPrintUnits,
   onGenerated,
 }: {
   selected: Row[];
@@ -54,6 +55,8 @@ export function ProductBulkBar({
   editable: boolean;
   onClear: () => void;
   onPrint: (items: LabelItem[]) => void;
+  /** V122: print the unit labels (one per unit, each with its own code) of the selected unit-barcode products. */
+  onPrintUnits?: (rows: Row[]) => void;
   /** New barcodes by item id (the selection keeps them, so labels print right away). */
   onGenerated: (codes: Map<string, string>) => void;
 }) {
@@ -62,6 +65,7 @@ export function ProductBulkBar({
   const [plan, setPlan] = useState<Plan | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const missing = withoutBarcode(selected);
+  const unitTracked = selected.filter((r) => r.serial_tracked === true);
   const allMissing = filters.barcode === 'none' && total > 0;
   if (!selected.length && !allMissing) return null;
 
@@ -115,6 +119,15 @@ export function ProductBulkBar({
               >
                 <Printer size={14} aria-hidden="true" /> Print labels
               </button>
+              {onPrintUnits && unitTracked.length > 0 && (
+                <button
+                  type="button"
+                  className="button secondary small"
+                  onClick={() => onPrintUnits(unitTracked)}
+                >
+                  <Printer size={14} aria-hidden="true" /> Print unit labels ({unitTracked.length})
+                </button>
+              )}
               {editable && missing.length > 0 && (
                 <button
                   type="button"
