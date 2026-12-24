@@ -260,17 +260,24 @@ class BakePlanner {
         return std.isEmpty() ? BigDecimal.ONE : dec(std.getFirst().get("f"));
     }
 
-    /** Stock the till can sell on {@code date}, per item, in the warehouse. */
+    /**
+     * Stock the till can sell on {@code date}, per item, in the warehouse. A lot without an expiry date of a product
+     * with a shelf life on its recipe keeps for that many days after the day it came in (yesterday's buns are not
+     * tomorrow's stock).
+     */
     Map<String, BigDecimal> onHand(String tenant, String warehouse, LocalDate date) {
         var out = new HashMap<String, BigDecimal>();
         for (var r : s.list(
                 "SELECT l.item_id,SUM(b.quantity-b.reserved) AS q FROM lots l JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND in_company(l.company_id) AND b.lot_id=l.id"
+                        + " LEFT JOIN bake_recipes r ON r.tenant_id=l.tenant_id AND r.item_id=l.item_id AND r.active"
                         + " WHERE l.tenant_id=? AND l.warehouse_id=? AND l.status='RELEASED'"
-                        + " AND (l.expiry_date IS NULL OR l.expiry_date>=?) AND b.quantity-b.reserved>0 AND "
+                        + " AND COALESCE(l.expiry_date,(l.created_at AT TIME ZONE 'Asia/Colombo')::date+r.shelf_life_days,?)>=?"
+                        + " AND b.quantity-b.reserved>0 AND "
                         + RecallHolds.free("l")
                         + " GROUP BY l.item_id",
                 tenant,
                 warehouse,
+                date,
                 date)) out.put(str(r, "item_id"), dec(r.get("q")));
         return out;
     }

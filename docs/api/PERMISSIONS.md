@@ -32,11 +32,11 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 
 | | Count |
 |---|---:|
-| endpoints | 772 |
-| permissions | 571 |
-| read | 60 |
-| action | 396 |
-| state | 48 |
+| endpoints | 794 |
+| permissions | 588 |
+| read | 62 |
+| action | 410 |
+| state | 49 |
 | page | 26 |
 | field | 4 |
 | approval | 7 |
@@ -46,15 +46,15 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 
 | Role | read | action | state | page | field | approval | platform |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| ADMIN | 60 | 396 | 48 | 26 | 4 | 7 | 0 |
-| PLANNER | 42 | 157 | 30 | 23 | 4 | 3 | 0 |
+| ADMIN | 62 | 410 | 49 | 26 | 4 | 7 | 0 |
+| PLANNER | 44 | 171 | 31 | 23 | 4 | 3 | 0 |
 | WAREHOUSE | 31 | 60 | 23 | 14 | 3 | 1 | 0 |
 | OPERATOR | 17 | 29 | 18 | 11 | 0 | 0 | 0 |
 | QUALITY | 18 | 45 | 19 | 10 | 0 | 0 | 0 |
-| SALES | 29 | 71 | 24 | 12 | 1 | 0 | 0 |
+| SALES | 31 | 76 | 25 | 12 | 1 | 0 | 0 |
 | VIEWER | 20 | 16 | 19 | 13 | 0 | 0 | 0 |
 | MAINTENANCE | 18 | 26 | 18 | 12 | 0 | 0 | 0 |
-| FINANCE | 36 | 134 | 34 | 15 | 4 | 4 | 0 |
+| FINANCE | 37 | 137 | 35 | 15 | 4 | 4 | 0 |
 | HR | 18 | 35 | 19 | 9 | 0 | 0 | 0 |
 | CASHIER | 8 | 35 | 3 | 1 | 1 | 0 | 0 |
 | PLATFORM_OPERATOR (platform) | 0 | 0 | 0 | 0 | 0 | 0 | 30 |
@@ -157,13 +157,14 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `approval.customer_write_off.approve` | ADMIN, FINANCE | `POST /api/receivables/write-offs/{id}/approve` |
 | `approval.supplier_write_off.approve` | ADMIN, FINANCE | `POST /api/payables/write-offs/{id}/approve` |
 
-## Workspace snapshot sections (`/api/state`) (48)
+## Workspace snapshot sections (`/api/state`) (49)
 
 | Permission | Module | Roles |
 |---|---|---|
 | `state.accounting.read` | FINANCE | ADMIN, FINANCE |
 | `state.backdating.read` | CORE | ADMIN, SALES, FINANCE |
 | `state.backups.read` | CORE | ADMIN |
+| `state.bakery.read` | INVENTORY | ADMIN, PLANNER, SALES, FINANCE |
 | `state.banking.read` | FINANCE | ADMIN, FINANCE |
 | `state.bom_costs.read` | MANUFACTURING | ADMIN, PLANNER |
 | `state.bom_lines.read` | MANUFACTURING | ADMIN, PLANNER (others: empty list) |
@@ -210,7 +211,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `state.workforce.read` | WORKFORCE | ADMIN, PLANNER, HR |
 | `state.year_end.read` | FINANCE | ADMIN, FINANCE |
 
-## Reads (`ReadAccess` rules) (60)
+## Reads (`ReadAccess` rules) (62)
 
 | Permission | Description | Module | Roles | Endpoints |
 |---|---|---|---|---|
@@ -267,6 +268,8 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `maintenance.read` | Maintenance | MAINTENANCE | ADMIN, PLANNER, OPERATOR, VIEWER, MAINTENANCE | `GET /api/maintenance/downtime`<br>`GET /api/maintenance/metrics`<br>`GET /api/maintenance/plans`<br>`GET /api/maintenance/plans/{id}`<br>`GET /api/maintenance/settings`<br>`GET /api/maintenance/spare-parts`<br>`GET /api/maintenance/technicians`<br>`GET /api/maintenance/work-orders` |
 | `reports.read` | Costs & reports | FINANCE, MANUFACTURING | ADMIN, PLANNER, FINANCE | `GET /api/reports/costs`<br>`GET /api/reports/journal` |
 | `costing.read` | Standard costs & variances | MANUFACTURING | ADMIN, PLANNER, VIEWER, FINANCE | `GET /api/costing/items`<br>`GET /api/costing/proposal`<br>`GET /api/costing/standards`<br>`GET /api/costing/standards/{id}`<br>`GET /api/costing/variances/orders`<br>`GET /api/costing/variances/orders/export`<br>`GET /api/costing/variances/orders/{id}`<br>`GET /api/costing/variances/rollup`<br>`GET /api/costing/work-centers` |
+| `bakery.margins.read` | Margins (V125) | INVENTORY | ADMIN, PLANNER, SALES, FINANCE | `GET /api/bakery/margins`<br>`GET /api/bakery/margins/what-if`<br>`GET /api/bakery/recipes`<br>`GET /api/bakery/settings` |
+| `bakery.read` | Bake plan (V125) | INVENTORY | ADMIN, PLANNER, SALES | `GET /api/bakery/calendar`<br>`GET /api/bakery/plan`<br>`GET /api/bakery/plan/needs`<br>`GET /api/bakery/results` |
 | `workforce.timesheets.read` | Workforce → Timesheets (supervisors) | WORKFORCE | ADMIN, PLANNER, HR | `GET /api/workforce/timesheets`<br>`GET /api/workforce/timesheets/awaiting` |
 | `workforce.linkable_users.read` | Workforce → Employees (link a user account) | WORKFORCE | ADMIN, HR | `GET /api/workforce/linkable-users` |
 | `workforce.rates.read` | Workforce → Labour rates, Labour cost | WORKFORCE | ADMIN, FINANCE | `GET /api/workforce/labour-cost`<br>`GET /api/workforce/rates` |
@@ -275,7 +278,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `analytics.read` | Operations analytics | ANALYTICS | ADMIN, PLANNER | `GET /api/analytics/operations` |
 | `forecasting.read` | Demand forecasts | ANALYTICS | ADMIN, PLANNER | `GET /api/forecasting/items/{itemId}` |
 
-## Actions (396)
+## Actions (410)
 
 | Permission | Module | Roles | Endpoints | Checked at |
 |---|---|---|---|---|
@@ -342,6 +345,20 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `backdating.requests.create` | CORE | ADMIN, SALES, FINANCE | `POST /api/backdating/requests` | `BackdatingService#request allow(BackdatingControl.REQUESTERS)` |
 | `backdating.requests.reject` | CORE | ADMIN, FINANCE | `POST /api/backdating/requests/{id}/reject` | `BackdatingService#reject allow(BackdatingControl.APPROVERS.toArray(String[]::new))` |
 | `backdating.settings.update` | CORE | ADMIN | `POST /api/backdating/settings` | `BackdatingService#settings allow()` |
+| `bakery.calendar.create` | INVENTORY | ADMIN, PLANNER, SALES | `PUT /api/bakery/calendar` | `BakeryService#saveDay allow("PLANNER", "SALES")` |
+| `bakery.calendar.delete` | INVENTORY | ADMIN, PLANNER, SALES | `DELETE /api/bakery/calendar/{date}` | `BakeryService#removeDay allow("PLANNER", "SALES")` |
+| `bakery.ingredient_prices.create` | INVENTORY | ADMIN, PLANNER, FINANCE | `POST /api/bakery/ingredient-prices` | `BakeryService#recordPrice allow("PLANNER", "FINANCE")` |
+| `bakery.margin_thresholds.create` | INVENTORY | ADMIN, PLANNER, FINANCE | `PUT /api/bakery/margin-thresholds` | `BakeryService#saveThreshold allow("PLANNER", "FINANCE")` |
+| `bakery.margins.recompute.create` | INVENTORY | ADMIN, PLANNER, FINANCE | `POST /api/bakery/margins/recompute` | `BakeryService#recomputeMargins allow("PLANNER", "FINANCE")` |
+| `bakery.plans.bake.create` | INVENTORY | ADMIN, PLANNER, SALES | `POST /api/bakery/plans/{id}/bake` | `BakePlanService#recordBake allow("PLANNER", "SALES")` |
+| `bakery.plans.cancel` | INVENTORY | ADMIN, PLANNER, SALES | `POST /api/bakery/plans/{id}/cancel` | `BakePlanService#cancel allow("PLANNER", "SALES")` |
+| `bakery.plans.create` | INVENTORY | ADMIN, PLANNER, SALES | `POST /api/bakery/plans` | `BakePlanService#confirm allow("PLANNER", "SALES")` |
+| `bakery.plans.production_orders.create` | INVENTORY | ADMIN, PLANNER | `POST /api/bakery/plans/{id}/production-orders` | `BakePlanService#productionOrders allow("PLANNER")` |
+| `bakery.plans.purchase_draft.create` | INVENTORY | ADMIN, PLANNER | `POST /api/bakery/plans/{id}/purchase-draft` | `BakePlanService#purchaseDraft allow("PLANNER")` |
+| `bakery.recipes.create` | INVENTORY | ADMIN, PLANNER | `PUT /api/bakery/recipes` | `BakeryService#saveRecipe allow("PLANNER")` |
+| `bakery.recipes.delete` | INVENTORY | ADMIN, PLANNER | `DELETE /api/bakery/recipes/{itemId}` | `BakeryService#removeRecipe allow("PLANNER")` |
+| `bakery.sales_history.create` | INVENTORY | ADMIN, PLANNER | `POST /api/bakery/sales-history` | `BakeryService#importHistory allow("PLANNER")` |
+| `bakery.settings.update` | INVENTORY | ADMIN, PLANNER | `PUT /api/bakery/settings` | `BakeryService#saveSettings allow("PLANNER")` |
 | `banking.accounts.create` | FINANCE | ADMIN, FINANCE | `POST /api/banking/accounts` | `BankAccountService#register allow(FINANCE)` |
 | `banking.accounts.imports.create` | FINANCE | ADMIN, FINANCE | `POST /api/banking/accounts/{id}/imports` | `StatementImportService#importStatement allow(FINANCE)` |
 | `banking.accounts.imports.preview` | FINANCE | ADMIN, FINANCE | `POST /api/banking/accounts/{id}/imports/preview` | `StatementImportService#preview allow(FINANCE)` |

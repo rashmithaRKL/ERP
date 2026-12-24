@@ -80,11 +80,13 @@ class BakePlanTest extends PosTestSupport {
                     bun, today.minusDays(7L * (i + 1)).toString(), bd(imported[i])));
         ok(planner, "/api/bakery/sales-history", new BakeryCommands.HistoryImport(history));
         sellOn(today.minusDays(7), "6");
-        // Sellable on the day: 6 expiring that day; not the 5 expiring the day before, nor the 9 in quarantine.
+        // Sellable on the day: 6 expiring that day; not the 5 expiring the day before, nor the 9 in quarantine, nor
+        // today's 7 without an expiry date (the buns keep one day).
         lot(bun, "6", "20", day);
         lot(bun, "5", "20", day.minusDays(1));
         String held = lot(bun, "9", "20", null);
         update("UPDATE lots SET status='QUARANTINE' WHERE tenant_id=? AND id=?", t.id(), held);
+        lot(bun, "7", "20", null);
         // A cake order of 4 buns collected that day.
         String customer = id();
         update("INSERT INTO partners(id,tenant_id,name,type) VALUES(?,?,'Office','CUSTOMER')", customer, t.id());
@@ -121,6 +123,10 @@ class BakePlanTest extends PosTestSupport {
         assertThat(dec(byItem(needs, flour).get("needed"))).isEqualByComparingTo("2.5");
         assertThat(dec(byItem(needs, egg).get("needed"))).isEqualByComparingTo("3");
         assertThat(dec(byItem(needs, flour).get("short"))).isZero();
+
+        // Tomorrow all three released lots are still good: 6 + 5 + 7.
+        assertThat(dec(byItem(list(get(manager, PLAN), "suggestions"), bun).get("on_hand")))
+                .isEqualByComparingTo("18");
 
         // A Poya day on the calendar lifts the day's forecast.
         putJson(
