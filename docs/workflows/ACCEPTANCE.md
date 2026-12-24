@@ -1233,3 +1233,25 @@ The screens are built on `v116-cod-web`; until it merges, each step can be check
 5. At a phone width the receive lines stack with no sideways scrolling.
 6. After upgrading a database that already had transfers of dated lots, **Administration → Audit trail** shows one *Lot expiry dates restored* entry per workspace (none when nothing needed repair).
 
+
+## CakeRBakers sample client acceptance (demo profile)
+
+A separate demo workspace for showing a bakery client (`pos.CakeRBakersDemoSeed`, `DemoSeed.ORDER + 1200`). The sign-in
+page lists its three accounts under the heading *CakeRBakers (sample client workspace)*.
+
+1. Sign in as `owner@cakerbakers.demo` / `CakeR-Owner-2026`. The header reads CakeRBakers with the caramel accent; the
+   navigation shows only Overview, Inventory, Quality control (Inventory's lot release), Products & materials,
+   Accounting, Receivables, Payables, Point of sale and Settings (no Manufacturing, Sales, Purchasing, Traceability,
+   Maintenance, Scheduling, Analytics or Workforce).
+   `GET /api/manufacturing/orders` answers 403 `MODULE_NOT_ENTITLED`.
+2. **Products & materials → New product**: add a product (for example *Chocolate brownie*, finished good, pcs); it can
+   then be priced in the POS price book and sold.
+3. Point of sale back office: registers *Front counter* and *Cake counter*, the price book with 33 products, two
+   couriers, today's closed morning shift and open afternoon shift. The cake calendar shows four cakes this week (one in
+   production, one ready, one scheduled, one wedding cake not yet scheduled) and two reservations.
+4. Sign in as `cashier@cakerbakers.demo` / `CakeR-Cashier-2026` on *Front counter*: sell with cash, card (the demo
+   terminal's approve button appears) and bank transfer / QR (the till shows the reference). An approval asks for the
+   owner's supervisor PIN **560731** (demo only; cashiers have no PIN of their own).
+5. Sign in as `accounts@cakerbakers.demo` / `CakeR-Accounts-2026` (FINANCE): of today's two bank-transfer sales one is
+   verified against the imported credit and one is pending; the daily reconciliation for today flags nothing.
+6. The demo workspace and its personas still sign in as before.
