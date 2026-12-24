@@ -73,7 +73,7 @@ public class NotificationQueue {
         if (existing != null) return existing;
 
         var st = settings.settings(tenant);
-        String language = Templates.LANGUAGES.contains(r.language())
+        String language = r.language() != null && Templates.LANGUAGES.contains(r.language())
                 ? r.language()
                 : settings.language(tenant, r.partnerId(), st);
         var values = new HashMap<String, String>();
