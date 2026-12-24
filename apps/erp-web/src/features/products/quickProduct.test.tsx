@@ -252,6 +252,7 @@ describe('Add product: saving', () => {
           price: '110',
           barcode: null,
           stock: null,
+          stocked: true,
           warnings: [],
         }}
         can={can}
@@ -261,6 +262,7 @@ describe('Add product: saving', () => {
     );
     expect(html).toContain('Vanilla cupcake added (CC-VAN)');
     expect(html).toContain('On the till now at Rs. 110.');
+    expect(html).toContain('The till shows it as out of stock until you add stock');
     expect(html).toMatch(/<button type="button" class="button primary" autofocus="">Add another<\/button>/i);
     expect(html).toContain('>Done</button>');
   });

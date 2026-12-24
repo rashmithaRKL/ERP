@@ -306,6 +306,19 @@ every register). Tests: `RetailItemTypesTest`, `PosRetailTypesTest`, `RetailItem
 `RetailDemoSeedTest`, `itemMaster.test.ts`. Not yet: product images, procurement enforcement of `purchasable`,
 a production link for made-to-order items. [Contract](api/API.md#retail-item-types-and-kits-v104-contract)
 
+**Add product for shops (no manufacturing module).** In a workspace without MANUFACTURING (the CakeRBakers bakery),
+**New item** opens one large **Add product** screen instead (full screen on a phone, 48 px touch targets): **Scan or
+type barcode** first and autofocused (a scanner's Enter moves to the name and never submits; a barcode already on an
+item is flagged at once, "This barcode is already used by …", with a link that opens that item, and saving is
+blocked), then name, selling price, unit (pcs), category, opening stock and photo. Item type (default finished good),
+SKU (made from the name when empty), cost, tax code, reorder level, storage, brand and description sit under **More
+options**. One save chains the existing commands: `POST /items` (sold at the till), the barcode, a price-book entry
+on every register from today (`POST /pos/prices`, ADMIN or SALES), the photo, and the opening stock as a posted stock
+adjustment into the till's warehouse (or waiting for approval above the threshold); a failed follow-up step is named
+and the product stays. The product is on the till at once (catalog and category chips refresh). **Add another**
+keeps the dialog open with category, unit and type kept and the barcode focused; **Done** closes. Manufacturing
+workspaces keep the two-step type-first form. Tests: `quickProduct.test.tsx`.
+
 ## Role access matrix
 
 Company-wide navigation per role (✓ = the page is in the role's navigation and every read it makes on load answers for that role;

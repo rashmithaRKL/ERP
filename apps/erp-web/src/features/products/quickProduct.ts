@@ -163,6 +163,8 @@ export type SaveResult = {
   barcode: string | null;
   /** The opening stock adjustment's status (`POSTED`, or `APPROVAL_REQUIRED` above the approval threshold). */
   stock: { quantity: string; status: string; number: string } | null;
+  /** The type keeps stock (the till shows it out of stock until some is added). */
+  stocked: boolean;
   /** Follow-up steps that did not complete; the product itself was created. */
   warnings: string[];
 };
@@ -261,6 +263,7 @@ export async function saveQuickProduct(draft: Draft, can: QuickAbilities, key: s
     price: savedPrice,
     barcode: savedBarcode,
     stock,
+    stocked,
     warnings,
   };
 }
@@ -277,5 +280,7 @@ export function savedSummary(result: SaveResult, can: QuickAbilities): string[] 
         ? `Opening stock of ${result.stock.quantity} waits for approval (${result.stock.number}).`
         : `Opening stock: ${result.stock.quantity}.`,
     );
+  else if (result.stocked && result.price !== null)
+    lines.push('The till shows it as out of stock until you add stock (Inventory > Adjustments).');
   return lines;
 }
