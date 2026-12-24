@@ -67,6 +67,10 @@ public class ItemQuery {
                 SELECT up.id AS top_category_id,up.name AS top_category FROM up ORDER BY up.depth DESC LIMIT 1) rc ON true
             """;
 
+    /** MB-6g: the version of the item's photo (null without one); the alias of the item is {@code i}. */
+    public static final String IMAGE_VERSION = """
+            (SELECT x.version FROM item_images x WHERE x.tenant_id=i.tenant_id AND x.item_id=i.id AND x.image IS NOT NULL)""";
+
     private static final String COLUMNS = """
             i.id,i.sku,i.name,i.description,i.type,i.uom,i.standard_cost,i.reorder_level,i.reorder_qty,
             i.lead_time_days,i.active,i.category_id,i.template_id,i.variant_label,i.created_at,i.updated_at,
@@ -78,7 +82,9 @@ public class ItemQuery {
             i.sold_at_pos,i.purchasable,item_type_is_stocked(i.type) AS stocked,
             CASE WHEN c.parent_id IS NOT NULL THEN c.id END AS subcategory_id,
             CASE WHEN c.parent_id IS NOT NULL THEN c.name END AS subcategory,rc.top_category_id,rc.top_category,
-            (SELECT COUNT(*) FROM item_kit_components x WHERE x.tenant_id=i.tenant_id AND x.kit_item_id=i.id) AS kit_components
+            (SELECT COUNT(*) FROM item_kit_components x WHERE x.tenant_id=i.tenant_id AND x.kit_item_id=i.id) AS kit_components,
+            """ + IMAGE_VERSION + """
+             AS image_version
             """;
 
     private static final String JOINS = """

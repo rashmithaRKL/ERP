@@ -200,6 +200,8 @@ public final class ReadAccess {
                     "unit conversion in order editors",
                     "/api/items/*/units",
                     "/api/items/*/convert"),
+            // MB-6g: product photos show on Products & materials and on the till's product tiles.
+            rule(SIGNED_IN, "product photos (Products & materials, the till)", "/api/items/*/image"),
             rule(EVERY_ROLE, "Inventory → Counts, Quality → Plans", "/api/item-categories"),
             rule(
                     union(PRODUCTS_PAGE, FORECASTS_PAGE),

@@ -1,0 +1,12 @@
+/* MB-6g product photo picker (item drawer and the new-item form). */
+.item-image-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.item-image-preview {
+  display: grid; place-items: center; flex: 0 0 96px; width: 96px; height: 96px; overflow: hidden;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--soft); color: var(--muted);
+}
+.item-image-preview img { width: 100%; height: 100%; object-fit: cover; }
+.item-image-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.item-image-actions em { flex-basis: 100%; color: var(--muted); font-size: 12px; font-style: normal; }
+.item-image-picker .form-error { flex-basis: 100%; margin: 0; }
+.item-image-note { color: var(--muted); font-size: 12px; }
+.detail-product .item-image-mark { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; flex-shrink: 0; }

@@ -41,6 +41,8 @@ import {
 import { KitSection } from './KitSection';
 import type { ItemDetail } from './itemMaster';
 import { ProductMark } from './ProductMark';
+import { ItemPhotoSection } from './ItemImagePicker';
+import { itemImageUrl } from './itemImage';
 import { ScaleLabelSection } from './ScaleLabelSection';
 import { ItemTaxSection } from '../tax/TaxProfiles';
 import { SOURCING_READ_ROLES } from '../sourcing/api';
@@ -127,7 +129,17 @@ function ItemBody({
     <div className="item-drawer">
       <div className="drawer-body">
         <div className="detail-product">
-          <ProductMark kind={item.name} type={item.type} />
+          {item.image_version != null ? (
+            <img
+              className="item-image-mark"
+              src={itemImageUrl(item.id, item.image_version, 'thumb')}
+              alt=""
+              width={44}
+              height={44}
+            />
+          ) : (
+            <ProductMark kind={item.name} type={item.type} />
+          )}
           <div>
             <h2>{text(item.name)}</h2>
             <div className="item-drawer-meta">
@@ -204,7 +216,12 @@ function ItemBody({
         <div className="drawer-tabs">
           <Tabs compact label="Item detail sections" items={tabs} value={tab} onChange={setTab} />
         </div>
-        {tab === 'overview' && <Overview data={data} />}
+        {tab === 'overview' && (
+          <>
+            <ItemPhotoSection key={String(item.image_version ?? '')} data={data} editable={editable} />
+            <Overview data={data} />
+          </>
+        )}
         {tab === 'kit' && kit && <KitSection data={data} editable={editable} />}
         {tab === 'units' && <Units data={data} editable={editable} />}
         {tab === 'barcodes' && (

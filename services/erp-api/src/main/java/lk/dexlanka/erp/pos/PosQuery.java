@@ -246,7 +246,8 @@ public class PosQuery {
                        i.type,CASE WHEN i.id IS NOT NULL THEN item_type_is_stocked(i.type) END AS stocked,
                        i.brand,i.category_id,COALESCE(parent.name,cat.name) AS category,
                        CASE WHEN parent.id IS NOT NULL THEN cat.name END AS subcategory,rc.top_category,
-                       i.storage_condition,i.serial_tracked,i.serial_format
+                       i.storage_condition,i.serial_tracked,i.serial_format,""" + ItemQuery.IMAGE_VERSION + """
+                 AS image_version
                 FROM pos_price_entries e
                 LEFT JOIN items i ON i.tenant_id=e.tenant_id AND i.id=e.item_id
                 LEFT JOIN tax_codes t ON t.tenant_id=e.tenant_id AND t.id=e.tax_code_id
@@ -311,7 +312,8 @@ public class PosQuery {
         }
         // V104: the item's type, and items kept off the till (sold_at_pos false) are refused.
         var item = s.one(
-                "SELECT type,sold_at_pos,serial_tracked,serial_format FROM items WHERE tenant_id=? AND id=?",
+                "SELECT type,sold_at_pos,serial_tracked,serial_format," + ItemQuery.IMAGE_VERSION
+                        + " AS image_version FROM items i WHERE tenant_id=? AND id=?",
                 a.tenant(),
                 str(out, "item_id"));
         require(Boolean.TRUE.equals(item.get("sold_at_pos")), "SKU " + out.get("sku") + " is not sold at the till");
@@ -319,6 +321,7 @@ public class PosQuery {
         out.put("stocked", ItemTypes.stocked(item.get("type")));
         out.put("serial_tracked", item.get("serial_tracked")); // V112 (MB-6b)
         out.put("serial_format", item.get("serial_format"));
+        out.put("image_version", item.get("image_version")); // MB-6g
         var e = pricing.entry(a, registerId, str(out, "item_id"), str(out, "unit"), null, businessDate(a, registerId));
         if (e == null)
             throw new ResponseStatusException(

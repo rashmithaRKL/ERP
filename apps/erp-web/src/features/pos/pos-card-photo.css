@@ -1,0 +1,7 @@
+/* MB-6g: a product photo on a till tile. When any tile of the grid shows one, every tile's thumbnail (photo or
+   initials) takes the same square, so the tiles stay one height. */
+.pos-card-photo {
+  display: block; flex: 0 0 44px; width: 44px; height: 44px; border-radius: 6px; object-fit: cover;
+  background: var(--soft);
+}
+.pos-card-thumb.pos-card-media { flex-basis: 44px; height: 44px; font-size: 13px; }

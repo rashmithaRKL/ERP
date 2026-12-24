@@ -42,7 +42,8 @@ import {
 import type { Details, ProductGroup, Stock } from './catalogBrowse';
 import { useInsights, useItemDetails } from './insights';
 import { posMoney } from './money';
-import { categoryIcon, categoryName, initials, keyCategories } from './sale';
+import { categoryIcon, categoryName, keyCategories } from './sale';
+import { ProductThumb, tilePhotos } from './ProductThumb';
 import type { CategoryIcon } from './sale';
 import { splitQuantity } from './scanner';
 import './pos-till.css';
@@ -174,6 +175,9 @@ export function SaleCatalog({
     : rows.map((row) => ({ key: rowKey(row), name: text(row.name || row.label), rows: [row], axes: [] }));
   const selected = active >= 0 && active < tiles.length ? active : -1;
   const stockByKey = new Map(baseRows.map((row) => [rowKey(row), row.available]));
+  const photoOf = tilePhotos([...baseRows, ...(searched.data?.items ?? [])]);
+  const photos = tiles.map((group) => photoOf(group.rows));
+  const media = photos.some(Boolean);
 
   function choose(group: ProductGroup) {
     if (group.rows.length === 1) onAdd(group.rows[0]);
@@ -362,6 +366,8 @@ export function SaleCatalog({
                 active={index === selected}
                 option={searching}
                 name={group.name || text(row.name || row.label)}
+                photo={photos[index]}
+                media={media}
                 sku={group.rows.length === 1 ? text(row.sku || row.charge_code) : ''}
                 detail={
                   group.rows.length > 1
@@ -489,6 +495,8 @@ function ProductCard({
   active,
   option,
   name,
+  photo,
+  media,
   sku,
   detail,
   unit,
@@ -503,6 +511,10 @@ function ProductCard({
   /** A search result (listbox option for the search field's arrow keys). */
   option: boolean;
   name: string;
+  /** MB-6g: the product photo's thumbnail URL, '' for the initials badge. */
+  photo: string;
+  /** Some tile of the grid shows a photo: thumbnails take the photo's square. */
+  media: boolean;
   sku: string;
   detail: string;
   unit: string;
@@ -524,9 +536,7 @@ function ProductCard({
       onClick={onAdd}
     >
       <span className="pos-card-title">
-        <span className="pos-card-thumb" aria-hidden="true">
-          {initials(name)}
-        </span>
+        <ProductThumb name={name} src={photo} media={media} />
         <span className="pos-card-name">
           <span className="sr-only">Add </span>
           {name}
