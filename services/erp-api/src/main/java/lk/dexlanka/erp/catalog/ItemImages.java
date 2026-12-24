@@ -105,16 +105,18 @@ public class ItemImages {
                             a.id());
             var after = Store.values(
                     "version", version, "content_type", photo.type(), "bytes", photo.bytes().length, "sha256", sha);
-            s.audit(
-                    a,
-                    present ? "ITEM_IMAGE_REPLACED" : "ITEM_IMAGE_ADDED",
-                    str(item, "sku"),
-                    (present ? "Photo replaced (" : "Photo added (") + photo.type() + ", "
-                            + Math.max(1, Math.round(photo.bytes().length / 1024.0)) + " KB)",
-                    "ITEM",
-                    itemId,
-                    present ? before(current) : null,
-                    after);
+            String size = " (" + photo.type() + ", " + Math.max(1, Math.round(photo.bytes().length / 1024.0)) + " KB)";
+            if (present)
+                s.audit(
+                        a,
+                        "ITEM_IMAGE_REPLACED",
+                        str(item, "sku"),
+                        "Photo replaced" + size,
+                        "ITEM",
+                        itemId,
+                        before(current),
+                        after);
+            else s.audit(a, "ITEM_IMAGE_ADDED", str(item, "sku"), "Photo added" + size, "ITEM", itemId, null, after);
             var out = new LinkedHashMap<String, Object>();
             out.put("item_id", itemId);
             out.put("version", version);
