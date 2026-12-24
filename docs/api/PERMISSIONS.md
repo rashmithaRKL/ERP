@@ -33,11 +33,11 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 | | Count |
 |---|---:|
 | endpoints | 794 |
-| permissions | 588 |
+| permissions | 590 |
 | read | 62 |
 | action | 410 |
 | state | 49 |
-| page | 26 |
+| page | 28 |
 | field | 4 |
 | approval | 7 |
 | platform | 30 |
@@ -46,15 +46,15 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 
 | Role | read | action | state | page | field | approval | platform |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| ADMIN | 62 | 410 | 49 | 26 | 4 | 7 | 0 |
-| PLANNER | 44 | 171 | 31 | 23 | 4 | 3 | 0 |
+| ADMIN | 62 | 410 | 49 | 28 | 4 | 7 | 0 |
+| PLANNER | 44 | 171 | 31 | 25 | 4 | 3 | 0 |
 | WAREHOUSE | 31 | 60 | 23 | 14 | 3 | 1 | 0 |
 | OPERATOR | 17 | 29 | 18 | 11 | 0 | 0 | 0 |
 | QUALITY | 18 | 45 | 19 | 10 | 0 | 0 | 0 |
-| SALES | 31 | 76 | 25 | 12 | 1 | 0 | 0 |
+| SALES | 31 | 76 | 25 | 14 | 1 | 0 | 0 |
 | VIEWER | 20 | 16 | 19 | 13 | 0 | 0 | 0 |
 | MAINTENANCE | 18 | 26 | 18 | 12 | 0 | 0 | 0 |
-| FINANCE | 37 | 137 | 35 | 15 | 4 | 4 | 0 |
+| FINANCE | 37 | 137 | 35 | 16 | 4 | 4 | 0 |
 | HR | 18 | 35 | 19 | 9 | 0 | 0 | 0 |
 | CASHIER | 8 | 35 | 3 | 1 | 1 | 0 | 0 |
 | PLATFORM_OPERATOR (platform) | 0 | 0 | 0 | 0 | 0 | 0 | 30 |
@@ -105,7 +105,7 @@ the rest answer the rule's roles.
 
 Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The test keeps both at zero.
 
-## Pages (web navigation) (26)
+## Pages (web navigation) (28)
 
 | Permission | Page | Roles | Page action |
 |---|---|---|---|
@@ -132,6 +132,8 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `page.accounting.open` | `/accounting` | ADMIN, FINANCE |  |
 | `page.receivables.open` | `/receivables` | ADMIN, SALES, FINANCE |  |
 | `page.pos.open` | `/pos` | ADMIN, SALES, FINANCE, CASHIER |  |
+| `page.bake_plan.open` | `/bake-plan` | ADMIN, PLANNER, SALES |  |
+| `page.margins.open` | `/margins` | ADMIN, PLANNER, SALES, FINANCE |  |
 | `page.payables.open` | `/payables` | ADMIN, PLANNER, WAREHOUSE, FINANCE |  |
 | `page.workforce.open` | `/workforce` | every role but CASHIER |  |
 | `page.settings.open` | `/settings` | every role but CASHIER |  |
@@ -345,20 +347,20 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `backdating.requests.create` | CORE | ADMIN, SALES, FINANCE | `POST /api/backdating/requests` | `BackdatingService#request allow(BackdatingControl.REQUESTERS)` |
 | `backdating.requests.reject` | CORE | ADMIN, FINANCE | `POST /api/backdating/requests/{id}/reject` | `BackdatingService#reject allow(BackdatingControl.APPROVERS.toArray(String[]::new))` |
 | `backdating.settings.update` | CORE | ADMIN | `POST /api/backdating/settings` | `BackdatingService#settings allow()` |
-| `bakery.calendar.create` | INVENTORY | ADMIN, PLANNER, SALES | `PUT /api/bakery/calendar` | `BakeryService#saveDay allow("PLANNER", "SALES")` |
-| `bakery.calendar.delete` | INVENTORY | ADMIN, PLANNER, SALES | `DELETE /api/bakery/calendar/{date}` | `BakeryService#removeDay allow("PLANNER", "SALES")` |
+| `bakery.calendar.create` | INVENTORY | ADMIN, PLANNER, SALES | `POST /api/bakery/calendar` | `BakeryService#saveDay allow("PLANNER", "SALES")` |
+| `bakery.calendar.remove` | INVENTORY | ADMIN, PLANNER, SALES | `POST /api/bakery/calendar/{date}/remove` | `BakeryService#removeDay allow("PLANNER", "SALES")` |
 | `bakery.ingredient_prices.create` | INVENTORY | ADMIN, PLANNER, FINANCE | `POST /api/bakery/ingredient-prices` | `BakeryService#recordPrice allow("PLANNER", "FINANCE")` |
-| `bakery.margin_thresholds.create` | INVENTORY | ADMIN, PLANNER, FINANCE | `PUT /api/bakery/margin-thresholds` | `BakeryService#saveThreshold allow("PLANNER", "FINANCE")` |
+| `bakery.margin_thresholds.create` | INVENTORY | ADMIN, PLANNER, FINANCE | `POST /api/bakery/margin-thresholds` | `BakeryService#saveThreshold allow("PLANNER", "FINANCE")` |
 | `bakery.margins.recompute.create` | INVENTORY | ADMIN, PLANNER, FINANCE | `POST /api/bakery/margins/recompute` | `BakeryService#recomputeMargins allow("PLANNER", "FINANCE")` |
 | `bakery.plans.bake.create` | INVENTORY | ADMIN, PLANNER, SALES | `POST /api/bakery/plans/{id}/bake` | `BakePlanService#recordBake allow("PLANNER", "SALES")` |
 | `bakery.plans.cancel` | INVENTORY | ADMIN, PLANNER, SALES | `POST /api/bakery/plans/{id}/cancel` | `BakePlanService#cancel allow("PLANNER", "SALES")` |
 | `bakery.plans.create` | INVENTORY | ADMIN, PLANNER, SALES | `POST /api/bakery/plans` | `BakePlanService#confirm allow("PLANNER", "SALES")` |
 | `bakery.plans.production_orders.create` | INVENTORY | ADMIN, PLANNER | `POST /api/bakery/plans/{id}/production-orders` | `BakePlanService#productionOrders allow("PLANNER")` |
 | `bakery.plans.purchase_draft.create` | INVENTORY | ADMIN, PLANNER | `POST /api/bakery/plans/{id}/purchase-draft` | `BakePlanService#purchaseDraft allow("PLANNER")` |
-| `bakery.recipes.create` | INVENTORY | ADMIN, PLANNER | `PUT /api/bakery/recipes` | `BakeryService#saveRecipe allow("PLANNER")` |
-| `bakery.recipes.delete` | INVENTORY | ADMIN, PLANNER | `DELETE /api/bakery/recipes/{itemId}` | `BakeryService#removeRecipe allow("PLANNER")` |
+| `bakery.recipes.create` | INVENTORY | ADMIN, PLANNER | `POST /api/bakery/recipes` | `BakeryService#saveRecipe allow("PLANNER")` |
+| `bakery.recipes.remove` | INVENTORY | ADMIN, PLANNER | `POST /api/bakery/recipes/{itemId}/remove` | `BakeryService#removeRecipe allow("PLANNER")` |
 | `bakery.sales_history.create` | INVENTORY | ADMIN, PLANNER | `POST /api/bakery/sales-history` | `BakeryService#importHistory allow("PLANNER")` |
-| `bakery.settings.update` | INVENTORY | ADMIN, PLANNER | `PUT /api/bakery/settings` | `BakeryService#saveSettings allow("PLANNER")` |
+| `bakery.settings.update` | INVENTORY | ADMIN, PLANNER | `POST /api/bakery/settings` | `BakeryService#saveSettings allow("PLANNER")` |
 | `banking.accounts.create` | FINANCE | ADMIN, FINANCE | `POST /api/banking/accounts` | `BankAccountService#register allow(FINANCE)` |
 | `banking.accounts.imports.create` | FINANCE | ADMIN, FINANCE | `POST /api/banking/accounts/{id}/imports` | `StatementImportService#importStatement allow(FINANCE)` |
 | `banking.accounts.imports.preview` | FINANCE | ADMIN, FINANCE | `POST /api/banking/accounts/{id}/imports/preview` | `StatementImportService#preview allow(FINANCE)` |

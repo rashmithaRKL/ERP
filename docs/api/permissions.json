@@ -5,11 +5,11 @@
   "platformPrincipal": "PLATFORM_OPERATOR",
   "counts": {
     "endpoints": 794,
-    "permissions": 588,
+    "permissions": 590,
     "read": 62,
     "action": 410,
     "state": 49,
-    "page": 26,
+    "page": 28,
     "field": 4,
     "approval": 7,
     "platform": 30
@@ -5297,12 +5297,12 @@
   }, {
     "id": "bakery.calendar.create",
     "kind": "action",
-    "description": "PUT /api/bakery/calendar",
+    "description": "POST /api/bakery/calendar",
     "modules": [ "INVENTORY" ],
     "roles": [ "ADMIN", "PLANNER", "SALES" ],
     "source": "Actor.allow / approval policy checks reached from the handler",
     "endpoints": [ {
-      "method": "PUT",
+      "method": "POST",
       "path": "/api/bakery/calendar",
       "handler": "BakeryController#saveDay",
       "module": "INVENTORY",
@@ -5316,15 +5316,15 @@
       } ]
     } ]
   }, {
-    "id": "bakery.calendar.delete",
+    "id": "bakery.calendar.remove",
     "kind": "action",
-    "description": "DELETE /api/bakery/calendar/{date}",
+    "description": "POST /api/bakery/calendar/{date}/remove",
     "modules": [ "INVENTORY" ],
     "roles": [ "ADMIN", "PLANNER", "SALES" ],
     "source": "Actor.allow / approval policy checks reached from the handler",
     "endpoints": [ {
-      "method": "DELETE",
-      "path": "/api/bakery/calendar/{date}",
+      "method": "POST",
+      "path": "/api/bakery/calendar/{date}/remove",
       "handler": "BakeryController#removeDay",
       "module": "INVENTORY",
       "access": "workspace",
@@ -5360,12 +5360,12 @@
   }, {
     "id": "bakery.margin_thresholds.create",
     "kind": "action",
-    "description": "PUT /api/bakery/margin-thresholds",
+    "description": "POST /api/bakery/margin-thresholds",
     "modules": [ "INVENTORY" ],
     "roles": [ "ADMIN", "PLANNER", "FINANCE" ],
     "source": "Actor.allow / approval policy checks reached from the handler",
     "endpoints": [ {
-      "method": "PUT",
+      "method": "POST",
       "path": "/api/bakery/margin-thresholds",
       "handler": "BakeryController#saveThreshold",
       "module": "INVENTORY",
@@ -5507,12 +5507,12 @@
   }, {
     "id": "bakery.recipes.create",
     "kind": "action",
-    "description": "PUT /api/bakery/recipes",
+    "description": "POST /api/bakery/recipes",
     "modules": [ "INVENTORY" ],
     "roles": [ "ADMIN", "PLANNER" ],
     "source": "Actor.allow / approval policy checks reached from the handler",
     "endpoints": [ {
-      "method": "PUT",
+      "method": "POST",
       "path": "/api/bakery/recipes",
       "handler": "BakeryController#saveRecipe",
       "module": "INVENTORY",
@@ -5526,15 +5526,15 @@
       } ]
     } ]
   }, {
-    "id": "bakery.recipes.delete",
+    "id": "bakery.recipes.remove",
     "kind": "action",
-    "description": "DELETE /api/bakery/recipes/{itemId}",
+    "description": "POST /api/bakery/recipes/{itemId}/remove",
     "modules": [ "INVENTORY" ],
     "roles": [ "ADMIN", "PLANNER" ],
     "source": "Actor.allow / approval policy checks reached from the handler",
     "endpoints": [ {
-      "method": "DELETE",
-      "path": "/api/bakery/recipes/{itemId}",
+      "method": "POST",
+      "path": "/api/bakery/recipes/{itemId}/remove",
       "handler": "BakeryController#removeRecipe",
       "module": "INVENTORY",
       "access": "workspace",
@@ -5570,12 +5570,12 @@
   }, {
     "id": "bakery.settings.update",
     "kind": "action",
-    "description": "PUT /api/bakery/settings",
+    "description": "POST /api/bakery/settings",
     "modules": [ "INVENTORY" ],
     "roles": [ "ADMIN", "PLANNER" ],
     "source": "Actor.allow / approval policy checks reached from the handler",
     "endpoints": [ {
-      "method": "PUT",
+      "method": "POST",
       "path": "/api/bakery/settings",
       "handler": "BakeryController#saveSettings",
       "module": "INVENTORY",
@@ -13246,6 +13246,22 @@
     "roles": [ "ADMIN", "SALES", "FINANCE", "CASHIER" ],
     "source": "apps/erp-web/src/app/routes.tsx (navigation), ReadAccess.PAGES (server)",
     "path": "/pos"
+  }, {
+    "id": "page.bake_plan.open",
+    "kind": "page",
+    "description": "Open Bake plan (/bake-plan)",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "SALES" ],
+    "source": "apps/erp-web/src/app/routes.tsx (navigation), ReadAccess.PAGES (server)",
+    "path": "/bake-plan"
+  }, {
+    "id": "page.margins.open",
+    "kind": "page",
+    "description": "Open Recipe margins (/margins)",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "SALES", "FINANCE" ],
+    "source": "apps/erp-web/src/app/routes.tsx (navigation), ReadAccess.PAGES (server)",
+    "path": "/margins"
   }, {
     "id": "page.payables.open",
     "kind": "page",

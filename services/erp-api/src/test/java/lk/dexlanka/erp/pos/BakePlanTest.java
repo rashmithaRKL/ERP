@@ -126,10 +126,7 @@ class BakePlanTest extends PosTestSupport {
                 .isEqualByComparingTo("18");
 
         // A Poya day on the calendar lifts the day's forecast.
-        post(
-                        manager,
-                        "/api/bakery/calendar",
-                        new BakeryCommands.CalendarDay(day.toString(), "POYA", "Poya", bd("1.5")))
+        post(manager, "/api/bakery/calendar", new BakeryCommands.CalendarDay(day.toString(), "POYA", "Poya", bd("1.5")))
                 .andExpect(status().isOk());
         var poya = byItem(list(get(manager, PLAN + "?date=" + day), "suggestions"), bun);
         assertThat(dec(poya.get("day_multiplier"))).isEqualByComparingTo("1.5");
