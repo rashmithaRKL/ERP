@@ -2,6 +2,7 @@ package lk.dexlanka.erp.demo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import lk.dexlanka.erp.InWorkspace;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.accounting.AccountingDemoSeed;
 import lk.dexlanka.erp.catalog.CatalogService;
@@ -28,6 +29,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Products invoice and a dunning block on Ceylon Beverage Industries; idempotent on a second run. The demo tenant is
  * removed afterwards.
  */
+@InWorkspace(DemoPersonas.TENANT)
 class DunningDemoSeedTest extends IntegrationTestBase {
     @Autowired
     ManufacturingService mo;

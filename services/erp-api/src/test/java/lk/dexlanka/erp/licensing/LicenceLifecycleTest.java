@@ -53,7 +53,7 @@ class LicenceLifecycleTest extends LicensingTestSupport {
                 .isEqualTo(3); // Evaluation → Valid at install, then the two above
 
         // The trusted time now lies beyond the grace period: the real-clock service agrees the workspace is read-only.
-        assertThat(licences.readOnly(t.id())).isTrue();
+        assertThat(licenceReadOnly(t.id())).isTrue();
         // A renewal ends read-only mode (validity is checked at the trusted time).
         var renewal = LicenceSigner.licence(
                 "LIC-RENEWED", t.plant(), graceEnds.minus(Duration.ofDays(1)), graceEnds.plus(Duration.ofDays(365)), 5);
@@ -89,14 +89,14 @@ class LicenceLifecycleTest extends LicensingTestSupport {
 
         // The clock was seen 40 days ahead (for example before someone set it back to today).
         at(expires.plus(Duration.ofDays(30))).tick(t.id());
-        var status = licences.status(t.id()); // real clock: today
+        var status = licenceStatus(t.id()); // real clock: today
         assertThat(status.evaluation().effectiveNow()).isAfter(Instant.now().plus(Duration.ofDays(39)));
         assertThat(status.state().name()).isEqualTo("EXPIRED");
         assertThat(status.evaluation().clockBehind()).isTrue();
 
         // The trusted time never moves back, not even by a direct update.
         update("UPDATE licence_status SET latest_trusted_at=now() WHERE tenant_id=?", t.id());
-        assertThat(licences.status(t.id()).evaluation().clockBehind()).isTrue();
+        assertThat(licenceStatus(t.id()).evaluation().clockBehind()).isTrue();
 
         // Administrators are warned once; reading is never blocked.
         licences.tick(t.id());

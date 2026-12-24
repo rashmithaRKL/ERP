@@ -2,6 +2,7 @@ package lk.dexlanka.erp.demo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import lk.dexlanka.erp.InWorkspace;
 import lk.dexlanka.erp.IntegrationTestBase;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,6 +13,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Runs the base and V12 quality demo seeds inside one transaction that is rolled back, so the shared test database
  * keeps no quality demo data.
  */
+@InWorkspace(DemoPersonas.TENANT)
 class QualityDemoSeedTest extends IntegrationTestBase {
     @Autowired
     DemoSeed base;

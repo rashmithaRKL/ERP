@@ -340,12 +340,12 @@ class ProvisioningIntegrationTest extends IntegrationTestBase {
     }
 
     private MockHttpSession operatorSession(Operator op) {
-        return OperatorFixture.session(s.db(), op);
+        return OperatorFixture.session(db(), op);
     }
 
     /** V114: the one platform operator, reset with {@code hash} ({@link OperatorFixture}). */
     private Operator createOperator(String hash) {
-        return OperatorFixture.operator(s.db(), hash);
+        return OperatorFixture.operator(db(), hash);
     }
 
     private ResultActions read(MockHttpSession session, String path) throws Exception {

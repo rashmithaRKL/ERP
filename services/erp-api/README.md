@@ -290,9 +290,9 @@ Each feature owns one Flyway version and one `/api/state` order range, so parall
 | `V117` | Codex: the work reserved as `V108` (renumbered 22 December 2026) — **built 23 December 2026** (Claude, `phase2-v108`): `V117__restore_transferred_lot_expiry.sql` (data only), supplier expiry on both receipt APIs; no state key or demo seed | as `V108` |
 | `V118` | MB-27d bakery POS bank-transfer verification (the work reserved as `V109`, renumbered 22 December 2026) — **built 23 December 2026** (Claude, taking over from Codex on `phase3-v109`): `V118__pos_bank_transfer_verification.sql` (`pos_transfer_settings`, `pos_bank_transfers`, system account `POS_TRANSFER_CLEARING`), package `pos` (`PosTransferService`, `PosTransferQuery`, `PosTransferController`), MB-27f line `POS_TRANSFERS_PENDING`, state key `pos_transfers` at 11500, demo seed `PosTransferDemoSeed` at `ORDER + 1090`; contract in `docs/api/bakery-bank-transfer.md` | 11500–11599 (11500 used) |
 | `V119` | MB-27f daily reconciliation and subledger balances — **built 23 December 2026** (Claude, `mb27f-recon`): no migration of its own; the V119 migration file was taken on 24 December 2026 for MB-6g interim product photos (`V119__item_images.sql`, Claude, `product-images`), state key `reconciliation` at 12100, demo seed `ReconciliationDemoSeed` at `DemoSeed.ORDER + 1190`. **MB-6g interim product photos, 24 December 2026** (Claude, `product-images`, CakeRBakers demo): `V119__item_images.sql` (`item_images`, one photo and its 256 px thumbnail per item in the database until the MB-4a file store; `item_is_referenced`/`item_has_history` ignore it), package `catalog` (`ItemImages`, `ItemImageController`), no state key, image seed `pos.CakeRBakersImageSeed` at `DemoSeed.ORDER + 1201` (keys `demo-cakerbakers-images-<SKU>`) | state 12100–12199 (12100 used); demo seed `DemoSeed.ORDER + 1190`, `ORDER + 1201` |
-| `V120` | MB-1c row-level security on every tenant-owned table, runtime tenant context — **reserved 24 December 2026** (Claude lead, `mb1c-rls`; was released unused by MB-27e on 23 December). No demo seed; `DemoSeed.ORDER + 1200` stays with CakeRBakers | state 12200–12299 |
+| `V120` | MB-1c row-level security on every tenant-owned table, runtime tenant context — **built 24 December 2026** (Claude, `mb1c-rls`; was released unused by MB-27e on 23 December): `V120__row_level_security.sql` (`app_current_tenant()`, ENABLE + FORCE + `tenant_isolation` on every tenant-owned table, owner-only `platform_access` policies, ten reviewed `SECURITY DEFINER` functions), `platform.TenantContext`, `TenantContextDataSource`, `TenantContextConfig`, `WorkspaceLookup`, `@SeedsWorkspace`, `@WorkspaceId`; tests `tenancy.RowLevelSecurityTest`, `tenancy.TenantContextUsageTest`; no state key, no demo seed; `DemoSeed.ORDER + 1200` stays with CakeRBakers. See `docs/security/RLS.md` | state 12200–12299 (none used) |
 | `V121` | MB-28a company layer: the EP-2a V72 work on `phase2-ep2` rebased above the top slot (companies, memberships, company switch, per-company periods) — **reserved 24 December 2026** (Claude lead, `mb28a-companies`; demo seed `ORDER + 1210`) | state 12300–12399 |
-| `V122` | Per-unit barcodes (CakeRBakers): each unit of a product carries its own code on the MB-6b serial units — continuous scan-in, generated in-store EAN-13 codes for the stock, unit labels with a printed mark, the till sells each code once — **reserved 24 December 2026** (Claude, `unit-barcodes`; demo seed `ORDER + 1220`; merge after V120) | state 12400–12499 |
+| `V122` | Per-unit barcodes (CakeRBakers): each unit of a product carries its own code on the MB-6b serial units — continuous scan-in, generated in-store EAN-13 codes for the stock, unit labels with a printed mark, the till sells each code once — **reserved 24 December 2026** (Claude, `unit-barcodes`; demo seed `ORDER + 1220`; `serial_unit_labels` with the V120 tenant policy) | state 12400–12499 |
 
 The unbuilt Phase 3 slots were renumbered from V18–V23 to V35–V40 on 2 December 2026, after Phase 4 (V24–V29) and Phase 5 (V30–V34) reached `main`: Flyway runs with `outOfOrder=false`, so a database that has already applied V24+ would refuse a lower version. Their `/api/state` ranges (2800–3399) are unchanged; their demo seeds use `DemoSeed.ORDER + 350` to `+ 400`. On 3 December 2026 the three still-unbuilt slots moved again, from V38–V40 to V43–V45, because the wider Phase 4 V41–V42 reached `main` first; their `/api/state` ranges (3100–3399) are unchanged and their demo seeds use `+ 430` to `+ 450`.
 
@@ -556,10 +556,31 @@ The frontend depends on these keys and their row shapes: changing an existing se
 the file's Vocabulary section defines every value. Dropping or renaming a table updates its row. `npm run check:tables`
 (seconds, static, also in CI before the API tests) checks names and `From` against the migration files;
 `TableClassificationTest` (in `npm run test:api`) checks every row against the migrated catalogue — tenant column and
-its nullability, the `via` parent's foreign key, the RLS state (`required`/`invoker` until MB-1c, `enforced` once the
-table is enabled, forced and has the `tenant_isolation` policy; never half on) and the
-`truncate`/`immutable`/`undeletable`/`guarded` triggers — and prints one line per disagreement. A table created inside a
-`DO` block counts too.
+its nullability, the `via` parent's foreign key, the RLS state (`enforced`: enabled, forced and the `tenant_isolation`
+policy; never half on) and the `truncate`/`immutable`/`undeletable`/`guarded` triggers — and prints one line per
+disagreement. A table created inside a `DO` block counts too.
+
+**Row-level security (MB-1c, V120).** Every tenant-owned table has `ENABLE` and `FORCE ROW LEVEL SECURITY` and the
+`tenant_isolation` policy on `app_current_tenant()`, so the database itself hides other workspaces' rows from the
+runtime role. A new tenant-owned table brings the three statements in its own migration (template and rules in
+[docs/security/RLS.md](../../docs/security/RLS.md)); `npm run check:tables` fails when one is missing.
+
+- **Context.** `TenantContextDataSource` sets `app.tenant_id` transaction-locally before each statement from
+  `TenantContext`: the signed-in user's workspace, the `Actor` argument of a command method (advisor in
+  `TenantContextConfig`), or an explicit `TenantContext.call/run`. Without one, any statement on a tenant-owned table
+  fails with SQLSTATE `42501` "No workspace context" (a 500): never an empty result that a check could read as "allow".
+  An `Actor` of another workspace than the signed-in user's is refused, and so is a `@WorkspaceId` method outside a
+  platform operator's request. A migration that backfills existing workspace rows lifts `FORCE` for its statements.
+- **Explicit scopes** are a reviewed list (`tenancy.TenantContextUsageTest`): sign-in, activation, security events and
+  global e-mail checks (`WorkspaceLookup`), the operator console (`@WorkspaceId` parameters), demo seeds
+  (`@SeedsWorkspace`), and the job, outbox, POS-pickup and licensing workers, which find workspaces through a
+  `SECURITY DEFINER` function and then run one transaction per workspace. A bean calling its own method skips the
+  advisors: give such an entry point its own scope.
+- **Bypasses.** None in Java and none for the runtime role. The ten V120 definer functions (list in RLS.md) are the only
+  cross-workspace reads; they return ids or counts. Adding one, or a second permissive policy, needs a security review;
+  `RowLevelSecurityTest` and `TableClassificationTest` fail on unlisted ones.
+- **Async work (MB-1e).** Jobs and outbox deliveries run in the workspace stored on the job; exports, imports and the
+  assistant run inside the request today. Anything made asynchronous later carries its workspace and scopes it.
 
 ### 8. Database triggers (do not work around them)
 
@@ -778,6 +799,12 @@ What the base provides:
   `command(session, path, body)`; `query(actor, path)`; `commandRequest(...)` to customize; `json(result)` to read a
   JSON object response; `toJson(value)`.
 - Database: `update`, `row`, `rows`, `count`, `decimal`; `s` is the `Store` for posting primitives.
+- MB-1c: the application connects as the runtime role under row-level security. `db()` (and `update`, `row`, `count` …)
+  uses a test-only `BYPASSRLS` fixture role outside a transaction, so fixtures and assertions see every workspace;
+  inside an active transaction it uses the application connection. `s.db()` is always the application connection and
+  sees only the current workspace. Calling a service directly with a workspace id and no `Actor`? Wrap it in
+  `TenantContext.call(tenant, …)`; a test class that works in one workspace only (the demo seed tests) can put
+  `@InWorkspace(DemoPersonas.TENANT)` on the class instead. `owner()` and `superuser()` exist for catalogue tests.
 - V17: the `test` profile (`src/test/resources/application-test.yml`) ships a fixed `app.mfa.encryption-key` and sets
   `app.mfa.required-for-admins: false`, so administrators created by `createUser` sign in without two-step sign-in;
   `platform.MfaTest` switches the rule on for its own cases with `MfaPolicy.requiredForAdmins(true)` and resets it

@@ -1,6 +1,8 @@
 package lk.dexlanka.erp.platform;
 
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import lk.dexlanka.erp.operations.WorkspaceRateLimit;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -57,13 +59,18 @@ class SecurityConfig {
      * triggers {@code users_email_not_operator} and {@code platform_operators_email_not_user}.
      */
     @Bean
-    UserDetailsService users(Store s) {
+    UserDetailsService users(Store s, WorkspaceLookup workspaces) {
         return entered -> {
             // M1 (security review 22 December 2026): the entered name is folded once, in Java, and the same value is
             // what the lockout, the operator delay and the operator gate use (SecurityEvents.account).
             String email = SecurityEvents.account(entered);
             if (email == null) throw new UsernameNotFoundException("Invalid credentials");
-            var rows = s.list("SELECT * FROM users WHERE lower(email)=? AND active=true", email);
+            // MB-1c: the user's row is read under its own workspace's row-level security context.
+            String workspace = workspaces.ofAccount(email);
+            List<Map<String, Object>> rows = workspace == null
+                    ? List.of()
+                    : TenantContext.call(
+                            workspace, () -> s.list("SELECT * FROM users WHERE lower(email)=? AND active=true", email));
             if (rows.isEmpty()) {
                 var operators = s.list(
                         "SELECT * FROM platform_operators WHERE lower(email)=? AND active=true AND retired_at IS NULL",
@@ -95,6 +102,7 @@ class SecurityConfig {
     SecurityFilterChain chain(
             HttpSecurity http,
             Store store,
+            WorkspaceLookup workspaces,
             MfaService mfa,
             OperatorMfaService operatorMfa,
             MfaPolicy policy,
@@ -122,8 +130,8 @@ class SecurityConfig {
                         .permitAll()
                         .anyRequest()
                         .authenticated())
-                .authenticationManager(new ProviderManager(
-                        new LockAwareAuthentication(users(store), passwordEncoder(), signIns, operatorAccess)))
+                .authenticationManager(new ProviderManager(new LockAwareAuthentication(
+                        users(store, workspaces), passwordEncoder(), signIns, operatorAccess)))
                 .csrf(c -> c.csrfTokenRepository(new SessionLimits.CsrfTokens(anonymousTimeout)))
                 .requestCache(c -> c.requestCache(new NullRequestCache()))
                 .sessionManagement(s -> s.sessionFixation(f -> f.changeSessionId()))

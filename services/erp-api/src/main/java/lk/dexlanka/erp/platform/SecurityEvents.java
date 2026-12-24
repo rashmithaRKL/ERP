@@ -2,7 +2,9 @@ package lk.dexlanka.erp.platform;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.text.Normalizer;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
@@ -46,9 +48,11 @@ public class SecurityEvents {
     private static final Logger log = LoggerFactory.getLogger(SecurityEvents.class);
 
     private final Store s;
+    private final WorkspaceLookup workspaces;
 
-    SecurityEvents(Store s) {
+    SecurityEvents(Store s, WorkspaceLookup workspaces) {
         this.s = s;
+        this.workspaces = workspaces;
     }
 
     /** Whose sign-in name {@code account} is: a workspace user, a platform operator or nobody. */
@@ -73,7 +77,13 @@ public class SecurityEvents {
     }
 
     Owner owner(String account) {
-        var users = s.list("SELECT id,tenant_id,active FROM users WHERE lower(email)=? LIMIT 1", account);
+        // MB-1c: the name's workspace first, then the user under that workspace's context.
+        String workspace = workspaces.ofAccount(account);
+        List<Map<String, Object>> users = workspace == null
+                ? List.of()
+                : TenantContext.call(
+                        workspace,
+                        () -> s.list("SELECT id,tenant_id,active FROM users WHERE lower(email)=? LIMIT 1", account));
         if (!users.isEmpty()) {
             var u = users.getFirst();
             return new Owner(
@@ -124,21 +134,41 @@ public class SecurityEvents {
     }
 
     private void insert(String event, Owner owner, String account, String detail, HttpServletRequest req) {
-        String ip = req == null ? null : RequestCorrelation.clientAddress(req);
-        if (ip != null && ip.length() > 64) ip = ip.substring(0, 64);
+        String address = req == null ? null : RequestCorrelation.clientAddress(req);
+        String ip = address != null && address.length() > 64 ? address.substring(0, 64) : address;
         String text = detail == null ? "" : detail.length() > 400 ? detail.substring(0, 400) : detail;
-        s.db().update(
-                        "INSERT INTO security_events(id,tenant_id,user_id,kind,account,event,detail,request_id,ip,user_agent) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                        Store.id(),
-                        owner.tenant(),
-                        owner.id(),
-                        owner.kind(),
-                        account,
-                        event,
-                        text,
-                        requestId(req),
-                        ip,
-                        req == null ? null : RequestCorrelation.userAgent(req));
+        String agent = req == null ? null : RequestCorrelation.userAgent(req);
+        String request = requestId(req);
+        // MB-1c: a workspace's event is written under its context; an operator's or an unknown name's (no workspace)
+        // through V120's reviewed record_platform_security_event.
+        if (owner.tenant() == null)
+            s.db().query(
+                            "SELECT record_platform_security_event(?,?,?,?,?,?,?,?,?)",
+                            rs -> {},
+                            Store.id(),
+                            owner.id(),
+                            owner.kind(),
+                            account,
+                            event,
+                            text,
+                            request,
+                            ip,
+                            agent);
+        else
+            TenantContext.run(
+                    owner.tenant(),
+                    () -> s.db().update(
+                                    "INSERT INTO security_events(id,tenant_id,user_id,kind,account,event,detail,request_id,ip,user_agent) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                                    Store.id(),
+                                    owner.tenant(),
+                                    owner.id(),
+                                    owner.kind(),
+                                    account,
+                                    event,
+                                    text,
+                                    request,
+                                    ip,
+                                    agent));
         if (!SIGN_IN_SUCCEEDED.equals(event))
             log.info(
                     "Security event {} for {} account from {} (request id {})",

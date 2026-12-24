@@ -3,6 +3,7 @@ package lk.dexlanka.erp.demo;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
+import lk.dexlanka.erp.InWorkspace;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.traceability.TraceService;
 import org.junit.jupiter.api.Test;
@@ -14,6 +15,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Runs the base seed, the earlier feature seeds of the demo package and the V14 traceability seed inside one
  * transaction that is rolled back, so the shared test database keeps no demo data.
  */
+@InWorkspace(DemoPersonas.TENANT)
 class TraceabilityDemoSeedTest extends IntegrationTestBase {
     @Autowired
     DemoSeed base;

@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.InWorkspace;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.catalog.RetailDemoSeed;
 import lk.dexlanka.erp.manufacturing.ManufacturingService;
@@ -28,6 +29,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * subcategories, a supplier, the hamper kit, prices and quick keys, balanced opening stock; everything sells at the
  * demo till (the cake as a cake order), and a second run adds nothing. The demo tenant is removed afterwards.
  */
+@InWorkspace(DemoPersonas.TENANT)
 class RetailDemoSeedTest extends IntegrationTestBase {
     private static final String T = DemoPersonas.TENANT;
 

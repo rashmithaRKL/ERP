@@ -327,7 +327,7 @@ class WorkspaceThemeTest extends IntegrationTestBase {
     }
 
     private MockHttpSession operatorSession() {
-        return OperatorFixture.session(s.db(), OperatorFixture.operator(s.db(), "unused"));
+        return OperatorFixture.session(db(), OperatorFixture.operator(db(), "unused"));
     }
 
     @ParameterizedTest

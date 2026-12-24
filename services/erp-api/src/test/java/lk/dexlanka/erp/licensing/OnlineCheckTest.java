@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Supplier;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.TenantContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,6 +31,11 @@ class OnlineCheckTest extends LicensingTestSupport {
 
     @Autowired
     OnlineValidator online;
+
+    /** One check of {@code tenant}, in its context, as the scheduler and the admin's queued check run it (MB-1c). */
+    OnlineValidator.Result onlineCheck(String tenant) {
+        return TenantContext.call(tenant, () -> online.check(tenant));
+    }
 
     @Autowired
     ObjectMapper json;
@@ -98,7 +104,7 @@ class OnlineCheckTest extends LicensingTestSupport {
         respond(LicenceSigner.response(l.licenceId(), licences.installationId(), issued, "OK")
                 .put("message", "All good"));
 
-        var result = online.check(l.tenant().id());
+        var result = onlineCheck(l.tenant().id());
         assertThat(result.result()).isEqualTo("OK");
         assertThat(result.message()).isEqualTo("All good");
         var sent = json.readTree(requests.getLast());
@@ -138,7 +144,7 @@ class OnlineCheckTest extends LicensingTestSupport {
         answer.set("licence", Canonical.parse(signed(renewed)));
         respond(answer);
 
-        var result = online.check(l.tenant().id());
+        var result = onlineCheck(l.tenant().id());
         assertThat(result.result()).isEqualTo("RENEWED");
         var current = row(
                 "SELECT * FROM licences WHERE tenant_id=? AND status='CURRENT'",
@@ -167,7 +173,7 @@ class OnlineCheckTest extends LicensingTestSupport {
                 "RENEW");
         bad.set("licence", Canonical.parse(signed(foreign)));
         respond(bad);
-        var rejected = online.check(l.tenant().id());
+        var rejected = onlineCheck(l.tenant().id());
         assertThat(rejected.result()).isEqualTo("REJECTED");
         assertThat(rejected.message()).contains("LICENCE_WRONG_SITE");
         assertThat(row(
@@ -182,13 +188,13 @@ class OnlineCheckTest extends LicensingTestSupport {
         Instant revoked = Instant.now().minus(Duration.ofHours(1));
         respond(answer(l, "REVOKE").put("revokedAt", revoked.toString()).put("reason", "Contract ended"));
 
-        assertThat(online.check(l.tenant().id()).result()).isEqualTo("REVOKED");
+        assertThat(onlineCheck(l.tenant().id()).result()).isEqualTo("REVOKED");
         assertThat(row(
                         "SELECT * FROM licence_revocations WHERE tenant_id=?",
                         l.tenant().id()))
                 .containsEntry("licence_id", l.licenceId())
                 .containsEntry("reason", "Contract ended");
-        var status = licences.status(l.tenant().id());
+        var status = licenceStatus(l.tenant().id());
         assertThat(status.state().name()).isEqualTo("GRACE");
         assertThat(status.evaluation().revoked()).isTrue();
         assertThat(licences.message(status)).contains("revoked by DexLanka", "Your data is safe");
@@ -218,7 +224,7 @@ class OnlineCheckTest extends LicensingTestSupport {
     void anUnreachableServerChangesNothingAndBacksOff() {
         var l = licensed();
         reply = () -> new Reply(503, "", 0);
-        var first = online.check(l.tenant().id());
+        var first = onlineCheck(l.tenant().id());
         assertThat(first.result()).isEqualTo("UNREACHABLE");
         assertThat(first.message()).contains("HTTP 503");
         var row = statusRow(l);
@@ -229,7 +235,7 @@ class OnlineCheckTest extends LicensingTestSupport {
                         Instant.now().plus(Duration.ofMinutes(31)));
 
         server.stop(0); // connection refused
-        var second = online.check(l.tenant().id());
+        var second = onlineCheck(l.tenant().id());
         assertThat(second.result()).isEqualTo("UNREACHABLE");
         assertThat(statusRow(l)).containsEntry("online_failures", 2);
         assertThat(LicenceService.instant(statusRow(l).get("online_next_check_at")))
@@ -252,26 +258,26 @@ class OnlineCheckTest extends LicensingTestSupport {
                 LicenceSigner.sign(
                         answer(l, "REVOKE"), KEY_ID, LicenceSigner.keyPair().getPrivate()),
                 0);
-        var forged = online.check(l.tenant().id());
+        var forged = onlineCheck(l.tenant().id());
         assertThat(forged.result()).isEqualTo("REJECTED");
         assertThat(forged.message()).contains("LICENCE_BAD_SIGNATURE");
         // For another licence or installation.
         respond(LicenceSigner.response("LIC-OTHER", licences.installationId(), Instant.now(), "REVOKE"));
-        assertThat(online.check(l.tenant().id()).result()).isEqualTo("REJECTED");
+        assertThat(onlineCheck(l.tenant().id()).result()).isEqualTo("REJECTED");
         respond(LicenceSigner.response(l.licenceId(), "another-installation", Instant.now(), "REVOKE"));
-        assertThat(online.check(l.tenant().id()).message()).contains("LICENCE_WRONG_INSTALLATION");
+        assertThat(onlineCheck(l.tenant().id()).message()).contains("LICENCE_WRONG_INSTALLATION");
         // A licence file is not a response.
         respond(payload(l.tenant(), 365, 10));
-        assertThat(online.check(l.tenant().id()).message()).contains("LICENCE_MALFORMED");
+        assertThat(onlineCheck(l.tenant().id()).message()).contains("LICENCE_MALFORMED");
         // Not JSON at all.
         reply = () -> new Reply(200, "<html>captive portal</html>", 0);
-        assertThat(online.check(l.tenant().id()).result()).isEqualTo("REJECTED");
+        assertThat(onlineCheck(l.tenant().id()).result()).isEqualTo("REJECTED");
         // Replay: an answer not newer than the last accepted one.
         var accepted = answer(l, "OK");
         respond(accepted);
-        assertThat(online.check(l.tenant().id()).result()).isEqualTo("OK");
+        assertThat(onlineCheck(l.tenant().id()).result()).isEqualTo("OK");
         respond(accepted.put("action", "REVOKE"));
-        var replay = online.check(l.tenant().id());
+        var replay = onlineCheck(l.tenant().id());
         assertThat(replay.result()).isEqualTo("REJECTED");
         assertThat(replay.message()).contains("replay");
         // Nothing of the above changed the licence.
@@ -303,7 +309,11 @@ class OnlineCheckTest extends LicensingTestSupport {
             var body = reply.get().body();
             reply = () -> new Reply(200, body, 4_000);
             long started = System.nanoTime();
-            assertThat(validator.check(l.tenant().id()).result()).isEqualTo("UNREACHABLE");
+            assertThat(TenantContext.call(
+                                    l.tenant().id(),
+                                    () -> validator.check(l.tenant().id()))
+                            .result())
+                    .isEqualTo("UNREACHABLE");
             assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(3));
         } finally {
             validator.stop();
@@ -329,7 +339,7 @@ class OnlineCheckTest extends LicensingTestSupport {
         var offlineAdmin = createUser(offline.id(), "ADMIN");
         install(offlineAdmin, signed(payload(offline, 365, 5)));
         postAs(offlineAdmin, "/api/licence/online-check").andExpect(status().isConflict());
-        assertThat(online.check(offline.id())).isNull();
+        assertThat(onlineCheck(offline.id())).isNull();
     }
 
     @Test

@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.platform.TenantContext;
 import lk.dexlanka.erp.quality.NcrCommands;
 import org.junit.jupiter.api.Test;
 
@@ -146,7 +147,8 @@ class RecallTest extends TraceTestSupport {
                 .containsEntry("hold_status", "HELD")
                 .containsEntry("hold_active", true);
         assertThat(lotRow(after, c.bottles2()[1]).get("ncr_id")).isNull();
-        assertThat(RecallHolds.holdingRecall(s, t, c.bottles2()[1])).isEqualTo(opened.get("number"));
+        assertThat(TenantContext.call(t, () -> RecallHolds.holdingRecall(s, t, c.bottles2()[1])))
+                .isEqualTo(opened.get("number"));
         assertThat(count("SELECT COUNT(*) FROM audit_events WHERE tenant_id=? AND action='RECALL_CONTAINED'", t))
                 .isEqualTo(1);
         assertThat(count("SELECT COUNT(*) FROM audit_events WHERE tenant_id=? AND action='RECALL_OPENED'", t))

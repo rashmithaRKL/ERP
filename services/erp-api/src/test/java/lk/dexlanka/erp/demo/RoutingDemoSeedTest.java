@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
+import lk.dexlanka.erp.InWorkspace;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.routing.CalendarService;
 import org.junit.jupiter.api.Test;
@@ -16,6 +17,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Runs the base, item master, planning and V10 routing demo seeds inside one transaction that is rolled back, so the
  * shared test database keeps no demo tenant.
  */
+@InWorkspace(DemoPersonas.TENANT)
 class RoutingDemoSeedTest extends IntegrationTestBase {
     @Autowired
     DemoSeed base;

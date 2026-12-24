@@ -21,6 +21,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * transaction: a refund of part of the Lanka Polymer advance, a posted remainder write-off and one awaiting approval;
  * the V27 documents are unchanged, payables still reconcile with the ledger, and the seed is idempotent.
  */
+@lk.dexlanka.erp.InWorkspace(DemoPersonas.TENANT)
 class PayablesSettlementDemoSeedTest extends lk.dexlanka.erp.IntegrationTestBase {
     @Autowired
     DemoSeed base;

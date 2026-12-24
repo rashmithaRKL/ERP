@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.InWorkspace;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.performance.PerformanceDemoSeed;
 import lk.dexlanka.erp.performance.PerformanceQuery;
@@ -20,6 +21,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * transaction: the backfilled history is consistent (no overlapping time logs per work center, never inside downtime,
  * only inside shift time), plausible and closed, and the seed is idempotent.
  */
+@InWorkspace(DemoPersonas.TENANT)
 class PerformanceDemoSeedTest extends IntegrationTestBase {
     @Autowired
     DemoSeed base;

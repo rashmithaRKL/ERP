@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.TenantContext;
 import lk.dexlanka.erp.procurement.ProcurementCommands;
 import lk.dexlanka.erp.procurement.PurchaseOrderService;
 import lk.dexlanka.erp.sales.SalesCommands;
@@ -240,7 +241,7 @@ class ItemSourcingTest extends IntegrationTestBase {
 
         // Without the reservation A-RAW would sit above its reorder point.
         update("UPDATE stock_balances SET reserved=0 WHERE tenant_id=? AND lot_id=?", t, lot);
-        var after = planner.plan(t, raw, null, false);
+        var after = TenantContext.call(t, () -> planner.plan(t, raw, null, false));
         assertThat((Integer) after.get("lineCount")).isZero();
 
         // Filters, and lifecycle: a phase-out item only with includePhaseOut, discontinued never.
@@ -251,18 +252,24 @@ class ItemSourcingTest extends IntegrationTestBase {
                 plannerUser,
                 "/api/items/" + carton + "/lifecycle",
                 new SourcingCommands.Lifecycle("PHASE_OUT", "Range change", null));
-        assertThat(list(planner.plan(t, null, null, false), "groups"))
+        assertThat(list(TenantContext.call(t, () -> planner.plan(t, null, null, false)), "groups"))
                 .extracting(g -> g.get("supplier_id"))
                 .containsExactly(supplier);
-        assertThat(((Map<String, Object>) planner.plan(t, null, null, false).get("skipped")).get("phase_out"))
+        assertThat(((Map<String, Object>) TenantContext.call(t, () -> planner.plan(t, null, null, false))
+                                .get("skipped"))
+                        .get("phase_out"))
                 .isEqualTo(1);
         // B-FIN and, included again, the phase-out cartons (A-RAW is covered since the reservation went).
-        assertThat(planner.plan(t, null, null, true).get("lineCount")).isEqualTo(2);
+        assertThat(TenantContext.call(t, () -> planner.plan(t, null, null, true))
+                        .get("lineCount"))
+                .isEqualTo(2);
         post(
                 plannerUser,
                 "/api/items/" + carton + "/lifecycle",
                 new SourcingCommands.Lifecycle("DISCONTINUED", "Range ended", null));
-        assertThat(((Map<String, Object>) planner.plan(t, null, null, true).get("skipped")).get("discontinued"))
+        assertThat(((Map<String, Object>) TenantContext.call(t, () -> planner.plan(t, null, null, true))
+                                .get("skipped"))
+                        .get("discontinued"))
                 .isEqualTo(1);
 
         // The state key carries the attention counts for planners and warehouse staff only.

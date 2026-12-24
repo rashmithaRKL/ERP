@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import lk.dexlanka.erp.platform.TenantContext;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
 
@@ -62,7 +63,9 @@ class DowntimeTest extends MaintenanceTestSupport {
         assertThatThrownBy(() -> downtime.report(operator, report(m2, "OTHER", "2025-03-01T09:15:00Z", null), id()))
                 .hasMessageContaining("overlaps");
         downtime.report(operator, report(m2, "OTHER", "2025-03-01T09:30:00Z", null), id());
-        assertThat(count("SELECT COUNT(*) FROM machine_downtime WHERE tenant_id=? AND machine_id=?", t, m2))
+        assertThat(TenantContext.call(
+                        t,
+                        () -> count("SELECT COUNT(*) FROM machine_downtime WHERE tenant_id=? AND machine_id=?", t, m2)))
                 .isEqualTo(3);
         assertThatThrownBy(() -> downtime.report(operator, report(m1, "OTHER", "2025-03-01T08:00:00Z", null), id()))
                 .hasMessageContaining("overlaps");
@@ -131,7 +134,8 @@ class DowntimeTest extends MaintenanceTestSupport {
         assertThat(corrected.get("corrects_id")).isEqualTo(id);
         assertThat(row("SELECT status FROM downtime_events WHERE id=?", id).get("status"))
                 .isEqualTo("SUPERSEDED");
-        var effective = rows("SELECT * FROM machine_downtime WHERE tenant_id=? AND machine_id=?", t, m1);
+        var effective = TenantContext.call(
+                t, () -> rows("SELECT * FROM machine_downtime WHERE tenant_id=? AND machine_id=?", t, m1));
         assertThat(effective).hasSize(1);
         assertThat(effective.getFirst().get("reason")).isEqualTo("CHANGEOVER");
         assertThat(effective.getFirst().get("planned")).isEqualTo(true);
@@ -170,10 +174,12 @@ class DowntimeTest extends MaintenanceTestSupport {
                         "CHANGEOVER", null, "2025-03-04T08:00:00Z", "2025-03-04T08:45:00Z", null, "Duplicate", true),
                 id());
         assertThat(withdrawn.get("status")).isEqualTo("VOID");
-        assertThat(count(
-                        "SELECT COUNT(*) FROM machine_downtime WHERE tenant_id=? AND machine_id=? AND started_at<'2025-03-04T09:00:00Z'",
+        assertThat(TenantContext.call(
                         t,
-                        m1))
+                        () -> count(
+                                "SELECT COUNT(*) FROM machine_downtime WHERE tenant_id=? AND machine_id=? AND started_at<'2025-03-04T09:00:00Z'",
+                                t,
+                                m1)))
                 .isZero();
         assertThat(actions(number)).containsExactly("DOWNTIME_REPORTED", "DOWNTIME_CORRECTED");
         String currentNumber = str(row("SELECT number FROM downtime_events WHERE id=?", current), "number");

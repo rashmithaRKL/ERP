@@ -2,6 +2,7 @@ package lk.dexlanka.erp.demo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import lk.dexlanka.erp.InWorkspace;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.tax.TaxAdminService;
 import lk.dexlanka.erp.tax.TaxDemoSeed;
@@ -18,6 +19,7 @@ import org.springframework.transaction.PlatformTransactionManager;
  */
 @TestPropertySource(properties = "app.demo=false")
 @DirtiesContext
+@InWorkspace(DemoPersonas.TENANT)
 class TaxDemoSeedTest extends IntegrationTestBase {
     @Autowired
     TaxAdminService admin;

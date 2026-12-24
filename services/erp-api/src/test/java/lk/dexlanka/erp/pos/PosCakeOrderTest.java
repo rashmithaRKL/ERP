@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.platform.TenantContext;
 import lk.dexlanka.erp.receivables.SettlementCommands;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -242,8 +243,8 @@ class PosCakeOrderTest extends PosTestSupport {
                 past + "T10:00",
                 past + "T18:00",
                 pickup);
-        pickups.expire(cashier.tenant(), pickup);
-        pickups.expire(cashier.tenant(), pickup);
+        TenantContext.run(cashier.tenant(), () -> pickups.expire(cashier.tenant(), pickup));
+        TenantContext.run(cashier.tenant(), () -> pickups.expire(cashier.tenant(), pickup));
         assertThat(pickupStatus(pickup)).isEqualTo("EXPIRED");
         assertThat(reserved(caps)).isEqualByComparingTo("0");
         assertThat(onHand(caps)).isEqualByComparingTo("7");

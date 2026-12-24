@@ -19,7 +19,7 @@ class BackdatingMigrationTest extends IntegrationTestBase {
     }
 
     private void post(String schema, String id) {
-        s.db().execute((ConnectionCallback<Void>) connection -> {
+        db().execute((ConnectionCallback<Void>) connection -> {
             String previous = connection.getSchema();
             connection.setSchema(schema);
             try (var statement = connection.createStatement()) {

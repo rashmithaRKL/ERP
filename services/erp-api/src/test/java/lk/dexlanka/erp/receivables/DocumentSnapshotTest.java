@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import lk.dexlanka.erp.platform.TenantContext;
 import lk.dexlanka.erp.snapshots.DocumentSnapshots;
 import lk.dexlanka.erp.snapshots.LegacyWorkspace;
 import org.junit.jupiter.api.Test;
@@ -168,7 +169,8 @@ class DocumentSnapshotTest extends ReceivablesFixture {
     @Test
     void snapshotsAreImmutable() {
         String inv = posted(customer, today, dl(delivered(customer, "2", "100", "DN-IMM")));
-        String snapshot = DocumentSnapshots.capture(s, finance, DocumentSnapshots.CUSTOMER_INVOICE, inv);
+        String snapshot = TenantContext.call(
+                t, () -> DocumentSnapshots.capture(s, finance, DocumentSnapshots.CUSTOMER_INVOICE, inv));
         assertThat(snapshot).isNotNull();
 
         assertThatThrownBy(() -> update("UPDATE document_snapshots SET party_name='Changed' WHERE id=?", snapshot))
@@ -281,7 +283,8 @@ class DocumentSnapshotTest extends ReceivablesFixture {
                         inv),
                 "id");
         // A second capture (the commit trigger, a retry) returns the snapshot already there.
-        assertThat(DocumentSnapshots.capture(s, finance, DocumentSnapshots.CUSTOMER_INVOICE, inv))
+        assertThat(TenantContext.call(
+                        t, () -> DocumentSnapshots.capture(s, finance, DocumentSnapshots.CUSTOMER_INVOICE, inv)))
                 .isEqualTo(snapshot);
         assertThat(snapshots(DocumentSnapshots.CUSTOMER_INVOICE, inv)).isEqualTo(1);
         assertThat(count(
@@ -322,17 +325,21 @@ class DocumentSnapshotTest extends ReceivablesFixture {
         var stranger = createUser(createTenant("Another workspace").id(), "FINANCE");
 
         query(stranger, "/api/receivables/invoices/" + inv).andExpect(status().isNotFound());
-        assertThat(DocumentSnapshots.find(s, stranger.tenant(), DocumentSnapshots.CUSTOMER_INVOICE, inv))
+        assertThat(TenantContext.call(
+                        stranger.tenant(),
+                        () -> DocumentSnapshots.find(s, stranger.tenant(), DocumentSnapshots.CUSTOMER_INVOICE, inv)))
                 .isNull();
         // Capturing under another workspace finds no posted document there and writes nothing.
-        assertThat(DocumentSnapshots.capture(s, stranger, DocumentSnapshots.CUSTOMER_INVOICE, inv))
+        assertThat(TenantContext.call(
+                        stranger.tenant(),
+                        () -> DocumentSnapshots.capture(s, stranger, DocumentSnapshots.CUSTOMER_INVOICE, inv)))
                 .isNull();
         assertThat(count(
                         "SELECT COUNT(*) FROM document_snapshots WHERE tenant_id=? AND document_id=?",
                         stranger.tenant(),
                         inv))
                 .isZero();
-        assertThat(DocumentSnapshots.find(s, t, DocumentSnapshots.CUSTOMER_INVOICE, inv))
+        assertThat(TenantContext.call(t, () -> DocumentSnapshots.find(s, t, DocumentSnapshots.CUSTOMER_INVOICE, inv)))
                 .containsEntry("party_name", "Customer Co");
     }
 }

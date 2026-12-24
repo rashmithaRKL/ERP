@@ -10,6 +10,7 @@ import java.time.ZoneOffset;
 import java.util.Map;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.TenantContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.ResultActions;
@@ -101,13 +102,44 @@ abstract class LicensingTestSupport extends IntegrationTestBase {
         update("UPDATE licence_status SET evaluation_started_at=now()-interval '20 days' WHERE tenant_id=?", t.id());
     }
 
-    /** A service over the same database whose clock is fixed at {@code instant}. */
+    /**
+     * A service over the same database whose clock is fixed at {@code instant}. MB-1c: not a Spring bean, so its
+     * company-keyed reads open the company's context themselves, as the request filter's signed-in user would.
+     */
     LicenceService at(Instant instant) {
-        return new LicenceService(s, keys, settings, transactions, Clock.fixed(instant, ZoneOffset.UTC));
+        return scoped(settings, Clock.fixed(instant, ZoneOffset.UTC));
     }
 
     LicenceService with(LicensingSettings custom) {
-        return new LicenceService(s, keys, custom, transactions, Clock.systemUTC());
+        return scoped(custom, Clock.systemUTC());
+    }
+
+    private LicenceService scoped(LicensingSettings custom, Clock clock) {
+        return new LicenceService(s, keys, custom, transactions, clock) {
+            @Override
+            Status status(String tenant) {
+                return TenantContext.call(tenant, () -> super.status(tenant));
+            }
+
+            @Override
+            public boolean readOnly(String tenant) {
+                return TenantContext.call(tenant, () -> super.readOnly(tenant));
+            }
+
+            @Override
+            public Map<String, Object> install(Actor a, LicenceCommands.Install c, String key) {
+                return TenantContext.call(a.tenant(), () -> super.install(a, c, key));
+            }
+        };
+    }
+
+    /** The bean's status of {@code tenant}, in its context (MB-1c). */
+    LicenceService.Status licenceStatus(String tenant) {
+        return TenantContext.call(tenant, () -> licences.status(tenant));
+    }
+
+    boolean licenceReadOnly(String tenant) {
+        return TenantContext.call(tenant, () -> licences.readOnly(tenant));
     }
 
     ResultActions postAs(Actor actor, String path) throws Exception {
@@ -115,6 +147,6 @@ abstract class LicensingTestSupport extends IntegrationTestBase {
     }
 
     String state(TestTenant t) {
-        return licences.status(t.id()).state().name();
+        return licenceStatus(t.id()).state().name();
     }
 }

@@ -18,6 +18,7 @@ import lk.dexlanka.erp.demo.DemoSeed;
 import lk.dexlanka.erp.maintenance.DowntimeService;
 import lk.dexlanka.erp.maintenance.MaintenanceCommands;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.SeedsWorkspace;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.routing.CalendarService;
 import org.slf4j.Logger;
@@ -48,6 +49,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @Order(DemoSeed.ORDER + 150)
+@SeedsWorkspace(DemoPersonas.TENANT)
 public class PerformanceDemoSeed implements ApplicationRunner {
     static final String NOTE = "Demo OEE history (backfilled by the V15 demo seed)";
     static final int DAYS = 14;

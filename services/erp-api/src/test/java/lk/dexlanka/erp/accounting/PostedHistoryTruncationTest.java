@@ -191,7 +191,7 @@ public class PostedHistoryTruncationTest extends IntegrationTestBase {
 
         // CASCADE reaches every referencing table; each owner attempt runs in a transaction that is always rolled back.
         for (String table : GUARDED) {
-            assertThatThrownBy(() -> s.db().execute("TRUNCATE TABLE " + table + " CASCADE"))
+            assertThatThrownBy(() -> db().execute("TRUNCATE TABLE " + table + " CASCADE"))
                     .as(table)
                     .isInstanceOf(DataAccessException.class)
                     .hasStackTraceContaining("permission denied");

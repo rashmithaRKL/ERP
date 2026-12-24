@@ -9,6 +9,8 @@
 -- * serial_unit_labels: when a unit's label was first and last printed, how many times and by whom. One row per unit
 --   that has been printed; reprints update it. It is not the unit's versioned history (serial_unit_events): printing
 --   changes neither status nor place. A unit without a row has never had its label printed ("not yet printed").
+--   Row-level security as every tenant-owned table since V120 (docs/security/RLS.md); the primary key is led by
+--   tenant_id.
 
 SET LOCAL lock_timeout = '30s';
 
@@ -25,14 +27,7 @@ CREATE TABLE serial_unit_labels (
   FOREIGN KEY (tenant_id, last_printed_by) REFERENCES users(tenant_id, id)
 );
 
--- MB-1c (V120) row-level security: when V120 is applied first, the new table gets its workspace policy here (V120's
--- loop only covered the tables that existed then). Without V120 the table stays as every other table before it.
-DO $$
-BEGIN
-  IF to_regprocedure('app_current_tenant()') IS NOT NULL THEN
-    EXECUTE 'ALTER TABLE serial_unit_labels ENABLE ROW LEVEL SECURITY';
-    EXECUTE 'ALTER TABLE serial_unit_labels FORCE ROW LEVEL SECURITY';
-    EXECUTE 'CREATE POLICY tenant_isolation ON serial_unit_labels'
-            ' USING (tenant_id = app_current_tenant()) WITH CHECK (tenant_id = app_current_tenant())';
-  END IF;
-END $$;
+ALTER TABLE serial_unit_labels ENABLE ROW LEVEL SECURITY;
+ALTER TABLE serial_unit_labels FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON serial_unit_labels
+  USING (tenant_id = app_current_tenant()) WITH CHECK (tenant_id = app_current_tenant());

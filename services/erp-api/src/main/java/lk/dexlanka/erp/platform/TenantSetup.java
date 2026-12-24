@@ -20,7 +20,16 @@ public class TenantSetup {
     /** Ids derived from the tenant id: {@code <tenant>-plant}, {@code <tenant>-raw}, {@code <tenant>-finished}. */
     public record Workspace(String tenant, String plant, String rawWarehouse, String finishedWarehouse) {}
 
+    /**
+     * MB-1c: runs under the new workspace's row-level security context, which the seed triggers' inserts need; the
+     * caller sets it again for anything it adds afterwards.
+     */
     public Workspace create(
+            String tenant, String name, boolean demo, String currency, String plantName, String plantLocation) {
+        return TenantContext.call(tenant, () -> insert(tenant, name, demo, currency, plantName, plantLocation));
+    }
+
+    private Workspace insert(
             String tenant, String name, boolean demo, String currency, String plantName, String plantLocation) {
         s.db().update("INSERT INTO tenants(id,name,demo,currency) VALUES(?,?,?,?)", tenant, name, demo, currency);
         var w = new Workspace(tenant, tenant + "-plant", tenant + "-raw", tenant + "-finished");

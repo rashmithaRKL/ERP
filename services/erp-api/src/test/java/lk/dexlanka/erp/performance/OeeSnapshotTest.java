@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.TenantContext;
 import lk.dexlanka.erp.routing.CalendarCommands;
 import lk.dexlanka.erp.routing.CalendarService;
 import org.junit.jupiter.api.BeforeEach;
@@ -187,7 +188,8 @@ class OeeSnapshotTest extends OeeTestSupport {
                 loose,
                 other.id(),
                 other.plant());
-        var always = engine.live(other.id(), List.of(loose), MON, MON, java.time.Instant.now())
+        var always = TenantContext.call(
+                        other.id(), () -> engine.live(other.id(), List.of(loose), MON, MON, java.time.Instant.now()))
                 .get(loose)
                 .get(MON);
         assertThat(always.get("calendarSource")).isEqualTo("NONE");

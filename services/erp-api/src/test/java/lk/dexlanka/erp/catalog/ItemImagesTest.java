@@ -135,7 +135,7 @@ class ItemImagesTest extends IntegrationTestBase {
                         tenant.id()))
                 .extracting(r -> r.get("action"))
                 .containsExactly("ITEM_IMAGE_ADDED", "ITEM_IMAGE_REPLACED", "ITEM_IMAGE_REMOVED", "ITEM_IMAGE_ADDED");
-        assertThat(s.db().queryForObject("SELECT item_is_referenced(?,?)", Boolean.class, tenant.id(), item))
+        assertThat(db().queryForObject("SELECT item_is_referenced(?,?)", Boolean.class, tenant.id(), item))
                 .isFalse();
     }
 

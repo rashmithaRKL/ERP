@@ -8,6 +8,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.platform.TenantContext;
 import lk.dexlanka.erp.receivables.SettlementCommands;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -92,8 +93,8 @@ class PosPickupTest extends PosTestSupport {
                 pickup);
         var sale = new PosCommands.Complete(session, cart, List.of(cash("5")), bd("10"), null, null, pickup);
         command(cashier, "/api/pos/sales", sale).andExpect(status().isConflict());
-        pickups.expire(cashier.tenant(), pickup);
-        pickups.expire(cashier.tenant(), pickup);
+        TenantContext.run(cashier.tenant(), () -> pickups.expire(cashier.tenant(), pickup));
+        TenantContext.run(cashier.tenant(), () -> pickups.expire(cashier.tenant(), pickup));
         assertThat(pickupStatus(pickup)).isEqualTo("EXPIRED");
         assertThat(reserved(stock)).isEqualByComparingTo("0");
         assertThat(onHand(stock)).isEqualByComparingTo("4");

@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.demo.DemoPersonas;
 import lk.dexlanka.erp.demo.DemoSeed;
+import lk.dexlanka.erp.platform.SeedsWorkspace;
 import lk.dexlanka.erp.platform.Store;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
@@ -24,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 @Order(DemoSeed.ORDER + 50)
+@SeedsWorkspace(DemoPersonas.TENANT)
 class InventoryDemoSeed implements ApplicationRunner {
     private static final String TENANT = DemoPersonas.TENANT;
 

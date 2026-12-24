@@ -8,8 +8,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.List;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.accounting.PostedHistoryTruncationTest;
+import lk.dexlanka.erp.platform.TenantContext;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * MB-1b: the API's database role. The application's connection (the same as in every integration test) is the runtime
@@ -20,6 +22,12 @@ import org.springframework.dao.DataAccessException;
 class RuntimeRoleTest extends IntegrationTestBase {
     private static final String PUBLIC_RELATIONS =
             "FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'";
+
+    /** The privilege checks below ask about the connected role: the API's runtime role, not the fixture role. */
+    @Override
+    protected JdbcTemplate db() {
+        return s.db();
+    }
 
     @Test
     void theApiConnectsAsTheRuntimeRoleWithoutElevatedAttributes() {
@@ -144,7 +152,8 @@ class RuntimeRoleTest extends IntegrationTestBase {
                 // machine_downtime is an automatically updatable view over downtime_events.
                 "DELETE FROM machine_downtime WHERE false",
                 "UPDATE flyway_schema_history SET checksum=checksum WHERE false"))
-            assertThatThrownBy(() -> s.db().execute(sql))
+            // In a workspace context, so that the view's row-level security (MB-1c) does not refuse it first.
+            assertThatThrownBy(() -> TenantContext.run("mb1b-probe", () -> s.db().execute(sql)))
                     .as(sql)
                     .isInstanceOf(DataAccessException.class)
                     .satisfies(e -> assertThat(((DataAccessException) e)
